@@ -88,6 +88,9 @@ The audit adds or verifies:
 ### Explicit adaptation
 
 **Timmerian Fiends: token copies cannot participate in ownership exchanges.**
+(Lifted in 0.70.16: artifact tokens are legal targets and a token copy may
+activate; the pack ZIP's own note still states the limit until the pack is
+next rebuilt.)
 The ordinary nontoken ownership/ante flow is implemented. The restriction is
 visible in the card, manifest, Help and [simplified-card ledger](simplified-cards.md).
 Existing engine-wide adaptations remain documented in the roadmap.

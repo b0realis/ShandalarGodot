@@ -58,7 +58,13 @@ extends RefCounted
 ##    (Storage Matrix), the flip (Sands of Time), the land a cast sets
 ##    back (Mana Breach), the drain (Mana Vortex); the weaker rungs under
 ##    a hand toll; the stock under a land cap in the main phase and in an
-##    X. The file's last section.
+##    X. The section after the hand's.
+##  * THE CAST TAXES (round 5, 2026-11-27): the toll a table takes for
+##    every cast in life (Spellshock), a card (Oppression), mana (Nether
+##    Void, In the Eye of Chaos) or the spell itself (Bazaar of Wonders,
+##    Presence of the Master) — its own cast only when it costs them more
+##    than us, and under one nothing is cast that is countered, unpaid or
+##    worth less than the card it costs. The file's last section.
 ##
 ## All of it behind [member AiProfile.forecasts_tactics], which every
 ## standard rung ships on: the gate off is the pilot as it was.
@@ -131,7 +137,8 @@ static func cast_refusal(g: MtgGame, pilot, inst: CardInstance, planning := fals
 		if held != "":
 			return held
 	if not data.triggered_abilities.is_empty() \
-			and (text.contains("damage to that") or text.contains("that player loses")):
+			and (text.contains("damage to that") or text.contains("that player loses")
+			or text.contains("casts a")):
 		var why := punisher_refusal(g, pilot, inst)
 		if why != "":
 			return why
@@ -637,8 +644,11 @@ static var _punishers: Dictionary = {}   # card name -> [[kind, amount, word, tr
 
 
 ## The punisher lines of [param data], `[kind, amount, counted word,
-## trigger index]` each — kind "arrival", "tap", "flat", "count" or "hand"
-## (amount the threshold, a fifth entry the slope). Cached by card name;
+## trigger index]` each — kind "arrival", "tap", "flat", "count", "hand"
+## (amount the threshold, a fifth entry the slope) or "cast" (a tax on
+## every cast, the word its currency: "life", "card", "mana" — amount -1
+## the spell's mana value — or the counter "name" / "all"; the land a
+## cast sets back is [method lock_shape_of]'s). Cached by card name;
 ## numbers and words only.
 static func punisher_lines(data: CardData) -> Array:
 	_toll_lock.lock()
@@ -661,6 +671,18 @@ static func punisher_lines(data: CardData) -> Array:
 			elif trig.listens(Mtg.EventType.TAPPED_FOR_MANA):
 				if actor:
 					out.append(["tap", int(toll["amount"]), "", index])
+			elif trig.listens(Mtg.EventType.SPELL_CAST):
+				var tax := cast_toll_shape(trig.text)
+				if tax.is_empty() or int(tax["land"]) > 0:
+					pass
+				elif int(tax["life"]) > 0:
+					out.append(["cast", int(tax["life"]), "life", index])
+				elif int(tax["card"]) > 0:
+					out.append(["cast", int(tax["card"]), "card", index])
+				elif int(tax["mana"]) != 0:
+					out.append(["cast", int(tax["mana"]), "mana", index])
+				else:
+					out.append(["cast", 0, String(tax["counter"]), index])
 			elif trig.listens(Mtg.EventType.UPKEEP_START) \
 					and lower.contains("each player's upkeep"):
 				var hand := EffectIntent.hand_toll_of_line(trig.text)
@@ -695,14 +717,24 @@ static func punisher_refusal(g: MtgGame, pilot, inst: CardInstance) -> String:
 	var them := g.opponent_of(us)
 	var ours := 0.0
 	var theirs := 0.0
+	var priced := 0
 	for line in lines:
 		var trig: TriggeredAbility = inst.data.triggered_abilities[int(line[3])]
+		if String(line[0]) == "cast" and String(line[2]) != "life":
+			# A tax in cards, mana or the spell itself ("the cast taxes").
+			var taxed := _cast_tax_refusal(g, pilot, inst, trig, line)
+			if taxed != "":
+				return taxed
+			continue
+		priced += 1
 		var mine := _punisher_toll(g, pilot, inst, trig, line, us)
 		var yours := _punisher_toll(g, pilot, inst, trig, line, them)
 		if mine < 0.0 or yours < 0.0:
 			return ""   # a count this does not know: the card as it was
 		ours += mine
 		theirs += yours
+	if priced == 0:
+		return ""
 	if theirs <= 0.0:
 		return "its toll would charge them nothing"
 	var our_life := maxf(float(g.players[us].life) - _attack_power(g, them, null), 1.0)
@@ -720,6 +752,8 @@ static func _punisher_toll(g: MtgGame, pilot, inst: CardInstance, trig: Triggere
 	var ours: bool = who == pilot.pid
 	var turns := float(PUNISH_TURNS)
 	match String(line[0]):
+		"cast":
+			return amount * _spells_to_come(g, pilot, inst, who)
 		"arrival":
 			return amount * _lands_to_come(g, pilot, who)
 		"flat":
@@ -1417,7 +1451,10 @@ const CARRIED_LINE := "don't untap during their controllers' untap steps"
 const CAST_TOLL_HEAD := "whenever a player casts a spell"
 
 static var _shapes: Dictionary = {}       # card name -> [kind, n] or []
-static var _cast_tolls: Dictionary = {}   # trigger line -> [land, life]
+static var _cast_tolls: Dictionary = {}   # trigger line -> its shape ([method cast_toll_shape])
+static var _cast_head: RegEx = null
+static var _cast_discard: RegEx = null
+static var _cast_price: RegEx = null
 
 
 ## The lock or tax [param data] prints: an untap cap ([method
@@ -1456,62 +1493,150 @@ static func _is_flip(lower: String) -> bool:
 	return lower.contains("untaps each tapped") and lower.contains("taps each untapped")
 
 
+## What a printed "Whenever a player casts a[n …] spell, …" line takes
+## from the caster — `{"land": n, "life": n, "card": n, "mana": n (-1 the
+## spell's own mana value), "counter": "" | "name" | "all"}` — or `{}` for
+## any other line. Cached by the line.
+static func cast_toll_shape(text: String) -> Dictionary:
+	_toll_lock.lock()
+	var known: Variant = _cast_tolls.get(text)
+	if known == null:
+		if _cast_head == null:
+			_cast_head = RegEx.create_from_string(
+				"^whenever a player casts an? (?:[a-z]+ )?spell, (.+)$")
+			_cast_discard = RegEx.create_from_string(
+				"^that player discards (a|two|three|\\d+) cards?\\.?$")
+			_cast_price = RegEx.create_from_string(
+				"^counter it unless that player pays \\{(\\d+|x)\\}")
+		known = {}
+		var head := _cast_head.search(text.to_lower())
+		if head != null:
+			var body := head.get_string(1)
+			var out := {"land": 0, "life": 0, "card": 0, "mana": 0, "counter": ""}
+			var discard := _cast_discard.search(body)
+			var price := _cast_price.search(body)
+			if body.contains(BREACH_LINE):
+				out["land"] = 1
+			elif discard != null:
+				var word := discard.get_string(1)
+				out["card"] = 1 if word == "a" else (2 if word == "two" \
+					else (3 if word == "three" else int(word)))
+			elif price != null:
+				out["mana"] = -1 if price.get_string(1) == "x" else int(price.get_string(1))
+			elif body.begins_with(NAME_LINE):
+				out["counter"] = "name"
+			elif body == "counter it.":
+				out["counter"] = "all"
+			else:
+				_toll_lock.unlock()
+				var toll := life_toll_of_line(text)
+				_toll_lock.lock()
+				if not toll.is_empty() and String(toll["whom"]) == "actor":
+					out["life"] = int(toll["amount"])
+			if out != {"land": 0, "life": 0, "card": 0, "mana": 0, "counter": ""}:
+				known = out
+		_cast_tolls[text] = known
+	_toll_lock.unlock()
+	return known
+
+
 ## `[lands, life]` a printed "Whenever a player casts a spell, …" line
 ## takes from the caster; `[0, 0]` for any other line.
 static func cast_toll_of_line(text: String) -> Array:
-	_toll_lock.lock()
-	var known: Variant = _cast_tolls.get(text)
-	_toll_lock.unlock()
-	if known != null:
-		return known
-	var out: Array = [0, 0]
-	var lower := text.to_lower()
-	if lower.begins_with(CAST_TOLL_HEAD):
-		if lower.contains(BREACH_LINE):
-			out[0] = 1
-		else:
-			var toll := life_toll_of_line(text)
-			if not toll.is_empty() and String(toll["whom"]) == "actor":
-				out[1] = int(toll["amount"])
-	_toll_lock.lock()
-	_cast_tolls[text] = out
-	_toll_lock.unlock()
-	return out
+	var shape := cast_toll_shape(text)
+	return [0, 0] if shape.is_empty() else [int(shape["land"]), int(shape["life"])]
 
 
 ## `[lands, life]` the table takes from a player for one cast: every such
 ## line on the battlefield (a line with a condition of its own is not
 ## guessed at).
 static func cast_tolls(g: MtgGame) -> Array:
-	var out: Array = [0, 0]
+	var toll := cast_toll_on(g, -1, null)
+	return [0, 0] if toll.is_empty() else [int(toll["land"]), int(toll["life"])]
+
+
+## Everything the table takes from [param pid] for casting [param inst]:
+## `{"land", "life", "card", "mana", "by_value", "counter"}` — "mana" the
+## flat prices, "by_value" the lines that charge the spell's mana value,
+## "counter" true when a line counters the spell outright — or `{}` with
+## no such line in play. A line with a condition of its own is asked about
+## [param inst]; with no [param inst] it is left out.
+static func cast_toll_on(g: MtgGame, pid: int, inst: CardInstance) -> Dictionary:
 	if not g.has_trigger_listener(Mtg.EventType.SPELL_CAST):
-		return out
+		return {}
+	var out := {}
+	var event: GameEvent = null
 	for perm in g.all_battlefield():
 		if perm.phased_out:
 			continue
 		for trig in perm.cur_triggered_abilities:
-			if not trig.listens(Mtg.EventType.SPELL_CAST) or trig.text.is_empty() \
-					or trig.condition.is_valid():
+			if not trig.listens(Mtg.EventType.SPELL_CAST) or trig.text.is_empty():
 				continue
-			var toll := cast_toll_of_line(trig.text)
-			out[0] = int(out[0]) + int(toll[0])
-			out[1] = int(out[1]) + int(toll[1])
+			var shape := cast_toll_shape(trig.text)
+			if shape.is_empty():
+				continue
+			if trig.condition.is_valid():
+				if inst == null:
+					continue
+				if event == null:
+					event = GameEvent.new(Mtg.EventType.SPELL_CAST,
+						{"instance": inst, "controller": pid})
+				if not trig.condition.call(g, perm, event):
+					continue
+			if out.is_empty():
+				out = {"land": 0, "life": 0, "card": 0, "mana": 0, "by_value": 0,
+					"counter": false}
+			out["land"] = int(out["land"]) + int(shape["land"])
+			out["life"] = int(out["life"]) + int(shape["life"])
+			out["card"] = int(out["card"]) + int(shape["card"])
+			if int(shape["mana"]) < 0:
+				out["by_value"] = int(out["by_value"]) + 1
+			else:
+				out["mana"] = int(out["mana"]) + int(shape["mana"])
+			var counter := String(shape["counter"])
+			if inst != null and (counter == "all" \
+					or (counter == "name" and _name_is_out(g, inst.data.card_name))):
+				out["counter"] = true
 	return out
 
 
+## Is a card named [param card_name] in a graveyard, or a nontoken
+## permanent of that name on the battlefield (a face-down one has no name)?
+static func _name_is_out(g: MtgGame, card_name: String) -> bool:
+	for player in g.players:
+		for card in player.graveyard:
+			if card.data.card_name == card_name:
+				return true
+	for perm in g.all_battlefield():
+		if not perm.is_token and not perm.face_down and not perm.phased_out \
+				and perm.data.card_name == card_name:
+			return true
+	return false
+
+
 ## Why [param inst] is not cast into the toll the table takes for every
-## cast ("under a toll on every cast"); "" with no such line in play.
+## cast ("under a toll on every cast", "the cast taxes"); "" with no such
+## line in play.
 static func cast_toll_refusal(g: MtgGame, pilot, inst: CardInstance) -> String:
-	var toll := cast_tolls(g)
-	var back := int(toll[0])
-	if back <= 0 and int(toll[1]) <= 0:
-		return ""
 	var pid: int = pilot.pid
+	var toll := cast_toll_on(g, pid, inst)
+	if toll.is_empty():
+		return ""
+	var back := int(toll["land"])
 	var me = g.players[pid]
-	if int(toll[1]) >= int(me.life):
+	if int(toll["life"]) > 0 and int(toll["life"]) >= int(me.life):
 		return "the cast would cost our last life"
 	var data: CardData = inst.data
-	if back <= 0 or data.cost.has_x or data.is_land():
+	if data.is_land():
+		return ""
+	if bool(toll["counter"]):
+		return "the table would counter it"
+	if (int(toll["mana"]) > 0 or int(toll["by_value"]) > 0) \
+			and not _toll_payable(g, pilot, inst, toll):
+		return "the toll on the cast could not be paid"
+	if int(toll["card"]) > 0 and _card_toll_refused(g, pilot, inst, int(toll["card"])):
+		return "the spell is not worth the card it costs"
+	if back <= 0 or data.cost.has_x:
 		return ""
 	var lands := 0
 	for land in me.battlefield:
@@ -1530,12 +1655,20 @@ static func cast_toll_refusal(g: MtgGame, pilot, inst: CardInstance) -> String:
 		return ""   # lands in plenty: nothing of ours asks for the one set back
 	if float(pilot._card_value(data)) >= LAND_BACK * float(back):
 		return ""
-	var them := g.opponent_of(pid)
-	if data.is_creature() and _attack_power(g, them, null) > _attack_power(g, pid, null):
-		return ""   # the body is wanted now
-	if not data.is_permanent_type() and pilot._lethal_burn(g, pilot._intent_of(inst), 0):
+	if _cast_all_the_same(g, pilot, inst):
 		return ""
 	return "the spell is not worth the land it sets back"
+
+
+## The cast no toll holds back: the body against the bigger attack, the
+## burn that ends the game.
+static func _cast_all_the_same(g: MtgGame, pilot, inst: CardInstance) -> bool:
+	var pid: int = pilot.pid
+	var data: CardData = inst.data
+	if data.is_creature() \
+			and _attack_power(g, g.opponent_of(pid), null) > _attack_power(g, pid, null):
+		return true
+	return not data.is_permanent_type() and pilot._lethal_burn(g, pilot._intent_of(inst), 0)
 
 
 ## The creature that carries a lock ("carried"): the board with it on the
@@ -1569,14 +1702,7 @@ static func _held_by_shape(g: MtgGame, pilot, inst: CardInstance, kind: String,
 				open += 1
 	var free := _free_mana(g, who)
 	if kind == "breach":
-		var spells := float(PUNISH_TURNS) * (1.0 - LAND_SHARE)
-		if ours:
-			for card in player.hand:
-				if card != inst and not card.is_land():
-					spells += 1.0
-		else:
-			spells += float(player.hand.size()) * (1.0 - LAND_SHARE)
-		return maxf(spells - turns, 0.0) if lands > 0 else 0.0
+		return maxf(_spells_to_come(g, pilot, inst, who) - turns, 0.0) if lands > 0 else 0.0
 	var want := clampf(_mana_to_spend(g, pilot, inst, who) - free * turns, 0.0,
 		float(lands) * turns)
 	if kind == "drain":
@@ -1773,3 +1899,236 @@ static func x_refusal(g: MtgGame, pilot, inst: CardInstance, sized: Dictionary) 
 	var spent := clampi(price - (int(stock[0]) - int(stock[1])), 0, int(stock[1]))
 	return spent > 0 and _better_card_waits(g, pilot, inst, int(stock[0]), spent,
 		int(stock[2]), maxf(float(sized.get("value", 0.0)), 0.0) * STOCK_EDGE)
+
+
+# ========================================================= the cast taxes --
+#
+# ROUND 5, 2026-11-27 — the symmetric taxes "in other currencies". A
+# "Whenever a player casts a[n …] spell, …" line ([method cast_toll_shape])
+# that takes from the caster
+#   life   "… deals 2 damage to that player" (Spellshock);
+#   card   "that player discards a card" (Oppression);
+#   mana   "counter it unless that player pays {3}" (Nether Void), "… pays
+#          {X}, where X is its mana value" (In the Eye of Chaos, instants);
+#   the spell   "counter it if a card with the same name is in a graveyard
+#          or a nontoken permanent with the same name is on the
+#          battlefield" (Bazaar of Wonders), "counter it." (Presence of the
+#          Master, enchantments).
+# (The land a cast sets back, Mana Breach, is "the other locks and taxes".)
+#
+# ITS OWN ([method punisher_lines]' "cast" lines, [method punisher_refusal]):
+# over [constant PUNISH_TURNS] turns each seat casts the spells it holds —
+# ours counted, theirs [constant LAND_SHARE] short of the hand's size —
+# and one in [constant LAND_SHARE]'s rest of its draws ([method
+# _spells_to_come]).
+#   life   the amount a spell, into the punisher's own verdict: a share of
+#          the life it is taken from.
+#   card   a cast in a hand of two costs the other card: half the hand,
+#          and no more than the spells. A seat that plays off the top pays
+#          nothing.
+#   mana   the casts the turns' mana pays for, before and after the price
+#          is on every one of them: the casts lost.
+#   the spell   ours: the cards in hand whose name is out — on the table,
+#          or twice in the hand — and the registered list's share of such
+#          names for the draws; theirs: [constant COPY_SHARE] a card for
+#          every name they show on the table. By kind: the cards in our
+#          hand of the kind, the permanents of the kind they show.
+# Cast when it takes something of theirs and no more of ours than of
+# theirs; the side ahead on the table may pay [constant TAX_LEAD] more,
+# the side behind must pay that much less. The counters are cast only when
+# they shut off MORE of theirs.
+#
+# UNDER ONE, whoever owns it ([method cast_toll_refusal]):
+#   the spell   a spell the table counters is not cast.
+#   mana   a spell is cast only when the tap plan pays its cost and the
+#          toll on top ([method _toll_payable]) — the toll's question is
+#          then answered with the engine's own hint, "pay" — and an X is
+#          sized to leave the toll ([method cast_mana_toll]).
+#   card   the cards the cast would cost are the cheapest others in hand
+#          (a land beyond need is free); a spell worth less than they are
+#          IS the discard and waits. The last card costs nothing.
+#   life   the cast that costs our last life is not made.
+# The body against the bigger attack and the burn that ends the game are
+# cast through a card toll all the same.
+
+## What the side ahead on the table may pay over the other side.
+const TAX_LEAD := 1.0
+## The chance a card of theirs repeats one name they show on the table.
+const COPY_SHARE := 0.05
+
+const NAME_LINE := "counter it if a card with the same name is in a graveyard or a nontoken permanent with the same name is on the battlefield"
+
+
+## The spells [param who] is expected to cast over the horizon; [param
+## skip] is the card being judged, not counted.
+static func _spells_to_come(g: MtgGame, pilot, skip: CardInstance, who: int) -> float:
+	var player = g.players[who]
+	var spells := float(PUNISH_TURNS) * (1.0 - LAND_SHARE)
+	if who != pilot.pid:
+		return spells + float(player.hand.size()) * (1.0 - LAND_SHARE)
+	for card in player.hand:
+		if card != skip and not card.is_land():
+			spells += 1.0
+	return spells
+
+
+## Why [param inst], whose [param line] taxes every cast in cards, mana or
+## the spell itself, is not cast (the section's head); "" for a tax this
+## cannot count or one that is theirs more than ours.
+static func _cast_tax_refusal(g: MtgGame, pilot, inst: CardInstance, trig: TriggeredAbility,
+		line: Array) -> String:
+	var us: int = pilot.pid
+	var them := g.opponent_of(us)
+	var ours := _cast_tax_on(g, pilot, inst, trig, line, us)
+	var theirs := _cast_tax_on(g, pilot, inst, trig, line, them)
+	if ours < 0.0 or theirs < 0.0:
+		return ""
+	var kind := String(line[2])
+	if kind == "name" or kind == "all":
+		return "" if theirs > ours else "it would counter no more of theirs than of ours"
+	if theirs <= 0.0:
+		return "its toll would charge them nothing"
+	var lead := signf(float(_attack_power(g, us, null) - _attack_power(g, them, null)))
+	if ours > theirs + lead * TAX_LEAD:
+		return "its toll would take more of ours than of theirs"
+	return ""
+
+
+## What one cast tax is expected to take from [param who] over [constant
+## PUNISH_TURNS] turns — cards, casts, or spells countered; negative for a
+## line this cannot count.
+static func _cast_tax_on(g: MtgGame, pilot, inst: CardInstance, trig: TriggeredAbility,
+		line: Array, who: int) -> float:
+	var ours: bool = who == pilot.pid
+	var player = g.players[who]
+	var turns := float(PUNISH_TURNS)
+	var spells := _spells_to_come(g, pilot, inst, who)
+	var amount := int(line[1])
+	match String(line[2]):
+		"card":
+			var size: int = player.hand.size() - (1 if ours and inst.zone == Mtg.Zone.HAND else 0)
+			return float(amount) * minf(spells, floorf(float(size) / 2.0))
+		"mana":
+			if amount < 0 or trig.condition.is_valid():
+				return -1.0   # a price by the spell, a kind of spell: not guessed at
+			var made := _free_mana(g, who)
+			for land in player.battlefield:
+				if land.is_land() and not land.phased_out:
+					made += 1.0
+			var each := maxf(_mana_to_spend(g, pilot, inst, who) / spells, 1.0)
+			return minf(spells, made * turns / each) \
+				- minf(spells, made * turns / (each + float(amount)))
+	var by_name: bool = String(line[2]) == "name"
+	if not by_name and not trig.condition.is_valid():
+		return spells
+	var names := {}   # the names out on the table: either side's, for our cards
+	var shown := 0    # what [param who] shows of the name or the kind
+	for perm in g.all_battlefield():
+		if perm.phased_out or perm.face_down or perm.is_token or perm == inst:
+			continue
+		if by_name:
+			if perm.is_land():
+				continue
+			if perm.controller_id == who and not names.has(perm.data.card_name):
+				shown += 1
+			names[perm.data.card_name] = true
+		elif perm.controller_id == who and trig.condition.call(g, inst,
+				GameEvent.new(Mtg.EventType.SPELL_CAST, {"instance": perm, "controller": who})):
+			shown += 1
+	if not ours:
+		return float(player.hand.size() + PUNISH_TURNS) * minf(float(shown) * COPY_SHARE, 1.0)
+	var shut := 0.0
+	var held := {}
+	for card in player.hand:
+		if card == inst or card.is_land():
+			continue
+		var card_name: String = card.data.card_name
+		if by_name:
+			if names.has(card_name) or held.has(card_name):
+				shut += 1.0
+			held[card_name] = true
+		elif trig.condition.call(g, inst,
+				GameEvent.new(Mtg.EventType.SPELL_CAST, {"instance": card, "controller": who})):
+			shut += 1.0
+	if by_name and not player.deck_names.is_empty():
+		var listed := 0
+		for card_name in player.deck_names:
+			if names.has(card_name) or held.has(card_name):
+				listed += 1
+		shut += turns * float(listed) / float(player.deck_names.size())
+	return shut
+
+
+## Does the pilot's tap plan pay for [param inst] and the mana [param toll]
+## ([method cast_toll_on]) asks on top — an X at one?
+static func _toll_payable(g: MtgGame, pilot, inst: CardInstance, toll: Dictionary) -> bool:
+	var pid: int = pilot.pid
+	var data: CardData = inst.data
+	var row: int = pilot._paying_mode(g, data, inst)
+	var cost: ManaCost = data.cost if row < 0 else g.spell_cost_for(pid, data, 0, row, inst)
+	var x := maxi(int(cost.x_count), 1) if cost.has_x else 0
+	var extra: int = int(g.spell_surcharge(pid, data)) + x + int(toll["mana"]) \
+		+ int(toll["by_value"]) * (data.cost.mana_value() + x)
+	var plan: Array = pilot._plan_taps_from(pilot._mana_sources(g), cost, extra,
+		g.mana_usage_keys(data, inst))
+	return not plan.is_empty() or pilot._free_at(cost, extra)
+
+
+## The mana an X of [param inst] must leave for the toll the table takes
+## for the cast ([method AiPlayer._try_cast_best], on top of the
+## surcharge): the flat prices, and under a price by the mana value half
+## of what is open. 0 with no such line in play, and with the gate off.
+static func cast_mana_toll(g: MtgGame, pilot, inst: CardInstance) -> int:
+	if not pilot.profile.forecasts_tactics \
+			or not g.has_trigger_listener(Mtg.EventType.SPELL_CAST):
+		return 0
+	var toll := cast_toll_on(g, pilot.pid, inst)
+	if toll.is_empty():
+		return 0
+	var mana := int(toll["mana"])
+	if int(toll["by_value"]) > 0:
+		var open := 0
+		for perm in g.players[pilot.pid].battlefield:
+			if not perm.tapped and not perm.phased_out:
+				open += int(pilot._mana_per_tap(perm.cur_mana_abilities))
+		mana += (open + 1) / 2
+	return mana
+
+
+## [param x], the X the pilot sized for [param inst], cut to what leaves
+## the toll on the cast payable — the sizings that do not ask [method
+## cast_mana_toll] (a volley, a chain). [param x] itself with no such toll.
+static func x_under_toll(g: MtgGame, pilot, inst: CardInstance, x: int) -> int:
+	if x <= 0 or not inst.data.cost.has_x:
+		return x
+	var toll := cast_mana_toll(g, pilot, inst)
+	if toll <= 0:
+		return x
+	var data: CardData = inst.data
+	var reach: int = pilot._max_affordable_x(g, data.cost,
+		int(g.spell_surcharge(pilot.pid, data)) + toll, [], data.x_color,
+		g.mana_usage_keys(data, inst))
+	return clampi(reach, 0, x)
+
+
+## Under a card a cast: is [param inst] worth less than the [param cards]
+## cheapest other cards in hand, which its cast would cost?
+static func _card_toll_refused(g: MtgGame, pilot, inst: CardInstance, cards: int) -> bool:
+	var spare: bool = int(pilot._mana_reach(g, null)) >= land_ceiling(g, pilot)
+	var worths: Array = []
+	var lands := 0
+	for card in g.players[pilot.pid].hand:
+		if card == inst:
+			continue
+		if card.is_land():
+			lands += 1
+			worths.append(0.0 if spare or lands > 1 else LAND_BACK)
+		else:
+			worths.append(float(pilot._card_value(card.data)))
+	if worths.is_empty():
+		return false
+	worths.sort()
+	var price := 0.0
+	for index in mini(cards, worths.size()):
+		price += float(worths[index])
+	return float(pilot._card_value(inst.data)) < price and not _cast_all_the_same(g, pilot, inst)

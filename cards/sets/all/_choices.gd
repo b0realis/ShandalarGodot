@@ -13,8 +13,10 @@ static func configure(c: CardData) -> bool:
 			c.opponent_modes = _opponent_modes(c.card_name)
 			c.opponent_mode_hint = _opponent_mode_hint
 			if c.card_name == "Fatal Lore":
-				# SIMPLIFIED (docs/simplified-cards.md, "Fatal Lore"): its zero to two creatures are chosen on resolution, not announcement.
-				c.oracle_text += "\nSIMPLIFIED: the creatures are chosen as this spell resolves, with normal targeting restrictions."
+				# Cast, the chosen mode's own effects resolve: the destroy
+				# mode's creatures are the caster's TARGETS, announced after
+				# the opponent's choice (CR 601.2b-c, OpponentModeCast).
+				c.opponent_mode_effects = {0: [F.Action.new(_lore_draw, "you draw three cards", null, true)], 1: [LoreDestroy.new()]}
 			c.spell(F.Action.new(_opponent_choice, "the outcome the opponent chose as this spell was cast", null, true))
 		"Lim-Dûl's Vault": c.spell(F.Action.new(_vault, "look at five, optionally pay 1 life and repeat; shuffle the rest and order those five on top", null, true))
 		"Phyrexian Portal": c.activated(F._ability("{3}", false, F.Action.new(_portal, "opponent divides your top ten into two hidden piles; exile one and search the other", TargetSpec.opponent(), true)))
@@ -91,6 +93,31 @@ static func _opponent_choice(g: MtgGame, s: CardInstance, pid: int, _t: TargetRe
 		# Both at once (the bug campaign c12, h3-3).
 		g.depart_together(selected, func(card: CardInstance) -> void: g.destroy(card, false))
 		S._draw_up_to(g, s, null, other, 3)
+
+static func _lore_draw(g: MtgGame, _s: CardInstance, pid: int, _t: TargetRef, _x: int) -> void:
+	g.draw_cards(pid, 3)
+## Fatal Lore's second mode: "You destroy up to two target creatures that
+## player controls. They can't be regenerated. That player draws up to
+## three cards." Zero targets is a legal choice and the rest still happens;
+## a target that became illegal is left alone (CR 608.2b).
+class LoreDestroy extends EffectBase:
+	func _init() -> void:
+		target_spec = TargetSpec.creature("target creature that player controls").with_source_filter(_theirs)
+		target_min = 0
+		target_max = 2
+		resolves_untargeted = true
+	static func _theirs(_g: MtgGame, s: CardInstance, i: CardInstance) -> bool:
+		return s != null and i.controller_id != s.controller_id
+	func resolve_multi(g: MtgGame, s: CardInstance, pid: int, targets: Array, _x := 0) -> void:
+		var doomed: Array[CardInstance] = []
+		for t in targets:
+			var card := g.find_instance(t.instance_id)
+			if card != null and card.zone == Mtg.Zone.BATTLEFIELD: doomed.append(card)
+		# Both at once (the bug campaign c12, h3-3).
+		g.depart_together(doomed, func(card: CardInstance) -> void: g.destroy(card, false))
+		S._draw_up_to(g, s, null, 1 - pid, 3)
+	func describe() -> String:
+		return "destroy up to two target creatures that player controls; that player draws up to three cards"
 
 static func _tutor(g: MtgGame, pid: int, cards: Array[CardInstance], prompt: String, optional := true) -> void:
 	var pick := g.agents[pid].choose_card(g, pid, cards, prompt, optional)

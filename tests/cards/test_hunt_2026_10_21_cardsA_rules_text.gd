@@ -289,7 +289,7 @@ func test_illusionary_mask_choice_may_be_declined() -> void:
 	var bear := give_hand(0, "Grizzly Bears")
 	g.agents[0] = DeclinesCards.new()
 	advance_to_step(Mtg.Step.MAIN1)
-	add_mana(0, Mtg.ManaColor.C, 2)
+	add_mana(0, Mtg.ManaColor.G, 2)   # the creature's own colour: the Mask checks it since 2026-11-27
 	assert_ok(g.activate_ability(0, mask, 0, [], 2))
 	resolve_stack()
 	assert_eq(bear.zone, Mtg.Zone.HAND, "\"you MAY choose\": nothing was chosen")
@@ -299,7 +299,7 @@ func test_illusionary_mask_still_masks_the_chosen_creature() -> void:
 	var mask := put_battlefield(0, "Illusionary Mask")
 	var bear := give_hand(0, "Grizzly Bears")
 	advance_to_step(Mtg.Step.MAIN1)
-	add_mana(0, Mtg.ManaColor.C, 2)
+	add_mana(0, Mtg.ManaColor.G, 2)   # the creature's own colour: the Mask checks it since 2026-11-27
 	assert_ok(g.activate_ability(0, mask, 0, [], 2))
 	resolve_stack()
 	assert_eq(bear.zone, Mtg.Zone.BATTLEFIELD)

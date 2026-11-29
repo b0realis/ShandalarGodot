@@ -33,7 +33,7 @@ func test_a_masked_creature_is_not_a_sighting() -> void:
 	var mask := put_battlefield(0, "Illusionary Mask")
 	var wurm := give_hand(0, "Craw Wurm")
 	advance_to_step(Mtg.Step.MAIN1)
-	add_mana(0, Mtg.ManaColor.C, 6)
+	add_mana(0, Mtg.ManaColor.G, 6)   # the creature's own colour: the Mask checks it since 2026-11-27
 	assert_ok(g.activate_ability(0, mask, 0, [], 6))
 	resolve_stack()
 	assert_true(wurm.face_down, "the creature is masked")

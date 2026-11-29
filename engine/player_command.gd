@@ -1,0 +1,518 @@
+class_name PlayerCommand
+extends RefCounted
+## CONTROLLING ANOTHER PLAYER (Word of Command, CR 720): while one stack
+## object resolves, the decisions of one seat are made by the other.
+##
+## THE STATE is one key on the resolving [StackItem], nothing on the game:
+## `cost_paid["_command"] = {"victim": seat, "by": seat}` (plus `"casting"`
+## on Word of Command's own item, for the length of its resolution). It is
+## put on the spell the controlled player was made to cast and stays there
+## for that spell's life on the stack, so "you control the player while that
+## spell is resolving" needs no clean-up: the command is read off
+## `MtgGame._resolving_item` and ends with the resolution. A stack item is
+## rewound by [GameSnapshot] and journaled like any other, so the pre-flight
+## probe and a search node undo it with everything else.
+##
+## THE REDIRECT is in one place, the [DecisionAgent] funnel: every
+## `choose_*` first asks [method boss], and a commanded seat's question is
+## handed — with the seat's own pid, so the card asking reads the same
+## hand, library and board as ever — to the controller's agent. The filed
+## [PlayerChoice] is then re-stamped with the CONTROLLER's seat
+## ([method restamp]): everything that decides who is asked (the pre-flight
+## hold, [method MtgGame.answer_choice], the duel screen, a network table's
+## referee) reads `PlayerChoice.pid` and so asks the controller, unchanged.
+##
+## THE FORCED PLAY is [method run]. Rulings: a spell cast while another
+## resolves ignores the timing of its card type (CR 608.2g) and nothing
+## else; a land is played only in the controlled player's own turn with a
+## land drop left (CR 305.2, 305.3); the only mana abilities activated are
+## those of lands the controlled player controls, by the engine's planner
+## and exactly a plan for the cost — what such a tap makes beyond the cost
+## (a Mana Flare's share) is not kept, mana that was floating before is.
+
+const KEY := "_command"
+
+const OBJECT_COSTS := preload("res://engine/additional_object_costs.gd")
+
+## The longest list of X values offered.
+const MAX_X := 99
+
+
+## The command the object resolving right now carries, {} for none.
+static func current(game: MtgGame) -> Dictionary:
+	if game == null or game._resolving_item == null:
+		return {}
+	var found: Variant = game._resolving_item.cost_paid.get(KEY)
+	if not (found is Dictionary):
+		return {}
+	var item: StackItem = game._resolving_item
+	var command: Dictionary = found
+	# The record a COPY of the forced spell inherits (CR 707.10) is no
+	# command: its controller cast nothing under anyone's control.
+	if not bool(command.get("casting", false)) and (item.card == null
+			or item.card.is_copy or item.controller != int(command.get("victim", -1))):
+		return {}
+	return command
+
+
+## The seat that answers [param pid]'s questions right now: [param pid]
+## itself, except while an object that commands it resolves.
+static func decision_seat(game: MtgGame, pid: int) -> int:
+	var command := current(game)
+	if command.is_empty() or int(command.get("victim", -1)) != pid:
+		return pid
+	var by := int(command.get("by", pid))
+	if by < 0 or by >= game.agents.size() or game.agents[by] == null:
+		return pid
+	return by
+
+
+## The agent that answers [param pid]'s question in [param asker]'s place,
+## or null when [param asker] answers it itself (the funnel's one question).
+static func boss(game: MtgGame, pid: int, asker: DecisionAgent) -> DecisionAgent:
+	if game == null or game._resolving_item == null:
+		return null
+	var seat := decision_seat(game, pid)
+	if seat == pid:
+		return null
+	var agent: DecisionAgent = game.agents[seat]
+	return null if agent == asker else agent
+
+
+## A question about to be filed: one a controller answered is the
+## CONTROLLER's question, and every question of the forced play itself is a
+## question of Word of Command's resolution (so a cost the controlled
+## player pays is held open by the pre-flight like any other).
+static func restamp(game: MtgGame, choice: PlayerChoice) -> void:
+	var command := current(game)
+	if command.is_empty():
+		return
+	if bool(command.get("casting", false)):
+		choice.is_cost = false
+	choice.pid = decision_seat(game, choice.pid)
+
+
+## Is Word of Command's own resolution making its player play a card right
+## now? [method MtgGame.play_land] reads it: such a land is played with a
+## spell resolving.
+static func playing(game: MtgGame) -> bool:
+	return bool(current(game).get("playing", false))
+
+
+# ------------------------------------------------------------ the forced play --
+
+## Word of Command resolving: [param by] looks at [param victim]'s hand,
+## chooses a card, and [param victim] plays it if able, every decision
+## [param by]'s.
+static func run(game: MtgGame, by: int, victim: int) -> void:
+	var them := game.players[victim].player_name
+	var you := game.players[by].player_name
+	var hand: Array[CardInstance] = game.players[victim].hand.duplicate()
+	game.log_line("%s looks at %s's hand" % [you, them])
+	if hand.is_empty():
+		return
+	var names: Array = []
+	for inst in hand:
+		names.append(inst.data.card_name)
+	game.reveal_information(by, "%s's hand" % them, names)
+	var item: StackItem = game._resolving_item
+	var stamped := item != null and not item.cost_paid.has(KEY)
+	if stamped:
+		game._rec(item, &"cost_paid")
+		item.cost_paid[KEY] = {"victim": victim, "by": by, "casting": true}
+	# Best first for a seat that takes the first: a spell with a target the
+	# controller will aim, any other instant or sorcery, a permanent, and
+	# last what cannot be played at all.
+	var ranked: Array[CardInstance] = hand.duplicate()
+	var rank := {}
+	for inst in hand:
+		rank[inst.id] = _rank(game, victim, inst)
+	ranked.sort_custom(func(a: CardInstance, b: CardInstance) -> bool:
+		if int(rank[a.id]) != int(rank[b.id]):
+			return int(rank[a.id]) < int(rank[b.id])
+		return a.id < b.id)
+	var card := game.agents[by].choose_card(game, by, ranked,
+		"Choose a card for %s to play." % them, false, false, true)
+	if card == null or not hand.has(card):
+		card = ranked[0]
+	game.log_line("%s chooses %s" % [you, card.data.card_name], card)
+	if not _play(game, victim, card):
+		game.log_line("%s can't play %s" % [them, card.data.card_name], card)
+	if stamped:
+		game._rec(item, &"cost_paid")
+		item.cost_paid.erase(KEY)
+
+
+static func _rank(game: MtgGame, victim: int, inst: CardInstance) -> int:
+	if inst.is_land():
+		return 2 if game.active_player == victim and game.land_drop_available(victim) else 3
+	if _open_rows(game, victim, inst).is_empty():
+		return 3
+	if inst.data.is_permanent_type():
+		return 2
+	return 0 if not game._spell_target_specs(inst.data, 0).is_empty() else 1
+
+
+## Run [param action] with the controlled seat holding priority and
+## [param card] free of its type's timing (CR 608.2g), with nothing held
+## open on the way: every question it asks is one of the resolution's.
+static func _as_player(game: MtgGame, victim: int, card: CardInstance,
+		action: Callable) -> Variant:
+	var item: StackItem = game._resolving_item
+	var command: Variant = item.cost_paid.get(KEY) if item != null else null
+	if command is Dictionary:
+		game._rec(item, &"cost_paid")
+		(command as Dictionary)["playing"] = true
+	var was_priority := game.priority_player
+	var was_passes := game._passes
+	var was_interactive := game.interactive_choices
+	game._rec(game, &"priority_player")
+	game._rec(game, &"flash_permissions")
+	game.priority_player = victim
+	game.interactive_choices = false
+	var grant := {"player": victim, "desc": "",
+		"filter": func(_g: MtgGame, inst: CardInstance) -> bool: return inst == card}
+	game.flash_permissions.append(grant)
+	var result: Variant = action.call()
+	game._rec(game, &"flash_permissions")
+	game.flash_permissions.erase(grant)
+	game.interactive_choices = was_interactive
+	game._rec(game, &"priority_player")
+	game._rec(game, &"_passes")
+	game.priority_player = was_priority
+	game._passes = was_passes
+	if command is Dictionary and item.cost_paid.get(KEY) is Dictionary:
+		game._rec(item, &"cost_paid")
+		(item.cost_paid[KEY] as Dictionary).erase("playing")
+	return result
+
+
+static func _play(game: MtgGame, victim: int, card: CardInstance) -> bool:
+	if card.is_land():
+		if game.active_player != victim or not game.land_drop_available(victim):
+			return false
+		var refused: String = _as_player(game, victim, card,
+			func() -> String: return game.play_land(victim, card))
+		return refused == "" and card.zone != Mtg.Zone.HAND
+	return bool(_as_player(game, victim, card,
+		func() -> bool: return _cast(game, victim, card)))
+
+
+## The payment rows of [param card] that can be announced and paid now.
+static func _open_rows(game: MtgGame, victim: int, card: CardInstance) -> Array[int]:
+	return _as_player(game, victim, card, func() -> Array[int]:
+		var out: Array[int] = []
+		for mode in maxi(1, game.payment_rows(victim, card).size()):
+			if _x_values(game, victim, card, mode).is_empty():
+				continue
+			out.append(mode)
+		return out)
+
+
+## The printed row [param mode] casts (a granted row casts a printed one).
+static func _effects_mode(game: MtgGame, victim: int, card: CardInstance, mode: int) -> int:
+	var rows := game.payment_rows(victim, card)
+	if mode >= 0 and mode < rows.size():
+		return int(Dictionary(rows[mode]).get("effects_mode", mode))
+	return mode
+
+
+## The targeting effects of row [param mode] whose targets the caster names.
+static func _targeting(game: MtgGame, victim: int, card: CardInstance, mode: int) -> Array:
+	var out: Array = []
+	if card.data.is_aura():
+		return out
+	var effects: Array = card.data.spell_effects
+	if card.data.is_modal():
+		var printed := clampi(_effects_mode(game, victim, card, mode), 0, card.data.modes.size() - 1)
+		effects = card.data.modes[printed]["effects"]
+	for e in effects:
+		if e.target_spec != null:
+			out.append(e)
+	return out
+
+
+## Can the cost of this announcement be paid, from the pool or by a plan?
+static func _payable(game: MtgGame, victim: int, card: CardInstance, mode: int,
+		x: int, count: int, targets: Array = []) -> bool:
+	var due := game.spell_payment(victim, card.data, x, count, card, mode, targets)
+	var p := game.players[victim]
+	if p.mana_pool.can_pay(due["cost"], due["extra"], due["usage"], p.mana_substitutions):
+		return true
+	if p.any_color_spells > 0 and p.mana_pool.can_pay(due["cost"], due["extra"],
+			due["usage"], p.mana_substitutions, true):
+		return true
+	return not _land_plan(game, victim, due).is_empty()
+
+
+## The plan for [param due] out of what Word of Command allows: the mana
+## already floating and the mana abilities of lands the player controls.
+static func _land_plan(game: MtgGame, victim: int, due: Dictionary) -> Array:
+	var allowed: Array = []
+	for source in ManaPlanner.sources(game, victim):
+		var inst: CardInstance = source[0]
+		if inst == null or (inst.is_land() and inst.zone == Mtg.Zone.BATTLEFIELD
+				and inst.controller_id == victim):
+			allowed.append(source)
+	return ManaPlanner.plan_from(allowed, due["cost"], int(due["extra"]), due["usage"])
+
+
+## The fewest targets row [param mode] takes at [param x], greedily named —
+## null when it has no legal announcement at that X.
+static func _least_targets(game: MtgGame, victim: int, card: CardInstance, mode: int,
+		x: int) -> Variant:
+	return _choose_targets(game, victim, card, mode, x, false)
+
+
+## Every X row [param mode] can be cast for: announceable, with targets,
+## and payable. One entry (0) for a spell without {X}; empty = not castable.
+static func _x_values(game: MtgGame, victim: int, card: CardInstance, mode: int) -> Array[int]:
+	var out: Array[int] = []
+	var tops := 0
+	if card.data.cost.has_x:
+		tops = MAX_X
+		var objects: int = OBJECT_COSTS.max_x(game, victim,
+			game.spell_object_costs(card.data, mode, victim, card), card)
+		if objects >= 0:
+			tops = mini(tops, objects)
+	var misses := 0
+	for x in tops + 1:
+		if game.spell_announce_refusal(victim, card, x, mode) != "" \
+				or game.payment_row_refusal(victim, card, mode, true) != "":
+			misses += 1
+		else:
+			var least: Variant = _least_targets(game, victim, card, mode, x)
+			if least != null and game.cast_refusal(victim, card, least, x, mode) == "" \
+					and _payable(game, victim, card, mode, x, (least as Array).size(), least):
+				out.append(x)
+				misses = 0
+			else:
+				misses += 1
+		# Past what the mana pays nothing more opens.
+		if misses > 12:
+			break
+	return out
+
+
+## The label of [param ref] in a list of targets, namesakes told apart.
+static func _labels(game: MtgGame, refs: Array) -> Array[String]:
+	var labels: Array[String] = []
+	var seen := {}
+	for ref: TargetRef in refs:
+		var label := game.target_label(ref)
+		if not ref.is_player and not ref.is_damage and not ref.is_ability:
+			var inst := game.find_instance(ref.instance_id)
+			if inst != null and inst.zone == Mtg.Zone.BATTLEFIELD:
+				label += " (%s's)" % game.players[inst.controller_id].player_name
+			elif inst != null and inst.zone == Mtg.Zone.STACK:
+				label += " (spell)"
+		seen[label] = int(seen.get(label, 0)) + 1
+		if int(seen[label]) > 1:
+			label += " #%d" % int(seen[label])
+		labels.append(label)
+	return labels
+
+
+## The controlled player's own things first: what a seat that takes the
+## first line aims the spell at.
+static func _order_refs(game: MtgGame, victim: int, refs: Array) -> Array:
+	var mine: Array = []
+	var others: Array = []
+	for ref: TargetRef in refs:
+		var theirs := false
+		if ref.is_player:
+			theirs = ref.player_id == victim
+		elif not ref.is_damage and not ref.is_ability:
+			var inst := game.find_instance(ref.instance_id)
+			theirs = inst != null and inst.controller_id == victim
+		if theirs:
+			mine.append(ref)
+		else:
+			others.append(ref)
+	return mine + others
+
+
+## Name the targets of row [param mode] at [param x], effect by effect as
+## [TargetPlan] groups them. [param ask] false takes the first legal target
+## of every slot and the fewest a slot allows (a probe of "is there an
+## announcement"); true puts each slot to the controlled seat — whose
+## questions the controller answers. Null when a slot has no legal target.
+static func _choose_targets(game: MtgGame, victim: int, card: CardInstance, mode: int,
+		x: int, ask: bool) -> Variant:
+	var chosen: Array = []
+	if card.data.is_aura():
+		var enchant: Array = _order_refs(game, victim,
+			game.legal_targets_at(card.data.aura_target, card, x))
+		if enchant.is_empty():
+			return null
+		chosen.append(_pick(game, victim, card, enchant, false, ask))
+		return chosen
+	for e: EffectBase in _targeting(game, victim, card, mode):
+		var spec: TargetSpec = e.target_spec
+		if not spec.is_supplied_by_caster():
+			continue
+		var span: Vector2i = e.target_range(x)
+		if e.target_count_fn.is_valid():
+			span = e.target_range_at(game, card, x, chosen.duplicate())
+		var lo := span.x
+		var hi := span.y
+		var earlier: Array = chosen.duplicate()
+		var group: Array = []
+		var total := e.divided_amount_at(game, card, x) if e.is_divided() else 0
+		if e.is_divided() and total <= 0:
+			lo = 0
+			hi = 0
+		while hi < 0 or group.size() < hi:
+			if e.is_divided() and group.size() >= total:
+				break
+			var legal: Array = []
+			for ref: TargetRef in game.legal_targets_at(spec, card, x,
+					earlier + group if spec.compare_within_group else earlier):
+				var taken := false
+				for had: TargetRef in group:
+					taken = taken or had.same_object(ref)
+				if not taken:
+					legal.append(ref)
+			var required := group.size() < lo and not e.target_count_is_x
+			if e.target_count_is_x:
+				required = true   # X targets, as many as exist (TargetPlan)
+			if legal.is_empty():
+				if required and not e.target_count_is_x:
+					return null
+				break
+			if not required:
+				# One more target is offered only while its cost can be paid.
+				if not ask or not _payable(game, victim, card, mode, x,
+						chosen.size() + group.size() + 1):
+					break
+			var picked: Variant = _pick(game, victim, card,
+				_order_refs(game, victim, legal), not required, ask)
+			if picked == null:
+				break
+			group.append(picked)
+		if group.size() < lo and not e.target_count_is_x:
+			return null
+		if e.is_divided() and group.size() > 1:
+			group = _divide(game, victim, card, group, total, ask)
+		chosen.append_array(group)
+	return chosen
+
+
+static func _pick(game: MtgGame, victim: int, card: CardInstance, refs: Array,
+		may_stop: bool, ask: bool) -> Variant:
+	if not ask:
+		return refs[0]
+	var labels := _labels(game, refs)
+	if may_stop:
+		labels.append("No more targets")
+	if labels.size() == 1:
+		return refs[0]
+	var index := game.agents[victim].choose_option(game, victim, labels,
+		"%s: choose a target." % card.data.card_name, 0)
+	if index < 0 or index >= refs.size():
+		return null
+	return refs[index]
+
+
+static func _divide(game: MtgGame, victim: int, card: CardInstance, group: Array,
+		total: int, ask: bool) -> Array:
+	var out: Array = []
+	var left := total
+	for i in group.size():
+		var ref: TargetRef = group[i]
+		var after := group.size() - 1 - i
+		var amount := left
+		if after > 0:
+			amount = 1
+			if ask and left - after > 1:
+				amount = game.agents[victim].choose_number(game, victim, 1, left - after,
+					"%s: how much for %s?" % [card.data.card_name, game.target_label(ref)],
+					left - after)
+		out.append(ref.with_amount(amount))
+		left -= amount
+	return out
+
+
+## The controlled player casts [param card] if able: the row, X and the
+## targets asked of that seat (answered by the controller), their lands'
+## mana abilities activated for the cost and no more. True when the spell
+## went on the stack.
+static func _cast(game: MtgGame, victim: int, card: CardInstance) -> bool:
+	var rows: Array[int] = []
+	var x_by_row := {}
+	var all_rows := game.payment_rows(victim, card)
+	for mode in maxi(1, all_rows.size()):
+		var values := _x_values(game, victim, card, mode)
+		if not values.is_empty():
+			rows.append(mode)
+			x_by_row[mode] = values
+	if rows.is_empty():
+		return false
+	var mode := rows[0]
+	if rows.size() > 1:
+		var row_labels: Array[String] = []
+		for m in rows:
+			row_labels.append(String(Dictionary(all_rows[m]).get("label", "")) if m < all_rows.size() else "")
+			if row_labels[-1] == "":
+				row_labels[-1] = "Cast %s" % card.data.card_name
+		mode = rows[game.agents[victim].choose_option(game, victim, row_labels,
+			"%s: choose how it is cast." % card.data.card_name, 0)]
+	var x := 0
+	var values: Array[int] = x_by_row[mode]
+	if values.size() > 1:
+		var x_labels: Array[String] = []
+		for value in values:
+			x_labels.append(str(value))
+		x = values[game.agents[victim].choose_option(game, victim, x_labels,
+			"%s: choose X." % card.data.card_name, values.size() - 1)]
+	else:
+		x = values[0]
+	var chosen: Variant = _choose_targets(game, victim, card, mode, x, true)
+	if chosen == null or game.cast_refusal(victim, card, chosen, x, mode) != "":
+		# What the controller named does not make a legal announcement
+		# (a rule the lists above do not model): the plain one, then.
+		chosen = _least_targets(game, victim, card, mode, x)
+		if chosen == null or game.cast_refusal(victim, card, chosen, x, mode) != "":
+			return false
+	var targets: Array = chosen
+	# MANA ABILITIES OF THEIR LANDS, ONLY FOR THIS CARD: the plan for this
+	# cost, run as every payment a resolution makes is ([method MtgGame
+	# .try_pay]).
+	var due := game.spell_payment(victim, card.data, x, targets.size(), card, mode, targets)
+	var p := game.players[victim]
+	var wild := p.any_color_spells > 0
+	var floating: Dictionary = p.mana_pool._mana.duplicate(true)
+	var floating_restricted: Dictionary = p.mana_pool._restricted.duplicate(true)
+	if not p.mana_pool.can_pay(due["cost"], due["extra"], due["usage"], p.mana_substitutions, wild):
+		var plan := _land_plan(game, victim, due)
+		if plan.is_empty():
+			return false
+		game._engine_paying += 1
+		for step in plan:
+			if p.mana_pool.can_pay(due["cost"], due["extra"], due["usage"], p.mana_substitutions, wild):
+				break
+			if step[0] == null:
+				continue
+			if ManaPlanner.run_step(game, victim, step) != "":
+				break
+		game._engine_paying -= 1
+	var refused := game.cast_spell(victim, card, targets, x, mode)
+	var cast := refused == "" and card.zone == Mtg.Zone.STACK
+	# The mana those taps made is spent on this card or not at all: the pool
+	# keeps no more of any kind than was floating before.
+	var pool := p.mana_pool
+	for color in pool._mana.keys():
+		pool._mana[color] = mini(int(pool._mana[color]), int(floating.get(color, 0)))
+	for key in pool._restricted.keys():
+		var before: Dictionary = floating_restricted.get(key, {})
+		for color in (pool._restricted[key] as Dictionary).keys():
+			pool._restricted[key][color] = mini(int(pool._restricted[key][color]),
+				int(before.get(color, 0)))
+	if not cast:
+		return false
+	var made := game.find_stack_item(card)
+	if made != null:
+		var by := decision_seat(game, victim)
+		game._rec(made, &"cost_paid")
+		made.cost_paid[KEY] = {"victim": victim, "by": by}
+	return true

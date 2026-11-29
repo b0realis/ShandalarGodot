@@ -73,20 +73,9 @@ static func _lyre(g: MtgGame, s: CardInstance, pid: int, t: TargetRef, _x: int) 
 	if g.flip_coin(pid): g.deal_damage(s, t, _creatures(g, pid))
 	else: g.deal_damage(s, TargetRef.player(pid), _creatures(g, t.player_id))
 static func _chaos(g: MtgGame, _s: CardInstance, pid: int, t: TargetRef, _x: int) -> void:
-	var stakes := 1
-	# State-based losses wait until the entire resolving spell finishes.
-	g.begin_simultaneous()
-	for round_index in 30:
-		var won := g.flip_coin(pid)
-		g.adjust_life(pid, stakes if won else -stakes)
-		g.adjust_life(t.player_id, -stakes if won else stakes)
-		if round_index == 29:
-			g.log_line("Game of Chaos: the documented 30-flip safety limit was reached")
-			break
-		var chooser := pid if won else t.player_id
-		if not g.agents[chooser].choose_yes_no(g, chooser, "Game of Chaos: flip again for %d life?" % (stakes * 2), false): break
-		stakes *= 2
-	g.end_simultaneous()
+	# Every flip, the doubling stakes and the winner's choice to go on, with
+	# no limit on the flips: cards/sets/ice/_game_of_chaos.gd.
+	preload("res://cards/sets/ice/_game_of_chaos.gd").resolve(g, pid, t.player_id)
 static func _quoz(g: MtgGame, _s: CardInstance, pid: int, t: TargetRef, _x: int) -> void:
 	var who := t.player_id
 	if not g.players[who].library.is_empty() and g.agents[who].choose_yes_no(g, who, "Ante the top card of your library to avoid Amulet of Quoz's coin flip?", true):

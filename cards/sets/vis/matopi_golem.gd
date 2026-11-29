@@ -5,8 +5,8 @@ extends CardScript
 ## With other regeneration shields up, its controller chooses which one a
 ## destruction uses (CR 616.1); the counter comes only with its own
 ## (cards/sets/vis/_creatures.gd ThisWayRegeneration).
-## SIMPLIFIED (docs/simplified-cards.md, "Matopi Golem"): for lethal combat
-## damage a human seat is not asked — the rider-free shield is used first.
+## A human seat is asked for lethal combat damage too: the damage step is
+## held on the question (engine/regeneration_hold.gd).
 
 func build() -> CardData:
 	var c := CardData.new("Matopi Golem", "{5}", Mtg.CardType.CREATURE | Mtg.CardType.ARTIFACT)

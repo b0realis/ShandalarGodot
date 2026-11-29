@@ -182,7 +182,7 @@ func test_abilities_glossary_is_the_final_help_chapter() -> void:
 			"Mana conversion", "High Tide", "Night Soil", "Unblocked-attack",
 			"Snow lands", "Cumulative upkeep", "Restricted mana", "Delayed card draws", "Wind counters",
 			"Abilities in the graveyard", "Playing cards from exile", "Storing mana", "Borrowing and holding", "Claims on dead creatures",
-			"Melee", "Gaze of Pain", "Drought", "Soul Burn", "digital adaptations", "30 flips",
+			"Melee", "Gaze of Pain", "Drought", "Soul Burn", "digital adaptations", "no limit on its flips",
 			"Finite counters", "Giant Oyster", "Damage redirection", "Shroud permission", "Timmerian Fiends",
 			"Pitch spells", "Elvish Spirit Guide", "Viscerid Drone", "Primitive Justice", "Phyrexian Portal",
 			"Regeneration rewards", "Thought Lash", "Storm Cauldron", "Alliances digital adaptations"]:

@@ -98,12 +98,5 @@ func test_fiends_owner_may_ante_to_keep_artifact() -> void:
 	assert_eq(fiends.owner_id, 0)
 	assert_eq(g.players[1].ante.size(), 1)
 
-func test_fiends_digital_token_limit_is_visible_and_enforced() -> void:
-	var fiends := put_battlefield(0, "Timmerian Fiends")
-	var token := g.create_token(1, CardData.new("Token artifact", "", Mtg.CardType.ARTIFACT))[0]
-	assert_string_contains(fiends.data.oracle_text, "only nontoken")
-	add_mana(0, Mtg.ManaColor.B, 3)
-	assert_refused(g.activate_ability(0, fiends, 0, [TargetRef.card(token)]))
-	fiends.is_token = true
-	var artifact := put_battlefield(1, "Sol Ring")
-	assert_refused(g.activate_ability(0, fiends, 0, [TargetRef.card(artifact)]), "token copies")
+# Timmerian Fiends' token limit was lifted on 2026-11-27: tokens as targets
+# and as the activating copy are pinned in test_c1127e_ledger2_fiends.gd.

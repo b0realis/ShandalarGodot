@@ -22354,6 +22354,103 @@ them to properly implemented cards").
     Wonders; attacks under Sands of Time or Marble Titan; X permanents
     under a land cap.
 
+## 2026-11-27 — Version 0.70.16
+
+Version 0.70.16 (Android version code 70016). Its notes are
+`docs/releases/0.70.16.md`. LAN stays protocol 32; saves stay v9. The
+"Left" list of 0.70.15, on the owner's word ("Go with this"); seven
+fixers at once, each with its own files.
+
+- **The ledger (`docs/simplified-cards.md`):**
+  - **Word of Command** is the printed card (the Oracle text the pack
+    recipes carry): `PlayerCommand` (`engine/player_command.gd`),
+    `WordOfCommandEffect`; one key on the resolving stack item, and the
+    `DecisionAgent` funnel hands a commanded seat's questions to the
+    controller (so the duel screen, hotseat and the LAN referee, which
+    route by `awaiting_choice.pid`, needed no edit). A spell is cast
+    during the resolution whatever its type's timing; a land only on the
+    controlled player's own turn with a drop left; only that player's
+    lands pay, mana already floating is kept. The row stays for one
+    thing: the planner, not the controller, picks which lands pay.
+  - **Shahrazad:** the subgame engine exists (`engine/subgame.gd`,
+    `SubgameEffect`; a nested `MtgGame`, libraries in and back, half
+    life rounded up, nesting), tested headless and SWITCHED OFF
+    (`Subgame.enabled`): the duel screen is bound to one game and the
+    LAN referee runs one; until they can host a nested game the card is
+    the coin flip and the row stays.
+  - **Illusionary Mask:** the colors of X (`engine/x_payment.gd`; the
+    activation's mana recorded on its stack item, the X bill quoted in
+    the dearest maskable creature's pips so every payer taps the right
+    colors). The row stays for face-down casting.
+  - **Game of Chaos:** no cap (`cards/sets/ice/_big_stake.gd`: exact
+    stakes; life moved within ±2^61, the rest kept by the resolving
+    spell; a stop at 10,000 flips that needs 9,999 answers of yes). Row
+    deleted.
+  - **Timmerian Fiends:** artifact tokens are targets
+    (`MtgGame.change_token_owner`), a token copy may activate (it is no
+    more at resolution: no exchange, the artifact to its owner's
+    graveyard unless they ante — a reading worth a second look). Row
+    deleted.
+  - **Regeneration shields on combat damage:** a human seat is asked
+    before the damage is dealt (`engine/regeneration_hold.gd`; two new
+    held actions, `combat_damage` and `damage_deaths`). Row deleted with
+    its four markers. Not held: the end-of-combat and end-step pools,
+    and lethal damage that appears while a cost is paid.
+  - **Fatal Lore:** real targets, chosen after the opponent's mode
+    inside the one cast (`engine/opponent_mode_cast.gd`,
+    `CardData.opponent_mode_effects`). Row deleted.
+- **Engine fixes:**
+  - A permanent with "whenever a player casts a spell" heard its own
+    cast from the stack (the rule made for Mana Vortex's "When you cast
+    this spell"): Nether Void countered itself, Spellshock shocked its
+    caster. Only a trigger marked `TriggeredAbility.hears_own_cast`
+    hears it now.
+  - A color change made to a spell stayed on the card after it was
+    countered, exiled from the stack or resolved as an instant
+    (`_forget_x` clears `color_override`).
+  - The LAN referee did not show the caster which mode the opponent
+    chose (`practice_match.gd`, a string in the stack entry).
+- **Spell timing (`SpellTiming`, "the wards"):** a prevent-the-next
+  shield or a one-shot regeneration for one creature is cast on the
+  pilot's creature in answer to what names it, or in a declared combat
+  that kills it, when the forecast ends about a card better; X is what
+  is prevented; Debt of Loyalty also on the other side's dying
+  creature. Temper was already answered by Pack 9's reading.
+- **Combat (`CombatReads`):** the surprise blocker made of a card (Sneak
+  Attack, Apprentice Necromancer); the evasion bought with the body
+  (Varchild's Crusader, Barbarian Guides: Dark Maze's rule); the attack
+  under an untap lock (`holds_tapped`, `swings_back`, `under_locks`).
+- **Cast taxes (`OwnGoal`):** life, card, mana and counter-by-name tolls
+  on every cast (Spellshock, Oppression, Nether Void, Bazaar of Wonders,
+  In the Eye of Chaos, Presence of the Master) priced for both sides,
+  and play under one.
+- **Tests:** the card packs are switched on once for a file
+  (`CardPacks.set_enabled_many`), not for every board: seven files had
+  taken a CI shard past its 40 minutes (0.70.15's first run).
+- **Left:**
+  - The owner's play notes of 2026-11-27, saved for later, unexamined:
+    Humble did not take Cockatrice's ability (the creature it blocked
+    still died); the computer never uses Tawnos's Weaponry; the computer
+    never pings its own Fungusaur.
+  - Shahrazad's screen and LAN hosting. Word of Command: the controller
+    choosing the lands; the computer as controller picks a legal play,
+    not the most harmful one, and still values the card as a discard.
+  - The computer never activates Illusionary Mask; it does not value
+    which shield to save, nor an opponent's mode from the board.
+  - `_hold_cost_choice` counts a question put to a seat that is never
+    held (worked round for the opponent's mode and Fatal Lore's targets;
+    a general fix would break Camouflage's read).
+  - The pack ZIPs' own notes (Pack 1: Word of Command; Pack 3: Game of
+    Chaos; Pack 4: Timmerian Fiends) still state the old adaptations
+    until the packs are next rebuilt; `pack_recipes.gd` and the
+    packaging manifests were left as they are, deliberately: changing
+    those notes means changing the pack recipes and manifests, and
+    that waits for the owner's word. The in-game Help is correct.
+  - "Any target" prevention (Guardian Angel, Bandage, Remedy); a switch
+    at the other player's end step; the two-turn cost of a body kept
+    home under Sands of Time; an X spell in a response under a mana
+    toll; casting its own In the Eye of Chaos.
+
 ## Standing quality gates
 
 - `./run_tests.sh` green on every commit; new code ships with tests.

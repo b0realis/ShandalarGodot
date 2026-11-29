@@ -31,7 +31,7 @@ func build() -> CardData:
 		.triggered(TriggeredAbility.new(
 			Mtg.EventType.SPELL_CAST, _toll,
 			"When you cast this spell, counter it unless you sacrifice a land.",
-			_own_cast)) \
+			_own_cast).on_own_cast()) \
 		.triggered(TriggeredAbility.new(
 			Mtg.EventType.UPKEEP_START, _grind,
 			"At the beginning of each player's upkeep, that player sacrifices a land of their choice.")) \

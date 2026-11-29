@@ -371,6 +371,13 @@ func view(pid: int) -> Dictionary:
 				else (item.trigger.modes if item.trigger != null else [])
 			if item.mode >= 0 and item.mode < modes.size():
 				details += " — " + String(modes[item.mode].get("label", "Chosen mode"))
+			# "An opponent chooses one —": the mode chosen as it was cast is
+			# public (CardData.opponent_modes); the caster's seat reads it here.
+			var chosen := int(item.cost_paid.get("_opponent_mode", -1))
+			if item.kind == Mtg.StackKind.SPELL and item.card != null and chosen >= 0 \
+					and chosen < item.card.data.opponent_modes.size():
+				details += " — %s chose: %s" % [game.players[1 - item.controller].player_name,
+					item.card.data.opponent_modes[chosen]]
 		else: details += " — choosing mode or targets"
 		stack.append({"name": "Effect" if item.card == null else ("Face-down creature" if item.card.face_down else item.card.data.card_name),
 			"controller": item.controller, "details": details, "x": item.x_value, "targets": targets})

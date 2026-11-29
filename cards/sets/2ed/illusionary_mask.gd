@@ -40,14 +40,18 @@ extends CardScript
 ## stack is an engine mechanic, not a prompt, and the owner's ruling of
 ## that day asks for the simple thing that reuses what exists.
 ##
-## SIMPLIFIED too (same ledger row; campaign 2026-10, w1-8): "whose mana
-## cost could be paid by some amount of, or all of, the mana you spent on
-## {X}" is read as MANA VALUE <= X — the colours of the mana spent are not
-## checked, so five colourless mana can mask a Serra Angel ({3}{W}{W}). The
-## engine keeps no record of which mana paid an activation's {X} (only the
-## storage artifacts ask for one, a question per mana), and asking it here
-## would put X colour questions before every Mask activation.
-
+## THE COLOUR CHECK (campaign 2026-11-27; until then any creature of mana
+## value <= X was offered, and five colourless mana masked a Serra Angel):
+## "whose mana cost could be paid by some amount of, or all of, the mana
+## you spent on {X}". Each activation quietly records the mana that paid it
+## ([member ActivatedAbility.record_mana_spent]) and the resolution offers
+## only the creatures that mana could pay for (`could_pay`,
+## engine/x_payment.gd). Nobody is asked X colour questions: the BILL for
+## the X asks for the colours of the dearest creature in hand the payer can
+## meet ([method _wanted_shapes]) — `{W}{W}` and three more for an X of 5
+## with a Serra Angel — so the auto-tap and the computer tap the right
+## lands. A player who means another creature floats its mana first: mana
+## that already covers the X is spent as floated.
 
 ## "Activate only as a sorcery" (CR 307.1): your turn, a main phase,
 ## nothing on the stack. Returns "" when that holds, a refusal otherwise.
@@ -61,10 +65,36 @@ static func _sorcery_speed(game: MtgGame, source: CardInstance) -> String:
 
 func build() -> CardData:
 	return CardData.new("Illusionary Mask", "{2}", Mtg.CardType.ARTIFACT) \
-		.activated(ActivatedAbility.new("{X}", false, [MaskEffect.new()],
-			"{X}: Put a creature card from your hand with mana value X or less onto the battlefield face down as a 2/2.") \
-			.only_if(_sorcery_speed)) \
+		.activated(_ability()) \
 		.oracle("{X}: You may choose a creature card in your hand whose mana cost could be paid by some amount of, or all of, the mana you spent on {X}. If you do, you may cast that card face down as a 2/2 creature spell without paying its mana cost. If the creature that spell becomes as it resolves has not been turned face up and would assign or deal damage, be dealt damage, or become tapped, instead it's turned face up and assigns or deals damage, is dealt damage, or becomes tapped. Activate only as a sorcery.")
+
+
+static func _ability() -> ActivatedAbility:
+	var ability := ActivatedAbility.new("{X}", false, [MaskEffect.new()],
+		"{X}: You may choose a creature card in your hand whose mana cost could be paid by some amount of, or all of, the mana you spent on {X}. If you do, put it onto the battlefield face down as a 2/2. Activate only as a sorcery.") \
+		.only_if(_sorcery_speed)
+	ability.record_mana_spent = true
+	ability.x_payment_shapes = _wanted_shapes
+	return ability
+
+
+## The mana costs the X would best be paid as: the creature cards in the
+## payer's own hand that an X of [param x_value] could cover and the duel
+## lets them cast, dearest first (hand order among equals).
+static func _wanted_shapes(game: MtgGame, pid: int, _source: CardInstance, x_value: int) -> Array:
+	var out: Array = []
+	for card in game.players[pid].hand:
+		if not card.data.is_creature() or card.data.cost.mana_value() > x_value \
+				or card.data.cost.colored.is_empty() \
+				or game.not_for_ante_refusal(card) != "":
+			continue
+		# A stable insertion (Array.sort_custom is not): the same hand names
+		# the same shape when the bill is planned and when it is paid.
+		var at := out.size()
+		while at > 0 and (out[at - 1] as ManaCost).mana_value() < card.data.cost.mana_value():
+			at -= 1
+		out.insert(at, card.data.cost)
+	return out
 
 
 class MaskEffect extends EffectBase:
@@ -80,8 +110,13 @@ class MaskEffect extends EffectBase:
 		# the table reads only that nothing was hidden): the hand is theirs
 		# to know.
 		var refused := ""
+		# The mana THIS activation's {X} was paid with (its own record).
+		var spent: Dictionary = game.cost_paid("_mana_spent", {})
 		for card in game.players[controller].hand:
-			if card.data.is_creature() and card.data.cost.mana_value() <= x_value:
+			# Mana value <= X as well as the colours: a tax on the activation
+			# is mana spent, but not mana spent on {X}.
+			if card.data.is_creature() and card.data.cost.mana_value() <= x_value \
+					and preload("res://engine/x_payment.gd").could_pay(game, controller, spent, card.data.cost):
 				var why := game.not_for_ante_refusal(card)
 				if why != "":
 					if refused == "":

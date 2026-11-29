@@ -82,6 +82,17 @@ var forecast_safe := false
 ## Public policy descriptor: this self-death trigger schedules its source's
 ## automatic return. Not executable permission and not a hidden-zone read.
 var returns_source_after_death := false
+
+## "When you cast this spell, ..." (Mana Vortex): the spell, on the stack,
+## hears its OWN cast ([method MtgGame.cast_spell]). Without it a printed
+## "Whenever a player casts a spell" (Nether Void, Spellshock) would tax
+## its own casting from the stack, where a permanent's abilities do not
+## work (seen 2026-11-27: Nether Void countered itself).
+var hears_own_cast := false
+
+func on_own_cast() -> TriggeredAbility:
+	hears_own_cast = true
+	return self
 ## Optional public mana-planning description for a mana trigger (a delayed
 ## one — High Tide — or one on a permanent — Mana Flare, Wild Growth).
 ## Resolution still belongs to on_resolve; nothing is described while

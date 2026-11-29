@@ -552,7 +552,7 @@ static func ambush(g: MtgGame, pilot) -> String:
 				or pilot._cast_gate(g, inst) != "":
 			continue
 		candidates.append(inst)
-	var makers := _block_makers(g, pilot)   # [permanent, ability index] rows
+	var makers := _block_makers(g, pilot)   # [permanent, ability index, targets] rows
 	if candidates.is_empty() and makers.is_empty():
 		return ""
 	var sources: Array = pilot._mana_sources(g)
@@ -583,7 +583,7 @@ static func ambush(g: MtgGame, pilot) -> String:
 	for row in makers:
 		var source: CardInstance = row[0]
 		var ability: ActivatedAbility = source.cur_activated_abilities[int(row[1])]
-		var read := _activation_forecast(g, pilot, source, int(row[1]), [], true)
+		var read := _activation_forecast(g, pilot, source, int(row[1]), row[2], true)
 		if not bool(read["made"]) or float(read["worth"]) <= LOST_GAME:
 			continue
 		var gain := float(read["worth"]) - base - float(read["costs"]) \
@@ -593,7 +593,7 @@ static func ambush(g: MtgGame, pilot) -> String:
 		best_maker = row
 		best_gain = gain
 	if not best_maker.is_empty():
-		return _activate(g, pilot, best_maker[0], int(best_maker[1]))
+		return _activate(g, pilot, best_maker[0], int(best_maker[1]), best_maker[2])
 	if best == null:
 		return ""
 	return pilot._cast_response(g, best, [], 0, "cast %s for its blockers" % best.data.card_name)
@@ -827,6 +827,8 @@ static func one_turn_option(g: MtgGame, pilot, inst: CardInstance, index: int, m
 		return old
 	var ability: ActivatedAbility = inst.cur_activated_abilities[index]
 	if not one_turn_line(ability.text):
+		if old == null and evasion_line(ability.text):
+			return evasion_option(g, pilot, inst, index, moment)
 		return old
 	if old is Dictionary and (old as Dictionary).is_empty():
 		return old
@@ -882,7 +884,11 @@ static func _activation_forecast(g: MtgGame, pilot, inst: CardInstance, index: i
 		out["forgone"] = float(inst.cur_power)
 	var before := {}
 	for body in me.battlefield:
-		before[body.id] = true
+		before[body.id] = body
+	var swing := {}   # their declared attackers, and what each is worth to be rid of
+	if defending:
+		for attacker in pilot._declared_attackers(g):
+			swing[attacker] = float(pilot._victim_value(g, attacker))
 	var hand: Array = me.hand.duplicate()
 	var library := me.library.size()
 	var grave := me.graveyard.size()
@@ -910,10 +916,8 @@ static func _activation_forecast(g: MtgGame, pilot, inst: CardInstance, index: i
 				if before.has(body.id) or not body.is_creature() or fleeting(g, body) != LOST:
 					continue
 				out["made"] = true
-				for trigger in body.cur_triggered_abilities:
-					if trigger.event_type in [Mtg.EventType.ENTERS_BATTLEFIELD,
-							Mtg.EventType.LEAVES_BATTLEFIELD, Mtg.EventType.DIES]:
-						out["point"] = true
+				if _has_a_point(body):
+					out["point"] = true
 				if defending or body.cur_power <= 0 \
 						or CombatState.attack_illegality(g, body, foe) != "" \
 						or stopped_cold(g, pilot, body):
@@ -930,22 +934,56 @@ static func _activation_forecast(g: MtgGame, pilot, inst: CardInstance, index: i
 				var costs := 0.0
 				for card in hand:
 					if not me.hand.has(card):
-						costs += Evaluator.card_value(card.data)
+						# A card whose body has an arrival or a departure of
+						# its own has been had for it: half its price.
+						costs += Evaluator.card_value(card.data) * (ARRIVAL_SHARE \
+							if card.zone == Mtg.Zone.BATTLEFIELD and _has_a_point(card) else 1.0)
+				# A permanent of ours the activation took (its own source,
+				# sacrificed as the cost).
+				for id in before:
+					var paid: CardInstance = before[id]
+					if paid.zone != Mtg.Zone.BATTLEFIELD and not paid.is_land():
+						costs += Evaluator.permanent_value(paid, pilot.profile)
 				out["library"] = maxi(library - me.library.size(), 0)
 				costs += float(out["library"]) * LIBRARY_CARD_PRICE
 				costs += float(maxi(grave - me.graveyard.size(), 0)) * GRAVE_CARD_PRICE
 				out["costs"] = costs
 				if defending:
-					out["worth"] = defence_worth(g, pilot)
+					var worth := defence_worth(g, pilot)
+					if worth > LOST_GAME:
+						for attacker in swing:   # an attacker the arrival took off the table
+							if attacker.zone != Mtg.Zone.BATTLEFIELD:
+								worth += float(swing[attacker])
+					out["worth"] = worth
 	g.unmake_to(mark)
 	if not nested:
 		g.end_search()
 	return out
 
 
-## Our permanents' abilities that may make a blocker now: the line, no aim
-## and no X, the pilot's own availability check, the engine's activation
-## rules (a sorcery-speed one answers no) and the mana on the table.
+## What a card of our hand costs when its body arrives with a trigger of
+## its own (an arrival, a departure): the share of its price still paid.
+const ARRIVAL_SHARE := 0.5
+## How many cards of the graveyard an aimed maker is forecast for.
+const RAISE_TRIES := 3
+
+
+static func _has_a_point(body: CardInstance) -> bool:
+	for trigger in body.cur_triggered_abilities:
+		if trigger.event_type in [Mtg.EventType.ENTERS_BATTLEFIELD,
+				Mtg.EventType.LEAVES_BATTLEFIELD, Mtg.EventType.DIES]:
+			return true
+	return false
+
+
+## Our permanents' abilities that may make a blocker now, as [permanent,
+## ability index, targets] rows: the line, no X, the pilot's own
+## availability check, the engine's activation rules (a sorcery-speed one
+## answers no) and the mana on the table. An ability aimed at a creature
+## card of our own graveyard ("Return target creature card from your
+## graveyard to the battlefield … sacrifice it" — Apprentice Necromancer)
+## gives a row for each of its [constant RAISE_TRIES] biggest; one aimed
+## at anything else is not read here.
 static func _block_makers(g: MtgGame, pilot) -> Array:
 	var out: Array = []
 	var pid: int = pilot.pid
@@ -955,11 +993,13 @@ static func _block_makers(g: MtgGame, pilot) -> Array:
 			var ability: ActivatedAbility = inst.cur_activated_abilities[index]
 			if not one_turn_line(ability.text) or ability.cost.has_x:
 				continue
-			var aimed := false
+			var aims := 0
+			var spec: TargetSpec = null
 			for e in ability.effects:
 				if e.target_spec != null:
-					aimed = true
-			if aimed or not pilot._ability_available(g, inst, index, true) \
+					aims += 1
+					spec = e.target_spec
+			if aims > 1 or not pilot._ability_available(g, inst, index, true) \
 					or g.activation_refusal(pid, inst, index) != "":
 				continue
 			if sources == null:
@@ -972,22 +1012,318 @@ static func _block_makers(g: MtgGame, pilot) -> Array:
 					and pilot._plan_taps_from(own, payment.cost, int(payment.extra), payment.usage).is_empty() \
 					and not g.players[pid].mana_pool.can_pay(payment.cost, int(payment.extra), payment.usage):
 				continue
-			out.append([inst, index])
+			if spec == null:
+				out.append([inst, index, []])
+				continue
+			var raised: Array = []   # [size, ref] of our graveyard's creature cards
+			for ref in spec.legal_targets(g, inst):
+				if ref.is_player:
+					raised.clear()
+					break
+				var card := g.find_instance(ref.instance_id)
+				if card == null or card.zone != Mtg.Zone.GRAVEYARD or card.owner_id != pid \
+						or not card.data.is_creature():
+					raised.clear()
+					break   # aimed at something else: not this reading's
+				raised.append([Evaluator.arrival_power(card.data) + Evaluator.arrival_toughness(card.data), ref])
+			raised.sort_custom(func(a: Array, b: Array) -> bool: return int(a[0]) > int(b[0]))
+			for i in mini(raised.size(), RAISE_TRIES):
+				out.append([inst, index, [raised[i][1]]])
 	return out
 
 
-## Pay for and activate [param source]'s untargeted ability [param index],
-## as the tail of [method AiPlayer._try_activate] does.
-static func _activate(g: MtgGame, pilot, source: CardInstance, index: int) -> String:
+## Pay for and activate [param source]'s ability [param index] at [param
+## targets], as the tail of [method AiPlayer._try_activate] does.
+static func _activate(g: MtgGame, pilot, source: CardInstance, index: int,
+		targets: Array = []) -> String:
 	var pid: int = pilot.pid
 	var ability: ActivatedAbility = source.cur_activated_abilities[index]
 	var payment := g.ability_payment(pid, source, index, 0)
 	if not pilot._plan_and_pay(g, payment.cost, int(payment.extra), payment.usage,
-			pilot._spared_for(g, source, ability, [])):
+			pilot._spared_for(g, source, ability, targets)):
 		return ""
-	var err := g.activate_ability(pid, source, index, [], 0)
+	var err := g.activate_ability(pid, source, index, targets, 0)
 	if err != "":
 		g.log_line("(AI activation of %s refused: %s)" % [source.data.card_name, err])
 		pilot._refused["%d:%d" % [source.id, index]] = true
 		return ""
 	return "activated %s for its blocker" % source.data.card_name
+
+
+# ------------------------------------------- the attack under an untap lock --
+
+const OWN_GOAL := preload("res://engine/ai/own_goal.gd")
+const URZA_TACTICS := preload("res://engine/ai/urza_tactics.gd")
+
+static var _holders: Dictionary = {}
+
+
+## Does [param data] print a lock that keeps a tapped creature tapped and
+## offers no way back — "… don't untap during their controllers' untap
+## steps" with no untap sold or given beside it (Marble Titan, the
+## "carried" shape of [method OwnGoal.lock_shape_of]; Meekstone, the same
+## line of creatures on a noncreature)? Magnetic Mountain sells the untap
+## at upkeep and is not one; a lock of lands holds no attacker.
+static func holds_tapped(data: CardData) -> bool:
+	_makers_lock.lock()
+	var known: Variant = _holders.get(data.card_name)
+	_makers_lock.unlock()
+	if known != null:
+		return known
+	var holds := false
+	var shape: Array = OWN_GOAL.lock_shape_of(data)
+	if not shape.is_empty() and String(shape[0]) == "carried":
+		holds = true
+	elif shape.is_empty() and not data.is_creature() and not _prints_an_untap(data, false):
+		for ability in data.static_abilities:
+			var line := String(ability.text).to_lower()
+			if line.contains(OWN_GOAL.CARRIED_LINE) and line.contains("creatures"):
+				holds = true
+	_makers_lock.lock()
+	_holders[data.card_name] = holds
+	_makers_lock.unlock()
+	return holds
+
+
+## Is a lock of that kind ([method holds_tapped]) at work on the table?
+static func _lock_on_table(g: MtgGame) -> bool:
+	for perm in g.all_battlefield():
+		if not perm.phased_out and not perm.cur_abilities_silenced and holds_tapped(perm.data):
+			return true
+	return false
+
+
+## WHO SWINGS BACK — a line of [method AiPlayer._build_combat_model]:
+## [param could] is the older answer for [param inst], a creature of the
+## other side ("it untaps before it swings"). Under a flip of their
+## permanents at their upkeep ([method OwnGoal.flips]) the body they have
+## untapped now is tapped then and swings at nobody, and the tapped one is
+## the one that untaps; under a lock that keeps a tapped body tapped
+## ([method holds_tapped]) the tapped body it holds does not come back.
+## Nothing is asked on a table with neither.
+static func swings_back(g: MtgGame, pilot, inst: CardInstance, could: int) -> int:
+	if could == 0 or not pilot.profile.forecasts_tactics:
+		return could
+	if g.players[inst.controller_id].skips_untap_step and OWN_GOAL.flips(g, inst.controller_id):
+		return 1 if inst.tapped and not inst.phased_out else 0
+	if inst.tapped and inst.cur_skips_untap and _lock_on_table(g):
+		return 0
+	return could
+
+
+## THE ONE ATTACK A HELD BODY HAS — a line of [method
+## AiPlayer._declare_attacks], asked of the declaration the older readings
+## made: an attacker of ours that would not untap again (the engine's own
+## [member CardInstance.cur_skips_untap], under a lock of the table —
+## [method holds_tapped] — and with no vigilance) is tapped for good by
+## this attack, so it is the one attack it has. It is made when the whole
+## declaration ends the game, or when nothing of theirs blocks the body
+## and its hit is one a card is spent on ([method
+## UrzaTactics._hit_value]: half of what they have left); otherwise the
+## body stays home, an untapped blocker for as long as the lock lasts. A
+## body with a printed untap of its own is the older readings'.
+static func under_locks(g: MtgGame, pilot, attackers: Array, defender: int) -> Array:
+	if not pilot.profile.forecasts_tactics or attackers.is_empty():
+		return attackers
+	var held: Array[CardInstance] = []
+	for id in attackers:
+		var body := g.find_instance(int(id))
+		if body != null and body.cur_skips_untap and not body.has_keyword(Mtg.Keyword.VIGILANCE) \
+				and not pilot._conscripted(g, body) and not _prints_an_untap(body.data):
+			held.append(body)
+	if held.is_empty() or not _lock_on_table(g):
+		return attackers
+	var bodies: Array[CardInstance] = []
+	for id in attackers:
+		var body := g.find_instance(int(id))
+		if body != null:
+			bodies.append(body)
+	var blockers: Array[CardInstance] = pilot._untapped_creatures(g, defender)
+	if pilot._damage_through_blocks(g, bodies, blockers, defender) >= g.players[defender].life:
+		return attackers
+	var out := attackers.duplicate()
+	for body in held:
+		var hit := maxi(body.cur_power, 0)
+		for blocker in blockers:
+			if CombatState.block_illegality(g, blocker, body, defender, true, pilot.pid) == "":
+				hit = 0
+				break
+		if URZA_TACTICS._hit_value(g, pilot, hit) <= 0.0:
+			out.erase(body.id)
+	return out
+
+
+## Does [param data] print an untap of its own — a way back, or (with
+## [param statics]) a drawback of its own an older reading prices?
+static func _prints_an_untap(data: CardData, statics := true) -> bool:
+	for ability in data.static_abilities:
+		if statics and String(ability.text).to_lower().contains("untap"):
+			return true
+	for ability in data.triggered_abilities:
+		if String(ability.text).to_lower().contains("untap"):
+			return true
+	for ability in data.activated_abilities:
+		if String(ability.text).to_lower().contains("untap"):
+			return true
+	return false
+
+
+# ------------------------------------- the evasion bought with the body --
+
+static var _evasions: Dictionary = {}
+static var _evasion_rx: RegEx = null
+
+
+## Does an ability's own line ([param text]) buy a creature of ours a way
+## past their blockers for the turn at the price of the creature at the
+## end of it — "can't be blocked …", "only Walls can block this creature
+## …" or "… landwalk …", then "sacrifice / exile / return it (this, that,
+## the creature) … at the (beginning of the) next end step" (Varchild's
+## Crusader, Barbarian Guides; the ability's line as the card script
+## words it)? The cheap
+## question; the engine answers the real one ([method evasion_option]).
+## An ability that MAKES the body ([method one_turn_line]) is not one, nor
+## is the wall that may attack once (Dark Maze: an older reading's, the
+## same rule — homelands_tactics.gd `attack_once`).
+static func evasion_line(text: String) -> bool:
+	_makers_lock.lock()
+	var known: Variant = _evasions.get(text)
+	_makers_lock.unlock()
+	if known != null:
+		return known
+	if _evasion_rx == null:
+		_evasion_rx = RegEx.create_from_string(
+			"(sacrifice|exile|return) (this creature|it|that creature|the creature)[^.;]* at the (beginning of the )?next end step")
+	var line := text.to_lower()
+	var found: bool = (line.contains("can't be blocked") or line.contains("landwalk") \
+			or line.contains("can block this creature")) \
+		and _evasion_rx.search(line) != null and not one_turn_line(text)
+	_makers_lock.lock()
+	_evasions[text] = found
+	_makers_lock.unlock()
+	return found
+
+
+## WHEN SUCH AN ABILITY IS ACTIVATED — [method one_turn_option]'s answer
+## for an ability no older reading knows. The moment is our first main
+## phase with the stack empty, an attack ahead that does not already end
+## the game, and a blocker over there to go past. The activation is
+## forecast under the search journal for each body it may be given
+## (itself, or each creature of ours it may aim at): the body must then
+## be one that leaves at the end of the turn (the engine's own schedule,
+## [method fleeting]), may attack, and nothing of theirs may block it.
+## Then the Dark Maze rule: it is worth the game when the pilot's own
+## count of the attack through their blocks is now their life — and, the
+## hit alone, what a card is spent on for one attack ([method
+## UrzaTactics._hit_value]: half of what they have left); nothing else.
+static func evasion_option(g: MtgGame, pilot, inst: CardInstance, index: int,
+		moment: String) -> Dictionary:
+	var pid: int = pilot.pid
+	if moment != "MAIN" or g.active_player != pid or g.current_step() != Mtg.Step.MAIN1 \
+			or g.no_attacks_this_turn or not g.stack.is_empty():
+		return {}
+	var foe := g.opponent_of(pid)
+	var blockers: Array[CardInstance] = pilot._untapped_creatures(g, foe)
+	if blockers.is_empty():
+		return {}
+	var life: int = g.players[foe].life
+	if pilot._damage_through_blocks(g, pilot._attack_candidates(g, foe), blockers, foe) >= life:
+		return {}   # the attack wins as it stands
+	var ability: ActivatedAbility = inst.cur_activated_abilities[index]
+	var spec: TargetSpec = null
+	for e in ability.effects:
+		if e.target_spec != null:
+			if spec != null:
+				return {}
+			spec = e.target_spec
+	var rows: Array = []   # [body, targets]
+	if spec == null:
+		rows.append([inst, []])
+	else:
+		for ref in spec.legal_targets(g, inst):
+			if ref.is_player:
+				continue
+			var body := g.find_instance(ref.instance_id)
+			if body != null and body.zone == Mtg.Zone.BATTLEFIELD and body.controller_id == pid \
+					and body.is_creature() and not (body == inst and ability.tap_cost):
+				rows.append([body, [ref]])
+	var best := {}
+	for row in rows:
+		var body: CardInstance = row[0]
+		if body.cur_power <= 0 or fleeting(g, body) != STAYS \
+				or CombatState.attack_illegality(g, body, foe) != "" \
+				or not _blocked_by_any(g, body, blockers, foe, pid):
+			continue
+		var value := _evasion_forecast(g, pilot, inst, index, row[1], body)
+		if value > 0.0 and (best.is_empty() or value > float(best["value"])):
+			best = {"value": value, "targets": row[1]}
+	return best
+
+
+static func _blocked_by_any(g: MtgGame, body: CardInstance, blockers: Array[CardInstance],
+		foe: int, pid: int) -> bool:
+	for blocker in blockers:
+		if not blocker.phased_out \
+				and CombatState.block_illegality(g, blocker, body, foe, true, pid) == "":
+			return true
+	return false
+
+
+## One activation of the evasion for [param body], forecast as [method
+## _activation_forecast] forecasts a maker's: what the attack it opens is
+## worth (0.0: it opens none, or the body does not leave tonight).
+static func _evasion_forecast(g: MtgGame, pilot, inst: CardInstance, index: int,
+		targets: Array, body: CardInstance) -> float:
+	var pid: int = pilot.pid
+	var foe := g.opponent_of(pid)
+	var me := g.players[pid]
+	var nested := g.undo_log != null
+	var mark := g.make_mark()
+	g._rec_turn()
+	g._rec(g, &"agents")
+	var seats: Array[DecisionAgent] = [DecisionAgent.new(), DecisionAgent.new()]
+	seats[pid] = pilot
+	g.agents = seats
+	for color in [1, 2, 4, 8, 16, 32]:
+		me.mana_pool.add(color, 60)
+	var depth := g.stack.size()
+	var step := g.current_step()
+	var value := 0.0
+	if g.activate_ability(pid, inst, index, targets, 0) == "":
+		var guard := 0
+		var stuck := false
+		while g.stack.size() > depth and not g.game_over and guard < 60:
+			if g.pass_priority(g.priority_player) != "":
+				stuck = true
+				break
+			guard += 1
+		if not stuck and not g.game_over and g.stack.size() <= depth and g.current_step() == step \
+				and body.zone == Mtg.Zone.BATTLEFIELD and fleeting(g, body) != STAYS \
+				and body.cur_power > 0 and CombatState.attack_illegality(g, body, foe) == "":
+			var blockers: Array[CardInstance] = pilot._untapped_creatures(g, foe)
+			if not _blocked_by_any(g, body, blockers, foe, pid):
+				if pilot._damage_through_blocks(g, pilot._attack_candidates(g, foe), blockers, foe) \
+						>= g.players[foe].life:
+					value = pilot.LETHAL_WORTH
+				else:
+					value = URZA_TACTICS._hit_value(g, pilot, body.cur_power)
+	g.unmake_to(mark)
+	if not nested:
+		g.end_search()
+	return value
+
+
+## The land type to name for a landwalk of our choosing ("choose a snow
+## landwalk type" — [method AiPlayer.answer_option]): one the other side
+## controls a land of (a snow one when the prompt says snow). -1 when
+## they control none, or the options are not land types.
+static func landwalk_pick(g: MtgGame, pilot, prompt: String, options: Array) -> int:
+	var snow := prompt.to_lower().contains("snow")
+	for land in g.players[g.opponent_of(pilot.pid)].battlefield:
+		if not land.is_land() or land.phased_out \
+				or (snow and (land.cur_supertypes & Mtg.Supertype.SNOW) == 0):
+			continue
+		for i in options.size():
+			if land.cur_subtypes.has(String(options[i]).to_lower()):
+				return i
+	return -1

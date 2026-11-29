@@ -98,7 +98,7 @@ func test_illusionary_mask_hides_a_creature() -> void:
 	var mask := put_battlefield(0, "Illusionary Mask")
 	var angel := give_hand(0, "Serra Angel")     # mana value 5
 	advance_to_step(Mtg.Step.MAIN1)
-	add_mana(0, Mtg.ManaColor.C, 5)
+	add_mana(0, Mtg.ManaColor.W, 5)   # the creature's own colour: the Mask checks it since 2026-11-27
 	assert_ok(g.activate_ability(0, mask, 0, [], 5))
 	resolve_stack()
 	assert_eq(angel.zone, Mtg.Zone.BATTLEFIELD)
@@ -112,7 +112,7 @@ func test_a_masked_creature_turns_up_when_damaged() -> void:
 	var mask := put_battlefield(0, "Illusionary Mask")
 	var angel := give_hand(0, "Serra Angel")
 	advance_to_step(Mtg.Step.MAIN1)
-	add_mana(0, Mtg.ManaColor.C, 5)
+	add_mana(0, Mtg.ManaColor.W, 5)   # the creature's own colour: the Mask checks it since 2026-11-27
 	assert_ok(g.activate_ability(0, mask, 0, [], 5))
 	resolve_stack()
 	var bolt := give_hand(1, "Lightning Bolt")

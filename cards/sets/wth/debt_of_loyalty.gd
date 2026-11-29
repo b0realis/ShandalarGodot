@@ -5,9 +5,8 @@ extends CardScript
 ## With other regeneration shields up, the creature's controller chooses
 ## which one a destruction uses (CR 616.1); control changes only with this
 ## one (cards/sets/vis/_creatures.gd ThisWayRegeneration).
-## SIMPLIFIED (docs/simplified-cards.md, "Debt of Loyalty"): for lethal
-## combat damage a human seat is not asked — the rider-free shield is used
-## first.
+## A human seat is asked for lethal combat damage too: the damage step is
+## held on the question (engine/regeneration_hold.gd).
 
 func build() -> CardData:
 	var c := CardData.new("Debt of Loyalty", "{1}{W}{W}", Mtg.CardType.INSTANT)

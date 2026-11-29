@@ -1226,7 +1226,8 @@ func _try_cast_best(game: MtgGame) -> String:
 			continue
 		var max_x := 0
 		if inst.data.cost.has_x:
-			max_x = _max_affordable_x(game, inst.data.cost, surcharge, sources,
+			max_x = _max_affordable_x(game, inst.data.cost,
+				surcharge + OWN_GOAL.cast_mana_toll(game, self, inst), sources,   # tolls: an X leaves the Void's {3} (own_goal.gd)
 				inst.data.x_color, keys)
 			if inst.data.additional_life_is_x: max_x = _life_x_cap(game)
 			# An X paid in OBJECTS (Infernal Harvest's X Swamps, Firestorm's
@@ -1438,6 +1439,7 @@ func _try_cast_best(game: MtgGame) -> String:
 		best_targets = picked["targets"]
 	# The sources the kept counter pays with stay untapped when the ranking
 	# priced this cast around them (campaign 2026-10-12 f-aiA, b5-1).
+	best_x = OWN_GOAL.x_under_toll(game, self, best, best_x)   # tolls: no X into the Void unpaid (own_goal.gd)
 	var spared_now := _own_target_ids(game, best_targets)
 	if counter_spared.has(best.id):
 		spared_now.merge(_counter_plan_ids(counter_kept, sources))
@@ -3193,6 +3195,7 @@ func _ability_available(game: MtgGame, inst: CardInstance, index: int,
 			and ability.counter_cost_kind == "" and ability.tap_permanent_count == 0 \
 			and inst.data.card_name != "Blinking Spirit" \
 			and not (profile.forecasts_tactics and not ability.effects.is_empty() and ability.effects[0].ai_role == &"attack_once" and not inst.cur_can_attack_with_defender) \
+			and not (profile.forecasts_tactics and COMBAT_READS.evasion_line(ability.text)) \
 			and not (inst.data.card_name == "Merseine" and int(inst.counters.get("net", 0)) > 0):
 		# A body is a thing the turn runs out of, and since 2026-09-09 so
 		# is a counter: Osai Vultures' `+1/+1 for two carrion` is free of
@@ -7077,7 +7080,9 @@ func _respond_action(game: MtgGame) -> String:
 		# ...but a forced sacrifice of our own waiting there is our doomed
 		# permanent's last chance to act (campaign 2026-10-13 f-sac,
 		# [method _c2s_last_use]); "" with the gate off.
-		return _c2s_last_use(game)
+		var last := _c2s_last_use(game)
+		if last == "" and profile.forecasts_tactics: last = SPELL_TIMING.respond_own(game, self)   # the regeneration that takes their dying creature (spell_timing.gd)
+		return last
 	if profile.mistake_chance > 0.0 and game.rng.randf() < profile.mistake_chance \
 			and not _fumble_spares_the_pool(game):   # campaign fix-ai-c (w6-6)
 		return ""   # a fumbled reaction is no reaction
@@ -11701,6 +11706,7 @@ func _declare_attacks(game: MtgGame) -> String:
 	var defender := game.opponent_of(pid)
 	var candidates := _attack_candidates(game, defender)
 	var attackers := _attack_declaration(game, candidates, defender)
+	attackers = COMBAT_READS.under_locks(game, self, attackers, defender)   # the one attack a body held tapped has (combat_reads.gd)
 	# Mistake injection: a fumbling AI leaves a good attacker home.
 	if attackers.size() > 0 and profile.mistake_chance > 0.0 \
 			and game.rng.randf() < profile.mistake_chance:
@@ -12325,7 +12331,7 @@ func _build_combat_model(game: MtgGame, mine: Array[CardInstance],
 		if profile.forecasts_tactics and COMBAT_READS.worthless_tomorrow(game, inst):
 			search.d_val[j] = 0.0   # killing it gains nothing: it is sacrificed anyway
 		search.d_free[j] = 0 if (inst.tapped or inst.phased_out) else 1
-		search.d_can_attack[j] = 1 if _could_attack_next_turn(game, inst) else 0
+		search.d_can_attack[j] = COMBAT_READS.swings_back(game, self, inst, 1 if _could_attack_next_turn(game, inst) else 0)   # who untaps under a flip or a lock (combat_reads.gd)
 		search.d_trample[j] = 1 if inst.has_keyword(Mtg.Keyword.TRAMPLE) \
 			and not (profile.reads_gaze and game.players[pid].assigns_attackers_damage) else 0
 		search.d_bypass[j] = 1 if inst.cur_damage_as_unblocked or inst.cur_damage_as_unblocked_forced else 0
@@ -15468,6 +15474,9 @@ func answer_option(game: MtgGame, p_pid: int, prompt: String, options: Array[Str
 					best = n
 					value = worth
 			if candidates.size() == options.size(): return best
+	if p_pid == pid and profile.forecasts_tactics and prompt.contains("landwalk"):   # the land type they control (combat_reads.gd)
+		var walk: int = COMBAT_READS.landwalk_pick(game, self, prompt, options)
+		if walk >= 0: return walk
 	return super(game, p_pid, prompt, options, hint)
 
 

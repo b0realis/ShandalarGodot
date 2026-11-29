@@ -152,6 +152,14 @@ var opponent_modes: Array[String] = []
 ## The default answer to that question: `(game, spell, caster) -> int`,
 ## from the CHOOSER's point of view, reading public state only.
 var opponent_mode_hint: Callable = Callable()
+## The effects a CAST spell resolves with under each of those modes,
+## `{mode index: Array of EffectBase}`, for a card whose mode has targets
+## of the caster's (Fatal Lore's "up to two target creatures that player
+## controls"): they are chosen after the opponent's mode, inside the same
+## announcement, and become the stack item's targets ([OpponentModeCast]).
+## Empty for a card whose modes target nothing — its [member spell_effects]
+## read the mode themselves.
+var opponent_mode_effects: Dictionary = {}
 
 ## Alternative payment choices share the ordinary mode/target UI, but do
 ## not change the printed mana cost or mana value (CR 118.9, 601.2b/f/h).

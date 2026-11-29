@@ -90,8 +90,9 @@ the [simplified-card ledger](simplified-cards.md):
 - **Balduvian Shaman:** color rewriting is restricted to the five colored Circles
   of Protection you control that are white and lack cumulative upkeep. It still
   grants the full cumulative upkeep ability.
-- **Game of Chaos:** a resolution stops after 30 flips. Coin outcomes, voluntary
-  continuation and doubling are otherwise retained.
+- **Game of Chaos:** ~~a resolution stops after 30 flips~~ lifted in 0.70.16: the
+  stakes are counted exactly at any size and the winner is asked after every flip
+  (the pack ZIP's own note still says 30 until the pack is next rebuilt).
 
 Existing engine-wide adaptations in the roadmap still apply. A supported card
 is not an assertion that every old engine limitation has disappeared.

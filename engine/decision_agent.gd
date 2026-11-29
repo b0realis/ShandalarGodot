@@ -324,6 +324,9 @@ func mark_answered_by_player() -> void:
 
 
 func choose_discard(game: MtgGame, pid: int, count: int) -> Array[CardInstance]:
+	var commander := PlayerCommand.boss(game, pid, self)
+	if commander != null:
+		return commander.choose_discard(game, pid, count)
 	# `@PROMPT_DISCARDACARD` entry 1, Program/UIStrings.txt:1106 — the
 	# original's own words, and the only one of the four the caller does
 	# not supply.
@@ -342,6 +345,9 @@ func choose_discard(game: MtgGame, pid: int, count: int) -> Array[CardInstance]:
 
 
 func choose_yes_no(game: MtgGame, pid: int, prompt: String, hint: bool) -> bool:
+	var commander := PlayerCommand.boss(game, pid, self)
+	if commander != null:
+		return commander.choose_yes_no(game, pid, prompt, hint)
 	var choice := PlayerChoice.new(PlayerChoice.Kind.YES_NO, pid, prompt, hint)
 	choice.source = game.current_resolution_source()
 	choice.step = game.current_step()
@@ -368,6 +374,9 @@ var _in_order_ask := false
 ## hint, and a null answer means the caller takes the first candidate.
 func choose_card_in_order(game: MtgGame, pid: int, candidates: Array[CardInstance],
 		prompt: String) -> CardInstance:
+	var commander := PlayerCommand.boss(game, pid, self)
+	if commander != null:
+		return commander.choose_card_in_order(game, pid, candidates, prompt)
 	_in_order_ask = true
 	var picked := choose_card(game, pid, candidates, prompt, false, false, true)
 	_in_order_ask = false
@@ -384,6 +393,9 @@ func choose_card_in_order(game: MtgGame, pid: int, candidates: Array[CardInstanc
 func choose_card(game: MtgGame, pid: int, candidates: Array[CardInstance],
 		prompt: String, optional := false, adverse := false,
 		ordered := false, copying := false) -> CardInstance:
+	var commander := PlayerCommand.boss(game, pid, self)
+	if commander != null:
+		return commander.choose_card(game, pid, candidates, prompt, optional, adverse, ordered, copying)
 	var choice := PlayerChoice.new(PlayerChoice.Kind.CARD, pid, prompt)
 	choice.candidates = candidates.duplicate()
 	for card in candidates:
@@ -419,6 +431,9 @@ func choose_card(game: MtgGame, pid: int, candidates: Array[CardInstance],
 ## cards asked for one colour, so no player could make a creature two).
 func choose_color(game: MtgGame, pid: int, prompt: String, hint: int,
 		several := false) -> int:
+	var commander := PlayerCommand.boss(game, pid, self)
+	if commander != null:
+		return commander.choose_color(game, pid, prompt, hint, several)
 	var choice := PlayerChoice.new(PlayerChoice.Kind.COLOR, pid, prompt, hint)
 	if several:
 		choice.count = Mtg.WUBRG.size()
@@ -438,6 +453,9 @@ func choose_color(game: MtgGame, pid: int, prompt: String, hint: int,
 ## The labels are the card's business: this funnel never interprets them.
 func choose_option(game: MtgGame, pid: int, options: Array[String],
 		prompt: String, hint := 0, adverse := false, ordered := false) -> int:
+	var commander := PlayerCommand.boss(game, pid, self)
+	if commander != null:
+		return commander.choose_option(game, pid, options, prompt, hint, adverse, ordered)
 	if options.is_empty():
 		return -1
 	var safe_hint: int = clampi(hint, 0, options.size() - 1)
@@ -476,4 +494,6 @@ func choose_number(game: MtgGame, pid: int, minimum: int, maximum: int,
 func _file(game: MtgGame, choice: PlayerChoice) -> void:
 	_current_choice = null
 	if game != null:
+		# A controlled seat's question is its controller's ([PlayerCommand]).
+		PlayerCommand.restamp(game, choice)
 		game.record_choice(choice, wants_to_be_asked())

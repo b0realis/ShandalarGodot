@@ -480,6 +480,34 @@ Version 0.70.11, Android version code 70011; `docs/releases/0.70.11.md`,
   `answer_discard`, `_end_of_their_turn`, `_cast_value`.
 - Tests: `tests/unit/test_c1127b_*.gd`.
 
+## 0.70.16 (2026-11-27) — the ledger worked through, more of the computer's play
+
+- `engine/player_command.gd` (`PlayerCommand`),
+  `engine/effects/word_of_command_effect.gd`: Word of Command; the
+  redirect in `engine/decision_agent.gd` (the six funnel heads, `_file`);
+  `MtgGame._commanded_play`.
+- `engine/subgame.gd` (`Subgame`, switched off),
+  `engine/effects/subgame_effect.gd` (`SubgameEffect`): Shahrazad's
+  nested game; the card is the coin flip while `Subgame.enabled` is off.
+- `engine/x_payment.gd`: the mana an activation's {X} was paid with
+  (`ActivatedAbility.record_mana_spent`, `x_payment_shapes`;
+  `MtgGame.ability_payment`): Illusionary Mask.
+- `cards/sets/ice/_big_stake.gd`, `_game_of_chaos.gd`: exact stakes.
+- `MtgGame.change_token_owner`; `cards/sets/hml/_badger_ante.gd`.
+- `engine/regeneration_hold.gd` (`RegenerationHold`): the shield choice
+  held before combat damage (`_finish_combat_damage`,
+  `_finish_damage_deaths`).
+- `engine/opponent_mode_cast.gd` (`OpponentModeCast`),
+  `CardData.opponent_mode_effects`: Fatal Lore's targets.
+- `engine/abilities/triggered_ability.gd`: `hears_own_cast`
+  (`on_own_cast`).
+- `engine/ai/spell_timing.gd`: the wards (`ward_of`, `respond_own`).
+- `engine/ai/combat_reads.gd`: `evasion_line`, `evasion_option`,
+  `landwalk_pick`, `holds_tapped`, `swings_back`, `under_locks`.
+- `engine/ai/own_goal.gd`: the cast taxes (`cast_toll_shape`,
+  `cast_toll_on`, `cast_mana_toll`, `x_under_toll`).
+- Tests: `tests/**/test_c1127e_*.gd`.
+
 ## 0.70.15 (2026-11-27) — three ledger lifts, more of the computer's play
 
 - `engine/core/card_data.gd`: `opponent_modes`, `opponent_mode_hint` (an

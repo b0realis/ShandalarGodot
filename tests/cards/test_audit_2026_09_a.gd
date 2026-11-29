@@ -113,7 +113,7 @@ func test_illusionary_mask_activates_only_as_a_sorcery() -> void:
 	var mask := put_battlefield(0, "Illusionary Mask")
 	give_hand(0, "Grizzly Bears")
 	advance_to_step(Mtg.Step.MAIN2)
-	add_mana(0, Mtg.ManaColor.C, 2)
+	add_mana(0, Mtg.ManaColor.G, 2)   # the creature's own colour: the Mask checks it since 2026-11-27
 	assert_ok(g.activate_ability(0, mask, 0, [], 2))
 	resolve_stack()
 	give_hand(0, "Hill Giant")

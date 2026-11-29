@@ -43,7 +43,10 @@ func after_each() -> void:
 
 
 func _activate(mask: CardInstance, x: int) -> void:
-	add_mana(0, Mtg.ManaColor.C, x)
+	# Mana that could pay for either creature ({1}{R}{R}{R}, {1}{G}): the
+	# Mask checks the colours since 2026-11-27.
+	add_mana(0, Mtg.ManaColor.R, 3)
+	add_mana(0, Mtg.ManaColor.G, x - 3)
 	assert_ok(g.activate_ability(0, mask, 0, [], x))
 	resolve_stack()
 

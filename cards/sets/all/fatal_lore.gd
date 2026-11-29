@@ -6,9 +6,10 @@ extends CardScript
 ## Trusted optional Pack 5 implementation; ZIPs never provide scripts.
 ## The opponent chooses the mode as the spell is cast (CR 601.2b):
 ## CardData.opponent_modes, set by the shared handler (_choices.gd).
-## SIMPLIFIED (docs/simplified-cards.md, "Fatal Lore"): the caster chooses
-## the zero to two creatures on resolution rather than announcement; the
-## shared handler also says so in the in-game text.
+## In the destroy mode the caster then chooses the zero to two creatures
+## as targets, inside the same announcement (CR 601.2c): each is a held
+## question of the cast, and the picks are the stack item's targets
+## (CardData.opponent_mode_effects, engine/opponent_mode_cast.gd).
 
 func build() -> CardData:
 	var c := CardData.new("Fatal Lore", "{2}{B}{B}", Mtg.CardType.SORCERY)

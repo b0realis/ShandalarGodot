@@ -1,6 +1,7 @@
 class_name MtgGame
 extends RefCounted
 const OBJECT_COSTS := preload("res://engine/additional_object_costs.gd")
+const X_PAYMENT := preload("res://engine/x_payment.gd")
 ## The duel: two players, the turn structure, the stack, priority, combat,
 ## and — crucially — EVERY rule-relevant mutation of game state.
 ##
@@ -2369,6 +2370,14 @@ func discard_as_special_action(pid: int, inst: CardInstance) -> String:
 	return ""
 
 
+## Is Word of Command's resolution making its player play a card right now
+## (engine/player_command.gd keeps the record on the resolving item)?
+func _commanded_play() -> bool:
+	if _resolving_item == null or not _resolving_item.cost_paid.has("_command"):
+		return false
+	return bool((_resolving_item.cost_paid["_command"] as Dictionary).get("playing", false))
+
+
 func play_land(pid: int, inst: CardInstance) -> String:
 	var err := _act_precheck(pid)
 	if err != "":
@@ -2391,7 +2400,8 @@ func play_land(pid: int, inst: CardInstance) -> String:
 	# who HAS priority (during their own main phase, with an empty stack).
 	if priority_player != pid:
 		return "you don't have priority"
-	if pid != active_player or not Mtg.is_main_step(current_step()) or not stack.is_empty():
+	if pid != active_player or ((not Mtg.is_main_step(current_step()) or not stack.is_empty())
+			and not _commanded_play()):   # Word of Command: CR 305.2-3 only
 		return "lands can only be played in your main phase with an empty stack"
 	# A spell can deal damage in a main phase, so the window really can be
 	# open here. `Duel.hlp`: "No other kind of fast effects or spells are
@@ -3962,7 +3972,12 @@ func cast_spell(pid: int, inst: CardInstance, targets: Array = [], x_value := 0,
 		mode_q.options = mode_labels
 		mode_q.adverse = true
 		mode_q.hint = mode_hint
-		if _hold_cost_choice(mode_q, {"kind": "cast", "pid": pid, "inst": inst,
+		# Only a seat that can be held is counted by the cost hold: a
+		# computer opponent answers every run of the cast afresh, and its
+		# question must not take the place of the caster's first answer on
+		# the replay (Fatal Lore's targets follow, [OpponentModeCast]).
+		if agents[mode_chooser].wants_to_be_asked() and agents[mode_chooser].can_answer(mode_q) \
+				and _hold_cost_choice(mode_q, {"kind": "cast", "pid": pid, "inst": inst,
 				"targets": targets, "x": x_value, "mode": mode}):
 			return ""
 		var outer_cost_source := _cost_source
@@ -3970,6 +3985,18 @@ func cast_spell(pid: int, inst: CardInstance, targets: Array = [], x_value := 0,
 		opponent_mode = clampi(agents[mode_chooser].choose_option(self, mode_chooser,
 			mode_labels, mode_q.prompt, mode_hint, true), 0, mode_labels.size() - 1)
 		_cost_source = outer_cost_source
+	# A mode with targets of the caster's (Fatal Lore): chosen now, after
+	# the opponent's mode and before any cost (CR 601.2b-c), each a held
+	# question of this cast ([OpponentModeCast]).
+	var opponent_effects: Array = OpponentModeCast.effects_for(inst.data, opponent_mode)
+	if not opponent_effects.is_empty():
+		var mode_groups: Variant = OpponentModeCast.choose_targets(self, pid, inst,
+			opponent_effects, x_value, {"kind": "cast", "pid": pid, "inst": inst,
+			"targets": targets, "x": x_value, "mode": mode})
+		if mode_groups == null:
+			return ""
+		plan.groups = mode_groups
+		plan.specs = OpponentModeCast.specs_of(opponent_effects)
 	var drought_groups: Array = []
 	if not extra_bodies.is_empty(): drought_groups.append({"bodies": extra_bodies, "count": 1})
 	var drought_picks := BLACK_SYMBOL_COST.choose(self, pid, inst, inst.data.cost,
@@ -4096,6 +4123,10 @@ func cast_spell(pid: int, inst: CardInstance, targets: Array = [], x_value := 0,
 		item.effects = mode_effects
 	else:
 		item.effects = inst.data.spell_effects
+	if not opponent_effects.is_empty():
+		var mode_typed: Array[EffectBase] = []
+		mode_typed.assign(opponent_effects)
+		item.effects = mode_typed   # the opponent's mode, with its targets
 	# The plan's refs (not the raw list): a divided effect with one chosen
 	# target has had the whole total folded into that ref by now.
 	for t in plan.flat():
@@ -4155,11 +4186,13 @@ func cast_spell(pid: int, inst: CardInstance, targets: Array = [], x_value := 0,
 		players[pid].acted_this_turn = true
 	# "When you cast this spell, ..." (Mana Vortex): the spell itself, on
 	# the stack, is a listener for its own cast event — offered only when
-	# its printed triggers include one, so the common cast keeps the
-	# dispatcher's fast path.
+	# its printed triggers include one that says so
+	# ([member TriggeredAbility.hears_own_cast]; a "whenever a player casts
+	# a spell" permanent does not hear itself being cast), so the common
+	# cast keeps the dispatcher's fast path.
 	var self_listener: CardInstance = null
 	for trig in inst.data.triggered_abilities:
-		if trig.event_type == Mtg.EventType.SPELL_CAST:
+		if trig.event_type == Mtg.EventType.SPELL_CAST and trig.hears_own_cast:
 			self_listener = inst
 			break
 	dispatch_event(Mtg.EventType.SPELL_CAST, {"instance": inst, "controller": pid},
@@ -4681,6 +4714,11 @@ func activate_ability(pid: int, inst: CardInstance, index: int, targets: Array =
 	# Pay costs (not undoable, CR 601.2h).
 	if ability.capture_mana_spent:
 		for color in stored_mana: players[pid].mana_pool._take(color, int(stored_mana[color]), payment["usage"])
+	elif ability.record_mana_spent:
+		# The quiet record (Illusionary Mask): what left the pool.
+		var pool_before: Dictionary = players[pid].mana_pool._spendable(payment["usage"])
+		players[pid].mana_pool.pay(pay_cost, surcharge, payment["usage"], ability_subs)
+		stored_mana = X_PAYMENT.spent(pool_before, players[pid].mana_pool._spendable(payment["usage"]))
 	else: players[pid].mana_pool.pay(pay_cost, surcharge, payment["usage"], ability_subs)
 	if ability.counter_cost_kind != "":
 		# Counters come off NOW, so a second activation in response cannot
@@ -4748,7 +4786,7 @@ func activate_ability(pid: int, inst: CardInstance, index: int, targets: Array =
 		"_source_zone": inst.zone,
 		"_source_untap_sequence": inst.untap_sequence,
 		"_source_control_sequence": inst.control_sequence}
-	if ability.capture_mana_spent: cost_record["_mana_spent"] = stored_mana
+	if ability.capture_mana_spent or ability.record_mana_spent: cost_record["_mana_spent"] = stored_mana
 	cost_record["_object_costs"] = OBJECT_COSTS.pay(self, pid, object_picks)
 	if ability.library_exile_cost > 0:
 		var exiled: Array = []
@@ -7649,8 +7687,7 @@ func _close_damage_window() -> void:
 		_rec(self, &"_defer_state_based_actions")
 		awaiting_regeneration = false
 		regeneration_candidates.clear()
-		end_simultaneous()   # the bracket _land_pending_damage left open
-		_open_priority()
+		_finish_damage_deaths()   # closes the bracket _land_pending_damage left open
 		return
 	_rec(self, &"awaiting_damage_prevention")
 	awaiting_damage_prevention = false
@@ -7682,8 +7719,7 @@ func _land_pending_damage() -> void:
 	# Veteran Bodyguard ruling calls that "a second damage-prevention step
 	# that follows the current one".
 	if not damage_pending.is_empty():
-		end_simultaneous()
-		_open_priority()
+		_finish_damage_deaths()
 		return
 	if _open_regeneration_window():
 		# The step is a priority round of its own, and it starts with the
@@ -7697,7 +7733,23 @@ func _land_pending_damage() -> void:
 		_passes = 0
 		_emit_state()
 		return
+	_finish_damage_deaths()
+
+
+## Close the bracket the landed damage was dealt in — the creatures nobody
+## saved die now — and open priority. A human seat's creature with
+## regeneration shields that differ holds this moment on "Which
+## regeneration shield?" first ([RegenerationHold], as
+## [method _finish_combat_damage] does for the modern damage step);
+## answer_choice comes back here.
+func _finish_damage_deaths() -> void:
+	var shielded := RegenerationHold.names(self)
+	if not shielded.is_empty():
+		_begin_cost_choices()
+		if RegenerationHold.hold(self, end_simultaneous, {"kind": "damage_deaths"}):
+			return
 	end_simultaneous()
+	RegenerationHold.settle(self, shielded)
 	_open_priority()
 
 
@@ -8263,7 +8315,13 @@ func destroy(inst: CardInstance, can_regenerate := true) -> void:
 					labels.append("Regenerate; nothing more" if riders else "Regenerate without a draw")
 					hint = index
 			if wanted >= 0: hint = wanted
-			selected = agents[inst.controller_id].choose_option(self, inst.controller_id, labels, "Which regeneration shield?", hint)
+			# Outside a resolution the question wears the creature's own
+			# name: a held damage step parks the answer under it
+			# ([RegenerationHold]).
+			var outer_turn := _turn_source
+			if current_resolution_source() == "": _turn_source = inst.data.card_name
+			selected = agents[inst.controller_id].choose_option(self, inst.controller_id, labels, RegenerationHold.PROMPT, hint)
+			_turn_source = outer_turn
 		var reward: Dictionary = inst.regeneration_draws.get(selected, {})
 		_rec(inst, &"regeneration_draws")
 		var remaining := {}
@@ -8353,6 +8411,18 @@ static func _optional_regeneration_draw(g: MtgGame, _s: CardInstance, _event: Ga
 func _forget_x(inst: CardInstance) -> void:
 	_rec(inst, &"memory")
 	inst.memory.erase("x_value")
+	# A colour change made to the SPELL (Purelace on the stack) ends with
+	# it too: off the stack the card is a new object (CR 400.7). Only the
+	# permanent a resolving permanent spell becomes keeps it (CR 400.7a),
+	# and that path never comes here. [method _spell_leaves_stack] has
+	# read the stack colours before this (Opal Titan).
+	if inst.color_override >= 0:
+		_rec(inst, &"color_override")
+		_rec(inst, &"color_override_ts")
+		_rec(inst, &"cur_colors")
+		inst.color_override = -1
+		inst.color_override_ts = 0
+		inst.cur_colors = inst.data.color_mask()
 
 
 ## A spell is leaving the stack WITHOUT resolving (countered, exiled, put
@@ -9769,6 +9839,10 @@ func copy_spell_on_stack(spell: CardInstance, controller: int,
 	var effects: Array = spell.data.spell_effects
 	if spell.data.is_modal():
 		effects = spell.data.modes[clampi(made.mode, 0, spell.data.modes.size() - 1)]["effects"]
+	# An opponent-chosen mode with effects of its own is copied with the
+	# mode ([OpponentModeCast], CR 707.10).
+	if not OpponentModeCast.item_effects(made).is_empty():
+		effects = OpponentModeCast.item_effects(made)
 	var typed: Array[EffectBase] = []
 	for e in effects:
 		typed.append(e)
@@ -9858,7 +9932,7 @@ func offer_new_targets(copy: CardInstance, pid: int, prefer_player := -1) -> voi
 	var item := find_stack_item(copy)
 	if item == null or item.target_groups.is_empty():
 		return
-	var specs := _spell_target_specs(copy.data, item.mode)
+	var specs := OpponentModeCast.item_specs(item, _spell_target_specs(copy.data, item.mode))
 	if specs.size() != item.target_groups.size():
 		return   # a shape this helper does not understand: keep the targets
 	var flat_at := 0
@@ -10320,6 +10394,21 @@ func change_owner(inst: CardInstance, new_owner: int) -> void:
 			players[new_owner].library.append(inst)
 		Mtg.Zone.BATTLEFIELD:
 			players[inst.controller_id].battlefield.append(inst)
+	log_line("%s now owns %s" % [players[new_owner].player_name, inst.data.card_name])
+	_emit_state()
+
+
+## A TOKEN changes owner (Timmerian Fiends' exchange with an artifact
+## token; CR 111.2 gives a token an owner). [method change_owner] is for
+## cards: it notes the change for after the duel, and a token is no card —
+## nothing of it outlives the duel, so nothing is noted here. A token sits
+## on its CONTROLLER'S battlefield and nowhere else, so no list moves.
+func change_token_owner(inst: CardInstance, new_owner: int) -> void:
+	if inst == null or not inst.is_token or inst.owner_id == new_owner \
+			or inst.zone != Mtg.Zone.BATTLEFIELD or inst.phased_out:
+		return
+	_rec(inst, &"owner_id")
+	inst.owner_id = new_owner
 	log_line("%s now owns %s" % [players[new_owner].player_name, inst.data.card_name])
 	_emit_state()
 
@@ -11270,8 +11359,15 @@ func ability_payment(pid: int, inst: CardInstance, index: int,
 	# Pack 9 E7: the reductions that see the ABILITY and keep a floor under
 	# its mana (Heartstone) come last, on the cost as modified so far.
 	surcharge -= ability_floored_reduction(pid, inst, ability, ability.cost_for(x_value), surcharge)
+	var bill_cost: ManaCost = ability.cost_for(x_value)
+	if ability.x_payment_shapes.is_valid():
+		# The colours this ability would like its {X} paid in (Illusionary
+		# Mask), quoted as the bill every payer plans for: engine/x_payment.gd.
+		var shaped: Array = X_PAYMENT.shape(self, pid, inst, ability, x_value, bill_cost, surcharge)
+		bill_cost = shaped[0]
+		surcharge = int(shaped[1])
 	return {
-		"cost": ability.cost_for(x_value),
+		"cost": bill_cost,
 		"extra": surcharge,
 		"surcharge": surcharge,
 		"usage": ability_mana_usage_keys(inst),
@@ -11713,7 +11809,7 @@ func answer_choice(value: Variant) -> String:
 		_pending_action = {}
 		_cost_values.append(value)
 		_cost_answers += 1
-		if String(action.get("kind", "")) in ["land", "draw_step"]:
+		if String(action.get("kind", "")) in ["land", "draw_step", "combat_damage", "damage_deaths"]:
 			# A land's ENTRY PAYMENT is asked from inside the card's own
 			# callable, so its answers ride the seat's MAILBOX the way a
 			# resolution's do: each one parked as given, kept across the
@@ -12276,6 +12372,16 @@ func _replay_cost_action(action: Dictionary) -> String:
 			if _flush_upkeep_batch(int(action.get("untap_raised", 0))):
 				_open_priority()
 			return ""
+		"combat_damage":
+			# The combat damage step's shield question
+			# ([method _finish_combat_damage]): nothing had been dealt.
+			_finish_combat_damage()
+			return ""
+		"damage_deaths":
+			# The same question as a damage step's deferred deaths were
+			# about to happen ([method _finish_damage_deaths]).
+			_finish_damage_deaths()
+			return ""
 		"draw_step":
 			# The draw step's held question (Pack 10 E11): nothing of the
 			# step had happened, so it is entered again with the answers
@@ -12381,7 +12487,7 @@ func _resolve_spell(item: StackItem) -> void:
 	var inst := item.card
 	# Fizzle check: a spell with targets, all of which are now illegal, is
 	# countered on resolution (CR 608.2b).
-	var specs := _spell_target_specs(inst.data, item.mode)
+	var specs := OpponentModeCast.item_specs(item, _spell_target_specs(inst.data, item.mode))
 	if not specs.is_empty():
 		var any_legal := false
 		var targeting := false   # a slot with no ref in it targets nothing (CR 115.5)
@@ -17570,7 +17676,23 @@ func _resume_damage_assignment() -> void:
 			_emit_state()
 			return
 		_commit_split(_agent_split(request))
+	_finish_combat_damage()
+
+
+## Every division is in: deal the step's damage and go on — unless a human
+## seat's creature would be destroyed with regeneration shields that
+## differ (CR 616.1), in which case the step is HELD on "Which
+## regeneration shield?" before any of it happens ([RegenerationHold];
+## the pre-flight only wraps stack resolutions). answer_choice comes back
+## here, and the damage is dealt once, with every answer in hand.
+func _finish_combat_damage() -> void:
+	var shielded := RegenerationHold.names(self)
+	if not shielded.is_empty():
+		_begin_cost_choices()
+		if RegenerationHold.hold(self, _apply_damage_requests, {"kind": "combat_damage"}):
+			return
 	_apply_damage_requests()
+	RegenerationHold.settle(self, shielded)
 	_after_combat_damage()
 
 

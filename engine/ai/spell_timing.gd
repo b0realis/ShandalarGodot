@@ -60,6 +60,18 @@ extends RefCounted
 ##    side's); and a switch in our own main phase only at a creature across
 ##    the table it kills (power 0 becomes toughness 0).
 ##
+##  * THE WARD (0.70.16: "Prevent the next 3 damage that would be dealt to
+##    target creature this turn", "Prevent the next X damage …",
+##    "Regenerate target creature."; [method ward_of]): on our own creature
+##    in answer to a spell or ability of theirs that names it
+##    ([method _ward_stack]) or in a declared combat, blocks known, that
+##    kills it ([method _ward_combat]) — by the same two forecasts, so a
+##    "can't be regenerated", an exile or a bounce is answered by nothing.
+##    The X is what will be prevented; the buyback is the pilot's own rule
+##    ([method AiPlayer._cast_response]). "You gain control of that
+##    creature if it regenerates this way" also on a creature of theirs
+##    that the combat, or our own spell on the stack, kills.
+##
 ## All of it behind [member AiProfile.forecasts_tactics], which every
 ## standard rung ships on: the gate off is the pilot as it was. A hand with
 ## no instant or sorcery in it asks nothing here.
@@ -79,6 +91,10 @@ const AIM_CAP := 8
 const GUARD_SHIELD := 1
 const GUARD_INSURANCE := 2
 const GUARD_SWITCH := 3
+## [method ward_of]'s kinds.
+const WARD_PREVENT := 1
+const WARD_REGEN := 2
+const WARD_STEAL := 3
 ## Set on the pilot while this module asks its gate about a card it casts
 ## itself ([method cast_refusal] lets the guard shapes through for it alone).
 const _OPEN := &"spell_timing_open"
@@ -154,6 +170,8 @@ static func shape_of(data: CardData) -> Dictionary:
 		if int(shape["guard"]) != 0:
 			var read: EffectIntent = EffectIntent.read(data.spell_effects, data.card_name)
 			shape["sole"] = read.unknown and read.window == EffectIntent.Shape.NONE
+		if int(shape["ward"]) != 0 and not _ward_aimed(data, int(shape["ward"])):
+			shape["ward"] = 0
 		_shapes[data.card_name] = shape
 	_lock.unlock()
 	return shape
@@ -194,7 +212,54 @@ static func aims_home(data: CardData) -> bool:
 		return false
 	var shape := shape_of(data)
 	var guard := int(shape["guard"])
-	return int(shape["trick"]) != 0 or guard == GUARD_SHIELD or guard == GUARD_INSURANCE
+	var ward := int(shape["ward"])
+	return int(shape["trick"]) != 0 or guard == GUARD_SHIELD or guard == GUARD_INSURANCE \
+		or ward == WARD_PREVENT or ward == WARD_REGEN
+
+
+## A ward for one creature, for this turn, by the printed line of an
+## instant with one effect aimed at one creature (its X and its buyback row
+## are how it is paid for, not what it is): [constant WARD_PREVENT] — so
+## much of the damage to it is prevented ("Prevent the next 3 damage that
+## would be dealt to target creature this turn", "Prevent the next X damage
+## …"); [constant WARD_REGEN] — "Regenerate target creature.";
+## [constant WARD_STEAL] — … "You gain control of that creature if it
+## regenerates this way."; 0 — none of them.
+static func ward_of(data: CardData) -> int:
+	if data.is_permanent_type() or data.oracle_text.is_empty():
+		return 0
+	return int(shape_of(data)["ward"])
+
+
+## [method ward_of]'s reading of a printed text (already [method plain]).
+static func _read_ward(text: String) -> int:
+	for sentence in text.replace("\n", ". ").split(". "):
+		var line := sentence.strip_edges()
+		if line.is_empty() or line.begins_with("buyback"):
+			continue   # how it is paid for
+		if _regex("ward", "^prevent the next (\\d+|x) damage that would be dealt to target( [a-z-]+){0,3} creature this turn\\.?$").search(line) != null:
+			return WARD_PREVENT
+		if _regex("regen", "^regenerate target( [a-z-]+){0,3} creature\\.?$").search(line) != null:
+			return WARD_STEAL if text.contains("you gain control of that creature if it regenerates this way") \
+				else WARD_REGEN
+		return 0   # its first line is something else
+	return 0
+
+
+## The spell a ward's line stands on: an instant of one effect of that kind
+## aimed at one creature, every row of it the same spell (a buyback row).
+static func _ward_aimed(data: CardData, ward: int) -> bool:
+	if data.is_permanent_type() or (data.types & Mtg.CardType.INSTANT) == 0 \
+			or data.cast_condition.is_valid() or data.spell_effects.size() != 1:
+		return false
+	for row in data.modes:
+		if row["effects"] != data.modes[0]["effects"]:
+			return false
+	var e: EffectBase = data.spell_effects[0]
+	if e.target_spec == null or e.target_spec.kind != TargetSpec.Kind.CREATURE \
+			or e.target_count_is_x:
+		return false
+	return e.is_damage_prevention if ward == WARD_PREVENT else e.is_regeneration
 
 
 ## A plain spell of one effect aimed at one creature: no modes, no X, no
@@ -285,7 +350,8 @@ static func _read_shape(text: String) -> Dictionary:
 		tally = 2 if _regex("tally", "this turn by (an )?artifacts?\\b").search(text) != null else 1
 	return {"attack": attack, "block": block, "combat": combat, "hidden": hidden,
 		"set": over_set, "choice": text.contains("choose one") or text.contains("choose two"),
-		"trick": _read_trick(text), "tally": tally, "guard": _read_guard(text), "sole": false}
+		"trick": _read_trick(text), "tally": tally, "guard": _read_guard(text), "sole": false,
+		"ward": _read_ward(text)}
 
 
 ## Is a creature attacking right now?
@@ -553,7 +619,10 @@ static func respond(g: MtgGame, pilot) -> String:
 	if not pilot.profile.forecasts_tactics or g.awaiting_attackers or g.awaiting_blockers:
 		return ""
 	if not g.stack.is_empty():
-		return _respond_stack(g, pilot) if pilot.profile.holds_instants else ""
+		if not pilot.profile.holds_instants:
+			return ""
+		var answer := _respond_stack(g, pilot)
+		return answer if answer != "" else _ward_stack(g, pilot)
 	var step := g.current_step()
 	if step == Mtg.Step.END:
 		return _respond_tally(g, pilot) if pilot.profile.holds_instants else ""
@@ -562,6 +631,8 @@ static func respond(g: MtgGame, pilot) -> String:
 	var cast := _respond_unaimed(g, pilot, step)
 	if cast == "" and step == Mtg.Step.DECLARE_BLOCKERS:
 		cast = _respond_aimed(g, pilot)
+		if cast == "":
+			cast = _ward_combat(g, pilot)
 	return cast
 
 
@@ -786,6 +857,189 @@ static func _respond_stack(g: MtgGame, pilot) -> String:
 	return pilot._cast_response(g, best, [best_ref])
 
 
+# ---------------------------------------------------------------- the wards --
+
+## The wards in the pilot's hand it may cast now ([method ward_of]); none
+## under the 1997 damage windows, which are their moment there.
+static func _wards(g: MtgGame, pilot) -> Array[CardInstance]:
+	var out: Array[CardInstance] = []
+	if g.rules.damage_prevention_window:
+		return out
+	for inst in g.players[pilot.pid].hand:
+		if inst.is_type(Mtg.CardType.INSTANT) and ward_of(inst.data) != 0 \
+				and not pilot._refused.has(str(inst.id)) and pilot._cast_gate(g, inst) == "":
+			out.append(inst)
+	return out
+
+
+## The X a ward is cast with on [param body], which is about to take
+## [param incoming] damage (0 for a ward with no X in its cost; -1 when it
+## cannot be paid for): never more than will be prevented, and — unless the
+## printed line pays for each point prevented ("For each 1 damage prevented
+## this way, …") — no more than keeps the creature alive.
+static func _ward_x(g: MtgGame, pilot, inst: CardInstance, body: CardInstance,
+		incoming: int, sources: Array) -> int:
+	var pid: int = pilot.pid
+	var data: CardData = inst.data
+	var extra: int = g.spell_surcharge(pid, data)
+	var keys: Array = g.mana_usage_keys(data, inst)
+	if not data.cost.has_x:
+		if pilot._plan_taps_from(sources, data.cost, extra, keys).is_empty() \
+				and not pilot._free_at(data.cost, extra):
+			return -1
+		return 0
+	var x := incoming
+	if not plain(data.oracle_text).contains("damage prevented this way"):
+		x = mini(x, body.damage + incoming - body.cur_toughness + 1)
+	x = mini(x, int(pilot._max_affordable_x(g, data.cost, extra, sources, data.x_color, keys)))
+	return x if x > 0 else -1
+
+
+## The ward in answer: a spell or ability of theirs on top of the stack
+## names a creature of ours, and a ward in hand is forecast on it — the
+## stack resolved with it against the stack resolved without — and cast
+## when we end about a card better (the creature lives; nothing at all
+## against "can't be regenerated", an exile, a bounce, -X/-X: the forecast
+## is the engine's own answer). The regeneration that takes the creature
+## ([constant WARD_STEAL]) is also forecast on a creature of theirs that a
+## spell or ability of OURS on top of the stack names.
+static func _ward_stack(g: MtgGame, pilot) -> String:
+	var pid: int = pilot.pid
+	var top: StackItem = g.stack.back()
+	if top.targets.is_empty():
+		return ""
+	var candidates := _wards(g, pilot)
+	if candidates.is_empty():
+		return ""
+	if top.card != null and not top.card.data.oracle_text.is_empty() \
+			and shape_of(top.card.data)["hidden"]:
+		return ""
+	var own_top: bool = top.controller == pid
+	var victims: Array[CardInstance] = []
+	for t in top.targets:
+		if t == null or t.is_player or t.is_damage or t.is_ability:
+			continue
+		var victim := g.find_instance(t.instance_id)
+		if victim != null and (victim.controller_id == pid) != own_top and victim.is_creature() \
+				and victim.zone == Mtg.Zone.BATTLEFIELD and not victims.has(victim) \
+				and victims.size() < AIM_CAP:
+			victims.append(victim)
+	if victims.is_empty():
+		return ""
+	var sources: Array = pilot._mana_sources(g)
+	var intent: EffectIntent = null
+	var base := {}
+	var best: CardInstance = null
+	var best_ref: TargetRef = null
+	var best_x := 0
+	var best_gain := CARD_BAR
+	for inst in candidates:
+		var ward := ward_of(inst.data)
+		if own_top and ward != WARD_STEAL:
+			continue
+		var spec: TargetSpec = inst.data.spell_effects[0].target_spec
+		for victim in victims:
+			var ref := TargetRef.card(victim)
+			var incoming := 0
+			if inst.data.cost.has_x:
+				if intent == null:
+					intent = EffectIntent.read(top.effects,
+						top.card.data.card_name if top.card != null else "")
+				incoming = intent.damage_from(top, ref)
+			var x := _ward_x(g, pilot, inst, victim, incoming, sources)
+			if x < 0 or not g.target_legal_at(spec, ref, inst, 0, []) \
+					or (not own_top and pilot._aims_at_own_fragile(g, [ref])):
+				continue
+			if base.is_empty():
+				base = forecast_stack(g, pilot, null, [])
+				if base.is_empty() or int(base["end"]) != 0:
+					return ""
+			var seen := forecast_stack(g, pilot, inst, [ref], x)
+			if seen.is_empty() or int(seen["end"]) < 0:
+				continue
+			var gain: float = float(seen["swing"]) - float(base["swing"])
+			if gain >= best_gain:
+				best = inst
+				best_ref = ref
+				best_x = x
+				best_gain = gain
+	if best == null:
+		return ""
+	return pilot._cast_response(g, best, [best_ref], 0, "", best_x)
+
+
+## Our own spell or ability on top of the stack — asked by
+## [method AiPlayer._respond_action], which otherwise always lets its own
+## object resolve: the one answer to it is the regeneration that takes the
+## creature of theirs it is about to kill ([constant WARD_STEAL]).
+static func respond_own(g: MtgGame, pilot) -> String:
+	if not pilot.profile.forecasts_tactics or not pilot.profile.holds_instants \
+			or g.stack.is_empty() or g.stack.back().controller != pilot.pid:
+		return ""
+	return _ward_stack(g, pilot)
+
+
+## The ward in the declared combat, blocks known: forecast on each creature
+## of ours the combat kills — and the regeneration that takes the creature
+## on each of theirs it kills — and cast where the fight ends about a card
+## better.
+static func _ward_combat(g: MtgGame, pilot) -> String:
+	if not attackers_declared(g):
+		return ""
+	var pid: int = pilot.pid
+	var candidates := _wards(g, pilot)
+	if candidates.is_empty():
+		return ""
+	var future: Dictionary = g.forecast_damage(true)
+	var dying: Array[CardInstance] = []
+	for id in g.combat.attackers:
+		for body_id in [id] + Array(g.combat.blockers_of(id)):
+			var body := g.find_instance(body_id)
+			if body != null and body.zone == Mtg.Zone.BATTLEFIELD and not dying.has(body) \
+					and not future["alive"].has(body.id) and dying.size() < AIM_CAP:
+				dying.append(body)
+	if dying.is_empty():
+		return ""
+	var sources: Array = pilot._mana_sources(g)
+	var base := _measure(g, pilot, _census(g, pilot), future)
+	var best: CardInstance = null
+	var best_ref: TargetRef = null
+	var best_x := 0
+	var best_gain := CARD_BAR
+	for inst in candidates:
+		var ward := ward_of(inst.data)
+		var spec: TargetSpec = inst.data.spell_effects[0].target_spec
+		for body in dying:
+			var ours: bool = body.controller_id == pid
+			if not ours and ward != WARD_STEAL:
+				continue
+			var ref := TargetRef.card(body)
+			var x := _ward_x(g, pilot, inst, body, int(future["incoming"].get(body.id, 0)), sources)
+			if x < 0 or not g.target_legal_at(spec, ref, inst, 0, []) \
+					or (ours and pilot._aims_at_own_fragile(g, [ref])):
+				continue
+			var seen := forecast(g, pilot, inst, [ref], x, 0, true)
+			if seen.is_empty() or int(seen["end"]) < 0:
+				continue
+			var gain: float = float(seen["swing"]) - float(base["swing"])
+			if int(seen["end"]) > int(base["end"]):
+				gain = GAME
+			elif not ours:
+				# The combat's forecast is put back before it is counted: a
+				# creature of theirs that lives by our regeneration is ours.
+				if int(seen["theirs_lost"]) >= int(base["theirs_lost"]):
+					continue
+				gain += 2.0 * _worth(body, pilot)
+			if gain >= best_gain:
+				best = inst
+				best_ref = ref
+				best_x = x
+				best_gain = gain
+	if best == null:
+		return ""
+	return pilot._cast_response(g, best, [best_ref], 0, "", best_x)
+
+
 ## The damage of this turn, counted at an end step — the last moment
 ## before the cleanup forgets it: a spell of that shape is forecast, on
 ## each creature of ours it may name when it names one, and cast when what
@@ -900,7 +1154,8 @@ static func forecast(g: MtgGame, pilot, inst: CardInstance, targets: Array, x: i
 ## ([param inst] null): [method forecast]'s count, [code]{}[/code] when the
 ## cast is refused or the stack does not empty (a question nobody answers,
 ## a 1997 damage window).
-static func forecast_stack(g: MtgGame, pilot, inst: CardInstance, targets: Array) -> Dictionary:
+static func forecast_stack(g: MtgGame, pilot, inst: CardInstance, targets: Array,
+		x := 0) -> Dictionary:
 	var pid: int = pilot.pid
 	var nested := g.undo_log != null
 	var mark := g.make_mark()
@@ -914,7 +1169,7 @@ static func forecast_stack(g: MtgGame, pilot, inst: CardInstance, targets: Array
 		before["hand"][inst.owner_id] -= 1
 		for color in _COLORS:
 			g.players[pid].mana_pool.add(color, 60)
-		cast = g.cast_spell(pid, inst, targets, 0, 0) == ""
+		cast = g.cast_spell(pid, inst, targets, x, 0) == ""
 	if cast:
 		var guard := 0
 		var stuck := false

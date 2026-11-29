@@ -6,18 +6,8 @@ class Decline extends DecisionAgent:
 class ContinueChaos extends DecisionAgent:
 	func answer_yes_no(_g: MtgGame, _pid: int, _prompt: String, _hint: bool) -> bool: return true
 
-func test_game_of_chaos_stops_at_the_documented_thirty_flip_boundary() -> void:
-	g.agents[0] = ContinueChaos.new()
-	g.agents[1] = ContinueChaos.new()
-	g.players[0].life = 2000000000
-	g.players[1].life = 2000000000
-	var spell := give_hand(0, "Game of Chaos")
-	add_mana(0, Mtg.ManaColor.R, 3)
-	assert_ok(g.cast_spell(0, spell, [TargetRef.player(1)]))
-	resolve_stack()
-	assert_eq(g.players[0].life + g.players[1].life, 4000000000)
-	assert_eq(spell.zone, Mtg.Zone.GRAVEYARD)
-	assert_false(g.game_over)
+# Game of Chaos's thirty-flip limit was lifted on 2026-11-27: what two seats
+# that never stop meet now is pinned in test_c1127e_ledger2_chaos.gd.
 
 func before_each() -> void:
 	CardPacks.set_enabled(IceAgePack.ID, true)

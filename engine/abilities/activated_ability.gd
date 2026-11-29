@@ -29,6 +29,15 @@ var cost: ManaCost
 ## Opt-in, generic-cost storage artifacts: the player chooses the actual
 ## mana types spent before payment. Each activation captures its own record.
 var capture_mana_spent := false
+## Opt-in, QUIET: note the mana this activation's cost was paid with on its
+## cost record as `_mana_spent` (`{Mtg.ManaColor: count}`), asking nobody —
+## Illusionary Mask's "the mana you spent on {X}". See engine/x_payment.gd.
+var record_mana_spent := false
+## Opt-in: the coloured costs this ability would like its generic {X} to
+## cover, best first — `func(game, pid, source, x_value) -> Array` of
+## ManaCost. [method MtgGame.ability_payment] quotes the first one the
+## payer can meet as the bill (engine/x_payment.gd, `shape`).
+var x_payment_shapes: Callable = Callable()
 
 ## Whether the cost includes tapping the source ({T}).
 var tap_cost: bool = false

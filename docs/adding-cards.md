@@ -67,7 +67,7 @@ caller supplies one `TargetRef` per slot, in the same order.
 | Destroy | `DestroyEffect` + `TargetSpec.creature(desc, filter)` | terror.gd |
 | Destroy random permanents a player controls | `RandomDestroyEffect` | optional/pack_1/chaos_orb.gd |
 | Coin-flip damage to chosen creatures | `CoinFlipDamageEffect` | optional/pack_1/falling_star.gd |
-| Coin-flip fractional life loss | `CoinFlipLifeLossEffect` | optional/pack_1/shahrazad.gd |
+| Coin-flip fractional life loss | `CoinFlipLifeLossEffect` (through `SubgameEffect`, the coin flip while `Subgame.enabled` is off) | optional/pack_1/shahrazad.gd |
 | Choose cards for an opponent to discard | `ChosenDiscardEffect` (+`.nonland_only()`) | optional/pack_1/word_of_command.gd |
 | +P/+T until EOT | `PumpEffect` | giant_growth.gd |
 | Filtered targets | a `static func` predicate in the card file | terror.gd |

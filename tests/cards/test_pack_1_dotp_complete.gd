@@ -32,6 +32,10 @@ func test_every_adaptation_labels_itself() -> void:
 	for name in CardPacks.ADDED_NAMES:
 		var card := CardRegistry.get_card(name)
 		assert_not_null(card, String(name))
+		if String(name) == "Word of Command":
+			# The printed card since 0.70.16 (engine/player_command.gd).
+			assert_true(card.oracle_text.begins_with("Look at target opponent's hand"))
+			continue
 		assert_true(card.oracle_text.begins_with("Digital adaptation —"),
 			String(name))
 
@@ -152,19 +156,24 @@ func test_ai_prices_the_orb_lottery_and_uses_it_on_a_large_threat() -> void:
 	assert_eq(orb.zone, Mtg.Zone.GRAVEYARD)
 
 
-func test_word_of_command_discards_a_chosen_nonland() -> void:
+func test_word_of_command_makes_the_opponent_play_the_chosen_card() -> void:
+	# The printed card (tests/cards/test_c1127e_command_engine.gd has the
+	# rest): the default answers choose the spell that can be aimed and aim
+	# it at its owner's side.
 	var word := give_hand(0, "Word of Command")
-	var bear := give_hand(1, "Grizzly Bears")
+	var bolt := give_hand(1, "Lightning Bolt")
 	var forest := give_hand(1, "Forest")
+	put_battlefield(1, "Mountain")
 	advance_to_step(Mtg.Step.MAIN1)
 	add_mana(0, Mtg.ManaColor.B, 2)
 	assert_ok(g.cast_spell(0, word, [TargetRef.player(1)]))
 	resolve_stack()
-	assert_eq(bear.zone, Mtg.Zone.GRAVEYARD)
+	assert_eq(bolt.zone, Mtg.Zone.GRAVEYARD)
+	assert_eq(g.players[1].life, 17)
 	assert_eq(forest.zone, Mtg.Zone.HAND)
 
 
-func test_ai_uses_word_of_command_on_the_best_eligible_card() -> void:
+func test_ai_uses_word_of_command_and_nothing_is_discarded() -> void:
 	var word := give_hand(0, "Word of Command")
 	var bear := give_hand(1, "Grizzly Bears")
 	var serra := give_hand(1, "Serra Angel")
@@ -174,7 +183,9 @@ func test_ai_uses_word_of_command_on_the_best_eligible_card() -> void:
 	add_mana(0, Mtg.ManaColor.B, 2)
 	assert_eq(ai.act(g), "cast Word of Command")
 	resolve_stack()
-	assert_eq(serra.zone, Mtg.Zone.GRAVEYARD, "the AI chooses the best nonland")
+	# No land to pay with and not their turn: nothing in that hand can be
+	# played, and Word of Command discards nothing.
+	assert_eq(serra.zone, Mtg.Zone.HAND)
 	assert_eq(bear.zone, Mtg.Zone.HAND)
 	assert_eq(forest.zone, Mtg.Zone.HAND)
 	assert_eq(word.zone, Mtg.Zone.GRAVEYARD)

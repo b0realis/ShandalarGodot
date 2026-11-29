@@ -1,0 +1,255 @@
+extends GameTest
+## SHAHRAZAD'S SUBGAME, engine only (round 5, fixer "subgame"; CR 726).
+## "Players play a Magic subgame, using their libraries as their decks.
+## Each player who doesn't win the subgame loses half their life, rounded
+## up." The machinery is engine/subgame.gd; the card runs it only while
+## [member Subgame.enabled] is on (it is off in the game: the duel screen
+## cannot show a subgame yet), so every test here switches it on and off.
+
+const DECK := ["Forest", "Forest", "Forest", "Forest", "Forest", "Forest",
+	"Forest", "Forest", "Grizzly Bears", "Grizzly Bears", "Grizzly Bears",
+	"Grizzly Bears", "Grizzly Bears", "Grizzly Bears", "Grizzly Bears",
+	"Grizzly Bears", "Forest", "Forest", "Forest", "Forest"]
+
+
+func before_each() -> void:
+	CardPacks.set_enabled_many(CardPacks.available_ids(), true)
+	super()
+	Subgame.enabled = true
+	Subgame.started = 0
+
+
+func after_each() -> void:
+	Subgame.enabled = false
+	g = null
+
+
+func after_all() -> void:
+	CardPacks.set_enabled_many(CardPacks.available_ids(), false)
+
+
+## A fresh duel on [param seed_value] with the two libraries given.
+func _duel(deck0: Array, deck1: Array, seed_value := 77) -> void:
+	g = MtgGame.new()
+	g.setup(deck0, deck1, "P0", "P1", 20, 20, seed_value)
+	g.start(0)
+
+
+func _cast_shahrazad() -> void:
+	var spell := give_hand(0, "Shahrazad")
+	advance_to_step(Mtg.Step.MAIN1)
+	add_mana(0, Mtg.ManaColor.W, 2)
+	assert_ok(g.cast_spell(0, spell))
+	resolve_stack()
+
+
+func _library_ids(pid: int) -> Array:
+	var ids: Array = []
+	for inst in g.players[pid].library:
+		ids.append(inst.id)
+	ids.sort()
+	return ids
+
+
+func _fingerprint() -> String:
+	var order: Array = []
+	for pid in 2:
+		for inst in g.players[pid].library:
+			order.append(inst.id)
+	return "%d/%d %s %d" % [g.players[0].life, g.players[1].life, str(order), g.rng.state]
+
+
+func test_the_switch_is_off_in_the_game() -> void:
+	Subgame.enabled = false
+	_cast_shahrazad()
+	assert_eq(Subgame.started, 0, "no subgame while the switch is off")
+	var lives := [g.players[0].life, g.players[1].life]
+	lives.sort()
+	assert_eq(lives, [10, 20], "the coin flip as before")
+
+
+func test_begin_moves_only_the_libraries_and_finish_brings_them_back() -> void:
+	_duel(DECK, DECK)
+	var hand_card := give_hand(0, "Shahrazad")
+	var bear := put_battlefield(1, "Grizzly Bears")
+	var before := [_library_ids(0), _library_ids(1)]
+	var sub := Subgame.begin(g, 0)
+	assert_not_null(sub)
+	assert_eq(g.players[0].library.size(), 0, "the main library is in the subgame")
+	assert_eq(g.players[1].library.size(), 0)
+	assert_eq(hand_card.zone, Mtg.Zone.HAND, "a hand stays in the main game")
+	assert_eq(bear.zone, Mtg.Zone.BATTLEFIELD)
+	var child := sub.child
+	assert_ne(child, g)
+	for pid in 2:
+		assert_eq(child.players[pid].life, 20, "a new game: 20 life")
+		assert_eq(child.players[pid].hand.size() + child.players[pid].library.size(),
+			DECK.size(), "the library is the deck")
+		assert_eq(child.players[pid].hand.size(), 7 - child.mulligans_taken[pid])
+		assert_eq(child.all_battlefield().size(), 0, "nothing of the main table is in it")
+	assert_eq(child.turn_number, 1)
+	assert_false(child.ante_enabled)
+	child.concede(1)
+	var losers := sub.finish()
+	assert_eq(losers, [1])
+	assert_false(g.game_over, "conceding the subgame is not conceding the duel")
+	assert_eq([_library_ids(0), _library_ids(1)], before, "the same cards are back")
+	assert_eq(g.players[0].life, 20, "finish only reports: the effect takes the life")
+
+
+func test_the_subgame_is_played_and_the_loser_loses_half_rounded_up() -> void:
+	# Seat 1's library is four cards: it cannot draw seven and loses the
+	# subgame at its first state-based check (CR 726.1c).
+	_duel(DECK, ["Forest", "Forest", "Forest", "Forest"])
+	g.players[0].life = 13
+	g.players[1].life = 13
+	var before := [_library_ids(0), _library_ids(1)]
+	_cast_shahrazad()
+	assert_eq(Subgame.started, 1)
+	assert_eq(g.players[0].life, 13, "the winner keeps their life")
+	assert_eq(g.players[1].life, 6, "13 -> loses 7 (half, rounded up)")
+	assert_eq([_library_ids(0), _library_ids(1)], before)
+	assert_false(g.game_over)
+	assert_true(g.stack.is_empty(), "Shahrazad finished resolving")
+	assert_eq(g.current_step(), Mtg.Step.MAIN1, "the main game goes on where it was")
+	assert_eq(g.priority_player, 0)
+
+
+func test_a_drawn_subgame_costs_both_players_half() -> void:
+	# Neither library holds seven cards: both lose the subgame at once.
+	_duel(["Forest", "Forest", "Forest"], ["Forest", "Forest"])
+	g.players[1].life = 7
+	_cast_shahrazad()
+	assert_eq(Subgame.started, 1)
+	assert_eq(g.players[0].life, 10)
+	assert_eq(g.players[1].life, 3, "7 -> loses 4")
+	assert_eq(g.players[0].library.size(), 3)
+	assert_eq(g.players[1].library.size(), 2)
+	assert_false(g.game_over)
+
+
+func test_an_empty_library_loses_the_subgame_not_the_duel() -> void:
+	_duel(DECK, DECK)
+	g.players[1].library.clear()
+	_cast_shahrazad()
+	assert_eq(g.players[0].life, 20)
+	assert_eq(g.players[1].life, 10)
+	assert_false(g.game_over)
+
+
+func test_a_whole_subgame_between_two_computer_seats() -> void:
+	_duel(DECK, DECK, 5)
+	var before := [_library_ids(0), _library_ids(1)]
+	_cast_shahrazad()
+	assert_eq(Subgame.started, 1)
+	var lives := [g.players[0].life, g.players[1].life]
+	lives.sort()
+	assert_eq(lives, [10, 20], "one seat won the subgame, the other lost half")
+	assert_eq([_library_ids(0), _library_ids(1)], before)
+	assert_true(Subgame.last_turns > 3, "a real duel was played (%d turns)" % Subgame.last_turns)
+	assert_false(g.game_over)
+
+
+func test_the_same_seed_plays_the_same_subgame() -> void:
+	_duel(DECK, DECK, 5)
+	_cast_shahrazad()
+	var first := _fingerprint()
+	var turns := Subgame.last_turns
+	_duel(DECK, DECK, 5)
+	_cast_shahrazad()
+	assert_eq(_fingerprint(), first)
+	assert_eq(Subgame.last_turns, turns)
+
+
+func test_a_shahrazad_inside_the_subgame_nests() -> void:
+	_duel(DECK, DECK, 9)
+	var sub := Subgame.begin(g, 0)
+	var child := sub.child
+	# The subgame's own Shahrazad: cast by its active seat.
+	var seat := child.active_player
+	var data := CardRegistry.get_card("Shahrazad")
+	var spell := CardInstance.new(data, child._next_instance_id, seat)
+	child._next_instance_id += 1
+	child._instances[spell.id] = spell
+	spell.zone = Mtg.Zone.HAND
+	child.players[seat].hand.append(spell)
+	for _i in 40:
+		if child.current_step() == Mtg.Step.MAIN1 and child.stack.is_empty():
+			break
+		child.pass_priority(child.priority_player)
+	child.players[seat].mana_pool.add(Mtg.ManaColor.W, 2)
+	var cards_before := child.players[0].library.size() + child.players[1].library.size()
+	assert_ok(child.cast_spell(seat, spell))
+	child.pass_priority(child.priority_player)
+	child.pass_priority(child.priority_player)
+	assert_eq(Subgame.started, 2, "a subgame of the subgame")
+	assert_eq(child.players[0].library.size() + child.players[1].library.size(), cards_before)
+	var lives := [child.players[0].life, child.players[1].life]
+	lives.sort()
+	assert_eq(lives, [10, 20], "the inner loser lost half their SUBGAME life")
+	assert_eq(g.players[0].life + g.players[1].life, 40, "the main game is untouched by it")
+	child.concede(0)
+	assert_eq(sub.finish(), [0])
+
+
+func test_the_preflight_probe_starts_no_subgame() -> void:
+	_duel(DECK, ["Forest", "Forest", "Forest", "Forest"])
+	g.interactive_choices = true
+	g.set_agent(1, _Asker.new())
+	_cast_shahrazad()
+	assert_eq(Subgame.started, 1, "once: in the real resolution")
+	assert_eq(g.players[1].life, 10)
+
+
+func test_a_search_starts_no_subgame() -> void:
+	_duel(DECK, DECK)
+	var spell := give_hand(0, "Shahrazad")
+	advance_to_step(Mtg.Step.MAIN1)
+	add_mana(0, Mtg.ManaColor.W, 2)
+	var mark := g.make_mark()
+	assert_ok(g.cast_spell(0, spell))
+	resolve_stack()
+	g.unmake_to(mark)
+	g.end_search()
+	assert_eq(Subgame.started, 0)
+	assert_eq(g.players[0].life + g.players[1].life, 40)
+	assert_eq(g.players[0].library.size(), DECK.size())
+
+
+func test_the_card_reads_as_printed_only_when_switched_over() -> void:
+	# The ledger row stands while the screen cannot play a subgame.
+	var text := CardRegistry.get_card("Shahrazad").oracle_text
+	assert_string_contains(text, "Digital adaptation")
+
+
+class _Asker extends DecisionAgent:
+	func wants_to_be_asked() -> bool:
+		return true
+
+
+func test_two_computer_seats_play_the_duel_through_a_subgame() -> void:
+	# The subgame starts INSIDE a pilot's own action (its pass resolves the
+	# spell), is played by two fresh pilots, and the main duel's pilots
+	# then play on to its end.
+	_duel(DECK, DECK, 21)
+	g.players[0].life = 10
+	var ai0 := AiPlayer.new(0, AiProfile.wizard())
+	var ai1 := AiPlayer.new(1, AiProfile.wizard())
+	g.set_agent(0, ai0)
+	g.set_agent(1, ai1)
+	give_hand(0, "Shahrazad")
+	advance_to_step(Mtg.Step.MAIN1)
+	add_mana(0, Mtg.ManaColor.W, 2)
+	assert_eq(ai0.act(g), "cast Shahrazad")
+	for _i in 6:
+		if g.stack.is_empty():
+			break
+		if ai1.act(g) == "":
+			ai0.act(g)
+	assert_true(g.stack.is_empty())
+	assert_eq(Subgame.started, 1)
+	assert_true(Subgame.last_turns > 3, "played by the stand-in pilots")
+	assert_eq(g.players[0].library.size() + g.players[1].library.size(), 2 * DECK.size())
+	assert_true([[5, 20], [10, 10]].has([g.players[0].life, g.players[1].life]),
+		"one seat lost half: %d / %d" % [g.players[0].life, g.players[1].life])
+	assert_true(AiPlayer.play_out(g, ai0, ai1), "the main duel plays on to its end")

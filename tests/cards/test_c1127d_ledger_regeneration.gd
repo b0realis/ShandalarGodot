@@ -259,13 +259,13 @@ func test_the_search_journal_puts_shield_and_rider_back() -> void:
 	assert_true(golem.regeneration_draws.has(0), "the older shield, the Golem's own")
 
 
-# ------------------------------------------- the row that is left (ledger) --
+# ------------------------------------------------- lethal combat damage --
 
-## docs/simplified-cards.md, the row these three cards keep: lethal COMBAT
-## damage is no stack resolution, so a human seat is not held on the
-## question and the default answer (the rider-free shield) is taken.
-## Lifting that row means changing this test.
-func test_combat_damage_takes_the_default_for_a_human_seat() -> void:
+## The row these cards kept until 0.70.16 said a human seat was not asked
+## for lethal COMBAT damage. It is held now, like a resolution
+## ([method MtgGame._finish_combat_damage]; the whole of it is pinned in
+## tests/cards/test_c1127e_shields_combat_hold.gd).
+func test_combat_damage_holds_the_question_for_a_human_seat() -> void:
 	var golem := _warded_golem()
 	var wurm := put_battlefield(1, "Craw Wurm")
 	g.agents[0] = HumanAgent.new()
@@ -279,8 +279,22 @@ func test_combat_damage_takes_the_default_for_a_human_seat() -> void:
 	g.players[0].mana_pool.clear()
 	_cast(0, "Death Ward", [TargetRef.card(golem)])
 	assert_eq(golem.regeneration_shields, 2)
-	run_combat([wurm.id], {golem.id: wurm.id})
-	assert_null(g.awaiting_choice, "combat damage does not hold the question")
+	advance_to_step(Mtg.Step.DECLARE_ATTACKERS)
+	assert_ok(g.declare_attackers(1, [wurm.id]))
+	advance_to_step(Mtg.Step.DECLARE_BLOCKERS)
+	assert_ok(g.declare_blockers(0, {golem.id: wurm.id}))
+	var guard := 0
+	while g.awaiting_choice == null and guard < 10 and g.current_step() != Mtg.Step.COMBAT_END:
+		assert_ok(g.pass_priority(g.priority_player))
+		guard += 1
+	assert_not_null(g.awaiting_choice, "combat damage holds the question")
+	if g.awaiting_choice == null: return
+	assert_eq(g.awaiting_choice.prompt, "Which regeneration shield?")
+	assert_eq(golem.damage, 0, "nothing has happened yet")
+	var own := 0 if String(g.awaiting_choice.options[0]).contains("-1/-1") else 1
+	assert_ok(g.answer_choice(own))
+	resolve_stack()
 	assert_eq(golem.zone, Mtg.Zone.BATTLEFIELD, "regenerated")
 	assert_eq(golem.regeneration_shields, 1)
-	assert_eq(_minus(golem), 0, "the default: the plain shield first")
+	assert_eq(_minus(golem), 1, "the player's own answer: the Golem's shield")
+	assert_eq(wurm.damage, 3)
