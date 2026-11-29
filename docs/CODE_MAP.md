@@ -480,6 +480,11 @@ Version 0.70.11, Android version code 70011; `docs/releases/0.70.11.md`,
   `answer_discard`, `_end_of_their_turn`, `_cast_value`.
 - Tests: `tests/unit/test_c1127b_*.gd`.
 
+## After 0.70.18 (2026-11-29, on main)
+
+- `engine/ai/ai_player.gd` `_ownership_ransom`: a ransom for a card already
+  exiled (Bronze Tablet) is declined.
+
 ## 0.70.18, folded (2026-11-29) — older packs accepted again
 
 - `game/portal_pack.gd`: `EARLIER_RULES_NOTES` (the notes Packs 3, 4 and 5

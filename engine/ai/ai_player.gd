@@ -15534,9 +15534,29 @@ func _damage_order_pick(game: MtgGame, options: Array[String], hint: int) -> int
 	return best
 
 
+## Is [param prompt] "Pay N life to keep X?" for a card X of this seat's
+## that is already exiled (Bronze Tablet's ransom)? See [method answer_yes_no].
+func _ownership_ransom(game: MtgGame, prompt: String) -> bool:
+	if not (prompt.begins_with("Pay ") and prompt.contains(" life to keep ") and prompt.ends_with("?")):
+		return false
+	var subject := prompt.get_slice(" life to keep ", 1).trim_suffix("?")
+	for inst: CardInstance in game._instances.values():
+		if inst.owner_id == pid and inst.zone == Mtg.Zone.EXILE and inst.data.card_name == subject:
+			return true
+	return false
+
+
 func answer_yes_no(game: MtgGame, p_pid: int, prompt: String, hint: bool) -> bool:
 	var commanded: int = SPELL_TIMING.command_yes_no(game, self, p_pid, hint)   # a seat we command (command_reads.gd)
 	if commanded >= 0: return commanded == 1
+	# A RANSOM FOR A CARD ALREADY OUT OF THE GAME (players' reports,
+	# 2026-11-29: "Bronze Tablet does not work in the adventure"): "Pay N
+	# life to keep X?" asked while X lies exiled buys only its OWNERSHIP
+	# after the duel, and the pilot keeps no collection; both cards stay out
+	# of the game whatever it answers, so the life would be thrown away (it
+	# paid at 11 life, down to 1). Declined, whatever the hint.
+	if p_pid == pid and _ownership_ransom(game, prompt):
+		return false
 	if profile.forecasts_tactics and p_pid == pid and prompt == "Exile the targeted creature cards and gain life instead of assigning combat damage?":
 		return HOMELANDS_TACTICS.trade_damage_for_life(game, self, hint)
 	# A CARD THE WHEEL WILL THROW AWAY IS NOT BOUGHT (the polish pass,

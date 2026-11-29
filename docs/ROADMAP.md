@@ -22624,6 +22624,19 @@ while the guide was being brought up to date.
   frames; "A new version is out" and a new entry for the grey frame), and
   a card that won't cast at a LAN table (the Unsupported cards tab).
 
+## 2026-11-29 — after 0.70.18 (on main, not in a release)
+
+- **Bronze Tablet's ransom (players' reports: "Bronze Tablet does not work
+  in the adventure").** Tested in a real map meeting's duel: the duel is
+  played for ante and the Tablet resolves, but the creature's pilot
+  answered "Pay 10 life to keep X?" with the card's hint (more than 10
+  life) and paid on every rung, even from 11 life to 1, so the Tablet was
+  buried and nothing changed hands. The hostage is exiled whatever is
+  answered; the life buys only ownership after the duel, and a pilot keeps
+  no collection: `AiPlayer._ownership_ransom` declines it. A person asked
+  still answers. `tests/unit/test_c1127h_tablet_ransom.gd`. The owner:
+  "Just commit and push" (not folded into v0.70.18).
+
 ## Standing quality gates
 
 - `./run_tests.sh` green on every commit; new code ships with tests.
