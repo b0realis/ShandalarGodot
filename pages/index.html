@@ -826,6 +826,14 @@ footer p { margin: 0; }
       <summary>The game looks plain, or says <b>No 1997 skin</b></summary>
       <div><p>You have the download without <b>-with-skin</b>. The game plays the same, in plain panels of its own. For the classic look, take <code>original_skin.zip</code> from the downloads page and pick it with <b>Choose...</b> under <b>Skin</b> in Options. Or, from version 0.70.11, make the skin from your own copy of the 1997 game: <b>Build from a 1997 install...</b>, under the skin in Options, reads the folder it was installed to, its CD or a CD image, and keeps the skin as <code>classic_no-video.zip</code>.</p></div>
     </details>
+    <details>
+      <summary>Lands like Strip Mine have a plain grey frame</summary>
+      <div><p>Your 1997 skin is from before version 0.70.18 and lacks the new land frames. Take the new <code>original_skin.zip</code> from the downloads page, or make your skin again with <b>Build from a 1997 install...</b> (see <b>A new version is out</b> below).</p></div>
+    </details>
+    <details>
+      <summary>A card won't cast at a LAN table</summary>
+      <div><p>A few cards can't be played over the network. On the LAN page, the <b>Unsupported cards</b> tab lists them and says why: Shahrazad, for one, starts a separate sub-battle, which a network table can't host. At a table on your own computer they play as printed.</p></div>
+    </details>
     <details data-os="linux">
       <summary><code>Permission denied</code> when starting run.sh</summary>
       <div><p>Your unzip tool dropped the “executable” mark. In a terminal in the game folder, run <code>chmod +x run.sh Shandalar.x86_64</code>.</p></div>
@@ -836,7 +844,7 @@ footer p { margin: 0; }
     </details>
     <details>
       <summary>A new version is out</summary>
-      <div><p>Download and unzip it as in steps 1 and 2, and start the new one. Your decks, adventures and options are kept outside the game folder, and so are the card pictures and packs made with <b>Get Card Packs...</b>: there is nothing to copy. If you made them with the Python tools, copy <code>skin/cardart.zip</code> and the <code>cardpacks</code> folder from your old game folder into the new one. A portable game keeps everything in its <code>portable</code> folder: copy that folder into the new game folder. If the Card Packs page says a pack needs rebuilding, build it again with <b>Get Card Packs...</b></p></div>
+      <div><p>Download and unzip it as in steps 1 and 2, and start the new one. Your decks, adventures and options are kept outside the game folder, and so are the card pictures and packs made with <b>Get Card Packs...</b>: there is nothing to copy. If you made them with the Python tools, copy <code>skin/cardart.zip</code> and the <code>cardpacks</code> folder from your old game folder into the new one. A portable game keeps everything in its <code>portable</code> folder: copy that folder into the new game folder. If the Card Packs page says a pack needs rebuilding, build it again with <b>Get Card Packs...</b></p><p><b>A new skin, from version 0.70.18.</b> Lands such as Strip Mine, Mishra's Factory and Maze of Ith now wear land frames, the original ones of their own sets, which are new pictures in the 1997 skin. A skin from an earlier version still works, but shows a plain grey frame on those lands. To get the real frames, take the new <code>original_skin.zip</code> (or the hi-res skin) from the downloads page and pick it with <b>Choose...</b> under <b>Skin</b> in Options, or, if you made your skin from your own 1997 game, make it again with <b>Build from a 1997 install...</b>. A <b>-with-skin</b> download already has the new one.</p></div>
     </details>
   </div>
 </section>

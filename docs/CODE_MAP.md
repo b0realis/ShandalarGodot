@@ -480,6 +480,11 @@ Version 0.70.11, Android version code 70011; `docs/releases/0.70.11.md`,
   `answer_discard`, `_end_of_their_turn`, `_cast_value`.
 - Tests: `tests/unit/test_c1127b_*.gd`.
 
+## 0.70.19 (2026-11-29) — older packs accepted again
+
+- `game/portal_pack.gd`: `EARLIER_RULES_NOTES` (the notes Packs 3, 4 and 5
+  carried before 0.70.16), taken by `manifest_mismatch`.
+
 ## 0.70.18 (2026-11-29) — the ante as on paper, one sub-battle at a time, the last leftovers
 
 - `game/adventure/duel_spoils.gd`: the ante piles settled at the end

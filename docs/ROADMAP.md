@@ -22599,6 +22599,30 @@ Shahrazad.
   - Balduvian Dead and Apprentice Necromancer stay with the stronger
     rungs (the older `plays_engines` / `pays_sacrifices` gates, kept).
 
+## 2026-11-29 — Version 0.70.19
+
+Version 0.70.19 (Android version code 70019). Its notes are
+`docs/releases/0.70.19.md`. LAN stays protocol 32; saves stay v9. A fix
+found the day v0.70.18 was published, while the guide was being brought
+up to date.
+
+- **Packs 3, 4 and 5 built before 0.70.16 were refused.** Their trusted
+  manifests (`packaging/card_packs/pack_{3,4,5}_*/manifest.json`) are
+  compared key by key with a zip's (`PortalPack.manifest_mismatch`), and
+  0.70.16 brought their `rules_note` up to date (Game of Chaos, Timmerian
+  Fiends, the Alliances modes): an older pack failed with "manifest
+  mismatch: rules_note". `PortalPack.EARLIER_RULES_NOTES` holds the three
+  notes word for word; one of them is no difference, and the manifest is
+  given the current note (the one the pack's window shows). Any other
+  note is still refused. Pinned in
+  `tests/unit/test_review_2026_10_21_pack_versions.gd`, seen failing on
+  0.70.18. Pack 1 is checked by its own checksums and was not affected.
+  Lesson: a trusted manifest's prose is part of the contract; changing it
+  needs the old text kept beside it.
+- **The guide (`pages/index.html`):** the new skin of 0.70.18 (the land
+  frames; "A new version is out" and a new entry for the grey frame), and
+  a card that won't cast at a LAN table (the Unsupported cards tab).
+
 ## Standing quality gates
 
 - `./run_tests.sh` green on every commit; new code ships with tests.

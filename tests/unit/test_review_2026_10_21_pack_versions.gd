@@ -154,3 +154,32 @@ func test_a_manifest_without_its_versions_is_refused_without_a_script_error() ->
 		var why := _why(row, {"minimum_game_version": 99, "version": 1}, "numbers")
 		assert_string_starts_with(why, "Pack %d manifest mismatch: " % int(row[0]),
 			"a version that is not text is the manifest's fault, not a game version")
+
+
+## A PACK BUILT BEFORE ITS NOTE CHANGED (0.70.18, found the day it was
+## published): Packs 3, 4 and 5 built with 0.70.15 or earlier carry the
+## old rules note, and the key-by-key comparison refused them as
+## "manifest mismatch: rules_note". The old notes are taken, word for
+## word, and the current note is the one the pack then shows.
+func test_a_pack_built_before_its_note_changed_is_still_taken() -> void:
+	var rows := _packs().slice(1, 4)   # Packs 3, 4 and 5
+	for i in rows.size():
+		var row: Array = rows[i]
+		var old_note: String = PortalPack.EARLIER_RULES_NOTES[i]
+		var path := _build(row, {"rules_note": old_note}, "old_note")
+		assert_ne(path, "", "the runner built Pack %d" % int(row[0]))
+		if path == "":
+			continue
+		var report := _inspect(int(row[0]), path)
+		assert_true(bool(report.get("ok", false)),
+			"Pack %d with its old note: %s" % [int(row[0]), report.get("why", "")])
+		var shown: Dictionary = report.get("manifest", {})
+		assert_eq(String(shown.get("rules_note", "")), String(_trusted(String(row[2]))["rules_note"]),
+			"Pack %d shows the current note" % int(row[0]))
+
+
+func test_any_other_note_is_still_a_manifest_mismatch() -> void:
+	for row in _packs():
+		assert_eq(_why(row, {"rules_note": "Anything at all."}, "note"),
+			"Pack %d manifest mismatch: rules_note" % int(row[0]))
+

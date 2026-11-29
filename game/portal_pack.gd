@@ -295,12 +295,30 @@ static func version_refusal(manifest: Dictionary, trusted: Dictionary,
 	return ""
 
 
+## THE NOTES PACKS CARRIED BEFORE THEIR TEXT WAS BROUGHT UP TO DATE
+## (0.70.16, when Game of Chaos, Timmerian Fiends and the Alliances modes
+## were made as printed): a Pack 3, 4 or 5 built with an earlier release
+## carries one of these words for word, and is the same pack. Only these
+## exact texts are taken; the note shown is then the current one.
+const EARLIER_RULES_NOTES: Array[String] = [
+	"No other numbered pack is required. The game ships the executable card rules; this ZIP supplies checked metadata and artwork only. Digital adaptations: Balduvian Shaman changes colors only on the five colored Circles of Protection, and Game of Chaos stops after 30 flips per resolution. See the cards' rules text and Help.",
+	"No other numbered pack is required. The game ships trusted executable card rules; this ZIP supplies checked metadata and artwork only. Ante cards follow the game's ante setting. Digital adaptation: Timmerian Fiends ownership exchanges exclude tokens. See Help and docs/simplified-cards.md.",
+	"No other numbered pack is required. The ZIP provides metadata and artwork, never executable scripts. SIMPLIFIED: Fatal Lore, Library of Lat-Nam and Misfortune choose their opponent-controlled mode on resolution; Fatal Lore also selects its creatures then. See Help and docs/simplified-cards.md.",
+]
+
+
 ## The first key of [param trusted] the zip's [param manifest] differs in,
 ## or "". Kinds first: `!=` between a number and text is a script error in
 ## this engine, and a hand-edited manifest reached it in every contract.
+## A `rules_note` of [constant EARLIER_RULES_NOTES] is no difference: the
+## manifest is given the current note in its place (it is the one the
+## Card Packs page shows), and the pack built before stays usable.
 static func manifest_mismatch(manifest: Dictionary, trusted: Dictionary) -> String:
 	for key in trusted:
 		var have: Variant = manifest.get(key)
+		if key == "rules_note" and have is String and EARLIER_RULES_NOTES.has(have):
+			manifest[key] = trusted[key]
+			continue
 		if typeof(have) != typeof(trusted[key]) or have != trusted[key]:
 			return String(key)
 	return ""
