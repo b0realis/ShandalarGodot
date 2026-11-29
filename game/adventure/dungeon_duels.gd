@@ -95,7 +95,12 @@ extends RefCounted
 ##      - WHATEVER CAME, the duel's owner changes stand for good (a Bronze
 ##        Tablet, a Darkpact on the stake: [method DuelSpoils.settle_exchanges];
 ##        the owner's player report of 2026-11-29): no ante of the creature's
-##        here, but an exchange still counts.
+##        here, but an exchange still counts. THE ANTE AS ON PAPER (the
+##        owner's ruling of the same day; a report by hand, the stake as
+##        drawn): a room lost loses the hero's whole pile at the end (the
+##        stake if still there, and every card the duel put in it); a room won
+##        takes whatever the duel put into the creature's (a Demonic Attorney
+##        of the hero's), said in the board's box.
 ##
 ## THE HERO'S LIFE ([method hero_life], dE:847–859, duel.c 2205–2226): a life
 ## for each mana link no wizard rules, the lives carried from the world, the
@@ -621,7 +626,13 @@ static func settle(player: AdventurePlayer, run: Variant, duel: Dictionary, repo
 					"row": row, "color": int(duel.get("color", 0)), "dungeon": int(duel.get("index", -1))})
 		LOST:
 			out["outcome"] = LEFT if final else THROWN_OUT
-			out["lost"] = CreatureMeeting.lose_stake(player, duel)
+			if DuelSpoils.ante_settles(report, conceded):
+				# The hero's whole ante pile, as on paper (the owner's ruling of
+				# 2026-11-29): the stake if still there, every card the duel put
+				# in it — settled below with the owner changes.
+				out["pile_lost"] = true
+			else:
+				out["lost"] = CreatureMeeting.lose_stake(player, duel)
 			if not final:
 				out["journal"] = LOST_TO % CreatureBook.called(row)
 				player.log_event("duel", out["journal"], {"won": false, "creature": CreatureBook.name_of(row),
@@ -635,6 +646,10 @@ static func settle(player: AdventurePlayer, run: Variant, duel: Dictionary, repo
 	# report of 2026-11-29; [method DuelSpoils.settle_exchanges]).
 	out["exchange"] = DuelSpoils.settle_exchanges(player, report, duel, result,
 		"the %s" % CreatureBook.name_of(row), out["lost"], conceded)
+	if bool(out.get("pile_lost", false)):
+		out.erase("pile_lost")
+		out["lost"] = (out["exchange"] as Dictionary)["ante_lost"]
+		duel["hero_ante_at"] = [] as Array[int]
 	out["pool"] = int(read(run, "life_pool", 0))
 	duel["settled"] = out
 	return out

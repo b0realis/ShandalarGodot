@@ -11,17 +11,17 @@ extends RefCounted
 ## else, a draw. Each caller reads it its own way (b4 §1.3); the PLAN's
 ## ruling is that a draw changes no cards anywhere.
 ##
-## THE ANTE IS REPORTED BY OWNER, AND NOTHING SETTLES IT. The engine keeps a
-## card in the ante array of the player who OWNS it, and ownership, not the
-## pile, decides who keeps what (docs/duel-todo.md §7) — a Bronze Tablet, a
-## Tempest Efreet, a Timmerian Fiends or a Darkpact changes an owner for good
-## mid-duel, and [member owner_changes] lists every such change. The
-## adventure moves its own cards: the stakes from its own record (on a win
-## the creature's joins the collection, on a loss the adventurer's own
-## leaves it), and every owner change of a finished duel for good (the
-## owner's player report of 2026-11-29: [method DuelSpoils.settle_exchanges]
-## — told the stakes apart by [member stakes], the cards the duel lent by
-## [member dealt]).
+## THE ANTE IS REPORTED BY OWNER, AND NOTHING HERE SETTLES IT. The engine
+## keeps a card in the ante array of the player who OWNS it, and ownership
+## decides who owned what (docs/duel-todo.md §7) — a Bronze Tablet, a Tempest
+## Efreet, a Timmerian Fiends or a Darkpact changes an owner for good mid-duel,
+## and [member owner_changes] lists every such change. The adventure moves its
+## own cards ([method DuelSpoils.settle_exchanges]; the owner's rulings of
+## 2026-11-29): every owner change of a finished duel for good, and THE ANTE AS
+## ON PAPER — the winner takes every card in both ante piles as they stand at
+## the end ([member ante] / [member ante_ids]: whatever the duel put into the
+## ante or took out of it), a draw gives each its own back. The stakes are
+## told apart by [member stakes], the cards the duel lent by [member dealt].
 
 ## [member result]'s three values.
 const WIN := 1
@@ -48,6 +48,9 @@ var poison: Array[int] = [0, 0]
 ## The cards in the ante zone at the end, by OWNER: `[[names], [names]]` —
 ## seat 0's own cards, then seat 1's (printed names: the physical cards).
 var ante: Array = [[], []]
+## The same cards' instance ids, `[[ids], [ids]]` beside [member ante]; empty
+## (`[]`) when the pile is unknown — a report made by hand, not [method of].
+var ante_ids: Array = []
 ## Every permanent change of owner during the duel, in order
 ## (`MtgGame.owner_changes`): `{"id", "card", "from", "to"}`.
 var owner_changes: Array[Dictionary] = []
@@ -79,9 +82,12 @@ static func of(game: MtgGame, config: DuelConfig = null) -> DuelReport:
 		out.lives_end[pid] = p.life
 		out.poison[pid] = p.poison
 		var names: Array[String] = []
+		var ids: Array[int] = []
 		for inst in p.ante:
 			names.append(inst.printed_data.card_name)
+			ids.append(inst.id)
 		out.ante[pid] = names
+		out.ante_ids.append(ids)
 	out.hero_life = out.lives_end[0]
 	out.owner_changes.assign(game.owner_changes.duplicate(true))
 	out.turns = game.turn_number

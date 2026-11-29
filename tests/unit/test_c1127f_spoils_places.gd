@@ -171,3 +171,92 @@ func test_the_final_battle() -> void:
 	assert_eq(_count("Bronze Tablet"), 0)
 	assert_eq(_count("Mox Pearl"), 1)
 	assert_eq(((out.get("exchange", {}) as Dictionary).get("gained", [])), ["Mox Pearl"])
+
+
+# ------------------------------------------------- the ante as on paper --
+
+## [param report]'s ante piles at the end: `[id, name]` each.
+func _pile(report: DuelReport, hero: Array, creature: Array) -> DuelReport:
+	report.ante = [[], []]
+	report.ante_ids = [[], []]
+	for pid in 2:
+		for card in [hero, creature][pid]:
+			(report.ante[pid] as Array).append(String((card as Array)[1]))
+			(report.ante_ids[pid] as Array).append(int((card as Array)[0]))
+	return report
+
+
+## A ruled town: the hero's whole pile lost on a loss; on a win the
+## creature's whole pile won, each card into the deck in use (the town's
+## prize rule).
+func test_a_ruled_towns_pile() -> void:
+	var town := _first_town()
+	TownStatus.take(player.world, town, 4)
+	var met := RuledTowns.meeting(player, RuledTowns.enter(player, town))
+	var staked: Array = met["hero_ante"]
+	var hero: Array = []
+	for n in staked.size():
+		hero.append([800 + n, String(staked[n])])
+	hero.append([810, "Healing Salve"])
+	var out := RuledTowns.settle(player, met, _pile(_report(RuledTowns.LOST, [], [[800, 801, 802], [900]]), hero, []))
+	var lost: Array = Array(staked)
+	lost.append("Healing Salve")
+	assert_eq(Array(out["lost"]), lost)
+	before_each()
+	TownStatus.take(player.world, town, 4)
+	met = RuledTowns.meeting(player, RuledTowns.enter(player, town))
+	var prize := String((met["creature_ante"] as Array)[0])
+	out = RuledTowns.settle(player, met, _pile(_report(RuledTowns.WON, [], [[800], [900]]), [],
+		[[900, prize], [910, "Mox Jet"]]))
+	assert_eq(String(out["card"]), prize)
+	assert_eq(out.get("more", []), ["Mox Jet"])
+	assert_eq(player.cards[_last("Mox Jet")], {"card": "Mox Jet", "decks": [0]}, "into the deck in use")
+
+
+func _last(card_name: String) -> int:
+	for i in range(player.cards.size() - 1, -1, -1):
+		if String(player.cards[i]["card"]) == card_name:
+			return i
+	return -1
+
+
+## A lair: the hoard is the creature's pile — a rare that left it is not won,
+## a card the duel put in it is; the hero's own pile (it staked nothing, but
+## a Contract from Below stakes) is lost on a loss.
+func test_a_lairs_pile() -> void:
+	var setup := {"rares": ["Shivan Dragon", "Mox Jet"], "row": 1}
+	var out := LairDuels.settle(player, setup, _pile(_report(LairDuels.WON, [], [[], [900, 901]]), [],
+		[[900, "Shivan Dragon"], [911, "Hill Giant"]]))
+	assert_eq(out["cards"], ["Shivan Dragon", "Hill Giant"] as Array[String])
+	assert_eq(out["kept"], ["Shivan Dragon", "Hill Giant"] as Array[String])
+	assert_eq(_count("Mox Jet"), 0, "it left the ante")
+	before_each()
+	out = LairDuels.settle(player, setup, _pile(_report(LairDuels.LOST, [], [[], [900, 901]]), [[812, "Serra Angel"]],
+		[[900, "Shivan Dragon"], [901, "Mox Jet"]]))
+	assert_eq(out["lost"], ["Serra Angel"] as Array[String])
+	assert_eq(_count("Serra Angel"), 0)
+	assert_eq(_count("Shivan Dragon"), 0)
+
+
+## A dungeon's room: the hero's pile lost on a loss (the stake and what the
+## duel put in); on a win the creature's pile, should the duel have put a
+## card there, won, said in the board's box.
+func test_a_dungeon_rooms_pile() -> void:
+	var run := _run()
+	var duel := DungeonDuels.setup(player, run, 0)
+	assert_true(DungeonDuels.draw_stake(player, duel))
+	_stake(duel, "Serra Angel")
+	var out := DungeonDuels.settle(player, run, duel, _pile(_report(DungeonDuels.LOST, []),
+		[[800, "Serra Angel"], [812, "White Knight"]], []))
+	assert_eq(out["lost"], ["Serra Angel", "White Knight"] as Array[String])
+	before_each()
+	run = _run()
+	duel = DungeonDuels.setup(player, run, 0)
+	assert_true(DungeonDuels.draw_stake(player, duel))
+	_stake(duel, "Serra Angel")
+	out = DungeonDuels.settle(player, run, duel, _pile(_report(DungeonDuels.WON, []),
+		[[800, "Serra Angel"]], [[911, "Hill Giant"]]))
+	assert_eq(_count("Hill Giant"), 1)
+	assert_eq(_count("Serra Angel"), 1)
+	var lines: Array = (out.get("exchange", {}) as Dictionary).get("won_lines", [])
+	assert_eq(lines, ["You win Hill Giant from the ante."])

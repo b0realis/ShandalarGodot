@@ -6,9 +6,9 @@ extends GameTest
 ## normal match continues". These pin that the person plays their own
 ## seat on a second table over the first ([SubgameTable]), that the
 ## sub-battle's end is no duel's end (no End of Duel window, no
-## duel_finished, no report), that conceding it concedes only it, that one
-## nests in another, and that two computer seats play one through on the
-## screen.
+## duel_finished, no report), that conceding it concedes only it, that a
+## second Shahrazad is refused inside it (no nesting — the owner,
+## 2026-11-29), and that two computer seats play one through on the screen.
 
 
 func before_each() -> void:
@@ -205,6 +205,11 @@ func test_a_won_sub_battle_halves_the_other_seat_and_the_duels_end_still_works()
 	assert_true(child.game_over)
 	assert_eq(child.winner, 0)
 	assert_string_contains(table._prompt_label.text, "You won the sub-battle")
+	# A bar refresh after the deciding action keeps the verdict (the
+	# windowed playtest of 2026-11-29 saw the plain "%s won" replace it).
+	assert_eq(table._phase_status_message(), "You won the sub-battle!")
+	table._refresh()
+	assert_string_contains(table._prompt_label.text, "You won the sub-battle")
 	assert_signal_not_emitted(screen, "duel_finished")
 	await _frames()
 	assert_true(_notice_lines(screen).has(Subgame.loss_line(main.players[1].player_name)))
@@ -215,7 +220,8 @@ func test_a_won_sub_battle_halves_the_other_seat_and_the_duels_end_still_works()
 	assert_signal_emitted(screen, "duel_finished")
 
 
-func test_a_sub_battle_inside_a_sub_battle() -> void:
+func test_a_second_shahrazad_is_refused_inside_the_sub_battle() -> void:
+	# The owner, 2026-11-29: "no Shahrazad battle nesting".
 	var screen := await _table(DuelConfig.vs_ai_default(AiProfile.wizard()))
 	var main := screen.game
 	_shahrazad(main, 0)
@@ -225,27 +231,22 @@ func test_a_sub_battle_inside_a_sub_battle() -> void:
 	if table == null:
 		return
 	var child := table.game
-	child.players[1].life = 9
-	_shahrazad(child, 1)          # the computer's seat casts one in the sub-battle
+	_to_main_of(child, 0)
+	var spell := give_hand(0, "Shahrazad")
+	add_mana(0, Mtg.ManaColor.W, 2)
+	table._refresh()
+	assert_eq(table._highlight_for(spell), MiniCard.Highlight.NONE, "never marked playable in a sub-battle")
+	table._click_hand_card(spell)
 	await _frames()
-	var inner := SubgameTable.table_of(table)
-	assert_not_null(inner, "a third table over the second")
-	if inner == null:
-		return
-	assert_eq(SubgameTable.title_on(inner), "Shahrazad magical sub-battle (2)")
-	assert_eq(inner.subgame_depth, 2)
-	assert_eq(Subgame.started, 2)
-	assert_not_null(Subgame.holding(child))
-	assert_eq(child.players[0].library.size() + child.players[1].library.size(), 0)
-	inner.game.concede(1)
-	await _frames()
-	assert_null(SubgameTable.table_of(table))
-	assert_true(_notice_lines(table).has(Subgame.loss_line(child.players[1].player_name)))
-	assert_eq(_notice_lines(screen).size(), 0, "the message is the sub-battle's table's")
-	await _press_ok(table)
-	assert_eq(child.players[1].life, 4, "9 -> loses 5 of its SUB-BATTLE life")
-	assert_eq([main.players[0].life, main.players[1].life], [20, 20], "the main duel is untouched by it")
-	assert_not_null(Subgame.holding(main), "and still held on the outer sub-battle")
+	assert_eq(table._prompt_label.text, "Shahrazad magical sub-battle will not be nested. Finish this sub-duel first!",
+		"the warning, where a refused cast is said")
+	assert_eq(spell.zone, Mtg.Zone.HAND, "the card stays in hand")
+	assert_true(child.stack.is_empty())
+	assert_eq(child.players[0].mana_pool.total(), 2, "nothing was paid")
+	assert_null(SubgameTable.table_of(table), "no table over the sub-battle's")
+	assert_eq(Subgame.started, 1)
+	assert_false(child.game_over, "the sub-battle goes on")
+	assert_ok(child.pass_priority(0))
 	child.concede(1)
 	await _frames()
 	await _press_ok(screen)
@@ -308,6 +309,18 @@ func test_a_sub_battle_lost_in_the_deal_still_says_who_lost() -> void:
 	assert_eq([main.players[0].life, main.players[1].life], [20, 10])
 	assert_eq(main.players[1].library.size(), 3)
 	assert_false(main.game_over)
+
+
+func test_the_glossary_says_no_sub_battle_is_played_inside_one() -> void:
+	var said := ""
+	for page in load("res://game/help/ability_glossary.gd").pages():
+		var blocks: Array = page.get("blocks", [])
+		for i in blocks.size() - 1:
+			if String(blocks[i].get("text", "")) == "Sub-battle":
+				said = String(blocks[i + 1].get("text", ""))
+	assert_string_contains(said, "Shahrazad magical sub-battle")
+	assert_string_contains(said, "A Shahrazad cannot be cast inside a sub-battle.")
+	assert_string_contains(said, "Shahrazad cannot be cast in LAN play.")
 
 
 func test_leaving_from_a_sub_battle_is_the_main_duels_door() -> void:

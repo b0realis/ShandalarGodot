@@ -169,6 +169,29 @@ func test_nobody_plays_a_persons_sub_battle_for_them() -> void:
 	assert_eq(g.players[0].library.size(), DECK.size())
 
 
+func test_a_hosted_sub_battle_never_starts_another() -> void:
+	# No nesting (the owner, 2026-11-29): refused as a cast, and the gate
+	# holds nothing in a sub-battle's game even where a host offered.
+	_duel(DECK, DECK)
+	Subgame.host(g)
+	_cast_and_pass()
+	var sub := Subgame.holding(g)
+	var child := sub.child
+	sub.start_play()
+	Subgame.host(child)
+	assert_null(Subgame.hold(child, g.stack[-1]), "no hold in a sub-battle's game")
+	assert_null(Subgame.held(child))
+	assert_eq(Subgame.started, 1)
+	var data := CardRegistry.get_card("Shahrazad")
+	assert_eq(String(data.cast_condition.call(child, 0)), Subgame.NESTED)
+	assert_eq(String(data.cast_condition.call(g, 0)), "", "the main game is no sub-battle")
+	LanUnsupported.mark(child)
+	assert_eq(String(data.cast_condition.call(child, 0)), Subgame.NESTED, "the sub-battle's word first")
+	child.concede(1)
+	assert_ok(g.answer_choice(0))
+	assert_eq(g.players[1].life, 10)
+
+
 func test_a_sub_battle_dropped_with_its_screen_lets_go_of_the_game() -> void:
 	_duel(DECK, DECK)
 	Subgame.host(g)

@@ -1267,6 +1267,7 @@ func _try_cast_best(game: MtgGame) -> String:
 			else _plan_spell_choice(game, inst, max_x)   # {} = wait
 		if sized.is_empty():
 			continue
+		if OWN_GOAL.x_permanent_refused(game, self, inst, sized): continue   # tolls: an X permanent sized to the stock under a land cap or a freeze (own_goal.gd)
 		if SPELL_TIMING.sized_refusal(game, self, inst, sized) != "":
 			continue   # an X too small, a cast that changes nothing (spell_timing.gd)
 		var mode: int = sized["mode"]
@@ -7146,6 +7147,11 @@ func _respond_action(game: MtgGame) -> String:
 	if timed == "": timed = COMBAT_READS.ambush(game, self)   # bodies made for one block (combat_reads.gd)
 	if timed != "":
 		return timed
+	# The block's planned breaths before any ability of ours in combat
+	# spends their mana (0.70.18, combat_reads.gd; see _combat_planned_pumps).
+	if profile.forecasts_tactics and not game.combat.attackers.is_empty():
+		var planned := _combat_planned_pumps(game)
+		if planned != "": return planned
 	var expansion := _try_activate(game, Moment.RESPONSE)
 	if expansion != "": return expansion
 	if profile.uses_tactical_effects:
@@ -7883,7 +7889,7 @@ func _save_from_the_stack(game: MtgGame) -> String:
 		# A DIVIDED spell lands its announced share here (bug hunt
 		# 2026-10-21, [method EffectIntent.damage_on]), not its total —
 		# and Fireball its even share (gap review 2026-11-10, r1b-2).
-		var dealt := intent.damage_from(top, t)
+		var dealt := intent.damage_from(top, t) - (mini(victim.prevention, intent.damage_from(top, t)) if profile.forecasts_tactics else 0)   # a shield already up: a healer, a ward (spell_timing.gd)
 		if not intent.removes and not intent.bounces \
 				and dealt < victim.cur_toughness - victim.damage:
 			continue

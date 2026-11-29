@@ -812,7 +812,11 @@ Rulings (2026-10-23):
   the lost ante, the draw; since 2026-11-29 the owner changes made during
   the duel — Bronze Tablet, Tempest Efreet, Timmerian Fiends, Darkpact —
   last, `DuelSpoils.settle_exchanges` / `net_exchanges`, at every settle
-  site, with the stakes recognised by `DuelReport.stakes`).
+  site, with the stakes recognised by `DuelReport.stakes`; the ante is
+  settled as on paper, every card in both piles as they stand at the end,
+  `DuelReport.ante_ids` — the owner, 2026-11-29: "Yes follow the paper";
+  taking the dungeon clue forfeits only the reward cards, the ante is still
+  won — "winner takes the ante as currently").
 - **The engine** (opt-in, every other duel as before): `DuelConfig`
   `ante_cards`, `ante_extras`, `first_player`, `start_in_play`,
   `mirror_seat0`, `mulligan_rule = "1997"`, `ai_random_play_or_draw`;

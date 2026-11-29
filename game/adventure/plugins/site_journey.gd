@@ -156,7 +156,8 @@ static func _duel_over(sites: DataSites, screen: Node, site_key: String, action:
 		String(sites.foe(String(sites.action_of(site_key, action).get("foe", ""))).get("name", "")))
 	var after := sites.duel_end(player, site_key, action, won, cost)
 	if after.get("lines") is Array:
-		(after["lines"] as Array).append_array(exchanged["lines"])
+		for said in ["lines", "won_lines", "lost_lines"]:
+			(after["lines"] as Array).append_array(exchanged[said])
 	WorldCreatures.clear_crowd(player, -1)
 	screen.autosave()
 	_refresh_hud(screen)

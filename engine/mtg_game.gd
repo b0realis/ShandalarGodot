@@ -3108,8 +3108,22 @@ func tap_for_mana(pid: int, inst: CardInstance, ability_index := 0,
 	# activation in progress (the stack is frozen), an attack or block
 	# being declared (its tax) — and not inside a resolution (the hold):
 	# no player receives priority there (CR 601.2g-h, 508.1g-h).
+	_after_mana_tap()
+	return ""
+
+
+## The end of [method tap_for_mana]: the state-based sweep and the trigger
+## targets as the activator receives priority (see the notes there). A held
+## sweep's replay comes back here (`{"kind": "sweep", "at": "mana"}`).
+func _after_mana_tap() -> void:
 	if not _stack_frozen and not awaiting_attackers and not awaiting_blockers \
 			and awaiting_choice == null:
+		# A human seat's creature the sweep would destroy with shields that
+		# differ — the mana ability's cost left it lethal damage (Workhorse's
+		# counter) — holds it first; never while the engine pays or a
+		# resolution taps ([method RegenerationHold.hold_sweep] refuses).
+		if RegenerationHold.hold_sweep(self, {"kind": "sweep", "at": "mana"}):
+			return
 		check_state_based_actions()
 	# Nobody receives priority after a tap the ENGINE made paying a cost, or
 	# one a resolution made (Drain Power): the trigger's target is named the
@@ -3117,9 +3131,8 @@ func tap_for_mana(pid: int, inst: CardInstance, ability_index := 0,
 	# re-issued only this tap and lost the payment around it (h1-1).
 	if _engine_paying == 0 and _resolving_item == null \
 			and _hold_trigger_targets(priority_player):
-		return ""
+		return
 	_emit_state()
-	return ""
 
 
 ## Is [param pid] forbidden to cast or play [param data] right now? ""
@@ -11832,7 +11845,8 @@ func answer_choice(value: Variant) -> String:
 		_pending_action = {}
 		_cost_values.append(value)
 		_cost_answers += 1
-		if String(action.get("kind", "")) in ["land", "draw_step", "combat_damage", "damage_deaths"]:
+		if String(action.get("kind", "")) in ["land", "draw_step", "combat_damage", "damage_deaths",
+				"end_of_combat", "end_step", "sweep"]:
 			# A land's ENTRY PAYMENT is asked from inside the card's own
 			# callable, so its answers ride the seat's MAILBOX the way a
 			# resolution's do: each one parked as given, kept across the
@@ -12413,6 +12427,24 @@ func _replay_cost_action(action: Dictionary) -> String:
 			# step had happened, so it is entered again with the answers
 			# parked — it may hold on the next question.
 			_enter_step(_step_index)
+			return ""
+		"end_of_combat", "end_step":
+			# The shield question the step's pools would ask
+			# ([RegenerationHold]): nothing of the step had happened, so it
+			# is entered again, as the draw step is.
+			_enter_step(_step_index)
+			return ""
+		"sweep":
+			# The shield question of the state-based sweep as a player
+			# would receive priority ([method RegenerationHold.hold_sweep]):
+			# nothing had been swept, so the moment is given again.
+			match String(action.get("at", "")):
+				"resume":
+					_resume_priority(int(action["pid"]))
+				"mana":
+					_after_mana_tap()
+				_:
+					_open_priority()
 			return ""
 		"trigger_target":
 			# A targeted trigger's question (CR 603.3d), put as a player
@@ -16052,6 +16084,11 @@ func reveal_information(viewer: int, title: String, names: Array) -> void:
 ## applies: no damage window, and priority stays with the actor rather
 ## than going to the active player.
 func _resume_priority(pid: int) -> void:
+	# A human seat's creature the sweep would destroy with shields that
+	# differ — the cost just paid left it lethal damage (Spike Feeder's
+	# counter) — holds it first ([method RegenerationHold.hold_sweep]).
+	if RegenerationHold.hold_sweep(self, {"kind": "sweep", "at": "resume", "pid": pid}):
+		return
 	check_state_based_actions()
 	priority_player = pid
 	_passes = 0
@@ -16080,7 +16117,11 @@ func _open_priority() -> void:
 	# check eagerly, but some turn-based actions (the end-of-combat and
 	# end-step dooms) destroy permanents outside those paths, and their
 	# fallout (orphaned auras, a creature at 0 toughness) must be swept
-	# before anyone may respond.
+	# before anyone may respond. A human seat's creature it would destroy
+	# with shields that differ (an "until end of combat" toughness ended)
+	# holds it first ([method RegenerationHold.hold_sweep]).
+	if RegenerationHold.hold_sweep(self, {"kind": "sweep", "at": "open"}):
+		return
 	check_state_based_actions()
 	# CR 603.3: triggered abilities are put on the stack the next time a
 	# player would receive priority — which is when a targeted trigger's
@@ -16878,6 +16919,73 @@ func _untap_step() -> bool:
 	return true
 
 
+## The end-of-combat step's turn-based actions, as the step begins: the
+## basilisk gaze's condemned creatures die (CR 511-era "at end of combat"),
+## before combat state clears, then the delayed end-of-combat actions run.
+## One call, so [RegenerationHold] probes exactly what the step does.
+func _end_of_combat_turn_action() -> void:
+	for doomed_id in _end_of_combat_doom:
+		var doomed := find_instance(doomed_id)
+		if doomed != null and doomed.zone == Mtg.Zone.BATTLEFIELD \
+				and doomed.layer_timestamp == int(_end_of_combat_doom_stamps.get(doomed_id, doomed.layer_timestamp)):
+			destroy(doomed, true)
+	_end_of_combat_doom.clear()
+	_end_of_combat_doom_stamps.clear()
+	# Delayed end-of-combat ACTIONS (Glyph of Doom). Taken as a
+	# snapshot so an action that schedules another does not loop.
+	var pending := _end_of_combat_actions.duplicate()
+	_end_of_combat_actions.clear()
+	for action in pending:
+		action.call(self)
+
+
+## The end step's turn-based actions, as the step begins: the delayed
+## dooms, then the delayed tokens, then the delayed actions. One call, so
+## [RegenerationHold] probes exactly what the step does.
+func _end_step_turn_action() -> void:
+	# Delayed "destroy it at the beginning of the next end step"
+	# (Berserk, Stone Giant, Glyph of Destruction).
+	for doomed_id in _end_step_doom:
+		var doomed := find_instance(doomed_id)
+		if doomed == null or doomed.zone != Mtg.Zone.BATTLEFIELD:
+			continue
+		# CR 400.7: the object the doom named, not a later one
+		# wearing its id (bounced and replayed this turn).
+		if doomed.layer_timestamp != int(_end_step_doom_stamps.get(doomed_id, doomed.layer_timestamp)):
+			continue
+		# Berserk's intervening "if it attacked this turn" is
+		# checked HERE, when the delayed trigger goes off.
+		if _end_step_doom_if_attacked.has(doomed_id) \
+				and not doomed.attacked_this_turn:
+			continue
+		if _end_step_doom_unless_attacked.has(doomed_id) \
+				and doomed.attacked_this_turn:
+			continue
+		if _end_step_doom_sacrifice.has(doomed_id):
+			# "Sacrifice it": only by a sacrificer who controls it
+			# now (CR 603.7d, 701.17a) — a stolen one stays.
+			var by: Array = _end_step_doom_sacrifice[doomed_id]
+			if by.has(-1) or by.has(doomed.controller_id):
+				sacrifice_permanent(doomed)   # "sacrifice", not "destroy"
+		else:
+			destroy(doomed, true)
+	_end_step_doom.clear()
+	_end_step_doom_stamps.clear()
+	_end_step_doom_sacrifice.clear()
+	_end_step_doom_if_attacked.clear()
+	_end_step_doom_unless_attacked.clear()
+	# Delayed token creation (Rukh Egg).
+	var pending := _end_step_tokens.duplicate()
+	_end_step_tokens.clear()
+	for entry in pending:
+		create_token(int(entry["controller"]), entry["data"])
+	# Delayed end-step ACTIONS that outlive their source (Rakalite).
+	var end_actions := _end_step_actions.duplicate()
+	_end_step_actions.clear()
+	for action in end_actions:
+		action.call()
+
+
 func _enter_step(index: int) -> void:
 	_rec_turn()   # the search journal, if one is running (see TURN_FIELDS)
 	_step_index = index
@@ -17016,66 +17124,29 @@ func _enter_step(index: int) -> void:
 			# begins, not as delayed triggers on the stack (CR 603.7), so
 			# nobody can respond to them.
 			#
-			# The basilisk gaze: condemned creatures die now (CR 511-era
-			# "at end of combat"), before combat state clears.
-			for doomed_id in _end_of_combat_doom:
-				var doomed := find_instance(doomed_id)
-				if doomed != null and doomed.zone == Mtg.Zone.BATTLEFIELD \
-						and doomed.layer_timestamp == int(_end_of_combat_doom_stamps.get(doomed_id, doomed.layer_timestamp)):
-					destroy(doomed, true)
-			_end_of_combat_doom.clear()
-			_end_of_combat_doom_stamps.clear()
-			# Delayed end-of-combat ACTIONS (Glyph of Doom). Taken as a
-			# snapshot so an action that schedules another does not loop.
-			var pending := _end_of_combat_actions.duplicate()
-			_end_of_combat_actions.clear()
-			for action in pending:
-				action.call(self)
+			# A human seat's creature the pools would destroy with
+			# regeneration shields that differ holds the step on "Which
+			# regeneration shield?" before any of it happens
+			# ([RegenerationHold]); answer_choice re-enters the step.
+			var shielded := RegenerationHold.names(self)
+			if not shielded.is_empty():
+				_begin_cost_choices()
+				if RegenerationHold.hold(self, _end_of_combat_turn_action, {"kind": "end_of_combat"}):
+					return
+			_end_of_combat_turn_action()
+			RegenerationHold.settle(self, shielded)
 			recalculate()
 			dispatch_event(Mtg.EventType.END_OF_COMBAT, {"player": active_player})
 			_open_priority()
 		Mtg.Step.END:
-			# Delayed "destroy it at the beginning of the next end step"
-			# (Berserk, Stone Giant, Glyph of Destruction).
-			for doomed_id in _end_step_doom:
-				var doomed := find_instance(doomed_id)
-				if doomed == null or doomed.zone != Mtg.Zone.BATTLEFIELD:
-					continue
-				# CR 400.7: the object the doom named, not a later one
-				# wearing its id (bounced and replayed this turn).
-				if doomed.layer_timestamp != int(_end_step_doom_stamps.get(doomed_id, doomed.layer_timestamp)):
-					continue
-				# Berserk's intervening "if it attacked this turn" is
-				# checked HERE, when the delayed trigger goes off.
-				if _end_step_doom_if_attacked.has(doomed_id) \
-						and not doomed.attacked_this_turn:
-					continue
-				if _end_step_doom_unless_attacked.has(doomed_id) \
-						and doomed.attacked_this_turn:
-					continue
-				if _end_step_doom_sacrifice.has(doomed_id):
-					# "Sacrifice it": only by a sacrificer who controls it
-					# now (CR 603.7d, 701.17a) — a stolen one stays.
-					var by: Array = _end_step_doom_sacrifice[doomed_id]
-					if by.has(-1) or by.has(doomed.controller_id):
-						sacrifice_permanent(doomed)   # "sacrifice", not "destroy"
-				else:
-					destroy(doomed, true)
-			_end_step_doom.clear()
-			_end_step_doom_stamps.clear()
-			_end_step_doom_sacrifice.clear()
-			_end_step_doom_if_attacked.clear()
-			_end_step_doom_unless_attacked.clear()
-			# Delayed token creation (Rukh Egg).
-			var pending := _end_step_tokens.duplicate()
-			_end_step_tokens.clear()
-			for entry in pending:
-				create_token(int(entry["controller"]), entry["data"])
-			# Delayed end-step ACTIONS that outlive their source (Rakalite).
-			var end_actions := _end_step_actions.duplicate()
-			_end_step_actions.clear()
-			for action in end_actions:
-				action.call()
+			# The end step's pools, held like the end of combat's.
+			var shielded := RegenerationHold.names(self)
+			if not shielded.is_empty():
+				_begin_cost_choices()
+				if RegenerationHold.hold(self, _end_step_turn_action, {"kind": "end_step"}):
+					return
+			_end_step_turn_action()
+			RegenerationHold.settle(self, shielded)
 			dispatch_event(Mtg.EventType.END_STEP_START, {"player": active_player})
 			_open_priority()
 		Mtg.Step.CLEANUP:

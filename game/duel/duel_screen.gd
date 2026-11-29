@@ -63,12 +63,11 @@ var config: DuelConfig = null
 
 var game: MtgGame
 ## SHAHRAZAD'S SUB-BATTLE ([SubgameTable], which holds all of it). On a
-## screen that PLAYS one: the sub-battle it is seated at, how many deep it
-## is, and the screen whose game is held on it. On a screen whose game is
-## HELD on one: that sub-battle's table, a second DuelScreen over this
-## one, and afterwards the message that says who lost it.
+## screen that PLAYS one: the sub-battle it is seated at and the screen
+## whose game is held on it. On a screen whose game is HELD on one: that
+## sub-battle's table, a second DuelScreen over this one, and afterwards
+## the message that says who lost it.
 var subgame: Subgame = null
-var subgame_depth := 0
 var _subgame_owner: DuelScreen = null
 var _subgame_table: DuelScreen = null
 var _subgame_notice: Control = null
@@ -1804,6 +1803,8 @@ static func _fe_phase_name(step: int) -> String:
 ##   @DIALOG_SHANDALARENDDUEL:514  %s won / You won! / a draw
 func _phase_status_message() -> String:
 	if game.game_over:
+		if subgame != null:
+			return SubgameTable.verdict(self, game.winner)   # a sub-battle's table
 		if game.winner < 0:
 			return "The duel is a draw"
 		if config.private_hotseat():

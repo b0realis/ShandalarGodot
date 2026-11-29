@@ -22474,8 +22474,8 @@ player's report on Bronze Tablet.
   sub-battle". LAN: not supported — `engine/lan_unsupported.gd` is the
   one list the cast refusal ("Shahrazad is not supported in LAN play.")
   and the LAN page's new tab, Unsupported cards, read. The ledger row is
-  narrowed to that. The LAN page's six tabs fold onto two lines in a
-  640-wide window.
+  narrowed to that. (The six tabs still fit one line at 640x480: the
+  page scales with the window.)
 - **Adventure: owner changes last (a player's report, 2026-11-29: two
   Bronze Tablets on two Moxen, the exchange gone after the match).**
   `DuelSpoils` ignored `DuelReport.owner_changes` on purpose (an old
@@ -22528,7 +22528,76 @@ player's report on Bronze Tablet.
   - Not played by hand yet: the sub-battle on a window (the full list
     in the fixer's report: a whole sub-battle, concede, the computer
     casting it, nested, AI Demo, hotseat, 150% scale, the adventure's
-    Exit mid sub-battle, the LAN tab at 640x480).
+    Exit mid sub-battle, the LAN tab at 640x480). (Played on a window
+    under Xvfb in 0.70.18; the ante as on paper and the Left items above
+    were done there too.)
+
+## 2026-11-29 — Version 0.70.18
+
+Version 0.70.18 (Android version code 70018). Its notes are
+`docs/releases/0.70.18.md`. LAN stays protocol 32; saves stay v9. The
+owner: "Finish all remaining work"; "Yes follow the paper" (the ante);
+"winner takes the ante as currently" (the dungeon clue); no nested
+Shahrazad.
+
+- **The ante as on paper (adventure):** every finished duel settles each
+  card once, first owner against last; a card still in an ante pile at
+  the end goes to the winner (`DuelReport.ante_ids`); a draw moves
+  nothing by the ante. Map meetings: a win takes the creature's whole
+  pile, a loss loses the hero's; taking the dungeon clue forfeits only
+  the reward cards, the ante is still won (owner's ruling 2026-11-29,
+  against 1997, which forfeited the stake with them). Ruled towns: every
+  card of the creature's pile into the deck in use. Lairs: the hoard is
+  the creature's pile at the end; a card the duel put into the hero's
+  ante is lost on a loss. Dungeons: a lost room loses the hero's pile, a
+  won room takes what the duel put into the creature's. The final
+  battle, plugin places and quests have no ante. A report made by hand
+  falls back to the meeting's stakes.
+- **Shahrazad, no nesting (owner 2026-11-29):** inside a sub-battle
+  (`Subgame.is_child`) the cast is refused with "Shahrazad magical
+  sub-battle will not be nested. Finish this sub-duel first!"
+  (`Subgame.cast_gate`: nesting, then LAN); a copy that resolves there
+  does nothing and logs the same line. The "(2)" title and the nested
+  paths are gone. A windowed playtest (Xvfb, seven checks: a whole
+  sub-battle, the computer casting it, AI Demo, the warning, 150% scale,
+  Exit and Main menu inside one, the LAN tab at 640x480) passed; it found
+  the bar's verdict overwritten by the plain "%s won" on the next refresh
+  (`SubgameTable.verdict`, asked by `_phase_status_message`).
+- **Regeneration shields outside resolutions ("holds"):** a human seat is
+  asked "Which regeneration shield?" at the end of combat (Cockatrice and
+  Basilisk gazes and the delayed actions, `_end_of_combat_turn_action`),
+  at the beginning of the end step (`_end_step_turn_action`), and at the
+  state check as a player would receive priority
+  (`RegenerationHold.hold_sweep` in `_open_priority`, `_resume_priority`
+  and `_after_mana_tap`): lethal damage left by a cost (Spike Feeder,
+  Workhorse) or by a toughness that ended with combat. New held actions:
+  `end_of_combat`, `end_step`, `sweep`.
+- **Spell timing:** Word of Command in answer (a revealed card worth more
+  on the stack or in the fight, `command_reads.gd` `moment`); prevention
+  abilities of creatures and artifacts (`heal_of`: Samite Healer and 27
+  more), with `_save_from_the_stack` counting prevention already on the
+  creature.
+- **Combat:** Thran Weaponry (the weapon of all creatures; the trick read
+  off the engine's combat forecast; the untap answer by the same
+  comparison); the weapon trick in gang fights (`MtgGame.forecast_damage`);
+  the block's planned pumps before any ability of ours in combat
+  (`_respond_action`).
+- **Tolls:** an X permanent under a land cap or a Stasis is sized to what
+  the stock spares for a better card in hand (`x_permanent_refused`), and
+  under its own Stasis leaves the upkeep {U}.
+- **Left:**
+  - Not held: a cost whose own helper checks halfway through the payment
+    (Wall of Roots' counter, life paid under Serra Avatar, a permanent
+    returned or exiled as a cost) and the mana-burn check; the default
+    answers.
+  - Spells cast in a declared combat still run before the planned pumps.
+  - Rock Hydra's shield is never activated (its heads soak the damage
+    first in the engine's default order).
+  - With the untap step gone (Stasis), X spells, main-phase activations
+    and non-X permanents are not held for a better card.
+  - Word of Command in answer only with a revealed card.
+  - Balduvian Dead and Apprentice Necromancer stay with the stronger
+    rungs (the older `plays_engines` / `pays_sacrifices` gates, kept).
 
 ## Standing quality gates
 

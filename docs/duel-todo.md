@@ -4848,7 +4848,9 @@ graveyard menu's `View both antes`). **SETTLING it is still owed, and it is
 owed HERE**, because settling is an economy and not a rule (2026-10-27:
 built here, for the adventure's duels — `DuelSpoils`, above):
 
-- **The winner takes the ante.** Manual p.165: *"The winning player keeps
+- **The winner takes the ante.** (Built 2026-11-29 for the adventure, every
+  card in both piles as they stand at the end: `DuelSpoils.settle_exchanges`,
+  `DuelReport.ante_ids`.) Manual p.165: *"The winning player keeps
   those cards after the duel is over"*; p.167, on conceding: *"If the duel
   is for ante, the winning player collects the ante."* Nothing in the duel
   screen moves a card out of `MtgPlayer.ante` when `game_over` fires, and

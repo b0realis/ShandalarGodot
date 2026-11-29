@@ -338,28 +338,60 @@ static func duel_config(player: AdventurePlayer, setup: Dictionary) -> DuelConfi
 ## [method won_places]). A loss or a draw changes nothing [ours: 1997 slip
 ## — a draw won the hoard] — but the duel's owner changes, settled for good
 ## whatever came (`exchange`, [method DuelSpoils.settle_exchanges]: a rare of
-## the hoard the hero took is won once).
+## the hoard the hero took is won once). THE ANTE AS ON PAPER (the owner's
+## ruling of 2026-11-29; a report by hand, the hoard as set): the hoard won
+## is the creature's pile at the end — a rare that left it not won, any card
+## the duel put in it won too — and a loss loses what the duel put into the
+## hero's own (`lost`).
 static func settle(player: AdventurePlayer, setup: Dictionary, report: DuelReport,
 		conceded := false) -> Dictionary:
 	var result := result_of(report, conceded)
 	var out := {"result": result, "cards": [] as Array[String], "rarities": [] as Array[int],
 		"heights": [] as Array[int], "places": [] as Array[Vector2], "kept": [] as Array[String],
-		"bag_lost": [] as Array[String], "words": [] as Array[String], "exchange": {}}
+		"bag_lost": [] as Array[String], "words": [] as Array[String], "exchange": {},
+		"lost": [] as Array[String]}
 	player.clear_duel_gifts()
-	out["exchange"] = DuelSpoils.settle_exchanges(player, report, {}, result, "the %s" % foe(setup), [], conceded)
+	var exchange := DuelSpoils.settle_exchanges(player, report, {"creature_ante": setup.get("rares", [])}, result,
+		"the %s" % foe(setup), [], conceded)
+	out["exchange"] = exchange
+	var pile := bool(exchange["pile"])
+	if result == LOST and pile:
+		# The hero staked nothing, but what the duel put into its ante (a
+		# Contract from Below, a Rebirth) is lost with it, as on paper.
+		out["lost"] = exchange["ante_lost"]
 	if result != WON:
 		return out
-	var owned: Array = ((out["exchange"] as Dictionary).get("stakes_gained", []) as Array).duplicate()
+	var owned: Array = (exchange["stakes_gained"] as Array).duplicate()
+	var bagged: Array = (exchange["stakes_bag_lost"] as Array).duplicate()
 	var dice := MsvcRandom.new(player.dice)
+	# The hoard as won: each rare the hero owns now (the creature's ante pile
+	# at the end, as on paper — a rare that left it is not won), then every
+	# other card the pile gave; each its 1997 height.
+	var shown: Array = []
 	for card_name in setup.get("rares", []):
 		var name := String(card_name)
-		(out["cards"] as Array[String]).append(name)
-		(out["rarities"] as Array[int]).append(rarity_of(name, player))
-		(out["heights"] as Array[int]).append(dice.below(10))
+		var height := dice.below(10)
+		var state := 0
 		if name in owned:
 			owned.erase(name)
+			state = 1
+		elif name in bagged:
+			bagged.erase(name)
+			state = 2
+		elif pile:
+			continue
+		shown.append([name, height, state])
+	for extra in [[exchange["ante_extra"], 1], [exchange["ante_extra_bag_lost"], 2]]:
+		for card_name in extra[0]:
+			shown.append([String(card_name), dice.below(10), int(extra[1])])
+	for card in shown:
+		var name := String(card[0])
+		(out["cards"] as Array[String]).append(name)
+		(out["rarities"] as Array[int]).append(rarity_of(name, player))
+		(out["heights"] as Array[int]).append(int(card[1]))
+		if int(card[2]) == 1:
 			(out["kept"] as Array[String]).append(name)
-		elif player.add_card(name):
+		elif int(card[2]) == 0 and player.add_card(name):
 			(out["kept"] as Array[String]).append(name)
 		else:
 			(out["bag_lost"] as Array[String]).append(name)

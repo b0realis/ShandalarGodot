@@ -94,6 +94,30 @@ extends RefCounted
 ##    at a hand that is wholly known and holds nothing that would hurt them;
 ##    a pilot that holds instants keeps it for their upkeep while some of
 ##    their lands are tapped ([method _respond_command]).
+##  * … AND IN ANSWER (round 7, [method _command_now]): with a spell or
+##    ability of theirs on top of the stack, or in a declared combat with
+##    the blocks known, a pilot that holds instants casts it when a card of
+##    their hand lying revealed, forced there and then, is worth about a
+##    card more than at the quiet moment it is otherwise kept for — their
+##    Counterspell at their own spell, their Giant Growth on our blocked
+##    attacker ([method COMMAND.moment]). A hidden hand is never read: its
+##    unseen cards are worth most when all their lands are open, at their
+##    upkeep.
+##
+##  * THE HEALER (round 7: "{T}: Prevent the next 1 damage that would be
+##    dealt to any target this turn", "… to target creature …", "… to
+##    you …", "… to this creature …"; [method heal_of]): an activated
+##    ability of a permanent of ours whose one prevention is a number. By
+##    the two forecasts of the ward, the ability activated under the journal
+##    itself: in answer to damage of theirs on the stack that kills a
+##    creature of ours or takes our life down to the panic line, and in a
+##    declared combat, blocks known, where it saves our creature, turns the
+##    fight or saves the game ([method _heal_stack], [method _heal_combat]);
+##    two healers on one need when one is not enough. No card is spent, so
+##    the bar is the pilot's own for an ability at that moment; free healers
+##    come before the cards of the hand. A "source of your choice" shield
+##    (the Circles) is the Mirage reading's (mirage_tactics.gd
+##    `shield_response`).
 ##  * THE X UNDER A TOLL: a ward's or a mend's X leaves the mana a "whenever
 ##    a player casts a spell, counter it unless …" on the table asks
 ##    ([method OwnGoal.cast_mana_toll]).
@@ -124,6 +148,14 @@ const WARD_STEAL := 3
 ## [method mend_of]'s kinds.
 const MEND_ANY := 1
 const MEND_DIVIDED := 2
+## [method heal_of]'s kinds: whom the ability's one prevention may reach.
+const HEAL_ANY := 1
+const HEAL_CREATURE := 2
+const HEAL_PLAYER := 3
+const HEAL_YOU := 4
+const HEAL_SELF := 5
+## The most healers tried on one need together.
+const HEAL_GANG := 3
 ## The pilot in command of another seat (Word of Command).
 const COMMAND := preload("res://engine/ai/command_reads.gd")
 ## Set on the pilot while this module asks its gate about a card it casts
@@ -728,11 +760,15 @@ static func respond(g: MtgGame, pilot) -> String:
 	if not g.stack.is_empty():
 		if not pilot.profile.holds_instants:
 			return ""
-		var answer := _respond_stack(g, pilot)
+		var answer := _heal_stack(g, pilot)
+		if answer == "":
+			answer = _respond_stack(g, pilot)
 		if answer == "":
 			answer = _ward_stack(g, pilot)
 		if answer == "":
 			answer = _mend_stack(g, pilot)
+		if answer == "":
+			answer = _command_now(g, pilot)
 		return answer if answer != "" else _switch_kill(g, pilot)
 	var step := g.current_step()
 	if step == Mtg.Step.UPKEEP:
@@ -744,13 +780,17 @@ static func respond(g: MtgGame, pilot) -> String:
 		return counted if counted != "" else _switch_kill(g, pilot)
 	if step != Mtg.Step.DECLARE_ATTACKERS and step != Mtg.Step.DECLARE_BLOCKERS:
 		return ""
-	var cast := _respond_unaimed(g, pilot, step)
+	var cast := _heal_combat(g, pilot) if step == Mtg.Step.DECLARE_BLOCKERS else ""
+	if cast == "":
+		cast = _respond_unaimed(g, pilot, step)
 	if cast == "" and step == Mtg.Step.DECLARE_BLOCKERS:
 		cast = _respond_aimed(g, pilot)
 		if cast == "":
 			cast = _ward_combat(g, pilot)
 		if cast == "":
 			cast = _mend_combat(g, pilot)
+		if cast == "" and pilot.profile.holds_instants:
+			cast = _command_now(g, pilot)
 	return cast
 
 
@@ -1370,6 +1410,309 @@ static func _spread(needs: Array, total: int) -> Array:
 	return out
 
 
+# --------------------------------------------------------------- the healers --
+
+## A healer, by an activated ability's effects and printed line: one
+## prevention of a number ("Prevent the next 2 damage that would be dealt
+## to any target this turn"), no X, no division, no other effect that aims
+## or shields — [constant HEAL_ANY] any target, [constant HEAL_CREATURE]
+## target creature (a type word may narrow it), [constant HEAL_PLAYER]
+## target player, [constant HEAL_YOU] "… to you", [constant HEAL_SELF] "…
+## to this creature"; 0 none of them.
+static func heal_of(ability: ActivatedAbility) -> int:
+	if ability == null or ability.effects.is_empty() or ability.cost == null \
+			or ability.cost.has_x:
+		return 0
+	var heal: PreventDamageEffect = null
+	for e: EffectBase in ability.effects:
+		if e is PreventDamageEffect:
+			if heal != null:
+				return 0
+			heal = e
+		elif e.target_spec != null or e.is_damage_prevention or e.is_regeneration:
+			return 0
+	if heal == null or heal.use_x or heal.is_divided() or heal.paid_rider \
+			or heal.target_count_is_x or heal.amount <= 0 \
+			or not plain(ability.text).contains("prevent"):
+		return 0
+	if heal.source_mode:
+		return HEAL_SELF
+	if heal.controller_mode:
+		return HEAL_YOU
+	if heal.target_spec == null:
+		return 0
+	match heal.target_spec.kind:
+		TargetSpec.Kind.ANY:
+			return HEAL_ANY
+		TargetSpec.Kind.CREATURE:
+			return HEAL_CREATURE
+		TargetSpec.Kind.PLAYER:
+			return HEAL_PLAYER
+	return 0
+
+
+## The healers of ours that may be used now: {src, index, kind, price} —
+## the pilot's own gate on the ability ([method AiPlayer._ability_available],
+## its riders priced), payable from our sources without tapping itself;
+## none under the 1997 damage windows (their moment there) nor for a pilot
+## that holds no instant.
+static func _healers(g: MtgGame, pilot) -> Array:
+	var out: Array = []
+	if g.rules.damage_prevention_window or not pilot.profile.holds_instants:
+		return out
+	var sources: Array = []
+	for src in g.players[pilot.pid].battlefield:
+		for index in src.cur_activated_abilities.size():
+			var ability: ActivatedAbility = src.cur_activated_abilities[index]
+			var kind := heal_of(ability)
+			if kind == 0 or not pilot._ability_available(g, src, index, true):
+				continue
+			if sources.is_empty():
+				sources = pilot._mana_sources(g)
+			var mana: int = pilot.MIRAGE_TACTICS.ability_mana(g, pilot, src, index, sources)
+			if mana < 0:
+				continue
+			# What the forecast does not see: the mana, the bodies tapped.
+			out.append({"src": src, "index": index, "kind": kind,
+				"price": float(mana) * 0.5 + float(ability.tap_permanent_count) * 0.75})
+	return out
+
+
+## The targets [param healer] names to reach [param ref], [code]null[/code]
+## when it cannot.
+static func _heal_aim(g: MtgGame, pilot, healer: Dictionary, ref: TargetRef) -> Variant:
+	var src: CardInstance = healer["src"]
+	match int(healer["kind"]):
+		HEAL_SELF:
+			return [] if not ref.is_player and ref.instance_id == src.id else null
+		HEAL_YOU:
+			return [] if ref.is_player and ref.player_id == pilot.pid else null
+	var ability: ActivatedAbility = src.cur_activated_abilities[int(healer["index"])]
+	for e: EffectBase in ability.effects:
+		if e is PreventDamageEffect and e.target_spec != null:
+			if not e.target_spec.is_legal(g, ref, src):
+				return null
+			if not ref.is_player and pilot._aims_at_own_fragile(g, [ref]):
+				return null
+			return [ref]
+	return null
+
+
+## The healer in answer: damage of theirs on top of the stack kills a
+## creature of ours — named by it, or dealt to each — or takes our life
+## down to the panic line.
+static func _heal_stack(g: MtgGame, pilot) -> String:
+	var pid: int = pilot.pid
+	var top: StackItem = g.stack.back()
+	if top.controller == pid or not g.can_forecast_damage_top():
+		return ""
+	var healers := _healers(g, pilot)
+	if healers.is_empty():
+		return ""
+	if top.card != null and not top.card.data.oracle_text.is_empty() \
+			and shape_of(top.card.data)["hidden"] and top.kind == Mtg.StackKind.SPELL:
+		return ""
+	var after: Dictionary = g.forecast_damage(false, true)
+	var refs: Array = []
+	if _below_panic(pilot, int(after["life"][pid])) \
+			and int(after["life"][pid]) < g.players[pid].life:
+		refs.append(TargetRef.player(pid))
+	for body in g.players[pid].battlefield:
+		if body.is_creature() and not after["alive"].has(body.id) and refs.size() < AIM_CAP:
+			refs.append(TargetRef.card(body))
+	if refs.is_empty():
+		return ""
+	var base := forecast_stack(g, pilot, null, [])
+	if base.is_empty():
+		return ""
+	return _heal_best(g, pilot, healers, refs, base, false)
+
+
+## The healer in the declared combat, blocks known: on a creature of ours
+## the combat kills, on the pilot when the combat takes its life down to the
+## panic line.
+static func _heal_combat(g: MtgGame, pilot) -> String:
+	if g.awaiting_blockers or not attackers_declared(g) or g.combat_damage_prevented:
+		return ""
+	var pid: int = pilot.pid
+	var healers := _healers(g, pilot)
+	if healers.is_empty():
+		return ""
+	var future: Dictionary = g.forecast_damage(true)
+	var refs: Array = []
+	if _below_panic(pilot, int(future["life"][pid])) \
+			and int(future["life"][pid]) < g.players[pid].life:
+		refs.append(TargetRef.player(pid))
+	for id in g.combat.attackers:
+		for body_id in [id] + Array(g.combat.blockers_of(id)):
+			var body := g.find_instance(body_id)
+			if body != null and body.zone == Mtg.Zone.BATTLEFIELD and body.controller_id == pid \
+					and not future["alive"].has(body.id) and refs.size() < AIM_CAP:
+				refs.append(TargetRef.card(body))
+	if refs.is_empty():
+		return ""
+	return _heal_best(g, pilot, healers, refs,
+		_measure(g, pilot, _census(g, pilot), future), true)
+
+
+## Is [param life] at or below the pilot's panic line — the 1997 window's
+## own line for damage to the face ([member AiProfile.chump_threshold],
+## tilted by aggression), or dead?
+static func _below_panic(pilot, life: int) -> bool:
+	return life <= 0 or float(life) <= float(pilot.profile.chump_threshold) \
+		* (1.5 - float(pilot.profile.aggression))
+
+
+## [param refs] met by [param healers]: each healer alone on each ref it
+## reaches, then — where none alone is enough — up to [constant HEAL_GANG]
+## of them together on one ref, forecast against [param base] (the stack
+## resolved, or with [param through_combat] the declared combat dealt), and
+## the first of the best line activated where we end better by the pilot's
+## bar for an ability at this moment, or the game is saved.
+static func _heal_best(g: MtgGame, pilot, healers: Array, refs: Array, base: Dictionary,
+		through_combat: bool) -> String:
+	healers.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if float(a["price"]) != float(b["price"]):
+			return float(a["price"]) < float(b["price"])
+		return (a["src"] as CardInstance).id < (b["src"] as CardInstance).id)
+	var bar: float = float(pilot.ABILITY_BAR_UPKEEP)
+	var best: Array = []   # [healer, targets]
+	var best_gain := bar
+	var tried := 0
+	for ref: TargetRef in refs:
+		var reach: Array = []   # [healer, targets]
+		for healer in healers:
+			var aim: Variant = _heal_aim(g, pilot, healer, ref)
+			if aim == null:
+				continue
+			reach.append([healer, aim])
+			# An ability with no {T} may be activated again on the same need.
+			var ability: ActivatedAbility = (healer["src"] as CardInstance) \
+				.cur_activated_abilities[int(healer["index"])]
+			if not ability.tap_cost and ability.max_per_turn != 1:
+				reach.append([healer, aim])
+		var lines: Array = []
+		for row in reach:
+			lines.append([row])
+		for size in range(2, mini(reach.size(), HEAL_GANG) + 1):
+			lines.append(reach.slice(0, size))
+		var saved := false
+		for line: Array in lines:
+			if tried >= AIM_CAP * 2 or (saved and line.size() > 1):
+				break
+			tried += 1
+			var seen := forecast_heal(g, pilot, line, through_combat)
+			if seen.is_empty() or int(seen["end"]) < 0:
+				continue
+			var gain: float = float(seen["swing"]) - float(base["swing"])
+			for row in line:
+				gain -= float(row[0]["price"])
+			if int(seen["end"]) > int(base["end"]):
+				gain = GAME
+			if gain >= bar:
+				saved = true
+			if gain >= best_gain and (best.is_empty() or gain > best_gain):
+				best = line[0]
+				best_gain = gain
+	if best.is_empty():
+		return ""
+	var healer: Dictionary = best[0]
+	if not _heal_reserve_ok(g, pilot, healer, best_gain):
+		return ""
+	return _activate_heal(g, pilot, healer, best[1])
+
+
+## A held instant's mana ([method AiPlayer._held_reserve]) is not spent on a
+## healer worth less than half again the instant, unless both can be paid.
+static func _heal_reserve_ok(g: MtgGame, pilot, healer: Dictionary, gain: float) -> bool:
+	if gain >= GAME:
+		return true
+	var src: CardInstance = healer["src"]
+	var ability: ActivatedAbility = src.cur_activated_abilities[int(healer["index"])]
+	if pilot._cost_is_free(ability.cost):
+		return true
+	var reserve: Dictionary = pilot._held_reserve(g)
+	if reserve.is_empty() or gain >= float(reserve["value"]) * 1.5:
+		return true
+	var sources: Array = pilot._mana_sources(g)
+	if ability.tap_cost:
+		sources = sources.filter(func(row: Array) -> bool: return row[0] != src)
+	return not pilot._plan_taps_from(sources, pilot._combined_cost(ability.cost, reserve["cost"]),
+		g.ability_surcharge(pilot.pid, src)).is_empty()
+
+
+## The healer used for real, the pilot's own payer: "" when the engine
+## refuses it (and it is not offered again this step).
+static func _activate_heal(g: MtgGame, pilot, healer: Dictionary, targets: Array) -> String:
+	var pid: int = pilot.pid
+	var src: CardInstance = healer["src"]
+	var index := int(healer["index"])
+	var ability: ActivatedAbility = src.cur_activated_abilities[index]
+	if g.ability_announce_refusal(pid, src, index) != "":
+		pilot._refused["%d:%d" % [src.id, index]] = true
+		return ""
+	var pay := g.ability_payment(pid, src, index, 0)
+	if not pilot._plan_and_pay(g, pay.cost, int(pay.extra), pay.usage,
+			pilot._spared_for(g, src, ability, targets)):
+		return ""
+	var err := g.activate_ability(pid, src, index, targets)
+	if err != "":
+		g.log_line("(AI activation of %s refused: %s)" % [src.data.card_name, err])
+		pilot._refused["%d:%d" % [src.id, index]] = true
+		return ""
+	var label := "us"
+	if not targets.is_empty() and not (targets[0] as TargetRef).is_player:
+		label = g.find_instance((targets[0] as TargetRef).instance_id).data.card_name
+	elif int(healer["kind"]) == HEAL_SELF:
+		label = src.data.card_name
+	return "activated %s: shields %s" % [src.data.card_name, label]
+
+
+## What activating each healer of [param line] ([healer, targets] rows)
+## would do right now — paid from mana lent for the forecast, the stack (our
+## activations, and with [param through_combat] nothing under them) resolved
+## under the search journal with nobody asked, the declared combat dealt
+## after them with [param through_combat], everything put back:
+## [method forecast]'s count, [code]{}[/code] when the engine refuses one or
+## the stack does not settle.
+static func forecast_heal(g: MtgGame, pilot, line: Array, through_combat: bool) -> Dictionary:
+	var pid: int = pilot.pid
+	var nested := g.undo_log != null
+	var mark := g.make_mark()
+	g._rec_turn()
+	g._rec(g, &"agents")
+	g.agents = [DecisionAgent.new(), DecisionAgent.new()]   # nobody is asked
+	var before := _census(g, pilot)
+	for color in _COLORS:
+		g.players[pid].mana_pool.add(color, 60)
+	var depth := g.stack.size() if through_combat else 0
+	var result := {}
+	var made := true
+	for row in line:
+		var healer: Dictionary = row[0]
+		if g.priority_player != pid or g.activate_ability(pid, healer["src"],
+				int(healer["index"]), row[1]) != "":
+			made = false
+			break
+	if made:
+		var guard := 0
+		var stuck := false
+		while g.stack.size() > depth and not g.game_over and guard < 60:
+			if g.pass_priority(g.priority_player) != "":
+				stuck = true
+				break
+			guard += 1
+		if not stuck and (g.game_over or g.stack.size() <= depth):
+			var combat := {}
+			if through_combat and not g.game_over:
+				combat = g.forecast_damage(true)
+			result = _measure(g, pilot, before, combat)
+	g.unmake_to(mark)
+	if not nested:
+		g.end_search()
+	return result
+
+
 # ------------------------------------------------------ the switch that kills --
 
 ## A switch cast for the kill outside our own main phase: at their end step
@@ -1514,6 +1857,52 @@ static func _respond_command(g: MtgGame, pilot) -> String:
 		if cast != "":
 			return cast
 	return ""
+
+
+## The command in answer: a spell or ability of theirs on top of the stack,
+## or a declared combat with the blocks known. Only a card of their hand
+## lying revealed is forecast, there and then against the quiet moment
+## ([method COMMAND.moment]); cast when now is worth the card and about a
+## card more than held, or ends the game.
+static func _command_now(g: MtgGame, pilot) -> String:
+	var pid: int = pilot.pid
+	var word: CardInstance = null
+	for inst in g.players[pid].hand:
+		if inst.is_type(Mtg.CardType.INSTANT) and is_command(inst.data) \
+				and not pilot._refused.has(str(inst.id)):
+			word = inst
+			break
+	if word == null:
+		return ""
+	var foe: int = g.opponent_of(pid)
+	var them: MtgPlayer = g.players[foe]
+	if them.hand.is_empty() or (not g.stack.is_empty() and g.stack.back().controller == pid):
+		return ""
+	# What their spell does must be the table's to know: no forecast of a
+	# coin, a search, a reveal.
+	if not g.stack.is_empty() and g.stack.back().card != null \
+			and COMMAND._blind(g.stack.back().card.data):
+		return ""
+	var shown := them.hand_revealed
+	for inst in them.hand:
+		shown = shown or inst.revealed_in_hand
+	if not shown:
+		return ""   # a hidden hand is worth most at their upkeep
+	var ref := TargetRef.player(foe)
+	if not g.target_legal_at(word.data.spell_effects[0].target_spec, ref, word, 0, []):
+		return ""
+	var extra: int = g.spell_surcharge(pid, word.data)
+	if pilot._plan_taps_from(pilot._mana_sources(g), word.data.cost, extra,
+			g.mana_usage_keys(word.data, word)).is_empty() \
+			and not pilot._free_at(word.data.cost, extra):
+		return ""
+	if pilot._cast_gate(g, word) != "":
+		return ""
+	var seen: Dictionary = COMMAND.moment(g, pilot)
+	var now := float(seen["now"])
+	if now < GAME and (now < CARD_BAR or now - float(seen["held"]) < CARD_BAR):
+		return ""
+	return pilot._cast_response(g, word, [ref])
 
 
 ## The pilot's `answer_*` while an object of its own commands the other

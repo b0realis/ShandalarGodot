@@ -40,7 +40,7 @@ var _ghost_amulet := ""
 ## ([method LairDuels.settle]), `{}` before it.
 var duel_setup := {}
 var duel_spoils := {}
-## Where the duel stands: `""`, `offer`, `duel`, `exchanged`, `won`, `over`.
+## Where the duel stands: `""`, `offer`, `duel`, `exchanged`, `won`, `lost`, `over`.
 var duel_step := ""
 var _duel: WorldDuels
 var _music: AudioStreamPlayer
@@ -258,6 +258,9 @@ func _after_exchange() -> void:
 	if int(duel_spoils["result"]) == LairDuels.WON and not (duel_spoils["cards"] as Array).is_empty():
 		_cards_won()
 		return
+	if not (duel_spoils.get("lost", []) as Array).is_empty():
+		_cards_lost()
+		return
 	duel_step = "over"
 	WorldDuels.world_music(self)
 	leave_lair()
@@ -280,6 +283,22 @@ func _cards_won() -> void:
 	say(duel_spoils["words"])
 	offer([["won", "Continue", true]],
 		LairDuels.BAG_FULL if not (duel_spoils["bag_lost"] as Array).is_empty() else "")
+
+
+## [Ours] THE CARDS LOST WITH THE ANTE (the owner's ruling of 2026-11-29, as
+## on paper: the hero staked nothing here, but what the duel put into the
+## hero's ante — a Contract from Below's card — goes to the winner): on the
+## meetings' `lose_card` ground, each "Lost this card".
+func _cards_lost() -> void:
+	duel_step = "lost"
+	show_picture("lose_card")
+	var lost: Array = duel_spoils["lost"]
+	var captions: Array = []
+	for card_name in lost:
+		captions.append(DuelSpoils.LOST_CARD)
+	show_cards(lost, captions)
+	say([DuelSpoils.LOST_CARD])
+	offer([["won", "Continue", true]])
 
 
 ## The cards won seen: the lair's own picture again, the music gone, the
@@ -415,7 +434,7 @@ func leave_lair() -> void:
 	if duel_step == "exchanged":
 		_after_exchange()
 		return
-	if duel_step == "won":
+	if duel_step == "won" or duel_step == "lost":
 		_after_cards()
 		return
 	if not _found_shown and String(event.get("reward", "")) != "":

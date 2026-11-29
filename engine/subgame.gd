@@ -38,6 +38,12 @@ extends RefCounted
 ## after a win, both after a draw (CR 104.4) — and the caller takes the
 ## life ([SubgameEffect]). Conceding the child concedes the subgame only.
 ##
+## NO SUB-BATTLE INSIDE A SUB-BATTLE (the owner, 2026-11-29: "no
+## Shahrazad battle nesting"). The child is marked ([constant CHILD_META]);
+## a Shahrazad cannot be cast in it ([method cast_gate], [constant NESTED]),
+## and one that resolves there all the same — a copy (Fork, Twincast) —
+## does nothing but say so ([SubgameEffect]).
+##
 ## TWO WAYS TO PLAY IT.
 ## UNHOSTED: [method play_out] plays the child to its end inside the call,
 ## the two seats taken by fresh [AiPlayer]s (the parent seat's own
@@ -58,6 +64,11 @@ extends RefCounted
 ## The key the held sub-battle is kept under on the main game (its meta:
 ## not game state, never walked by a rewind point).
 const META := &"subgame"
+## The mark on a sub-battle's own game.
+const CHILD_META := &"subgame_child"
+## What a Shahrazad cast inside a sub-battle is refused with (the owner's
+## words), and what one that resolves there logs.
+const NESTED := "Shahrazad magical sub-battle will not be nested. Finish this sub-duel first!"
 ## The words of the question the main game is held on.
 const HOLD_PROMPT := "A sub-battle is being played"
 
@@ -123,6 +134,7 @@ static func begin(game: MtgGame, p_controller: int, agents: Array = [],
 		p.library.clear()
 	var child_seed := int(game.rng.randi())
 	var made := MtgGame.new()
+	made.set_meta(CHILD_META, true)
 	sub.child = made
 	made.setup(decks[0], decks[1], game.players[0].player_name,
 		game.players[1].player_name, 20, 20, child_seed)
@@ -206,8 +218,27 @@ static func drop(game: MtgGame) -> void:
 	if sub == null:
 		return
 	game.remove_meta(META)
-	drop(sub.child)
 	sub.parent = null
+
+
+## Is [param game] a sub-battle's own game?
+static func is_child(game: MtgGame) -> bool:
+	return game != null and game.has_meta(CHILD_META)
+
+
+## [constant NESTED] inside a sub-battle, "" anywhere else.
+static func nesting_refusal(game: MtgGame) -> String:
+	return NESTED if is_child(game) else ""
+
+
+## SHAHRAZAD'S CAST RIDER (a `CardData.castable_only_when`, which the cast,
+## the playable mark and the computer's own check all read): refused inside
+## a sub-battle ([constant NESTED]) and at a network table
+## ([method LanUnsupported.refusal]).
+static func cast_gate(card_name: String) -> Callable:
+	return func(game: MtgGame, _pid: int) -> String:
+		var nested := nesting_refusal(game)
+		return nested if nested != "" else LanUnsupported.refusal(game, card_name)
 
 
 ## Does resolving [param item] start a sub-battle?
@@ -229,7 +260,7 @@ static func starts_one(item: StackItem) -> bool:
 ## resolves. Null when no sub-battle can be dealt ([method can_begin]) —
 ## the spell resolves and says so ([SubgameEffect]).
 static func hold(game: MtgGame, item: StackItem) -> PlayerChoice:
-	if game == null or not starts_one(item):
+	if game == null or is_child(game) or not starts_one(item):
 		return null
 	var sub := held(game)
 	var fresh := sub == null

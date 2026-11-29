@@ -86,7 +86,10 @@ extends RefCounted
 ##  - WHATEVER CAME, the duel's owner changes for good (a Bronze Tablet, a
 ##    Darkpact: [method DuelSpoils.settle_exchanges]; the owner's player
 ##    report of 2026-11-29), said on a page before the rest; the creature's
-##    stake the hero took is the prize once.
+##    stake the hero took is the prize once. THE ANTE AS ON PAPER (the
+##    owner's ruling of the same day): the stakes are the piles at the end —
+##    a win takes every card in the creature's (each into the deck in use, a
+##    page each after the first), a loss loses every card in the hero's.
 ## Then 1997 goes back to the map: no services, no "Visited", no visited
 ## mark; the creatures near the hero pushed back, the adventure saved, the
 ## clock on to the next 32 (the world screen's).
@@ -399,29 +402,56 @@ static func duel_config(player: AdventurePlayer, met: Dictionary) -> DuelConfig:
 ## next-duel gift spent, then the town freed, the stake lost, or — a draw —
 ## nothing (see the class doc); and whatever came, the duel's owner changes
 ## for good ([method DuelSpoils.settle_exchanges]: the creature's stake the
-## hero took is the town's prize once). `{result, town, name, card, kept,
-## lost, words, exchange}`: `card` the creature's stake won ("" none), `kept`
-## whether the bag held it, `lost` the hero's cards lost, `exchange` the
-## owner changes settled.
+## hero took is the town's prize once). THE ANTE AS ON PAPER (the owner's
+## ruling of 2026-11-29; a report by hand, the record's stakes): a win takes
+## the creature's whole pile at the end, every card into the deck in use; a
+## loss loses the hero's whole pile. `{result, town, name, card, kept, lost,
+## words, exchange, more, more_lost}`: `card` the creature's stake won (""
+## none), `kept` whether the bag held it, `more` the other cards won from the
+## ante (`more_lost` those the full bag lost), `lost` the hero's cards lost,
+## `exchange` what was settled.
 static func settle(player: AdventurePlayer, met: Dictionary, report: DuelReport,
 		conceded := false) -> Dictionary:
 	var result := LairDuels.result_of(report, conceded)
 	var slot := int(met.get("town", -1))
 	var town := WorldNames.site_name(player.world, slot)
 	var out := {"result": result, "town": slot, "name": town, "card": "", "kept": false,
-		"lost": [] as Array[String], "words": [] as Array[String], "restored": false, "exchange": {}}
+		"lost": [] as Array[String], "words": [] as Array[String], "restored": false, "exchange": {},
+		"more": [] as Array[String], "more_lost": [] as Array[String]}
 	player.clear_duel_gifts()
 	var foe := "the %s" % CreatureBook.name_of(int(met.get("row", 0)))
-	if result != LOST:
+	var pile := DuelSpoils.ante_settles(report, conceded)
+	if result != LOST or pile:
 		out["exchange"] = DuelSpoils.settle_exchanges(player, report, met, result, foe, [], conceded)
+	var exchange: Dictionary = out["exchange"]
 	match result:
 		WON:
 			TownStatus.release(player.world, slot)
 			var stakes: Array = met.get("creature_ante", [])
-			if not stakes.is_empty():
+			if pile:
+				# THE CREATURE'S WHOLE ANTE PILE, as on paper (the owner's ruling
+				# of 2026-11-29): its stake if still there, every card the duel
+				# put in it — each into the deck in use, as the prize goes.
+				var won: Array[String] = []
+				won.append_array(exchange["stakes_gained"])
+				won.append_array(exchange["ante_extra"])
+				for card_name in won:
+					_into_deck(player, card_name)
+				var bagged: Array[String] = []
+				bagged.append_array(exchange["stakes_bag_lost"])
+				bagged.append_array(exchange["ante_extra_bag_lost"])
+				if not won.is_empty():
+					out["card"] = won[0]
+					out["kept"] = true
+					out["more"] = won.slice(1)
+					out["more_lost"] = bagged
+				elif not bagged.is_empty():
+					out["card"] = bagged[0]
+					out["more_lost"] = bagged.slice(1)
+			elif not stakes.is_empty():
 				var prize := String(stakes[0])
 				out["card"] = prize
-				if prize in (out["exchange"] as Dictionary).get("stakes_gained", []):
+				if prize in exchange.get("stakes_gained", []):
 					# The hero's already (a Darkpact): the prize once — into the deck.
 					out["kept"] = true
 					_into_deck(player, prize)
@@ -439,8 +469,14 @@ static func settle(player: AdventurePlayer, met: Dictionary, report: DuelReport,
 				player.log_event("link", CastleWin.LINK_LOG % town, {"town": slot})
 				(out["words"] as Array[String]).append(AdventurePlayer.LINK_RESTORED)
 		LOST:
-			out["lost"] = CreatureMeeting.lose_stake(player, met)
-			out["exchange"] = DuelSpoils.settle_exchanges(player, report, met, result, foe, out["lost"], conceded)
+			if pile:
+				# The hero's whole ante pile, as on paper: each staked card still
+				# there and every card the duel put in it.
+				out["lost"] = exchange["ante_lost"]
+				met["hero_ante_at"] = [] as Array[int]
+			else:
+				out["lost"] = CreatureMeeting.lose_stake(player, met)
+				out["exchange"] = DuelSpoils.settle_exchanges(player, report, met, result, foe, out["lost"], conceded)
 	return out
 
 

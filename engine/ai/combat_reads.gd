@@ -64,7 +64,16 @@ extends RefCounted
 ##    choose not to untap …"): taken up at a quiet moment on the creature
 ##    that carries it best, kept for the blocks when blocks are to come
 ##    and then the trick that turns a fight ([method weapon_option]); and
-##    the untap step's question answered ([method untap_answer]).
+##    the untap step's question answered ([method untap_answer]). The
+##    trick reads every fight as the engine deals the damage — one on one,
+##    an attacker blocked by several, a blocker of several — from two runs
+##    of [method MtgGame.forecast_damage] ([method _fight_gain]).
+##  * THE PUMP OF ALL CREATURES KEPT TAPPED ("{2}, {T}: All creatures get
+##    +2/+2 for as long as this artifact remains tapped." — Thran
+##    Weaponry): taken up when our side gains more than theirs, the trick
+##    after the blocks when the combat with it goes our way, and the untap
+##    question by the same comparison of the bodies that hold it ([method
+##    _global_option], [method _global_trick], [method _global_untap]).
 ##  * THE DAMAGE OUR OWN CREATURE WANTS ("didn't ping its Fungusaur at
 ##    all"): a repeatable damage ability with no kill and no life in reach
 ##    is aimed at our creature that grows from damage it lives through
@@ -1423,6 +1432,67 @@ static func weapon_index(inst: CardInstance) -> int:
 	return _weapon_among(inst.data, inst.cur_activated_abilities)
 
 
+static var _globals: Dictionary = {}
+static var _global_rx: RegEx = null
+
+
+## The +N/+M an ability's own line ([param text]) gives ALL creatures "for
+## as long as this … remains tapped" ("{2}, {T}: All creatures get +2/+2
+## for as long as this artifact remains tapped." — Thran Weaponry):
+## [code][N, M][/code], or [code][][/code] for any other line. Cached by
+## the line.
+static func global_weapon_line(text: String) -> Array:
+	_makers_lock.lock()
+	var known: Variant = _globals.get(text)
+	_makers_lock.unlock()
+	if known != null:
+		return known
+	if _global_rx == null:
+		_global_rx = RegEx.create_from_string(
+			"\\ball creatures get ([+-]\\d+)/([+-]\\d+) for as long as [^.]*remains tapped")
+	var found: Array = []
+	var hit := _global_rx.search(text.to_lower())
+	if hit != null:
+		found = [hit.get_string(1).to_int(), hit.get_string(2).to_int()]
+	_makers_lock.lock()
+	_globals[text] = found
+	_makers_lock.unlock()
+	return found
+
+
+static func _global_among(data: CardData, abilities: Array) -> int:
+	if not data.may_skip_untap:
+		return -1
+	for index in abilities.size():
+		var ability: ActivatedAbility = abilities[index]
+		if not ability.tap_cost or ability.cost == null or ability.cost.has_x:
+			continue
+		var aimed := false
+		for e in ability.effects:
+			if e.target_spec != null:
+				aimed = true
+		if aimed:
+			continue
+		var pump := global_weapon_line(ability.text)
+		if not pump.is_empty() and int(pump[0]) >= 0 and int(pump[1]) >= 0 \
+				and int(pump[0]) + int(pump[1]) > 0:
+			return index
+	return -1
+
+
+## Is [param data] a weapon of ALL creatures: a permanent that may stay
+## tapped, with a {T} ability aimed at nothing that gives every creature
+## +N/+M for as long as it does, and only helps?
+static func is_global_weapon(data: CardData) -> bool:
+	return _global_among(data, data.activated_abilities) >= 0
+
+
+## The live ability of [param inst] that makes it a weapon of all
+## creatures; -1 for none.
+static func global_weapon_index(inst: CardInstance) -> int:
+	return _global_among(inst.data, inst.cur_activated_abilities)
+
+
 static func _weapon_spec(ability: ActivatedAbility) -> TargetSpec:
 	var spec: TargetSpec = null
 	for e in ability.effects:
@@ -1444,7 +1514,11 @@ static func _weapon_spec(ability: ActivatedAbility) -> TargetSpec:
 ## trick that turns a fight ([method _weapon_trick]).
 static func weapon_option(g: MtgGame, pilot, inst: CardInstance, index: int,
 		moment: String) -> Variant:
-	if not inst.data.may_skip_untap or weapon_index(inst) != index:
+	if not inst.data.may_skip_untap:
+		return null
+	if global_weapon_index(inst) == index:
+		return _global_option(g, pilot, inst, index, moment)   # Thran Weaponry: every creature
+	if weapon_index(inst) != index:
 		return null
 	var ability: ActivatedAbility = inst.cur_activated_abilities[index]
 	var spec := _weapon_spec(ability)
@@ -1460,7 +1534,7 @@ static func weapon_option(g: MtgGame, pilot, inst: CardInstance, index: int,
 		if g.current_step() != Mtg.Step.DECLARE_BLOCKERS or g.combat.attackers.is_empty() \
 				or g.awaiting_blockers or g.combat_damage_prevented:
 			return {}
-		return _weapon_trick(g, pilot, inst, spec, bonus)
+		return _weapon_trick(g, pilot, inst, index, spec, bonus)
 	if moment == "MAIN":
 		if g.active_player != pid:
 			return {}
@@ -1524,13 +1598,17 @@ static func _best_carrier(g: MtgGame, pilot, weapon: CardInstance, spec: TargetS
 
 
 ## THE WEAPON AS A TRICK, blocks declared and no damage dealt yet: on a
-## creature of ours in the fight whose one opponent then no longer kills
-## it, or now dies to it (the pilot's own kill test, [method
-## AiPlayer._dies_to]); or on our unblocked attacker when the bonus is
-## their last life — or when that attacker is the one that would carry
-## the weapon anyway. {} when it turns nothing: the quiet moment has it.
-static func _weapon_trick(g: MtgGame, pilot, weapon: CardInstance, spec: TargetSpec,
-		bonus: Vector2i) -> Dictionary:
+## creature of ours in a fight — one on one, an attacker blocked by
+## several, a blocker of several — when the combat with the bonus on it
+## goes our way more than the combat as it stands ([method _fight_gain]
+## of two runs of the engine's own damage forecast, [method
+## MtgGame.forecast_damage]: lethal damage first in the announced order,
+## first strike, prevention, shields); or on our unblocked attacker when
+## the bonus is their last life — or when that attacker is the one that
+## would carry the weapon anyway. {} when it turns nothing: the quiet
+## moment has it.
+static func _weapon_trick(g: MtgGame, pilot, weapon: CardInstance, index: int,
+		spec: TargetSpec, bonus: Vector2i) -> Dictionary:
 	var pid: int = pilot.pid
 	var foe := g.opponent_of(pid)
 	var ours_attack := g.active_player == pid
@@ -1544,38 +1622,269 @@ static func _weapon_trick(g: MtgGame, pilot, weapon: CardInstance, spec: TargetS
 					and g.combat.blockers_of(attacker.id).is_empty():
 				free += maxi(attacker.cur_power, 0)
 	var favourite := _best_carrier(g, pilot, weapon, spec, bonus)
+	var base := {}   # the combat as it stands, forecast once a fight asks
 	var best: CardInstance = null
 	var best_gain := 0.0
 	for body in carriers:
 		var gain := 0.0
-		var rival: CardInstance = null
-		if g.combat.attackers.has(body.id):
-			var blockers: Array[int] = g.combat.blockers_of(body.id)
-			if blockers.is_empty() and not g.combat.blocked_attackers.has(body.id):
-				if bonus.x > 0:
-					var life: int = g.players[foe].life
-					if free < life and free + bonus.x >= life:
-						gain = pilot.LETHAL_WORTH
-					elif body == favourite:
-						gain = float(bonus.x) * 0.75
-			elif blockers.size() == 1:
-				rival = g.find_instance(blockers[0])
-		elif g.combat.blocks.has(body.id):
-			var attacker_id := int(g.combat.blocks[body.id])
-			if g.combat.blockers_of(attacker_id).size() == 1:
-				rival = g.find_instance(attacker_id)
-		if rival != null and rival.zone == Mtg.Zone.BATTLEFIELD:
-			if pilot._dies_to(g, body, rival) and not pilot._dies_to(g, body, rival, bonus):
-				gain += float(pilot._own_value(g, body))
-			if not pilot._dies_to(g, rival, body) \
-					and pilot._dies_to(g, rival, body, Vector2i.ZERO, bonus):
-				gain += float(pilot._victim_value(g, rival))
+		if g.combat.attackers.has(body.id) and g.combat.blockers_of(body.id).is_empty() \
+				and not g.combat.blocked_attackers.has(body.id):
+			if bonus.x > 0:
+				var life: int = g.players[foe].life
+				if free < life and free + bonus.x >= life:
+					gain = pilot.LETHAL_WORTH
+				elif body == favourite:
+					gain = float(bonus.x) * 0.75
+		elif _in_a_fight(g, body):
+			if base.is_empty():
+				base = g.forecast_damage(true)
+			var after := _forecast_with(g, weapon, index, [TargetRef.card(body)])
+			if not after.is_empty():
+				gain = _fight_gain(g, pilot, base, after)
 		if gain > best_gain:
 			best = body
 			best_gain = gain
 	if best == null:
 		return {}
 	return {"value": float(bonus.x + bonus.y) + best_gain, "targets": [TargetRef.card(best)]}
+
+
+## Does [param body] fight this combat: an attacker that became blocked,
+## or a blocker of one attacker or more?
+static func _in_a_fight(g: MtgGame, body: CardInstance) -> bool:
+	if g.combat.attackers.has(body.id):
+		return g.combat.blocked_attackers.has(body.id) or not g.combat.blockers_of(body.id).is_empty()
+	return not g.combat.attackers_blocked_by(body.id).is_empty()
+
+
+## The engine's damage forecast of the declared combat after [param
+## weapon]'s ability [param index] has resolved at [param targets] — the
+## activation itself, paid from mana lent for the forecast, resolved under
+## the search journal with nobody asked, and everything put back. {} when
+## the engine refuses it or the combat is no longer there to forecast.
+static func _forecast_with(g: MtgGame, weapon: CardInstance, index: int,
+		targets: Array) -> Dictionary:
+	var pid := weapon.controller_id
+	var nested := g.undo_log != null
+	var mark := g.make_mark()
+	g._rec_turn()
+	g._rec(g, &"agents")
+	g.agents = [DecisionAgent.new(), DecisionAgent.new()]
+	for color in [1, 2, 4, 8, 16, 32]:
+		g.players[pid].mana_pool.add(color, 60)
+	var depth := g.stack.size()
+	var out := {}
+	if g.activate_ability(pid, weapon, index, targets, 0) == "":
+		var guard := 0
+		var stuck := false
+		while g.stack.size() > depth and not g.game_over and guard < 60:
+			if g.pass_priority(g.priority_player) != "":
+				stuck = true
+				break
+			guard += 1
+		if not stuck and not g.game_over and g.stack.size() <= depth \
+				and g.current_step() == Mtg.Step.DECLARE_BLOCKERS and not g.awaiting_blockers:
+			out = g.forecast_damage(true)
+	g.unmake_to(mark)
+	if not nested:
+		g.end_search()
+	return out
+
+
+## What the combat of the forecast [param after] is worth to the pilot
+## beside the forecast [param base] of the same combat: each creature of
+## ours it keeps alive or loses ([method AiPlayer._own_value]), each of
+## theirs it kills or spares ([method AiPlayer._victim_value]) — a body
+## gone at the end of the turn anyway counts for nothing — and the life
+## each side then has, at the pilot's price of life ([method
+## AiPlayer._life_price]; the game itself when it turns on it).
+static func _fight_gain(g: MtgGame, pilot, base: Dictionary, after: Dictionary) -> float:
+	var pid: int = pilot.pid
+	var foe := g.opponent_of(pid)
+	var was: Dictionary = base.get("alive", {})
+	var now: Dictionary = after.get("alive", {})
+	var gain := 0.0
+	for body in g.all_battlefield():
+		if not body.is_creature() or was.has(body.id) == now.has(body.id) \
+				or worthless_tomorrow(g, body):
+			continue
+		if body.controller_id == pid:
+			var worth := float(pilot._own_value(g, body))
+			gain += worth if now.has(body.id) else -worth
+		else:
+			var worth := float(pilot._victim_value(g, body))
+			gain += worth if not now.has(body.id) else -worth
+	var lives_before: Array = base.get("life", [0, 0])
+	var lives_after: Array = after.get("life", [0, 0])
+	gain += _life_swing(pilot, int(lives_before[foe]), int(lives_after[foe]))
+	gain -= _life_swing(pilot, int(lives_before[pid]), int(lives_after[pid]))
+	return gain
+
+
+## What one side's life going from [param before] to [param after] is
+## worth to the side that dealt the damage.
+static func _life_swing(pilot, before: int, after: int) -> float:
+	if after <= 0 and before > 0:
+		return pilot.LETHAL_WORTH
+	if before <= 0 and after > 0:
+		return -pilot.LETHAL_WORTH
+	return float(before - after) * float(pilot._life_price(maxi(before, 1)))
+
+
+# ------------------------------------- the pump of ALL creatures kept tapped --
+
+## The half of the bonus a trick on our own turn still counts for the
+## turn after: it lasts through their turn before our untap step asks.
+const LASTING_SHARE := 0.5
+
+
+static func _global_bonus(inst: CardInstance, index: int) -> Vector2i:
+	var pump := global_weapon_line(inst.cur_activated_abilities[index].text)
+	return Vector2i(int(pump[0]), int(pump[1])) if not pump.is_empty() else Vector2i.ZERO
+
+
+## What the bonus is worth on [param body]: its points, the power again
+## when it may attack, and once more when it flies or walks the land.
+## [param carried]: it wears the bonus now.
+static func _lift(body: CardInstance, bonus: Vector2i, carried := false) -> float:
+	if not body.is_creature() or body.phased_out:
+		return 0.0
+	var power := body.cur_power + (0 if carried else bonus.x)
+	var lift := float(bonus.x + bonus.y)
+	if bonus.x > 0 and power > 0 and not body.has_keyword(Mtg.Keyword.DEFENDER) \
+			and not body.cur_cant_attack:
+		lift += float(bonus.x)
+		if body.has_keyword(Mtg.Keyword.FLYING) or not body.cur_landwalk.is_empty():
+			lift += float(bonus.x)
+	return lift
+
+
+## The bonus over [param side]'s creatures on the table for good (a body
+## gone tonight gains nothing).
+static func _side_lift(g: MtgGame, side: int, bonus: Vector2i) -> float:
+	var lift := 0.0
+	for body in g.players[side].battlefield:
+		if body.is_creature() and fleeting(g, body) == STAYS:
+			lift += _lift(body, bonus)
+	return lift
+
+
+## WHEN THE WEAPON OF ALL CREATURES IS TAKEN UP ("{2}, {T}: All creatures
+## get +2/+2 for as long as this artifact remains tapped." — Thran
+## Weaponry): the bonus goes to both sides, so it is bought only when ours
+## gains more. At the quiet moments of the one-creature weapon ([method
+## weapon_option]) by the board: each side's creatures, what the bonus is
+## worth on each ([method _lift]). Blocks declared, as a trick when the
+## combat with it goes our way ([method _global_trick]).
+static func _global_option(g: MtgGame, pilot, inst: CardInstance, index: int,
+		moment: String) -> Variant:
+	var bonus := _global_bonus(inst, index)
+	var pid: int = pilot.pid
+	var foe := g.opponent_of(pid)
+	if not g.stack.is_empty():
+		return {}
+	if moment == "RESPONSE":
+		if g.current_step() != Mtg.Step.DECLARE_BLOCKERS or g.combat.attackers.is_empty() \
+				or g.awaiting_blockers or g.combat_damage_prevented:
+			return {}
+		return _global_trick(g, pilot, inst, index)
+	if moment == "MAIN":
+		if g.active_player != pid:
+			return {}
+		if g.current_step() == Mtg.Step.MAIN1 and pilot.profile.holds_instants \
+				and not g.no_attacks_this_turn and pilot._has_attackers(g) \
+				and not pilot._untapped_creatures(g, foe).is_empty():
+			return {}   # kept for the blocks
+	elif moment != "SINK":
+		return null
+	var balance := _side_lift(g, pid, bonus) - _side_lift(g, foe, bonus)
+	if balance <= 0.0:
+		return {}
+	return {"value": balance, "targets": [], "bar": pilot.ABILITY_BAR_SINK}
+
+
+## THE WEAPON OF ALL CREATURES AS A TRICK, blocks declared: the activation
+## forecast under the search journal and the combat forecast by the
+## engine with it and without ([method _fight_gain]) — every fight, both
+## sides' unblocked attackers. On our own turn the bonus then lasts
+## through theirs, so the bodies left on each side are counted too, at
+## [constant LASTING_SHARE]; on theirs our untap step comes first.
+static func _global_trick(g: MtgGame, pilot, weapon: CardInstance, index: int) -> Dictionary:
+	var after := _forecast_with(g, weapon, index, [])
+	if after.is_empty():
+		return {}
+	var gain := _fight_gain(g, pilot, g.forecast_damage(true), after)
+	if g.active_player == pilot.pid:
+		var bonus := _global_bonus(weapon, index)
+		var alive: Dictionary = after.get("alive", {})
+		for body in g.all_battlefield():
+			if body.is_creature() and alive.has(body.id) and fleeting(g, body) == STAYS:
+				gain += LASTING_SHARE * _lift(body, bonus) * (1.0 if body.controller_id == pilot.pid else -1.0)
+	if gain <= 0.0:
+		return {}
+	return {"value": gain, "targets": []}
+
+
+## What each creature loses when [param weapon] untaps (id -> the +N/+M it
+## loses), read off the engine: the weapon untapped under the search
+## journal, the table recalculated, and everything put back.
+static func _held_bonuses(g: MtgGame, weapon: CardInstance) -> Dictionary:
+	var before := {}
+	for body in g.all_battlefield():
+		if body.is_creature():
+			before[body.id] = Vector2i(body.cur_power, body.cur_toughness)
+	var nested := g.undo_log != null
+	var mark := g.make_mark()
+	g._rec(weapon, &"tapped")
+	g._rec(weapon, &"untap_sequence")
+	weapon.tapped = false
+	weapon.untap_sequence += 1
+	g.recalculate()
+	var out := {}
+	for body in g.all_battlefield():
+		if before.has(body.id):
+			var lost: Vector2i = Vector2i(before[body.id]) - Vector2i(body.cur_power, body.cur_toughness)
+			if lost.x > 0 or lost.y > 0:
+				out[body.id] = lost
+	g.unmake_to(mark)
+	if not nested:
+		g.end_search()
+	return out
+
+
+## "UNTAP <NAME>?" for a weapon of all creatures, by the same comparison:
+## the creatures that hold its bonus now, ours against theirs (a body that
+## lives only by it counts whole). Kept tapped while ours gain more;
+## untapped when theirs do, when it holds nothing, or when the table as it
+## now stands would gain clearly more from a fresh activation ([constant
+## MOVE_MARGIN]) and our lands pay for it.
+static func _global_untap(g: MtgGame, pilot, weapon: CardInstance, index: int) -> int:
+	var pid: int = pilot.pid
+	var held := _held_bonuses(g, weapon)
+	if held.is_empty():
+		return 0
+	var keep := 0.0
+	for id in held:
+		var body := g.find_instance(int(id))
+		if body == null:
+			continue
+		var lost: Vector2i = held[id]
+		var worth := _lift(body, lost, true)
+		if body.cur_toughness - lost.y <= maxi(body.damage, 0):
+			worth += float(pilot._own_value(g, body)) if body.controller_id == pid \
+				else float(pilot._victim_value(g, body))
+		keep += worth if body.controller_id == pid else -worth
+	if keep <= 0.0:
+		return 0
+	var lands := 0
+	for perm in g.players[pid].battlefield:
+		if perm.is_land() and not perm.phased_out:
+			lands += 1
+	var bonus := _global_bonus(weapon, index)
+	if lands >= weapon.cur_activated_abilities[index].cost.mana_value() \
+			and _side_lift(g, pid, bonus) - _side_lift(g, g.opponent_of(pid), bonus) > keep + MOVE_MARGIN:
+		return 0
+	return 1
 
 
 ## The creature a tapped weapon arms now (the engine's own question of the
@@ -1628,7 +1937,8 @@ static func untap_answer(g: MtgGame, pilot, options: Array) -> int:
 static func _weapon_untap(g: MtgGame, pilot, weapon: CardInstance) -> int:
 	var index := weapon_index(weapon)
 	if index < 0:
-		return -1
+		var everyone := global_weapon_index(weapon)
+		return _global_untap(g, pilot, weapon, everyone) if everyone >= 0 else -1
 	var held := _held_by(g, weapon)
 	if held == null:
 		return -1

@@ -32,6 +32,14 @@ extends RefCounted
 ## table knows: the size of the hand, the cards of it lying revealed, the
 ## lands open to pay.
 ##
+## THE MOMENT (round 7): a forced play is forecast where it happens — on top
+## of the stack as it stands, and through the declared combat once the
+## blocks are known ([method _fight]): their Counterspell at their own
+## spell, their Giant Growth on our blocked attacker. [method moment] sets
+## what the revealed cards are worth NOW against what they are worth HELD —
+## the stack resolved, their lands untapped, no combat: the quiet moment
+## the command is otherwise kept for (their upkeep).
+##
 ## Behind [member AiProfile.forecasts_tactics]; off, the hints as before.
 
 ## The pilot's meta that holds the plan between the card and its questions.
@@ -202,11 +210,12 @@ static func pick(g: MtgGame, pilot, victim: int, candidates: Array[CardInstance]
 	var budget := [LOOK_CAP]
 	var best := {}
 	var base := 0.0
-	if not g.stack.is_empty():
-		var alone := _try(g, pilot, victim, null, 0, 0, [])
+	var fight := _fight(g)
+	if not g.stack.is_empty() or fight:
+		var alone := _try(g, pilot, victim, null, 0, 0, [], fight)
 		base = float(alone.get("value", 0.0))
 	for inst in candidates:
-		var plan := plan_for(g, pilot, victim, inst, budget, base)
+		var plan := plan_for(g, pilot, victim, inst, budget, base, fight)
 		if best.is_empty() or float(plan["value"]) > float(best["value"]):
 			best = plan
 	pilot.set_meta(PLAN, best)
@@ -217,9 +226,10 @@ static func pick(g: MtgGame, pilot, victim: int, candidates: Array[CardInstance]
 ## card (id), mode, x, targets (as the engine will ask for them), specs (one
 ## per target: which of the row's aimed effects asked for it, -1 an Aura's
 ## own), rows, value. A card that cannot be played is worth nothing.
-## [param base] is what the stack under the play leaves by itself.
+## [param base] is what the stack under the play leaves by itself (and the
+## declared combat, with [param fight]).
 static func plan_for(g: MtgGame, pilot, victim: int, inst: CardInstance,
-		budget: Array = [LOOK_CAP], base := 0.0) -> Dictionary:
+		budget: Array = [LOOK_CAP], base := 0.0, fight := false) -> Dictionary:
 	var plan := {"card": inst.id, "name": inst.data.card_name, "victim": victim,
 		"mode": 0, "x": 0, "targets": [], "specs": [], "rows": [],
 		"value": 0.0, "asked": 0, "shared": 0}
@@ -252,7 +262,7 @@ static func plan_for(g: MtgGame, pilot, victim: int, inst: CardInstance,
 				var value: float = 0.5 * float(pilot.profile.w_hand)
 				if not blind and int(budget[0]) > 0:
 					budget[0] = int(budget[0]) - 1
-					var seen := _try(g, pilot, victim, inst, int(mode), x, aim["targets"])
+					var seen := _try(g, pilot, victim, inst, int(mode), x, aim["targets"], fight)
 					if seen.is_empty():
 						continue
 					value = float(seen["value"]) - base
@@ -266,6 +276,19 @@ static func plan_for(g: MtgGame, pilot, victim: int, inst: CardInstance,
 					plan["specs"] = aim["specs"]
 					plan["value"] = value
 	return plan
+
+
+## Are the blocks of a combat known — the moment a forced pump, shrink or
+## kill lands in a fight whose end the table can read?
+static func _fight(g: MtgGame) -> bool:
+	if g.current_step() != Mtg.Step.DECLARE_BLOCKERS or g.awaiting_blockers \
+			or g.combat_damage_prevented:
+		return false
+	for id in g.combat.attackers:
+		var body := g.find_instance(id)
+		if body != null and body.zone == Mtg.Zone.BATTLEFIELD:
+			return true
+	return false
 
 
 ## A play the pilot may not forecast: its outcome is chance's, or a hidden
@@ -410,9 +433,10 @@ static func _aims(g: MtgGame, pilot, victim: int, inst: CardInstance, mode: int,
 ## back: {value}, or {} when the engine refuses the cast or it does not
 ## finish ([param inst] null: the stack alone, with no play). The card they spent is their loss; a permanent that stays is what
 ## they wanted (its own worth is not counted against the pilot), an Aura is
-## counted by whose permanent it sits on.
+## counted by whose permanent it sits on. With [param fight] the declared
+## combat is dealt after it and counted too.
 static func _try(g: MtgGame, pilot, victim: int, inst: CardInstance, mode: int, x: int,
-		targets: Array) -> Dictionary:
+		targets: Array, fight := false) -> Dictionary:
 	var timing = pilot.SPELL_TIMING
 	var by: int = pilot.pid
 	var nested := g.undo_log != null
@@ -451,9 +475,13 @@ static func _try(g: MtgGame, pilot, victim: int, inst: CardInstance, mode: int, 
 				break
 			guard += 1
 		if not stuck and (g.game_over or g.stack.is_empty()):
-			var seen: Dictionary = timing._measure(g, pilot, before, {})
+			var combat := {}
+			if fight and not g.game_over:
+				combat = g.forecast_damage(true)
+			var seen: Dictionary = timing._measure(g, pilot, before, combat)
 			var value := float(seen["swing"])
-			if inst != null and inst.zone == Mtg.Zone.BATTLEFIELD and inst.controller_id == victim:
+			if inst != null and inst.zone == Mtg.Zone.BATTLEFIELD and inst.controller_id == victim \
+					and (combat.is_empty() or combat["alive"].has(inst.id)):
 				var body: float = timing._worth(inst, pilot)
 				if inst.data.is_aura():
 					var host := g.find_instance(inst.attached_to)
@@ -565,10 +593,68 @@ static func worth(g: MtgGame, pilot) -> Dictionary:
 	var known := 0
 	var best := 0.0
 	var budget := [LOOK_CAP / 2]
+	var fight := _fight(g)
+	var base := 0.0
 	for inst in them.hand:
 		if not (them.hand_revealed or inst.revealed_in_hand):
 			continue
+		if known == 0 and (not g.stack.is_empty() or fight):
+			base = float(_try(g, pilot, victim, null, 0, 0, [], fight).get("value", 0.0))
 		known += 1
-		best = maxf(best, float(plan_for(g, pilot, victim, inst, budget)["value"]))
+		best = maxf(best, float(plan_for(g, pilot, victim, inst, budget, base, fight)["value"]))
 	return {"known": known, "unseen": them.hand.size() - known, "best": best,
 		"open": open, "lands": lands}
+
+
+## THE MOMENT, by what the table knows: the best forced play among the
+## cards of their hand lying revealed NOW ([code]now[/code]: on top of the
+## stack, through the declared combat) and HELD ([code]held[/code]: the
+## stack resolved, their lands untapped, no combat — the quiet moment the
+## command is otherwise kept for); each at least a card's price by how many
+## cards are unseen and how much mana could pay for one (their open mana
+## now, all their lands held). [code]known[/code]: how many are revealed.
+## Nothing is read while none is ([code]known[/code] 0).
+static func moment(g: MtgGame, pilot) -> Dictionary:
+	var victim: int = g.opponent_of(pilot.pid)
+	var them: MtgPlayer = g.players[victim]
+	var shown: Array[CardInstance] = []
+	for inst in them.hand:
+		if them.hand_revealed or inst.revealed_in_hand:
+			shown.append(inst)
+	if shown.is_empty():
+		return {"known": 0, "now": 0.0, "held": 0.0}
+	var seen := worth(g, pilot)
+	var card := float(pilot.profile.w_hand)
+	var unseen := float(seen["unseen"])
+	var now := maxf(float(seen["best"]),
+		card * minf(1.0, unseen / 2.0) * minf(1.0, 0.5 + float(seen["open"]) / 4.0))
+	var held := card * minf(1.0, unseen / 2.0) * minf(1.0, 0.5 + float(seen["lands"]) / 4.0)
+	# The quiet moment, under the journal: the stack resolved by nobody's
+	# choice, their lands untapped, and each revealed card forced there.
+	var nested := g.undo_log != null
+	var mark := g.make_mark()
+	g._rec_turn()
+	g._rec(g, &"agents")
+	g.agents = [DecisionAgent.new(), DecisionAgent.new()]
+	var guard := 0
+	var settled := true
+	while not g.stack.is_empty() and not g.game_over and guard < 60:
+		if g.pass_priority(g.priority_player) != "":
+			settled = false
+			break
+		guard += 1
+	if settled and not g.game_over and g.stack.is_empty():
+		for perm in them.battlefield:
+			if perm.is_land() and perm.tapped:
+				g._rec(perm, &"tapped")
+				perm.tapped = false
+		var budget := [LOOK_CAP / 2]
+		for inst in shown:
+			if inst.zone == Mtg.Zone.HAND:
+				held = maxf(held, float(plan_for(g, pilot, victim, inst, budget)["value"]))
+	else:
+		held = INF   # a stack the table cannot settle: nothing is read now
+	g.unmake_to(mark)
+	if not nested:
+		g.end_search()
+	return {"known": shown.size(), "now": now, "held": held}

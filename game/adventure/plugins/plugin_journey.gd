@@ -232,5 +232,6 @@ static func _result(region: DataRegion, screen: WorldScreen, index: int, report:
 	show_place(screen, {"expansion": region.id, "kind": "region_result", "slot": int(region.quests()[index]["giver"]) if index >= 0 else -1,
 		"quest": index, "name": region.say("duel.title", {"region": region.title()}),
 		"subtitle": region.say("duel.victory" if won else "duel.ended"), "picture": picture,
-		"lines": [words] + (exchanged["lines"] as Array),
+		"lines": [words] + (exchanged["lines"] as Array) + (exchanged["won_lines"] as Array)
+			+ (exchanged["lost_lines"] as Array),
 		"actions": region.reward_actions(player) + [[region.id + "_back", region.say("duel.continue"), true]]})

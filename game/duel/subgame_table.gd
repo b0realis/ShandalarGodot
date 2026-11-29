@@ -28,8 +28,8 @@ extends RefCounted
 ## question says so. Leaving the duel from its Pause window leaves the
 ## whole duel, by the main screen's own doors.
 ##
-## A sub-battle's own Shahrazad puts a third table over the second, the
-## same way; the title counts them.
+## No sub-battle is played inside one: a Shahrazad cannot be cast there
+## ([constant Subgame.NESTED]), so a sub-battle's table never hosts one.
 
 ## The standing title at the top of a sub-battle's table.
 const TITLE := "Shahrazad magical sub-battle"
@@ -46,12 +46,6 @@ const CONCEDE_LABEL := "Concede sub-battle"
 const CONCEDE_QUESTION := "Give up this sub-battle? Only the sub-battle is lost; the main duel goes on."
 const NOTICE_NAME := "SubgameNotice"
 const TITLE_NAME := "SubgameTitle"
-
-
-## The title of a table [param depth] sub-battles deep: the plain words,
-## and the depth after them from the second on.
-static func title(depth: int) -> String:
-	return TITLE if depth <= 1 else "%s (%d)" % [TITLE, depth]
 
 
 ## One line per seat that did not win [param sub], by the main game's
@@ -85,7 +79,6 @@ static func open(screen: DuelScreen) -> void:
 	table.name = "SubgameTable"
 	table.config = child_config(screen.config, sub.first)
 	table.subgame = sub
-	table.subgame_depth = screen.subgame_depth + 1
 	table._subgame_owner = screen
 	# The duel's two doors are the main screen's: the same questions, and
 	# a yes reaches the same holder.
@@ -260,7 +253,6 @@ static func seat(table: DuelScreen) -> void:
 	var game := sub.child
 	var config := table.config
 	table.game = game
-	Subgame.host(game)
 	table._log_details.clear()
 	game.log_appended.connect(table._on_log_line)
 	game.state_changed.connect(table._on_engine_state_changed)
@@ -340,7 +332,7 @@ static func _build_title(table: DuelScreen) -> void:
 	plaque.z_index = 95
 	var line := Label.new()
 	line.name = "Line"
-	line.text = title(table.subgame_depth)
+	line.text = TITLE
 	line.add_theme_font_size_override("font_size", 16)
 	line.add_theme_color_override("font_color", Color("efb66b"))
 	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -362,19 +354,26 @@ static func title_on(table: DuelScreen) -> String:
 ## [param table]'s game — a sub-battle — has ended. No duel has: the last
 ## position stands for a moment with its verdict on the bar, then the main
 ## table comes back ([method close]).
+## The bar's words when a sub-battle is over — also what the table's own
+## bar refresh says from then on ([method DuelScreen._phase_status_message]
+## asks here), so the verdict is not overwritten by the plain "%s won" a
+## refresh after the deciding action would write (playtest 2026-11-29).
+static func verdict(table: DuelScreen, winner_id: int) -> String:
+	if winner_id < 0:
+		return "The sub-battle is a draw"
+	if table.config.private_hotseat():
+		return "%s won the sub-battle" % DuelConfig.seat_label(winner_id)
+	if table._is_human(winner_id):
+		return "You won the sub-battle!"
+	return "%s won the sub-battle" % table.game.players[winner_id].player_name
+
+
 static func ended(table: DuelScreen, winner_id: int) -> void:
 	var sub := table.subgame
 	if sub.stage >= 2:
 		return
 	sub.stage = 2
-	var verdict := "The sub-battle is a draw"
-	if winner_id >= 0:
-		verdict = "%s won the sub-battle" % table.game.players[winner_id].player_name
-		if table.config.private_hotseat():
-			verdict = "%s won the sub-battle" % DuelConfig.seat_label(winner_id)
-		elif table._is_human(winner_id):
-			verdict = "You won the sub-battle!"
-	table._set_prompt(verdict)
+	table._set_prompt(verdict(table, winner_id))
 	table._pass_button.disabled = true
 	if table.is_paused():
 		table._close_pause()

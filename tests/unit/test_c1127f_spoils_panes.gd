@@ -190,3 +190,39 @@ func test_a_ruled_towns_pane_says_the_exchange() -> void:
 	await _frames(3)
 	assert_eq(_count("Hill Giant"), giants - 1)
 	assert_eq(_count(taken[1]) >= 1, true, "the town's prize the hero's")
+
+
+## The ante as on paper: a card the duel put into the hero's ante (Contract
+## from Below's "ante the top card") is lost with the stake, each on its own
+## "Lost this card" page.
+func test_a_meetings_pane_shows_each_card_lost_with_the_ante() -> void:
+	for i in 10:
+		screen.player.cards.append({"card": "Mountain", "decks": [0]})   # 30: no land lent
+	var at := screen.player.position + Vector2i(6, 0)
+	screen.player.monsters.append({"slot": 0, "kind": "creature", "creature": 1, "x": at.x, "y": at.y,
+		"color": 1, "heading": 0, "frame": 0})
+	var pane := screen.meet_creature(0) as EncounterPane
+	pane.finished.connect(func(result: int) -> void: results.append(result))
+	await _frames()
+	var staked := String((pane.meeting["hero_ante"] as Array)[0])
+	_press(pane.find_child("Choice_duel", true, false) as Button)
+	await _frames()
+	var host := pane.duel_host()
+	var top := host.duel.game.ante_top_of_library(0)
+	assert_not_null(top, "a card put into the ante")
+	var owned := screen.player.cards.size()
+	host.concede()
+	await _frames(3)
+	assert_eq(pane.step, "lost")
+	assert_eq(pane.stage.cards_shown(), [staked] as Array[String])
+	await _go(pane)
+	assert_eq(pane.step, "lost")
+	assert_eq(pane.stage.cards_shown(), [top.printed_data.card_name] as Array[String])
+	assert_string_contains(pane.words(), "Lost this card")
+	for i in 4:
+		if not is_instance_valid(pane) or pane.done():
+			break
+		await _go(pane)
+	await _frames(3)
+	assert_eq(results, [EncounterPane.LOST])
+	assert_eq(screen.player.cards.size(), owned - 2)

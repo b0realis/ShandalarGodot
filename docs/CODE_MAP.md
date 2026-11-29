@@ -480,6 +480,25 @@ Version 0.70.11, Android version code 70011; `docs/releases/0.70.11.md`,
   `answer_discard`, `_end_of_their_turn`, `_cast_value`.
 - Tests: `tests/unit/test_c1127b_*.gd`.
 
+## 0.70.18 (2026-11-29) — the ante as on paper, one sub-battle at a time, the last leftovers
+
+- `game/adventure/duel_spoils.gd`: the ante piles settled at the end
+  (`DuelReport.ante_ids`); `ruled_towns.gd`, `lair_duels.gd`,
+  `dungeon_duels.gd` and their panes follow.
+- `engine/subgame.gd`: `CHILD_META`, `is_child`, `nesting_refusal`,
+  `cast_gate`; `game/duel/subgame_table.gd` `verdict` (no `title(depth)`).
+- `engine/regeneration_hold.gd`: `hold_sweep`; `MtgGame._end_of_combat_turn_action`,
+  `_end_step_turn_action`, `_after_mana_tap` (the shield choice held where
+  no resolution destroys: combat damage, end of combat, end step, the
+  state check at priority).
+- `engine/ai/spell_timing.gd`: the healer (`heal_of`, `_heal_stack`,
+  `_heal_combat`), `_command_now`; `engine/ai/command_reads.gd`: `moment`.
+- `engine/ai/combat_reads.gd`: the weapon of all creatures
+  (`global_weapon_line`, `_global_option`, `_global_trick`,
+  `_global_untap`); weapon tricks read off `MtgGame.forecast_damage`.
+- `engine/ai/own_goal.gd`: `x_permanent_refused`, `_x_refill`.
+- Tests: `tests/**/test_c1127g_*.gd`.
+
 ## 0.70.17 (2026-11-29) — Shahrazad's sub-battle, exchanges that last, the computer's play
 
 - `engine/subgame.gd` (`Subgame.host/hold/holding`), `MtgGame.resolution_gate`,

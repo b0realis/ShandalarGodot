@@ -57,8 +57,9 @@ extends RefCounted
 ##    lock a creature carries (Marble Titan), the untap of one chosen kind
 ##    (Storage Matrix), the flip (Sands of Time), the land a cast sets
 ##    back (Mana Breach), the drain (Mana Vortex); the weaker rungs under
-##    a hand toll; the stock under a land cap in the main phase and in an
-##    X. The section after the hand's.
+##    a hand toll; the stock under a land cap in the main phase, in an X
+##    and in an X permanent's X (under a Stasis too). The section after
+##    the hand's.
 ##  * THE CAST TAXES (round 5, 2026-11-27): the toll a table takes for
 ##    every cast in life (Spellshock), a card (Oppression), mana (Nether
 ##    Void, In the Eye of Chaos) or the spell itself (Bazaar of Wonders,
@@ -1193,7 +1194,8 @@ static func sink_refused(g: MtgGame, pilot, plan: Array) -> bool:
 
 ## Under a land cap: why [param inst], a permanent card in hand, is not
 ## cast now — the mana it taps is kept for a better card in hand that is
-## close ("living under one", rule 2). "" otherwise.
+## close ("living under one", rule 2). "" otherwise; an X permanent is
+## sized by its X instead ([method x_permanent_refused]).
 static func stock_refusal(g: MtgGame, pilot, inst: CardInstance) -> String:
 	var data: CardData = inst.data
 	if not data.is_permanent_type() or data.is_land() or data.cost.has_x:
@@ -1461,6 +1463,20 @@ static func cast_relief(g: MtgGame, pilot, inst: CardInstance) -> float:
 # hand worth [constant STOCK_EDGE] times as much is within [constant
 # STOCK_TURNS] turns of the stock and the taps would put it a turn
 # further off. What wins the game is never held.
+#
+# THE X PERMANENT UNDER ONE (round 7, 2026-11-29; [method
+# x_permanent_refused], hooked in [method AiPlayer._try_cast_best] right
+# after the X is sized): a permanent with {X} in its cost (Rock Hydra,
+# Krakilin, Shifting Wall, Phyrexian Marauder, Balduvian Hydra,
+# Frankenstein's Monster, Iceberg, Soul Echo, Venarian Gold, Endless
+# Scream) was sized to the whole stock. Now its X is cut to the largest X
+# of one or more whose lands (the real tap plan's) leave the better card
+# its turn, priced at what the permanent is worth at that X; with no such
+# X the card waits. The same stock with the untap step gone (a Stasis; a
+# flip hands the tapped lands back and is not read): no lands come back,
+# a land drop is the only refill, and a rent of ours under the freeze
+# ([method AiPlayer._rent_reserve]) is left payable when an X of one
+# can. A body against the bigger attack is cast whole.
 
 ## What a land set back to hand costs: a spell worth less waits.
 const LAND_BACK := 3.0
@@ -1924,6 +1940,78 @@ static func x_refusal(g: MtgGame, pilot, inst: CardInstance, sized: Dictionary) 
 	var spent := clampi(price - (int(stock[0]) - int(stock[1])), 0, int(stock[1]))
 	return spent > 0 and _better_card_waits(g, pilot, inst, int(stock[0]), spent,
 		int(stock[2]), maxf(float(sized.get("value", 0.0)), 0.0) * STOCK_EDGE)
+
+
+## Under a land cap, or with our untap step gone ([method _x_refill]): is
+## [param inst], a permanent card with {X} in its cost the main-phase
+## ranking has sized as [param sized] ([method AiPlayer._plan_spell_choice]'s
+## row: mode, x, targets, value), refused? The row's x and value are cut IN
+## PLACE to the largest X of one or more whose lands keep a better card in
+## hand its turn ([method _better_card_waits], the bar the cast's worth at
+## that X) — and, under a freeze with a rent of ours booked ([method
+## AiPlayer._rent_reserve]), no larger than leaves the rent payable. True
+## when no X of one does: the permanent waits. A body is cast whole while
+## their attack is the bigger one.
+static func x_permanent_refused(g: MtgGame, pilot, inst: CardInstance, sized: Dictionary) -> bool:
+	var data: CardData = inst.data
+	if not data.cost.has_x or not data.is_permanent_type() or data.is_land() \
+			or sized.is_empty() or not pilot.profile.forecasts_tactics:
+		return false
+	var pid: int = pilot.pid
+	var refill := _x_refill(g, pid)
+	var top := int(sized.get("x", 0))
+	if refill < 0 or top <= 0 or float(sized.get("value", 0.0)) >= pilot.LETHAL_WORTH:
+		return false
+	if data.is_creature() and _attack_power(g, g.opponent_of(pid), null) > _attack_power(g, pid, null):
+		return false   # the body is wanted now
+	var mode := int(sized.get("mode", 0))
+	var targets: Array = sized.get("targets", [])
+	var keys: Array = g.mana_usage_keys(data, inst)
+	var surcharge: int = g.spell_surcharge(pid, data)
+	var sources: Array = pilot._mana_sources(g)
+	var mana := 0
+	for perm in g.players[pid].battlefield:
+		if not perm.tapped and not perm.phased_out:
+			mana += pilot._mana_per_tap(perm.cur_mana_abilities)
+	# Under a freeze the rent of ours is mana that must still be there.
+	var rent: Dictionary = pilot._rent_reserve(g) \
+		if refill == 0 and pilot.profile.pays_the_rent else {}
+	if not rent.is_empty():
+		for x in range(top, 0, -1):
+			if not pilot._plan_taps_from(sources, pilot._combined_cost(
+					g.spell_cost_for(pid, data, x, mode, inst), rent["cost"]),
+					pilot._generic_x(data, x) + surcharge, keys).is_empty():
+				top = x
+				break
+	for x in range(top, 0, -1):
+		var plan: Array = pilot._plan_taps_from(sources, g.spell_cost_for(pid, data, x, mode, inst),
+			pilot._generic_x(data, x) + surcharge, keys)
+		if plan.is_empty():
+			continue
+		var value := float(sized["value"]) if x == int(sized["x"]) \
+			else minf(float(sized["value"]), pilot._cast_value(g, inst, targets, x))
+		var spent := 0
+		for step in plan:
+			var source: CardInstance = step[0]
+			if source != null and source.is_land():
+				spent += 1
+		if spent > 0 and _better_card_waits(g, pilot, inst, mana, spent, refill,
+				maxf(value, 0.0) * STOCK_EDGE):
+			continue
+		sized["x"] = x
+		sized["value"] = value
+		return false
+	return true
+
+
+## The lands [param pid] gets back a turn for the X permanent's stock: the
+## land cap's ([method land_refill]), none with the untap step skipped (a
+## Stasis; not a flip, [method flips], which hands the tapped lands back),
+## -1 when the lands untap as ever.
+static func _x_refill(g: MtgGame, pid: int) -> int:
+	if g.players[pid].skips_untap_step:
+		return -1 if flips(g, pid) else 0
+	return land_refill(g, pid)
 
 
 # ========================================================= the cast taxes --

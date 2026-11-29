@@ -750,7 +750,11 @@ func _after_duel(report: DuelReport) -> void:
 	# player report of 2026-11-29; [method DuelSpoils.settle_exchanges]): a
 	# line a card, in the board's box — not while the window closes (the
 	# cards changed hands already; [method close_out]).
-	var lines: Array = (out.get("exchange", {}) as Dictionary).get("lines", [])
+	var exchange: Dictionary = out.get("exchange", {})
+	var lines: Array = (exchange.get("lines", []) as Array).duplicate()
+	# The cards a room won takes from the ante, said here (a room has no
+	# page for cards won; those lost have theirs, "Lost this card").
+	lines.append_array(exchange.get("won_lines", []))
 	if not lines.is_empty() and not _closing_out:
 		box(lines, func() -> void:
 			_hide_box()

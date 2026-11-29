@@ -150,11 +150,13 @@ func test_the_same_seed_plays_the_same_subgame() -> void:
 	assert_eq(Subgame.last_turns, turns)
 
 
-func test_a_shahrazad_inside_the_subgame_nests() -> void:
+func test_a_shahrazad_inside_the_subgame_is_refused_and_a_copy_does_nothing() -> void:
+	# No nesting (the owner, 2026-11-29).
 	_duel(DECK, DECK, 9)
 	var sub := Subgame.begin(g, 0)
 	var child := sub.child
-	# The subgame's own Shahrazad: cast by its active seat.
+	assert_true(Subgame.is_child(child))
+	assert_false(Subgame.is_child(g))
 	var seat := child.active_player
 	var data := CardRegistry.get_card("Shahrazad")
 	var spell := CardInstance.new(data, child._next_instance_id, seat)
@@ -163,20 +165,24 @@ func test_a_shahrazad_inside_the_subgame_nests() -> void:
 	spell.zone = Mtg.Zone.HAND
 	child.players[seat].hand.append(spell)
 	for _i in 40:
-		if child.current_step() == Mtg.Step.MAIN1 and child.stack.is_empty():
+		if child.current_step() == Mtg.Step.MAIN1 and child.stack.is_empty() \
+				and child.priority_player == seat:
 			break
 		child.pass_priority(child.priority_player)
 	child.players[seat].mana_pool.add(Mtg.ManaColor.W, 2)
 	var cards_before := child.players[0].library.size() + child.players[1].library.size()
-	assert_ok(child.cast_spell(seat, spell))
-	child.pass_priority(child.priority_player)
-	child.pass_priority(child.priority_player)
-	assert_eq(Subgame.started, 2, "a subgame of the subgame")
+	assert_eq(child.cast_spell(seat, spell), Subgame.NESTED)
+	assert_eq(Subgame.NESTED, "Shahrazad magical sub-battle will not be nested. Finish this sub-duel first!")
+	assert_eq(spell.zone, Mtg.Zone.HAND, "the card stays in hand")
+	assert_eq(child.cast_timing_refusal(seat, spell), Subgame.NESTED, "never playable there")
+	var pilot := AiPlayer.new(seat, AiProfile.wizard())
+	assert_eq(pilot._cast_gate(child, spell), Subgame.NESTED, "the computer reads the same refusal")
+	# A copy that resolves there all the same (Fork, Twincast) does nothing.
+	SubgameEffect.new().resolve(child, spell, seat, null)
+	assert_eq(Subgame.started, 1, "no sub-battle of the sub-battle")
 	assert_eq(child.players[0].library.size() + child.players[1].library.size(), cards_before)
-	var lives := [child.players[0].life, child.players[1].life]
-	lives.sort()
-	assert_eq(lives, [10, 20], "the inner loser lost half their SUBGAME life")
-	assert_eq(g.players[0].life + g.players[1].life, 40, "the main game is untouched by it")
+	assert_eq(child.players[0].life + child.players[1].life, 40)
+	assert_true(child.log_lines.has(Subgame.NESTED), "and says why")
 	child.concede(0)
 	assert_eq(sub.finish(), [0])
 

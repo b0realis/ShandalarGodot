@@ -409,27 +409,116 @@ func test_each_ante_cards_changes() -> void:
 		assert_eq(player.cards.size(), owned + (shape[1] as Array).size() - (shape[2] as Array).size(), what)
 
 
-## The cards that put cards into the ante or take them out of it (Contract
-## from Below, Demonic Attorney, Rebirth, Jeweled Bird, Timmerian Fiends'
-## and Amulet of Quoz's "ante the top card") change no owner: the duel's
-## ante pile at the end settles nothing — the stakes are the meeting's.
-func test_the_ante_pile_moves_no_card() -> void:
+## THE ANTE AS ON PAPER (the owner's ruling of 2026-11-29, "Yes, follow the
+## paper"): the winner takes every card in both ante piles as they stand at
+## the end — what Contract from Below, Demonic Attorney, Rebirth, Timmerian
+## Fiends' or Amulet of Quoz's "ante the top card" put there too; a draw gives
+## each its own back. [param hero] and [param creature] the piles at the end,
+## `[id, name]` each (the stakes 800 and 900).
+func _pile(report: DuelReport, hero: Array, creature: Array) -> DuelReport:
+	report.ante = [[], []]
+	report.ante_ids = [[], []]
+	for pid in 2:
+		for card in [hero, creature][pid]:
+			(report.ante[pid] as Array).append(String((card as Array)[1]))
+			(report.ante_ids[pid] as Array).append(int((card as Array)[0]))
+	return report
+
+
+func test_the_ante_pile_is_settled_as_on_paper() -> void:
 	var meeting := _meeting()
-	var report := _report(DuelSpoils.LOST)
-	report.ante = [["Llanowar Elves", "Forest", "Grizzly Bears"], [String((meeting["creature_ante"] as Array)[0]),
-		"Hill Giant"]]
+	var stake := String((meeting["creature_ante"] as Array)[0])
+	var hero := [[800, "Llanowar Elves"], [810, "Grizzly Bears"]]   # the stake, and a Contract's card
+	var creature := [[900, stake], [910, "Hill Giant"]]           # the stake, and an Attorney's card
 	var owned := player.cards.size()
-	var spoils := DuelSpoils.settle(player, meeting, report)
-	assert_eq(player.cards.size(), owned - 1, "the stake alone")
-	assert_true(_exchange(spoils).get("lines", []).is_empty())
+	var spoils := DuelSpoils.settle(player, meeting, _pile(_report(DuelSpoils.LOST), hero, creature))
+	assert_eq(spoils["lost"], ["Llanowar Elves", "Grizzly Bears"] as Array[String], "the hero's whole pile")
+	assert_eq(player.cards.size(), owned - 2)
+	assert_eq(_count("Hill Giant"), 0, "the creature's pile stays its own")
 	before_each()
 	_no_hints()
 	meeting = _meeting()
-	report = _report(DuelSpoils.WON)
-	report.ante = [["Grizzly Bears"], ["Hill Giant", "Hill Giant"]]
+	stake = String((meeting["creature_ante"] as Array)[0])
+	creature = [[900, stake], [910, "Hill Giant"]]
 	owned = player.cards.size()
-	spoils = DuelSpoils.settle(player, meeting, report)
-	assert_eq(player.cards.size(), owned + (spoils["cards"] as Array).size(), "the cards won alone")
+	spoils = DuelSpoils.settle(player, meeting, _pile(_report(DuelSpoils.WON), hero, creature))
+	var won: Array = spoils["cards"]
+	assert_eq(String(won[0]), stake, "the stake first among the cards won")
+	assert_true("Hill Giant" in won, "the card the duel put in the ante, won with it: %s" % [won])
+	assert_eq(player.cards.size(), owned + won.size(), "each once")
+	assert_eq(_count("Llanowar Elves"), 4, "a win loses nothing")
+	before_each()
+	meeting = _meeting()
+	stake = String((meeting["creature_ante"] as Array)[0])
+	var cards := player.cards.duplicate(true)
+	spoils = DuelSpoils.settle(player, meeting, _pile(_report(DuelSpoils.DRAWN), hero, [[900, stake], [910, "Hill Giant"]]))
+	assert_eq(player.cards, cards, "a draw: each takes back their own ante")
+
+
+## Jeweled Bird replaces a stake: the stake left the ante, the Bird is in it.
+func test_jeweled_bird_replaces_the_stake() -> void:
+	player.cards.append({"card": "Jeweled Bird", "decks": [0]})
+	var meeting := _meeting()
+	var spoils := DuelSpoils.settle(player, meeting, _pile(_report(DuelSpoils.LOST), [[811, "Jeweled Bird"]], []))
+	assert_eq(spoils["lost"], ["Jeweled Bird"] as Array[String])
+	assert_eq(_count("Llanowar Elves"), 4, "the stake left the ante: kept")
+	assert_eq(_count("Jeweled Bird"), 0)
+	# The creature's Bird: its stake not won, the Bird won.
+	before_each()
+	_no_hints()
+	meeting = _meeting()
+	var stake := String((meeting["creature_ante"] as Array)[0])
+	var owned := player.cards.size()
+	var had := _count(stake)
+	spoils = DuelSpoils.settle(player, meeting, _pile(_report(DuelSpoils.WON), [[800, "Llanowar Elves"]],
+		[[911, "Jeweled Bird"]]))
+	var won: Array = spoils["cards"]
+	assert_true("Jeweled Bird" in won, "%s" % [won])
+	assert_eq(_count("Jeweled Bird"), 1)
+	assert_eq(player.cards.size(), owned + won.size())
+	assert_eq(_count(stake), had + won.count(stake), "the stake that left the ante is not won as the stake")
+
+
+## The ante is the winner's whichever is taken, the cards or the clue.
+func test_the_clue_keeps_the_ante() -> void:
+	for slot in player.world.encounters:
+		(slot as Dictionary)["clues"] = 0
+	var meeting := _meeting()
+	var stake := String((meeting["creature_ante"] as Array)[0])
+	var had := _count(stake)
+	var spoils := DuelSpoils.settle(player, meeting, _pile(_report(DuelSpoils.WON), [[800, "Llanowar Elves"]],
+		[[900, stake], [910, "Hill Giant"]]))
+	assert_true(bool(spoils["asks"]))
+	DuelSpoils.choose(player, meeting, spoils, false)
+	assert_eq(_count(stake), had + 1, "the stake kept with the clue")
+	assert_eq(_count("Hill Giant"), 1, "and the card the duel put in the ante")
+
+
+## The hero's Darkpact on the creature's stake, then the duel lost: the
+## stake the hero's (it left the ante), the hero's whole pile the creature's —
+## its own stake and the top card the Darkpact put in.
+func test_darkpact_and_the_pile() -> void:
+	var meeting := _meeting()
+	var stake := String((meeting["creature_ante"] as Array)[0])
+	var had := _count(stake)
+	var report := _pile(_report(DuelSpoils.LOST, [_change(900, stake, 1, 0)]),
+		[[800, "Llanowar Elves"], [812, "Giant Growth"]], [])
+	var spoils := DuelSpoils.settle(player, meeting, report)
+	assert_eq(_count(stake), had + 1)
+	assert_eq(spoils["lost"], ["Llanowar Elves", "Giant Growth"] as Array[String])
+	assert_eq(_count("Giant Growth"), 1)
+
+
+## A basic land padding the deck, anted by a Contract from Below, is the
+## duel's: lost, it costs nothing.
+func test_a_lent_card_in_the_pile_costs_nothing() -> void:
+	var meeting := _meeting()
+	var dealt: Array = Array(player.deck_cards())
+	dealt.append("Swamp")
+	var report := _pile(_report(DuelSpoils.LOST, [], [[800], [900]], [dealt, []]),
+		[[800, "Llanowar Elves"], [813, "Swamp"]], [])
+	var spoils := DuelSpoils.settle(player, meeting, report)
+	assert_eq(spoils["lost"], ["Llanowar Elves"] as Array[String], "the lent Swamp is no card of the hero's")
 
 
 # ------------------------------------------------ a real Darkpact duel --
@@ -471,3 +560,96 @@ func test_a_darkpact_played_on_the_creatures_stake() -> void:
 	var spoils := DuelSpoils.settle(player, meeting, report)
 	assert_eq(_exchange(spoils).get("gained", []), [staked.printed_data.card_name])
 	assert_eq(player.cards.size(), owned + (spoils["cards"] as Array).size(), "the stake once")
+
+
+# ------------------------------------------ the paper ante, played for real --
+
+## The meeting's own duel dealt headless, the hero first, a deck of 30 (no
+## land lent); [param act] run in the hero's first main phase on the game;
+## then the creature concedes ([param hero_wins]) or the hero does. The
+## stakes as dealt are read off the ante, as the world's host reads them.
+func _duel_with(meeting: Dictionary, act: Callable, hero_wins: bool) -> DuelReport:
+	var config := CreatureMeeting.duel_config(player, meeting)
+	config.lives = [20, 20]
+	config.first_player = 0
+	config.rng_seed = 3011
+	var duel: HeadlessDuel = await HeadlessDuel.begin(config)
+	var game := duel.game
+	var stakes := DuelReport.stakes_of(game)
+	var guard := 0
+	while game.current_step() != Mtg.Step.MAIN1 and guard < 50:
+		game.pass_priority(game.priority_player)
+		guard += 1
+	act.call(game)
+	guard = 0
+	while not game.stack.is_empty() and guard < 20:
+		game.pass_priority(game.priority_player)
+		guard += 1
+	game.concede(1 if hero_wins else 0)
+	var report := duel.report()
+	report.stakes = stakes
+	return report
+
+
+func _thirty() -> void:
+	var names := _green_deck()
+	for i in 6:
+		names.append("Forest")
+	_deck(names)
+
+
+## Demonic Attorney: each player antes the top card of their library — the
+## loser loses both its cards, the winner wins both of the other's.
+func test_demonic_attorney_played_for_real() -> void:
+	for hero_wins in [false, true]:
+		before_each()
+		_thirty()
+		_no_hints()
+		var meeting := _meeting()
+		var tops: Array[String] = []
+		var report := await _duel_with(meeting, func(game: MtgGame) -> void:
+			var attorney := CardInstance.new(CardRegistry.get_card("Demonic Attorney"), game._next_instance_id, 0)
+			game._next_instance_id += 1
+			game._instances[attorney.id] = attorney
+			attorney.zone = Mtg.Zone.HAND
+			game.players[0].hand.append(attorney)
+			tops.append(game.players[0].library.back().printed_data.card_name)
+			tops.append(game.players[1].library.back().printed_data.card_name)
+			game.players[0].mana_pool.add(Mtg.ManaColor.B, 2)
+			game.players[0].mana_pool.add(Mtg.ManaColor.C, 1)
+			assert_eq(game.cast_spell(0, attorney, []), ""), hero_wins)
+		assert_eq((report.ante[0] as Array).size(), 2, "the stake and the top card: %s" % [report.ante])
+		var owned := player.cards.size()
+		var spoils := DuelSpoils.settle(player, meeting, report)
+		if hero_wins:
+			var won: Array = spoils["cards"]
+			assert_true(tops[1] in won, "the creature's top card won: %s" % [won])
+			assert_eq(player.cards.size(), owned + won.size())
+		else:
+			assert_eq(spoils["lost"], ["Llanowar Elves", tops[0]] as Array[String])
+			assert_eq(player.cards.size(), owned - 2)
+
+
+## Jeweled Bird: "Ante this artifact … put all other cards you own from the
+## ante into your graveyard" — the duel lost, the Bird goes, the stake stays.
+func test_jeweled_bird_played_for_real() -> void:
+	_thirty()
+	player.cards.append({"card": "Jeweled Bird", "decks": [0]})
+	var meeting := _meeting()
+	var report := await _duel_with(meeting, func(game: MtgGame) -> void:
+		var bird: CardInstance = null
+		for pile: Array in [game.players[0].hand, game.players[0].library]:
+			for inst: CardInstance in pile:
+				if inst.data.card_name == "Jeweled Bird":
+					bird = inst
+			if bird != null:
+				pile.erase(bird)
+				break
+		game._put_on_battlefield(bird, 0)
+		bird.summoning_sick = false
+		assert_eq(game.activate_ability(0, bird, 0, []), ""), false)
+	assert_eq(report.ante[0], ["Jeweled Bird"] as Array[String], "the Bird replaced the stake")
+	var spoils := DuelSpoils.settle(player, meeting, report)
+	assert_eq(spoils["lost"], ["Jeweled Bird"] as Array[String])
+	assert_eq(_count("Llanowar Elves"), 4, "the stake left the ante: kept")
+	assert_eq(_count("Jeweled Bird"), 0)

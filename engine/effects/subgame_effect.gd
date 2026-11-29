@@ -29,6 +29,11 @@ func resolve(game: MtgGame, source: CardInstance, controller: int,
 		target: TargetRef, x_value: int = 0) -> void:
 	if game.is_probing() or game.undo_log != null:
 		return
+	if Subgame.is_child(game):
+		# No sub-battle inside a sub-battle: a copy that got here does
+		# nothing ([constant Subgame.NESTED]; the cast itself is refused).
+		game.log_line(Subgame.NESTED, source)
+		return
 	var sub := Subgame.take(game)
 	if sub == null:
 		if Subgame.hosted(game) or _someone_is_asked(game):

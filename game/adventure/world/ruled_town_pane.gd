@@ -61,7 +61,7 @@ var meeting := {}
 var outcome := {}
 ## The size factor of the choices: 1, or [constant WorldHud.BIG].
 var k := 1.0
-## Where the pane stands: `""`, `duel`, `exchanged`, `freed`, `lost`, `game_over`, `done`.
+## Where the pane stands: `""`, `duel`, `exchanged`, `freed`, `won`, `lost`, `game_over`, `done`.
 var step := ""
 var result := LOST
 var stage: EncounterStage
@@ -73,6 +73,7 @@ var _music: AudioStreamPlayer
 var _music_key := ""
 var _duel: WorldDuels
 var _lost_shown := 0
+var _won_shown := 0
 var _done := false
 var _drag := {}
 var _most := 1.0
@@ -253,6 +254,27 @@ func _freed() -> void:
 	offer([["go", GO_ON, true]])
 
 
+## [Ours] THE NEXT OTHER CARD WON FROM THE ANTE (the owner's ruling of
+## 2026-11-29: the winner takes the creature's whole pile, [method
+## RuledTowns.settle] `more`, `more_lost`) on the freed town's ground, as the
+## prize — "Won this card", or the full bag's words; the end after the last.
+func _next_won() -> void:
+	var more: Array = (outcome.get("more", []) as Array) + (outcome.get("more_lost", []) as Array)
+	if _won_shown >= more.size():
+		_end()
+		return
+	step = "won"
+	var card_name := String(more[_won_shown])
+	var kept := _won_shown < (outcome.get("more", []) as Array).size()
+	_won_shown += 1
+	stage.clear()
+	stage.ground("town_freed")
+	stage.card(card_name, PRIZE_AT, LOST_WIDTH, "PrizeCard", RuledTowns.WON_CARD if kept else "")
+	var lines: Array = [RuledTowns.WON_CARD] if kept else [AdventurePlayer.BAG_FULL, EncounterPane.BAG_LOST % card_name]
+	say(lines)
+	offer([["go", GO_ON, true]])
+
+
 ## THE NEXT CARD LOST (`Losedul2.pic`, `@VISIT` 9), or the end after the last.
 func _next_lost() -> void:
 	var lost: Array = outcome.get("lost", [])
@@ -293,7 +315,9 @@ func choose(_action: String) -> void:
 			_after_exchange()
 		"lost":
 			_next_lost()
-		"freed", "game_over":
+		"freed", "won":
+			_next_won()
+		"game_over":
 			_end()
 
 
@@ -466,7 +490,7 @@ func _input(input: InputEvent) -> void:
 
 ## ESCAPE: on, at a picture; nothing during the duel.
 func escape() -> void:
-	if step in ["exchanged", "lost", "freed", "game_over"]:
+	if step in ["exchanged", "lost", "freed", "won", "game_over"]:
 		choose("go")
 
 
