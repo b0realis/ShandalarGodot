@@ -105,10 +105,7 @@ static func choose_targets(game: MtgGame, pid: int, inst: CardInstance,
 			question.candidates = cards
 			question.optional = optional
 			question.hint = cards[0]
-			# Only a seat that can be held is counted by the cost hold
-			# (as for the opponent's mode in cast_spell).
-			if game.agents[pid].wants_to_be_asked() and game.agents[pid].can_answer(question) \
-					and game._hold_cost_choice(question, action):
+			if game._hold_cost_choice(question, action):
 				return null
 			var outer := game._turn_source
 			game._turn_source = card_name

@@ -336,23 +336,30 @@ static func duel_config(player: AdventurePlayer, setup: Dictionary) -> DuelConfi
 ## no deck — `{result, cards, rarities, heights, places, kept, bag_lost,
 ## words}` (`heights` 1997's die for each card's place; `places`
 ## [method won_places]). A loss or a draw changes nothing [ours: 1997 slip
-## — a draw won the hoard].
+## — a draw won the hoard] — but the duel's owner changes, settled for good
+## whatever came (`exchange`, [method DuelSpoils.settle_exchanges]: a rare of
+## the hoard the hero took is won once).
 static func settle(player: AdventurePlayer, setup: Dictionary, report: DuelReport,
 		conceded := false) -> Dictionary:
 	var result := result_of(report, conceded)
 	var out := {"result": result, "cards": [] as Array[String], "rarities": [] as Array[int],
 		"heights": [] as Array[int], "places": [] as Array[Vector2], "kept": [] as Array[String],
-		"bag_lost": [] as Array[String], "words": [] as Array[String]}
+		"bag_lost": [] as Array[String], "words": [] as Array[String], "exchange": {}}
 	player.clear_duel_gifts()
+	out["exchange"] = DuelSpoils.settle_exchanges(player, report, {}, result, "the %s" % foe(setup), [], conceded)
 	if result != WON:
 		return out
+	var owned: Array = ((out["exchange"] as Dictionary).get("stakes_gained", []) as Array).duplicate()
 	var dice := MsvcRandom.new(player.dice)
 	for card_name in setup.get("rares", []):
 		var name := String(card_name)
 		(out["cards"] as Array[String]).append(name)
 		(out["rarities"] as Array[int]).append(rarity_of(name, player))
 		(out["heights"] as Array[int]).append(dice.below(10))
-		if player.add_card(name):
+		if name in owned:
+			owned.erase(name)
+			(out["kept"] as Array[String]).append(name)
+		elif player.add_card(name):
 			(out["kept"] as Array[String]).append(name)
 		else:
 			(out["bag_lost"] as Array[String]).append(name)

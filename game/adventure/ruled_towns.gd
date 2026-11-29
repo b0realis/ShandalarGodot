@@ -83,6 +83,10 @@ extends RefCounted
 ##    (`lose_card`) and "Lost this card" (`@VISIT` 9), and the card leaves
 ##    the collection (the copy staked, [method CreatureMeeting.lose_stake]).
 ##    No journal line.
+##  - WHATEVER CAME, the duel's owner changes for good (a Bronze Tablet, a
+##    Darkpact: [method DuelSpoils.settle_exchanges]; the owner's player
+##    report of 2026-11-29), said on a page before the rest; the creature's
+##    stake the hero took is the prize once.
 ## Then 1997 goes back to the map: no services, no "Visited", no visited
 ## mark; the creatures near the hero pushed back, the adventure saved, the
 ## clock on to the next 32 (the world screen's).
@@ -393,27 +397,39 @@ static func duel_config(player: AdventurePlayer, met: Dictionary) -> DuelConfig:
 
 ## THE DUEL SETTLED from [param report] ([param conceded]: a loss): every
 ## next-duel gift spent, then the town freed, the stake lost, or — a draw —
-## nothing (see the class doc). `{result, town, name, card, kept, lost,
-## words}`: `card` the creature's stake won ("" none), `kept` whether the bag
-## held it, `lost` the hero's cards lost.
+## nothing (see the class doc); and whatever came, the duel's owner changes
+## for good ([method DuelSpoils.settle_exchanges]: the creature's stake the
+## hero took is the town's prize once). `{result, town, name, card, kept,
+## lost, words, exchange}`: `card` the creature's stake won ("" none), `kept`
+## whether the bag held it, `lost` the hero's cards lost, `exchange` the
+## owner changes settled.
 static func settle(player: AdventurePlayer, met: Dictionary, report: DuelReport,
 		conceded := false) -> Dictionary:
 	var result := LairDuels.result_of(report, conceded)
 	var slot := int(met.get("town", -1))
 	var town := WorldNames.site_name(player.world, slot)
 	var out := {"result": result, "town": slot, "name": town, "card": "", "kept": false,
-		"lost": [] as Array[String], "words": [] as Array[String], "restored": false}
+		"lost": [] as Array[String], "words": [] as Array[String], "restored": false, "exchange": {}}
 	player.clear_duel_gifts()
+	var foe := "the %s" % CreatureBook.name_of(int(met.get("row", 0)))
+	if result != LOST:
+		out["exchange"] = DuelSpoils.settle_exchanges(player, report, met, result, foe, [], conceded)
 	match result:
 		WON:
 			TownStatus.release(player.world, slot)
 			var stakes: Array = met.get("creature_ante", [])
 			if not stakes.is_empty():
-				out["card"] = String(stakes[0])
-				out["kept"] = player.add_card(String(stakes[0]))
-				if bool(out["kept"]):
-					# Into the deck in use, as 1997's adder put it.
-					(player.cards[-1] as Dictionary)["decks"] = [player.current_deck]
+				var prize := String(stakes[0])
+				out["card"] = prize
+				if prize in (out["exchange"] as Dictionary).get("stakes_gained", []):
+					# The hero's already (a Darkpact): the prize once — into the deck.
+					out["kept"] = true
+					_into_deck(player, prize)
+				else:
+					out["kept"] = player.add_card(prize)
+					if bool(out["kept"]):
+						# Into the deck in use, as 1997's adder put it.
+						(player.cards[-1] as Dictionary)["decks"] = [player.current_deck]
 			player.log_event("freed", FREED_LOG % town, {"town": slot})
 			(out["words"] as Array[String]).append(FREED % town)
 			# The link a siege took comes back under Steady, Rare and None
@@ -424,7 +440,17 @@ static func settle(player: AdventurePlayer, met: Dictionary, report: DuelReport,
 				(out["words"] as Array[String]).append(AdventurePlayer.LINK_RESTORED)
 		LOST:
 			out["lost"] = CreatureMeeting.lose_stake(player, met)
+			out["exchange"] = DuelSpoils.settle_exchanges(player, report, met, result, foe, out["lost"], conceded)
 	return out
+
+
+## The last copy of [param card_name] in no deck put into the deck in use.
+static func _into_deck(player: AdventurePlayer, card_name: String) -> void:
+	for i in range(player.cards.size() - 1, -1, -1):
+		var entry := player.cards[i] as Dictionary
+		if String(entry.get("card", "")) == card_name and (entry.get("decks", []) as Array).is_empty():
+			entry["decks"] = [player.current_deck]
+			return
 
 
 # ----------------------------------------------------------- the world --

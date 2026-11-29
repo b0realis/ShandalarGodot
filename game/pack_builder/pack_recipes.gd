@@ -786,7 +786,7 @@ const PACK_ONE_MANIFEST := "{\n" \
 	+ "  \"minimum_game_version\": \"0.20.0\",\n" \
 	+ "  \"set_order\": [\"2ed\", \"arn\", \"atq\", \"leg\", \"drk\", \"4ed\", \"past\", \"phpr\"],\n" \
 	+ "  \"description\": \"Adds the 373 named set entries missing from the default pool: 369 cross-set reprints and four new rules identities, completing all eight Duels of the Planeswalkers card-group checklists.\",\n" \
-	+ "  \"rules_note\": \"Chaos Orb, Falling Star, Shahrazad, and Word of Command use clearly marked digital adaptations because their tabletop procedures cannot be reproduced faithfully in this duel interface. Reprints share one name-based rules identity and the same copy accounting.\"\n" \
+	+ "  \"rules_note\": \"Chaos Orb and Falling Star use clearly marked digital adaptations because their tabletop procedures cannot be reproduced faithfully in this duel interface; Word of Command plays as printed, and Shahrazad plays its sub-battle on a table of its own (not in LAN play). Reprints share one name-based rules identity and the same copy accounting.\"\n" \
 	+ "}\n"
 
 const PACK_ONE_MISSING := "[\n" \
@@ -863,12 +863,12 @@ const PACK_ONE_README := "PACK 1 — DOTP COMPLETE\n" \
 	+ "\n" \
 	+ "Four distinct cards are absent from the default 897-card pool because\n" \
 	+ "their printed procedures require dexterity, a subgame, or control of\n" \
-	+ "another player. Pack 1 supplies bounded digital adaptations:\n" \
+	+ "another player. Pack 1 supplies bounded digital adaptations for two:\n" \
 	+ "\n" \
 	+ "  Chaos Orb       first flips a coin, then may destroy one random permanent.\n" \
 	+ "  Falling Star    flips once for each of one or two chosen creatures.\n" \
-	+ "  Shahrazad       resolves its half-life result with a coin flip.\n" \
-	+ "  Word of Command becomes a targeted nonland discard choice.\n" \
+	+ "  Shahrazad       plays as printed: a sub-battle on its own table (not in LAN play).\n" \
+	+ "  Word of Command plays as printed: its caster controls the chosen play.\n" \
 	+ "\n" \
 	+ "Every adapted card says \"Digital adaptation\" in its displayed rules text.\n" \
 	+ "The exact deviations, reusable engine mechanics, and AI policies are recorded\n" \

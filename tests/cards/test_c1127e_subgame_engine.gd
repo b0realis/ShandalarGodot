@@ -2,9 +2,9 @@ extends GameTest
 ## SHAHRAZAD'S SUBGAME, engine only (round 5, fixer "subgame"; CR 726).
 ## "Players play a Magic subgame, using their libraries as their decks.
 ## Each player who doesn't win the subgame loses half their life, rounded
-## up." The machinery is engine/subgame.gd; the card runs it only while
-## [member Subgame.enabled] is on (it is off in the game: the duel screen
-## cannot show a subgame yet), so every test here switches it on and off.
+## up." The machinery is engine/subgame.gd. These are the UNHOSTED duels —
+## two computer seats, the sub-battle played out inside the resolution; a
+## hosted one (the duel screen's) is tests/cards/test_c1127f_subgame_hosted.gd.
 
 const DECK := ["Forest", "Forest", "Forest", "Forest", "Forest", "Forest",
 	"Forest", "Forest", "Grizzly Bears", "Grizzly Bears", "Grizzly Bears",
@@ -15,12 +15,10 @@ const DECK := ["Forest", "Forest", "Forest", "Forest", "Forest", "Forest",
 func before_each() -> void:
 	CardPacks.set_enabled_many(CardPacks.available_ids(), true)
 	super()
-	Subgame.enabled = true
 	Subgame.started = 0
 
 
 func after_each() -> void:
-	Subgame.enabled = false
 	g = null
 
 
@@ -57,15 +55,6 @@ func _fingerprint() -> String:
 		for inst in g.players[pid].library:
 			order.append(inst.id)
 	return "%d/%d %s %d" % [g.players[0].life, g.players[1].life, str(order), g.rng.state]
-
-
-func test_the_switch_is_off_in_the_game() -> void:
-	Subgame.enabled = false
-	_cast_shahrazad()
-	assert_eq(Subgame.started, 0, "no subgame while the switch is off")
-	var lives := [g.players[0].life, g.players[1].life]
-	lives.sort()
-	assert_eq(lives, [10, 20], "the coin flip as before")
 
 
 func test_begin_moves_only_the_libraries_and_finish_brings_them_back() -> void:
@@ -193,11 +182,22 @@ func test_a_shahrazad_inside_the_subgame_nests() -> void:
 
 
 func test_the_preflight_probe_starts_no_subgame() -> void:
+	# A hosted table with a seat that is asked: the probe begins nothing,
+	# the gate begins the one sub-battle (lost here in its own deal).
 	_duel(DECK, ["Forest", "Forest", "Forest", "Forest"])
 	g.interactive_choices = true
 	g.set_agent(1, _Asker.new())
-	_cast_shahrazad()
-	assert_eq(Subgame.started, 1, "once: in the real resolution")
+	Subgame.host(g)
+	var spell := give_hand(0, "Shahrazad")
+	advance_to_step(Mtg.Step.MAIN1)
+	add_mana(0, Mtg.ManaColor.W, 2)
+	assert_ok(g.cast_spell(0, spell))
+	assert_ok(g.pass_priority(0))
+	assert_ok(g.pass_priority(1))
+	assert_eq(Subgame.started, 1, "once: for the real resolution")
+	assert_not_null(Subgame.holding(g), "held once, for the host to say who lost")
+	assert_ok(g.answer_choice(0))
+	assert_eq(Subgame.started, 1, "and the answer begins no second one")
 	assert_eq(g.players[1].life, 10)
 
 
@@ -216,10 +216,10 @@ func test_a_search_starts_no_subgame() -> void:
 	assert_eq(g.players[0].library.size(), DECK.size())
 
 
-func test_the_card_reads_as_printed_only_when_switched_over() -> void:
-	# The ledger row stands while the screen cannot play a subgame.
+func test_the_card_reads_as_printed() -> void:
 	var text := CardRegistry.get_card("Shahrazad").oracle_text
-	assert_string_contains(text, "Digital adaptation")
+	assert_false(text.contains("Digital adaptation"))
+	assert_string_contains(text, "Players play a Magic subgame")
 
 
 class _Asker extends DecisionAgent:

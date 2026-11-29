@@ -26,9 +26,11 @@ extends RefCounted
 ## resolves ignores the timing of its card type (CR 608.2g) and nothing
 ## else; a land is played only in the controlled player's own turn with a
 ## land drop left (CR 305.2, 305.3); the only mana abilities activated are
-## those of lands the controlled player controls, by the engine's planner
-## and exactly a plan for the cost — what such a tap makes beyond the cost
-## (a Mana Flare's share) is not kept, mana that was floating before is.
+## those of lands the controlled player controls, each land and what it is
+## tapped for named by the controller ([method _tap_lands]; the planner's
+## plan for the cost is the default) until the cost is covered — what such
+## a tap makes beyond the cost (a Mana Flare's share) is not kept, mana
+## that was floating before is.
 
 const KEY := "_command"
 
@@ -36,6 +38,9 @@ const OBJECT_COSTS := preload("res://engine/additional_object_costs.gd")
 
 ## The longest list of X values offered.
 const MAX_X := 99
+
+## The most taps one forced cast is asked for.
+const MAX_TAPS := 64
 
 
 ## The command the object resolving right now carries, {} for none.
@@ -248,13 +253,168 @@ static func _payable(game: MtgGame, victim: int, card: CardInstance, mode: int,
 ## The plan for [param due] out of what Word of Command allows: the mana
 ## already floating and the mana abilities of lands the player controls.
 static func _land_plan(game: MtgGame, victim: int, due: Dictionary) -> Array:
+	return ManaPlanner.plan_from(_land_rows(game, victim), due["cost"],
+		int(due["extra"]), due["usage"])
+
+
+## The source rows Word of Command allows: the mana already floating and
+## the mana abilities of lands the player controls.
+static func _land_rows(game: MtgGame, victim: int) -> Array:
 	var allowed: Array = []
 	for source in ManaPlanner.sources(game, victim):
 		var inst: CardInstance = source[0]
 		if inst == null or (inst.is_land() and inst.zone == Mtg.Zone.BATTLEFIELD
 				and inst.controller_id == victim):
 			allowed.append(source)
-	return ManaPlanner.plan_from(allowed, due["cost"], int(due["extra"]), due["usage"])
+	return allowed
+
+
+## THE LANDS THAT PAY ARE THE CONTROLLER'S TO CHOOSE, one tap at a time
+## until the cost is covered. Each tap is the next step of the planner's
+## plan unless the controller names another land ([method _choose_step]);
+## a seat that takes the first line of every question taps exactly the
+## plan, in its order. Once the controller leaves the plan the rest is
+## planned again from what is then floating.
+static func _tap_lands(game: MtgGame, victim: int, card: CardInstance, due: Dictionary) -> void:
+	var p := game.players[victim]
+	var cost: ManaCost = due["cost"]
+	var extra := int(due["extra"])
+	var usage: Array = due["usage"]
+	var wild := p.any_color_spells > 0
+	var plan: Array = []
+	for tap in MAX_TAPS:
+		if p.mana_pool.can_pay(cost, extra, usage, p.mana_substitutions, wild):
+			return
+		var rows := _land_rows(game, victim)
+		if plan.is_empty():
+			plan = ManaPlanner.plan_from(rows, cost, extra, usage)
+		while not plan.is_empty() and plan[0][0] == null:
+			plan.pop_front()   # mana already floating
+		if plan.is_empty():
+			return
+		var step: Array = plan.pop_front()
+		var chosen := _choose_step(game, victim, card, rows, step, cost, extra, usage)
+		if chosen != step:
+			plan = []
+		game._engine_paying += 1
+		var refused := ManaPlanner.run_step(game, victim, chosen)
+		game._engine_paying -= 1
+		if refused != "":
+			return
+
+
+## Is source row [param s] the one plan [param step] taps?
+static func _is_step(s: Array, step: Array) -> bool:
+	return s[0] == step[0] and int(s[1]) == int(step[1]) \
+		and (step.size() < 3 or int(step[2]) < 0 or int(step[2]) == int(s[2]))
+
+
+## Two lands no choice can tell apart: namesakes with nothing on them.
+static func _alike(a: CardInstance, b: CardInstance) -> bool:
+	return a.data.card_name == b.data.card_name and a.attachments.is_empty() \
+		and b.attachments.is_empty() and a.counters == b.counters \
+		and a.is_creature() == b.is_creature()
+
+
+## The line of a mana ability's row in the controller's list.
+static func _row_label(s: Array) -> String:
+	var parts := PackedStringArray()
+	for output in ManaPlanner._row_outputs(s):
+		var color_name := String(Mtg.COLOR_NAMES.get(int(output[0]), "Colorless"))
+		parts.append(color_name if int(output[1]) == 1
+			else "%s x%d" % [color_name, int(output[1])])
+	var label := ", ".join(parts) + " mana"
+	if ManaPlanner.source_pain(s) > 0:
+		label += " (%d damage)" % ManaPlanner.source_pain(s)
+	return label
+
+
+## One tap of the payment, put to the controlled seat (so the controller
+## answers): WHICH LAND, among the lands that pay something still owed and
+## leave the rest of the cost payable — [param step]'s land, the planner's
+## choice, first, so it is the hint — and, for a land with several mana
+## abilities or colors that do, WHICH ONE, unless the choice is the clear
+## one a click on the land makes in any payment ([method ManaPlanner
+## .payment_pick]). Nothing is asked where nothing can be chosen: one land
+## helps, every helping land is needed, or they are namesakes with nothing
+## on them. Returns the step to run — [param step] itself when the
+## controller kept to the plan.
+static func _choose_step(game: MtgGame, victim: int, card: CardInstance, rows: Array,
+		step: Array, cost: ManaCost, extra: int, usage: Array) -> Array:
+	var planned: CardInstance = step[0]
+	var owed := ManaPlanner._owed_after_floating(cost, extra, rows, usage)
+	var of_land := {}   # land id -> its rows
+	var order: Array[CardInstance] = [planned]
+	for s in rows:
+		if s[0] == null:
+			continue
+		if not of_land.has(s[0].id):
+			of_land[s[0].id] = []
+			if s[0] != planned:
+				order.append(s[0])
+		of_land[s[0].id].append(s)
+	var helps := {}     # land id -> its rows that may be tapped now
+	var lands: Array[CardInstance] = []
+	var spare := false  # can a helping land stay untapped?
+	for land in order:
+		var others := rows.filter(func(s: Array) -> bool: return s[0] != land)
+		var good: Array = []
+		var steps: Array = []
+		for s: Array in of_land.get(land.id, []):
+			var converter: bool = s.size() > 8 and s[8] is Dictionary and s[8].get("cost") != null
+			var mine := land == planned and _is_step(s, step)
+			if not mine and (converter or not ManaPlanner._row_pays(s, owed, usage, false)
+					or ManaPlanner.plan_from(others + ManaPlanner._row_as_floating(s),
+						cost, extra, usage).is_empty()):
+				continue
+			var as_step := step if mine else ManaPlanner.step_of(s)
+			if not steps.has(as_step):
+				steps.append(as_step)
+				good.append(s)
+		if good.is_empty():
+			continue
+		helps[land.id] = good
+		lands.append(land)
+		spare = spare or not ManaPlanner.plan_from(others, cost, extra, usage).is_empty()
+	if not lands.has(planned):
+		return step
+	var land := planned
+	var same := true
+	for other in lands:
+		same = same and _alike(other, planned) \
+			and (helps[other.id] as Array).size() == (helps[planned.id] as Array).size()
+	if lands.size() > 1 and spare and not same:
+		var picked := game.agents[victim].choose_card(game, victim, lands,
+			"%s: choose a land of %s's to tap for mana." % [card.data.card_name,
+			game.players[victim].player_name], false, false, true)
+		if picked != null and lands.has(picked):
+			land = picked
+	var good: Array = helps[land.id]
+	var row: Array = good[0]
+	for s: Array in good:
+		if land == planned and _is_step(s, step):
+			row = s
+	if good.size() > 1:
+		var options: Array = of_land[land.id]
+		var abilities: Array = []
+		for s: Array in options:
+			abilities.append(land.cur_mana_abilities[int(s[1])])
+		var others := rows.filter(func(s: Array) -> bool: return s[0] != land)
+		var clear := ManaPlanner.payment_pick(options, others, cost, extra, usage, abilities)
+		if clear.is_empty():
+			var labels: Array[String] = []
+			for s: Array in good:
+				labels.append(_row_label(s))
+			var index := game.agents[victim].choose_option(game, victim, labels,
+				"%s: choose the mana %s makes." % [card.data.card_name, land.data.card_name],
+				good.find(row))
+			if index >= 0 and index < good.size():
+				row = good[index]
+		elif land != planned and good.has(clear):
+			row = clear
+	if land == planned and _is_step(row, step):
+		return step
+	return ManaPlanner.step_of(row)
 
 
 ## The fewest targets row [param mode] takes at [param x], greedily named —
@@ -475,27 +635,18 @@ static func _cast(game: MtgGame, victim: int, card: CardInstance) -> bool:
 		if chosen == null or game.cast_refusal(victim, card, chosen, x, mode) != "":
 			return false
 	var targets: Array = chosen
-	# MANA ABILITIES OF THEIR LANDS, ONLY FOR THIS CARD: the plan for this
-	# cost, run as every payment a resolution makes is ([method MtgGame
-	# .try_pay]).
+	# MANA ABILITIES OF THEIR LANDS, ONLY FOR THIS CARD: tapped one by one,
+	# each the controller's choice ([method _tap_lands]), until the cost is
+	# covered.
 	var due := game.spell_payment(victim, card.data, x, targets.size(), card, mode, targets)
 	var p := game.players[victim]
 	var wild := p.any_color_spells > 0
 	var floating: Dictionary = p.mana_pool._mana.duplicate(true)
 	var floating_restricted: Dictionary = p.mana_pool._restricted.duplicate(true)
 	if not p.mana_pool.can_pay(due["cost"], due["extra"], due["usage"], p.mana_substitutions, wild):
-		var plan := _land_plan(game, victim, due)
-		if plan.is_empty():
+		if _land_plan(game, victim, due).is_empty():
 			return false
-		game._engine_paying += 1
-		for step in plan:
-			if p.mana_pool.can_pay(due["cost"], due["extra"], due["usage"], p.mana_substitutions, wild):
-				break
-			if step[0] == null:
-				continue
-			if ManaPlanner.run_step(game, victim, step) != "":
-				break
-		game._engine_paying -= 1
+		_tap_lands(game, victim, card, due)
 	var refused := game.cast_spell(victim, card, targets, x, mode)
 	var cast := refused == "" and card.zone == Mtg.Zone.STACK
 	# The mana those taps made is spent on this card or not at all: the pool

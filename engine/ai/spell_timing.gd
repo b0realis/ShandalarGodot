@@ -72,6 +72,32 @@ extends RefCounted
 ##    creature if it regenerates this way" also on a creature of theirs
 ##    that the combat, or our own spell on the stack, kills.
 ##
+##  * THE MEND (0.70.17: "Prevent the next 1 damage that would be dealt to
+##    any target this turn", "Prevent the next X damage …", "Prevent the
+##    next 5 damage that would be dealt this turn to any number of targets,
+##    divided as you choose"; [method mend_of]): the ward that may also name
+##    a player. By the same two forecasts, on a creature of ours a spell of
+##    theirs or the declared combat kills, and on the pilot itself when
+##    that is the damage it would die of (for a point of life only a mend
+##    that also does something else — "Draw a card." — and only where the
+##    forecast calls it worth the card). A division goes first where it
+##    saves the game, then to the dearest creature it saves.
+##  * THE SWITCH THAT KILLS ([method _switch_kill]) is also cast at their
+##    end step, or in answer to a spell of theirs, at a creature across the
+##    table whose power is nothing — or no more than the damage on it.
+##  * THE COMMAND (0.70.17: "Look at target opponent's hand and choose a card
+##    from it. You control that player … The player plays that card if
+##    able."; command_reads.gd): worth what is KNOWN — the cards of their
+##    hand lying revealed, tried as the forced play itself; the cards unseen
+##    by how many they are and how much mana their lands could pay — never a
+##    flat card. Not cast while they have no mana to play a card with, nor
+##    at a hand that is wholly known and holds nothing that would hurt them;
+##    a pilot that holds instants keeps it for their upkeep while some of
+##    their lands are tapped ([method _respond_command]).
+##  * THE X UNDER A TOLL: a ward's or a mend's X leaves the mana a "whenever
+##    a player casts a spell, counter it unless …" on the table asks
+##    ([method OwnGoal.cast_mana_toll]).
+##
 ## All of it behind [member AiProfile.forecasts_tactics], which every
 ## standard rung ships on: the gate off is the pilot as it was. A hand with
 ## no instant or sorcery in it asks nothing here.
@@ -95,6 +121,11 @@ const GUARD_SWITCH := 3
 const WARD_PREVENT := 1
 const WARD_REGEN := 2
 const WARD_STEAL := 3
+## [method mend_of]'s kinds.
+const MEND_ANY := 1
+const MEND_DIVIDED := 2
+## The pilot in command of another seat (Word of Command).
+const COMMAND := preload("res://engine/ai/command_reads.gd")
 ## Set on the pilot while this module asks its gate about a card it casts
 ## itself ([method cast_refusal] lets the guard shapes through for it alone).
 const _OPEN := &"spell_timing_open"
@@ -172,6 +203,11 @@ static func shape_of(data: CardData) -> Dictionary:
 			shape["sole"] = read.unknown and read.window == EffectIntent.Shape.NONE
 		if int(shape["ward"]) != 0 and not _ward_aimed(data, int(shape["ward"])):
 			shape["ward"] = 0
+		var mend := _read_mend(data)
+		shape["mend"] = mend[0]
+		shape["mend_mode"] = mend[1]
+		shape["command"] = data.spell_effects.size() == 1 \
+			and data.spell_effects[0] is WordOfCommandEffect
 		_shapes[data.card_name] = shape
 	_lock.unlock()
 	return shape
@@ -244,6 +280,71 @@ static func _read_ward(text: String) -> int:
 				else WARD_REGEN
 		return 0   # its first line is something else
 	return 0
+
+
+## A mend, by the printed line of an instant (or of one of its modes) whose
+## one aimed effect is a prevention for any target:
+## [constant MEND_ANY] — "Prevent the next 3 damage that would be dealt to
+## any target this turn", "Prevent the next X damage …" (a card drawn after
+## it, a rider on what was prevented, are riders); [constant MEND_DIVIDED] —
+## "Prevent the next 5 damage that would be dealt this turn to any number of
+## targets, divided as you choose"; 0 — none of them.
+static func mend_of(data: CardData) -> int:
+	if data.is_permanent_type() or data.oracle_text.is_empty():
+		return 0
+	return int(shape_of(data)["mend"])
+
+
+static func _mend_line(line: String) -> int:
+	if _regex("mend", "^prevent the next (\\d+|x) damage that would be dealt to any target this turn\\.?$").search(line) != null:
+		return MEND_ANY
+	if _regex("mend2", "^prevent the next (\\d+|x) damage that would be dealt this turn to any number of targets, divided as you choose\\.?$").search(line) != null:
+		return MEND_DIVIDED
+	return 0
+
+
+## [method mend_of]'s reading: [kind, the mode that is the mend].
+static func _read_mend(data: CardData) -> Array:
+	if data.is_permanent_type() or (data.types & Mtg.CardType.INSTANT) == 0 \
+			or data.cast_condition.is_valid() or data.oracle_text.is_empty():
+		return [0, 0]
+	var text := plain(data.oracle_text)
+	var rows: Array = []   # [the printed line, its effects, the mode]
+	if data.is_modal() and (text.contains("choose one") or text.contains("choose two")):
+		var bullet := 0
+		for printed in text.split("\n"):
+			var line := printed.strip_edges()
+			if not line.begins_with("•"):
+				continue
+			if bullet < data.modes.size():
+				rows.append([line.substr(1).strip_edges(), data.modes[bullet]["effects"], bullet])
+			bullet += 1
+	else:
+		for row in data.modes:
+			if row["effects"] != data.modes[0]["effects"]:
+				return [0, 0]
+		for sentence in text.replace("\n", ". ").split(". "):
+			var line := sentence.strip_edges()
+			if line.is_empty() or line.begins_with("buyback") or line.contains("rather than pay"):
+				continue   # how it is paid for
+			rows.append([line, data.spell_effects, 0])
+			break
+	for row in rows:
+		var kind := _mend_line(row[0])
+		if kind == 0:
+			continue
+		var aimed: EffectBase = null
+		var count := 0
+		for e: EffectBase in row[1]:
+			if e.target_spec != null:
+				aimed = e
+				count += 1
+		if count != 1 or not aimed.is_damage_prevention or aimed.target_count_is_x \
+				or aimed.target_spec.kind != TargetSpec.Kind.ANY \
+				or (kind == MEND_DIVIDED) != aimed.is_divided():
+			continue
+		return [kind, int(row[2])]
+	return [0, 0]
 
 
 ## The spell a ward's line stands on: an instant of one effect of that kind
@@ -351,7 +452,7 @@ static func _read_shape(text: String) -> Dictionary:
 	return {"attack": attack, "block": block, "combat": combat, "hidden": hidden,
 		"set": over_set, "choice": text.contains("choose one") or text.contains("choose two"),
 		"trick": _read_trick(text), "tally": tally, "guard": _read_guard(text), "sole": false,
-		"ward": _read_ward(text)}
+		"ward": _read_ward(text), "mend": 0, "mend_mode": 0, "command": false}
 
 
 ## Is a creature attacking right now?
@@ -388,6 +489,10 @@ static func cast_refusal(g: MtgGame, pilot, inst: CardInstance) -> String:
 	var shape := shape_of(data)
 	if int(shape["tally"]) != 0 and tally_of(g, pilot.pid, int(shape["tally"])) <= 0:
 		return "no damage was dealt to it this turn"
+	if shape["command"]:
+		var unheard := _command_refusal(g, pilot)
+		if unheard != "":
+			return unheard
 	# A guard or a switch nobody else reads is this module's to cast, at its
 	# moment ([method respond]); a switch may be the main phase's when it
 	# kills ([method sized_refusal] answers). The 1997 damage windows keep
@@ -453,6 +558,8 @@ static func sized_refusal(g: MtgGame, pilot, inst: CardInstance, sized: Dictiona
 	var targets: Array = sized.get("targets", [])
 	if int(shape_of(data)["guard"]) == GUARD_SWITCH and shape_of(data)["sole"]:
 		return _switch_in_main(g, pilot, inst, sized)
+	if shape_of(data)["command"]:
+		return _command_in_main(g, pilot, sized)
 	var intent: EffectIntent = pilot._mode_intent(data, mode)
 	if data.cost.has_x and x < x_floor(g, pilot, inst, intent, mode, targets, x):
 		return "its X is too small yet"
@@ -622,10 +729,19 @@ static func respond(g: MtgGame, pilot) -> String:
 		if not pilot.profile.holds_instants:
 			return ""
 		var answer := _respond_stack(g, pilot)
-		return answer if answer != "" else _ward_stack(g, pilot)
+		if answer == "":
+			answer = _ward_stack(g, pilot)
+		if answer == "":
+			answer = _mend_stack(g, pilot)
+		return answer if answer != "" else _switch_kill(g, pilot)
 	var step := g.current_step()
+	if step == Mtg.Step.UPKEEP:
+		return _respond_command(g, pilot) if pilot.profile.holds_instants else ""
 	if step == Mtg.Step.END:
-		return _respond_tally(g, pilot) if pilot.profile.holds_instants else ""
+		if not pilot.profile.holds_instants:
+			return ""
+		var counted := _respond_tally(g, pilot)
+		return counted if counted != "" else _switch_kill(g, pilot)
 	if step != Mtg.Step.DECLARE_ATTACKERS and step != Mtg.Step.DECLARE_BLOCKERS:
 		return ""
 	var cast := _respond_unaimed(g, pilot, step)
@@ -633,6 +749,8 @@ static func respond(g: MtgGame, pilot) -> String:
 		cast = _respond_aimed(g, pilot)
 		if cast == "":
 			cast = _ward_combat(g, pilot)
+		if cast == "":
+			cast = _mend_combat(g, pilot)
 	return cast
 
 
@@ -891,7 +1009,9 @@ static func _ward_x(g: MtgGame, pilot, inst: CardInstance, body: CardInstance,
 	var x := incoming
 	if not plain(data.oracle_text).contains("damage prevented this way"):
 		x = mini(x, body.damage + incoming - body.cur_toughness + 1)
-	x = mini(x, int(pilot._max_affordable_x(g, data.cost, extra, sources, data.x_color, keys)))
+	# The X leaves what a toll on every cast asks (own_goal.gd).
+	x = mini(x, int(pilot._max_affordable_x(g, data.cost,
+		extra + int(pilot.OWN_GOAL.cast_mana_toll(g, pilot, inst)), sources, data.x_color, keys)))
 	return x if x > 0 else -1
 
 
@@ -1040,6 +1160,393 @@ static func _ward_combat(g: MtgGame, pilot) -> String:
 	return pilot._cast_response(g, best, [best_ref], 0, "", best_x)
 
 
+# ---------------------------------------------------------------- the mends --
+
+## The mends in the pilot's hand it may cast now ([method mend_of]); none
+## under the 1997 damage windows, which are their moment there.
+static func _mends(g: MtgGame, pilot) -> Array[CardInstance]:
+	var out: Array[CardInstance] = []
+	if g.rules.damage_prevention_window:
+		return out
+	for inst in g.players[pilot.pid].hand:
+		if inst.is_type(Mtg.CardType.INSTANT) and mend_of(inst.data) != 0 \
+				and not pilot._refused.has(str(inst.id)) and pilot._cast_gate(g, inst) == "":
+			out.append(inst)
+	return out
+
+
+## The mend in answer: a spell or ability of theirs on top of the stack
+## would kill a creature of ours it names, or takes life of ours.
+static func _mend_stack(g: MtgGame, pilot) -> String:
+	var pid: int = pilot.pid
+	var top: StackItem = g.stack.back()
+	if top.controller == pid:
+		return ""
+	var candidates := _mends(g, pilot)
+	if candidates.is_empty():
+		return ""
+	if top.card != null and not top.card.data.oracle_text.is_empty() \
+			and shape_of(top.card.data)["hidden"]:
+		return ""
+	var base := forecast_stack(g, pilot, null, [])
+	if base.is_empty() or int(base["end"]) > 0:
+		return ""
+	var needs: Array = []
+	_face_need(g, pilot, needs, g.players[pid].life + int(base["life"][0]))
+	var intent: EffectIntent = null
+	for t in top.targets:
+		if t == null or t.is_player or t.is_damage or t.is_ability:
+			continue
+		var body := g.find_instance(t.instance_id)
+		if body == null or body.controller_id != pid or not body.is_creature() \
+				or body.zone != Mtg.Zone.BATTLEFIELD or needs.size() >= AIM_CAP:
+			continue
+		if intent == null:
+			intent = EffectIntent.read(top.effects,
+				top.card.data.card_name if top.card != null else "")
+		_body_need(pilot, needs, body, intent.damage_from(top, TargetRef.card(body)))
+	return _mend_best(g, pilot, candidates, needs, base, false)
+
+
+## The mend in the declared combat, blocks known: on a creature of ours the
+## combat kills, on the pilot when the combat takes life.
+static func _mend_combat(g: MtgGame, pilot) -> String:
+	if not attackers_declared(g):
+		return ""
+	var pid: int = pilot.pid
+	var candidates := _mends(g, pilot)
+	if candidates.is_empty():
+		return ""
+	var future: Dictionary = g.forecast_damage(true)
+	var needs: Array = []
+	_face_need(g, pilot, needs, int(future["life"][pid]))
+	for id in g.combat.attackers:
+		for body_id in [id] + Array(g.combat.blockers_of(id)):
+			var body := g.find_instance(body_id)
+			if body != null and body.zone == Mtg.Zone.BATTLEFIELD and body.controller_id == pid \
+					and not future["alive"].has(body.id) and needs.size() < AIM_CAP:
+				_body_need(pilot, needs, body, int(future["incoming"].get(body.id, 0)))
+	if needs.is_empty():
+		return ""
+	return _mend_best(g, pilot, candidates, needs,
+		_measure(g, pilot, _census(g, pilot), future), true)
+
+
+## A row of what a mend is needed for: [ref, the damage to prevent so that
+## it lives (0: it lives anyway), the damage coming, what it is worth].
+static func _face_need(g: MtgGame, pilot, needs: Array, life_after: int) -> void:
+	var life: int = g.players[pilot.pid].life
+	var coming := life - life_after
+	if coming <= 0:
+		return
+	var need := 1 - life_after if life_after <= 0 else 0
+	needs.append([TargetRef.player(pilot.pid), need, coming, GAME if need > 0 else 0.0])
+
+
+static func _body_need(pilot, needs: Array, body: CardInstance, coming: int) -> void:
+	var need := body.damage + coming - body.cur_toughness + 1
+	if coming <= 0 or need <= 0:
+		return
+	for row in needs:
+		if not (row[0] as TargetRef).is_player and (row[0] as TargetRef).instance_id == body.id:
+			return
+	needs.append([TargetRef.card(body), need, coming, _worth(body, pilot)])
+
+
+## [param needs] met by one of [param candidates], forecast — the stack
+## resolved, or with [param through_combat] the declared combat dealt —
+## against [param base], and cast where we end about a card better or the
+## game is saved.
+static func _mend_best(g: MtgGame, pilot, candidates: Array[CardInstance], needs: Array,
+		base: Dictionary, through_combat: bool) -> String:
+	if needs.is_empty():
+		return ""
+	var pid: int = pilot.pid
+	var sources: Array = pilot._mana_sources(g)
+	var best: CardInstance = null
+	var best_targets: Array = []
+	var best_x := 0
+	var best_gain := CARD_BAR
+	for inst in candidates:
+		var data: CardData = inst.data
+		var shape := shape_of(data)
+		var mode := int(shape["mend_mode"])
+		var effects: Array = data.modes[mode]["effects"] if data.is_modal() else data.spell_effects
+		var aimed: EffectBase = null
+		for e: EffectBase in effects:
+			if e.target_spec != null:
+				aimed = e
+		if aimed == null:
+			continue
+		var lines: Array = []   # [targets, x]
+		if int(shape["mend"]) == MEND_DIVIDED:
+			if data.cost.has_x or _mend_x(g, pilot, inst, 0, sources) < 0:
+				continue
+			var spread := _spread(needs, aimed.divided_amount_at(g, inst, 0))
+			if not spread.is_empty():
+				lines.append([spread, 0])
+		else:
+			for row in needs:
+				var x := 0
+				if data.cost.has_x:
+					# An X is paid for the life it saves, never for a point.
+					if int(row[1]) <= 0:
+						continue
+					x = _mend_x(g, pilot, inst, int(row[1]), sources)
+					if x < int(row[1]):
+						continue
+				elif _mend_x(g, pilot, inst, 0, sources) < 0:
+					break
+				elif int(row[1]) <= 0 and effects.size() < 2:
+					continue   # a point of life is not worth the card alone
+				lines.append([[row[0]], x])
+		for line in lines:
+			var targets: Array = line[0]
+			var legal := true
+			for ref: TargetRef in targets:
+				legal = legal and g.target_legal_at(aimed.target_spec, ref, inst, int(line[1]), []) \
+					and (ref.is_player or not pilot._aims_at_own_fragile(g, [ref]))
+			if not legal:
+				continue
+			var seen := forecast(g, pilot, inst, targets, int(line[1]), mode, true) \
+				if through_combat else forecast_stack(g, pilot, inst, targets, int(line[1]), mode)
+			if seen.is_empty() or int(seen["end"]) < 0:
+				continue
+			var gain: float = float(seen["swing"]) - float(base["swing"])
+			if int(seen["end"]) > int(base["end"]):
+				gain = GAME
+			if gain >= best_gain:
+				best = inst
+				best_targets = targets
+				best_x = int(line[1])
+				best_gain = gain
+	if best == null:
+		return ""
+	return pilot._cast_response(g, best, best_targets, int(shape_of(best.data)["mend_mode"]),
+		"", best_x)
+
+
+## Can the mend be paid for — at [param x] when it has an X (the X it can
+## be cast with, at most [param x], under a toll on the cast)? -1 for no.
+static func _mend_x(g: MtgGame, pilot, inst: CardInstance, x: int, sources: Array) -> int:
+	var pid: int = pilot.pid
+	var data: CardData = inst.data
+	var extra: int = g.spell_surcharge(pid, data)
+	var keys: Array = g.mana_usage_keys(data, inst)
+	if not data.cost.has_x:
+		if pilot._plan_taps_from(sources, data.cost, extra, keys).is_empty() \
+				and not pilot._free_at(data.cost, extra) and pilot._paying_mode(g, data, inst) < 0:
+			return -1
+		return 0
+	var reach := int(pilot._max_affordable_x(g, data.cost,
+		extra + int(pilot.OWN_GOAL.cast_mana_toll(g, pilot, inst)), sources, data.x_color, keys))
+	return mini(x, reach) if reach > 0 else -1
+
+
+## [param total] points of prevention divided over [param needs]: the
+## pilot's own life first when that is what saves it, then the dearest
+## creature the rest still saves; what is left over goes where the most is
+## coming. Refs with their shares; [] when nothing would be saved.
+static func _spread(needs: Array, total: int) -> Array:
+	var rows := needs.duplicate()
+	rows.sort_custom(func(a: Array, b: Array) -> bool: return float(a[3]) > float(b[3]))
+	var left := total
+	var shares: Array = []   # [ref, share, coming]
+	for row in rows:
+		if int(row[1]) > 0 and int(row[1]) <= left:
+			shares.append([row[0], int(row[1]), int(row[2])])
+			left -= int(row[1])
+	if shares.is_empty():
+		return []
+	if left > 0:
+		var most := 0
+		for i in shares.size():
+			if int(shares[i][2]) - int(shares[i][1]) > int(shares[most][2]) - int(shares[most][1]):
+				most = i
+		shares[most][1] = int(shares[most][1]) + left
+	var out: Array = []
+	for share in shares:
+		out.append((share[0] as TargetRef).with_amount(int(share[1])))
+	return out
+
+
+# ------------------------------------------------------ the switch that kills --
+
+## A switch cast for the kill outside our own main phase: at their end step
+## (the mana would untap unused) or in answer to a spell or ability of
+## theirs — at a creature across the table that dies of it, power nothing
+## or no more than the damage already on it. By the forecast: the creature
+## must be gone, and we about a card better.
+static func _switch_kill(g: MtgGame, pilot) -> String:
+	var pid: int = pilot.pid
+	var answering := not g.stack.is_empty()
+	if answering and g.stack.back().controller == pid:
+		return ""
+	if not answering and g.active_player == pid:
+		return ""
+	var candidates: Array[CardInstance] = []
+	for inst in g.players[pid].hand:
+		if inst.is_type(Mtg.CardType.INSTANT) and guard_of(inst.data) == GUARD_SWITCH \
+				and shape_of(inst.data)["sole"]:
+			candidates.append(inst)
+	if candidates.is_empty():
+		return ""
+	var marks: Array[CardInstance] = []
+	for body in g.players[g.opponent_of(pid)].battlefield:
+		if body.is_creature() and (body.cur_power <= 0 or body.damage >= body.cur_power) \
+				and marks.size() < AIM_CAP:
+			marks.append(body)
+	if marks.is_empty():
+		return ""
+	var sources: Array = pilot._mana_sources(g)
+	var base := {"swing": 0.0, "end": 0, "theirs_lost": 0}
+	var best: CardInstance = null
+	var best_ref: TargetRef = null
+	var best_gain := CARD_BAR
+	for inst in candidates:
+		if pilot._refused.has(str(inst.id)) or not _gate_open(g, pilot, inst):
+			continue
+		var extra: int = g.spell_surcharge(pid, inst.data)
+		if pilot._plan_taps_from(sources, inst.data.cost, extra,
+				g.mana_usage_keys(inst.data, inst)).is_empty() \
+				and not pilot._free_at(inst.data.cost, extra):
+			continue
+		if answering and not base.has("life"):
+			base = forecast_stack(g, pilot, null, [])
+			if base.is_empty() or int(base["end"]) != 0:
+				return ""
+		var spec: TargetSpec = inst.data.spell_effects[0].target_spec
+		for body in marks:
+			var ref := TargetRef.card(body)
+			if not g.target_legal_at(spec, ref, inst, 0, []):
+				continue
+			var seen := forecast_stack(g, pilot, inst, [ref]) if answering \
+				else forecast(g, pilot, inst, [ref], 0, 0)
+			if seen.is_empty() or int(seen["end"]) < 0 \
+					or int(seen["theirs_lost"]) <= int(base["theirs_lost"]):
+				continue
+			var gain: float = GAME if int(seen["end"]) > 0 \
+				else float(seen["swing"]) - float(base["swing"])
+			if gain >= best_gain:
+				best = inst
+				best_ref = ref
+				best_gain = gain
+	if best == null:
+		return ""
+	return pilot._cast_response(g, best, [best_ref])
+
+
+# -------------------------------------------------------------- the command --
+
+## Is [param data] the command — one effect that makes its target play a
+## card the caster chooses ([WordOfCommandEffect])?
+static func is_command(data: CardData) -> bool:
+	if data.is_permanent_type() or data.oracle_text.is_empty():
+		return false
+	return bool(shape_of(data)["command"])
+
+
+## Why the command is not cast at all now ("" when it may be), by what the
+## table knows ([method COMMAND.worth]): a hand that is wholly known and
+## holds nothing whose forced play would hurt its owner; a hand of unseen
+## cards with no mana to play one.
+static func _command_refusal(g: MtgGame, pilot) -> String:
+	var seen: Dictionary = COMMAND.worth(g, pilot)
+	if int(seen["known"]) + int(seen["unseen"]) <= 0:
+		return ""   # an empty hand: the pilot's own rule
+	if int(seen["unseen"]) == 0:
+		return "" if float(seen["best"]) > COMMAND.PERMANENT \
+			else "nothing in their hand would hurt them"
+	if float(seen["best"]) >= CARD_BAR:
+		return ""
+	if int(seen["open"]) <= 0:
+		return "they have no mana to play a card with"
+	return ""
+
+
+## The command in our own main phase: [param sized]'s value is what is
+## known — the best forced play among their revealed cards, or for the
+## unseen ones a card's price by how many they are and how much mana could
+## pay for one. A pilot that holds instants keeps it for their upkeep while
+## some of their lands are tapped (they untap, and the play then taps them
+## before their own main phase), unless a known play is already worth it or
+## the hand is full.
+static func _command_in_main(g: MtgGame, pilot, sized: Dictionary) -> String:
+	var seen: Dictionary = COMMAND.worth(g, pilot)
+	var card := float(pilot.profile.w_hand)
+	var sure := float(seen["best"])
+	if sure < CARD_BAR and pilot.profile.holds_instants \
+			and int(seen["open"]) < int(seen["lands"]) \
+			and g.players[pilot.pid].hand.size() <= HAND_FULL:
+		return "it waits for their upkeep"
+	var reach := minf(1.0, float(seen["unseen"]) / 2.0) \
+		* minf(1.0, 0.5 + float(seen["open"]) / 4.0)
+	sized["value"] = float(sized.get("value", 0.0)) - card + maxf(sure, card * reach)
+	return ""
+
+
+## The command at their upkeep, the stack empty: their lands have untapped,
+## and what the forced play taps is gone before their main phase.
+static func _respond_command(g: MtgGame, pilot) -> String:
+	var pid: int = pilot.pid
+	if g.active_player == pid or not g.stack.is_empty():
+		return ""
+	var foe: int = g.opponent_of(pid)
+	if g.players[foe].hand.is_empty():
+		return ""
+	var sources: Array = []
+	for inst in g.players[pid].hand:
+		if not inst.is_type(Mtg.CardType.INSTANT) or not is_command(inst.data):
+			continue
+		if pilot._refused.has(str(inst.id)) or pilot._cast_gate(g, inst) != "":
+			continue
+		var ref := TargetRef.player(foe)
+		if not g.target_legal_at(inst.data.spell_effects[0].target_spec, ref, inst, 0, []):
+			continue
+		if sources.is_empty():
+			sources = pilot._mana_sources(g)
+		var extra: int = g.spell_surcharge(pid, inst.data)
+		if pilot._plan_taps_from(sources, inst.data.cost, extra,
+				g.mana_usage_keys(inst.data, inst)).is_empty() \
+				and not pilot._free_at(inst.data.cost, extra):
+			continue
+		var cast: String = pilot._cast_response(g, inst, [ref])
+		if cast != "":
+			return cast
+	return ""
+
+
+## The pilot's `answer_*` while an object of its own commands the other
+## seat (command_reads.gd): [] / -1 / [] when the question is not the
+## command's — which is every question of a game without such a card, told
+## by one look at the resolving item.
+static func command_card(g: MtgGame, pilot, p_pid: int, candidates: Array[CardInstance],
+		prompt: String, asked: PlayerChoice) -> Array:
+	if g._resolving_item == null or not g._resolving_item.cost_paid.has(PlayerCommand.KEY):
+		return []
+	return COMMAND.card(g, pilot, p_pid, candidates, prompt, asked)
+
+
+static func command_option(g: MtgGame, pilot, p_pid: int, prompt: String,
+		options: Array[String]) -> int:
+	if g._resolving_item == null or not g._resolving_item.cost_paid.has(PlayerCommand.KEY):
+		return -1
+	return COMMAND.option(g, pilot, p_pid, prompt, options)
+
+
+static func command_yes_no(g: MtgGame, pilot, p_pid: int, hint: bool) -> int:
+	if g._resolving_item == null or not g._resolving_item.cost_paid.has(PlayerCommand.KEY):
+		return -1
+	return COMMAND.yes_no(g, pilot, p_pid, hint)
+
+
+static func command_discard(g: MtgGame, pilot, p_pid: int, count: int) -> Array[CardInstance]:
+	if g._resolving_item == null or not g._resolving_item.cost_paid.has(PlayerCommand.KEY):
+		var none: Array[CardInstance] = []
+		return none
+	return COMMAND.discard(g, pilot, p_pid, count)
+
+
 ## The damage of this turn, counted at an end step — the last moment
 ## before the cleanup forgets it: a spell of that shape is forecast, on
 ## each creature of ours it may name when it names one, and cast when what
@@ -1155,7 +1662,7 @@ static func forecast(g: MtgGame, pilot, inst: CardInstance, targets: Array, x: i
 ## cast is refused or the stack does not empty (a question nobody answers,
 ## a 1997 damage window).
 static func forecast_stack(g: MtgGame, pilot, inst: CardInstance, targets: Array,
-		x := 0) -> Dictionary:
+		x := 0, mode := 0) -> Dictionary:
 	var pid: int = pilot.pid
 	var nested := g.undo_log != null
 	var mark := g.make_mark()
@@ -1169,7 +1676,7 @@ static func forecast_stack(g: MtgGame, pilot, inst: CardInstance, targets: Array
 		before["hand"][inst.owner_id] -= 1
 		for color in _COLORS:
 			g.players[pid].mana_pool.add(color, 60)
-		cast = g.cast_spell(pid, inst, targets, x, 0) == ""
+		cast = g.cast_spell(pid, inst, targets, x, mode) == ""
 	if cast:
 		var guard := 0
 		var stuck := false

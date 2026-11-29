@@ -61,7 +61,7 @@ var meeting := {}
 var outcome := {}
 ## The size factor of the choices: 1, or [constant WorldHud.BIG].
 var k := 1.0
-## Where the pane stands: `""`, `duel`, `freed`, `lost`, `game_over`, `done`.
+## Where the pane stands: `""`, `duel`, `exchanged`, `freed`, `lost`, `game_over`, `done`.
 var step := ""
 var result := LOST
 var stage: EncounterStage
@@ -187,6 +187,28 @@ func duel_host() -> WorldDuels:
 func _after_duel(report: DuelReport) -> void:
 	outcome = RuledTowns.settle(player, meeting, report, _duel != null and _duel.conceded)
 	result = int(outcome["result"])
+	var lines: Array = (outcome.get("exchange", {}) as Dictionary).get("lines", [])
+	if not lines.is_empty():
+		_exchanged(lines)
+		return
+	_after_exchange()
+
+
+## [Ours] WHAT THE DUEL'S OWNER CHANGES DID (the owner's player report of
+## 2026-11-29; [method DuelSpoils.settle_exchanges]), before the rest: a
+## line a card, as a meeting's pane says it ([method EncounterPane._exchanged]).
+func _exchanged(lines: Array) -> void:
+	step = "exchanged"
+	visible = true
+	stage.clear()
+	stage.ground("town_freed" if result == WON else "lose_card")
+	say(lines)
+	offer([["go", GO_ON, true]])
+
+
+## The duel's result after its owner changes: the town freed, the cards
+## lost, or the end.
+func _after_exchange() -> void:
 	match result:
 		WON:
 			_freed()
@@ -267,6 +289,8 @@ func choose(_action: String) -> void:
 	# next one may take ([member _ceiling]).
 	_ceiling = _factor
 	match step:
+		"exchanged":
+			_after_exchange()
 		"lost":
 			_next_lost()
 		"freed", "game_over":
@@ -442,7 +466,7 @@ func _input(input: InputEvent) -> void:
 
 ## ESCAPE: on, at a picture; nothing during the duel.
 func escape() -> void:
-	if step in ["lost", "freed", "game_over"]:
+	if step in ["exchanged", "lost", "freed", "game_over"]:
 		choose("go")
 
 

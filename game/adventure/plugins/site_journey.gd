@@ -150,7 +150,13 @@ static func _duel_over(sites: DataSites, screen: Node, site_key: String, action:
 	var player: AdventurePlayer = screen.player
 	player.clear_duel_gifts()
 	var won := report != null and report.finished and report.result == DuelReport.WIN
+	# The duel's owner changes for good, as every adventure duel's ([method
+	# DuelSpoils.settle_exchanges]: none without an ante, the rule the same).
+	var exchanged := DuelSpoils.settle_exchanges(player, report, {}, report.result if report != null else DuelReport.LOSS,
+		String(sites.foe(String(sites.action_of(site_key, action).get("foe", ""))).get("name", "")))
 	var after := sites.duel_end(player, site_key, action, won, cost)
+	if after.get("lines") is Array:
+		(after["lines"] as Array).append_array(exchanged["lines"])
 	WorldCreatures.clear_crowd(player, -1)
 	screen.autosave()
 	_refresh_hud(screen)

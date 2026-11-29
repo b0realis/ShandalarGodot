@@ -809,7 +809,10 @@ Rulings (2026-10-23):
   world (`WorldDuels`, `DuelScreen.held`); the spoils (`DuelSpoils`: the
   victory log, the journal, the quest, the reward cards by strength, the
   dungeon-clue plaque, the amulet, the reward bits, the colour learning,
-  the lost ante, the draw).
+  the lost ante, the draw; since 2026-11-29 the owner changes made during
+  the duel — Bronze Tablet, Tempest Efreet, Timmerian Fiends, Darkpact —
+  last, `DuelSpoils.settle_exchanges` / `net_exchanges`, at every settle
+  site, with the stakes recognised by `DuelReport.stakes`).
 - **The engine** (opt-in, every other duel as before): `DuelConfig`
   `ante_cards`, `ante_extras`, `first_player`, `start_in_play`,
   `mirror_seat0`, `mulligan_rule = "1997"`, `ai_random_play_or_draw`;

@@ -792,8 +792,12 @@ static func settle(player: AdventurePlayer, report: DuelReport, conceded := fals
 	var base := score(player)
 	var out := {"result": result, "won": won, "outcome": WON if won else FAILED_END, "reload": false,
 		"lives_start": lives_start, "lives_end": lives_end, "base": base, "shown": shown(base),
-		"years": 0, "score": 0, "journal": ""}
+		"years": 0, "score": 0, "journal": "", "exchange": {}}
 	player.clear_duel_gifts()
+	# The duel's owner changes for good, as every adventure duel's ([method
+	# DuelSpoils.settle_exchanges]; none can come here — no stake either
+	# side, so no ante card acts — but the rule is the same).
+	out["exchange"] = DuelSpoils.settle_exchanges(player, report, {}, result, ARZAKON_NAME, [], conceded)
 	if won:
 		# The portal he came through, stood first (silently) when none
 		# stands.

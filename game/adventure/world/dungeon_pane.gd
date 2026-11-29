@@ -746,6 +746,23 @@ func _after_duel(report: DuelReport) -> void:
 	board.room_done(player, outcome)
 	visible = true
 	_refresh()
+	# [Ours] What the duel's owner changes did, before the rest (the owner's
+	# player report of 2026-11-29; [method DuelSpoils.settle_exchanges]): a
+	# line a card, in the board's box — not while the window closes (the
+	# cards changed hands already; [method close_out]).
+	var lines: Array = (out.get("exchange", {}) as Dictionary).get("lines", [])
+	if not lines.is_empty() and not _closing_out:
+		box(lines, func() -> void:
+			_hide_box()
+			_after_exchange(out))
+		step = "exchanged"
+		return
+	_after_exchange(out)
+
+
+## The room's duel's result after its owner changes ([method _after_duel]).
+func _after_exchange(out: Dictionary) -> void:
+	var outcome := String(out["outcome"])
 	# "Return to main menu" taken once the duel was over (part C stage C3,
 	# h1-2): its result shown, then the visit ends — saved on the way out —
 	# and the world leaves for the title; the hero walked on before.
@@ -961,7 +978,7 @@ func close_out() -> bool:
 		_closing_out = false
 		if not over:
 			return false
-	elif not step in ["lost", "booted"]:
+	elif not step in ["lost", "booted", "exchanged"]:
 		return false
 	if _settled == DungeonBoard.BEATEN or step == "won":
 		return false
@@ -1237,7 +1254,7 @@ func escape() -> void:
 			ask_leave()
 		"leave":
 			_idle()
-		"first", "box", "lost", "booted":
+		"first", "box", "exchanged", "lost", "booted":
 			choose("go")
 		_:
 			pass

@@ -90,6 +90,12 @@ var conceded := false
 var _over := false
 ## The duel being dealt (its `_ready`, inside [method _ready]'s add_child).
 var _dealing := false
+## THE STAKES AS DEALT ([method DuelReport.stakes_of], read once the duel is
+## dealt), written into the report the holder hears ([member
+## DuelReport.stakes]): an exchange of a staked card is then told from one
+## of another copy, and never counted twice ([method
+## DuelSpoils.settle_exchanges]; the owner's player report of 2026-11-29).
+var _stakes: Array = []
 
 
 ## THE DUEL OF [param config] OVER [param screen] against [param foe_name]:
@@ -130,6 +136,8 @@ func _ready() -> void:
 	_dealing = true
 	add_child(duel)
 	_dealing = false
+	if duel.game != null:
+		_stakes = DuelReport.stakes_of(duel.game)
 
 
 ## THE DUEL MADE READY BEFORE IT OPENS (the smoothness pass, 0.50.66;
@@ -240,6 +248,8 @@ func _finish(report: DuelReport) -> void:
 	if _over:
 		return
 	_over = true
+	if report != null and not _stakes.is_empty():
+		report.stakes = _stakes.duplicate(true)
 	_drop_duel()
 	_hold(false)
 	ended.emit(report)

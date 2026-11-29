@@ -200,6 +200,10 @@ static func _result(region: DataRegion, screen: WorldScreen, index: int, report:
 	var player := screen.player
 	player.clear_duel_gifts()
 	var won := report != null and report.finished and report.result == DuelReport.WIN
+	# The duel's owner changes for good, as every adventure duel's ([method
+	# DuelSpoils.settle_exchanges]: none without an ante, the rule the same).
+	var exchanged := DuelSpoils.settle_exchanges(player, report, {}, report.result if report != null else DuelReport.LOSS,
+		String(region.foe_for(index).get("name", "")))
 	var words := region.say("duel.over")
 	var finale: Dictionary = region.data().get("quests", {}).get("finale", {})
 	if won:
@@ -227,5 +231,6 @@ static func _result(region: DataRegion, screen: WorldScreen, index: int, report:
 		else String(region.data().get("quests", {}).get("pictures", {}).get("result", "visit_city"))
 	show_place(screen, {"expansion": region.id, "kind": "region_result", "slot": int(region.quests()[index]["giver"]) if index >= 0 else -1,
 		"quest": index, "name": region.say("duel.title", {"region": region.title()}),
-		"subtitle": region.say("duel.victory" if won else "duel.ended"), "picture": picture, "lines": [words],
+		"subtitle": region.say("duel.victory" if won else "duel.ended"), "picture": picture,
+		"lines": [words] + (exchanged["lines"] as Array),
 		"actions": region.reward_actions(player) + [[region.id + "_back", region.say("duel.continue"), true]]})

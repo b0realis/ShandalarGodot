@@ -3094,7 +3094,7 @@ func _ability_available(game: MtgGame, inst: CardInstance, index: int,
 		return false   # refused this step already — do not pay for it twice
 	if runaway_guard and inst.ability_uses_at(index) >= GUARD_ABILITY_CAP:
 		return false   # THE RUNAWAY GUARD's count (2026-10-19)
-	if ability.cost.has_x and (not priced_sacrifice or (inst.data.card_name not in ["Ice Cauldron", "Chromatic Armor", "Runed Arch"] and not HOMELANDS_TACTICS.sizes_x(self, ability) and not ALLIANCES_TACTICS.sizes_x(self, ability))):
+	if ability.cost.has_x and (not priced_sacrifice or (inst.data.card_name not in ["Ice Cauldron", "Chromatic Armor", "Runed Arch"] and not HOMELANDS_TACTICS.sizes_x(self, ability) and not ALLIANCES_TACTICS.sizes_x(self, ability) and not OWN_GOAL.sizes_x(self, ability))):
 		return false   # Only explicitly sized X policies may spend mana.
 	if ability.library_exile_cost > game.players[pid].library.size(): return false
 	if profile.forecasts_tactics and ability.library_exile_cost > 0 and game.players[pid].library.size() <= ability.library_exile_cost + 3: return false
@@ -3315,6 +3315,8 @@ func _ability_option(game: MtgGame, inst: CardInstance, index: int, moment: int)
 		expansion = MIRAGE_TACTICS.option(game, self, inst, index, Moment.keys()[moment])
 	if expansion == null:
 		expansion = preload("res://engine/ai/second_age_tactics.gd").option(game, self, inst, index)
+	if expansion == null and ability.record_mana_spent:
+		expansion = OWN_GOAL.mask_option(game, self, inst, index, Moment.keys()[moment])   # a creature through the Mask (mask_reads.gd)
 	expansion = COMBAT_READS.one_turn_option(game, self, inst, index, Moment.keys()[moment], expansion)   # a body for one turn, when it can be used (combat_reads.gd)
 	# THE RESPONSE MOMENT admits an expansion reading and, since 2026-09-26,
 	# the two prison readings whose only moment it is: the life that keeps
@@ -9474,7 +9476,7 @@ func _counter_key(game: MtgGame, inst: CardInstance, top_ref: TargetRef,
 	var walks := 0       # 1 = the caster can simply pay past it
 	var x := 0
 	if data.cost.has_x:
-		var max_x := _max_affordable_x(game, data.cost, surcharge, sources,
+		var max_x := _max_affordable_x(game, data.cost, surcharge + OWN_GOAL.cast_mana_toll(game, self, inst), sources,   # the X leaves a toll on the cast
 			data.x_color, keys)
 		if spec.source_filter.is_valid():
 			# Spell Blast: the X is the mana value on the stack, and the
@@ -9811,7 +9813,7 @@ func _try_counter(game: MtgGame) -> String:
 				var x := 0
 				if inst.data.cost.has_x:
 					var max_x := _max_affordable_x(game, inst.data.cost,
-						game.spell_surcharge(pid, inst.data), _mana_sources(game),
+						game.spell_surcharge(pid, inst.data) + OWN_GOAL.cast_mana_toll(game, self, inst), _mana_sources(game),   # the X leaves a toll on the cast
 						inst.data.x_color, game.mana_usage_keys(inst.data, inst))
 					if effect.target_spec.source_filter.is_valid():
 						# "COUNTER TARGET SPELL WITH MANA VALUE X" (Spell
@@ -10747,6 +10749,8 @@ func _cast_response(game: MtgGame, inst: CardInstance, targets: Array,
 	if game.cast_refusal(pid, inst, targets, x_value, mode) != "":
 		_refused[str(inst.id)] = true
 		return ""
+	if x_value > 0 and OWN_GOAL.x_under_toll(game, self, inst, x_value) < x_value:
+		return ""   # the X would not leave a toll on the cast (spell_timing.gd, own_goal.gd)
 	if profile.forecasts_tactics and _aims_at_own_fragile(game, targets):
 		return ""   # our own Skulking Ghost would be sacrificed (Pack 8)
 	if not _cost_spares_targets(game, inst, targets, mode, x_value):
@@ -15440,6 +15444,8 @@ func echo_hint(game: MtgGame, p_pid: int, source: CardInstance, cost: ManaCost) 
 	return super(game, p_pid, source, cost)
 
 func answer_option(game: MtgGame, p_pid: int, prompt: String, options: Array[String], hint: int) -> int:
+	var commanded: int = SPELL_TIMING.command_option(game, self, p_pid, prompt, options)   # the play of a seat we command (command_reads.gd)
+	if commanded >= 0: return commanded
 	# THE VAULT'S QUESTION (2026-09-26, [member AiProfile.takes_the_turn]):
 	# "Skip this turn to untap X?" is put by the engine's turn-based hold
 	# ([method MtgGame._begin_turn]) with the 1997 one-in-five as its
@@ -15460,6 +15466,11 @@ func answer_option(game: MtgGame, p_pid: int, prompt: String, options: Array[Str
 			else OWN_GOAL.untap_kind(game, self, options, hint)
 		if kind >= 0:
 			return kind
+		# The mode of the spell our opponent is casting (mode_reads.gd).
+		var given: int = OWN_GOAL.opponent_mode(game, self, options, prompt, hint) \
+			if prompt.ends_with(OWN_GOAL.MODE_QUESTION) else -1
+		if given >= 0:
+			return given
 	if p_pid == pid and profile.forecasts_tactics and game.current_resolution_source() == "Deflection" \
 			and prompt == "Deflection: choose the spell's new target":
 		var refs := game.current_targets()
@@ -15477,6 +15488,9 @@ func answer_option(game: MtgGame, p_pid: int, prompt: String, options: Array[Str
 	if p_pid == pid and profile.forecasts_tactics and prompt.contains("landwalk"):   # the land type they control (combat_reads.gd)
 		var walk: int = COMBAT_READS.landwalk_pick(game, self, prompt, options)
 		if walk >= 0: return walk
+	if p_pid == pid and profile.forecasts_tactics:   # which shield is spent, a weapon kept tapped (combat_reads.gd)
+		var read: int = COMBAT_READS.answer(game, self, prompt, options, hint)
+		if read >= 0: return read
 	return super(game, p_pid, prompt, options, hint)
 
 
@@ -15515,6 +15529,8 @@ func _damage_order_pick(game: MtgGame, options: Array[String], hint: int) -> int
 
 
 func answer_yes_no(game: MtgGame, p_pid: int, prompt: String, hint: bool) -> bool:
+	var commanded: int = SPELL_TIMING.command_yes_no(game, self, p_pid, hint)   # a seat we command (command_reads.gd)
+	if commanded >= 0: return commanded == 1
 	if profile.forecasts_tactics and p_pid == pid and prompt == "Exile the targeted creature cards and gain life instead of assigning combat damage?":
 		return HOMELANDS_TACTICS.trade_damage_for_life(game, self, hint)
 	# A CARD THE WHEEL WILL THROW AWAY IS NOT BOUGHT (the polish pass,
@@ -15990,6 +16006,8 @@ func assign_combat_damage(game: MtgGame, source: CardInstance,
 
 
 func answer_discard(game: MtgGame, p_pid: int, count: int) -> Array[CardInstance]:
+	var commanded: Array[CardInstance] = SPELL_TIMING.command_discard(game, self, p_pid, count)   # a seat we command (command_reads.gd)
+	if not commanded.is_empty(): return commanded
 	var hand := game.players[p_pid].hand.duplicate()
 	var keep_lands := p_pid == pid and _land_light(game)
 	# Campaign fix-ai-a (w2-8, forecasts_tactics): our own card is kept by
@@ -16066,6 +16084,8 @@ func _lethal_land_put(game: MtgGame, candidates: Array[CardInstance], prompt: St
 func answer_card(game: MtgGame, p_pid: int, candidates: Array[CardInstance],
 		prompt: String) -> CardInstance:
 	var asked := current_choice()
+	var commanded: Array = SPELL_TIMING.command_card(game, self, p_pid, candidates, prompt, asked)   # the card a seat we command plays, and what it then asks (command_reads.gd)
+	if not commanded.is_empty(): return commanded[0]
 	# A SHAPE THE LEGEND RULE BURIES IS NO SHAPE (the polish pass,
 	# 2026-10-28; hunt of 2026-10-21): a Clone or a Doppelganger arriving
 	# as a copy of a legend already in play is the newer legend and is
@@ -16093,6 +16113,12 @@ func answer_card(game: MtgGame, p_pid: int, candidates: Array[CardInstance],
 	if p_pid == pid and asked != null and asked.optional and not asked.is_cost \
 			and _lethal_land_put(game, candidates, prompt, asked.source):
 		return null
+	# The creature our Mask hides (mask_reads.gd).
+	if p_pid == pid and profile.forecasts_tactics and asked != null and asked.optional \
+			and prompt.contains(OWN_GOAL.MASK_QUESTION):
+		var hidden: CardInstance = OWN_GOAL.mask_pick(game, self, candidates, prompt)
+		if hidden != null:
+			return hidden
 	if prompt == "Choose a Plains to save":
 		for land in candidates:
 			if land.controller_id == p_pid: return land
@@ -16679,7 +16705,7 @@ func _try_delay(game: MtgGame, top_ref: TargetRef) -> String:
 			var x := 1
 			if inst.data.cost.has_x:
 				x = _max_affordable_x(game, inst.data.cost, game.spell_surcharge(pid, inst.data)
-					+ game.targets_surcharge([top_ref], inst), sources,
+					+ game.targets_surcharge([top_ref], inst) + OWN_GOAL.cast_mana_toll(game, self, inst), sources,   # the X leaves a toll on the cast
 					inst.data.x_color, game.mana_usage_keys(inst.data, inst))
 			if x < 1 or not game.target_legal_at(effect.target_spec, top_ref, inst, x):
 				continue

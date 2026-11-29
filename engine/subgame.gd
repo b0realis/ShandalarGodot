@@ -38,18 +38,28 @@ extends RefCounted
 ## after a win, both after a draw (CR 104.4) — and the caller takes the
 ## life ([SubgameEffect]). Conceding the child concedes the subgame only.
 ##
-## TWO WAYS TO PLAY IT. [method play_out] plays the child to its end
-## inside the call, the two seats taken by fresh [AiPlayer]s (the parent
-## seat's own profile; an apprentice stands in for a seat that is no
-## computer) — what a headless duel, the Deck Lab and the tests use. A
-## screen instead takes [member child] after [method begin], plays it at
-## its own pace and calls [method finish]; nothing in the game does that
-## yet, which is why [member enabled] is off.
+## TWO WAYS TO PLAY IT.
+## UNHOSTED: [method play_out] plays the child to its end inside the call,
+## the two seats taken by fresh [AiPlayer]s (the parent seat's own
+## profile) — what a headless duel, the Deck Lab and the tests use, where
+## both seats are computer players. Never with a seat that wants to be
+## asked: nobody plays a person's sub-battle for them ([SubgameEffect]).
+## HOSTED: a front end that can show a second duel calls [method host] on
+## its game. The engine then asks [method hold] before it resolves the
+## spell ([member MtgGame.resolution_gate]): the sub-battle is begun, the
+## main game is HELD on a question nobody but the host answers
+## ([member question]; every action is refused meanwhile, as under any
+## held question), the host plays [member child] at its own pace — the
+## duel screen puts a second table over the first ([SubgameTable]) — and
+## answers the question when the child has ended. Only then does the spell
+## resolve, and [SubgameEffect] takes the result from here. A network
+## table hosts none: the card cannot be cast there ([LanUnsupported]).
 
-## THE SWITCH. Off: Shahrazad is the coin flip it has been
-## (docs/simplified-cards.md). On: it plays the subgame. Off in the game
-## until the duel screen and the LAN referee can host one.
-static var enabled := false
+## The key the held sub-battle is kept under on the main game (its meta:
+## not game state, never walked by a rewind point).
+const META := &"subgame"
+## The words of the question the main game is held on.
+const HOLD_PROMPT := "A sub-battle is being played"
 
 ## Tallies for the tests, read by nothing in the game: subgames begun, and
 ## the turn the last one played out ended on.
@@ -63,6 +73,13 @@ var parent: MtgGame
 var child: MtgGame
 ## Who controls the spell that started it (the main game's seat).
 var controller := 0
+## The seat that takes the first turn (drawn from the child's rng).
+var first := 0
+## The question the main game is held on while a host plays the child.
+var question: PlayerChoice = null
+## The host's own note of how far it is: 0 not shown yet, 1 on a table,
+## 2 its result announced. Read by nothing in the engine.
+var stage := 0
 ## Per seat, the main-game library as it was lifted out, bottom first.
 var _parked: Array = [[], []]
 var _finished := false
@@ -85,8 +102,12 @@ static func can_begin(game: MtgGame) -> bool:
 ## the child, settle the opening hands and begin its turn 1. Null when
 ## [method can_begin] says no — nothing has been touched then.
 ## [param agents] seats the child (two [DecisionAgent]s); left empty, the
-## stand-ins of [method play_out] are seated.
-static func begin(game: MtgGame, p_controller: int, agents: Array = []) -> Subgame:
+## stand-ins of [method play_out] are seated. With [param open_only] the
+## child is left with its opening hands dealt and its mulligans open: the
+## host seats its own agents, asks the mulligans its own way and starts
+## turn 1 ([method start_play]).
+static func begin(game: MtgGame, p_controller: int, agents: Array = [],
+		open_only := false) -> Subgame:
 	if not can_begin(game):
 		return null
 	var sub := Subgame.new()
@@ -114,6 +135,7 @@ static func begin(game: MtgGame, p_controller: int, agents: Array = []) -> Subga
 			and agents[pid] is DecisionAgent else _stand_in(game, pid)
 		made.set_agent(pid, agent)
 	var first := made.rng.randi_range(0, 1)
+	sub.first = first
 	# Both hands are dealt AT ONCE: two libraries short of seven lose
 	# together, and that is a draw (CR 104.4a), not the second seat's win.
 	made.begin_simultaneous()
@@ -122,12 +144,117 @@ static func begin(game: MtgGame, p_controller: int, agents: Array = []) -> Subga
 	if made.game_over:
 		made.mulligan_open = false
 		return sub
+	if open_only:
+		return sub
 	for pid: int in [first, 1 - first]:
 		while made.may_mulligan(pid) and made.agents[pid].choose_mulligan(made, pid):
 			made.take_mulligan(pid)
 		made.decline_mulligan(pid)
 	made.start_duel(first)
 	return sub
+
+
+## Begin turn 1 of a child [method begin] left open — for a host that
+## asks no mulligan (the duel screen headless, as in every duel there).
+func start_play() -> void:
+	if not child.game_over and child.mulligan_open:
+		child.start_duel(first)
+
+
+# ------------------------------------------------------------- hosted play --
+
+## [param game]'s front end can show a sub-battle: hold the spell for it.
+static func host(game: MtgGame) -> void:
+	if game != null:
+		game.resolution_gate = func(held_game: MtgGame, item: StackItem) -> PlayerChoice:
+			return Subgame.hold(held_game, item)
+
+
+static func hosted(game: MtgGame) -> bool:
+	return game != null and game.resolution_gate.is_valid()
+
+
+## The sub-battle [param game] has begun and not yet taken the result of.
+static func held(game: MtgGame) -> Subgame:
+	if game == null or not game.has_meta(META):
+		return null
+	return game.get_meta(META) as Subgame
+
+
+## The sub-battle [param game] is HELD on right now, null when it is held
+## on nothing or on an ordinary question.
+static func holding(game: MtgGame) -> Subgame:
+	var sub := held(game)
+	if sub == null or game.awaiting_choice == null \
+			or game.awaiting_choice.prompt != HOLD_PROMPT:
+		return null
+	return sub
+
+
+## Take the held sub-battle off [param game] (the effect, as it resolves).
+static func take(game: MtgGame) -> Subgame:
+	var sub := held(game)
+	if sub != null:
+		game.remove_meta(META)
+	return sub
+
+
+## Forget a sub-battle that will never be finished (the screen is going):
+## the main game and its sub-battle hold each other otherwise.
+static func drop(game: MtgGame) -> void:
+	var sub := held(game)
+	if sub == null:
+		return
+	game.remove_meta(META)
+	drop(sub.child)
+	sub.parent = null
+
+
+## Does resolving [param item] start a sub-battle?
+static func starts_one(item: StackItem) -> bool:
+	if item == null or item.kind != Mtg.StackKind.SPELL:
+		return false
+	for effect in item.effects:
+		if effect is SubgameEffect:
+			return true
+	return false
+
+
+## THE GATE ([member MtgGame.resolution_gate]): asked before [param item],
+## the top of the stack, resolves for real. For a spell that starts a
+## sub-battle: begin it (once), and return the question the main game is
+## held on until the child has ended; null then, and for everything else.
+## A sub-battle lost in its own deal (a library under seven cards) is held
+## ONCE all the same, so the host can say who lost it before the spell
+## resolves. Null when no sub-battle can be dealt ([method can_begin]) —
+## the spell resolves and says so ([SubgameEffect]).
+static func hold(game: MtgGame, item: StackItem) -> PlayerChoice:
+	if game == null or not starts_one(item):
+		return null
+	var sub := held(game)
+	var fresh := sub == null
+	if fresh:
+		sub = begin(game, item.controller, [], true)
+		if sub == null:
+			return null
+		game.set_meta(META, sub)
+		sub.question = PlayerChoice.new(PlayerChoice.Kind.OPTION, item.controller,
+			HOLD_PROMPT, 0)
+		sub.question.source = item.card.data.card_name if item.card != null else ""
+		sub.question.options = ["Continue"]
+		game.log_line(BEGIN_LINE, item.card)
+	if sub.child.game_over and not fresh:
+		return null
+	return sub.question
+
+
+## The log's line as a sub-battle begins.
+const BEGIN_LINE := "A sub-battle begins: the libraries are the decks"
+
+
+## What a player who did not win is told, and the log's line for it.
+static func loss_line(player_name: String) -> String:
+	return "%s lost the sub-battle and their life is halved, rounded up." % player_name
 
 
 ## Play the child to its end with the seats it has. A subgame that does

@@ -18,6 +18,4 @@ generated Pack-4-Homelands.zip or downloaded card artwork.
 This optional expansion does not change the original 1997 decks. Its wider
 card pool is opt-in; it is not a balance change to the original adventure.
 
-Documented digital adaptation: Timmerian Fiends ownership exchanges accept
-only nontoken cards. See the in-game rules text, Help and the simplified-card
-ledger. Ownership remains distinct from battlefield control.
+Ownership remains distinct from battlefield control.

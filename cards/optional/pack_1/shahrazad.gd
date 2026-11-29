@@ -1,13 +1,18 @@
 extends CardScript
-## Shahrazad — a bounded digital adaptation of the printed subgame.
-## SIMPLIFIED: the complete Magic subgame becomes one coin flip; see
-## docs/simplified-cards.md. The subgame itself exists (engine/subgame.gd,
-## SubgameEffect) and is played only while Subgame.enabled is on: it stays
-## off, and this card a coin flip, until the duel screen can host one.
+## Shahrazad — {W}{W} — Sorcery — (Arabian Nights; Pack 1)
+## The printed card: the players play a sub-battle with their libraries as
+## their decks (engine/subgame.gd, SubgameEffect) — on the duel screen as a
+## second table over the first (game/duel/subgame_table.gd), between two
+## computer seats inside the resolution.
+## SIMPLIFIED: not supported in LAN play — it cannot be cast at a network
+## table, which cannot host a sub-battle (LanUnsupported, the list the LAN
+## page shows); see docs/simplified-cards.md.
 
 
 func build() -> CardData:
 	return CardData.new("Shahrazad", "{W}{W}", Mtg.CardType.SORCERY) \
 		.spell(SubgameEffect.new()) \
-		.oracle("Digital adaptation — Flip a coin. The loser loses half their "
-			+ "life, rounded up.")
+		.castable_only_when(LanUnsupported.cast_gate("Shahrazad")) \
+		.oracle("Players play a Magic subgame, using their libraries as "
+			+ "their decks. Each player who doesn't win the subgame loses "
+			+ "half their life, rounded up.")

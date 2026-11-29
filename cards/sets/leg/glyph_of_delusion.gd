@@ -22,7 +22,8 @@ extends CardScript
 ## X is the victim's live power, so a pumped attacker stays down longer.
 ## The two granted abilities are engine-side turn-based rules keyed on the
 ## "glyph" counter kind (see MtgGame's untap and upkeep steps), so they
-## keep working after the Glyph is in the graveyard. Nothing on the
+## keep working after the Glyph is in the graveyard — unless the creature
+## loses all its abilities after the grant (MtgGame.glyph_holds). Nothing on the
 ## printed card says the Wall must be yours: any Wall that blocked it
 ## qualifies.
 
@@ -84,6 +85,10 @@ class GlyphOfDelusionEffect extends EffectBase:
 		if x <= 0:
 			return
 		game.add_counters(victim, "glyph", x)
+		# The grant's timestamp: a "loses all abilities" newer than it takes
+		# both granted abilities, an older one does not (MtgGame.glyph_holds).
+		game._rec(victim, &"memory")
+		victim.memory["glyph_ts"] = game.continuous.next_timestamp()
 
 	func describe() -> String:
 		return "puts glyph counters equal to its power on a creature the target Wall blocked"

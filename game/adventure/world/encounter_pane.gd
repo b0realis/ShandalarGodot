@@ -94,7 +94,7 @@ var spoils := {}
 ## The size factor of the choices: 1, or [constant WorldHud.BIG].
 var k := 1.0
 ## Where the pane stands: `meeting`, `riddle`, `verdict`, `stake_lost`,
-## `tribute`, `magics`, `told`, `special`, `duel`, `cards`, `bag`,
+## `tribute`, `magics`, `told`, `special`, `duel`, `exchanged`, `cards`, `bag`,
 ## `amulet`, `reward`, `pick`, `bag_full`, `lost`, `draw`, `won`,
 ## `game_over`, `done`.
 var step := ""
@@ -544,8 +544,14 @@ func _abandoned() -> void:
 
 # ------------------------------------------------------------ the spoils --
 
-## THE NEXT RESULT SCREEN, in 1997's order; the end after the last.
+## THE NEXT RESULT SCREEN, in 1997's order; the end after the last — the
+## duel's owner changes said first, whatever came [ours: [method
+## _exchanged]].
 func _next_result() -> void:
+	if not _seen.has("exchanged") and not _exchange_lines().is_empty():
+		_seen["exchanged"] = true
+		_exchanged()
+		return
 	match result:
 		WON:
 			if not _seen.has("cards"):
@@ -616,6 +622,28 @@ func _next_result() -> void:
 				offer([["go", GO_ON, true]])
 				return
 			_end()
+
+
+## [Ours] WHAT THE DUEL'S OWNER CHANGES DID (the owner's player report of
+## 2026-11-29: a Bronze Tablet, a Tempest Efreet, a Darkpact — [method
+## DuelSpoils.settle_exchanges]), before the rest of the result: a line a
+## card — "You now own Mox Pearl.", "Bronze Tablet is lost to the Witch." —
+## the full bag's loss last, over the creature's face.
+func _exchanged() -> void:
+	step = "exchanged"
+	stage.clear()
+	stage.ground("win_back_cards" if result == WON else "lose_card")
+	stage.creature_face(int(meeting["row"]), EncounterStage.FACE_AT, EncounterStage.BANNER_AT, true)
+	say(_exchange_lines())
+	offer([["go", GO_ON, true]])
+
+
+## The lines of the duel's owner changes ([method _exchanged]); none before
+## the duel is settled or with no change.
+func _exchange_lines() -> Array[String]:
+	var lines: Array[String] = []
+	lines.assign((spoils.get("exchange", {}) as Dictionary).get("lines", []))
+	return lines
 
 
 ## THE CARDS WON (`winbak01.pic`): fanned with their rarities; "Won these

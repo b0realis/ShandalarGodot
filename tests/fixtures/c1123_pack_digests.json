@@ -1,13 +1,13 @@
 {
  "1": {
-  "README.txt": "3e4ebdd2ba5063895b54109f63d129e2eb9a4696c1e5493340127eb80fed4845",
+  "README.txt": "517b9b60306d58af2066fd4ab6cf3d32561917335817468cb959ea4e6d2ad190",
   "art_entries": 754,
   "art_names": "15fbbd857b0ad26ed21051e236643d246d581e9ed6bf31f5656dd3fc6a1df757",
   "cards.json": "9266d008214ae68ce60472fa007bb462ded52d6a2b1edea26318e08cf536ded6",
   "catalog.json": "a5475adc93365d6fff90a347e2264dcbc3a9c662f8fd2c2bae4888a3931af717",
   "file_name": "Pack-1-DotP-complete.zip",
   "jobs": 373,
-  "manifest": "9a68aad6fdb2b1a8e06bb1d020f2690ad5b0bfbff7de549f2fa0b74d67cfb74e",
+  "manifest": "82888624b189c2db2da67fad54f614f99f4c2d942edb2551107076507318f7e5",
   "name": "DotP Complete",
   "picture_names": "e0d678bd8cc968095c58ff917572b65c1edaf5fa587fe7aa1536b0566f9c3d68",
   "pictures": 746
@@ -39,27 +39,27 @@
   "pictures": 204
  },
  "3": {
-  "README.txt": "54712489f67e6b5b16b173753bc747ae08297f7710ee9313f43799afa522a05b",
+  "README.txt": "a022159c86065cfd41e995ed1f41f400d7e052ed4c8c27a98de7a3ee0559c2c5",
   "art_entries": 1438,
   "art_names": "2f3f5a8b514c3c8154e0b81d61236e7dfef42f7852dcdd3cef9406785d7ed9e7",
   "cards.json": "b6580f679ce715c27bcac321512362c235ebd028e0e6f97982148e3c2d0d701e",
   "catalog.json": "b290216ebacfe7012a7a204342a077ec4fd7650572ea4b5bff8cdf24d507566b",
   "file_name": "Pack-3-Ice_Age.zip",
   "jobs": 373,
-  "manifest": "9f668c4c15429c31d8da2f1995c2ea4878cf07b081c42a9b8b711970ad4374c2",
+  "manifest": "c2015e6c6013c8ebf796d2257ca43310b629e571e4d8c700f9121ac360af6984",
   "name": "Ice Age",
   "picture_names": "6d0ee866a23add7fc67cf23aaed7daf6c89d962c08ef9f8c87225d87efd2e601",
   "pictures": 746
  },
  "4": {
-  "README.txt": "519e4afae14cceac428469a7f6440d9cf5dab68e1f28ca822a012b39c687c46f",
+  "README.txt": "a77c0bb5903e6f959bad667d7ffa1d418b45cfa27e51f2a73b374a976fea438a",
   "art_entries": 460,
   "art_names": "c3c4cc2f7ce3921b999e529f764983165a38fddfd849ccd30e185221c2005d26",
   "cards.json": "6e84e08e20131fdbc4741d58899eeed6650d807bc7f0221f417825da9e87e243",
   "catalog.json": "327c7e2b28b9aa8e7c004acc0941295dc2014f5b991ad35864c15663dec65a6b",
   "file_name": "Pack-4-Homelands.zip",
   "jobs": 115,
-  "manifest": "f96efd75bd354269f7b6311a7476fb484f8b4ca4024e1ebb83d8b0b9aff64a02",
+  "manifest": "61de046b2b2f23cbb35b45e9619f6c8830e67f78b3f7d2502cc559e3fb3677d6",
   "name": "Homelands",
   "picture_names": "24c73114e5cf543081d29abc0ed1932b767877a7de84e9939b1a77ab68c0ab3a",
   "pictures": 230
@@ -72,7 +72,7 @@
   "catalog.json": "cdbeb02af299a399336d91e90fef674f185e3a7aa0327ab5e74aee4093f8474f",
   "file_name": "Pack-5-Alliances.zip",
   "jobs": 144,
-  "manifest": "9dec00b110af76a10d6f9f059ce2c3b3dfe1ac9dce90cc1c81e8f8d875e641fb",
+  "manifest": "cf3c7f8704fc298a62ffe3d7e1a0b9476668ab621453cac2a8d9cec1aed1b9dd",
   "name": "Alliances",
   "picture_names": "29ac02b31efddba2556fd048dc782652722c331202590c19be937d97608ef781",
   "pictures": 288

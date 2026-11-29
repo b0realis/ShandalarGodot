@@ -92,6 +92,10 @@ extends RefCounted
 ##        untouched by the lead's reading g3b]). Stepping in again is a new
 ##        duel: a new stake ([method draw_stake]).
 ##      - A CONCEDED duel ("Exit duel") is a loss, as in part B.
+##      - WHATEVER CAME, the duel's owner changes stand for good (a Bronze
+##        Tablet, a Darkpact on the stake: [method DuelSpoils.settle_exchanges];
+##        the owner's player report of 2026-11-29): no ante of the creature's
+##        here, but an exchange still counts.
 ##
 ## THE HERO'S LIFE ([method hero_life], dE:847–859, duel.c 2205–2226): a life
 ## for each mana link no wizard rules, the lives carried from the world, the
@@ -586,7 +590,8 @@ static func duel_config(player: AdventurePlayer, run: Variant, duel: Dictionary)
 ## THE DUEL OF [param duel] SETTLED from [param report] ([param conceded]:
 ## "Exit duel" taken — a loss), the run [param run] told (the class doc,
 ## step 4): `{result, outcome, final, row, name, lost, journal, booted,
-## pool, lives_start, lives_end}` — `outcome` one of [constant CLEARED],
+## pool, lives_start, lives_end, exchange}` — `exchange` the duel's owner
+## changes settled ([method DuelSpoils.settle_exchanges]); `outcome` one of [constant CLEARED],
 ## [constant AGAIN], [constant THROWN_OUT], [constant LEFT], [constant
 ## BEATEN]; `lost` the cards lost ("Lost this card" each); `booted` the
 ## castle's words after a room lost. Once a duel: asked again, the same.
@@ -625,6 +630,11 @@ static func settle(player: AdventurePlayer, run: Variant, duel: Dictionary, repo
 					out["booted"] = booted_words(int(duel.get("color", 1)))
 		_:
 			out["outcome"] = AGAIN
+	# Whatever came, the duel's owner changes for good — no ante of the
+	# creature's here, but an exchange still counts (the owner's player
+	# report of 2026-11-29; [method DuelSpoils.settle_exchanges]).
+	out["exchange"] = DuelSpoils.settle_exchanges(player, report, duel, result,
+		"the %s" % CreatureBook.name_of(row), out["lost"], conceded)
 	out["pool"] = int(read(run, "life_pool", 0))
 	duel["settled"] = out
 	return out

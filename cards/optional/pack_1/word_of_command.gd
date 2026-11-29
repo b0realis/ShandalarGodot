@@ -3,9 +3,8 @@ extends CardScript
 ## The controlled player's play is [PlayerCommand]: a spell is cast although
 ## another is resolving (CR 608.2g), a land only in that player's own turn
 ## with a land drop left (CR 305.2, 305.3).
-## SIMPLIFIED (docs/simplified-cards.md, "Word of Command"): the engine's
-## payment planner taps the controlled player's lands for the cost; the
-## controller does not choose them one by one.
+## The lands that pay are tapped one by one, each named by the controller
+## ([method PlayerCommand._tap_lands]).
 
 
 func build() -> CardData:

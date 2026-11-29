@@ -74,7 +74,7 @@ var _host_controls: VBoxContainer
 var _deck_picker: Control
 var _catalog: Array = []
 var _navigation: Dictionary = {}
-var _navigation_bar: HBoxContainer
+var _navigation_bar: Container
 var _body_snapshot: Dictionary = {}
 var _deck_panel: PanelContainer
 var _deck_room_id := ""
@@ -168,9 +168,15 @@ func _ready() -> void:
 	_close_button = _button("Close", _close, Vector2(120, 38))
 	_close_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	heading.add_child(_close_button)
-	var navigation := SgLobbyStyle.row(column)
+	# A FLOW, not a row: six tabs are wider than a 640-wide window, and
+	# there the last ones fold onto a second line (2026-11-29).
+	var navigation := HFlowContainer.new()
+	navigation.add_theme_constant_override("h_separation", 12)
+	navigation.add_theme_constant_override("v_separation", 8)
+	column.add_child(navigation)
 	_navigation_bar = navigation
-	for entry in [["Overview", "home"], ["Identity", "identity"], ["Host Game", "host"], ["Game Browser", "browser"], ["Tournament", "tournament"]]:
+	for entry in [["Overview", "home"], ["Identity", "identity"], ["Host Game", "host"], ["Game Browser", "browser"], ["Tournament", "tournament"],
+		[UNSUPPORTED_TAB, "unsupported"]]:
 		var button := _button(entry[0], _show_page.bind(entry[1]), Vector2(100, 36))
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.toggle_mode = true
@@ -186,7 +192,7 @@ func _ready() -> void:
 	_connection_controls.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_connection_controls.add_theme_constant_override("separation", 14)
 	_content_scroll.add_child(_connection_controls)
-	for key in ["home", "identity", "host", "browser", "tournament"]:
+	for key in ["home", "identity", "host", "browser", "tournament", "unsupported"]:
 		var page := VBoxContainer.new()
 		page.name = key.capitalize() + "Window"
 		page.add_theme_constant_override("separation", 14)
@@ -196,6 +202,7 @@ func _ready() -> void:
 	_build_identity(_pages.identity)
 	_build_host(_pages.host)
 	_build_browser(_pages.browser)
+	_build_unsupported(_pages.unsupported)
 	_expand_tournament = SgLobbyStyle.button("Expand Tournament Hall", _open_master)
 	_pages.tournament.add_child(_expand_tournament)
 	_tournament_panel = SgTournamentPanel.new()
@@ -286,6 +293,26 @@ func _build_home(page: VBoxContainer) -> void:
 		caption.add_theme_color_override("font_color", UiChrome.ACCENT)
 		lines.add_child(caption)
 		lines.add_child(_label(entry[1], 16))
+
+## THE CARDS A NETWORK TABLE CANNOT PLAY (the owner, 2026-11-29: "a tab —
+## unsupported cards in LAN play — and list this card with an
+## explanation"): one line a card, from the list the cast refusal reads
+## ([LanUnsupported]), so the page and the table say the same.
+const UNSUPPORTED_TAB := "Unsupported cards"
+
+
+func _build_unsupported(page: VBoxContainer) -> void:
+	var body := SgLobbyStyle.column(page, "Not supported in LAN play")
+	body.add_child(_label("These cards cannot be cast at a network table: the card stays in your hand, and the table says why. At a local table they play as printed.", 16))
+	var list := VBoxContainer.new()
+	list.name = "UnsupportedCards"
+	list.add_theme_constant_override("separation", 8)
+	body.add_child(list)
+	for line in LanUnsupported.lines():
+		list.add_child(_label(line, 17))
+	var actions := SgLobbyStyle.row(body)
+	actions.add_child(_button("Back", _show_page.bind("home")))
+
 
 func _build_identity(page: VBoxContainer) -> void:
 	var body := SgLobbyStyle.column(page, "Your name at the table")
@@ -591,7 +618,7 @@ func _save_identity() -> void:
 
 
 func _show_page(page: String) -> void:
-	if page not in ["home", "identity", "host", "browser", "room", "tournament"]:
+	if page not in ["home", "identity", "host", "browser", "room", "tournament", "unsupported"]:
 		return
 	if page == "identity" and (client.has_session() or client.online or client.connecting() or service != null):
 		_notice_text = "Your current guest name stays fixed until you disconnect."
@@ -1142,7 +1169,8 @@ func _refresh() -> void:
 	if client.online: SgLobbyStyle.close_window(_invite_window)
 	_close_button.text = "Confirm close" if _confirm_close else "Close"
 	_title.text = {"home": "SGManalink", "identity": "Identity", "host": "Host Game",
-		"browser": "Game Browser", "room": "Duel room", "tournament": "LAN Tournament"}[_page]
+		"browser": "Game Browser", "room": "Duel room", "tournament": "LAN Tournament",
+		"unsupported": UNSUPPORTED_TAB}[_page]
 	for key in _pages:
 		_pages[key].visible = key == _page
 		_navigation[key].set_pressed_no_signal(key == _page)

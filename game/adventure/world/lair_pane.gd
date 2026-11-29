@@ -40,7 +40,7 @@ var _ghost_amulet := ""
 ## ([method LairDuels.settle]), `{}` before it.
 var duel_setup := {}
 var duel_spoils := {}
-## Where the duel stands: `""`, `offer`, `duel`, `won`, `over`.
+## Where the duel stands: `""`, `offer`, `duel`, `exchanged`, `won`, `over`.
 var duel_step := ""
 var _duel: WorldDuels
 var _music: AudioStreamPlayer
@@ -240,6 +240,21 @@ func _after_duel(report: DuelReport) -> void:
 	duel_spoils = LairDuels.settle(player, duel_setup, report, _duel != null and _duel.conceded)
 	visible = true
 	show_cards([])
+	var lines: Array = (duel_spoils.get("exchange", {}) as Dictionary).get("lines", [])
+	if not lines.is_empty():
+		# [Ours] What the duel's owner changes did, before the rest (the
+		# owner's player report of 2026-11-29; [method
+		# DuelSpoils.settle_exchanges]): a line a card.
+		duel_step = "exchanged"
+		say(lines)
+		offer([["exchanged", "Continue", true]])
+		return
+	_after_exchange()
+
+
+## The duel's result after its owner changes: a win's cards shown, else on
+## to the lair's end.
+func _after_exchange() -> void:
 	if int(duel_spoils["result"]) == LairDuels.WON and not (duel_spoils["cards"] as Array).is_empty():
 		_cards_won()
 		return
@@ -344,6 +359,9 @@ func choose(action: String) -> void:
 			_start_duel()
 		"won":
 			_after_cards()
+		"exchanged":
+			if duel_step == "exchanged":
+				_after_exchange()
 		"leave":
 			leave_lair()
 		_:
@@ -393,6 +411,9 @@ func done() -> bool:
 ## hero's and the lair is left.
 func leave_lair() -> void:
 	if _done or duel_step == "duel":
+		return
+	if duel_step == "exchanged":
+		_after_exchange()
 		return
 	if duel_step == "won":
 		_after_cards()

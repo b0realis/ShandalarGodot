@@ -8,5 +8,5 @@
   "minimum_game_version": "0.20.0",
   "set_order": ["2ed", "arn", "atq", "leg", "drk", "4ed", "past", "phpr"],
   "description": "Adds the 373 named set entries missing from the default pool: 369 cross-set reprints and four new rules identities, completing all eight Duels of the Planeswalkers card-group checklists.",
-  "rules_note": "Chaos Orb, Falling Star, Shahrazad, and Word of Command use clearly marked digital adaptations because their tabletop procedures cannot be reproduced faithfully in this duel interface. Reprints share one name-based rules identity and the same copy accounting."
+  "rules_note": "Chaos Orb and Falling Star use clearly marked digital adaptations because their tabletop procedures cannot be reproduced faithfully in this duel interface; Word of Command plays as printed, and Shahrazad plays its sub-battle on a table of its own (not in LAN play). Reprints share one name-based rules identity and the same copy accounting."
 }

@@ -36,6 +36,10 @@ func test_every_adaptation_labels_itself() -> void:
 			# The printed card since 0.70.16 (engine/player_command.gd).
 			assert_true(card.oracle_text.begins_with("Look at target opponent's hand"))
 			continue
+		if String(name) == "Shahrazad":
+			# The printed card since 0.70.17 (engine/subgame.gd).
+			assert_true(card.oracle_text.begins_with("Players play a Magic subgame"))
+			continue
 		assert_true(card.oracle_text.begins_with("Digital adaptation —"),
 			String(name))
 
@@ -181,7 +185,15 @@ func test_ai_uses_word_of_command_and_nothing_is_discarded() -> void:
 	advance_to_step(Mtg.Step.MAIN1)
 	var ai := _wizard()
 	add_mana(0, Mtg.ManaColor.B, 2)
-	assert_eq(ai.act(g), "cast Word of Command")
+	# Since 0.70.17 the computer reads the forced play (engine/ai/
+	# command_reads.gd): with no land of theirs to pay with, nothing in
+	# that hand can be played, so it keeps the card.
+	assert_eq(ai.act(g), "pass")
+	# Cast it anyway, in the next step: it resolves and discards nothing.
+	assert_ok(g.pass_priority(1))
+	assert_eq(g.priority_player, 0)
+	add_mana(0, Mtg.ManaColor.B, 2)
+	assert_ok(g.cast_spell(0, word, [TargetRef.player(1)]))
 	resolve_stack()
 	# No land to pay with and not their turn: nothing in that hand can be
 	# played, and Word of Command discards nothing.

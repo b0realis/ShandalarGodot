@@ -13,12 +13,12 @@ alternate-art printings of the same name inside the same set.
 
 Four distinct cards are absent from the default 897-card pool because
 their printed procedures require dexterity, a subgame, or control of
-another player. Pack 1 supplies bounded digital adaptations:
+another player. Pack 1 supplies bounded digital adaptations for two:
 
   Chaos Orb       first flips a coin, then may destroy one random permanent.
   Falling Star    flips once for each of one or two chosen creatures.
-  Shahrazad       resolves its half-life result with a coin flip.
-  Word of Command becomes a targeted nonland discard choice.
+  Shahrazad       plays as printed: a sub-battle on its own table (not in LAN play).
+  Word of Command plays as printed: its caster controls the chosen play.
 
 Every adapted card says "Digital adaptation" in its displayed rules text.
 The exact deviations, reusable engine mechanics, and AI policies are recorded

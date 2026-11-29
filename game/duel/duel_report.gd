@@ -14,10 +14,14 @@ extends RefCounted
 ## THE ANTE IS REPORTED BY OWNER, AND NOTHING SETTLES IT. The engine keeps a
 ## card in the ante array of the player who OWNS it, and ownership, not the
 ## pile, decides who keeps what (docs/duel-todo.md §7) — a Bronze Tablet, a
-## Tempest Efreet or a Darkpact changes an owner for good mid-duel, and
-## [member owner_changes] lists every such change. The adventure moves its
-## own cards: on a win the creature's stake ([member ante] [1]) joins the
-## collection, on a loss the adventurer's own ([member ante] [0]) leaves it.
+## Tempest Efreet, a Timmerian Fiends or a Darkpact changes an owner for good
+## mid-duel, and [member owner_changes] lists every such change. The
+## adventure moves its own cards: the stakes from its own record (on a win
+## the creature's joins the collection, on a loss the adventurer's own
+## leaves it), and every owner change of a finished duel for good (the
+## owner's player report of 2026-11-29: [method DuelSpoils.settle_exchanges]
+## — told the stakes apart by [member stakes], the cards the duel lent by
+## [member dealt]).
 
 ## [member result]'s three values.
 const WIN := 1
@@ -47,6 +51,15 @@ var ante: Array = [[], []]
 ## Every permanent change of owner during the duel, in order
 ## (`MtgGame.owner_changes`): `{"id", "card", "from", "to"}`.
 var owner_changes: Array[Dictionary] = []
+## The instance ids in each seat's ante AS THE DUEL WAS DEALT — the stakes
+## the adventure settles itself — `[[ids], [ids]]`: the holder's to fill,
+## from [method stakes_of] read after the deal ([WorldDuels]); empty when
+## none did.
+var stakes: Array = [[], []]
+## Each seat's cards as the duel was DEALT, by name — its deck, its stakes
+## made from outside it and its cards in play at the start ([DuelConfig]
+## `decks`, `ante_extras`, `start_in_play`); empty without a config.
+var dealt: Array = [[], []]
 ## How many turns were begun.
 var turns := 0
 
@@ -72,6 +85,27 @@ static func of(game: MtgGame, config: DuelConfig = null) -> DuelReport:
 	out.hero_life = out.lives_end[0]
 	out.owner_changes.assign(game.owner_changes.duplicate(true))
 	out.turns = game.turn_number
+	if config != null:
+		for pid in 2:
+			var cards: Array[String] = []
+			for list in [config.decks, config.ante_extras, config.start_in_play]:
+				for card_name in DuelConfig.seat_names(list, pid):
+					cards.append(String(card_name))
+			out.dealt[pid] = cards
+	return out
+
+
+## The instance ids in each seat's ante of [param game] now, `[[ids], [ids]]`
+## — read just after the deal, the duel's stakes ([member stakes]).
+static func stakes_of(game: MtgGame) -> Array:
+	var out: Array = [[], []]
+	if game == null or game.players.size() != 2:
+		return out
+	for pid in 2:
+		var ids: Array[int] = []
+		for inst in game.players[pid].ante:
+			ids.append(inst.id)
+		out[pid] = ids
 	return out
 
 

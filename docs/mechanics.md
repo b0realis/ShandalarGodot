@@ -1022,7 +1022,8 @@ are tracked in `docs/ROADMAP.md`, card-visible consequences in
 - **Chaos Orb, Falling Star, Shahrazad and Word of Command** remain excluded
   from the default 897-card core (the same exclusions as s30). Optional Pack 1
   supplies clearly labelled digital adaptations: coin-gated random permanent
-  destruction, coin flips for at most two creatures and a half-life subgame stand-in; Word of Command
+  destruction and coin flips for at most two creatures; Shahrazad is the printed card since 0.70.17 on a
+  local table (a nested `MtgGame`, `engine/subgame.gd`; not castable in LAN play, `engine/lan_unsupported.gd`); Word of Command
   is the printed card since 0.70.16 (the controller answers the controlled seat's questions:
   `PlayerCommand`, the redirect in `DecisionAgent`'s funnel; only the choice of which lands pay is the planner's). They register only while Pack 1 is enabled. The full
   classification and lift criteria are in `docs/pack-1-mechanics.md`; every

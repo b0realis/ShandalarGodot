@@ -1983,6 +1983,18 @@ func _strip_abilities(inst: CardInstance) -> void:
 		_restore_newer_durationless_grants(inst)
 
 
+## The timestamp of the newest "loses all abilities" that strips
+## [param inst] this recalculation ([member _silence_strips]), -1 for none.
+## A grant stamped later survives it (CR 613.7) — read for the abilities an
+## engine rule carries for a card (MtgGame.glyph_holds).
+func last_strip_of(inst: CardInstance) -> int:
+	var last := -1
+	for strip in _silence_strips:
+		if int(strip["ts"]) > last and (strip["victims"] as Array).has(inst):
+			last = int(strip["ts"])
+	return last
+
+
 ## Pack 9 bug pass (h4-4): put back on [param inst] the durationless grants
 ## ([member CardInstance.added_keywords] / [member
 ## CardInstance.added_protection]) stamped later than the newest silencer

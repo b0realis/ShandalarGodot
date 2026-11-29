@@ -4855,7 +4855,9 @@ built here, for the adventure's duels — `DuelSpoils`, above):
   nothing should until there is a collection to move it into.
 - **A DRAW gives each player their own stake back** — manual p.168, *"you
   would both take back your own ante"* (§6.16 and §6.20f).
-- **Ownership, not the pile, decides who keeps what.** Bronze Tablet,
+- **Ownership, not the pile, decides who keeps what.** (Built 2026-11-29 for
+  the adventure: `DuelSpoils.settle_exchanges`, every finished duel, the net
+  change per card, stakes counted once.) Bronze Tablet,
   Tempest Efreet and Darkpact change `CardInstance.owner_id` permanently
   mid-duel, and that is the value the settlement must read.
 - **A dungeon duel has no ante at all** (FAQ 1.21: *"You do NOT get ante

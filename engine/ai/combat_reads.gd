@@ -58,6 +58,23 @@ extends RefCounted
 ##    reading owns the main-phase cast of (Corpse Dance) is given the cold
 ##    stop and the ambush too ([method made_for_a_turn]).
 ##
+##  * THE PUMP THAT LASTS WHILE TAPPED (the owner's play note 2026-11-27,
+##    "doesn't use Tawnos's Weaponry at all": "{2}, {T}: Target creature
+##    gets +1/+1 for as long as this artifact remains tapped", "You may
+##    choose not to untap …"): taken up at a quiet moment on the creature
+##    that carries it best, kept for the blocks when blocks are to come
+##    and then the trick that turns a fight ([method weapon_option]); and
+##    the untap step's question answered ([method untap_answer]).
+##  * THE DAMAGE OUR OWN CREATURE WANTS ("didn't ping its Fungusaur at
+##    all"): a repeatable damage ability with no kill and no life in reach
+##    is aimed at our creature that grows from damage it lives through
+##    ([method ping_option]).
+##  * THE BODY KEPT HOME UNDER A FLIP of our own permanents (Sands of
+##    Time) pays two attacks and a block for one block ([method
+##    _under_flip], a line of [method under_locks]).
+##  * WHICH REGENERATION SHIELD a destruction of our creature uses, read
+##    off the labels the engine gives the shields ([method shield_pick]).
+##
 ## All of it behind [member AiProfile.forecasts_tactics], which every
 ## standard rung ships on: the gate off is the pilot as it was. A table
 ## with no such body and no trampler asks nothing here beyond one pass
@@ -825,6 +842,12 @@ static func one_turn_option(g: MtgGame, pilot, inst: CardInstance, index: int, m
 		old: Variant) -> Variant:
 	if not pilot.profile.forecasts_tactics:
 		return old
+	if old == null:   # round 6: the weapon taken up, the ping at our own gainer
+		var idle: Variant = weapon_option(g, pilot, inst, index, moment)
+		if idle == null:
+			idle = ping_option(g, pilot, inst, index, moment)
+		if idle != null:
+			return idle
 	var ability: ActivatedAbility = inst.cur_activated_abilities[index]
 	if not one_turn_line(ability.text):
 		if old == null and evasion_line(ability.text):
@@ -1123,7 +1146,10 @@ static func swings_back(g: MtgGame, pilot, inst: CardInstance, could: int) -> in
 ## body stays home, an untapped blocker for as long as the lock lasts. A
 ## body with a printed untap of its own is the older readings'.
 static func under_locks(g: MtgGame, pilot, attackers: Array, defender: int) -> Array:
-	if not pilot.profile.forecasts_tactics or attackers.is_empty():
+	if not pilot.profile.forecasts_tactics:
+		return attackers
+	attackers = _under_flip(g, pilot, attackers, defender)   # a body kept home under a flip of ours
+	if attackers.is_empty():
 		return attackers
 	var held: Array[CardInstance] = []
 	for id in attackers:
@@ -1326,4 +1352,614 @@ static func landwalk_pick(g: MtgGame, pilot, prompt: String, options: Array) -> 
 		for i in options.size():
 			if land.cur_subtypes.has(String(options[i]).to_lower()):
 				return i
+	return -1
+
+
+# --------------------------------------- the pump that lasts while tapped --
+
+## A weapon is moved off the creature it arms for one this much better.
+const MOVE_MARGIN := 2.0
+
+static var _weapons: Dictionary = {}
+static var _weapon_rx: RegEx = null
+
+
+## The +N/+M an ability's own line ([param text]) gives a creature "for as
+## long as this … remains tapped" ("{2}, {T}: Target creature gets +1/+1
+## for as long as Tawnos's Weaponry remains tapped."): [code][N, M][/code],
+## or [code][][/code] for any other line. Cached by the line.
+static func weapon_line(text: String) -> Array:
+	_makers_lock.lock()
+	var known: Variant = _weapons.get(text)
+	_makers_lock.unlock()
+	if known != null:
+		return known
+	if _weapon_rx == null:
+		_weapon_rx = RegEx.create_from_string(
+			"target creature( you control)? gets ([+-]\\d+)/([+-]\\d+) for as long as [^.]*remains tapped")
+	var found: Array = []
+	var hit := _weapon_rx.search(text.to_lower())
+	if hit != null:
+		found = [hit.get_string(2).to_int(), hit.get_string(3).to_int()]
+	_makers_lock.lock()
+	_weapons[text] = found
+	_makers_lock.unlock()
+	return found
+
+
+## The pump of [param ability] of a card [param data]: its own line, or —
+## where the card script words the ability its own way and the card has
+## no other ability — the printed line of the card.
+static func _pump_of(data: CardData, ability: ActivatedAbility) -> Array:
+	var pump := weapon_line(ability.text)
+	if pump.is_empty() and data.activated_abilities.size() == 1:
+		pump = weapon_line(data.oracle_text)
+	return pump
+
+
+static func _weapon_among(data: CardData, abilities: Array) -> int:
+	if not data.may_skip_untap:
+		return -1
+	for index in abilities.size():
+		var ability: ActivatedAbility = abilities[index]
+		if not ability.tap_cost or _weapon_spec(ability) == null:
+			continue
+		var pump := _pump_of(data, ability)
+		if not pump.is_empty() and int(pump[0]) >= 0 and int(pump[1]) >= 0 \
+				and int(pump[0]) + int(pump[1]) > 0:
+			return index
+	return -1
+
+
+## Is [param data] a weapon: a permanent that may stay tapped, with a
+## {T} ability that gives one creature of our choice +N/+M for as long as
+## it does, and only helps (no minus in it)?
+static func is_weapon(data: CardData) -> bool:
+	return _weapon_among(data, data.activated_abilities) >= 0
+
+
+## The live ability of [param inst] that makes it a weapon; -1 for none.
+static func weapon_index(inst: CardInstance) -> int:
+	return _weapon_among(inst.data, inst.cur_activated_abilities)
+
+
+static func _weapon_spec(ability: ActivatedAbility) -> TargetSpec:
+	var spec: TargetSpec = null
+	for e in ability.effects:
+		if e.target_spec != null:
+			if spec != null:
+				return null
+			spec = e.target_spec
+	return spec
+
+
+## WHEN THE WEAPON IS TAKEN UP — a line of [method one_turn_option] for an
+## ability no older reading knows (null: not this shape, or not a moment
+## of its own; {}: not now). The bonus stays for as long as the weapon is
+## kept tapped, so it is bought once and at any quiet moment: after our
+## combat, or at their end step, on the creature of ours that carries it
+## best ([method _carrier_worth]). Before our attack it is taken up only
+## when no blocks are to come (nothing of theirs untapped, or a pilot that
+## holds nothing back); otherwise it waits for the blocks, and is then the
+## trick that turns a fight ([method _weapon_trick]).
+static func weapon_option(g: MtgGame, pilot, inst: CardInstance, index: int,
+		moment: String) -> Variant:
+	if not inst.data.may_skip_untap or weapon_index(inst) != index:
+		return null
+	var ability: ActivatedAbility = inst.cur_activated_abilities[index]
+	var spec := _weapon_spec(ability)
+	if spec == null:
+		return null
+	var pump := _pump_of(inst.data, ability)
+	var bonus := Vector2i(int(pump[0]), int(pump[1]))
+	var pid: int = pilot.pid
+	var foe := g.opponent_of(pid)
+	if not g.stack.is_empty():
+		return {}
+	if moment == "RESPONSE":
+		if g.current_step() != Mtg.Step.DECLARE_BLOCKERS or g.combat.attackers.is_empty() \
+				or g.awaiting_blockers or g.combat_damage_prevented:
+			return {}
+		return _weapon_trick(g, pilot, inst, spec, bonus)
+	if moment == "MAIN":
+		if g.active_player != pid:
+			return {}
+		if g.current_step() == Mtg.Step.MAIN1 and pilot.profile.holds_instants \
+				and not g.no_attacks_this_turn and pilot._has_attackers(g) \
+				and not pilot._untapped_creatures(g, foe).is_empty():
+			return {}   # kept for the blocks
+	elif moment != "SINK":
+		return null
+	var best := _best_carrier(g, pilot, inst, spec, bonus)
+	if best == null:
+		return {}
+	return {"value": float(bonus.x + bonus.y), "targets": [TargetRef.card(best)],
+		"bar": pilot.ABILITY_BAR_SINK}
+
+
+## What [param body], a creature of ours, makes of the bonus: what it is
+## worth, the power again when it attacks, and once more when it flies.
+## [param carried]: it wears the bonus now, which is then taken off first.
+static func _carrier_worth(pilot, body: CardInstance, bonus: Vector2i,
+		carried := false) -> float:
+	var worth: float = Evaluator.permanent_value(body, pilot.profile)
+	var power := body.cur_power
+	if carried:
+		worth -= float(bonus.x + bonus.y)
+		power -= bonus.x
+	if bonus.x > 0 and power > 0 and not body.has_keyword(Mtg.Keyword.DEFENDER) \
+			and not body.cur_cant_attack:
+		worth += float(bonus.x)
+		if body.has_keyword(Mtg.Keyword.FLYING) or not body.cur_landwalk.is_empty():
+			worth += float(bonus.x)
+	return worth
+
+
+## The creatures of ours the weapon may arm: on the table for good, and
+## not one a target kills.
+static func _carriers(g: MtgGame, pilot, weapon: CardInstance, spec: TargetSpec) -> Array[CardInstance]:
+	var out: Array[CardInstance] = []
+	for ref in spec.legal_targets(g, weapon):
+		if ref.is_player:
+			continue
+		var body := g.find_instance(ref.instance_id)
+		if body == null or body.zone != Mtg.Zone.BATTLEFIELD or body.controller_id != pilot.pid \
+				or not body.is_creature() or body.phased_out or fleeting(g, body) != STAYS \
+				or pilot._aims_at_own_fragile(g, [ref]):
+			continue
+		out.append(body)
+	return out
+
+
+static func _best_carrier(g: MtgGame, pilot, weapon: CardInstance, spec: TargetSpec,
+		bonus: Vector2i) -> CardInstance:
+	var best: CardInstance = null
+	var best_worth := 0.0
+	for body in _carriers(g, pilot, weapon, spec):
+		var worth := _carrier_worth(pilot, body, bonus)
+		if best == null or worth > best_worth:
+			best = body
+			best_worth = worth
+	return best
+
+
+## THE WEAPON AS A TRICK, blocks declared and no damage dealt yet: on a
+## creature of ours in the fight whose one opponent then no longer kills
+## it, or now dies to it (the pilot's own kill test, [method
+## AiPlayer._dies_to]); or on our unblocked attacker when the bonus is
+## their last life — or when that attacker is the one that would carry
+## the weapon anyway. {} when it turns nothing: the quiet moment has it.
+static func _weapon_trick(g: MtgGame, pilot, weapon: CardInstance, spec: TargetSpec,
+		bonus: Vector2i) -> Dictionary:
+	var pid: int = pilot.pid
+	var foe := g.opponent_of(pid)
+	var ours_attack := g.active_player == pid
+	var carriers := _carriers(g, pilot, weapon, spec)
+	var free := 0   # what our unblocked attackers deal as it stands
+	if ours_attack:
+		for id in g.combat.attackers:
+			var attacker := g.find_instance(int(id))
+			if attacker != null and attacker.controller_id == pid \
+					and not g.combat.blocked_attackers.has(attacker.id) \
+					and g.combat.blockers_of(attacker.id).is_empty():
+				free += maxi(attacker.cur_power, 0)
+	var favourite := _best_carrier(g, pilot, weapon, spec, bonus)
+	var best: CardInstance = null
+	var best_gain := 0.0
+	for body in carriers:
+		var gain := 0.0
+		var rival: CardInstance = null
+		if g.combat.attackers.has(body.id):
+			var blockers: Array[int] = g.combat.blockers_of(body.id)
+			if blockers.is_empty() and not g.combat.blocked_attackers.has(body.id):
+				if bonus.x > 0:
+					var life: int = g.players[foe].life
+					if free < life and free + bonus.x >= life:
+						gain = pilot.LETHAL_WORTH
+					elif body == favourite:
+						gain = float(bonus.x) * 0.75
+			elif blockers.size() == 1:
+				rival = g.find_instance(blockers[0])
+		elif g.combat.blocks.has(body.id):
+			var attacker_id := int(g.combat.blocks[body.id])
+			if g.combat.blockers_of(attacker_id).size() == 1:
+				rival = g.find_instance(attacker_id)
+		if rival != null and rival.zone == Mtg.Zone.BATTLEFIELD:
+			if pilot._dies_to(g, body, rival) and not pilot._dies_to(g, body, rival, bonus):
+				gain += float(pilot._own_value(g, body))
+			if not pilot._dies_to(g, rival, body) \
+					and pilot._dies_to(g, rival, body, Vector2i.ZERO, bonus):
+				gain += float(pilot._victim_value(g, rival))
+		if gain > best_gain:
+			best = body
+			best_gain = gain
+	if best == null:
+		return {}
+	return {"value": float(bonus.x + bonus.y) + best_gain, "targets": [TargetRef.card(best)]}
+
+
+## The creature a tapped weapon arms now (the engine's own question of the
+## untap step, [method MtgGame._is_sustaining], and the object its memory
+## names); null when it arms none.
+static func _held_by(g: MtgGame, weapon: CardInstance) -> CardInstance:
+	if not g._is_sustaining(weapon):
+		return null
+	var id := -1
+	if weapon.memory.has("holding"):
+		id = int(weapon.memory["holding"])
+	else:
+		for key in weapon.memory:
+			var row: Variant = weapon.memory[key]
+			if String(key).ends_with("held") and row is Array and not (row as Array).is_empty() \
+					and row[0] is int:
+				id = int(row[0])
+	var held := g.find_instance(id) if id >= 0 else null
+	if held == null or held.zone != Mtg.Zone.BATTLEFIELD or not held.is_creature():
+		return null
+	return held
+
+
+## "UNTAP <NAME>?" ([method MtgGame._untap_step]'s two lines, "Untap
+## <name>." / "Don't untap.") for a weapon of ours: 0 untap, 1 keep it
+## tapped, -1 the engine's hint (it keeps what arms something). Untapped
+## — the bonus ends, the weapon is free again — when the creature it arms
+## is no longer ours, or when another of ours would carry it better by
+## [constant MOVE_MARGIN] and our lands pay for the move; never when the
+## creature lives by the bonus.
+static func untap_answer(g: MtgGame, pilot, options: Array) -> int:
+	if options.size() != 2 or String(options[1]) != "Don't untap.":
+		return -1
+	var label := String(options[0])
+	if not label.begins_with("Untap ") or not label.ends_with("."):
+		return -1
+	var card_name := label.substr(6, label.length() - 7)
+	var pick := -2
+	for perm in g.players[pilot.pid].battlefield:
+		if not perm.tapped or perm.phased_out or perm.data.card_name != card_name \
+				or not perm.data.may_skip_untap or perm.cur_abilities_silenced:
+			continue
+		var one := _weapon_untap(g, pilot, perm)
+		if one < 0 or (pick != -2 and pick != one):
+			return -1   # no weapon, or two of a name that differ: the hint
+		pick = one
+	return maxi(pick, -1)
+
+
+static func _weapon_untap(g: MtgGame, pilot, weapon: CardInstance) -> int:
+	var index := weapon_index(weapon)
+	if index < 0:
+		return -1
+	var held := _held_by(g, weapon)
+	if held == null:
+		return -1
+	var ability: ActivatedAbility = weapon.cur_activated_abilities[index]
+	var pump := _pump_of(weapon.data, ability)
+	var bonus := Vector2i(int(pump[0]), int(pump[1]))
+	if held.controller_id != pilot.pid:
+		return 0
+	if held.cur_toughness - bonus.y <= held.damage:
+		return 1
+	var spec := _weapon_spec(ability)
+	if spec == null:
+		return -1
+	var lands := 0
+	for perm in g.players[pilot.pid].battlefield:
+		if perm.is_land() and not perm.phased_out:
+			lands += 1
+	if lands < ability.cost.mana_value():
+		return -1
+	var best := _best_carrier(g, pilot, weapon, spec, bonus)
+	if best != null and best != held and _carrier_worth(pilot, best, bonus) \
+			> _carrier_worth(pilot, held, bonus, true) + MOVE_MARGIN:
+		return 0
+	return -1
+
+
+# -------------------------------------- the damage our own creature wants --
+
+## What one +1/+1 counter is worth (a point of power and one of toughness).
+const GROWTH_WORTH := 2.0
+
+static var _gain_lines: Dictionary = {}
+
+
+## Does [param inst] gain from damage it lives through — a live trigger of
+## its own, "Whenever this creature (its name) is dealt damage, put a
+## +1/+1 counter on it" (Fungusaur)?
+static func gains_from_damage(inst: CardInstance) -> bool:
+	for trigger in inst.cur_triggered_abilities:
+		if trigger.listens(Mtg.EventType.WAS_DEALT_DAMAGE) \
+				and _gain_line(String(trigger.text), inst.data.card_name):
+			return true
+	return false
+
+
+static func _gain_line(text: String, card_name: String) -> bool:
+	var key := card_name + "|" + text
+	_makers_lock.lock()
+	var known: Variant = _gain_lines.get(key)
+	_makers_lock.unlock()
+	if known != null:
+		return known
+	var line := text.to_lower()
+	var found: bool = (line.begins_with("whenever this creature is dealt damage, put ") \
+			or line.begins_with("whenever %s is dealt damage, put " % card_name.to_lower())) \
+		and line.contains("+1/+1 counter") and not line.contains("-1/-1") \
+		and not line.contains("sacrifice")
+	_makers_lock.lock()
+	_gain_lines[key] = found
+	_makers_lock.unlock()
+	return found
+
+
+## THE PING AT OUR OWN CREATURE — a line of [method one_turn_option] for a
+## repeatable damage ability ({T} or mana, nothing given up) the older
+## reading aims at their creatures and their face only (null: that reading
+## stands). When it has no kill ([method AiPlayer._best_victim]) and their
+## life is not in its reach (three shots of it), the damage goes to a
+## creature of ours that gains from damage ([method gains_from_damage])
+## and lives through it with the damage it already carries — at their end
+## step, combat over and our untap next; a pilot that holds nothing for
+## their turn does it after its own combat. The engine says whether it
+## grows: the activation is forecast under the search journal
+## ([method _ping_forecast]), so a table that punishes the damage
+## (Repercussion, a doubling) answers for itself.
+static func ping_option(g: MtgGame, pilot, inst: CardInstance, index: int,
+		moment: String) -> Variant:
+	if not g.has_trigger_listener(Mtg.EventType.WAS_DEALT_DAMAGE) or not g.stack.is_empty():
+		return null
+	var pid: int = pilot.pid
+	if moment == "SINK":
+		if g.active_player == pid or g.current_step() != Mtg.Step.END:
+			return null
+	elif moment == "MAIN":
+		if pilot.profile.holds_instants or g.active_player != pid \
+				or g.current_step() != Mtg.Step.MAIN2:
+			return null
+	else:
+		return null
+	var ability: ActivatedAbility = inst.cur_activated_abilities[index]
+	if ability.sacrifice_cost or ability.cost.has_x or ability.discard_cost > 0 \
+			or ability.random_discard_cost > 0 or ability.counter_cost_kind != "" \
+			or ability.sacrifice_filter.is_valid():
+		return null
+	var gainers: Array[CardInstance] = []
+	for body in g.players[pid].battlefield:
+		if body != inst and body.is_creature() and not body.phased_out \
+				and not body.cur_triggered_abilities.is_empty() and gains_from_damage(body):
+			gainers.append(body)
+	if gainers.is_empty():
+		return null
+	var intent := EffectIntent.read(ability.effects, inst.data.card_name)
+	if intent.damage <= 0 or intent.target_spec == null or intent.self_damage > 0 \
+			or intent.removes or intent.bounces:
+		return null
+	if pilot._sacrifice_price(g, inst, ability) > 0.0:
+		return null
+	if pilot._best_victim(g, inst, intent, 0) != null:
+		return null   # a kill is the better shot
+	var foe := g.opponent_of(pid)
+	if pilot._spec_allows_player(intent.target_spec, g, inst, foe) \
+			and g.players[foe].life <= intent.damage * 3:
+		return null   # their life is in reach: the face
+	var best: CardInstance = null
+	for body in gainers:
+		var ref := TargetRef.card(body)
+		if body.cur_toughness - body.damage <= intent.damage \
+				or not intent.target_spec.is_legal(g, ref, inst) \
+				or pilot._aims_at_own_fragile(g, [ref]):
+			continue
+		if best != null and Evaluator.permanent_value(body, pilot.profile) \
+				<= Evaluator.permanent_value(best, pilot.profile):
+			continue
+		if _ping_forecast(g, pilot, inst, index, ref, body):
+			best = body
+	if best == null:
+		return null
+	return {"value": GROWTH_WORTH, "targets": [TargetRef.card(best)], "bar": pilot.ABILITY_BAR_SINK}
+
+
+## One activation aimed at [param body], forecast as [method
+## _evasion_forecast] forecasts: is the creature still ours on the table
+## with more +1/+1 counters than before, and our life what it was?
+static func _ping_forecast(g: MtgGame, pilot, inst: CardInstance, index: int,
+		ref: TargetRef, body: CardInstance) -> bool:
+	var pid: int = pilot.pid
+	var me := g.players[pid]
+	var counters := int(body.counters.get("+1/+1", 0))
+	var life: int = me.life
+	var nested := g.undo_log != null
+	var mark := g.make_mark()
+	g._rec_turn()
+	g._rec(g, &"agents")
+	var seats: Array[DecisionAgent] = [DecisionAgent.new(), DecisionAgent.new()]
+	seats[pid] = pilot
+	g.agents = seats
+	for color in [1, 2, 4, 8, 16, 32]:
+		me.mana_pool.add(color, 60)
+	var depth := g.stack.size()
+	var step := g.current_step()
+	var grows := false
+	if g.activate_ability(pid, inst, index, [ref], 0) == "":
+		var guard := 0
+		var stuck := false
+		while g.stack.size() > depth and not g.game_over and guard < 60:
+			if g.pass_priority(g.priority_player) != "":
+				stuck = true
+				break
+			guard += 1
+		grows = not stuck and not g.game_over and g.stack.size() <= depth \
+			and g.current_step() == step and body.zone == Mtg.Zone.BATTLEFIELD \
+			and body.controller_id == pid and me.life >= life \
+			and int(body.counters.get("+1/+1", 0)) > counters
+	g.unmake_to(mark)
+	if not nested:
+		g.end_search()
+	return grows
+
+
+# ----------------------------------------- the body kept home under a flip --
+
+## UNDER A FLIP OF OUR OWN PERMANENTS ([method OwnGoal.flips]: "untaps each
+## tapped … and taps each untapped …" at our upkeep) a body kept home
+## untapped is tapped through our next turn and their turn after it: it
+## buys one block and pays two attacks and a block. A body that attacks
+## is back untapped at our upkeep and attacks again. So a body of ours the
+## declaration left home goes too — a line of [method under_locks] —
+## unless a blocker over there kills it, its {T} is what it is kept for,
+## or the block it stays for is worth it: their bodies that swing back
+## ([method swings_back]: the ones tapped now) are lethal without it and
+## not with it, or its block saves more life than its two swings take.
+static func _under_flip(g: MtgGame, pilot, attackers: Array, defender: int) -> Array:
+	var pid: int = pilot.pid
+	if not g.players[pid].skips_untap_step or not OWN_GOAL.flips(g, pid):
+		return attackers
+	var out := attackers.duplicate()
+	var blockers: Array[CardInstance] = pilot._untapped_creatures(g, defender)
+	var life: int = g.players[pid].life
+	for body in pilot._attack_candidates(g, defender):
+		if out.has(body.id) or body.cur_power <= 0 or body.has_keyword(Mtg.Keyword.VIGILANCE) \
+				or not body.cur_attack_costs.is_empty() or body.cur_attack_land_sacrifices > 0 \
+				or not body.cur_mana_abilities.is_empty() or fleeting(g, body) != STAYS:
+			continue
+		var works := false
+		for ability in body.cur_activated_abilities:
+			if ability.tap_cost:
+				works = true
+		if works:
+			continue
+		var met := false
+		for blocker in blockers:
+			if not blocker.phased_out \
+					and CombatState.block_illegality(g, blocker, body, defender, true, pid) == "" \
+					and pilot._dies_to(g, body, blocker):
+				met = true
+				break
+		if met:
+			continue
+		var home := _crack_back(g, pilot, out)
+		out.append(body.id)
+		var away := _crack_back(g, pilot, out)
+		if (away >= life and home < life) or away - home > 2 * body.cur_power:
+			out.erase(body.id)
+	return out
+
+
+## What their bodies that swing back next turn land on us when the bodies
+## in [param away] have attacked (and are tapped): each of theirs, the
+## hardest first, met by the first untapped body of ours that may block
+## it — a count, not a search.
+static func _crack_back(g: MtgGame, pilot, away: Array) -> int:
+	var pid: int = pilot.pid
+	var foe := g.opponent_of(pid)
+	var swingers: Array[CardInstance] = []
+	for inst in g.players[foe].battlefield:
+		if inst.is_creature() and not inst.phased_out and inst.cur_power > 0 \
+				and swings_back(g, pilot, inst, 1 if pilot._could_attack_next_turn(g, inst, pid) else 0) == 1:
+			swingers.append(inst)
+	if swingers.is_empty():
+		return 0
+	swingers.sort_custom(func(a: CardInstance, b: CardInstance) -> bool:
+		return a.cur_power > b.cur_power)
+	var home: Array[CardInstance] = []
+	for body in g.players[pid].battlefield:
+		if body.is_creature() and not body.tapped and not body.phased_out \
+				and (not away.has(body.id) or body.has_keyword(Mtg.Keyword.VIGILANCE)):
+			home.append(body)
+	var through := 0
+	for swinger in swingers:
+		var stopper: CardInstance = null
+		for body in home:
+			if CombatState.block_illegality(g, body, swinger, pid, true, foe) == "":
+				stopper = body
+				break
+		if stopper == null:
+			through += swinger.cur_power
+			continue
+		home.erase(stopper)
+		if swinger.has_keyword(Mtg.Keyword.TRAMPLE):
+			through += maxi(swinger.cur_power - maxi(stopper.cur_toughness - stopper.damage, 0), 0)
+	return through
+
+
+# ------------------------------------------------- which shield is spent --
+
+## What a card drawn by the other side costs us.
+const CARD_WORTH := 3.0
+
+
+## "WHICH REGENERATION SHIELD?" ([method MtgGame.destroy], CR 616.1) for a
+## creature of ours — a line of [method answer]: each shield is read off
+## the label the engine gives it. A rider that grows the creature ("put a
+## +1/+1 counter on it") is the shield to use; a plain one ("nothing
+## more") is spent before one whose rider costs us — a card for them
+## ("opponent may draw", [constant CARD_WORTH]), a -1/-1 counter (the
+## creature itself when that is its last toughness), the creature ("<their
+## name> gains control of it"; our own name there costs nothing) — and of
+## two that cost, the cheaper. -1 when a label says something this does
+## not read, or nothing tells the shields apart: the hint.
+static func shield_pick(g: MtgGame, pilot, options: Array, hint: int) -> int:
+	var pid: int = pilot.pid
+	var body: CardInstance = null
+	var several := false
+	for inst in g.players[pid].battlefield:
+		if inst.regeneration_shields == options.size() and not inst.regeneration_draws.is_empty():
+			several = body != null
+			body = inst
+	if several:
+		body = null
+	var mine := String(g.players[pid].player_name).to_lower()
+	if mine == String(g.players[g.opponent_of(pid)].player_name).to_lower():
+		mine = ""   # two seats of one name: whose the control rider names is not read
+	var best := -1
+	var best_worth := 0.0
+	var differ := false
+	for i in options.size():
+		var worth := _shield_worth(String(options[i]).to_lower(), mine, body)
+		if is_nan(worth):
+			return -1
+		if best >= 0 and not is_equal_approx(worth, best_worth):
+			differ = true
+		if best < 0 or worth > best_worth or (is_equal_approx(worth, best_worth) and i == hint):
+			best = i
+			best_worth = worth
+	return best if differ else -1
+
+
+## What using the shield of [param label] (lower case) is worth to its
+## creature's controller beside a plain one's 0.0; NAN for a label this
+## does not read.
+static func _shield_worth(label: String, mine: String, body: CardInstance) -> float:
+	if not label.begins_with("regenerate"):
+		return NAN
+	var cut := label.find(";")
+	var rider := "" if cut < 0 else label.substr(cut + 1).strip_edges()
+	if rider == "" or rider == "nothing more" or label == "regenerate without a draw":
+		return 0.0
+	if rider.contains("+1/+1 counter"):
+		return GROWTH_WORTH
+	if rider.contains("-1/-1 counter"):
+		if body != null and body.cur_toughness <= 1:
+			return -Evaluator.permanent_value(body, null) - GROWTH_WORTH
+		return -GROWTH_WORTH
+	if rider.ends_with("gains control of it"):
+		if mine == "":
+			return NAN
+		if rider == mine + " gains control of it":
+			return 0.0
+		return -100.0
+	if rider.contains("may draw"):
+		return -CARD_WORTH
+	return NAN
+
+
+## The engine's questions this file answers for [method
+## AiPlayer.answer_option]: which regeneration shield a destruction uses
+## ([method shield_pick]) and whether a weapon untaps ([method
+## untap_answer]). -1: not one of them, or no opinion.
+static func answer(g: MtgGame, pilot, prompt: String, options: Array, hint: int) -> int:
+	if prompt == RegenerationHold.PROMPT:
+		return shield_pick(g, pilot, options, hint)
+	if options.size() == 2 and prompt.begins_with("Untap "):
+		return untap_answer(g, pilot, options)
 	return -1

@@ -666,6 +666,18 @@ var _forecasting := false
 ## walk's setting, not game state.
 var probe_target_pick: Callable = Callable()
 
+## A HOST'S HOLD ON A RESOLUTION (Shahrazad's sub-battle, [Subgame]):
+## `func(game: MtgGame, item: StackItem) -> PlayerChoice`, asked by
+## [method _resolve_top] before the top object resolves FOR REAL — never in
+## a probe, never in a search. A [PlayerChoice] back holds the resolution
+## open on it, exactly as a pre-flight question does (every action is
+## refused until [method answer_choice], which asks again); null lets the
+## object resolve. Set by a front end that can host what the object needs
+## ([method Subgame.host]); unset, as in every headless duel, nothing is
+## ever held by it. The front end's setting, not game state: never
+## journaled.
+var resolution_gate: Callable = Callable()
+
 ## THE LOOP LIMIT (2026-10-19, [QoL]). The owner: *"Yes all infinity loops
 ## should be accompanied by a message - You created and infinity loop -
 ## stopping at 1000 steps. And lets stop these loops at 1000 steps so no
@@ -1103,7 +1115,9 @@ var _held_answered := -1
 var _pending_action: Dictionary = {}
 
 ## How many of the pending action's cost questions the player has ALREADY
-## answered, and how many the run in progress has asked. A replayed action
+## answered, and how many the run in progress has asked — of a seat that can
+## be held ([method _hold_cost_choice]); a question a computer seat answers
+## on the spot is in neither count. A replayed action
 ## must serve the answers it has and stop on the NEXT question rather than
 ## re-ask the first — these two counters are the whole of that bookkeeping,
 ## and they are what stops a card with two cost questions looping forever.
@@ -3972,12 +3986,11 @@ func cast_spell(pid: int, inst: CardInstance, targets: Array = [], x_value := 0,
 		mode_q.options = mode_labels
 		mode_q.adverse = true
 		mode_q.hint = mode_hint
-		# Only a seat that can be held is counted by the cost hold: a
-		# computer opponent answers every run of the cast afresh, and its
-		# question must not take the place of the caster's first answer on
-		# the replay (Fatal Lore's targets follow, [OpponentModeCast]).
-		if agents[mode_chooser].wants_to_be_asked() and agents[mode_chooser].can_answer(mode_q) \
-				and _hold_cost_choice(mode_q, {"kind": "cast", "pid": pid, "inst": inst,
+		# A computer opponent answers every run of the cast afresh; the
+		# cost hold counts only the questions of a seat it can hold, so
+		# the caster's answers (Fatal Lore's targets follow,
+		# [OpponentModeCast]) keep their places on the replay.
+		if _hold_cost_choice(mode_q, {"kind": "cast", "pid": pid, "inst": inst,
 				"targets": targets, "x": x_value, "mode": mode}):
 			return ""
 		var outer_cost_source := _cost_source
@@ -5506,10 +5519,13 @@ func _camouflage_block_map(pid: int) -> Dictionary:
 		var q := _turn_question(pid, "Camouflage", PlayerChoice.Kind.OPTION,
 			"Camouflage: which pile for %s?" % inst.data.card_name)
 		q.options = labels
+		var counted := _cost_asked
 		if _hold_cost_choice(q, {"kind": "blockers", "pid": block_chooser()}):
 			return {}
 		var hint := 0
-		if _cost_asked > _cost_answers:   # asked fresh, not served parked
+		# Asked fresh, not served parked: a served question is one the hold
+		# counted (a seat that is never held is not) among the answers.
+		if not (_cost_asked > counted and _cost_asked <= _cost_answers):
 			hint = 1 + rng.randi_range(0, attacker_ids.size() - 1)
 		q.hint = hint
 		var pile := _ask_turn_option(pid, "Camouflage", labels, q.prompt, hint)
@@ -8069,6 +8085,8 @@ func _replace_draw(pid: int) -> bool:
 	for inst in _battlefield_draw_replacements:
 		if _draw_replacements_running.has(inst.id):
 			continue   # CR 614.5 — once per event
+		if inst.cur_abilities_silenced:
+			continue   # it lost the ability (a humbled Abundance made a creature)
 		if not bool(inst.data.draw_replacement_applies.call(self, inst, pid, ctx)):
 			continue
 		candidates.append({"static": inst})
@@ -8118,6 +8136,8 @@ func _draw_step_skipped(pid: int) -> bool:
 		return true
 	all_battlefield()   # refreshes the index below if it is stale
 	for inst in _battlefield_draw_step_replacements:
+		if inst.cur_abilities_silenced:
+			continue   # as for a draw's own replacement
 		if inst.data.draw_step_replacement.call(self, inst, pid):
 			return true
 	return false
@@ -11497,6 +11517,9 @@ func _resolve_top() -> void:
 		_held_answered = -1
 		return
 	var question := _preflight()
+	if question == null and resolution_gate.is_valid() and not _probing \
+			and undo_log == null:
+		question = resolution_gate.call(self, stack[-1])   # a host's hold ([Subgame])
 	if question != null:
 		awaiting_choice = question
 		_emit_state()
@@ -11931,23 +11954,26 @@ func _cost_question(pid: int, source: CardInstance, kind: int,
 func _hold_cost_choice(question: PlayerChoice, action: Dictionary) -> bool:
 	if _engine_paying > 0:
 		return false   # the counters belong to the action being paid for
+	# ONLY THE QUESTIONS OF A SEAT THAT CAN BE HELD ARE COUNTED. The two
+	# counters pair the n-th question with the n-th answer, and only a held
+	# seat ever gives one: a computer seat's question (an opponent's mode,
+	# an opponent's own target) is answered afresh by its agent on every
+	# run, and counted it took the place of the human seat's first answer
+	# on the replay — the human was asked the same thing twice.
+	var pid := question.pid
+	if pid < 0 or pid >= agents.size():
+		return false
+	if not agents[pid].wants_to_be_asked() or not agents[pid].can_answer(question):
+		return false
 	_rec(self, &"_cost_asked")
 	_cost_asked += 1
 	if _cost_asked <= _cost_answers:
 		# The player's own answer to THIS question, parked now so the ask
 		# that follows serves it (see [member _cost_values]).
-		var pid_answered := question.pid
-		if pid_answered >= 0 and pid_answered < agents.size():
-			agents[pid_answered].accept_answer(question,
-				_cost_values[_cost_asked - 1])
+		agents[pid].accept_answer(question, _cost_values[_cost_asked - 1])
 		return false
 	if not interactive_choices or _probing or awaiting_choice != null \
 			or _resolving_item != null:
-		return false
-	var pid := question.pid
-	if pid < 0 or pid >= agents.size():
-		return false
-	if not agents[pid].wants_to_be_asked() or not agents[pid].can_answer(question):
 		return false
 	awaiting_choice = question
 	_pending_action = action
@@ -16690,7 +16716,7 @@ func _untap_step() -> bool:
 		for inst in mine:
 			if not inst.tapped or inst.skip_next_untap or inst.skip_untaps > 0 \
 					or inst.skip_untap_for.has(pid) or inst.cur_skips_untap \
-					or int(inst.counters.get("glyph", 0)) > 0:
+					or glyph_holds(inst):
 				continue
 			any_tapped = true
 			for kind in _untap_kinds(inst):
@@ -16720,7 +16746,7 @@ func _untap_step() -> bool:
 	for inst in mine:
 		if inst.skip_next_untap or inst.skip_untaps > 0 or inst.skip_untap_for.has(pid):
 			continue   # Barl's Cage one-shots, Telekinesis-style locks
-		if int(inst.counters.get("glyph", 0)) > 0:
+		if glyph_holds(inst):
 			continue   # "doesn't untap while it has a glyph counter"
 			           # (Glyph of Delusion; the counters tick down at its
 			           # controller's upkeep)
@@ -16903,7 +16929,7 @@ func _enter_step(index: int) -> void:
 			# needs no permanent to carry the granted ability.
 			for inst in players[active_player].battlefield:
 				var glyphs: int = int(inst.counters.get("glyph", 0))
-				if glyphs <= 0:
+				if glyphs <= 0 or not glyph_holds(inst):
 					continue
 				_rec(inst, &"counters")
 				if glyphs == 1:
@@ -19390,6 +19416,21 @@ func _p9e6_drop_moved_targets(item: StackItem, incarnations: Dictionary) -> void
 ## [method ManaPlanner._source_row].
 static func trigger_silenced(inst: CardInstance, trig: TriggeredAbility) -> bool:
 	return inst.data.triggered_abilities.has(trig)
+
+
+## Does [param inst] still have Glyph of Delusion's two granted abilities
+## ("doesn't untap … if it has a glyph counter on it", "at the beginning of
+## your upkeep, remove a glyph counter") — that is, does it carry glyph
+## counters and has no "loses all abilities" newer than the grant stripped
+## it (CR 613.7: a Humble or a Humility after the Glyph takes both; one
+## before it leaves the grant alone)? The grant's timestamp is
+## `memory["glyph_ts"]`, stamped as the counters are put on.
+func glyph_holds(inst: CardInstance) -> bool:
+	if int(inst.counters.get("glyph", 0)) <= 0:
+		return false
+	if not inst.cur_abilities_silenced:
+		return true
+	return continuous.last_strip_of(inst) < int(inst.memory.get("glyph_ts", -1))
 
 
 ## A card was drawn, discarded or cast: a hand changed size, and a static

@@ -480,6 +480,30 @@ Version 0.70.11, Android version code 70011; `docs/releases/0.70.11.md`,
   `answer_discard`, `_end_of_their_turn`, `_cast_value`.
 - Tests: `tests/unit/test_c1127b_*.gd`.
 
+## 0.70.17 (2026-11-29) — Shahrazad's sub-battle, exchanges that last, the computer's play
+
+- `engine/subgame.gd` (`Subgame.host/hold/holding`), `MtgGame.resolution_gate`,
+  `game/duel/subgame_table.gd`: the sub-battle on a second duel screen over
+  the held main game.
+- `engine/lan_unsupported.gd` (`LanUnsupported`): the cards a network table
+  refuses, read by the cast rider and the LAN page's Unsupported cards tab
+  (`game/sgmanalink/lobby.gd`, `practice_match.gd`).
+- `game/adventure/duel_spoils.gd`: `settle_exchanges`, `net_exchanges`;
+  `game/duel/duel_report.gd`: `stakes`, `dealt`, `stakes_of`;
+  `WorldDuels` records the stakes.
+- `engine/player_command.gd`: `_tap_lands`, `_choose_step`, `_land_rows`.
+- `MtgGame.glyph_holds`; `ContinuousEffects.last_strip_of`.
+- `engine/ai/command_reads.gd`: the computer in command of another seat.
+- `engine/ai/mask_reads.gd`: Illusionary Mask. `engine/ai/mode_reads.gd`:
+  an opponent's mode.
+- `engine/ai/combat_reads.gd`: `weapon_option`, `untap_answer`,
+  `ping_option`, `_under_flip`, `shield_pick`, `answer`.
+- `engine/ai/spell_timing.gd`: "any target" prevention, the switch at their
+  end step, the command's value and timing.
+- `engine/ai/own_goal.gd`: the typed toll (`cast_kind_of_line`,
+  `_kind_to_come`).
+- Tests: `tests/**/test_c1127f_*.gd`.
+
 ## 0.70.16 (2026-11-27) — the ledger worked through, more of the computer's play
 
 - `engine/player_command.gd` (`PlayerCommand`),

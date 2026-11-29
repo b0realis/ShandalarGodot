@@ -62,6 +62,16 @@ const DECLARATION := preload("res://engine/core/combat_declaration.gd")
 var config: DuelConfig = null
 
 var game: MtgGame
+## SHAHRAZAD'S SUB-BATTLE ([SubgameTable], which holds all of it). On a
+## screen that PLAYS one: the sub-battle it is seated at, how many deep it
+## is, and the screen whose game is held on it. On a screen whose game is
+## HELD on one: that sub-battle's table, a second DuelScreen over this
+## one, and afterwards the message that says who lost it.
+var subgame: Subgame = null
+var subgame_depth := 0
+var _subgame_owner: DuelScreen = null
+var _subgame_table: DuelScreen = null
+var _subgame_notice: Control = null
 var mode: int = Mode.NORMAL
 var hidden_hands: Array[int] = []
 ## Private hotseat state is local to this duel, never a saved reveal.
@@ -814,7 +824,11 @@ func _new_game() -> void:
 	# time a library is shuffled — and the first one is the duel's own
 	# opening. `Shuffle.wav` had been imported and never played.
 	_play_sfx("sfx_shuffle")
+	if subgame != null:
+		SubgameTable.seat(self)   # a sub-battle's table: its game is dealt already
+		return
 	game = MtgGame.new()
+	Subgame.host(game)   # this screen can show a sub-battle (Shahrazad)
 	_log_details.clear()
 	game.log_appended.connect(_on_log_line)
 	game.state_changed.connect(_on_engine_state_changed)
@@ -1077,6 +1091,11 @@ func _on_game_over(winner_id: int) -> void:
 	if mode != Mode.NORMAL or _pending_card != null:
 		_clear_pending()
 	_cancel_concede()
+	if subgame != null:
+		# A SUB-BATTLE'S END IS NO DUEL'S END: no verdict window, no sting,
+		# no duel_finished — the main table comes back ([SubgameTable]).
+		SubgameTable.ended(self, winner_id)
+		return
 	# `@DIALOG_SHANDALARENDDUEL` has THREE lines, and the third one is the
 	# draw — which this used to fall through to `game.players[-1]` and
 	# announce as a win for seat 2 (found 2026-09-01 while building the
@@ -4007,6 +4026,7 @@ func _clear_pending(cast := false) -> void:
 ## freed screen for the rest of the session (2026-09-02). The screen puts
 ## the system cursor back on its way out, whichever way it leaves.
 func _exit_tree() -> void:
+	Subgame.drop(game)   # a sub-battle left unfinished goes with the screen
 	if _public_archive != null:
 		_public_archive.close()
 		_public_archive = null
@@ -8405,7 +8425,9 @@ func _refresh() -> void:
 	# moment it finds a question this seat has not answered, and it can do
 	# that from ANY driver — a pass, a Done order, the AI's own turn — so
 	# the overlay is raised here rather than at any one call site.
-	if game.awaiting_choice != null:
+	if Subgame.holding(game) != null:
+		SubgameTable.open(self)   # held on a sub-battle: its table, not a question
+	elif game.awaiting_choice != null:
 		_open_choice_overlay()
 	else:
 		_close_choice_overlay()
@@ -9925,6 +9947,8 @@ func _open_pause() -> void:
 	# [method _run_intro] needs, and for the same reason.
 	add_child(menu)
 	menu.build(config)
+	if subgame != null:
+		SubgameTable.dress_pause(menu)   # Concede concedes the sub-battle only
 	# The UI scale reaches the Pause window too (0.50.65 bug campaign, k3-3).
 	menu.set_ui_scale(DuelScreenOptions.ui_scale())
 	menu.chosen.connect(_on_pause_chosen)
@@ -10099,6 +10123,9 @@ signal handed_over(next: Control)
 func restart_test() -> void:
 	if not config.is_test():
 		return
+	if _subgame_owner != null:
+		_subgame_owner.restart_test()   # the test is the main table's
+		return
 	var again: DuelScreen = load("res://game/duel/duel_screen.tscn").instantiate()
 	again.config = config
 	_hand_over_to(again)
@@ -10110,6 +10137,9 @@ func restart_test() -> void:
 ## typed name here would make the two scripts each other's dependency.
 func edit_test() -> void:
 	if not config.is_test():
+		return
+	if _subgame_owner != null:
+		_subgame_owner.edit_test()   # the test is the main table's
 		return
 	var bench = load("res://game/test_hands_screen.tscn").instantiate()
 	bench.config = config
@@ -10184,6 +10214,8 @@ func _ask_to_concede() -> void:
 	if _concede_dialog != null and is_instance_valid(_concede_dialog):
 		return
 	_concede_dialog = TerritoryMenu.concede_window()
+	if subgame != null:
+		SubgameTable.dress_concede(_concede_dialog)
 	_concede_dialog.add_button(TerritoryMenu.CONCEDE_CONFIRM) \
 		.pressed.connect(_confirm_concede)
 	_concede_dialog.add_button("Cancel").pressed.connect(_cancel_concede)
@@ -14957,6 +14989,10 @@ func _on_control(event: InputEvent) -> void:
 	if _debug_win_pressed(event):
 		return
 	if _is_doubled(event):
+		return
+	# Under a sub-battle's table, or its result, the keys are not this
+	# table's ([SubgameTable]).
+	if SubgameTable.takes_key(self, event):
 		return
 	# --- 2026-10-13 f-minihelp: the mini help owns the keys while it is up ---
 	# Escape, the pad's B and the accept keys close it; the pause key closes

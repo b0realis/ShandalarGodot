@@ -13,10 +13,10 @@ Catalogue: 383 published printings, 373 names, 346 new playable identities and
 27 reprints. Both full and cropped artwork are included for the selected
 printing of each name; alternate basic-land printings remain in the metadata.
 
-Digital adaptations: Balduvian Shaman changes the named color only on the five
+Digital adaptation: Balduvian Shaman changes the named color only on the five
 colored Circles of Protection; it cannot rewrite arbitrary enchantment text.
-Game of Chaos stops after 30 flips in one resolution. Both adaptations appear
-in the digital cards' rules text, Help, and docs/simplified-cards.md.
+The adaptation appears in the digital card's rules text, Help, and
+docs/simplified-cards.md.
 
 Only the construction tools and metadata are distributed, never this ZIP or
 downloaded card artwork. Card images and characters belong to their owners.

@@ -22431,7 +22431,7 @@ fixers at once, each with its own files.
   - The owner's play notes of 2026-11-27, saved for later, unexamined:
     Humble did not take Cockatrice's ability (the creature it blocked
     still died); the computer never uses Tawnos's Weaponry; the computer
-    never pings its own Fungusaur.
+    never pings its own Fungusaur. (All three examined in 0.70.17.)
   - Shahrazad's screen and LAN hosting. Word of Command: the controller
     choosing the lands; the computer as controller picks a legal play,
     not the most harmful one, and still values the card as a discard.
@@ -22450,6 +22450,85 @@ fixers at once, each with its own files.
     at the other player's end step; the two-turn cost of a body kept
     home under Sands of Time; an X spell in a response under a mana
     toll; casting its own In the Eye of Chaos.
+
+## 2026-11-29 — Version 0.70.17
+
+Version 0.70.17 (Android version code 70017). Its notes are
+`docs/releases/0.70.17.md`. LAN stays protocol 32; saves stay v9. The
+owner: "Finish all pending work", the play notes of 2026-11-27, the
+ruling on Shahrazad, the pack notes and the skin zips ("Yes"), and a
+player's report on Bronze Tablet.
+
+- **Shahrazad (owner's ruling 2026-11-29):** a local sub-battle. The
+  engine holds the spell before it resolves on a question only the
+  screen answers (`MtgGame.resolution_gate`, never in a probe or a
+  search); the screen lays a second duel screen over the main one
+  (`game/duel/subgame_table.gd`), titled "Shahrazad magical sub-battle"
+  ("(2)" nested), the person in their own seat, the computer seat a new
+  pilot of the same profile; on its end the main table comes back with
+  "<Name> lost the sub-battle and their life is halved, rounded up." and
+  the spell resolves. The sub-battle fires no duel-over window, sting,
+  music change, `duel_finished` (so no ante, match score, adventure
+  result, gauntlet or statistics); no ante, nothing in play; Past Games
+  records the main game's public values only; Concede says "Concede
+  sub-battle". LAN: not supported — `engine/lan_unsupported.gd` is the
+  one list the cast refusal ("Shahrazad is not supported in LAN play.")
+  and the LAN page's new tab, Unsupported cards, read. The ledger row is
+  narrowed to that. The LAN page's six tabs fold onto two lines in a
+  640-wide window.
+- **Adventure: owner changes last (a player's report, 2026-11-29: two
+  Bronze Tablets on two Moxen, the exchange gone after the match).**
+  `DuelSpoils` ignored `DuelReport.owner_changes` on purpose (an old
+  open question, never put to the owner). Now every finished duel (win,
+  loss, concession, draw) settles each card's net change
+  (`settle_exchanges`, `net_exchanges`) at every settle site (meetings,
+  ruled towns, lairs, dungeons, the final battle, plugin places and
+  sites): a card taken joins the collection in no deck, a card given
+  leaves the collection and the deck in use; cards the duel only lent
+  cost nothing; stakes are recognised by their instance ids
+  (`DuelReport.stakes`, `dealt`) and counted once. The result pages list
+  each card.
+- **Rules ("rules"):** Humble cast after a Cockatrice blocked still
+  kills the attacker, correctly (the trigger exists apart from its
+  source, CR 113.7a, 603.7); before blocks no trigger. Draw replacements
+  (`_replace_draw`, `_draw_step_skipped`) and Glyph of Delusion
+  (`glyph_holds`, `ContinuousEffects.last_strip_of`) now obey "loses all
+  abilities". `_hold_cost_choice` counts only a question of a seat it can
+  hold (Camouflage reads the count before the call; the Fatal Lore
+  work-round is gone). Word of Command: the controller chooses each land
+  that pays and the mana it makes (`PlayerCommand._tap_lands`); the
+  ledger row and marker are deleted.
+- **Spell timing:** Word of Command as the computer's (`command_reads.gd`:
+  each card of the hand forecast as the forced play, public knowledge
+  only, held without their mana); "any target" and divided prevention;
+  a switch at the other player's end step for a kill; an X in a response
+  leaves a cast toll's mana.
+- **Combat:** Tawnos's Weaponry and the weapons kept tapped (Endoskeleton,
+  Spirit Shield, Zelyon Sword), the untap answer; a ping at our own
+  Fungusaur; the body kept home under a flip (Sands of Time); which
+  regeneration shield the computer uses.
+- **Tolls:** Illusionary Mask (`mask_reads.gd`); casting its own In the
+  Eye of Chaos ("the typed toll"); an opponent's mode chosen from the
+  table and the card valued by the worse mode (`mode_reads.gd`); the
+  discard worth under Oppression.
+- **Packs and skins:** the notes of Packs 1, 3, 4 and 5 (recipes,
+  manifests, READMEs) describe the cards as they now play; the digest
+  fixture is refreshed. Pack ZIPs built before keep their old notes
+  until rebuilt (the pack tools' `verify` reports them changed). The two
+  skin zips are rebuilt locally with the six set land frames (624 files
+  each; the 0.70.11 zips kept as `*-0.70.11.zip`).
+- **Left:**
+  - Ante cards beyond the stakes (Contract from Below, Demonic Attorney,
+    Rebirth, Jeweled Bird, "ante the top card") settle nothing in the
+    adventure; the owner is asked whether to follow paper.
+  - Word of Command at instant speed in a response; prevention by
+    creature and artifact abilities; Thran Weaponry; the weapon trick in
+    gang fights; a weapon's activation in combat may spend mana a
+    planned block counted on.
+  - Not played by hand yet: the sub-battle on a window (the full list
+    in the fixer's report: a whole sub-battle, concede, the computer
+    casting it, nested, AI Demo, hotseat, 150% scale, the adventure's
+    Exit mid sub-battle, the LAN tab at 640x480).
 
 ## Standing quality gates
 

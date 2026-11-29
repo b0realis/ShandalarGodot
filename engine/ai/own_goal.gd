@@ -65,6 +65,11 @@ extends RefCounted
 ##    Presence of the Master) — its own cast only when it costs them more
 ##    than us, and under one nothing is cast that is countered, unpaid or
 ##    worth less than the card it costs. The file's last section.
+##  * THE MASK AND AN OPPONENT'S MODE (round 6, 2026-11-28): a creature
+##    goes through an Illusionary Mask of ours when its cast would be
+##    taxed or countered (mask_reads.gd); a spell whose mode the opponent
+##    chooses is answered, and priced, by each mode resolved under the
+##    search journal (mode_reads.gd). Hooked here.
 ##
 ## All of it behind [member AiProfile.forecasts_tactics], which every
 ## standard rung ships on: the gate off is the pilot as it was.
@@ -84,6 +89,8 @@ const LASH_LINE := "cumulative upkeep, that player exiles all cards from their l
 const PEACE_LINE := "Creatures can't attack."
 
 const TEMPEST_SPELLS := preload("res://engine/ai/tempest_spells.gd")
+const MASK_READS := preload("res://engine/ai/mask_reads.gd")
+const MODE_READS := preload("res://engine/ai/mode_reads.gd")
 
 static var _arrival_burn: RegEx = null
 static var _upkeep_wrath: RegEx = null
@@ -91,16 +98,29 @@ static var _upkeep_wrath: RegEx = null
 
 ## Why [param inst], a card in the pilot's hand, is not cast in this
 ## position ("" when nothing here objects) — [method AiPlayer._cast_gate]'s
-## last question.
-static func cast_refusal(g: MtgGame, pilot, inst: CardInstance, planning := false) -> String:
+## last question. With [param masked] the card is not cast but put onto the
+## battlefield by a Mask (mask_reads.gd): what objects to the CAST is left
+## out.
+static func cast_refusal(g: MtgGame, pilot, inst: CardInstance, planning := false,
+		masked := false) -> String:
 	if not pilot.profile.forecasts_tactics:
 		return ""
 	var data: CardData = inst.data
+	# A creature a Mask of ours takes past a counter or a toll ("the Mask").
+	if not masked and not planning and data.is_creature():
+		var hidden: String = MASK_READS.refusal(g, pilot, inst)
+		if hidden != "":
+			return hidden
 	# A toll the table takes for every cast ("the other locks and taxes").
-	if g.has_trigger_listener(Mtg.EventType.SPELL_CAST):
+	if not masked and g.has_trigger_listener(Mtg.EventType.SPELL_CAST):
 		var tolled := cast_toll_refusal(g, pilot, inst)
 		if tolled != "":
 			return tolled
+	# The mode is the opponent's: the worse one is the one we get.
+	if not data.opponent_modes.is_empty():
+		var left: float = MODE_READS.worth(g, pilot, inst)
+		if not is_nan(left) and left <= 0.0:
+			return MODE_REFUSAL
 	# Under a cap on the untap step the lands are a stock ("the lock").
 	if not planning and not g.untap_caps.is_empty():
 		var kept := stock_refusal(g, pilot, inst)
@@ -1340,6 +1360,11 @@ static func land_kept_in_hand(g: MtgGame, pilot, _land: CardInstance) -> bool:
 ## hand reward of ours no longer pays for the card that left the hand.
 static func cast_relief(g: MtgGame, pilot, inst: CardInstance) -> float:
 	var relief := idle_relief(g, pilot, inst)
+	# A spell whose mode the opponent chooses is worth its worse mode.
+	if pilot.profile.forecasts_tactics and not inst.data.opponent_modes.is_empty():
+		var left: float = MODE_READS.worth(g, pilot, inst)
+		if not is_nan(left):
+			relief += left - float(pilot._card_value(inst.data))
 	if not pilot.profile.forecasts_tactics or inst.zone != Mtg.Zone.HAND \
 			or not g.has_trigger_listener(Mtg.EventType.UPKEEP_START):
 		return relief
@@ -2009,15 +2034,33 @@ static func _cast_tax_on(g: MtgGame, pilot, inst: CardInstance, trig: TriggeredA
 			var size: int = player.hand.size() - (1 if ours and inst.zone == Mtg.Zone.HAND else 0)
 			return float(amount) * minf(spells, floorf(float(size) / 2.0))
 		"mana":
-			if amount < 0 or trig.condition.is_valid():
-				return -1.0   # a price by the spell, a kind of spell: not guessed at
+			var kind := -1
+			if trig.condition.is_valid():
+				kind = cast_kind_of_line(trig.text)
+				if kind < 0:
+					return -1.0   # a kind of spell this cannot count: not guessed at
 			var made := _free_mana(g, who)
 			for land in player.battlefield:
 				if land.is_land() and not land.phased_out:
 					made += 1.0
 			var each := maxf(_mana_to_spend(g, pilot, inst, who) / spells, 1.0)
+			if kind < 0 and amount >= 0:
+				return minf(spells, made * turns / each) \
+					- minf(spells, made * turns / (each + float(amount)))
+			# A toll on one kind of spell, or by the spell's mana value
+			# ("the typed toll", below).
+			var typed := spells
+			var value := each
+			if kind >= 0:
+				var count := _kind_to_come(g, pilot, inst, who, kind, spells)
+				typed = minf(float(count[0]), spells)
+				value = float(count[1])
+			var taken := typed * (float(amount) if amount >= 0 else value)
+			if taken <= 0.0:
+				return 0.0
 			return minf(spells, made * turns / each) \
-				- minf(spells, made * turns / (each + float(amount)))
+				- minf(spells, made * turns / (each + taken / spells)) \
+				+ taken / maxf(made * turns, 1.0)
 	var by_name: bool = String(line[2]) == "name"
 	if not by_name and not trig.condition.is_valid():
 		return spells
@@ -2115,6 +2158,9 @@ static func x_under_toll(g: MtgGame, pilot, inst: CardInstance, x: int) -> int:
 ## cheapest other cards in hand, which its cast would cost?
 static func _card_toll_refused(g: MtgGame, pilot, inst: CardInstance, cards: int) -> bool:
 	var spare: bool = int(pilot._mana_reach(g, null)) >= land_ceiling(g, pilot)
+	# What a card is worth KEPT, the discard picker's own measure ([method
+	# AiPlayer.answer_discard]): its worth by how soon it can be cast.
+	var reach: int = pilot._next_turn_reach(g)
 	var worths: Array = []
 	var lands := 0
 	for card in g.players[pilot.pid].hand:
@@ -2123,8 +2169,10 @@ static func _card_toll_refused(g: MtgGame, pilot, inst: CardInstance, cards: int
 		if card.is_land():
 			lands += 1
 			worths.append(0.0 if spare or lands > 1 else LAND_BACK)
+		elif g.not_for_ante_refusal(card) != "":
+			worths.append(0.0)   # a dead card, the picker's first
 		else:
-			worths.append(float(pilot._card_value(card.data)))
+			worths.append(maxf(float(pilot._discard_worth(card, reach)), 0.0))
 	if worths.is_empty():
 		return false
 	worths.sort()
@@ -2132,3 +2180,153 @@ static func _card_toll_refused(g: MtgGame, pilot, inst: CardInstance, cards: int
 	for index in mini(cards, worths.size()):
 		price += float(worths[index])
 	return float(pilot._card_value(inst.data)) < price and not _cast_all_the_same(g, pilot, inst)
+
+
+# ========================================================== the typed toll --
+#
+# ROUND 6, 2026-11-28 — a mana toll on ONE KIND of spell, or by the spell's
+# own mana value ("Whenever a player casts an instant spell, counter it
+# unless that player pays {X}, where X is its mana value" — In the Eye of
+# Chaos), under the cast taxes' verdict ([method _cast_tax_refusal]).
+#
+# THE KIND is the word the line prints ([method cast_kind_of_line]); a
+# line with a condition this cannot name is not guessed at, as before.
+# THE SPELLS OF THE KIND each seat still has to cast ([method
+# _kind_to_come]), and the mana they ask:
+#   ours    the cards of the kind in our hand, exactly, and of the draws
+#           the share our registered list holds;
+#   theirs  the share of the kind among the nonland cards they have SHOWN
+#           — their graveyard, their spells on the stack — leaning on
+#           [constant KIND_SHARE] while little is shown ([constant
+#           SHOWN_WEIGHT] cards' worth), times the spells they are
+#           expected to cast. Their hand is never read.
+# THE TOLL is what those spells pay again (the flat price, or their mana
+# value): the casts the turns' mana no longer pays for — the flat toll's
+# own count — plus the share of the turns' mana it takes, so a toll that
+# takes mana and no cast still takes something.
+
+## The share of a seat's spells that are of one kind, before any is shown.
+const KIND_SHARE := 0.2
+## How many shown cards the guess above weighs as much as.
+const SHOWN_WEIGHT := 4.0
+## The line's own verdict for a spell whose mode the opponent chooses.
+const MODE_REFUSAL := "the opponent would choose the mode that leaves us nothing"
+const MODE_QUESTION := " — choose"
+## The words of a Mask's question on resolution.
+const MASK_QUESTION := "face down"
+
+const _KINDS := {"instant": Mtg.CardType.INSTANT, "sorcery": Mtg.CardType.SORCERY,
+	"creature": Mtg.CardType.CREATURE, "artifact": Mtg.CardType.ARTIFACT,
+	"enchantment": Mtg.CardType.ENCHANTMENT}
+
+static var _cast_kind: RegEx = null
+
+
+## The card type a "Whenever a player casts a[n] <kind> spell, …" line
+## names, or -1 (no kind, or a word that is no card type).
+static func cast_kind_of_line(text: String) -> int:
+	_toll_lock.lock()
+	if _cast_kind == null:
+		_cast_kind = RegEx.create_from_string("^whenever a player casts an? ([a-z]+) spell,")
+	var found := _cast_kind.search(text.to_lower())
+	_toll_lock.unlock()
+	if found == null:
+		return -1
+	return int(_KINDS.get(found.get_string(1), -1))
+
+
+## `[spells, mana value each]` of the card type [param kind] that [param
+## who] is expected to cast over the horizon, of [param spells] in all
+## (the section's head); [param skip] is the card being judged.
+static func _kind_to_come(g: MtgGame, pilot, skip: CardInstance, who: int, kind: int,
+		spells: float) -> Array:
+	var player = g.players[who]
+	var count := 0.0
+	var mana := 0.0
+	if who == pilot.pid:
+		for card in player.hand:
+			if card != skip and card.data.is_type(kind):
+				count += 1.0
+				mana += float(card.data.cost.mana_value() + (1 if card.data.cost.has_x else 0))
+		var listed := 0
+		var of_kind := 0
+		var listed_mana := 0.0
+		for card_name in player.deck_names:
+			if not CardRegistry.has_card(card_name):
+				continue
+			var data: CardData = CardRegistry.get_card(card_name)
+			if data.is_land():
+				continue
+			listed += 1
+			if data.is_type(kind):
+				of_kind += 1
+				listed_mana += float(data.cost.mana_value() + (1 if data.cost.has_x else 0))
+		var drawn := float(PUNISH_TURNS) * (1.0 - LAND_SHARE)
+		if listed > 0:
+			drawn *= float(of_kind) / float(listed)
+			if of_kind > 0:
+				mana += drawn * listed_mana / float(of_kind)
+		else:
+			drawn *= KIND_SHARE
+			mana += drawn * 2.0
+		count += drawn
+	else:
+		var shown := 0
+		var of_kind := 0
+		var shown_mana := 0.0
+		var seen: Array = player.graveyard.duplicate()
+		for item in g.stack:
+			if item.kind == Mtg.StackKind.SPELL and item.card != null \
+					and item.card.owner_id == who and not item.card.is_copy:
+				seen.append(item.card)
+		for card in seen:
+			if card.data.is_land() or card.is_token:
+				continue
+			shown += 1
+			if card.data.is_type(kind):
+				of_kind += 1
+				shown_mana += float(card.data.cost.mana_value())
+		count = spells * (float(of_kind) + KIND_SHARE * SHOWN_WEIGHT) \
+			/ (float(shown) + SHOWN_WEIGHT)
+		mana = count * (shown_mana / float(of_kind) if of_kind > 0 else 2.0)
+	return [count, mana / count if count > 0.0 else 0.0]
+
+
+# ============================================== the mask, an opponent's mode --
+#
+# ROUND 6, 2026-11-28 — the hooks of mask_reads.gd and mode_reads.gd, whose
+# heads say what is read and why.
+
+## May the pilot size the X of [param ability] — a Mask's
+## ([method AiPlayer._ability_available])?
+static func sizes_x(pilot, ability: ActivatedAbility) -> bool:
+	return MASK_READS.sizes_x(pilot, ability)
+
+
+## [method AiPlayer._ability_option]'s arm for a Mask; null for any other
+## ability.
+static func mask_option(g: MtgGame, pilot, inst: CardInstance, index: int,
+		moment: String) -> Variant:
+	return MASK_READS.option(g, pilot, inst, index, moment)
+
+
+## The creature a Mask's resolution hides ([method AiPlayer.answer_card]);
+## null for any other question.
+static func mask_pick(g: MtgGame, pilot, candidates: Array[CardInstance],
+		prompt: String) -> CardInstance:
+	return MASK_READS.pick(g, pilot, candidates, prompt)
+
+
+## The mode the pilot gives the spell its opponent is casting ([method
+## AiPlayer.answer_option]: "<card> — choose", the card's
+## [member CardData.opponent_modes] as [param options]); -1 for any other
+## question or a card this cannot read (the card's own hint then).
+static func opponent_mode(g: MtgGame, pilot, options: Array, prompt: String, hint: int) -> int:
+	if not prompt.ends_with(MODE_QUESTION):
+		return -1
+	var caster: int = g.opponent_of(pilot.pid)
+	var source: CardInstance = MODE_READS.announced(g, caster,
+		prompt.trim_suffix(MODE_QUESTION))
+	if source == null or source.data.opponent_modes.size() != options.size():
+		return -1
+	return MODE_READS.choice(g, pilot, source, caster, hint)

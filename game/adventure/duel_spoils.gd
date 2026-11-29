@@ -13,10 +13,42 @@ extends RefCounted
 ## extra lives, the first move, the card in play; 1997 cleared them as the
 ## duel ended, before any spoils, so a win's new gifts stand), and the
 ## hero's deck is the deck it was (1997 restored it): THE CARDS GO BACK TO
-## THEIR OWNERS — a change of owner during the duel (a Tempest Efreet, a
-## Bronze Tablet, a Darkpact: [member DuelReport.owner_changes]) moves no
-## card of the adventure, and the stakes are settled from the meeting's own
-## antes, not the duel's ante zone (the lead's default under ruling 12).
+## THEIR OWNERS — and the stakes are settled from the meeting's own antes,
+## not the duel's ante zone: a card put into the ante or taken out of it
+## during the duel (Contract from Below, Demonic Attorney, Rebirth, Jeweled
+## Bird, Timmerian Fiends' or Amulet of Quoz's "ante the top card") changes
+## no owner and moves no card of the adventure.
+##
+## BUT AN OWNER CHANGED DURING THE DUEL IS CHANGED FOR GOOD [ours, the
+## owner's player report of 2026-11-29: two Bronze Tablets on two Moxen, and
+## after the duel "I still had the 2x Tablets in my deck and no Moxen" —
+## ruling 12 of the old plan, left at "moves no card" until then]: every
+## FINISHED duel — won, lost, conceded or drawn; an abandoned or unfinished
+## one changes nothing — settles [member DuelReport.owner_changes] (a Bronze
+## Tablet, a Tempest Efreet, a Timmerian Fiends, a Darkpact) card by card,
+## each card's first owner against its last (a card that went and came back
+## changed nothing) — [method settle_exchanges], for every place a hero
+## duels (this, [RuledTowns], [LairDuels], [DungeonDuels], [FinalBattle],
+## the plugins' quests and places):
+##  - a card the creature owned that the hero ends up owning joins the
+##    collection in no deck, as a card won ([method AdventurePlayer.add_card]:
+##    the full bag loses it, and the pane says so); the cards given go first,
+##    so a card given makes room for the card taken;
+##  - a card the hero owned that the creature ends up owning leaves the
+##    collection, the copy in the deck in use, as a stake lost ([method
+##    CreatureMeeting.lose_stake]'s copy) — unless the duel only LENT it: a
+##    basic land padding the deck to the difficulty's least, a next-duel gift
+##    in play, a card of a creature's deck under "Try this deck" (told from
+##    [member DuelReport.dealt]; a lent copy of a name is counted lost first);
+##  - A STAKE IS NEVER COUNTED TWICE (told by its id as dealt, [member
+##    DuelReport.stakes]): the creature's stake the hero took (a Darkpact,
+##    "You own target card in the ante") is the hero's once, won or not — a
+##    win still shows it among the cards won and does not give it again; the
+##    hero's stake the creature took is lost once — as the stake on a loss,
+##    by the exchange on a win or a draw. Another copy of a staked card is no
+##    stake and counts apart.
+## The result panes say each card: "You now own %s." / "%s is lost to the
+## %s." ([constant NOW_OWN], [constant LOST_TO_FOE]).
 ##
 ## A WIN (E:2259–2647):
 ##  - the victory logged — the creature actually fought (a summons'), on
@@ -122,6 +154,12 @@ const LOST_CARD := "Lost this card"
 const DRAW_WORDS := "The people are disappointed\nyou could manage no better than a draw\nagainst the slimy %s."
 const BETTER_LUCK := "Better Luck Next Time!"
 const BAG_NOTE := "Note:\nYour magic bag only holds 500 spells\nand you currently have %d"
+## [Ours] An owner changed during the duel ([method settle_exchanges]): the
+## card the hero now owns; the card lost, to whom ("the Witch"); the cards
+## the full bag could not hold, named under [constant AdventurePlayer.BAG_FULL].
+const NOW_OWN := "You now own %s."
+const LOST_TO_FOE := "%s is lost to %s."
+const BAG_LOST_NAMES := "Lost: %s."
 ## `@BROWSE` 13–16: the cards' captions by rarity.
 const RARITY_WORDS: Array[String] = ["Common", "Uncommon", "Rare", "Unique"]
 ## The reward pick's six types (1997 type bits: land, creature,
@@ -141,10 +179,12 @@ const PICK_GUARD := 2000
 ## `{result, row, color, name, journal, quest, conceded, cards, rarities,
 ## heights, hint, plaque, asks, took, clue, kept, bag_lost, bag, amulet,
 ## bits, title, rewards, reward_card, reward_lost, pick_any, pick_duplicate,
-## picked, teleported, learned, lost, words}` — `bag_lost` the cards won the
-## full bag could not hold, then the reward's card when it could not
-## (`reward_lost`). With a clue to offer (`asks`) the cards wait for [method
-## choose]; the rest of the spoils come with it.
+## picked, teleported, learned, lost, words, exchange}` — `bag_lost` the cards
+## won the full bag could not hold, then the reward's card when it could not
+## (`reward_lost`); `exchange` the owner changes settled ([method
+## settle_exchanges]: first, before the cards won — a loss's stake before
+## it). With a clue to offer (`asks`) the cards wait for [method choose]; the
+## rest of the spoils come with it.
 static func settle(player: AdventurePlayer, meeting: Dictionary, report: DuelReport) -> Dictionary:
 	var row := int(meeting["row"])
 	var result := LOST if report == null or bool(meeting.get("conceded", false)) else report.result
@@ -161,22 +201,203 @@ static func settle(player: AdventurePlayer, meeting: Dictionary, report: DuelRep
 		"learned": false, "lost": [] as Array[String], "words": [] as Array[String],
 		"lives_start": report.lives_start[0] if report != null else 0,
 		"lives_end": report.lives_end[0] if report != null else 0,
-		"special": bool(meeting.get("special", false)), "strength": int(meeting.get("strength", 0))}
+		"special": bool(meeting.get("special", false)), "strength": int(meeting.get("strength", 0)),
+		"exchange": {}}
 	player.clear_duel_gifts()
+	var conceded := bool(meeting.get("conceded", false))
+	var foe := "the %s" % CreatureBook.name_of(row)
 	match result:
 		WON:
+			spoils["exchange"] = settle_exchanges(player, report, meeting, result, foe, [], conceded)
 			_won(player, meeting, spoils)
 		LOST:
 			spoils["journal"] = LOST_TO % CreatureBook.called(row)
 			player.log_event("duel", spoils["journal"], {"won": false, "creature": CreatureBook.name_of(row),
 				"row": row, "color": int(meeting["color"])})
 			spoils["lost"] = CreatureMeeting.lose_stake(player, meeting)
+			spoils["exchange"] = settle_exchanges(player, report, meeting, result, foe, spoils["lost"], conceded)
 		_:
+			spoils["exchange"] = settle_exchanges(player, report, meeting, result, foe, [], conceded)
 			var words: Array[String] = []
 			words.append_array(lines_of(DRAW_WORDS % CreatureBook.name_of(row)))
 			words.append(BETTER_LUCK)
 			spoils["words"] = words
 	return spoils
+
+
+# ------------------------------------------------------------ exchanges --
+
+## THE OWNER CHANGES OF A FINISHED DUEL SETTLED FOR GOOD (the class doc), the
+## same for every place a hero duels: [param report]'s changes, card by card
+## ([method net_exchanges]); [param stake] the record naming the hero's stake
+## (`hero_ante`, `hero_ante_at`: a meeting, a room's duel; `{}` for none) and
+## the deck played (`swap_row`, "Try this deck"); [param result] the duel's
+## ([constant WON], [constant LOST], [constant DRAWN]); [param stake_lost]
+## the cards [method CreatureMeeting.lose_stake] already took (a loss);
+## [param foe] the creature's words for the lines ("the Witch"); [param
+## conceded] a duel conceded (finished, whatever its report says). Nothing
+## for a duel unfinished. `{gained, bag_lost, lost, stakes_gained, lines}`:
+## the cards now the hero's (kept; then those the full bag lost), the cards
+## lost, the creature's stakes among those kept (its win does not give them
+## again: [method _keep_cards]), and the panes' lines — one a card, in the
+## order they changed, the full bag's note last.
+static func settle_exchanges(player: AdventurePlayer, report: DuelReport, stake: Dictionary, result: int,
+		foe: String, stake_lost: Array = [], conceded := false) -> Dictionary:
+	var out := {"gained": [] as Array[String], "bag_lost": [] as Array[String], "lost": [] as Array[String],
+		"stakes_gained": [] as Array[String], "lines": [] as Array[String]}
+	if player == null or report == null or not (report.finished or conceded):
+		return out
+	var changes := net_exchanges(report)
+	if changes.is_empty():
+		return out
+	var hero_stakes := _seat_ids(report.stakes, 0)
+	var foe_stakes := _seat_ids(report.stakes, 1)
+	var lent := _lent(player, report, stake, stake_lost)
+	var names: Array = stake.get("hero_ante", [])
+	var places: Array = stake.get("hero_ante_at", [])
+	# The staked copies still in the bag (a loss took them already): never
+	# taken for another card of their name.
+	var staked: Array[int] = []
+	if result != LOST:
+		for n in names.size():
+			var at := int(places[n]) if n < places.size() else -1
+			if at >= 0 and at < player.cards.size() and String(player.cards[at]["card"]) == String(names[n]):
+				staked.append(at)
+	var said: Array[String] = []
+	var take: Array[int] = []
+	# What no card lost may be taken from: the places taken, the staked copies.
+	var avoid: Array[int] = staked.duplicate()
+	var gains: Array[int] = []
+	var spent: Array[int] = []
+	# The cards given first (a card given makes room in the bag for one taken).
+	for i in changes.size():
+		said.append("")
+		var change: Dictionary = changes[i]
+		var card_name := String(change["card"])
+		if int(change["to"]) == 0:
+			gains.append(i)
+			continue
+		var at := -1
+		if int(change["id"]) in hero_stakes:
+			if result == LOST:
+				continue   # lost once: as the stake
+			# The copy staked, as a stake is lost ([method CreatureMeeting.lose_stake]).
+			for n in names.size():
+				if String(names[n]) == card_name and not n in spent:
+					spent.append(n)
+					var place := int(places[n]) if n < places.size() else -1
+					if place in staked and not place in take:
+						at = place
+					break
+			if at < 0:
+				at = CreatureMeeting._copy_of(player, card_name, avoid)
+		elif int(lent.get(card_name, 0)) > 0:
+			lent[card_name] = int(lent[card_name]) - 1
+			continue   # the duel's own card, lent: none of the collection
+		else:
+			at = _deck_copy(player, card_name, avoid)
+		if at < 0:
+			continue
+		take.append(at)
+		avoid.append(at)
+		(out["lost"] as Array[String]).append(card_name)
+		said[i] = LOST_TO_FOE % [card_name, foe]
+	take.sort()
+	for i in range(take.size() - 1, -1, -1):
+		player.cards.remove_at(take[i])
+	for i in gains:
+		var card_name := String(changes[i]["card"])
+		said[i] = NOW_OWN % card_name
+		if player.add_card(card_name):
+			(out["gained"] as Array[String]).append(card_name)
+			if int(changes[i]["id"]) in foe_stakes:
+				(out["stakes_gained"] as Array[String]).append(card_name)
+		else:
+			(out["bag_lost"] as Array[String]).append(card_name)
+	var lines: Array[String] = []
+	for line in said:
+		if line != "":
+			lines.append(line)
+	if not (out["bag_lost"] as Array).is_empty():
+		lines.append(AdventurePlayer.BAG_FULL)
+		lines.append(BAG_LOST_NAMES % ", ".join(PackedStringArray(out["bag_lost"])))
+	out["lines"] = lines
+	return out
+
+
+## [param report]'s owner changes NET, card by card: `{id, card, from, to}`,
+## its first owner and its last, in the order of each card's first change —
+## between the two seats only, a card that went and came back left out.
+static func net_exchanges(report: DuelReport) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if report == null:
+		return out
+	var net := {}
+	var order: Array[int] = []
+	for change in report.owner_changes:
+		var id := int(change.get("id", -1))
+		if not net.has(id):
+			net[id] = {"id": id, "card": String(change.get("card", "")), "from": int(change.get("from", -1)),
+				"to": int(change.get("to", -1))}
+			order.append(id)
+		else:
+			(net[id] as Dictionary)["to"] = int(change.get("to", -1))
+	for id in order:
+		var change: Dictionary = net[id]
+		var from := int(change["from"])
+		var to := int(change["to"])
+		if from != to and from in [0, 1] and to in [0, 1] and String(change["card"]) != "":
+			out.append(change)
+	return out
+
+
+## THE CARDS THE DUEL ONLY LENT THE HERO, name → copies: what seat 0 was
+## dealt ([member DuelReport.dealt]) beyond the collection's own cards in it —
+## the deck in use's (with [param stake_lost], taken already), or under "Try
+## this deck" ([param stake] `swap_row`) the stake alone: the basic lands
+## padding the deck, the gifts in play, the creature's deck played.
+static func _lent(player: AdventurePlayer, report: DuelReport, stake: Dictionary, stake_lost: Array) -> Dictionary:
+	var dealt := _tally(DuelConfig.seat_names(report.dealt, 0))
+	var own := {}
+	if int(stake.get("swap_row", 0)) > 0:
+		own = _tally(stake.get("hero_ante", []))
+	else:
+		own = _tally(player.deck_cards())
+		for card_name in stake_lost:
+			own[String(card_name)] = int(own.get(String(card_name), 0)) + 1
+	var out := {}
+	for card_name in dealt:
+		var left := int(dealt[card_name]) - mini(int(dealt[card_name]), int(own.get(card_name, 0)))
+		if left > 0:
+			out[card_name] = left
+	return out
+
+
+## How many of each name [param names] holds.
+static func _tally(names: Array) -> Dictionary:
+	var out := {}
+	for card_name in names:
+		out[String(card_name)] = int(out.get(String(card_name), 0)) + 1
+	return out
+
+
+## Seat [param pid]'s instance ids in [param stakes] (`[[ids], [ids]]`).
+static func _seat_ids(stakes: Array, pid: int) -> Array[int]:
+	var out: Array[int] = []
+	for id in DuelConfig.seat_names(stakes, pid):
+		out.append(int(id))
+	return out
+
+
+## A copy of [param card_name] in the deck in use not in [param taken], −1
+## for none: a card lost in a duel was dealt from the deck in use, never
+## from outside it.
+static func _deck_copy(player: AdventurePlayer, card_name: String, taken: Array[int]) -> int:
+	for i in player.cards.size():
+		if not i in taken and String(player.cards[i]["card"]) == card_name \
+				and ((player.cards[i] as Dictionary).get("decks", []) as Array).has(player.current_deck):
+			return i
+	return -1
 
 
 static func _won(player: AdventurePlayer, meeting: Dictionary, spoils: Dictionary) -> void:
@@ -211,7 +432,7 @@ static func _won(player: AdventurePlayer, meeting: Dictionary, spoils: Dictionar
 		spoils["asks"] = true
 		spoils["words"] = lines_of(SLIMY % CreatureBook.name_of(row))
 		return
-	_keep_cards(player, spoils)
+	_keep_cards(player, spoils, meeting)
 	spoils["took"] = "cards"
 	spoils["words"] = [WON_CARDS] as Array[String]
 	_after_cards(player, meeting, spoils)
@@ -227,7 +448,7 @@ static func choose(player: AdventurePlayer, meeting: Dictionary, spoils: Diction
 	var hint := int(spoils["hint"])
 	if take_cards:
 		WorldClues.mark_cards_taken(player.world, hint)
-		_keep_cards(player, spoils)
+		_keep_cards(player, spoils, meeting)
 		spoils["took"] = "cards"
 	else:
 		WorldClues.reveal(player, hint)
@@ -239,15 +460,25 @@ static func choose(player: AdventurePlayer, meeting: Dictionary, spoils: Diction
 
 
 ## The cards won join the collection, in no deck; a card the full bag
-## cannot hold is lost (`bag_lost`).
-static func _keep_cards(player: AdventurePlayer, spoils: Dictionary) -> void:
+## cannot hold is lost (`bag_lost`). A stake of [param meeting]'s creature
+## the hero already owns by an exchange (`exchange` `stakes_gained`, [method
+## settle_exchanges]) is kept and not given again: once.
+static func _keep_cards(player: AdventurePlayer, spoils: Dictionary, meeting := {}) -> void:
 	var kept: Array[String] = []
 	var lost: Array[String] = []
-	for card_name in spoils["cards"]:
-		if player.add_card(String(card_name)):
-			kept.append(String(card_name))
+	var owned: Array = ((spoils.get("exchange", {}) as Dictionary).get("stakes_gained", []) as Array).duplicate()
+	var stakes: Array = meeting.get("creature_ante", [])
+	var cards: Array = spoils["cards"]
+	for i in cards.size():
+		var card_name := String(cards[i])
+		# The stake's own picks are the first ([method reward_cards]).
+		if i < mini(3, stakes.size()) and String(stakes[i]) == card_name and card_name in owned:
+			owned.erase(card_name)
+			kept.append(card_name)
+		elif player.add_card(card_name):
+			kept.append(card_name)
 		else:
-			lost.append(String(card_name))
+			lost.append(card_name)
 	spoils["kept"] = kept
 	spoils["bag_lost"] = lost
 

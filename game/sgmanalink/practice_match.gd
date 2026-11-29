@@ -75,6 +75,7 @@ func _init(seed_value := -1, decks: Array = [{}, {}], names: Array = ["Player 1"
 		panel_colors[pid] = DuelConfig.dominant_color(selected[pid])
 	var life := SgTableRules.life(table)
 	game.setup(selected[0], selected[1], names[0], names[1], life, life, seed_value)
+	LanUnsupported.mark(game)   # a network table: its unsupported cards are refused
 	CardPrintings.apply_game(game, [decks[0].get("printings", {}), decks[1].get("printings", {})])
 	actions = SgDuelActions.new(game)
 	# The standard table keeps free assignment on: it avoids a silent
@@ -276,7 +277,15 @@ func _text_effects(card: CardInstance) -> Array:
 	return effects.slice(-SgProtocol.MAX_CARDS)
 
 
+## Why this table cannot play [param card] at all — one of
+## [LanUnsupported]'s — or "".
+func _unsupported(card: CardInstance) -> String:
+	LanUnsupported.mark(game)   # a game put on this table after it was built
+	return "" if card == null else LanUnsupported.refusal(game, card.data.card_name)
+
+
 func _playable(pid: int, card: CardInstance) -> bool:
+	if not _unsupported(card).is_empty(): return false
 	# Pack 10: a zone permission too (MtgGame.can_play_from_zone — a land
 	# in the graveyard under Yawgmoth's Will, Temporal Aperture's top card).
 	if not ((card.owner_id == pid and card.zone == Mtg.Zone.HAND) or game.can_play_from_exile(pid, card) \
@@ -467,6 +476,8 @@ func act(pid: int, action: Dictionary) -> String:
 			for handle in action.excluded:
 				var card := _card(pid, handle)
 				if card != null: excluded[card.id] = true
+			if op == "autoprepare" and not _unsupported(_card(pid, action.card)).is_empty():
+				return _unsupported(_card(pid, action.card))
 			return actions.autopay(pid, excluded, int(action.count)) if op == "autopay" \
 				else actions.auto_prepare(pid, _card(pid, action.card), action, excluded)
 		"special":
@@ -498,7 +509,10 @@ func act(pid: int, action: Dictionary) -> String:
 			# .end_announcement; a no-op when nothing was paid).
 			game.end_announcement(pid)
 			return ""
-		"prepare": return actions.prepare(pid, _card(pid, action.card), action)
+		"prepare":
+			if not _unsupported(_card(pid, action.card)).is_empty():
+				return _unsupported(_card(pid, action.card))
+			return actions.prepare(pid, _card(pid, action.card), action)
 		"submit": return actions.submit(pid, action.targets)
 		"pass":
 			actions.clear()
@@ -518,6 +532,7 @@ func act(pid: int, action: Dictionary) -> String:
 			if not game.players[pid].hand.has(card) and not game.can_play_from_exile(pid, card) \
 					and not game.can_play_from_zone(pid, card):
 				return "Card unavailable."
+			if not _unsupported(card).is_empty(): return _unsupported(card)
 			return game.play_land(pid, card) if card.is_land() else game.cast_spell(pid, card)
 		"attack", "attack_bands", "discard":
 			var picked: Array = []
