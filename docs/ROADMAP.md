@@ -22599,12 +22599,13 @@ Shahrazad.
   - Balduvian Dead and Apprentice Necromancer stay with the stronger
     rungs (the older `plays_engines` / `pays_sacrifices` gates, kept).
 
-## 2026-11-29 — Version 0.70.19
+## 2026-11-29 — 0.70.18, a fix folded in
 
-Version 0.70.19 (Android version code 70019). Its notes are
-`docs/releases/0.70.19.md`. LAN stays protocol 32; saves stay v9. A fix
-found the day v0.70.18 was published, while the guide was being brought
-up to date.
+No version of its own: the owner, "fold this into current 0.70.18 — do not
+bump the version for this fix". Its notes are in
+`docs/releases/0.70.18.md`; the release v0.70.18 is rebuilt from this
+commit (its tag moved here). A fix found the day v0.70.18 was published,
+while the guide was being brought up to date.
 
 - **Packs 3, 4 and 5 built before 0.70.16 were refused.** Their trusted
   manifests (`packaging/card_packs/pack_{3,4,5}_*/manifest.json`) are
