@@ -768,7 +768,10 @@ var trusts_abyss := false
 ## that reason; the Magician already breathes fire on an attacker that
 ## got through and already answers the stack with a Giant Growth, because
 ## both of those hang off [member holds_instants], and the ceiling
-## between them is the ramp the owner ruled for on 2026-09-07. Nothing
+## between them is the ramp the owner ruled for on 2026-09-07. (Since
+## 2026-11-30 the two rungs below read the declarations and the purchase
+## the plain way, [member breathes_plainly]: a 0/1 that never swung was
+## a player's report, not a ceiling.) Nothing
 ## here names a card in the AI: the shape is [member
 ## EffectIntent.pump_self] read off the ability's own effects, the two
 ## card-local breaths are a table in the reader beside the window shapes
@@ -778,6 +781,22 @@ var trusts_abyss := false
 ## [member spends_counters]'s ruling, not this one's — with that knob off
 ## it stays invisible here as it always was.
 var pumps_to_attack := false
+
+## THE PLAIN BREATH (a player's report, 2026-11-30: *"On the Magician
+## difficulty level ... they never attack and pump with the 0/1 pumpable
+## creatures such as Killer Bees and Carrion Ants"*): the rung of
+## [member pumps_to_attack] below it. A Killer Bees behind three Forests
+## is a 3/4 flier at both declarations, and the breaths are bought once
+## the blocks are known ([method AiPlayer._combat_self_pumps], an
+## unblocked attacker's firebreathing) — the same probe, plan, reserve,
+## per-turn cap and Dragon Whelp's fuse, read through
+## `combat_reads.gd` `breathes`. Left to the full knob: the burn spell
+## answered with a breath and the breath an aura sells. The Apprentice,
+## which holds no instants, buys its breaths through `combat_reads.gd`
+## `breathe`. Apprentice and Magician, under [member forecasts_tactics];
+## the Sorcerer and the Wizard ship [member pumps_to_attack], which reads
+## all of it and more, so this one is off there and adds nothing.
+var breathes_plainly := false
 
 ## THE COUNTER THAT WAS NEVER SPENT: may this profile pay a cost of
 ## "remove N <kind> counters from this permanent"? Until 2026-09-09
@@ -2019,6 +2038,7 @@ static func apprentice() -> AiProfile:
 	var profile := AiProfile.new("Apprentice", 0.35, 0.75, 3, false, 5.0, 0, 0, false)
 	profile.uses_tactical_effects = true
 	profile.forecasts_tactics = true
+	profile.breathes_plainly = true
 	return profile
 
 ## Second difficulty: reactive play switches on, but the high counter
@@ -2030,6 +2050,7 @@ static func magician() -> AiProfile:
 	profile.forecasts_tactics = true
 	profile.ranks_counters = true
 	profile.plays_combos = true   # the catalogue's loops; it searches for none
+	profile.breathes_plainly = true
 	return profile
 
 ## Third difficulty: rarely fumbles, plays a balanced game.

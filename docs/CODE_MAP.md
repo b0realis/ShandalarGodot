@@ -494,6 +494,14 @@ Version 0.70.11, Android version code 70011; `docs/releases/0.70.11.md`,
   card's mana payments chosen by hand (`DecisionAgent.wants_to_choose_mana`,
   `PlayerChoice.decline_label`, `DuelScreen._choose_mana`,
   `HumanAgent.set_mana_marks`).
+- `engine/ai/attack_first.gd`: a first-main cast or land drop that would
+  tap, forbid or remove our own attackers waits for the second main phase;
+  a land whose peace is ours alone waits while our attack is bigger; hooks
+  in `ai_player.gd` `_cast_gate`, `_try_play_land`.
+- `engine/ai/spell_timing.gd` `reflect_of`, `_reflect_stack`,
+  `_reflect_combat`, `named_source`: "source of your choice" shields.
+- `engine/ai/combat_reads.gd` `breathes`, `breathe`, `_free_breath`;
+  `AiProfile.breathes_plainly`: self-pumpers on the weaker rungs.
 - The mana mark at a LAN table (protocol 33): `SgProtocol` `mana_mark` op;
   `SgPracticeMatch.set_mana_mark`, `mana_marks`, `_settle_mana_marks`,
   `mana_mark_handles`; `SgDuelProjection.seat_mana_marks`;

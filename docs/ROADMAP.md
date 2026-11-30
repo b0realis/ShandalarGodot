@@ -22673,6 +22673,41 @@ while the guide was being brought up to date.
   follows the switch. LAN: one more key in the forks dictionary;
   `SgCompatibility.RULES_REVISION` moved, as these fixes fold into
   0.70.18 without a version bump.
+- **"The AI won't swing at an open board" (a player's report on 0.70.18,
+  2026-11-30).** Probed: 1,553 creatures alone against an empty side, all
+  that could attack did, on every rung (mistakes off); 3,000 set boards a
+  rung, 2,000 random boards, 120 real duels with the creatures' decks.
+  The "sometimes" is the mistake roll (one random attacker left home,
+  never when lethal): 36.7/19.7/8.3/0% of open-board combats. A real
+  fault fixed: in the first main phase the computer cast cards that took
+  its own attackers out (Thundermare tapped its team, Evil Eye of
+  Orms-by-Gore, any spell bouncing Jackalope Herd or sacrificing
+  Skittering Skirge, Glacial Chasm as the land drop):
+  `engine/ai/attack_first.gd` waits such a card for the second main when
+  the attack it costs is the bigger (hooks `_cast_gate`, `_try_play_land`).
+  Left by design: under Meekstone or Marble Titan a 3+-power body attacks
+  only for lethal or half their life (`COMBAT_READS.under_locks`), which
+  can keep a Hill Giant home against an empty side — an owner ruling may
+  want it otherwise.
+- **A player's report on the Magician (2026-11-30):**
+  - "Eye for an Eye and Reverse Damage cast with no targets on their
+    turn": already held since 0.70.13 on every rung (the player was on
+    0.70.11). What was missing everywhere: casting them at the right
+    moment — "source of your choice" shields (Eye for an Eye, Reverse
+    Damage; for the Apprentice also Invulnerability, Shadowbane, Reflect
+    Damage, Honorable Passage) are cast in answer to damage coming at the
+    pilot (burn on the stack, the declared combat), naming the forecast's
+    best source (`spell_timing.gd` `reflect_of`, `_reflect_stack`,
+    `_reflect_combat`, `named_source`; hook in `AiPlayer.answer_card`).
+    Under the 1997 damage window only the mirror is cast there.
+  - "They never attack and pump with Killer Bees and Carrion Ants": the
+    pump reading sat behind `pumps_to_attack` (Sorcerer and Wizard). New
+    profile switch `breathes_plainly` (Apprentice, Magician): own
+    self-pumpers sized by spare mana at both declarations, breaths after
+    blocks (`combat_reads.gd` `breathes`, `breathe`, `_free_breath`; seven
+    gate swaps in `ai_player.gd`). 71 creatures of the pool. Left: the
+    crack-back study skips pumping bodies (at 3 life against two Bears the
+    Ants still attack on the strong rungs).
 - **All of the above, with the Bronze Tablet ransom and X past 40, are
   folded into the published v0.70.18** (the owner: "Fix all without
   version bump! We will fold all into latest release").

@@ -2273,3 +2273,99 @@ static func answer(g: MtgGame, pilot, prompt: String, options: Array, hint: int)
 	if options.size() == 2 and prompt.begins_with("Untap "):
 		return untap_answer(g, pilot, options)
 	return -1
+
+
+# ------------------------------------------------------ the plain breath --
+
+## THE BREATH ON EVERY RUNG (a player's report, 2026-11-30: *"On the
+## Magician difficulty level ... they never attack and pump with the 0/1
+## pumpable creatures such as Killer Bees and Carrion Ants"*). Does
+## [param profile] judge a creature of its own whose own ability pumps it
+## for mana ("{G}: This creature gets +1/+1 until end of turn.") at the
+## size its spare mana reaches when an attack or a block is declared, and
+## buy the breaths that declaration was priced with once the blocks are
+## known? The full reading ([member AiProfile.pumps_to_attack], Sorcerer
+## and Wizard) or the plain one ([member AiProfile.breathes_plainly],
+## Apprentice and Magician, under [member AiProfile.forecasts_tactics]):
+## the same probe ([method AiPlayer._attack_choice_once_pumped], [method
+## AiPlayer._block_choice_once_pumped]), the same one pool split and
+## spent as planned, the same reserve (the second main phase's cast, the
+## held instant), the per-turn cap and Dragon Whelp's fuse — without the
+## burn spell answered by a breath and the breath an aura sells. With
+## neither, a body with no power is a 0/1 at both declarations and never
+## swings, as it was.
+static func breathes(profile: AiProfile) -> bool:
+	return profile.pumps_to_attack or (profile.breathes_plainly and profile.forecasts_tactics)
+
+
+## The breaths of a declared combat for a pilot that holds no instants —
+## [method AiPlayer.act] never reaches [method AiPlayer._respond_action]
+## for it, which is where every other rung buys them: a breath that wins
+## or saves a fight, the plan's share first ([method
+## AiPlayer._combat_self_pumps]), then one into an unblocked attacker
+## ([method _free_breath]). One activation per call, and only with
+## nothing on the stack, so each breath has resolved before the next is
+## priced. "" when there is none to buy.
+static func breathe(g: MtgGame, pilot) -> String:
+	if not breathes(pilot.profile) or g.current_step() != Mtg.Step.DECLARE_BLOCKERS \
+			or g.combat.attackers.is_empty() or not g.stack.is_empty():
+		return ""
+	var fought: String = pilot._combat_self_pumps(g)
+	if fought != "":
+		return fought
+	return _free_breath(g, pilot)
+
+
+## One breath into an unblocked attacker of ours — the firebreathing of
+## [method AiPlayer._offensive_combat_response], which the pilot that
+## holds no instants never reaches, with nothing else that routine casts:
+## every point of power is a point of damage, bought with mana nothing
+## else is kept for ([method AiPlayer._pump_reserve]) unless the breaths
+## in reach are the game; and the breath a per-turn cap or a fuse forbids
+## ([method AiPlayer._activations_left]: Dragon Whelp's fourth) only when
+## they are.
+static func _free_breath(g: MtgGame, pilot) -> String:
+	var pid: int = pilot.pid
+	if g.active_player != pid or g.combat_damage_prevented:
+		return ""
+	var life: int = g.players[g.opponent_of(pid)].life
+	var through := 0
+	var free: Array[CardInstance] = []
+	for id in g.combat.attackers:
+		var attacker := g.find_instance(int(id))
+		if attacker == null or attacker.zone != Mtg.Zone.BATTLEFIELD \
+				or attacker.controller_id != pid:
+			continue
+		if not g.combat.was_blocked(g.combat.band_of(int(id))):
+			through += attacker.cur_power
+			free.append(attacker)
+	var pumps: Array = []   # the breaths first, and the mana only if there are any
+	for attacker in free:
+		var pump: Dictionary = pilot._self_pump_of(g, attacker)
+		if not pump.is_empty():
+			pump["body"] = attacker
+			pumps.append(pump)
+	if pumps.is_empty():
+		return ""
+	var sources: Array = pilot._mana_sources(g)
+	if sources.is_empty():
+		return ""
+	var kept: ManaCost = pilot._pump_reserve(g, sources)
+	for pump in pumps:
+		var attacker: CardInstance = pump["body"]
+		var source: CardInstance = pump["source"]
+		var index := int(pump["index"])
+		var ability: ActivatedAbility = pump["ability"]
+		var lethal: bool = through < life and pilot._pumps_are_lethal(g, source, ability,
+			sources, through, Vector2i(pump["bonus"]).x)
+		if pilot._activations_left(g, source, index) == 0 and not lethal:
+			continue
+		var extra: int = pilot._ability_extra(g, pid, source, ability)
+		if kept != null and not lethal and pilot._plan_taps_from(sources,
+				pilot._combined_cost(ability.cost, kept), extra).is_empty():
+			continue
+		if not pilot._plan_and_pay(g, ability.cost, extra):
+			continue
+		if g.activate_ability(pid, source, index, []) == "":
+			return "firebreathing on %s" % attacker.data.card_name
+	return ""

@@ -118,6 +118,24 @@ extends RefCounted
 ##    come before the cards of the hand. A "source of your choice" shield
 ##    (the Circles) is the Mirage reading's (mirage_tactics.gd
 ##    `shield_response`).
+##  * THE SOURCE OF YOUR CHOICE (player report 2026-11-30: "the AI wizards
+##    regularly cast 'Eye for an Eye' and 'Reverse Damage' with no targets on
+##    their turn, which do nothing"; [method reflect_of]): "The next time a
+##    source of your choice would deal damage to you this turn, prevent that
+##    damage" / "… instead that source deals that much damage to you and …
+##    deals that much damage to that source's controller" / "… that damage
+##    is dealt to that source's controller instead". Never a main-phase card
+##    (the shield hold of [method sized_refusal]); cast in answer to their
+##    spell or ability on the stack ([method _reflect_stack]) or in their
+##    declared combat, blocks known ([method _reflect_combat]), each source
+##    that may hurt us forecast with the shield naming it, and the one the
+##    pilot ends about a card better for (alive, or the winner) named — the
+##    same source the card's question is then answered with
+##    ([method named_source]), a trampler over a blocker before a smaller
+##    unblocked attacker. The pilot that holds no instant has these two
+##    moments too; the Mirage reading's shields stay its for a pilot that
+##    holds instants, and under the 1997 damage windows only the mirror,
+##    which the window never reads, is cast here.
 ##  * THE X UNDER A TOLL: a ward's or a mend's X leaves the mana a "whenever
 ##    a player casts a spell, counter it unless …" on the table asks
 ##    ([method OwnGoal.cast_mana_toll]).
@@ -156,11 +174,20 @@ const HEAL_YOU := 4
 const HEAL_SELF := 5
 ## The most healers tried on one need together.
 const HEAL_GANG := 3
+## [method reflect_of]'s kinds: what the shield does to the named source's
+## next damage.
+const REFLECT_PREVENT := 1
+const REFLECT_MIRROR := 2
+const REFLECT_REDIRECT := 3
 ## The pilot in command of another seat (Word of Command).
 const COMMAND := preload("res://engine/ai/command_reads.gd")
 ## Set on the pilot while this module asks its gate about a card it casts
 ## itself ([method cast_refusal] lets the guard shapes through for it alone).
 const _OPEN := &"spell_timing_open"
+## Set on the pilot when it casts a "source of your choice" shield: the
+## source its forecast named, answered when the card asks ([method
+## named_source]).
+const _NAMED := &"spell_timing_named"
 
 const _COLORS := [1, 2, 4, 8, 16, 32]
 
@@ -240,6 +267,7 @@ static func shape_of(data: CardData) -> Dictionary:
 		shape["mend_mode"] = mend[1]
 		shape["command"] = data.spell_effects.size() == 1 \
 			and data.spell_effects[0] is WordOfCommandEffect
+		shape["reflect"] = _read_reflect(data)
 		_shapes[data.card_name] = shape
 	_lock.unlock()
 	return shape
@@ -297,6 +325,56 @@ static func ward_of(data: CardData) -> int:
 	if data.is_permanent_type() or data.oracle_text.is_empty():
 		return 0
 	return int(shape_of(data)["ward"])
+
+
+## A shield against the next damage of ONE source of the caster's choice,
+## for this turn, by the printed line of an instant (its buyback row is how
+## it is paid for): "The next time a source of your choice would deal damage
+## to you this turn, …" — [constant REFLECT_PREVENT] "… prevent that
+## damage." (Reverse Damage, Invulnerability; "… to you and/or creatures you
+## control", Shadowbane; "… to any target", Honorable Passage);
+## [constant REFLECT_MIRROR] "… instead that source deals that much damage
+## to you and [this] deals that much damage to that source's controller."
+## (Eye for an Eye); [constant REFLECT_REDIRECT] "… that damage is dealt to
+## that source's controller instead." (Reflect Damage); 0 — none of them.
+## Nothing to name, it does nothing: its moment is damage coming.
+static func reflect_of(data: CardData) -> int:
+	if data.is_permanent_type() or data.oracle_text.is_empty():
+		return 0
+	return int(shape_of(data)["reflect"])
+
+
+## [method reflect_of]'s reading: one effect, untargeted or aimed at one
+## player or any target, every row of it the same spell.
+static func _read_reflect(data: CardData) -> int:
+	if data.is_permanent_type() or (data.types & Mtg.CardType.INSTANT) == 0 \
+			or data.cast_condition.is_valid() or data.spell_effects.size() != 1:
+		return 0
+	for row in data.modes:
+		if row["effects"] != data.modes[0]["effects"]:
+			return 0   # a real choice of modes
+	var e: EffectBase = data.spell_effects[0]
+	if e.target_count_is_x or (e.target_spec != null
+			and e.target_spec.kind != TargetSpec.Kind.ANY
+			and e.target_spec.kind != TargetSpec.Kind.PLAYER):
+		return 0
+	for sentence in plain(data.oracle_text).replace("\n", ". ").split(". "):
+		var line := sentence.strip_edges()
+		if line.is_empty() or line.begins_with("buyback"):
+			continue   # how it is paid for
+		var found := _regex("reflect", "^the next time an? ([a-z]+ (or [a-z]+ )?)?source of your choice would deal damage( to (you|any target|you and/or creatures you control))? this turn, (.+)$").search(line)
+		if found == null:
+			return 0   # its first line is something else
+		var then := found.get_string(5)
+		if then.begins_with("prevent that damage"):
+			return REFLECT_PREVENT
+		if then.contains("that source deals that much damage to you and") \
+				and then.contains("deals that much damage to that source's controller"):
+			return REFLECT_MIRROR
+		if then.begins_with("that damage is dealt to that source's controller instead"):
+			return REFLECT_REDIRECT
+		return 0
+	return 0
 
 
 ## [method ward_of]'s reading of a printed text (already [method plain]).
@@ -484,7 +562,7 @@ static func _read_shape(text: String) -> Dictionary:
 	return {"attack": attack, "block": block, "combat": combat, "hidden": hidden,
 		"set": over_set, "choice": text.contains("choose one") or text.contains("choose two"),
 		"trick": _read_trick(text), "tally": tally, "guard": _read_guard(text), "sole": false,
-		"ward": _read_ward(text), "mend": 0, "mend_mode": 0, "command": false}
+		"ward": _read_ward(text), "mend": 0, "mend_mode": 0, "command": false, "reflect": 0}
 
 
 ## Is a creature attacking right now?
@@ -753,13 +831,15 @@ static func life_not_needed(g: MtgGame, pilot, data: CardData, mode: int, target
 ##
 ## A pilot that holds no instant ([method AiPlayer.act] asks for it) has
 ## the combat arms only, and for every spell whose printed effect needs
-## the combat — it has no other responder to leave a pump or an aimed one to.
+## the combat — it has no other responder to leave a pump or an aimed one to;
+## and the "source of your choice" shield, whose one moment is damage coming
+## at it, on the stack as well ([method _reflect_stack]).
 static func respond(g: MtgGame, pilot) -> String:
 	if not pilot.profile.forecasts_tactics or g.awaiting_attackers or g.awaiting_blockers:
 		return ""
 	if not g.stack.is_empty():
 		if not pilot.profile.holds_instants:
-			return ""
+			return _reflect_stack(g, pilot)   # the shield's one moment
 		var answer := _heal_stack(g, pilot)
 		if answer == "":
 			answer = _respond_stack(g, pilot)
@@ -767,6 +847,8 @@ static func respond(g: MtgGame, pilot) -> String:
 			answer = _ward_stack(g, pilot)
 		if answer == "":
 			answer = _mend_stack(g, pilot)
+		if answer == "":
+			answer = _reflect_stack(g, pilot)
 		if answer == "":
 			answer = _command_now(g, pilot)
 		return answer if answer != "" else _switch_kill(g, pilot)
@@ -789,6 +871,8 @@ static func respond(g: MtgGame, pilot) -> String:
 			cast = _ward_combat(g, pilot)
 		if cast == "":
 			cast = _mend_combat(g, pilot)
+		if cast == "":
+			cast = _reflect_combat(g, pilot)
 		if cast == "" and pilot.profile.holds_instants:
 			cast = _command_now(g, pilot)
 	return cast
@@ -1410,6 +1494,237 @@ static func _spread(needs: Array, total: int) -> Array:
 	return out
 
 
+# ------------------------------------------------------- the reflections --
+
+## Answers the forecast's "source of your choice" with [member source_id]
+## when the question is [member card]'s, and as nobody would otherwise.
+class _Namer extends DecisionAgent:
+	var card := ""
+	var source_id := -1
+
+	func answer_card(game: MtgGame, p_pid: int, candidates: Array[CardInstance],
+			prompt: String) -> CardInstance:
+		var asked := current_choice()
+		if asked != null and asked.source == card:
+			for candidate in candidates:
+				if candidate.id == source_id:
+					return candidate
+		return super(game, p_pid, candidates, prompt)
+
+
+static func _namer(inst: CardInstance, source: CardInstance) -> DecisionAgent:
+	var agent := _Namer.new()
+	agent.card = inst.data.card_name
+	agent.source_id = source.id
+	return agent
+
+
+## The "source of your choice" shields in the pilot's hand it may cast now
+## ([method reflect_of]). A shield the Mirage reading raises
+## (mirage_tactics.gd `shield_response`, a pilot that holds instants) stays
+## its; under the 1997 damage windows a prevention or a redirect is the
+## window's — the mirror, which the window does not read, is cast here.
+static func _reflectors(g: MtgGame, pilot) -> Array[CardInstance]:
+	var out: Array[CardInstance] = []
+	var solo: bool = not pilot.profile.holds_instants
+	for inst in g.players[pilot.pid].hand:
+		if not inst.is_type(Mtg.CardType.INSTANT):
+			continue
+		var kind := reflect_of(inst.data)
+		if kind == 0 or (g.rules.damage_prevention_window and kind != REFLECT_MIRROR) \
+				or (not solo and pilot.MIRAGE_TACTICS.is_shield_spell(inst.data)):
+			continue
+		if pilot._refused.has(str(inst.id)) or not _gate_open(g, pilot, inst):
+			continue
+		out.append(inst)
+	return out
+
+
+## One shield of ours at a time: one still on the stack has named nothing
+## yet, and the forecast cannot tell which source it will.
+static func _reflect_waiting(g: MtgGame, pid: int) -> bool:
+	for item in g.stack:
+		if item.controller == pid and item.card != null and item.kind == Mtg.StackKind.SPELL \
+				and reflect_of(item.card.data) != 0:
+			return true
+	return false
+
+
+## What a shield is aimed at: nothing, or the pilot itself ("… to any
+## target"); null when it may not be.
+static func _reflect_aim(g: MtgGame, pilot, inst: CardInstance) -> Variant:
+	var spec: TargetSpec = inst.data.spell_effects[0].target_spec
+	if spec == null:
+		return []
+	var me := TargetRef.player(pilot.pid)
+	return [me] if g.target_legal_at(spec, me, inst, 0, []) else null
+
+
+## A shield that guards the pilot alone ("… would deal damage to you this
+## turn"): nothing to do while only our creatures are hurt.
+static func _you_only(data: CardData) -> bool:
+	return plain(data.oracle_text).contains("would deal damage to you this turn")
+
+
+static func _payable(g: MtgGame, pilot, inst: CardInstance, sources: Array) -> bool:
+	var extra: int = g.spell_surcharge(pilot.pid, inst.data)
+	return not pilot._plan_taps_from(sources, inst.data.cost, extra,
+		g.mana_usage_keys(inst.data, inst)).is_empty() or pilot._free_at(inst.data.cost, extra)
+
+
+## The shield in answer to their spell or ability on the stack: each
+## spell or ability of theirs there is a source it may name, and each is
+## forecast — the stack resolved with the shield naming it against the
+## stack resolved without — and the one the pilot ends about a card better
+## for (or alive, or the winner) is named. A Bolt at our creature, a Giant
+## Growth, a draw: nothing to answer, or nothing the table may know.
+static func _reflect_stack(g: MtgGame, pilot) -> String:
+	var pid: int = pilot.pid
+	if not pilot.profile.forecasts_tactics or g.stack.back().controller == pid:
+		return ""
+	var candidates := _reflectors(g, pilot)
+	if candidates.is_empty() or _reflect_waiting(g, pid):
+		return ""
+	var threats: Array[CardInstance] = []
+	for i in range(g.stack.size() - 1, -1, -1):
+		var item: StackItem = g.stack[i]
+		if item.card != null and not item.card.data.oracle_text.is_empty() \
+				and shape_of(item.card.data)["hidden"]:
+			return ""   # its outcome is not the table's to know
+		if item.controller != pid and item.card != null and not threats.has(item.card) \
+				and threats.size() < AIM_CAP:
+			threats.append(item.card)
+	if threats.is_empty():
+		return ""
+	var sources: Array = pilot._mana_sources(g)
+	var base := {}
+	var best: CardInstance = null
+	var best_aim: Array = []
+	var best_source: CardInstance = null
+	var best_gain := CARD_BAR
+	for inst in candidates:
+		var aim: Variant = _reflect_aim(g, pilot, inst)
+		if aim == null or not _payable(g, pilot, inst, sources):
+			continue
+		if base.is_empty():
+			base = forecast_stack(g, pilot, null, [])
+			if base.is_empty() or int(base["end"]) > 0 \
+					or (int(base["life"][0]) >= 0 and int(base["ours_lost"]) == 0):
+				return ""   # we win anyway, or nothing of ours is hurt
+		if int(base["life"][0]) >= 0 and _you_only(inst.data):
+			continue
+		for threat in threats:
+			var seen := forecast_stack(g, pilot, inst, aim, 0, 0, _namer(inst, threat))
+			if seen.is_empty() or int(seen["end"]) < 0:
+				continue
+			var gain: float = float(seen["swing"]) - float(base["swing"])
+			if int(seen["end"]) > int(base["end"]):
+				gain = GAME   # the game saved, or won
+			if gain >= best_gain:
+				best = inst
+				best_aim = aim
+				best_source = threat
+				best_gain = gain
+	if best == null:
+		return ""
+	return _cast_reflect(g, pilot, best, best_aim, best_source)
+
+
+## The shield in the declared combat, blocks known: each creature of theirs
+## in the combat is a source it may name — the unblocked attacker, the
+## trampler over a blocker, the blocker on our attacker — and each is
+## forecast through the combat; the one where the combat ends about a card
+## better (or the game saved, or won) is named. Nothing of ours hurt in the
+## combat: nothing forecast.
+static func _reflect_combat(g: MtgGame, pilot) -> String:
+	if not attackers_declared(g):
+		return ""
+	var pid: int = pilot.pid
+	var candidates := _reflectors(g, pilot)
+	if candidates.is_empty() or _reflect_waiting(g, pid):
+		return ""
+	var threats: Array[CardInstance] = []
+	for id in g.combat.attackers:
+		for body_id in [id] + Array(g.combat.blockers_of(id)):
+			var body := g.find_instance(body_id)
+			if body != null and body.zone == Mtg.Zone.BATTLEFIELD and body.controller_id != pid \
+					and body.cur_power > 0 and not threats.has(body):
+				threats.append(body)
+	if threats.is_empty():
+		return ""
+	threats.sort_custom(func(a: CardInstance, b: CardInstance) -> bool:
+		return a.cur_power > b.cur_power if a.cur_power != b.cur_power else a.id < b.id)
+	if threats.size() > AIM_CAP:
+		threats.resize(AIM_CAP)
+	var future: Dictionary = g.forecast_damage(true)
+	var face: bool = int(future["life"][pid]) < g.players[pid].life
+	var hurt := face
+	for body in g.players[pid].battlefield:
+		hurt = hurt or int(future["incoming"].get(body.id, 0)) > 0
+	if not hurt:
+		return ""
+	var base := _measure(g, pilot, _census(g, pilot), future)
+	var sources: Array = pilot._mana_sources(g)
+	var best: CardInstance = null
+	var best_aim: Array = []
+	var best_source: CardInstance = null
+	var best_gain := CARD_BAR
+	for inst in candidates:
+		var aim: Variant = _reflect_aim(g, pilot, inst)
+		if aim == null or (not face and _you_only(inst.data)) \
+				or not _payable(g, pilot, inst, sources):
+			continue
+		for threat in threats:
+			var seen := forecast(g, pilot, inst, aim, 0, 0, true, [], _namer(inst, threat))
+			if seen.is_empty() or int(seen["end"]) < 0:
+				continue
+			var gain: float = float(seen["swing"]) - float(base["swing"])
+			if int(seen["end"]) > int(base["end"]):
+				gain = GAME
+			if gain >= best_gain:
+				best = inst
+				best_aim = aim
+				best_source = threat
+				best_gain = gain
+	if best == null:
+		return ""
+	return _cast_reflect(g, pilot, best, best_aim, best_source)
+
+
+## Cast [param inst], remembering [param source] for its question.
+static func _cast_reflect(g: MtgGame, pilot, inst: CardInstance, aim: Array,
+		source: CardInstance) -> String:
+	pilot.set_meta(_NAMED, {"card": inst.data.card_name, "source": source.id,
+		"turn": g.turn_number})
+	var done: String = pilot._cast_response(g, inst, aim, 0,
+		"cast %s against %s" % [inst.data.card_name, source.data.card_name])
+	if done == "":
+		pilot.remove_meta(_NAMED)
+	return done
+
+
+## The source a shield of ours was cast against, when its own question
+## ("Choose a source for …", "Select a card that has damaged you.") comes
+## and that source is still among the choices — asked by [method
+## AiPlayer.answer_card]; null otherwise, and the card's own ranking
+## answers.
+static func named_source(g: MtgGame, pilot, p_pid: int, candidates: Array[CardInstance],
+		asked: PlayerChoice) -> CardInstance:
+	if p_pid != pilot.pid or asked == null or not pilot.has_meta(_NAMED):
+		return null
+	var named: Dictionary = pilot.get_meta(_NAMED)
+	if int(named.get("turn", -1)) != g.turn_number:
+		pilot.remove_meta(_NAMED)
+		return null
+	if String(named.get("card", "")) != asked.source:
+		return null
+	pilot.remove_meta(_NAMED)
+	for candidate in candidates:
+		if candidate.id == int(named.get("source", -1)):
+			return candidate
+	return null
+
+
 # --------------------------------------------------------------- the healers --
 
 ## A healer, by an activated ability's effects and printed line: one
@@ -2003,13 +2318,17 @@ static func _respond_tally(g: MtgGame, pilot) -> String:
 ## with [param through_combat], the declared combat is dealt after it and
 ## counted too.
 static func forecast(g: MtgGame, pilot, inst: CardInstance, targets: Array, x: int,
-		mode: int, through_combat := false, debug: Array = []) -> Dictionary:
+		mode: int, through_combat := false, debug: Array = [],
+		asked: DecisionAgent = null) -> Dictionary:
 	var pid: int = pilot.pid
 	var nested := g.undo_log != null
 	var mark := g.make_mark()
 	g._rec_turn()
 	g._rec(g, &"agents")
-	g.agents = [DecisionAgent.new(), DecisionAgent.new()]   # nobody is asked
+	if asked != null:
+		g.agents = [asked, asked]   # the source a shield names ([method _namer])
+	else:
+		g.agents = [DecisionAgent.new(), DecisionAgent.new()]   # nobody is asked
 	var journal: UndoLog = g.undo_log
 	var from := journal.size()
 	var before := _census(g, pilot)
@@ -2051,13 +2370,16 @@ static func forecast(g: MtgGame, pilot, inst: CardInstance, targets: Array, x: i
 ## cast is refused or the stack does not empty (a question nobody answers,
 ## a 1997 damage window).
 static func forecast_stack(g: MtgGame, pilot, inst: CardInstance, targets: Array,
-		x := 0, mode := 0) -> Dictionary:
+		x := 0, mode := 0, asked: DecisionAgent = null) -> Dictionary:
 	var pid: int = pilot.pid
 	var nested := g.undo_log != null
 	var mark := g.make_mark()
 	g._rec_turn()
 	g._rec(g, &"agents")
-	g.agents = [DecisionAgent.new(), DecisionAgent.new()]   # nobody is asked
+	if asked != null:
+		g.agents = [asked, asked]   # the source a shield names ([method _namer])
+	else:
+		g.agents = [DecisionAgent.new(), DecisionAgent.new()]   # nobody is asked
 	var before := _census(g, pilot)
 	var result := {}
 	var cast := true

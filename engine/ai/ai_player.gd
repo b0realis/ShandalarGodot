@@ -83,6 +83,7 @@ func prepare(game: MtgGame, seat: int) -> void:
 	_combo_run.clear()
 	_combo_memo.clear()
 	_combo_spent.clear()
+	_cast_after.clear()
 	_guard_stamp = ""
 	_guard_seen.clear()
 
@@ -155,6 +156,9 @@ var _combo_run: Dictionary = {}
 var _combo_memo: Dictionary = {}
 ## `{"turn": n}` — the turn a loop last ran on: one run a turn.
 var _combo_spent: Dictionary = {}
+## attack_first.gd's own: its answers by position this turn, and the flag
+## that keeps the declaration it asks from asking it again.
+var _cast_after: Dictionary = {}
 
 ## THE RUNAWAY GUARD (2026-10-19). The Deck Lab found it on 0.50.38 and in
 ## the published 0.50.34 alike: with Aluren on the table and a Shrieking
@@ -264,6 +268,7 @@ func act(game: MtgGame) -> String:
 	else:
 		var timed: String = SPELL_TIMING.respond(game, self)
 		if timed == "": timed = COMBAT_READS.ambush(game, self)   # bodies made for one block (combat_reads.gd)
+		if timed == "": timed = COMBAT_READS.breathe(game, self)   # the breaths of a declared combat (combat_reads.gd)
 		if timed != "":
 			_guard_seen[position] = true
 			return timed
@@ -896,6 +901,8 @@ func _try_play_land(game: MtgGame) -> bool:
 			# land played into an Ankh of Mishra at one life.
 			if _land_toll_refuses(game, inst):
 				continue
+			if ATTACK_FIRST.land_waits(game, self, inst):
+				continue   # its arrival would cost our attack (attack_first.gd, 2026-11-30)
 		var score := 0.0
 		for ability in inst.data.mana_abilities:
 			for pair in ability.produces:
@@ -2289,7 +2296,10 @@ func _cast_gate(game: MtgGame, inst: CardInstance) -> String:
 	var fleeting: String = COMBAT_READS.cast_refusal(game, self, inst)   # gone at end of turn, and no attack for it
 	if fleeting != "":
 		return fleeting
-	return OWN_GOAL.cast_refusal(game, self, inst)
+	var goal: String = OWN_GOAL.cast_refusal(game, self, inst)
+	if goal != "":
+		return goal
+	return ATTACK_FIRST.cast_refusal(game, self, inst)   # it would cost our attack: after combat (attack_first.gd)
 
 
 ## THE SECOND LEGEND (2026-09-07, [member AiProfile.holds_duplicates]):
@@ -2909,6 +2919,7 @@ const CARD_COMBOS := preload("res://engine/ai/card_combos.gd")
 const OWN_GOAL := preload("res://engine/ai/own_goal.gd")
 const SPELL_TIMING := preload("res://engine/ai/spell_timing.gd")
 const COMBAT_READS := preload("res://engine/ai/combat_reads.gd")
+const ATTACK_FIRST := preload("res://engine/ai/attack_first.gd")
 
 
 ## Activate the best-scoring ability that clears the bar for [param moment],
@@ -8084,7 +8095,7 @@ func _find_bounce_for(game: MtgGame, victim: CardInstance) -> CardInstance:
 ## called, so this returns "" before it reads the board and the null is
 ## reproduced exactly.
 func _combat_planned_pumps(game: MtgGame) -> String:
-	if not profile.pumps_to_attack:
+	if not COMBAT_READS.breathes(profile):   # or the plain breath (combat_reads.gd, 2026-11-30)
 		return ""
 	if game.current_step() != Mtg.Step.DECLARE_BLOCKERS:
 		return ""
@@ -8148,7 +8159,7 @@ func _combat_planned_pumps(game: MtgGame) -> String:
 func _combat_self_pumps(game: MtgGame) -> String:
 	if game.current_step() != Mtg.Step.DECLARE_BLOCKERS:
 		return ""
-	if not profile.pumps_to_attack:
+	if not COMBAT_READS.breathes(profile):   # or the plain breath (combat_reads.gd, 2026-11-30)
 		return _self_pump_once(game, false)
 	var planned := _self_pump_once(game, true)
 	return planned if planned != "" else _self_pump_once(game, false)
@@ -10450,7 +10461,7 @@ func _offensive_combat_response(game: MtgGame) -> String:
 	# declaration priced it at FOUR breaths and the recovery bought SIX,
 	# tapping every land, and the counter could not be paid for.
 	var kept: ManaCost = null
-	if profile.pumps_to_attack:
+	if COMBAT_READS.breathes(profile):   # or the plain breath (combat_reads.gd, 2026-11-30)
 		kept = _pump_reserve(game, sources)
 	else:
 		var main2 := _main2_reserve(game, sources)
@@ -11467,7 +11478,7 @@ func _pump_reserve(game: MtgGame, sources: Array) -> ManaCost:
 ## and not yet written their tally.
 func _activations_left(game: MtgGame, inst: CardInstance, index: int,
 		may_light_fuse := false) -> int:
-	if not profile.pumps_to_attack:
+	if not COMBAT_READS.breathes(profile):   # or the plain breath (combat_reads.gd, 2026-11-30)
 		return -1
 	var ability: ActivatedAbility = inst.cur_activated_abilities[index]
 	var left := -1
@@ -11516,7 +11527,7 @@ func _activations_left(game: MtgGame, inst: CardInstance, index: int,
 ## up by name.
 func _card_local_breath(inst: CardInstance, index: int,
 		intent: EffectIntent) -> Dictionary:
-	if not profile.pumps_to_attack:
+	if not COMBAT_READS.breathes(profile):   # or the plain breath (combat_reads.gd, 2026-11-30)
 		return {}
 	if intent.pump_self or not intent.unknown:
 		return {}
@@ -11580,7 +11591,7 @@ func _attack_declaration(game: MtgGame, candidates: Array[CardInstance],
 	if profile.reads_manlands:
 		return _attack_choice_reading_manlands(game, candidates, defender)
 	return _attack_choice_once_pumped(game, candidates, defender) \
-		if profile.pumps_to_attack else _attack_choice(game, candidates, defender)
+		if COMBAT_READS.breathes(profile) else _attack_choice(game, candidates, defender)   # or the plain breath (combat_reads.gd)
 
 
 ## THE MANLAND IS A BLOCKER (2026-09-10, [member
@@ -12878,7 +12889,7 @@ func _declare_blocks(game: MtgGame) -> String:
 	# the requirement repairs below still see every body.
 	var plan_free := _priced_blockers_out(game, free, attackers)
 	block_map = _block_choice_once_pumped(game, attackers, plan_free, used) \
-		if profile.pumps_to_attack else _block_choice(game, attackers, plan_free, used)
+		if COMBAT_READS.breathes(profile) else _block_choice(game, attackers, plan_free, used)   # or the plain breath (combat_reads.gd)
 	# Mistake injection: drop one assignment — never the one that keeps us
 	# alive ([method _fumble_spares_block], campaign fix-ai-c).
 	if block_map.size() > 0 and profile.mistake_chance > 0.0 \
@@ -16157,6 +16168,8 @@ func answer_card(game: MtgGame, p_pid: int, candidates: Array[CardInstance],
 		for land in game.players[p_pid].battlefield:
 			owns_plains = owns_plains or land.cur_subtypes.has("plains")
 		if not owns_plains: return null
+	var named: CardInstance = SPELL_TIMING.named_source(game, self, p_pid, candidates, asked)   # the source a shield was cast against (spell_timing.gd)
+	if named != null: return named
 	# A "SOURCE OF YOUR CHOICE" (Pack 8's shields, the Circles): never a
 	# source that cannot deal damage — the audit saw Reflect Damage name a
 	# Mountain (mirage_tactics.gd `pick_damage_source`).
