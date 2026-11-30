@@ -22535,7 +22535,8 @@ player's report on Bronze Tablet.
 ## 2026-11-29 — Version 0.70.18
 
 Version 0.70.18 (Android version code 70018). Its notes are
-`docs/releases/0.70.18.md`. LAN stays protocol 32; saves stay v9. The
+`docs/releases/0.70.18.md`. LAN stays protocol 32 (33 since the fold of
+2026-11-30, the mana mark's op); saves stay v9. The
 owner: "Finish all remaining work"; "Yes follow the paper" (the ante);
 "winner takes the ante as currently" (the dungeon clue); no nested
 Shahrazad.
@@ -22651,8 +22652,13 @@ while the guide was being brought up to date.
   `pay_by_hand`, Word of Command's chooser with "Tap the rest for me";
   `DecisionAgent.wants_to_choose_mana`, `PlayerChoice.decline_label`;
   the mark kept like "Don't auto tap", `DuelScreen._choose_mana`, shown by
-  the strip's marks button). Default: automatic, as before. Not at a LAN
-  guest's seat (no wire op in protocol 32: greyed). Spells that tax as
+  the strip's marks button). Default: automatic, as before. At a LAN
+  table too (the owner: "yes do it"): protocol 33, the seat's own
+  `mana_mark` op (`SgPracticeMatch.set_mana_mark`, filed under the
+  sending seat, bounded and typed), each seat's marks in its view
+  (`presentation.mana_marks`); a mark drops when its card leaves play,
+  at home as on LAN (`DuelScreen._drop_departed_mana_marks`). 32 is still
+  named in `subprotocols()`, so an older build is told. Spells that tax as
   they resolve cannot be marked beforehand; attack and block taxes keep
   their own payment.
 - **A modern legend rule switch (a player's report: a second Tolarian

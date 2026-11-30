@@ -189,7 +189,11 @@ static func build(m: SgPracticeMatch, pid: int, view: Dictionary) -> Dictionary:
 		# chosen in the untap step (Storage Matrix — MtgGame.untap_kind_choices).
 		"untap_capped": not g.untap_caps.is_empty() or not g.untap_kind_choices.is_empty(),
 		"block_taxes": [], "phase_holds": [],
-		"attack_companions": [], "special_rows": []}
+		"attack_companions": [], "special_rows": [],
+		# Protocol 33: this seat's own "Choose the mana for its payments"
+		# marks, as the referee keeps them (SgPracticeMatch.mana_marks) —
+		# the other seat's never cross.
+		"mana_marks": m.mana_mark_handles(pid)}
 	for key in RULES: result.rules[key] = g.rules.get(key)
 	var window_open := g.awaiting_damage_prevention or g.awaiting_regeneration
 	for seat in 2:

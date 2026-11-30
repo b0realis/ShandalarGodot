@@ -323,6 +323,14 @@ static func linked_cards(value: Dictionary) -> bool:
 			if not index.has(id): return false
 	for row in value.presentation.special_rows:
 		if row[1] != "" and not index.has(row[1]): return false
+	# Protocol 33: the seat's own mana marks name permanents on the table
+	# this view carries (phased out too), each once.
+	var marked := {}
+	for id in value.presentation.mana_marks:
+		if marked.has(id) or not index.has(id): return false
+		marked[id] = true
+		var zone := String(index[id].zone)
+		if not zone.begins_with("battlefield/") and not zone.begins_with("phased_out/"): return false
 	if not value.damage_request.is_empty():
 		for target in value.damage_request.targets:
 			if target.id != "player" and not index.has(target.id): return false
@@ -517,7 +525,8 @@ static func presentation(value: Variant) -> bool:
 	if not value is Dictionary or not SgProtocol.exact(value, ["priority", "toss", "order", "rules", "cues",
 		"cards", "players", "chain", "packets", "bands", "blocks", "blocked", "attackable", "blockable", "events",
 		"assignment", "targets", "prevention", "regeneration", "doomed", "draft", "respond", "floating",
-		"untap_capped", "block_taxes", "phase_holds", "attack_companions", "special_rows"]): return false
+		"untap_capped", "block_taxes", "phase_holds", "attack_companions", "special_rows",
+		"mana_marks"]): return false
 	# Pack 9 (protocol 28): rows shaped like the block matrix, and the
 	# special actions' kinds and cards.
 	if not block_matrix(value.attack_companions) or not special_rows(value.special_rows): return false
@@ -532,7 +541,7 @@ static func presentation(value: Variant) -> bool:
 		if not value[key] is Array or value[key].size() > SgProtocol.MAX_CARDS: return false
 	if value.players.size() != 2 or value.cues.size() > 64: return false
 	if not SgProtocol.handles(value.blocked) or not SgProtocol.handles(value.attackable) \
-		or not SgProtocol.handles(value.doomed) \
+		or not SgProtocol.handles(value.doomed) or not SgProtocol.handles(value.mana_marks) \
 		or not pairs(value.blocks, false, true) or not block_matrix(value.blockable) \
 		or not pairs(value.phase_holds) or not block_taxes(value.block_taxes): return false
 	for cue in value.cues:

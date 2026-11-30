@@ -30,6 +30,28 @@ var public_archive: MpnArchive
 var state_generation := 0
 var bot_options: Array = [{}, {}]
 var bots: Dictionary = {}
+## THE SEATS' "CHOOSE THE MANA FOR ITS PAYMENTS" MARKS (protocol 33,
+## 2026-11-30 — the owner: "should the mana mark work for a LAN guest? —
+## yes, do it"). Per seat, `{instance id: layer timestamp}` of the cards
+## whose payments that seat taps by hand, set and cleared by its own
+## `mana_mark` op ([method set_mana_mark]). A seat marks only for itself:
+## the op names no seat (the connection does), and a seat's marks decide
+## only the questions put to that seat — PlayerCommand.chooses_payment asks
+## the agent that answers the payer, so a mark on an opponent's Nether Void
+## asks its marker, one on the opponent's own Mana Vault asks nobody. Each
+## seat's agent is handed a COPY in its own shape, `{id: true}`
+## ([method HumanAgent.set_mana_marks]), exactly as the local screen hands
+## it: a pre-flight probe rewinds an agent's variables to copies of their
+## own. A mark lives as long as its card (CR 400.7): one that left the
+## battlefield, or came back stamped afresh, is dropped at the next op
+## ([method _settle_mana_marks]). A seat's view names its own marks
+## (`presentation.mana_marks`), never the other seat's.
+var mana_marks: Array = [{}, {}]
+var _marks_game: MtgGame = null
+const MANA_MARK_MALFORMED := "That mark is not understood."
+const MANA_MARK_NO_PAYMENT := "That card asks for no mana payment."
+const MANA_MARK_COMPUTER := "The computer pays for this seat."
+const MANA_MARK_FULL := "Too many cards are marked."
 
 
 func set_bot(pid: int, options: Dictionary) -> bool:
@@ -144,6 +166,85 @@ func _library_top_seen(pid: int, card: CardInstance) -> bool:
 	var library := game.players[card.owner_id].library
 	if library.is_empty() or library.back() != card: return false
 	return game.revealed_top_card(card.owner_id) == card or game.can_play_from_zone(pid, card)
+
+
+## [param pid] sets ([param on] true) or clears its "Choose the mana for
+## its payments" mark on the card its handle [param handle] names — UNTRUSTED
+## input, typed here as well as on the wire: a handle of a card this seat
+## can see, and to set, a face-up permanent whose text asks for a mana
+## payment ([method HumanAgent.asks_for_mana], the local menu's own test),
+## at a seat a person plays. Clearing a card that wears no mark is no
+## error. "" or the refusal; a refusal changes nothing.
+func set_mana_mark(pid: int, handle: Variant, on: Variant) -> String:
+	if pid not in [0, 1]: return "No such seat."
+	if not SgProtocol.short_text(handle, 16) or not on is bool: return MANA_MARK_MALFORMED
+	_settle_mana_marks()
+	var card := _card(pid, handle)
+	if card == null: return "Card unavailable."
+	var marks: Dictionary = mana_marks[pid]
+	if not bool(on):
+		marks.erase(card.id)
+	else:
+		var agent: DecisionAgent = game.agents[pid] if pid < game.agents.size() else null
+		if agent == null or not agent.has_method("set_mana_marks"): return MANA_MARK_COMPUTER
+		if not HumanAgent.asks_for_mana(card): return MANA_MARK_NO_PAYMENT
+		if not marks.has(card.id) and marks.size() >= SgProtocol.MAX_CARDS: return MANA_MARK_FULL
+		marks[card.id] = card.layer_timestamp
+	_hand_mana_marks(pid)
+	return ""
+
+
+## Is the card of instance [param id] still the object [param stamp] marked —
+## on the battlefield (phased out too: CR 702.26 is no zone change) and not
+## stamped afresh by a new arrival (CR 400.7)?
+func _still_marked(id: Variant, stamp: Variant) -> bool:
+	var card := game.find_instance(int(id))
+	return card != null and card.zone == Mtg.Zone.BATTLEFIELD and card.layer_timestamp == int(stamp)
+
+
+## Drop the marks of cards that have left play, and hand a seat whose marks
+## changed its new copy — at every op, so the same ops settle the same
+## marks (a replay is the same duel). Never while a question holds a
+## resolution open: the pre-flight's replays of it read the agents' copies
+## as they were. A game put on this table afresh (a fixture) starts
+## unmarked.
+func _settle_mana_marks() -> void:
+	if _marks_game != game:
+		_marks_game = game
+		mana_marks = [{}, {}]
+	if game.awaiting_choice != null or game.is_probing(): return
+	for pid in 2:
+		var marks: Dictionary = mana_marks[pid]
+		var dropped := false
+		for id: Variant in marks.keys():
+			if not _still_marked(id, marks[id]):
+				marks.erase(id)
+				dropped = true
+		if dropped: _hand_mana_marks(pid)
+
+
+## Seat [param pid]'s agent gets a copy of its marks, `{id: true}`; a
+## computer seat's agent has none to get.
+func _hand_mana_marks(pid: int) -> void:
+	var agent: DecisionAgent = game.agents[pid] if pid < game.agents.size() else null
+	if agent == null or not agent.has_method("set_mana_marks"): return
+	var copy := {}
+	for id: Variant in mana_marks[pid]: copy[int(id)] = true
+	agent.set_mana_marks(copy)
+
+
+## The handles of [param pid]'s marks for its own view, `presentation.
+## mana_marks`: cards still marked that this seat sees face up on the
+## table. Read only — the marks are settled by the ops alone.
+func mana_mark_handles(pid: int) -> Array:
+	var out: Array = []
+	if _marks_game != game or pid not in [0, 1]: return out
+	var marks: Dictionary = mana_marks[pid]
+	for id: Variant in marks:
+		var card := game.find_instance(int(id))
+		if _still_marked(id, marks[id]) and _visible(pid, card) and not card.face_down:
+			out.append(_handle(pid, card))
+	return out
 
 
 func _retire_hidden() -> void:
@@ -432,7 +533,14 @@ func act(pid: int, action: Dictionary) -> String:
 	if actions.game != game: actions = SgDuelActions.new(game)
 	if pid not in [0, 1]:
 		return "No such seat."
-	var op := String(action.op)
+	var op := String(action.get("op", ""))
+	# Every op first settles the marks: a card that left play since the
+	# last one is unmarked before anything it does is judged.
+	_settle_mana_marks()
+	# A mark is the seat's preference, never a move of the duel: taken at
+	# any moment, whoever decides now (the local menu is open then too).
+	if op == "mana_mark":
+		return set_mana_mark(pid, action.get("card"), action.get("on"))
 	if op == "concede":
 		return game.concede(pid)
 	var state := decision_state()

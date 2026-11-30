@@ -517,8 +517,10 @@ var _no_auto_tap_button: Button = null
 var _show_no_auto_tap := false
 ## `Choose the mana for its payments` — ours (the owner, 2026-11-30: *"For
 ## Mana Vault the player should be able to right-click on the card and
-## select automatic/manual payment"*). A SET of instance ids, `{id: true}`,
-## kept the way [member _no_auto_tap] is: per duel, set and cleared from the
+## select automatic/manual payment"*). A SET of instance ids — each held
+## with the card's [member CardInstance.layer_timestamp] when it was marked
+## (`true` where a caller marks by hand) — kept the way [member
+## _no_auto_tap] is: per duel, set and cleared from the
 ## card's right-click menu ([constant CARD_MENU_CHOOSE_MANA]), shown by the
 ## reserve strip's marks switch. A marked card's payments asked as it
 ## resolves — Mana Vault's {4}, an echo, a Nether Void's {3} — are tapped
@@ -526,7 +528,11 @@ var _show_no_auto_tap := false
 ## (engine: `PlayerCommand.pay_by_hand`); unmarked, they pay automatically
 ## as they always have. The seats at the screen are handed a copy whenever
 ## it changes ([method _sync_mana_marks], [member HumanAgent.mana_marks]):
-## the engine reads it there, inside the resolution.
+## the engine reads it there, inside the resolution. A mark lives as long
+## as its card stays on the battlefield ([method _drop_departed_mana_marks],
+## CR 400.7). AT A NETWORK TABLE (protocol 33) the referee keeps the seat's
+## marks: the menu sends the seat's `mana_mark` op and this copy is the
+## referee's, read from each view ([method SgDuelView._toggle_choose_mana]).
 var _choose_mana: Dictionary = {}
 
 # ------------------------------------- MOVING A CARD BY HAND (§2.3b) --
@@ -8466,6 +8472,7 @@ func _refresh() -> void:
 	_settle_hotseat_priority()
 	_sync_hotseat()
 	_show_waiting_reveals()
+	_drop_departed_mana_marks()
 	if _spectator_hands():
 		# [QoL] Both demo hands stay open. Following priority made them
 		# alternately fold and unfold on every pass, obscuring the game.
@@ -10436,9 +10443,6 @@ const CARD_MENU_DISCARD_SPECIAL := 101
 ## the 1997 table, on a card whose text asks for a mana payment.
 const CARD_MENU_CHOOSE_MANA := 102
 const CHOOSE_MANA_ENTRY := "Choose the mana for its payments"
-## Why the entry is greyed at a network table: the referee pays there, and
-## the mark has no way to reach it yet.
-const CHOOSE_MANA_NOT_ON_LAN := "Not at a network table: its payments are tapped automatically."
 ## Pack 10 E2: a hand ability (cycling) on the card's own mini-menu — the
 ## id of live index i is this plus i (below [constant CARD_MENU_SPECIAL_BASE]).
 const CARD_MENU_HAND_ABILITY_BASE := 120
@@ -10491,9 +10495,6 @@ func _open_card_menu(inst: CardInstance, at: Vector2) -> void:
 		_card_menu.add_check_item(CHOOSE_MANA_ENTRY, CARD_MENU_CHOOSE_MANA)
 		var at_choose := _card_menu.get_item_index(CARD_MENU_CHOOSE_MANA)
 		_card_menu.set_item_checked(at_choose, _choose_mana.has(inst.id))
-		if _network_opponent():
-			_card_menu.set_item_disabled(at_choose, true)
-			_card_menu.set_item_tooltip(at_choose, CHOOSE_MANA_NOT_ON_LAN)
 	# The payments that belong to THIS card (H1-F1): the ransom its bite
 	# left, a point of prevention bought for it.
 	_card_specials = _special_actions_on(inst)
@@ -10526,27 +10527,23 @@ func _open_card_menu(inst: CardInstance, at: Vector2) -> void:
 ## "unless that player pays {3}", echo, cumulative upkeep — so that
 ## `Choose the mana for its payments` has something to mean? A face-up
 ## permanent only: the menu offers the mark where it can be set before the
-## payment comes.
+## payment comes. The test is [method HumanAgent.asks_for_mana], which the
+## LAN referee asks too.
 static func asks_for_mana(inst: CardInstance) -> bool:
-	if inst == null or inst.zone != Mtg.Zone.BATTLEFIELD or inst.face_down:
-		return false
-	return _MANA_PAYMENT_TEXT.search(inst.data.oracle_text.to_lower()) != null
-
-
-static var _MANA_PAYMENT_TEXT: RegEx = RegEx.create_from_string(
-	"\\bpays?\\s+\\{|\\b(echo|cumulative upkeep)\\s*(—|-)?\\s*\\{")
+	return HumanAgent.asks_for_mana(inst)
 
 
 ## Tick or untick `Choose the mana for its payments` on [param inst] and
-## hand the seats at the screen the new marks.
+## hand the seats at the screen the new marks. (A network table sends the
+## seat's op instead — [method SgDuelView._toggle_choose_mana].)
 func _toggle_choose_mana(inst: CardInstance) -> void:
-	if _network_opponent() or not asks_for_mana(inst):
+	if not asks_for_mana(inst):
 		return
 	if _choose_mana.has(inst.id):
 		_choose_mana.erase(inst.id)
 		_report("%s: pays its costs automatically" % inst.data.card_name)
 	else:
-		_choose_mana[inst.id] = true
+		_choose_mana[inst.id] = inst.layer_timestamp
 		_report("%s: %s" % [CHOOSE_MANA_ENTRY, inst.data.card_name])
 	_sync_mana_marks()
 	_refresh()
@@ -10558,6 +10555,26 @@ func _sync_mana_marks() -> void:
 		var human: Variant = _humans[pid]
 		if human != null and human.has_method("set_mana_marks"):
 			human.set_mana_marks(_choose_mana)
+
+
+## A MARK LIVES AS LONG AS ITS CARD (CR 400.7): a marked card that left the
+## battlefield — or came back, stamped afresh — is unmarked, and the seats
+## are handed the rest, as the LAN referee does (SgPracticeMatch
+## ._settle_mana_marks). Never while a question holds a resolution open:
+## its pre-flight replays read the seats' copies as they were.
+func _drop_departed_mana_marks() -> void:
+	if _choose_mana.is_empty() or game.awaiting_choice != null:
+		return
+	var dropped := false
+	for id: Variant in _choose_mana.keys():
+		var inst := game.find_instance(int(id))
+		var stamp: Variant = _choose_mana[id]
+		if inst == null or inst.zone != Mtg.Zone.BATTLEFIELD \
+				or (stamp is int and int(stamp) != inst.layer_timestamp):
+			_choose_mana.erase(id)
+			dropped = true
+	if dropped:
+		_sync_mana_marks()
 
 
 # --- the bug campaign c12, h4-7: Original type ---

@@ -2,8 +2,9 @@ extends GameTest
 ## A RESOLUTION'S MANA PAYMENT AT A NETWORK TABLE (SGManalink, protocol 32
 ## unchanged). The referee ([SgPracticeMatch]) is the one engine of a LAN
 ## duel. A card its seat's agent has marked "Choose the mana for its
-## payments" (HumanAgent.mana_marks — no wire op sets it yet, so the test
-## sets it on the referee's agent) has each "choose a card to tap for mana"
+## payments" (HumanAgent.mana_marks — the seat's own `mana_mark` op sets it since
+## protocol 33, tests/unit/test_c1127k_lanmark_*.gd; here the test sets it
+## on the referee's agent) has each "choose a card to tap for mana"
 ## held for the PAYING seat (the referee routes by the question's pid), the
 ## other seat shown nothing but who decides, and the same ops replay the
 ## same duel. Unmarked, the referee pays as it always did. Seat 1's Vault,

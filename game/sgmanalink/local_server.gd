@@ -1078,8 +1078,11 @@ func _command(sid: int, action: Dictionary, revision: int) -> String:
 	# leaving a finished duel (2026-10-03): OK on the result leaves the
 	# room, and the opponent leaving first bumps the revision under it.
 	var finished: bool = not room.is_empty() and room.match != null and room.match.game.game_over
+	# Nor is a seat's own mana mark (protocol 33): a preference about a card
+	# its handle names, judged by the referee as it stands now, never a move
+	# a fresher table could make wrong.
 	if not room.is_empty() and revision != int(room.revision) and op != "concede" \
-		and not (op == "leave" and finished):
+		and op != "mana_mark" and not (op == "leave" and finished):
 		return "The room changed. Please try again."
 	if op == "host":
 		if not room.is_empty() or _rooms.size() >= MAX_ROOMS:

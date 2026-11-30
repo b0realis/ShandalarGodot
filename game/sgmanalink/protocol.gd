@@ -40,8 +40,16 @@ extends RefCounted
 ## card's name, playing digest and zip size, and the host's mark) and
 ## each card's zip in chunks (`card`, by name and offset). The host serves
 ## only the zips of its own cards, by name; no path crosses the wire.
-const VERSION := 32
-const SUBPROTOCOL := "sgmanalink-local-v32"
+## 33 (2026-11-30, folded into 0.70.18): a seat sets or clears its own
+## "Choose the mana for its payments" mark on a card with `mana_mark`
+## (`card`, a handle of its view; `on`, a bool) — the op names no seat, the
+## connection does — and the seat's view names its own marks
+## (`presentation.mana_marks`, handles of permanents that view carries).
+## A 32 host dropped a guest over the unknown op and a 32 guest refused the
+## view over the unknown key, so the version moved; 32 is still named
+## ([method subprotocols]), so a 32 build is told, not hung up on.
+const VERSION := 33
+const SUBPROTOCOL := "sgmanalink-local-v33"
 ## THE OPEN TABLE (2026-09-18): a table is hosted with a deck rule — "own"
 ## (everyone brings a deck) or "fixed" (the host's deck is dealt to both).
 const DECK_RULES := ["own", "fixed"]
@@ -61,6 +69,7 @@ const FIELDS := {
 	"special": ["index"],
 	"discard_special": ["card"],
 	"order": ["play"], "mana": ["card", "index"],
+	"mana_mark": ["card", "on"],
 	"autopay": ["excluded", "count"],
 	"autoprepare": ["card", "kind", "index", "mode", "excluded", "count"],
 	"remove_guest": [],
@@ -307,6 +316,7 @@ static func valid(message: Dictionary) -> bool:
 		"ready": return action.value is bool
 		"t_ready": return action.value is bool and integer(action.round, 0, SgTournament.MAX_ROUNDS) and integer(action.game, 0, SgTournament.MAX_GAMES)
 		"play", "tap", "discard_special": return short_text(action.card, 16)
+		"mana_mark": return short_text(action.card, 16) and action.on is bool
 		"attack", "discard":
 			if not action.cards is Array or action.cards.size() > MAX_CARDS:
 				return false

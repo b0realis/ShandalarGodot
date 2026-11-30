@@ -96,6 +96,9 @@ func present(room: Dictionary, online: bool, busy: bool, hosting := false, ended
 	projection.locked = not online or busy or _awaiting_ack or not (room.connected[0] and room.connected[1]) \
 		or String(room.get("tournament", {}).get("hold", "")) != ""
 	projection.ingest(_room)
+	# The seat's own "Choose the mana for its payments" marks are the
+	# referee's (protocol 33): the menu's tick and the strip read this copy.
+	_choose_mana = projection.seat_mana_marks.duplicate()
 	hidden_hands.assign([] if projection.players[1].hand_revealed else [1])
 	if not _built:
 		game = projection
@@ -187,6 +190,25 @@ func _is_human(pid: int) -> bool:
 
 func _network_opponent() -> bool:
 	return true
+
+
+## `Choose the mana for its payments` AT A NETWORK TABLE (protocol 33,
+## 2026-11-30): the referee pays here, so the tick is the seat's
+## `mana_mark` op, and the mark the referee then keeps comes back in the
+## view ([method present]) — the referee's word is the tick, the strip's
+## mark and the payment alike, so a refused or lost op leaves nothing
+## half-set, and a reconnected seat finds its marks again. The words are
+## the local screen's.
+func _toggle_choose_mana(inst: CardInstance) -> void:
+	if not asks_for_mana(inst): return
+	var handle := projection.handle(inst.id)
+	if handle.is_empty(): return
+	var on := not _choose_mana.has(inst.id)
+	# Said first: a refusal, whenever it comes, is said over it.
+	_report("%s: %s" % [CHOOSE_MANA_ENTRY, inst.data.card_name] if on
+		else "%s: pays its costs automatically" % inst.data.card_name)
+	var error := projection.send({"op": "mana_mark", "card": handle, "on": on})
+	if not error.is_empty(): _report(error)
 
 
 func _waiting_for_action() -> bool:

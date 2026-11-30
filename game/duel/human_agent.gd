@@ -216,6 +216,23 @@ func wants_to_choose_mana(_game: MtgGame, _pid: int, source: CardInstance) -> bo
 	return source != null and mana_marks.has(source.id)
 
 
+## Does [param inst]'s text ask for a MANA payment — "you may pay {4}",
+## "unless that player pays {3}", echo, cumulative upkeep — so that the
+## mark has something to mean? A face-up permanent only: the mark is set
+## before the payment comes. One test for both tables: the duel screen's
+## menu ([method DuelScreen.asks_for_mana]) and the LAN referee's
+## `mana_mark` op (SgPracticeMatch.set_mana_mark), which must not name a
+## screen class. Compiled per call: no static state on an agent class,
+## whose variables a pre-flight snapshot copies.
+static func asks_for_mana(inst: CardInstance) -> bool:
+	if inst == null or inst.zone != Mtg.Zone.BATTLEFIELD or inst.face_down or inst.data == null:
+		return false
+	return RegEx.create_from_string(MANA_PAYMENT_TEXT).search(inst.data.oracle_text.to_lower()) != null
+
+
+const MANA_PAYMENT_TEXT := "\\bpays?\\s+\\{|\\b(echo|cumulative upkeep)\\s*(—|-)?\\s*\\{"
+
+
 func answer_card(game: MtgGame, pid: int, candidates: Array[CardInstance],
 		prompt: String) -> CardInstance:
 	var parked: Variant = _take(PlayerChoice.Kind.CARD)

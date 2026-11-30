@@ -494,6 +494,12 @@ Version 0.70.11, Android version code 70011; `docs/releases/0.70.11.md`,
   card's mana payments chosen by hand (`DecisionAgent.wants_to_choose_mana`,
   `PlayerChoice.decline_label`, `DuelScreen._choose_mana`,
   `HumanAgent.set_mana_marks`).
+- The mana mark at a LAN table (protocol 33): `SgProtocol` `mana_mark` op;
+  `SgPracticeMatch.set_mana_mark`, `mana_marks`, `_settle_mana_marks`,
+  `mana_mark_handles`; `SgDuelProjection.seat_mana_marks`;
+  `SgDuelView._toggle_choose_mana`; `HumanAgent.asks_for_mana`;
+  `DuelScreen._drop_departed_mana_marks`. Tests:
+  `tests/**/test_c1127k_lanmark_*.gd`.
 
 ## 0.70.18, folded (2026-11-29) — older packs accepted again
 

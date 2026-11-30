@@ -22,6 +22,10 @@ var _journal_serial := 0
 ## Pack 9 — Magnetic Web: local attacker id -> the local ids attacking
 ## with it drags in (SgDuelPresentation.attack_companions).
 var _attack_companions: Dictionary = {}
+## Protocol 33: this seat's own "Choose the mana for its payments" marks,
+## local id -> true, as the referee keeps them (`presentation.mana_marks`);
+## the duel screen's tick and strip read them (SgDuelView.present).
+var seat_mana_marks: Dictionary = {}
 
 
 func player_damage_effects(pid: int) -> Array[String]:
@@ -229,6 +233,8 @@ func ingest(room: Dictionary) -> void:
 	# first: the list belongs to one window and no window after it.
 	regeneration_candidates.clear()
 	for key in presentation.doomed: regeneration_candidates.append(local_id(key))
+	seat_mana_marks.clear()
+	for key in presentation.mana_marks: seat_mana_marks[local_id(key)] = true
 	awaiting_choice = null
 	if view.mode == "choice":
 		awaiting_choice = PlayerChoice.new(PlayerChoice.Kind.OPTION, local_seat(int(view.actor)), "Waiting for opponent's choice.")
