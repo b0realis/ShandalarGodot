@@ -262,6 +262,32 @@ func test_the_x_spell_can_actually_be_cast_from_untapped_lands() -> void:
 	assert_eq(screen.game.stack[0].x_value, 5)
 
 
+func test_more_than_forty_mana_is_offered_as_x() -> void:
+	# A player's report (2026-11-30): "Generic mana used to cast X-spell is
+	# limited to 40". The window counted X up to 40 and stopped, on the
+	# belief that no board made more; Tolarian Academy, Mana Vault, High
+	# Tide and Channel do. Sixty Mountains: one pays the {R}, 59 are X.
+	for _n in 60:
+		_put(0, "Mountain")
+	_put(1, "Grizzly Bears")
+	screen.game.recalculate()
+	_main_phase()
+	screen._click_hand_card(_give("Disintegrate"))
+	assert_not_null(screen._x_dialog, "the X question is up")
+	assert_eq(int(screen._x_spin.max_value), 59, "every Mountain but the one for the {R}")
+	assert_eq(screen._auto_x_budget(), 59, "and the double-click asks the same")
+
+
+func test_a_huge_pool_is_offered_whole() -> void:
+	# Floating mana past any small cap: 250 colorless and one Mountain.
+	_put(0, "Mountain")
+	screen.game.recalculate()
+	_main_phase()
+	screen.game.players[0].mana_pool.add(Mtg.ManaColor.C, 250)
+	screen._click_hand_card(_give("Disintegrate"))
+	assert_eq(int(screen._x_spin.max_value), 250)
+
+
 func test_the_pool_and_the_lands_are_added_together() -> void:
 	# A resolved Dark Ritual in the pool is a source like any other
 	# (`ManaPlanner.sources` lists floating mana first).

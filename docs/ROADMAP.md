@@ -22636,6 +22636,13 @@ while the guide was being brought up to date.
   no collection: `AiPlayer._ownership_ransom` declines it. A person asked
   still answers. `tests/unit/test_c1127h_tablet_ransom.gd`. The owner:
   "Just commit and push" (not folded into v0.70.18).
+- **X past 40 (a player's report, 2026-11-30: "Generic mana used to cast
+  X-spell is limited to 40").** The X window counted X one by one up to 40
+  and stopped (`DuelScreen._x_budget`, "no board in this pool makes more
+  mana than that"): Tolarian Academy, Mana Vault, High Tide and Channel
+  do. The largest payable X is now found by doubling, then halving
+  (`_x_pays`; a bound of 2^20 on the search only). Pinned in
+  `tests/ui/test_x_dialog.gd` (60 Mountains, a pool of 250).
 
 ## Standing quality gates
 

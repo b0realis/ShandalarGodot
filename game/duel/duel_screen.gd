@@ -3648,18 +3648,45 @@ func _x_budget(excluded: Dictionary) -> int:
 		per_x = maxi(_pending_card.cur_activated_abilities[_pending_ability_index].cost.x_count, 1)
 	else:
 		per_x = maxi(_pending_card.data.cost.x_count, 1)
-	var x := 0
-	# 40 is the same kind of safety net the advance driver carries: no
-	# board in this pool makes more mana than that in one step.
-	while x < 40:
-		var bill: Dictionary = game.ability_payment(_pending_pid, _pending_card,
-			_pending_ability_index, x + 1) if _pending_ability_index >= 0 \
-			else game.spell_payment(_pending_pid, _pending_card.data, x + 1, 1,
-				_pending_card, _pending_mode)
-		if ManaPlanner.plan_from(src, bill["cost"], int(bill["extra"]), bill["usage"]).is_empty():
-			break
-		x += 1
-	return x * per_x
+	# NO CEILING BUT THE MANA (a player's report, 2026-11-30: "Generic
+	# mana used to cast X-spell is limited to 40"): this counted X up to 40
+	# and stopped, on the belief that no board made more — Tolarian Academy,
+	# Mana Vault, High Tide and Channel do. Whether an X is payable only
+	# gets harder as X grows, so the largest one is found by doubling, then
+	# halving between the last X that paid and the first that did not: a
+	# few dozen plans for any board, where counting one by one took X of them.
+	if not _x_pays(src, 1):
+		return 0
+	var good := 1
+	var bad := 2
+	while bad <= X_SEARCH_LIMIT and _x_pays(src, bad):
+		good = bad
+		bad *= 2
+	if bad > X_SEARCH_LIMIT:
+		return good * per_x
+	while bad - good > 1:
+		var mid := (good + bad) / 2
+		if _x_pays(src, mid):
+			good = mid
+		else:
+			bad = mid
+	return good * per_x
+
+
+## Where [method _x_budget]'s doubling stops: past any mana a board makes,
+## a bound on the search only.
+const X_SEARCH_LIMIT := 1 << 20
+
+
+## Can [param src] pay the pending card's cost at X = [param x]? The
+## engine's own bill ([method MtgGame.spell_payment],
+## [method MtgGame.ability_payment]) planned by [ManaPlanner].
+func _x_pays(src: Array, x: int) -> bool:
+	var bill: Dictionary = game.ability_payment(_pending_pid, _pending_card,
+		_pending_ability_index, x) if _pending_ability_index >= 0 \
+		else game.spell_payment(_pending_pid, _pending_card.data, x, 1,
+			_pending_card, _pending_mode)
+	return not ManaPlanner.plan_from(src, bill["cost"], int(bill["extra"]), bill["usage"]).is_empty()
 
 
 ## The X of a REPEATED additional cost (Taste of Paradise's *"pay an

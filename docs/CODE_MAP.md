@@ -484,6 +484,8 @@ Version 0.70.11, Android version code 70011; `docs/releases/0.70.11.md`,
 
 - `engine/ai/ai_player.gd` `_ownership_ransom`: a ransom for a card already
   exiled (Bronze Tablet) is declined.
+- `game/duel/duel_screen.gd` `_x_budget`, `_x_pays`, `X_SEARCH_LIMIT`: the X
+  window's largest payable X, with no ceiling but the mana.
 
 ## 0.70.18, folded (2026-11-29) — older packs accepted again
 
