@@ -205,6 +205,25 @@ var no_auto_tap := false:
 			_no_auto_tap_mark.visible = value
 var _no_auto_tap_mark: TextureRect = null
 
+## THE `Choose the mana for its payments` MARK (2026-11-30): the same tap
+## arrow, not struck through, on a pale blue disc just under the middle
+## right ([method NoAutoTapMark.for_card] with `struck` false). Set by the
+## screen beside [member no_auto_tap] ([method DuelScreen._shows_choose_mana]),
+## built the first time it is wanted, under the damage marker too.
+var chooses_mana := false:
+	set(value):
+		if chooses_mana == value:
+			return
+		chooses_mana = value
+		if value and _choose_mana_mark == null:
+			_choose_mana_mark = NoAutoTapMark.for_card(false)
+			add_child(_choose_mana_mark)
+			if _damage_icon != null:
+				move_child(_choose_mana_mark, _damage_icon.get_index())
+		if _choose_mana_mark != null:
+			_choose_mana_mark.visible = value
+var _choose_mana_mark: TextureRect = null
+
 ## The colour of the damage still to come — cool where marked damage is
 ## warm ([member _damage_count]'s salmon), and not the yellow of the
 ## OPTIONAL ring the same card is wearing while it is a candidate.

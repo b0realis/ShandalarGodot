@@ -138,7 +138,10 @@ func test_protocol_31_and_the_urza_block_rules_revision() -> void:
 	# optional stamp key and room-view seat pair, the rules revision kept.
 	assert_eq(SgProtocol.VERSION, 32)
 	assert_eq(SgProtocol.SUBPROTOCOL, "sgmanalink-local-v32")
-	assert_eq(SgCompatibility.RULES_REVISION, "sgmanalink-urza-block-2026-11-06")
+	# The revision moved on 2026-11-30: fixes folded into 0.70.18 without a
+	# version bump (the modern legend rule switch among them), so two 0.70.18
+	# builds from before and after are told apart at a table.
+	assert_eq(SgCompatibility.RULES_REVISION, "sgmanalink-0.70.18-folded-2026-11-30")
 	assert_true(SgCompatibility.valid_stamp(SgCompatibility.stamp()), "the stamp's rules text fits the wire")
 	assert_true(SgProtocol.subprotocols().has("sgmanalink-local-v30"),
 		"the last protocol is still named, so a 30 build is told, not hung up on")

@@ -6,7 +6,7 @@ extends RefCounted
 ## The readable stamp travels beside the digest so a mismatch can be named
 ## ("you run 0.31.0", "the host has Pack 3 enabled") instead of only detected.
 
-const RULES_REVISION := "sgmanalink-urza-block-2026-11-06"
+const RULES_REVISION := "sgmanalink-0.70.18-folded-2026-11-30"
 const MAX_PACKS := 12
 static var _fingerprint := ""
 static var _cache_key := ""

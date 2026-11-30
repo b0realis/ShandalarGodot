@@ -486,6 +486,14 @@ Version 0.70.11, Android version code 70011; `docs/releases/0.70.11.md`,
   exiled (Bronze Tablet) is declined.
 - `game/duel/duel_screen.gd` `_x_budget`, `_x_pays`, `X_SEARCH_LIMIT`: the X
   window's largest payable X, with no ceiling but the mana.
+- `engine/legend_rule.gd` (`LegendRule`): the modern legend rule under its
+  switch (`RulesOptions.modern_legend_rule`, off in every preset): groups
+  by controller and name, the held "Keep which …?" question, the computer's
+  pick (`value`), copies (`copy_keeps_one`); `MtgGame._after_land_drop`.
+- `engine/player_command.gd` `chooses_payment`, `pay_by_hand`: a marked
+  card's mana payments chosen by hand (`DecisionAgent.wants_to_choose_mana`,
+  `PlayerChoice.decline_label`, `DuelScreen._choose_mana`,
+  `HumanAgent.set_mana_marks`).
 
 ## 0.70.18, folded (2026-11-29) — older packs accepted again
 

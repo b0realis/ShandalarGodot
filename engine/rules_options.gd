@@ -20,9 +20,9 @@ extends RefCounted
 ## touching this class behaves exactly as it did before the class existed.
 ## For most forks that means false; for `attackers_revocable` the modern
 ## answer is TRUE, which is why each fork declares its own direction.
-## One flag defaults to its 1997 answer instead: `sacrifice_clauses_wait`,
-## which the "Modern rules" preset itself keeps off (see [member PRESETS]),
-## so a fresh engine still reads as that preset.
+## Two flags default to their 1997 answer instead: `sacrifice_clauses_wait`
+## and `modern_legend_rule`, which the "Modern rules" preset itself keeps
+## off (see [member PRESETS]), so a fresh engine still reads as that preset.
 ##
 ## Adding a fork: add the flag, cite the manual, implement it behind the
 ## flag, then flip [member IMPLEMENTED] — the Options screen greys out
@@ -36,7 +36,7 @@ const IMPLEMENTED := ["mana_burn", "attackers_revocable",
 	"tapped_artifacts_stop", "life_checked_at_phase_end",
 	"pool_empties_on_attack", "free_damage_assignment",
 	"damage_prevention_window", "damage_effects_fixed_order",
-	"sacrifice_clauses_wait"]
+	"sacrifice_clauses_wait", "modern_legend_rule"]
 
 ## THE PRESETS — the Options screen's list, in its order. A preset is one
 ## edition's answers ([method set_edition]) with named exceptions on top,
@@ -49,12 +49,16 @@ const IMPLEMENTED := ["mana_burn", "attackers_revocable",
 ## BOTH MODERN PRESETS keep `sacrifice_clauses_wait` at the 1997 answer
 ## (the owner's ruling of 2026-10-13: "leave it as is" under every preset),
 ## so a sacrifice clause is checked at once whichever preset is chosen and
-## switching it on is a "Custom" mix of the player's own.
+## switching it on is a "Custom" mix of the player's own. So do they keep
+## `modern_legend_rule` (the owner's word of 2026-11-30: "keep [the
+## rules] as is" — every preset plays the 1997 legend rule, and the modern
+## one is a switch of its own).
 const PRESETS := [
 	{"id": "modern", "label": "Modern rules", "edition": "modern",
-		"except": {"sacrifice_clauses_wait": false}},
+		"except": {"sacrifice_clauses_wait": false, "modern_legend_rule": false}},
 	{"id": "modern_mana_burn", "label": "Modern rules, mana burn on",
-		"edition": "modern", "except": {"mana_burn": true, "sacrifice_clauses_wait": false}},
+		"edition": "modern", "except": {"mana_burn": true, "sacrifice_clauses_wait": false,
+			"modern_legend_rule": false}},
 	{"id": "fifth", "label": "1997 — Fifth Edition", "edition": "fifth", "except": {}},
 ]
 
@@ -177,6 +181,27 @@ const FORKS := [
 			+ "1997 printings read \"Bury ... if at any time you control no "
 			+ "islands\", a check with no response. The owner's ruling of "
 			+ "2026-10-13 keeps the 1997 answer under every preset",
+	},
+	{
+		"key": "modern_legend_rule",
+		"label": "Modern legend rule (choose which to keep)",
+		"fifth_value": false,
+		"fifth": "Only one legend of a name may be in play, whoever controls "
+			+ "it: when a second arrives, the newest is buried at once and "
+			+ "nobody is asked.",
+		"modern": "Each player may keep one legendary permanent of a name, "
+			+ "so your opponent's copy does not count. When you control two "
+			+ "or more with the same name, you choose which one to keep and "
+			+ "the rest go to the graveyard. Every preset leaves this off; "
+			+ "switch it on to play this way.",
+		"source": "CR 704.5j (\"If a player controls two or more legendary "
+			+ "permanents with the same name, that player chooses one of "
+			+ "them, and the rest are put into their owners' graveyards\", "
+			+ "since 2013); the 1997 rule buries the newest across both "
+			+ "players (MtgGame._newest_duplicate_legend, the owner's ruling "
+			+ "of 2026-10-21). The owner's word of 2026-11-30 (player report: "
+			+ "a second Tolarian Academy) keeps the 1997 rule under every "
+			+ "preset and makes the modern one a switch",
 	},
 ]
 
@@ -310,6 +335,23 @@ var damage_effects_fixed_order := false
 ## the owner's word, so this is the one fork whose default is NOT its
 ## modern answer, and turning it on reads "Custom". LIVE.
 var sacrifice_clauses_wait := false
+
+## THE MODERN LEGEND RULE (player report and the owner's word of
+## 2026-11-30). OFF — every preset — the 1997 rule: while two or more
+## legendary permanents share a name, whoever controls them, the NEWEST is
+## buried and nobody is asked ([method MtgGame._newest_duplicate_legend]).
+## ON, CR 704.5j: per CONTROLLER — each player may have one of their own —
+## and a player who controls two or more of a name chooses one; the rest
+## are put into their owners' graveyards, not destroyed, so nothing
+## regenerates them ([LegendRule]). A human seat's choice is a held
+## question where the state-based actions are checked
+## ([method RegenerationHold.hold_sweep], the pre-flight in a
+## resolution); the computer keeps the copy worth most.
+##
+## OFF UNDER EVERY PRESET, like [member sacrifice_clauses_wait]: the
+## modern edition alone ([method set_edition]) turns it on, and switching
+## it on reads "Custom". LIVE.
+var modern_legend_rule := false
 
 
 ## CR 704.5q — "if a permanent has both a +1/+1 counter and a -1/-1

@@ -515,6 +515,19 @@ var _no_auto_tap: Dictionary = {}
 ## right ([member MiniCard.no_auto_tap]) and stands out of its pile.
 var _no_auto_tap_button: Button = null
 var _show_no_auto_tap := false
+## `Choose the mana for its payments` — ours (the owner, 2026-11-30: *"For
+## Mana Vault the player should be able to right-click on the card and
+## select automatic/manual payment"*). A SET of instance ids, `{id: true}`,
+## kept the way [member _no_auto_tap] is: per duel, set and cleared from the
+## card's right-click menu ([constant CARD_MENU_CHOOSE_MANA]), shown by the
+## reserve strip's marks switch. A marked card's payments asked as it
+## resolves — Mana Vault's {4}, an echo, a Nether Void's {3} — are tapped
+## card by card at the paying seat's word instead of by the planner
+## (engine: `PlayerCommand.pay_by_hand`); unmarked, they pay automatically
+## as they always have. The seats at the screen are handed a copy whenever
+## it changes ([method _sync_mana_marks], [member HumanAgent.mana_marks]):
+## the engine reads it there, inside the resolution.
+var _choose_mana: Dictionary = {}
 
 # ------------------------------------- MOVING A CARD BY HAND (§2.3b) --
 #
@@ -861,6 +874,7 @@ func _new_game() -> void:
 	# (§2.3b, `@MENU_SMALLCARD`): a new duel starts with neither.
 	_placements.clear()
 	_no_auto_tap.clear()
+	_choose_mana.clear()
 	_humans.clear()
 	for pid in 2:
 		if config.is_ai(pid):
@@ -5820,7 +5834,9 @@ static func choice_options(choice: PlayerChoice, decline := "Cancel.") -> Array:
 			if offers_keep_order(choice):
 				names.append(KEEP_ORDER_LINE)
 			if choice.optional:
-				names.append(decline)         # prompts.txt:949 — fail to find
+				# prompts.txt:949 — fail to find; a question that words its
+				# own way out (a payment's "Tap the rest for me") says it.
+				names.append(choice.decline_label if choice.decline_label != "" else decline)
 			return names
 		PlayerChoice.Kind.DISCARD:
 			var hand: Array = []
@@ -5884,6 +5900,10 @@ static func choice_card_lines(choice: PlayerChoice) -> Array:
 	for inst in choice.candidates:
 		var card_name := _candidate_name(inst, choice.pid)
 		namesakes[card_name] = int(namesakes.get(card_name, 0)) + 1
+	# "Keep which Tolarian Academy?" (the modern legend rule) lists copies
+	# of one name: each line says tapped or untapped, its counters and
+	# what is attached to it ([method LegendRule.state_note]).
+	var legend_question := LegendRule.is_question(choice)
 	for inst in choice.candidates:
 		var card: CardInstance = inst
 		var card_name := _candidate_name(card, choice.pid)
@@ -5891,6 +5911,8 @@ static func choice_card_lines(choice: PlayerChoice) -> Array:
 			var label := card_name
 			if card.face_down or int(namesakes[card_name]) > 1:
 				label += " #%d" % card.id
+			if legend_question:
+				label += LegendRule.state_note(card)
 			lines.append({"label": label, "answer": card.id})
 			continue
 		if choice.is_hand_candidate(card):
@@ -10410,6 +10432,13 @@ const CARD_MENU_ORIGINAL_TYPE := 0
 const CARD_MENU_HAND_MANA := 100
 ## Circling Vultures' special action, on the card's own mini-menu too.
 const CARD_MENU_DISCARD_SPECIAL := 101
+## `Choose the mana for its payments` ([member _choose_mana]) — ours, after
+## the 1997 table, on a card whose text asks for a mana payment.
+const CARD_MENU_CHOOSE_MANA := 102
+const CHOOSE_MANA_ENTRY := "Choose the mana for its payments"
+## Why the entry is greyed at a network table: the referee pays there, and
+## the mark has no way to reach it yet.
+const CHOOSE_MANA_NOT_ON_LAN := "Not at a network table: its payments are tapped automatically."
 ## Pack 10 E2: a hand ability (cycling) on the card's own mini-menu — the
 ## id of live index i is this plus i (below [constant CARD_MENU_SPECIAL_BASE]).
 const CARD_MENU_HAND_ABILITY_BASE := 120
@@ -10454,6 +10483,17 @@ func _open_card_menu(inst: CardInstance, at: Vector2) -> void:
 			var why := _hand_ability_refusal(inst, index)
 			_card_menu.set_item_disabled(ability_at, why != "")
 			_card_menu.set_item_tooltip(ability_at, why if why != "" else ability.text)
+	# `Choose the mana for its payments` ([member _choose_mana]): on a card
+	# whose own text asks for mana as it resolves — yours or an opponent's
+	# (a Nether Void's toll is asked by the Void).
+	if asks_for_mana(inst) and not _humans.is_empty():
+		_card_menu.add_separator()
+		_card_menu.add_check_item(CHOOSE_MANA_ENTRY, CARD_MENU_CHOOSE_MANA)
+		var at_choose := _card_menu.get_item_index(CARD_MENU_CHOOSE_MANA)
+		_card_menu.set_item_checked(at_choose, _choose_mana.has(inst.id))
+		if _network_opponent():
+			_card_menu.set_item_disabled(at_choose, true)
+			_card_menu.set_item_tooltip(at_choose, CHOOSE_MANA_NOT_ON_LAN)
 	# The payments that belong to THIS card (H1-F1): the ransom its bite
 	# left, a point of prevention bought for it.
 	_card_specials = _special_actions_on(inst)
@@ -10482,6 +10522,44 @@ func _open_card_menu(inst: CardInstance, at: Vector2) -> void:
 	_popup_menu_at(_card_menu, at)
 
 
+## Does [param inst]'s text ask for a MANA payment — "you may pay {4}",
+## "unless that player pays {3}", echo, cumulative upkeep — so that
+## `Choose the mana for its payments` has something to mean? A face-up
+## permanent only: the menu offers the mark where it can be set before the
+## payment comes.
+static func asks_for_mana(inst: CardInstance) -> bool:
+	if inst == null or inst.zone != Mtg.Zone.BATTLEFIELD or inst.face_down:
+		return false
+	return _MANA_PAYMENT_TEXT.search(inst.data.oracle_text.to_lower()) != null
+
+
+static var _MANA_PAYMENT_TEXT: RegEx = RegEx.create_from_string(
+	"\\bpays?\\s+\\{|\\b(echo|cumulative upkeep)\\s*(—|-)?\\s*\\{")
+
+
+## Tick or untick `Choose the mana for its payments` on [param inst] and
+## hand the seats at the screen the new marks.
+func _toggle_choose_mana(inst: CardInstance) -> void:
+	if _network_opponent() or not asks_for_mana(inst):
+		return
+	if _choose_mana.has(inst.id):
+		_choose_mana.erase(inst.id)
+		_report("%s: pays its costs automatically" % inst.data.card_name)
+	else:
+		_choose_mana[inst.id] = true
+		_report("%s: %s" % [CHOOSE_MANA_ENTRY, inst.data.card_name])
+	_sync_mana_marks()
+	_refresh()
+
+
+## Hand every seat at the screen a copy of [member _choose_mana].
+func _sync_mana_marks() -> void:
+	for pid in _humans:
+		var human: Variant = _humans[pid]
+		if human != null and human.has_method("set_mana_marks"):
+			human.set_mana_marks(_choose_mana)
+
+
 # --- the bug campaign c12, h4-7: Original type ---
 ## Why `Original type` is greyed on a card that is no copy.
 const ORIGINAL_TYPE_NOT_A_COPY := "Not a copy: the Showcase already shows this card as printed."
@@ -10502,6 +10580,9 @@ func _on_card_menu_chosen(id: int) -> void:
 		return
 	if id == CARD_MENU_HAND_MANA and _card_menu_inst != null and _hand_mana(_card_menu_inst):
 		_open_ability_menu(_card_menu_inst, true)
+		return
+	if id == CARD_MENU_CHOOSE_MANA and _card_menu_inst != null:
+		_toggle_choose_mana(_card_menu_inst)
 		return
 	if id == CARD_MENU_DISCARD_SPECIAL and _card_menu_inst != null \
 			and _card_menu_inst.zone == Mtg.Zone.HAND:
@@ -11687,6 +11768,7 @@ func _redress_chain_entry(entry: Control, item: StackItem) -> void:
 	var as_ability := _chain_names_ability(item)
 	w.face_down = inst.face_down
 	w.no_auto_tap = false
+	w.chooses_mana = false
 	w.pending_damage = _pending_damage_for(inst.id)
 	w.set_target_state(_ability_target_state(item) if as_ability \
 		else _target_state_for(inst))
@@ -11853,7 +11935,7 @@ func _rebuild_field(pid: int) -> void:
 			# shown (2026-11-11): the mark rides at the card's middle
 			# right, which a covered card does not show either.
 			if _fan_steps(inst) > 0 or _carries_counters(inst) or inst.phased_out \
-					or _shows_no_auto_tap(inst):
+					or _shows_no_auto_tap(inst) or _shows_choose_mana(inst):
 				if not waiting.is_empty():
 					slots.append(waiting)
 				waiting = []
@@ -12024,6 +12106,7 @@ const GHOST_META := &"ghost_card"
 func _redress_card(w: MiniCard, inst: CardInstance) -> void:
 	w.face_down = inst.face_down
 	w.no_auto_tap = _shows_no_auto_tap(inst)
+	w.chooses_mana = _shows_choose_mana(inst)
 	w.pending_damage = _pending_damage_for(inst.id)
 	w.set_target_state(_target_state_for(inst))
 	w.refresh()
@@ -12339,7 +12422,7 @@ func _on_no_auto_tap_toggled(pressed: bool) -> void:
 	var any := false
 	for pid in 2:
 		for inst in _table_cards(pid):
-			if _shows_no_auto_tap(inst):
+			if _shows_no_auto_tap(inst) or _shows_choose_mana(inst):
 				any = true
 	if pressed and not any:
 		_report(NO_AUTO_TAP_NONE)
@@ -12356,6 +12439,15 @@ func _shows_no_auto_tap(inst: CardInstance) -> bool:
 	return _show_no_auto_tap and _no_auto_tap.has(inst.id) \
 		and inst.zone == Mtg.Zone.BATTLEFIELD and not inst.face_down \
 		and _is_human(inst.controller_id)
+
+
+## Does [param inst] wear the `Choose the mana for its payments` mark on the
+## table now? While the strip shows the marks: a marked permanent, face up,
+## whoever controls it (a seat at the screen may mark an opponent's Nether
+## Void — [method _open_card_menu]).
+func _shows_choose_mana(inst: CardInstance) -> bool:
+	return _show_no_auto_tap and _choose_mana.has(inst.id) \
+		and inst.zone == Mtg.Zone.BATTLEFIELD and not inst.face_down
 
 
 func _on_arrange_toggled(pressed: bool) -> void:
@@ -12445,6 +12537,7 @@ func _make_card(inst: CardInstance, chain_item: StackItem = null) -> MiniCard:
 	w.face_down = inst.face_down
 	# The `Don't auto tap this card` mark, while the strip shows the marks.
 	w.no_auto_tap = chain_item == null and _shows_no_auto_tap(inst)
+	w.chooses_mana = chain_item == null and _shows_choose_mana(inst)
 	# The points of a division dialled onto this card so far — see
 	# [member MiniCard.pending_damage] and [method _pending_damage_for].
 	w.pending_damage = _pending_damage_for(inst.id)

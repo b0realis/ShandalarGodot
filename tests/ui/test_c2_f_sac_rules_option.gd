@@ -55,7 +55,7 @@ func test_the_fork_is_implemented_with_its_two_answers() -> void:
 	var fork := _fork()
 	assert_false(fork.is_empty(), "a fork")
 	assert_true(RulesOptions.IMPLEMENTED.has(KEY), "and a live one")
-	assert_eq(RulesOptions.FORKS.back()["key"], KEY, "the ninth row, after the eighth")
+	assert_eq(RulesOptions.FORKS[8]["key"], KEY, "the ninth row, after the eighth")
 	assert_false(bool(fork["fifth_value"]), "1997: checked at once")
 	assert_true(RulesOptions.modern_answer(fork), "modern: a state trigger on the stack")
 	assert_eq(String(fork["label"]), "Forced sacrifices wait on the chain")

@@ -60,7 +60,7 @@ func test_unimplemented_forks_are_disabled() -> void:
 
 
 func test_the_live_forks_are_switchable() -> void:
-	assert_eq(RulesOptions.IMPLEMENTED.size(), 9)
+	assert_eq(RulesOptions.IMPLEMENTED.size(), 10)
 	var rows := _rows()
 	assert_false(rows["Mana burn"].disabled, "mana burn really works")
 	assert_false(rows["Attacker selection revocable"].disabled,
@@ -134,10 +134,11 @@ func test_the_preset_writes_the_settings_file_once() -> void:
 	before = Settings.write_count
 	preset.item_selected.emit(_row_of("modern"))          # Modern rules
 	assert_eq(Settings.write_count - before, 1, "and back, in one write")
-	# Modern Magic's answers, bar the preset's one named exception: the
-	# sacrifice clauses stay the 1997 way under every preset (2026-10-13).
+	# Modern Magic's answers, bar the preset's two named exceptions: the
+	# sacrifice clauses (2026-10-13) and the legend rule (2026-11-30) stay
+	# the 1997 way under every preset.
 	for fork in RulesOptions.FORKS:
-		var want := false if fork["key"] == "sacrifice_clauses_wait" \
+		var want := false if fork["key"] in ["sacrifice_clauses_wait", "modern_legend_rule"] \
 			else RulesOptions.modern_answer(fork)
 		assert_eq(Settings.rule(fork["key"]), want, fork["key"])
 
@@ -182,7 +183,7 @@ func test_choosing_the_named_default_writes_once_and_burns_mana() -> void:
 	assert_true(Settings.rule("mana_burn"))
 	for fork in RulesOptions.FORKS:
 		if fork["key"] != "mana_burn":
-			var want := false if fork["key"] == "sacrifice_clauses_wait" \
+			var want := false if fork["key"] in ["sacrifice_clauses_wait", "modern_legend_rule"] \
 				else RulesOptions.modern_answer(fork)
 			assert_eq(Settings.rule(fork["key"]), want, fork["key"])
 	assert_true(_rows()["Mana burn"].button_pressed, "and the row shows it")

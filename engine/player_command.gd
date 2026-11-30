@@ -293,7 +293,7 @@ static func _tap_lands(game: MtgGame, victim: int, card: CardInstance, due: Dict
 		if plan.is_empty():
 			return
 		var step: Array = plan.pop_front()
-		var chosen := _choose_step(game, victim, card, rows, step, cost, extra, usage)
+		var chosen := _choose_step(game, victim, card.data.card_name, rows, step, cost, extra, usage)
 		if chosen != step:
 			plan = []
 		game._engine_paying += 1
@@ -339,8 +339,15 @@ static func _row_label(s: Array) -> String:
 ## helps, every helping land is needed, or they are namesakes with nothing
 ## on them. Returns the step to run — [param step] itself when the
 ## controller kept to the plan.
-static func _choose_step(game: MtgGame, victim: int, card: CardInstance, rows: Array,
-		step: Array, cost: ManaCost, extra: int, usage: Array) -> Array:
+##
+## [param asking] names the card the payment is for. [param land_prompt]
+## words the "which land" question ("" — Word of Command's own words);
+## [param decline], when given, offers a way out of it under those words
+## ([method DecisionAgent.choose_card_or_decline]) and an empty step is
+## returned when the seat takes it ([method pay_by_hand]).
+static func _choose_step(game: MtgGame, victim: int, asking: String, rows: Array,
+		step: Array, cost: ManaCost, extra: int, usage: Array,
+		land_prompt := "", decline := "") -> Array:
 	var planned: CardInstance = step[0]
 	var owed := ManaPlanner._owed_after_floating(cost, extra, rows, usage)
 	var of_land := {}   # land id -> its rows
@@ -384,9 +391,18 @@ static func _choose_step(game: MtgGame, victim: int, card: CardInstance, rows: A
 		same = same and _alike(other, planned) \
 			and (helps[other.id] as Array).size() == (helps[planned.id] as Array).size()
 	if lands.size() > 1 and spare and not same:
-		var picked := game.agents[victim].choose_card(game, victim, lands,
-			"%s: choose a land of %s's to tap for mana." % [card.data.card_name,
-			game.players[victim].player_name], false, false, true)
+		var prompt := land_prompt if land_prompt != "" \
+			else "%s: choose a land of %s's to tap for mana." % [asking,
+				game.players[victim].player_name]
+		var picked: CardInstance = null
+		if decline != "":
+			picked = game.agents[victim].choose_card_or_decline(game, victim, lands,
+				prompt, decline)
+			if picked == null or not lands.has(picked):
+				return []
+		else:
+			picked = game.agents[victim].choose_card(game, victim, lands, prompt,
+				false, false, true)
 		if picked != null and lands.has(picked):
 			land = picked
 	var good: Array = helps[land.id]
@@ -406,7 +422,7 @@ static func _choose_step(game: MtgGame, victim: int, card: CardInstance, rows: A
 			for s: Array in good:
 				labels.append(_row_label(s))
 			var index := game.agents[victim].choose_option(game, victim, labels,
-				"%s: choose the mana %s makes." % [card.data.card_name, land.data.card_name],
+				"%s: choose the mana %s makes." % [asking, land.data.card_name],
 				good.find(row))
 			if index >= 0 and index < good.size():
 				row = good[index]
@@ -415,6 +431,112 @@ static func _choose_step(game: MtgGame, victim: int, card: CardInstance, rows: A
 	if land == planned and _is_step(row, step):
 		return step
 	return ManaPlanner.step_of(row)
+
+
+# ------------------------------------------------- a payment tapped by hand --
+#
+# THE SAME CHOOSER FOR ONE'S OWN MANA (a player's report, 2026-11-30: "Mana
+# Vault on upkeep — does not let you choose the mana used to untap it"; the
+# owner: "the player should be able to right-click on the card and select
+# automatic/manual payment"). A mana payment a RESOLUTION asks of a seat —
+# "you may pay {4}" (Mana Vault), "counter it unless that player pays {3}"
+# (Nether Void), an echo, a cumulative upkeep — is the payer's to tap for: a
+# player may activate mana abilities whenever an effect asks for a mana
+# payment, even mid-resolution (CR 605.3a). [method MtgGame.try_pay] taps
+# from its plan, as it always has, unless the seat marked the card asking
+# ("Choose the mana for its payments", the duel screen's right-click menu —
+# [method DecisionAgent.wants_to_choose_mana]): then the seat names the
+# sources through the land-by-land questions Word of Command's controller
+# is asked ([method _choose_step]), and the pre-flight holds each of them
+# like any other question of the resolution.
+
+## The way out of a source question ([method pay_by_hand]).
+const TAP_THE_REST := "Tap the rest for me"
+
+
+## Does [param pid]'s mana payment, asked right now, go to the seat to tap
+## for ([method pay_by_hand])? Only inside a resolution — which the
+## pre-flight probes, holding each question open (docs/duel-todo.md §1.3)
+## — with interactive questions on, the engine not already paying, and the
+## seat that answers [param pid]'s questions ([method decision_seat]) one
+## that wants to be asked, can show a card question, and has marked the
+## card whose resolution asks ([method DecisionAgent.wants_to_choose_mana]).
+## Unmarked — the default — a computer seat's, and every payment outside a
+## resolution (an attack or block tax, a special action) is planned exactly
+## as before.
+static func chooses_payment(game: MtgGame, pid: int) -> bool:
+	if not game.interactive_choices or game._resolving_item == null \
+			or game._engine_paying > 0 or pid < 0 or pid >= game.agents.size():
+		return false
+	var source: CardInstance = game._resolving_item.card
+	var seat := decision_seat(game, pid)
+	var agent: DecisionAgent = game.agents[seat]
+	return source != null and agent != null and agent.wants_to_be_asked() \
+		and agent.wants_to_choose_mana(game, pid, source) \
+		and agent.can_answer(PlayerChoice.new(PlayerChoice.Kind.CARD, seat, ""))
+
+
+## [param pid] pays [param cost] for the card resolving, naming the sources
+## one tap at a time through Word of Command's chooser ([method
+## _choose_step]): only sources that pay something still owed and leave the
+## rest payable, the planner's next one first (the hint, so a seat that
+## takes the first line taps the plan), a source with several mana
+## abilities asked what it makes, and [constant TAP_THE_REST] handing what
+## is left back to the plan. Mana already floating pays first, as it always
+## has; each question says what is still to pay. Nothing is asked where
+## nothing can be chosen (one source helps, every helping source is needed,
+## or they are namesakes with nothing on them).
+##
+## True when it tapped anything — the caller then plans what is still owed
+## afresh; false leaves [param plan] (the caller's) to run untouched. Every
+## question is one of the resolution's, so the pre-flight holds them in
+## turn and the real run is served the answers in the order given, tapping
+## the same sources in the same order.
+static func pay_by_hand(game: MtgGame, pid: int, cost: ManaCost, usage: Array,
+		excluded: Dictionary, plan: Array) -> bool:
+	var asking := game.current_resolution_source()
+	var pool := game.players[pid].mana_pool
+	var tapped := false
+	var walk: Array = plan.duplicate()
+	for tap in MAX_TAPS:
+		if pool.can_pay(cost, 0, usage):
+			break
+		var rows: Array = game._payment_rows(pid, -1, excluded)
+		if walk.is_empty():
+			walk = ManaPlanner.plan_from(rows, cost, 0, usage)
+		while not walk.is_empty() and walk[0][0] == null:
+			walk.pop_front()   # mana already floating
+		if walk.is_empty():
+			break
+		var step: Array = walk.pop_front()
+		var left := _owed_text(ManaPlanner._owed_after_floating(cost, 0, rows, usage))
+		var prompt := ("%s: choose a card to tap for mana (%s left to pay)." % [asking, left]) \
+			if asking != "" else "Choose a card to tap for mana (%s left to pay)." % left
+		var chosen := _choose_step(game, pid, asking, rows, step, cost, 0, usage,
+			prompt, TAP_THE_REST)
+		if chosen.is_empty():
+			break   # "Tap the rest for me": the caller plans what is left
+		if chosen != step:
+			walk = []
+		game._engine_paying += 1
+		var refused := ManaPlanner.run_step(game, pid, chosen)
+		game._engine_paying -= 1
+		tapped = true
+		if refused != "":
+			break
+	return tapped
+
+
+## [method ManaPlanner._owed_after_floating]'s sum in brace notation —
+## the generic, then the pips in WUBRG order and {C} last; "{0}" for none.
+static func _owed_text(owed: Dictionary) -> String:
+	var out := ""
+	if int(owed.get("generic", 0)) > 0:
+		out += "{%d}" % int(owed["generic"])
+	var pips: Dictionary = owed.get("pips", {})
+	for pair in ManaCost._PIPS:
+		out += ("{%s}" % pair[1]).repeat(int(pips.get(int(pair[0]), 0)))
+	return out if out != "" else "{0}"
 
 
 ## The fewest targets row [param mode] takes at [param x], greedily named —

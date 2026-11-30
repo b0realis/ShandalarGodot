@@ -196,6 +196,26 @@ func wants_to_be_asked() -> bool:
 	return true
 
 
+## THE "CHOOSE THE MANA FOR ITS PAYMENTS" MARKS (the owner, 2026-11-30:
+## "the player should be able to right-click on the card and select
+## automatic/manual payment"): instance ids, `{id: true}`, of the cards
+## whose payments this seat taps by hand. The duel screen keeps the marks
+## (`DuelScreen._choose_mana`, beside `Don't auto tap this card`) and hands
+## this seat a copy whenever they change ([method set_mana_marks]): a copy,
+## because a pre-flight probe rewinds this agent's variables to copies of
+## their own (GameSnapshot), and a shared dictionary would come back a
+## stranger to the screen's.
+var mana_marks: Dictionary = {}
+
+
+func set_mana_marks(marks: Dictionary) -> void:
+	mana_marks = marks.duplicate()
+
+
+func wants_to_choose_mana(_game: MtgGame, _pid: int, source: CardInstance) -> bool:
+	return source != null and mana_marks.has(source.id)
+
+
 func answer_card(game: MtgGame, pid: int, candidates: Array[CardInstance],
 		prompt: String) -> CardInstance:
 	var parked: Variant = _take(PlayerChoice.Kind.CARD)

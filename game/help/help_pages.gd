@@ -342,7 +342,7 @@ static func _page_card_kinds() -> Dictionary:
 		_heading("Where a finished card goes"),
 		_text("Used spells, discarded cards and destroyed permanents normally go to their owner's graveyard. Exile is a separate zone; moving a creature there is not destroying it."),
 		_heading("One legend of a name"),
-		_text("When two legends of the same name are in play, whoever controls them, the one that became that legend last goes to the graveyard — the 1997 rule, first in time, first in right. A Clone or a Vesuvan Doppelganger that turns into a legend already in play is the one that goes. When a Clone or Vesuvan Doppelganger arrives, a legend already in play is offered last and the question says the copy would be buried; the computer never chooses it."),
+		_text("When two legends of the same name are in play, whoever controls them, the one that became that legend last goes to the graveyard — the 1997 rule, first in time, first in right. A Clone or a Vesuvan Doppelganger that turns into a legend already in play is the one that goes. When a Clone or Vesuvan Doppelganger arrives, a legend already in play is offered last and the question says the copy would be buried; the computer never chooses it. Options › Rules also has a Modern legend rule switch, off unless you turn it on: then each player may keep one legend of a name of their own, and a player who has two or more chooses which one to keep — the rest go to the graveyard. A copy of your opponent's legend is then no duplicate at all."),
 	]}
 
 
@@ -368,6 +368,7 @@ static func _page_casting() -> Dictionary:
 		_text("When the prompt asks for mana, click your mana sources to pay. A tap ability cannot use an already-tapped permanent. Cancel before submitting if you want to abandon the spell."),
 		_text("While a spell waits for its mana, clicking a dual land, Birds of Paradise or City of Brass taps it for the color the cost still needs; you are asked only when the choice is really yours. Fellwar Stone and Reflecting Pool make the color the cost still needs too, and so does automatic mana payment; a Stone or Pool you marked Don't auto tap this card asks for its color whenever you tap it."),
 		_text("Don't auto tap this card, on a card's right-click menu, keeps that mana source out of automatic mana payment until you choose it again; you can still tap the card yourself. The button with a struck-through tap arrow under the large card shows which of your cards wear the mark."),
+		_text("Choose the mana for its payments, on the right-click menu of a card that asks for mana while it resolves (Mana Vault's upkeep, echo, cumulative upkeep, an opponent's Nether Void), lets you pick which of your cards pay it, one at a time, with Tap the rest for me as the last choice. Without the mark the game pays automatically, as before. The same button under the large card shows it as a tap arrow on a pale blue disc."),
 		_heading("Targets are checked again"),
 		_text("A spell or ability with no legal targets left does not resolve. A creature with protection can make a matching colored target illegal. Not all effects target: an effect that affects all creatures can still affect protected ones."),
 		_text("A spell that divides its damage, such as Fireball, splits it among all the targets chosen when it is cast. A target gone when it resolves loses its share; the others take no more."),

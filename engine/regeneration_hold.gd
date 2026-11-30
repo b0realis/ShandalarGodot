@@ -34,6 +34,10 @@ extends RefCounted
 ## [method MtgGame._resume_priority]), a mana ability's cost (Workhorse's
 ## counter, [method MtgGame.tap_for_mana]) or a toughness that ended
 ## (an "until end of combat" bonus, [method MtgGame._open_priority]).
+## The same sweep holds THE MODERN LEGEND RULE's question (CR 704.5j,
+## "Keep which Tolarian Academy?" — [LegendRule], under
+## RulesOptions.modern_legend_rule): at those three moments and at the end
+## of a land play ([method MtgGame._after_land_drop], `{"at": "land"}`).
 ##
 ## NOT held: a cost whose own helper sweeps HALFWAY through the payment —
 ## a counter put with [method MtgGame.add_counters] (Wall of Roots' -0/-1),
@@ -117,6 +121,9 @@ static func hold_sweep(game: MtgGame, action: Dictionary) -> bool:
 			or game._resolution_sba_hold > 0 or game._depart_hold > 0:
 		return false
 	var shielded := _shielded(game, true)
+	# The modern legend rule's names ([LegendRule]): a human seat that
+	# controls two or more legends of one name is asked which to keep.
+	shielded.append_array(LegendRule.asked_names(game))
 	if shielded.is_empty():
 		return false
 	var found := _probe(game, game.check_state_based_actions)
@@ -165,7 +172,7 @@ static func _probe(game: MtgGame, run: Callable) -> Dictionary:
 	var open_question: PlayerChoice = null
 	for entry in asked:
 		var choice: PlayerChoice = entry
-		if choice.prompt != PROMPT:
+		if choice.prompt != PROMPT and not LegendRule.is_question(choice):
 			continue
 		if choice.answered_by_player:
 			answered += 1

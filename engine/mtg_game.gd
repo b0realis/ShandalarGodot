@@ -2477,8 +2477,20 @@ func play_land(pid: int, inst: CardInstance) -> String:
 	# A special action: its taker receives priority afterwards (CR 116.3),
 	# and state-based actions are checked first (CR 704.3) — the legend
 	# rule for a second legendary land (Pack 9 F).
-	check_state_based_actions()
+	_after_land_drop(pid)
 	return ""
+
+
+## The end of [method play_land]: the state-based check as the land's
+## player receives priority. A human seat's question it would ask — "Keep
+## which Tolarian Academy?" under the modern legend rule ([LegendRule]) —
+## holds it first ([method RegenerationHold.hold_sweep]); the replay comes
+## back here (`{"kind": "sweep", "at": "land"}`) with the land already
+## played, so the land drop is made exactly once.
+func _after_land_drop(pid: int) -> void:
+	if RegenerationHold.hold_sweep(self, {"kind": "sweep", "at": "land", "pid": pid}):
+		return
+	check_state_based_actions()
 
 
 ## Activate a mana ability (tap a land / Sol Ring...). Does not use the
@@ -10970,8 +10982,10 @@ func _spell_target_specs(data: CardData, mode := 0) -> Array[TargetSpec]:
 # SIMPLIFIED (engine-wide, docs/ROADMAP.md): the payer does not CHOOSE the
 # sources — the planner's own order decides (sacrifice last, then a tap an
 # Aura punishes, then a source that does not untap, painful after
-# painless; the least surplus within those) — and the two shapes that
-# would ASK a question to activate are left out of the plan (see [method
+# painless; the least surplus within those) — unless the payer marked the
+# card asking "Choose the mana for its payments" ([method
+# PlayerCommand.pay_by_hand], 2026-11-30); and the two shapes that would
+# ASK a question to activate are left out of the plan (see [method
 # _mana_ability_asks]).
 
 ## Can [param pid] cover [param cost] right now? (Pure check — the hint
@@ -10994,6 +11008,20 @@ func try_pay(pid: int, cost: ManaCost, usage_keys: Array = [],
 	var plan: Variant = _payment_plan(pid, cost, usage_keys, -1, excluded)
 	if plan == null:
 		return false
+	# THE SEAT MAY NAME ITS SOURCES (a player's report, 2026-11-30: "Mana
+	# Vault on upkeep — does not let you choose the mana used to untap
+	# it"). A payment a RESOLUTION asks of a seat that marked the card
+	# asking — "Choose the mana for its payments", the duel screen's
+	# right-click menu — is tapped card by card at the seat's word (CR
+	# 605.3a, [method PlayerCommand.pay_by_hand]), and whatever is still
+	# owed after "Tap the rest for me" is planned afresh here. Unmarked
+	# (the default), a computer seat's, or outside a resolution (an attack
+	# or block tax, a special action), the plan below pays as before.
+	if PlayerCommand.chooses_payment(self, pid) \
+			and PlayerCommand.pay_by_hand(self, pid, cost, usage_keys, excluded, plan):
+		plan = _payment_plan(pid, cost, usage_keys, -1, excluded)
+		if plan == null:
+			plan = []
 	# THE ENGINE IS PAYING (bug pass 0.60.19, h1-1): a tap below that asks
 	# (Fertile Ground's colour, Metalworker's count) is answered by this
 	# plan, never held — see [member _engine_paying].
@@ -11043,6 +11071,15 @@ func _payment_plan(pid: int, cost: ManaCost, usage_keys: Array = [],
 	# free one is answered before the plan is built.
 	if ManaPlanner.cost_is_free(cost):
 		return []
+	var plan := ManaPlanner.plan_from(_payment_rows(pid, viewer, excluded), cost, 0, usage_keys)
+	return plan if not plan.is_empty() else null
+
+
+## The source rows a triggered payment may use ([method _payment_plan]'s,
+## and the ones a seat choosing its own sources is offered — [method
+## PlayerCommand.pay_by_hand]): every row [method ManaPlanner.sources]
+## lists, floating mana first, less the sources whose tap would ask.
+func _payment_rows(pid: int, viewer := -1, excluded: Dictionary = {}) -> Array:
 	var src: Array = []
 	# [param excluded] (instance id -> true): sources this payment may not
 	# tap — the attackers an attack tax is paid for (review 2026-11-21).
@@ -11050,8 +11087,7 @@ func _payment_plan(pid: int, cost: ManaCost, usage_keys: Array = [],
 		if s[0] != null and _mana_ability_asks(s[0], int(s[1])):
 			continue
 		src.append(s)
-	var plan := ManaPlanner.plan_from(src, cost, 0, usage_keys)
-	return plan if not plan.is_empty() else null
+	return src
 
 
 ## Would activating [param inst]'s mana ability [param index] put a
@@ -12443,6 +12479,9 @@ func _replay_cost_action(action: Dictionary) -> String:
 					_resume_priority(int(action["pid"]))
 				"mana":
 					_after_mana_tap()
+				"land":
+					# The legend rule's question at the end of a land play.
+					_after_land_drop(int(action["pid"]))
 				_:
 					_open_priority()
 			return ""
@@ -13036,17 +13075,29 @@ func _apply_enters_as_copy(inst: CardInstance, controller: int) -> void:
 	# offered every creature in play (`card_clone`, SHANDALAR 0x00473c2e),
 	# so the shape stays a legal answer — offered LAST, the question saying
 	# why, and never a heuristic's pick ([member PlayerChoice.copying]).
+	# Under the MODERN legend rule (RulesOptions.modern_legend_rule) nothing
+	# is buried at once: a copy of a legend its controller already controls
+	# is offered last too, the question saying the player then keeps one
+	# of the two ([method LegendRule.copy_keeps_one]); the opponent's
+	# legend is a shape like any other.
 	var lives: Array[CardInstance] = []
 	var buried: Array[CardInstance] = []
+	var keeps_one: Array[CardInstance] = []
 	for other in candidates:
 		if legend_copy_is_buried(other):
 			buried.append(other)
+		elif LegendRule.copy_keeps_one(self, other, controller):
+			keeps_one.append(other)
 		else:
 			lives.append(other)
 	var prompt := "Copy %s?" % String(spec.get("desc", "a permanent"))
 	if not buried.is_empty():
 		prompt += " A copy of a legend already in play is buried at once."
 		lives.append_array(buried)
+		candidates = lives
+	elif not keeps_one.is_empty():
+		prompt += " If it copies a legend you control, you then keep only one of the two."
+		lives.append_array(keeps_one)
 		candidates = lives
 	var chosen := agents[controller].choose_card(self, controller, candidates,
 		prompt, true, false, false, true)
@@ -14304,13 +14355,22 @@ func check_state_based_actions() -> void:
 			# name and no supertypes (CR 708.2; bug pass 2026-10-03 — a
 			# masked second Sir Shandlar used to be buried by name).
 			if (inst.cur_supertypes & Mtg.Supertype.LEGENDARY) != 0 and not inst.face_down:
-				var doomed := _newest_duplicate_legend(inst.data.card_name)
-				if doomed != null:
-					log_line("%s is buried — the legend rule (a %s already in play)" % [
-						doomed.data.card_name, doomed.data.card_name])
-					_move_to_graveyard(doomed, true)
-					acted = true
-					break
+				# THE MODERN LEGEND RULE instead when its switch is on
+				# (RulesOptions.modern_legend_rule, off under every preset;
+				# the owner's word of 2026-11-30): CR 704.5j, per controller,
+				# each controller choosing, every name at once ([LegendRule]).
+				if rules.modern_legend_rule:
+					if LegendRule.apply(self):
+						acted = true
+						break
+				else:
+					var doomed := _newest_duplicate_legend(inst.data.card_name)
+					if doomed != null:
+						log_line("%s is buried — the legend rule (a %s already in play)" % [
+							doomed.data.card_name, doomed.data.card_name])
+						_move_to_graveyard(doomed, true)
+						acted = true
+						break
 			# The three printed "sacrifice" clauses below are ABILITIES
 			# (state triggers): a face-down permanent (CR 708.2) or one that
 			# lost all its abilities obeys none of them (bug pass
@@ -14707,8 +14767,12 @@ func _newest_duplicate_legend(legend_name: String) -> CardInstance:
 ## battlefield with that name, and the copy is the newer legend ([method
 ## _newest_duplicate_legend]). A face-down permanent copies as a nameless
 ## 2/2 (CR 707.2) and buries nothing. Public information only.
+## Never under the modern legend rule (RulesOptions.modern_legend_rule):
+## a copy of the opponent's legend is no duplicate at all, and a copy of
+## one's own is a choice of which to keep, later ([LegendRule]).
 func legend_copy_is_buried(original: CardInstance) -> bool:
-	if original == null or original.zone != Mtg.Zone.BATTLEFIELD:
+	if original == null or original.zone != Mtg.Zone.BATTLEFIELD \
+			or rules.modern_legend_rule:
 		return false
 	var values := copiable_data(original)
 	return values != null and values.card_name != "" \

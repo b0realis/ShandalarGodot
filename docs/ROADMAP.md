@@ -22643,6 +22643,33 @@ while the guide was being brought up to date.
   do. The largest payable X is now found by doubling, then halving
   (`_x_pays`; a bound of 2^20 on the search only). Pinned in
   `tests/ui/test_x_dialog.gd` (60 Mountains, a pool of 250).
+- **Choose the mana for its payments (a player's report: "Mana Vault on
+  upkeep does not let you choose the mana used to untap it"; the owner's
+  design: a right-click mark per card).** `MtgGame.try_pay` inside a
+  holdable resolution asks a human seat source by source when the card
+  asking carries the mark (`PlayerCommand.chooses_payment` /
+  `pay_by_hand`, Word of Command's chooser with "Tap the rest for me";
+  `DecisionAgent.wants_to_choose_mana`, `PlayerChoice.decline_label`;
+  the mark kept like "Don't auto tap", `DuelScreen._choose_mana`, shown by
+  the strip's marks button). Default: automatic, as before. Not at a LAN
+  guest's seat (no wire op in protocol 32: greyed). Spells that tax as
+  they resolve cannot be marked beforehand; attack and block taxes keep
+  their own payment.
+- **A modern legend rule switch (a player's report: a second Tolarian
+  Academy; the owner: "keep [the rules] as is but implement a modern
+  legend rule on/off switch").** `RulesOptions.modern_legend_rule`, the
+  tenth fork, OFF under every preset (like `sacrifice_clauses_wait`):
+  per controller, the controller chooses which to keep, the rest to the
+  graveyard (`engine/legend_rule.gd` `LegendRule`, held at a land play
+  `_after_land_drop`, at priority `RegenerationHold.hold_sweep`, by the
+  pre-flight; the computer's pick `LegendRule.value` as the hint; no
+  copy buried at once). The computer's cast check (`_arrival_wasted`)
+  follows the switch. LAN: one more key in the forks dictionary;
+  `SgCompatibility.RULES_REVISION` moved, as these fixes fold into
+  0.70.18 without a version bump.
+- **All of the above, with the Bronze Tablet ransom and X past 40, are
+  folded into the published v0.70.18** (the owner: "Fix all without
+  version bump! We will fold all into latest release").
 
 ## Standing quality gates
 

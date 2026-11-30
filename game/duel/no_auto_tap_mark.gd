@@ -34,6 +34,11 @@ const PIXELS := 44
 const CARD_INSET := 5.0
 ## The disc, the arrow and the line.
 const DISC := Color8(250, 244, 214, 240)
+## THE OTHER MARK (2026-11-30): `Choose the mana for its payments`
+## ([member DuelScreen._choose_mana]) wears the same tap arrow, NOT struck
+## through — the card's payments are tapped, by hand — on a pale blue disc,
+## just under the middle right so a card can wear both.
+const CHOOSE_DISC := Color8(206, 228, 250, 240)
 const INK := Color8(28, 24, 26)
 const RED := Color8(214, 28, 22)
 ## The arrow's arc in degrees (screen angles: 0 is right, 90 is down, so
@@ -50,12 +55,12 @@ const SHOW_KEY := "duel_show_no_auto_tap"
 const SHOW_DEFAULT := false
 ## The button's words, both ways. The first also says how a card is marked,
 ## since the menu entry is the only door onto the mark itself.
-const TIP_SHOW := "Show the cards marked Don't auto tap this card (right-click a card on your table to mark it)"
-const TIP_HIDE := "Hide the Don't auto tap marks"
+const TIP_SHOW := "Show the cards marked Don't auto tap this card or Choose the mana for its payments (right-click a card to mark it)"
+const TIP_HIDE := "Hide the Don't auto tap and Choose the mana marks"
 ## The button face, matching [constant ArrangeButton.FACE].
 const FACE := Vector2(38, 30)
 
-## Cache: `_textures[faded]`.
+## Cache: `_textures[int(faded) + (0 if struck else 2)]`.
 static var _textures: Dictionary = {}
 
 
@@ -67,10 +72,12 @@ static func set_shown(on: bool) -> void:
 	Settings.set_value(SHOW_KEY, on)
 
 
-## The picture, [param faded] to half strength for the button at rest.
-static func texture(faded := false) -> ImageTexture:
-	if _textures.has(faded):
-		return _textures[faded]
+## The picture, [param faded] to half strength for the button at rest;
+## [param struck] false is the `Choose the mana for its payments` mark.
+static func texture(faded := false, struck := true) -> ImageTexture:
+	var key := int(faded) + (0 if struck else 2)
+	if _textures.has(key):
+		return _textures[key]
 	var image := Image.create_empty(PIXELS, PIXELS, false, Image.FORMAT_RGBA8)
 	var samples := 4
 	for py in PIXELS:
@@ -81,7 +88,7 @@ static func texture(faded := false) -> ImageTexture:
 					# Unit coordinates: the disc's centre at 0, its edge at 1.
 					var u := ((px + (sx + 0.5) / samples) / PIXELS) * 2.0 - 1.0
 					var v := ((py + (sy + 0.5) / samples) / PIXELS) * 2.0 - 1.0
-					var c := _ink_at(Vector2(u, v))
+					var c := _ink_at(Vector2(u, v), struck)
 					# Premultiplied, so the edges average without a dark fringe.
 					sum += Color(c.r * c.a, c.g * c.a, c.b * c.a, c.a)
 			var n := float(samples * samples)
@@ -92,17 +99,17 @@ static func texture(faded := false) -> ImageTexture:
 			if faded:
 				out.a *= 0.5
 			image.set_pixel(px, py, out)
-	_textures[faded] = ImageTexture.create_from_image(image)
-	return _textures[faded]
+	_textures[key] = ImageTexture.create_from_image(image)
+	return _textures[key]
 
 
 ## What colour the picture is at unit point [param p], top layer first:
 ## the red line, the arrow's head and arc, the rim, the disc.
-static func _ink_at(p: Vector2) -> Color:
+static func _ink_at(p: Vector2, struck := true) -> Color:
 	var d := p.length()
 	if d > 0.97:
 		return Color(0, 0, 0, 0)
-	if _segment_distance(p, Vector2(-0.70, -0.70), Vector2(0.70, 0.70)) <= 0.085:
+	if struck and _segment_distance(p, Vector2(-0.70, -0.70), Vector2(0.70, 0.70)) <= 0.085:
 		return RED
 	var to := deg_to_rad(ARC_TO)
 	var end := Vector2(cos(to), sin(to)) * 0.5
@@ -122,28 +129,31 @@ static func _ink_at(p: Vector2) -> Color:
 			return INK
 	if d > 0.86:
 		return INK
-	return DISC
+	return DISC if struck else CHOOSE_DISC
 
 
 static func _segment_distance(p: Vector2, a: Vector2, b: Vector2) -> float:
 	return p.distance_to(Geometry2D.get_closest_point_to_segment(p, a, b))
 
 
-## The mark on a small card, placed at its middle right.
-static func for_card() -> TextureRect:
-	var mark := _picture()
-	mark.name = "NoAutoTapMark"
+## The mark on a small card, placed at its middle right; [param struck]
+## false is the `Choose the mana for its payments` mark, one mark's height
+## (and a 2px gap) lower.
+static func for_card(struck := true) -> TextureRect:
+	var mark := _picture(false, struck)
+	mark.name = "NoAutoTapMark" if struck else "ChooseManaMark"
 	mark.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+	var drop := 0.0 if struck else SIZE.y + 2.0
 	mark.offset_left = -(SIZE.x + CARD_INSET)
 	mark.offset_right = -CARD_INSET
-	mark.offset_top = -SIZE.y / 2.0
-	mark.offset_bottom = SIZE.y / 2.0
+	mark.offset_top = -SIZE.y / 2.0 + drop
+	mark.offset_bottom = SIZE.y / 2.0 + drop
 	return mark
 
 
-static func _picture(faded := false) -> TextureRect:
+static func _picture(faded := false, struck := true) -> TextureRect:
 	var rect := TextureRect.new()
-	rect.texture = texture(faded)
+	rect.texture = texture(faded, struck)
 	rect.custom_minimum_size = SIZE
 	rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED

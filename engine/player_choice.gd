@@ -95,6 +95,13 @@ var options: Array[String] = []
 ## (CR 701.19b); a cost's sacrifice pick may not.
 var optional := false
 
+## CARD, [member optional] only: the words of the line that declines, when
+## declining means something other than "choose nothing" — a payment the
+## seat taps by hand, where it means "tap the rest for me" ([method
+## DecisionAgent.choose_card_or_decline], [method PlayerCommand.pay_by_hand]).
+## "" leaves the front end's own words (`Cancel.`, `Choose none`).
+var decline_label := ""
+
 ## CARD and OPTION: is the seat choosing AGAINST ITSELF — which of its own
 ## creatures a Preacher takes, which of its bodies steps into the Arena,
 ## where a Cuombajj Witches' second shot lands ("… of an opponent's

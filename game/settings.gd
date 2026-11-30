@@ -229,7 +229,8 @@ const RULES_REVISION := 3
 ## from any older build reads the same rules without it, its preset keeps
 ## its name, and there is nothing to write. A new fork needs a revision only
 ## when the presets disagree about it, as they do about
-## `damage_effects_fixed_order`.
+## `damage_effects_fixed_order`. Nor does the tenth (2026-11-30,
+## `modern_legend_rule`): every preset answers it OFF too.
 ##
 ## A file with no fork stored at all is not looked at: the built-in
 ## defaults apply and nothing is written now. But the marker goes into

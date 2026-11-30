@@ -627,6 +627,9 @@ func _choice_entries() -> Array:
 			var seen := {}
 			var public_ids := {}
 			var label_counts := {}
+			# "Keep which ...?" (the modern legend rule): each copy's line
+			# says tapped or untapped, its counters, what is attached.
+			var legend_question := LegendRule.is_question(question)
 			for card in question.candidates:
 				var public_card: bool = card.zone == Mtg.Zone.BATTLEFIELD
 				var hand_copy: bool = question.kind == PlayerChoice.Kind.CARD and question.is_hand_candidate(card)
@@ -634,6 +637,8 @@ func _choice_entries() -> Array:
 				seen[card.data.card_name] = true
 				entries.append({"label": target_label(TargetRef.card(card), question.pid) if public_card else card.data.card_name,
 					"answer": card.id if public_card or hand_copy else card.data.card_name})
+				if public_card and legend_question:
+					entries[-1].label += LegendRule.state_note(card)
 				if public_card:
 					public_ids[card.id] = true
 				var label: String = entries[-1].label
@@ -671,6 +676,8 @@ func _choice_entries() -> Array:
 ## the seat's hand or is an exiled card it may play (Three Wishes).
 ## Display text only — the answer is still "".
 func decline_label(question: PlayerChoice) -> String:
+	if question.decline_label != "":
+		return question.decline_label   # a payment's "Tap the rest for me"
 	if question.kind != PlayerChoice.Kind.CARD or not question.is_cost or not question.optional \
 			or question.source == "" or question.pid < 0 or question.pid >= game.players.size():
 		return "Choose none"

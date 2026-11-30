@@ -267,6 +267,7 @@ static func seat(table: DuelScreen) -> void:
 	CardPrintings.apply_game(game, config.printings)
 	table._placements.clear()
 	table._no_auto_tap.clear()
+	table._choose_mana.clear()
 	table._humans.clear()
 	for pid in 2:
 		if config.is_ai(pid):

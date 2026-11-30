@@ -23,7 +23,8 @@ extends RefCounted
 ## `answer_yes_no` · `answer_card` · `answer_color` · `answer_discard` ·
 ## `answer_option` · `order_blockers` · `assign_combat_damage` ·
 ## `choose_mulligan` · `wants_to_be_asked` · `wants_to_choose_discard` ·
-## `wants_to_assign_combat_damage` · `can_answer` · `accept_answer`. That is
+## `wants_to_assign_combat_damage` · `wants_to_choose_mana` · `can_answer` ·
+## `accept_answer`. That is
 ## the list. A test agent, the AI and the human seat all subclass at exactly
 ## that layer.
 ##
@@ -96,6 +97,18 @@ func can_answer(choice: PlayerChoice) -> bool:
 ## [method wants_to_be_asked]).
 func accept_answer(_choice: PlayerChoice, _value: Variant) -> void:
 	pass
+
+
+## Does this seat tap by hand for the mana payments [param source] asks of
+## [param pid] while it resolves — "you may pay {4}" (Mana Vault), "unless
+## that player pays {3}" (Nether Void), an echo? The duel screen's per-card
+## mark "Choose the mana for its payments" says yes for the cards it is on
+## ([member HumanAgent.mana_marks]); the engine then asks the seat which
+## sources to tap ([method PlayerCommand.pay_by_hand]). Default false, and
+## the computer never marks anything: its payments, like every unmarked
+## card's, are tapped by the planner ([method MtgGame.try_pay]).
+func wants_to_choose_mana(_game: MtgGame, _pid: int, _source: CardInstance) -> bool:
+	return false
 
 
 ## Called around each stack resolution so an agent can scope answers the UI
@@ -383,6 +396,28 @@ func choose_card_in_order(game: MtgGame, pid: int, candidates: Array[CardInstanc
 	return picked
 
 
+## Set only while [method choose_card_or_decline] is asking.
+var _decline_ask := ""
+
+
+## ONE CARD OR A NAMED WAY OUT (a payment tapped by hand, [method
+## PlayerCommand.pay_by_hand]: "choose a card to tap for mana" or "Tap the
+## rest for me"). Otherwise exactly `choose_card(game, pid, candidates,
+## prompt, true, false, true)` — optional, the candidates ordered with the
+## first as the hint — and the question carries [param decline] as the
+## words of its declining line ([member PlayerChoice.decline_label]). Null
+## is the way out.
+func choose_card_or_decline(game: MtgGame, pid: int, candidates: Array[CardInstance],
+		prompt: String, decline: String) -> CardInstance:
+	var commander := PlayerCommand.boss(game, pid, self)
+	if commander != null:
+		return commander.choose_card_or_decline(game, pid, candidates, prompt, decline)
+	_decline_ask = decline
+	var picked := choose_card(game, pid, candidates, prompt, true, false, true)
+	_decline_ask = ""
+	return picked
+
+
 ## [param optional] is true where declining is legal — a library search may
 ## "fail to find" (CR 701.19b). Where it is false the caller replaces a null
 ## answer with the first candidate, so the overlay must not offer a way out.
@@ -410,6 +445,7 @@ func choose_card(game: MtgGame, pid: int, candidates: Array[CardInstance],
 	choice.adverse = adverse
 	choice.ordered = ordered
 	choice.in_order = _in_order_ask
+	choice.decline_label = _decline_ask if optional else ""
 	if (adverse or ordered) and not candidates.is_empty():
 		choice.hint = candidates[0]
 	choice.source = game.current_resolution_source()

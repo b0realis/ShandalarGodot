@@ -2330,7 +2330,10 @@ func _arrival_wasted(game: MtgGame, data: CardData) -> bool:
 			# Wizard held its legend moved with a card nobody had shown.
 			if perm.face_down:
 				continue
-			if legend and perm.data.card_name == data.card_name \
+			# Under the modern legend rule (the Options switch, 2026-11-30)
+			# only our own copy makes a new one go: theirs is theirs.
+			if legend and (seat == pid or not game.rules.modern_legend_rule) \
+					and perm.data.card_name == data.card_name \
 					and (perm.cur_supertypes & Mtg.Supertype.LEGENDARY) != 0:
 				return true
 			if world and seat == pid \
