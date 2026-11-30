@@ -22687,8 +22687,8 @@ while the guide was being brought up to date.
   the attack it costs is the bigger (hooks `_cast_gate`, `_try_play_land`).
   Left by design: under Meekstone or Marble Titan a 3+-power body attacks
   only for lethal or half their life (`COMBAT_READS.under_locks`), which
-  can keep a Hill Giant home against an empty side — an owner ruling may
-  want it otherwise.
+  can keep a Hill Giant home against an empty side — the owner,
+  2026-11-30: "Keep as is."
 - **A player's report on the Magician (2026-11-30):**
   - "Eye for an Eye and Reverse Damage cast with no targets on their
     turn": already held since 0.70.13 on every rung (the player was on
