@@ -69,12 +69,14 @@ static func open(screen: DuelScreen) -> void:
 	# A cast left hanging here would aim at a table that is about to be
 	# covered: it goes, as before a declaration.
 	screen._drop_cast_for_declaration()
+	_clear_main_table(screen)
 	if sub.child.game_over:
 		# Lost in the deal (a library under seven cards): nothing to play.
 		sub.stage = 2
 		_later(screen, _announce)
 		return
 	sub.stage = 1
+	_end_private_view(screen)
 	var table: DuelScreen = load("res://game/duel/duel_screen.tscn").instantiate()
 	table.name = "SubgameTable"
 	table.config = child_config(screen.config, sub.first)
@@ -94,6 +96,38 @@ static func open(screen: DuelScreen) -> void:
 	if viewport != null:
 		viewport.gui_release_focus()
 	screen.add_child(table)
+
+
+## WHAT THE MAIN TABLE HAD OPEN GOES (hunt of 2026-12-01, duelui F1). A
+## mini-menu is a [PopupMenu] — an embedded window, drawn over every
+## canvas item, the sub-battle's table at [constant Z] too — so a menu the
+## player had open when the spell resolved stood over the sub-battle and
+## acted on the MAIN table: its Concede put the main screen's question
+## last in the tree, unseen under the table yet taking the clicks, and a
+## yes conceded the duel under the sub-battle. Every menu closes, as a
+## click elsewhere closes it, and a question the main table had up (its
+## Concede, a held duel's Quit) is answered Cancel; the covered table asks
+## nothing more ([method DuelScreen._ask_to_concede]).
+static func _clear_main_table(screen: DuelScreen) -> void:
+	for child in screen.get_children():
+		if child is PopupMenu:
+			(child as PopupMenu).hide()
+	screen._cancel_concede()
+	screen._cancel_leave()
+
+
+## A PRIVATE HOTSEAT'S MAIN HANDS FOLD when the sub-battle's table comes
+## up (hunt of 2026-12-01, duelui F2). That table is handed back and forth
+## on its own, and whoever ends it may be at the screen when the main table
+## comes back — where the hand open before stood open still, as the main
+## game's deciding seat had not changed. So the main table's look ends
+## here, as at any handover ([method DuelScreen._sync_hotseat]): both hands
+## fold, and the seat deciding opens its own again.
+static func _end_private_view(screen: DuelScreen) -> void:
+	if screen.config == null or not screen.config.private_hotseat():
+		return
+	screen._hotseat_key = []
+	screen._sync_hotseat()
 
 
 ## The config a sub-battle's screen wears: the duel's own seats, names,
@@ -174,7 +208,28 @@ static func close(screen: DuelScreen) -> void:
 	if table != null and is_instance_valid(table):
 		table.visible = false
 		table.queue_free()
+	_redress(screen)
 	_announce(screen)
+
+
+## THE MAIN TABLE WEARS WHAT WAS CHOSEN ON THE SUB-BATTLE'S (hunt of
+## 2026-12-01, duelui F3). The strip's screen options and `Duel
+## Options...` write as they are touched, but their closing redresses only
+## the table they were opened on, so the main table came back at the old
+## UI scale and in the old territory under a message already at the new
+## one. Redressed here as its own windows' closing does ([method
+## DuelScreen._on_screen_options_closed], [method
+## DuelScreen._on_duel_options_closed]); the redraw follows the message's
+## OK ([method resume]).
+static func _redress(screen: DuelScreen) -> void:
+	if not screen.is_inside_tree():
+		return
+	screen._apply_ui_scale()
+	for pid in 2:
+		screen._redress_territory(pid)
+	if screen.duel_log_is_open():
+		screen._close_duel_log()
+		screen._open_duel_log()
 
 
 ## THE MESSAGE the player must see and dismiss: one line per player who

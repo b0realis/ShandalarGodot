@@ -898,3 +898,20 @@ const PACK_ONE_README := "PACK 1 — DOTP COMPLETE\n" \
 	+ "repository; the local build command places the fetched images in this ZIP.\n"
 const PACK_ONE_OWN := {"manifest.json": PACK_ONE_MANIFEST,
 	"missing_cards.json": PACK_ONE_MISSING, "README.txt": PACK_ONE_README}
+
+
+## PACK 1'S CURRENT RULES NOTE (campaign 2026-12-01), from the copy this
+## script carries ([constant PACK_ONE_MANIFEST]: an exported game holds
+## no `packaging/card_packs/pack_1_dotp_complete/`), parsed once. Pack 1's
+## contract never compared the zip's note, so a pack built before 0.70.17
+## still said Shahrazad and Word of Command were digital adaptations;
+## [method CardPacks.inspect] shows this one in its place.
+static var _pack_one_note := ""
+
+
+static func pack_one_rules_note() -> String:
+	if _pack_one_note.is_empty():
+		var parsed: Variant = JSON.parse_string(PACK_ONE_MANIFEST)
+		if parsed is Dictionary:
+			_pack_one_note = str((parsed as Dictionary).get("rules_note", ""))
+	return _pack_one_note

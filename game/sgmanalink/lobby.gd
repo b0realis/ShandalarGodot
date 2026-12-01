@@ -1629,7 +1629,10 @@ func _browser() -> void:
 			var other: Dictionary = _discovery.others[key].host
 			var why := SgCompatibility.protocol_difference(SgProtocol.VERSION, int(other.protocol),
 				SgCompatibility.game_version(), String(other.game), "This host")
-			_cell(table, "Another version of Shandalar", true).tooltip_text = why
+			# The same release number at another protocol is another build
+			# of it (campaign 2026-12-01; see protocol_difference).
+			var same_release := not String(other.game).is_empty() and String(other.game) == SgCompatibility.game_version()
+			_cell(table, "Another build of Shandalar" if same_release else "Another version of Shandalar", true).tooltip_text = why
 			var host := _cell(table, String(other.name))
 			host.tooltip_text = "%s:%d" % [other.address, int(other.port)]
 			_cell(table, "")
@@ -1637,7 +1640,7 @@ func _browser() -> void:
 			var build := _cell(table, SgCompatibility.protocol_brief(int(other.protocol), String(other.game)))
 			build.add_theme_color_override("font_color", UiChrome.ACCENT)
 			build.tooltip_text = why
-			var join := _button("Other version", func() -> void: _notice_text = why, Vector2(100, 34))
+			var join := _button("Other build" if same_release else "Other version", func() -> void: _notice_text = why, Vector2(100, 34))
 			join.tooltip_text = why
 			table.add_child(join)
 		return

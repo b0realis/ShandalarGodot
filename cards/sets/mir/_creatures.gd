@@ -253,7 +253,7 @@ static func _white(i: CardInstance) -> bool: return i.has_color(Mtg.ManaColor.W)
 static func _nonbasic_land(i: CardInstance) -> bool: return i.is_land() and (i.cur_supertypes & Mtg.Supertype.BASIC) == 0
 static func _wood(i: CardInstance) -> bool: return i.is_token and i.data.card_name == "Wood"
 static func _named(i: CardInstance, card_name: String) -> bool: return i.data.card_name == card_name
-static func _named_creature(i: CardInstance, card_name: String) -> bool: return i.is_creature() and i.data.card_name == card_name
+static func _named_creature(i: CardInstance, card_name: String) -> bool: return i.is_creature() and i.is_named(card_name)   # not face-down (CR 708.2)
 static func _red_instant_or_sorcery(i: CardInstance) -> bool:
 	return i.has_color(Mtg.ManaColor.R) and (i.is_type(Mtg.CardType.INSTANT) or i.is_type(Mtg.CardType.SORCERY))
 static func _attacking(g: MtgGame, i: CardInstance) -> bool: return g.combat.attackers.has(i.id)

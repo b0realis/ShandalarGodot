@@ -227,7 +227,7 @@ static func _consult(g: MtgGame, _s: CardInstance, pid: int, _t: TargetRef, _x: 
 	var names: Array[String] = riddle.nameable(g, pid)
 	var named := ""
 	if not names.is_empty():
-		var hint := _consult_hint(names, riddle.unaccounted(g, pid))
+		var hint := _consult_hint(names, riddle.unaccounted(g, pid), g.players[pid].library.size())
 		named = names[clampi(g.agents[pid].choose_option(g, pid, names, "Demonic Consultation: name a card", hint),
 			0, names.size() - 1)]
 	g.log_line("Demonic Consultation names " + named)
@@ -245,7 +245,19 @@ static func _consult(g: MtgGame, _s: CardInstance, pid: int, _t: TargetRef, _x: 
 ## that exiles six cards is not spent on a basic land — then a land, and
 ## never a name with no copy left (that would exile the whole library).
 ## Valued off the decklist and the visible board only (docs/fair-play.md).
-static func _consult_hint(names: Array[String], left: Dictionary) -> int:
+##
+## AND NEVER A NAME THAT DECKS THE CASTER (campaign 2026-12-01): the cards
+## lost are the six and then every card above the first copy — about
+## library ÷ (copies + 1), all of it when the one copy is at the bottom. A
+## 1-of named on turn 3 exiled 46 cards and the computer lost to an empty
+## library at 17 life. So a name is SAFE only while the chance of keeping
+## fewer than [method _consult_keep] cards is at most [constant
+## CONSULT_RISK] ([method _consult_risk]: the copies spread at random
+## through the [param library_size] cards, which is all a fair seat
+## knows); a safe name beats any other, and with none safe the least
+## risky is said. With [param library_size] unknown (-1) every name is
+## safe, as before.
+static func _consult_hint(names: Array[String], left: Dictionary, library_size := -1) -> int:
 	var best := -1
 	var best_key := []
 	for i in names.size():
@@ -254,11 +266,44 @@ static func _consult_hint(names: Array[String], left: Dictionary) -> int:
 			continue
 		var data := CardRegistry.get_card(names[i])
 		var nonland := data != null and not data.is_land()
-		var key := [int(nonland), Evaluator.card_value(data) if data != null else 0.0, copies]
+		var risk := 0.0 if library_size < 0 \
+			else _consult_risk(library_size, copies, _consult_keep(library_size))
+		var safe := risk <= CONSULT_RISK
+		var key := [int(safe), 0.0 if safe else -risk, int(nonland),
+			Evaluator.card_value(data) if data != null else 0.0, copies]
 		if best < 0 or key > best_key:
 			best = i
 			best_key = key
 	return maxi(best, 0)
+
+
+## The most chance of decking itself a Consultation's name may carry
+## ([method _consult_hint]): one in eight — never a 1-of (its risk is
+## always above it), a 2-of only in a library of thirty or so and more.
+const CONSULT_RISK := 0.125
+
+
+## The cards a Consultation should leave: an eighth of the library, and two
+## at the least — "the library is the clock" (campaign 2026-12-01).
+static func _consult_keep(library_size: int) -> float:
+	return maxf(2.0, library_size / 8.0)
+
+
+## The chance that naming a card with [param copies] copies in a
+## [param library_size]-card library leaves fewer than [param keep] cards:
+## that no copy lies among the cards after the blind six whose finding
+## would leave [param keep] (hypergeometric, the copies placed at random).
+static func _consult_risk(library_size: int, copies: int, keep: float) -> float:
+	var good := float(library_size) - keep - 6.0
+	if good <= 0.0:
+		return 1.0
+	var risk := 1.0
+	for i in mini(copies, library_size):
+		var miss := float(library_size) - good - float(i)
+		if miss <= 0.0:
+			return 0.0
+		risk *= miss / float(library_size - i)
+	return risk
 static func _exile_top_face_up(g: MtgGame, pid: int) -> void:
 	var i := g.exile_top_of_library(pid)
 	if i != null:

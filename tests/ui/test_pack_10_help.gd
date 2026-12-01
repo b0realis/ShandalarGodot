@@ -250,8 +250,8 @@ func test_the_blocks_notable_cards_are_explained() -> void:
 
 func test_living_death_returns_its_creatures_together() -> void:
 	# Pack 9's ledger row is gone (MtgGame.put_onto_battlefield_together);
-	# the entry stays on the Tempest adaptations page with the new words.
-	var page := _page("Abilities — Tempest block digital adaptations")
+	# the entry sits with the Tempest block's notable cards.
+	var page := _page("Abilities — Tempest block notable cards")
 	assert_true(_headings(page).has("Living Death"))
 	var text := _text(page)
 	assert_string_contains(text, "Living Death returns every exiled creature at the same moment, "

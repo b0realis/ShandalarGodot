@@ -11731,6 +11731,7 @@ func _declare_attacks(game: MtgGame) -> String:
 	var candidates := _attack_candidates(game, defender)
 	var attackers := _attack_declaration(game, candidates, defender)
 	attackers = COMBAT_READS.under_locks(game, self, attackers, defender)   # the one attack a body held tapped has (combat_reads.gd)
+	attackers = COMBAT_READS.reflect_attacks(game, self, attackers, defender)   # no attack whose own damage comes back lethal (combat_reads.gd)
 	# Mistake injection: a fumbling AI leaves a good attacker home.
 	if attackers.size() > 0 and profile.mistake_chance > 0.0 \
 			and game.rng.randf() < profile.mistake_chance:
@@ -12138,7 +12139,8 @@ static func _max_weight_matching(weights: Array) -> int:
 ## beats it. Returns -1.0 when nothing they control may legally block it
 ## at all — the one answer the cohort maths must tell apart from "0".
 func _attack_risk(game: MtgGame, inst: CardInstance,
-		blockers: Array[CardInstance], defender: int, bonus := Vector2i.ZERO) -> float:
+		blockers: Array[CardInstance], defender: int, bonus := Vector2i.ZERO,
+		memo: Variant = null) -> float:
 	var my_value := Evaluator.permanent_value(inst, profile)
 	var worst_loss := -1.0   # < 0 = unblockable by anything they have
 	# TAPPING INTO AN EXECUTION (2026-09-10, [member
@@ -12163,9 +12165,9 @@ func _attack_risk(game: MtgGame, inst: CardInstance,
 		# — and was in the graveyard with their life still twenty.
 		# [method _dies_to] carries the other direction (their body
 		# surviving ours) for every reader.
-		var grows := _pump_reach(game, blocker)
-		var kills_me := _dies_to(game, inst, blocker, bonus, grows)
-		var survives_me := not _dies_to(game, blocker, inst, Vector2i.ZERO, bonus)
+		var grows := _reach_memo(game, memo, blocker)
+		var kills_me := _dies_memo(game, memo, inst, blocker, bonus, grows)
+		var survives_me := not _dies_memo(game, memo, blocker, inst, Vector2i.ZERO, bonus)
 		if kills_me and survives_me:
 			worst_loss = maxf(worst_loss, my_value)          # pure loss
 		elif kills_me:
@@ -12604,7 +12606,7 @@ func _face_damage_value(game: MtgGame, dmg: int, defender: int) -> float:
 ## already uses for the lethal push, so the two agree; gang blocks and
 ## their combat tricks are outside it.
 func _cohort_value(game: MtgGame, group: Array[CardInstance],
-		blockers: Array[CardInstance], defender: int) -> float:
+		blockers: Array[CardInstance], defender: int, memo: Variant = null) -> float:
 	if profile.studies_combat:
 		var result := _studied_exchange(game, group, blockers, defender)
 		if not result.is_empty(): return float(result["value"])
@@ -12623,10 +12625,10 @@ func _cohort_value(game: MtgGame, group: Array[CardInstance],
 			# too or the cohort re-adds the body the per-creature filter
 			# refused — the same place [member AiProfile.reads_gaze]'s
 			# executioner had to be paid.
-			if _dies_to(game, attacker, blocker, Vector2i.ZERO,
-					_pump_reach(game, blocker)):
+			if _dies_memo(game, memo, attacker, blocker, Vector2i.ZERO,
+					_reach_memo(game, memo, blocker)):
 				gain += Evaluator.permanent_value(attacker, profile)
-			if _dies_to(game, blocker, attacker):
+			if _dies_memo(game, memo, blocker, attacker):
 				gain -= Evaluator.permanent_value(blocker, profile)
 			if gain <= 0.0:
 				continue   # they would rather take the hit
@@ -12664,10 +12666,10 @@ func _cohort_value(game: MtgGame, group: Array[CardInstance],
 		if attacker.has_keyword(Mtg.Keyword.TRAMPLE):
 			through += maxi(
 				attacker.cur_power - maxi(blocker.cur_toughness - blocker.damage, 0), 0)
-		if _dies_to(game, attacker, blocker, Vector2i.ZERO,
-				_pump_reach(game, blocker)):
+		if _dies_memo(game, memo, attacker, blocker, Vector2i.ZERO,
+				_reach_memo(game, memo, blocker)):
 			value -= Evaluator.permanent_value(attacker, profile)
-		if _dies_to(game, blocker, attacker):
+		if _dies_memo(game, memo, blocker, attacker):
 			value += Evaluator.permanent_value(blocker, profile)
 	return value + _face_damage_value(game, through, defender)
 
@@ -12748,6 +12750,7 @@ func _choose_attack_cohort(game: MtgGame, candidates: Array[CardInstance],
 	var base: Array[CardInstance] = []
 	var spare: Array[CardInstance] = []
 	var taxed: Array[CardInstance] = []
+	var memo := {"dies": {}, "reach": {}}   # one board, one table ([method _dies_memo])
 	for inst in candidates:
 		if inst.cur_power <= 0:
 			continue   # must-attackers are conscripted by the caller
@@ -12756,7 +12759,7 @@ func _choose_attack_cohort(game: MtgGame, candidates: Array[CardInstance],
 		if inst.cur_attack_land_sacrifices > 0:
 			taxed.append(inst)
 			continue
-		var r := _attack_risk(game, inst, blockers, defender)
+		var r := _attack_risk(game, inst, blockers, defender, Vector2i.ZERO, memo)
 		risk[inst.id] = r
 		if r < 0.0 or r <= tolerance:
 			base.append(inst)
@@ -12766,7 +12769,7 @@ func _choose_attack_cohort(game: MtgGame, candidates: Array[CardInstance],
 	for inst in base:
 		ids.append(inst.id)
 	if spare.is_empty():
-		return _add_taxed_attackers(game, ids, base, taxed, blockers, defender)
+		return _add_taxed_attackers(game, ids, base, taxed, blockers, defender, memo)
 	# Cheapest risk first, hardest hitter breaking the tie: the defender
 	# spends its blocks on the WORST of what we send, so the group grows
 	# in the order the risk grows.
@@ -12777,12 +12780,12 @@ func _choose_attack_cohort(game: MtgGame, candidates: Array[CardInstance],
 			return ra < rb
 		return a.cur_power > b.cur_power)
 	var group: Array[CardInstance] = base.duplicate()
-	var best_score := _cohort_value(game, group, blockers, defender)
+	var best_score := _cohort_value(game, group, blockers, defender, memo)
 	var slack := maxf(tolerance, 0.0)
 	var best_len := 0
 	for i in spare.size():
 		group.append(spare[i])
-		var score := _cohort_value(game, group, blockers, defender)
+		var score := _cohort_value(game, group, blockers, defender, memo)
 		# Not a break: the reward is super-linear in the damage that
 		# lands, so a group can be worth less at three bodies than at
 		# five. Every prefix is priced and the best one wins.
@@ -12793,7 +12796,7 @@ func _choose_attack_cohort(game: MtgGame, candidates: Array[CardInstance],
 	for i in best_len:
 		ids.append(spare[i].id)
 		chosen.append(spare[i])
-	return _add_taxed_attackers(game, ids, chosen, taxed, blockers, defender)
+	return _add_taxed_attackers(game, ids, chosen, taxed, blockers, defender, memo)
 
 
 ## THE LAND TAX, PAID ONE BODY AT A TIME (2026-10-03). The declaration
@@ -12808,7 +12811,8 @@ func _choose_attack_cohort(game: MtgGame, candidates: Array[CardInstance],
 ## [method _choose_attack_cohort] allows a doubtful body is a price on
 ## RISK, and a land is not a risk but a certainty.
 func _add_taxed_attackers(game: MtgGame, ids: Array, group: Array[CardInstance],
-		taxed: Array[CardInstance], blockers: Array[CardInstance], defender: int) -> Array:
+		taxed: Array[CardInstance], blockers: Array[CardInstance], defender: int,
+		memo: Variant = null) -> Array:
 	if taxed.is_empty():
 		return ids
 	var prices := _land_prices(game)
@@ -12818,7 +12822,7 @@ func _add_taxed_attackers(game: MtgGame, ids: Array, group: Array[CardInstance],
 			return a.cur_power > b.cur_power
 		return Evaluator.permanent_value(a, profile) > Evaluator.permanent_value(b, profile))
 	var current: Array[CardInstance] = group.duplicate()
-	var worth := _cohort_value(game, current, blockers, defender)
+	var worth := _cohort_value(game, current, blockers, defender, memo)
 	for inst in taxed:
 		var need := inst.cur_attack_land_sacrifices
 		if sold + need > prices.size():
@@ -12827,7 +12831,7 @@ func _add_taxed_attackers(game: MtgGame, ids: Array, group: Array[CardInstance],
 		for i in need:
 			price += prices[sold + i]
 		current.append(inst)
-		var with_it := _cohort_value(game, current, blockers, defender)
+		var with_it := _cohort_value(game, current, blockers, defender, memo)
 		if with_it - worth > price:
 			worth = with_it
 			sold += need
@@ -12835,6 +12839,41 @@ func _add_taxed_attackers(game: MtgGame, ids: Array, group: Array[CardInstance],
 		else:
 			current.pop_back()
 	return ids
+
+
+## THE PAIR TABLE OF ONE DECLARATION (finding 2026-12-01: 6 s for one
+## [method _choose_attack_cohort] with twenty creatures a side). [method
+## _cohort_value] prices every prefix of the spare bodies, and each prefix
+## asked [method _dies_to] (about 1 ms a pair on such a board) and [method
+## _pump_reach] again for every pair it had already asked. [param memo]
+## is `{"dies": {}, "reach": {}}`, made by [method _choose_attack_cohort]
+## for one unchanged board and dropped with it; null asks the predicate
+## itself. The same answers, once each.
+func _dies_memo(game: MtgGame, memo: Variant, victim: CardInstance, hitter: CardInstance,
+		victim_bonus := Vector2i.ZERO, hitter_bonus := Vector2i.ZERO) -> bool:
+	if memo == null:
+		return _dies_to(game, victim, hitter, victim_bonus, hitter_bonus)
+	var table: Dictionary = memo["dies"]
+	var key := Vector4i(victim.id, hitter.id,
+		(victim_bonus.x + 4096) * 8192 + victim_bonus.y + 4096,
+		(hitter_bonus.x + 4096) * 8192 + hitter_bonus.y + 4096)
+	var known: Variant = table.get(key)
+	if known == null:
+		known = _dies_to(game, victim, hitter, victim_bonus, hitter_bonus)
+		table[key] = known
+	return bool(known)
+
+
+## [method _pump_reach] through [method _dies_memo]'s table.
+func _reach_memo(game: MtgGame, memo: Variant, inst: CardInstance) -> Vector2i:
+	if memo == null:
+		return _pump_reach(game, inst)
+	var table: Dictionary = memo["reach"]
+	var known: Variant = table.get(inst.id)
+	if known == null:
+		known = _pump_reach(game, inst)
+		table[inst.id] = known
+	return known
 
 
 ## Block declaration: kill-and-survive first, value trades second, chump
@@ -12907,6 +12946,7 @@ func _declare_blocks(game: MtgGame) -> String:
 	# THE LIFE A BLOCK COSTS (Pack 8, Heat Wave; reads_gaze): a taxed block
 	# that stops less than it costs and kills nothing is not made.
 	block_map = MIRAGE_TACTICS.price_block_tax(game, self, block_map)
+	block_map = COMBAT_READS.reflect_blocks(game, self, attackers, block_map)   # no block whose own damage comes back lethal (combat_reads.gd)
 	block_map = _conscript_blocks(game, block_map, free)
 	block_map = _minimum_blockers(game, block_map, free)
 	block_map = load("res://engine/core/combat_declaration.gd").repair_blocks(game, pid, block_map)

@@ -297,6 +297,12 @@ var skips_turn_to_untap: bool = false
 ## counters). Kind -> count; applied by MtgGame as the permanent enters.
 var enters_with_counters: Dictionary = {}
 
+## "This permanent can't have more than N <kind> counters on it"
+## (Rasputin's seven dream counters). Kind -> most. Honoured wherever
+## counters arrive — [method MtgGame.add_counters] and the counters a
+## permanent enters with — while the permanent has its abilities.
+var counter_caps: Dictionary = {}
+
 ## "This permanent enters the battlefield tapped." (Nevinyrral's Disk.)
 var enters_tapped: bool = false
 
@@ -553,6 +559,11 @@ func with_skip_turn_to_untap() -> CardData:
 ## Add an "enters with N <kind> counters" clause.
 func with_enters_counters(kind: String, count: int) -> CardData:
 	enters_with_counters[kind] = count
+	return self
+
+## Add a "can't have more than N <kind> counters" clause ([member counter_caps]).
+func with_counter_cap(kind: String, most: int) -> CardData:
+	counter_caps[kind] = most
 	return self
 
 ## Mark the card as entering the battlefield tapped.

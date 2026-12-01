@@ -48,9 +48,12 @@ static func trigger(effect: EffectBase, event: int, condition: Callable, optiona
 static func enter(c: CardData, effect: EffectBase, optional := false) -> void:
 	c.triggered(trigger(effect, Mtg.EventType.ENTERS_BATTLEFIELD, F._self_enter, optional))
 
+## Ranked for the trigger's controller ([method MtgGame.controller_acting_for]:
+## a stolen Fire Snake that died is its owner's again, its trigger is not).
 static func _target_order(g: MtgGame, s: CardInstance, a: TargetRef, b: TargetRef, helpful: bool) -> bool:
-	var av := preload("res://cards/sets/ice/_patterns.gd").retarget_value(g, s.controller_id, s, a)
-	var bv := preload("res://cards/sets/ice/_patterns.gd").retarget_value(g, s.controller_id, s, b)
+	var me := g.controller_acting_for(s)
+	var av := preload("res://cards/sets/ice/_patterns.gd").retarget_value(g, me, s, a)
+	var bv := preload("res://cards/sets/ice/_patterns.gd").retarget_value(g, me, s, b)
 	return av < bv if helpful else av > bv
 
 static func _resolve(g: MtgGame, s: CardInstance, _e: GameEvent, effect: EffectBase, optional: bool) -> void:

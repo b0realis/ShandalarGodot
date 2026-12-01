@@ -270,7 +270,7 @@ static func _recruiter(g: MtgGame, s: CardInstance, _e: GameEvent) -> void:
 
 static func _controls_keeper(g: MtgGame, pid: int) -> bool:
 	for i in g.players[pid].battlefield:
-		if i.is_creature() and i.data.card_name == "Keeper of Kookus": return true
+		if i.is_creature() and i.is_named("Keeper of Kookus"): return true   # not face-down (CR 708.2)
 	return false
 
 ## Intervening "if" (CR 603.4): no Keeper as the upkeep begins AND on resolution.

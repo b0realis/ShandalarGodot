@@ -83,6 +83,9 @@ extends RefCounted
 ##    _under_flip], a line of [method under_locks]).
 ##  * WHICH REGENERATION SHIELD a destruction of our creature uses, read
 ##    off the labels the engine gives the shields ([method shield_pick]).
+##  * THE DAMAGE THAT COMES BACK to the pilot from its own creature
+##    (Flesh Reaver, Jackal Pup): no attack and no block that kills the
+##    pilot by it ([method reflect_attacks], [method reflect_blocks]).
 ##
 ## All of it behind [member AiProfile.forecasts_tactics], which every
 ## standard rung ships on: the gate off is the pilot as it was. A table
@@ -2369,3 +2372,190 @@ static func _free_breath(g: MtgGame, pilot) -> String:
 		if g.activate_ability(pid, source, index, []) == "":
 			return "firebreathing on %s" % attacker.data.card_name
 	return ""
+
+
+# ------------------------------------------------- the damage that comes back --
+
+## THE DAMAGE THAT COMES BACK (finding 2026-12-01: a Flesh Reaver at four
+## life attacked, and blocked, its own pilot to death on every rung). A
+## creature of ours whose printed trigger turns its combat into damage to
+## its controller:
+##  * "Whenever this creature deals damage to a creature or opponent, this
+##    creature deals that much damage to you." (Flesh Reaver), "Whenever
+##    this creature deals damage, you lose that much life." (Emberwilde
+##    Caliph) — what it deals comes back;
+##  * "Whenever this creature deals damage to a creature, this creature
+##    deals 3 damage to that creature's controller and 3 damage to you."
+##    (Bellowing Fiend) — a fixed amount when it hits a creature;
+##  * "Whenever this creature is dealt damage, it deals that much damage to
+##    you." (Jackal Pup) — what it is dealt comes back.
+## The attack keeps such a body home when what comes back would kill the
+## pilot and the attack does not win first (their life is gone before the
+## trigger resolves) — [method reflect_attacks], beside [method
+## under_locks] in [method AiPlayer._declare_attacks]; the block takes such
+## a body out when what comes back, with what gets through, would kill the
+## pilot and taking it out leaves less — [method reflect_blocks], a line of
+## [method AiPlayer._declare_blocks]. Read off the printed line (the
+## trigger's own text), never a name; behind [member
+## AiProfile.forecasts_tactics]. A table with no such body asks nothing
+## past one pass over our creatures' triggers.
+
+## The reflection [param inst] prints: `{dealt: bool, fixed: int, taken:
+## bool, creature: bool, player: bool}` — what it deals comes back
+## (dealt), a fixed amount comes back (fixed), what it is dealt comes back
+## (taken); creature/player: whom its hit must reach for dealt/fixed. `{}`
+## when it prints none.
+static func reflect_of(inst: CardInstance) -> Dictionary:
+	if inst == null or inst.cur_triggered_abilities.is_empty():
+		return {}
+	var own := inst.data.card_name.to_lower()
+	for trigger in inst.cur_triggered_abilities:
+		var line := String(trigger.text).to_lower().replace("’", "'")
+		var subject := ""
+		for who in ["whenever this creature ", "whenever %s " % own]:
+			if line.begins_with(who):
+				subject = who
+				break
+		if subject == "":
+			continue
+		var rest := line.substr(subject.length())
+		if rest.begins_with("is dealt damage") and rest.contains("that much damage to you"):
+			return {"dealt": false, "fixed": 0, "taken": true, "creature": true, "player": true}
+		if not rest.begins_with("deals damage") and not rest.begins_with("deals combat damage"):
+			continue
+		var head := rest.get_slice(",", 0)
+		var creature := not head.contains(" to a") or head.contains("creature")
+		var player := not head.contains(" to a") or head.contains("opponent") or head.contains("player")
+		var tail := rest.substr(head.length())
+		if tail.contains("that much damage to you") or tail.contains("you lose that much life"):
+			return {"dealt": true, "fixed": 0, "taken": false, "creature": creature, "player": player}
+		var fixed := _fixed_back(tail)
+		if fixed > 0:
+			return {"dealt": false, "fixed": fixed, "taken": false, "creature": creature, "player": player}
+	return {}
+
+
+static var _fixed_rx: RegEx = null
+
+
+## "... and 3 damage to you" / "deals 3 damage to you": the 3.
+static func _fixed_back(tail: String) -> int:
+	if _fixed_rx == null:
+		_fixed_rx = RegEx.create_from_string("(\\d+) damage to you\\b")
+	var found := _fixed_rx.search(tail)
+	return found.get_string(1).to_int() if found != null else 0
+
+
+## What comes back to the pilot when [param body] meets [param foe] in
+## combat (a blocker of [param body], or the attacker it blocks), or —
+## [param foe] null — when it hits the player. [param reflect] is [method
+## reflect_of]'s.
+static func _back_from(reflect: Dictionary, body: CardInstance, foe: CardInstance) -> int:
+	if reflect.is_empty():
+		return 0
+	if bool(reflect["taken"]):
+		return maxi(foe.cur_power, 0) if foe != null else 0
+	if body.cur_power <= 0 or not bool(reflect["creature" if foe != null else "player"]):
+		return 0
+	return body.cur_power if bool(reflect["dealt"]) else int(reflect["fixed"])
+
+
+## [param attackers] (ids), our declaration, less the bodies whose combat
+## would kill the pilot by what comes back — unless the attack wins first.
+## The worst a body can meet is read: what it deals whether blocked or
+## not, the biggest blocker that may block it for what it is dealt.
+static func reflect_attacks(g: MtgGame, pilot, attackers: Array, defender: int) -> Array:
+	if not pilot.profile.forecasts_tactics or attackers.is_empty():
+		return attackers
+	var back := {}   # id -> what comes back at worst
+	var bodies: Array[CardInstance] = []
+	for id in attackers:
+		var body := g.find_instance(int(id))
+		if body == null:
+			continue
+		bodies.append(body)
+		var reflect := reflect_of(body)
+		if reflect.is_empty() or pilot._must_attack(body):
+			continue   # a requirement attacks whatever comes back
+		var worst := _back_from(reflect, body, null)
+		for blocker in pilot._untapped_creatures(g, defender):
+			if CombatState.block_illegality(g, blocker, body, defender, true, pilot.pid) == "":
+				worst = maxi(worst, _back_from(reflect, body, blocker))
+		if worst > 0:
+			back[body.id] = worst
+	if back.is_empty():
+		return attackers
+	var life: int = g.players[pilot.pid].life
+	var total := 0
+	for id in back:
+		total += int(back[id])
+	if total < life:
+		return attackers
+	var blockers: Array[CardInstance] = pilot._untapped_creatures(g, defender)
+	if pilot._damage_through_blocks(g, bodies, blockers, defender) >= g.players[defender].life:
+		return attackers   # they are gone before anything comes back
+	var out := attackers.duplicate()
+	while total >= life and not back.is_empty():
+		var worst_id := -1
+		for id in back:
+			if worst_id < 0 or int(back[id]) > int(back[worst_id]):
+				worst_id = int(id)
+		total -= int(back[worst_id])
+		back.erase(worst_id)
+		out.erase(worst_id)
+	return out
+
+
+## [param plan] (blocker id -> attacker id), our block declaration against
+## [param attackers], less the blocks of ours whose hit comes back when
+## what gets through and what comes back would kill the pilot: each such
+## block is taken out while taking it out leaves less, the most first.
+static func reflect_blocks(g: MtgGame, pilot, attackers: Array[CardInstance],
+		plan: Dictionary) -> Dictionary:
+	if not pilot.profile.forecasts_tactics or plan.is_empty():
+		return plan
+	var reflects := {}
+	for blocker_id in plan:
+		var body := g.find_instance(int(blocker_id))
+		var reflect := reflect_of(body)
+		if not reflect.is_empty():
+			reflects[int(blocker_id)] = reflect
+	if reflects.is_empty():
+		return plan
+	var life: int = g.players[pilot.pid].life
+	var out := plan.duplicate()
+	var total := _blocked_cost(g, pilot, attackers, out, reflects)
+	while total >= life:
+		var best_id := -1
+		var best := total
+		for blocker_id in reflects:
+			if not out.has(blocker_id):
+				continue
+			var attacker_id: Variant = out[blocker_id]
+			out.erase(blocker_id)
+			var left := _blocked_cost(g, pilot, attackers, out, reflects)
+			out[blocker_id] = attacker_id
+			if left < best:
+				best = left
+				best_id = int(blocker_id)
+		if best_id < 0:
+			break
+		out.erase(best_id)
+		total = best
+	return out
+
+
+## What the pilot loses to [param plan]: the damage that gets through
+## ([method damage_through]) and what comes back to it from its blockers
+## in [param reflects] (blocker id -> [method reflect_of]).
+static func _blocked_cost(g: MtgGame, pilot, attackers: Array[CardInstance], plan: Dictionary,
+		reflects: Dictionary) -> int:
+	var total := damage_through(g, pilot, attackers, plan)
+	for blocker_id in reflects:
+		if not plan.has(blocker_id):
+			continue
+		var body := g.find_instance(int(blocker_id))
+		var attacker := g.find_instance(int(plan[blocker_id]))
+		if body != null and attacker != null:
+			total += _back_from(reflects[blocker_id], body, attacker)
+	return total

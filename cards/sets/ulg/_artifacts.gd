@@ -190,8 +190,11 @@ static func _into_your_graveyard(_g: MtgGame, s: CardInstance, e: GameEvent) -> 
 	var gone: CardInstance = e.data.get("instance")
 	if gone == null or gone.zone != Mtg.Zone.GRAVEYARD: return false
 	if (gone.last_types & (Mtg.CardType.ARTIFACT | Mtg.CardType.ENCHANTMENT)) == 0: return false
-	# The departing Scrapheap's "you" is the player who controlled it as it left.
-	var you := int(e.data.get("from_controller", s.controller_id)) if gone == s else s.controller_id
+	# The departing Scrapheap's "you" is the player who controlled it as it
+	# left — also when it leaves together with the others (CR 603.10a).
+	var you := int(e.data.get("from_controller", s.controller_id)) if gone == s \
+		else (s.last_controller_id if s.zone != Mtg.Zone.BATTLEFIELD and s.last_controller_id >= 0 \
+			else s.controller_id)
 	return gone.owner_id == you
 
 static func _scrapheap(g: MtgGame, s: CardInstance, _e: GameEvent) -> void:

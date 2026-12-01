@@ -49,7 +49,9 @@ static func _royal_guard(g: MtgGame, s: CardInstance, pid: int, _t: TargetRef, _
 static func _redirect(g: MtgGame, _s: CardInstance, pid: int, id: int) -> void:
 	var i := g.find_instance(id)
 	# A phased-out Guard takes nothing: the damage stays with you (CR 702.26b).
-	if g.is_present(i): g.players[pid].combat_damage_redirect = id
+	if g.is_present(i):
+		g.players[pid].combat_damage_redirect = id
+		g.players[pid].unblocked_redirect_all_damage = false   # "all COMBAT damage"
 static func _minion(g: MtgGame, s: CardInstance, _e: GameEvent) -> void:
 	var ctx := g.trigger_context(s)
 	var pid := int(ctx.controller)

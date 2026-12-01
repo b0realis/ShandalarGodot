@@ -692,6 +692,11 @@ var last_stack_colors: int = 0
 var last_stack_item: int = -1
 ## Attachment at departure, for simultaneous leaves-the-battlefield triggers.
 var last_attached_to: int = -1
+## Who controlled it as it left (CR 608.2h): [member controller_id] goes
+## home to the owner with the wipe, so a stolen Tablet of Epityr leaving
+## with other artifacts reads "you" here (campaign 2026-12-01). -1 until
+## it first leaves; meaningful only while it is off the battlefield.
+var last_controller_id: int = -1
 ## Pack 9 E1 — the live KEYWORDS it had as it left (CR 608.2h / 603.10a):
 ## "whenever a creature with shadow dies" (Dauthi Ghoul) must see granted
 ## shadow and must not see shadow it had lost, and `cur_keywords` is back
@@ -1322,6 +1327,16 @@ func is_type(type_flag: int) -> bool:
 func has_subtype(subtype: String) -> bool:
 	return cur_subtypes.has(subtype)
 
+## Live name check: "a creature named ..." — a face-down permanent has no
+## name at all (CR 708.2, Illusionary Mask), so it is named nothing.
+func is_named(card_name: String) -> bool:
+	return not face_down and data.card_name == card_name
+
+## Live supertype check: a face-down permanent is not legendary (CR 708.2;
+## [method reset_characteristics] clears its supertypes).
+func is_legendary() -> bool:
+	return (cur_supertypes & Mtg.Supertype.LEGENDARY) != 0
+
 
 ## Would this creature die to marked damage? (State-based action 704.5g.)
 ##
@@ -1371,6 +1386,7 @@ func clear_battlefield_state() -> void:
 	last_colors = cur_colors
 	last_subtypes = cur_subtypes.duplicate()
 	last_attached_to = attached_to
+	last_controller_id = controller_id
 	last_keywords.assign(cur_keywords)   # Pack 9 E1 (Dauthi Ghoul)
 	# Pack 9 bug pass (h4-1): its own triggers as it left (CR 603.10a).
 	last_triggered_abilities.assign(cur_triggered_abilities)

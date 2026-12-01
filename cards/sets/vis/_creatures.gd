@@ -102,7 +102,7 @@ static func configure(c: CardData) -> bool:
 static func _attacking(g: MtgGame, i: CardInstance) -> bool: return g.combat.attackers.has(i.id)
 static func _anything(_i: CardInstance) -> bool: return true
 static func _named(i: CardInstance, name: String) -> bool: return i.data.card_name == name
-static func _named_creature(i: CardInstance, name: String) -> bool: return i.is_creature() and i.data.card_name == name
+static func _named_creature(i: CardInstance, name: String) -> bool: return i.is_creature() and i.is_named(name)   # not face-down (CR 708.2)
 
 ## "Activate only as a sorcery" (CR 307.1): your turn, a main phase, an
 ## empty stack — Illusionary Mask's test.

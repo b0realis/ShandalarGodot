@@ -43,9 +43,13 @@ const MAX_X := 99
 const MAX_TAPS := 64
 
 
-## The command the object resolving right now carries, {} for none.
+## The command the object resolving right now carries, {} for none — and
+## {} during the state-based sweep after it ([member MtgGame._sweeping]):
+## the sweep comes once the spell has finished resolving (CR 704.3), so
+## the legend rule's and a regeneration shield's questions are the
+## permanent's own controller's again (campaign 2026-12-01).
 static func current(game: MtgGame) -> Dictionary:
-	if game == null or game._resolving_item == null:
+	if game == null or game._resolving_item == null or game._sweeping > 0:
 		return {}
 	var found: Variant = game._resolving_item.cost_paid.get(KEY)
 	if not (found is Dictionary):

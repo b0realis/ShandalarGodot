@@ -483,6 +483,10 @@ static func inspect(path: String, art_trusted := false) -> Dictionary:
 	reader.close()
 	if not art_ok:
 		return _refusal("its artwork checksum does not match")
+	# The note shown is this build's (campaign 2026-12-01): the contract
+	# never compared the zip's, and one built before 0.70.17 still called
+	# Shahrazad and Word of Command digital adaptations.
+	manifest["rules_note"] = PackRecipes.pack_one_rules_note()
 	return {"ok": true, "why": "", "path": path, "manifest": manifest,
 		"catalog": catalog, "cards": cards, "has_art": names == complete}
 

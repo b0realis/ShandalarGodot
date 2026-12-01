@@ -203,6 +203,16 @@ static func brief(mine: Dictionary, theirs: Dictionary) -> String:
 ## (2026-10-03). A protocol apart, no other message can be read, so this is
 ## all either computer can say: each version, and each release when known.
 static func protocol_difference(mine: int, theirs: int, my_game := "", their_game := "", them := "The host") -> String:
+	# The same release number at two protocols (campaign 2026-12-01): a
+	# release re-published with a new protocol and no new number (0.70.18
+	# went from 32 to 33). "Both players need the same version" read as
+	# nonsense to two players who both run it; the one with the older
+	# download gets it again.
+	if not their_game.is_empty() and their_game == my_game and theirs != mine:
+		var who := "download Shandalar %s again" % my_game if theirs > mine \
+			else "%s should download Shandalar %s again" % [them.to_lower(), my_game]
+		return "%s runs %s build of Shandalar %s (SGManalink protocol %d; yours uses protocol %d). Both players need the same build: %s." \
+			% [them, "a newer" if theirs > mine else "an older", their_game, theirs, mine, who]
 	if not their_game.is_empty() and not my_game.is_empty():
 		return "%s runs Shandalar %s (SGManalink protocol %d); you run Shandalar %s (protocol %d). Both players need the same version." \
 			% [them, their_game, theirs, my_game, mine]

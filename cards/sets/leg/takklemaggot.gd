@@ -97,6 +97,10 @@ static func _spread(game: MtgGame, source: CardInstance, event: GameEvent) -> vo
 	var victim := int(event.data.get("controller", -1))
 	if victim < 0 or source.zone != Mtg.Zone.GRAVEYARD:
 		return
+	# "Under YOUR control": the trigger's controller, who controlled the
+	# Maggot as its host died — not its owner, should Aura Thief have
+	# taken it (campaign 2026-12-01).
+	var you := game.controller_acting_for(source)
 	# "a creature that this card COULD ENCHANT" — the Maggot's own enchant
 	# spec answers that, protection and aura bans included, on EITHER side.
 	var spec: TargetSpec = source.data.aura_target
@@ -116,11 +120,11 @@ static func _spread(game: MtgGame, source: CardInstance, event: GameEvent) -> vo
 		if host != null and not candidates.has(host):
 			host = candidates[0]
 	if host != null:
-		game.attach_aura_from_anywhere(source, host, source.owner_id)
+		game.attach_aura_from_anywhere(source, host, you)
 		return
 	# "If they don't, return this card to the battlefield under your
 	# control as a non-Aura enchantment."
-	if not game.return_aura_unattached(source, source.owner_id):
+	if not game.return_aura_unattached(source, you):
 		return
 	source.memory["victim"] = victim
 

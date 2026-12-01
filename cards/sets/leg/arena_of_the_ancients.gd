@@ -24,7 +24,7 @@ func build() -> CardData:
 
 
 static func _is_legendary(inst: CardInstance) -> bool:
-	return inst.is_creature() and (inst.data.supertypes & Mtg.Supertype.LEGENDARY) != 0
+	return inst.is_creature() and inst.is_legendary()   # live: not face-down (CR 708.2)
 
 
 static func _apply(game: MtgGame, _source: CardInstance) -> void:

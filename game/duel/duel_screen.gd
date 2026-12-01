@@ -10270,6 +10270,11 @@ func _build_test_strip() -> void:
 func _ask_to_concede() -> void:
 	if _concede_dialog != null and is_instance_valid(_concede_dialog):
 		return
+	# Not under a sub-battle's table or its message (hunt of 2026-12-01,
+	# duelui F1): the question would stand unseen under it, take its
+	# clicks, and concede the duel the sub-battle is played inside.
+	if SubgameTable.covers(self):
+		return
 	_concede_dialog = TerritoryMenu.concede_window()
 	if subgame != null:
 		SubgameTable.dress_concede(_concede_dialog)
@@ -15338,9 +15343,14 @@ const DEBUG_WIN_EARLY := "Debug: the duel has not begun yet."
 ## The one human seat the debug key wins for, or -1 when it is refused: the
 ## flag off; an SGManalink table ([method _network_opponent]: the host's
 ## game, not this computer's); no human seat (a demo, the MPN replay); two
-## (a hotseat, open or private: no single human to win for).
+## (a hotseat, open or private: no single human to win for); a main table
+## held on a sub-battle (hunt of 2026-12-01, shell F3: the key won the
+## sub-battle on its table AND ended the held duel under it — the
+## sub-battle's own table takes the key and wins only the sub-battle).
 func _debug_win_seat() -> int:
 	if not debug_win or game == null or config == null or _network_opponent():
+		return -1
+	if Subgame.holding(game) != null:
 		return -1
 	var seat := -1
 	for pid in game.players.size():
@@ -15375,6 +15385,9 @@ func _debug_win_pressed(event: InputEvent) -> bool:
 	var seat := _debug_win_seat()
 	if seat < 0 or game.game_over:
 		return false
+	# Taken: no table under this one hears it too (shell F3).
+	if is_inside_tree():
+		get_viewport().set_input_as_handled()
 	if _toss_active:
 		_report(DEBUG_WIN_EARLY)
 		return true

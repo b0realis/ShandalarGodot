@@ -22712,6 +22712,22 @@ while the guide was being brought up to date.
   folded into the published v0.70.18** (the owner: "Fix all without
   version bump! We will fold all into latest release").
 
+## 2026-12-01 — bug hunt and fix campaign (on main, not in a release)
+
+The owner: "spawn agents and do one bug find and one bugfix campaign over
+all project. Then do one smoothness of play campaign". Seven read-only
+hunters (engine, cards, computer, duel screen, adventure, menus/packs,
+LAN/tools), then six fixers with separate files: 27 findings, 26 fixed,
+one judged right as printed (Splintering Wind's Splinter). What held,
+what changed and the narrowings: `docs/campaign-2026-12-01.md`. LAN stays
+protocol 33; saves stay v9. The skinless test runs now hide the whole
+`assets/` folder, as CI has none (an empty `assets/original` counted as a
+skin and failed the help screen's skin-only checks).
+
+Left: Veteran Bodyguard does not take the damage of an unblocked attacker
+sacrificed to deal it (Mogg Fanatic); the computer names the least risky
+card when no Demonic Consultation name is safe, rather than holding it.
+
 ## Standing quality gates
 
 - `./run_tests.sh` green on every commit; new code ships with tests.

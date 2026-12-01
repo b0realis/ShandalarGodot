@@ -25,7 +25,7 @@ static func _apply(game: MtgGame, source: CardInstance) -> void:
 	for inst in game.all_battlefield():
 		if inst.controller_id != source.controller_id or not inst.is_creature():
 			continue
-		if inst.data.card_name == "Akron Legionnaire":
+		if inst.is_named("Akron Legionnaire"):   # a face-down one has no name (CR 708.2)
 			continue
 		if inst.is_type(Mtg.CardType.ARTIFACT):
 			continue

@@ -233,6 +233,11 @@ var library_top_epoch: int = 0
 ## rebuilt by the continuous pipeline every recalculation.
 var combat_damage_redirect: int = -1
 
+## The redirect above takes ALL damage unblocked creatures would deal this
+## player (Veteran Bodyguard's printed "all damage"), not only their
+## combat damage (Kjeldoran Royal Guard). Rebuilt with it.
+var unblocked_redirect_all_damage := false
+
 ## Pack 10 E6 — "Rather than the attacking player, you assign the combat
 ## damage of each creature attacking you. You can divide that creature's
 ## combat damage as you choose among any of the creatures blocking it"

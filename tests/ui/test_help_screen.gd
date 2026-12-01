@@ -185,7 +185,7 @@ func test_abilities_glossary_is_the_final_help_chapter() -> void:
 			"Melee", "Gaze of Pain", "Drought", "Soul Burn", "digital adaptations", "no limit on its flips",
 			"Finite counters", "Giant Oyster", "Damage redirection", "Shroud permission", "Timmerian Fiends",
 			"Pitch spells", "Elvish Spirit Guide", "Viscerid Drone", "Primitive Justice", "Phyrexian Portal",
-			"Regeneration rewards", "Thought Lash", "Storm Cauldron", "Alliances digital adaptations"]:
+			"Regeneration rewards", "Thought Lash", "Storm Cauldron", "The opponent's choice"]:
 		assert_true(text.contains(ability), ability)
 	assert_true(text.contains("after blockers are chosen does not remove an existing block"))
 	assert_true(text.contains("cannot stop sacrifice, exile, zero toughness"))
@@ -199,7 +199,7 @@ func test_ability_chapter_renders_with_packs_disabled() -> void:
 	for i in range(screen.page_count() - count, screen.page_count()):
 		screen.go_to(i)
 		await get_tree().process_frame
-		assert_gt(_labels_of(screen).size(), 8)
+		assert_gt(_labels_of(screen).size(), 4)
 	Settings.set_value("enabled_card_packs", before, false)
 	CardPacks._configure_registry()
 

@@ -1080,9 +1080,11 @@ func _command(sid: int, action: Dictionary, revision: int) -> String:
 	var finished: bool = not room.is_empty() and room.match != null and room.match.game.game_over
 	# Nor is a seat's own mana mark (protocol 33): a preference about a card
 	# its handle names, judged by the referee as it stands now, never a move
-	# a fresher table could make wrong.
+	# a fresher table could make wrong. And a command a mark alone made
+	# stale is not stale either ([method _marks_alone_since]).
 	if not room.is_empty() and revision != int(room.revision) and op != "concede" \
-		and op != "mana_mark" and not (op == "leave" and finished):
+		and op != "mana_mark" and not (op == "leave" and finished) \
+		and not _marks_alone_since(room, revision):
 		return "The room changed. Please try again."
 	if op == "host":
 		if not room.is_empty() or _rooms.size() >= MAX_ROOMS:
@@ -1186,12 +1188,49 @@ func _command(sid: int, action: Dictionary, revision: int) -> String:
 	var error: String = room.match.act(seat, action)
 	# A refused cast may still change its private target-count/payment draft;
 	# multi-step payments can also change rules state before a later refusal.
-	if error.is_empty() or generation != room.match.state_generation or draft != room.match.actions.draft:
+	if op == "mana_mark" and generation == room.match.state_generation \
+			and draft == room.match.actions.draft:
+		# A mark moves the room on as a mark (campaign 2026-12-01,
+		# [method _mark_bump]): never a move the other seat's command can
+		# be stale for. A taken one moves it on even when it changed
+		# nothing (clearing a card that wears no mark): a client's
+		# SgDuelView keeps its table locked after a taken op until a view
+		# of a later revision arrives, and every published client does.
+		if error.is_empty():
+			_mark_bump(room)
+	elif error.is_empty() or generation != room.match.state_generation or draft != room.match.actions.draft:
 		room.revision += 1
 	if tournament != null:
 		var storage_error := tournament.collect_result(room)
 		if not storage_error.is_empty(): return storage_error
 	return error
+
+
+## A MARK MOVES THE ROOM ON, AND NOTHING ELSE (campaign 2026-12-01). A
+## taken mana mark bumps the room's revision as before — the marking
+## seat's view names its marks, and the views are cached by revision — and
+## the room remembers the run of bumps that were marks alone: `mark_base`,
+## the revision before the first of them, and `marked_at`, the revision
+## after the last. Any other bump leaves `marked_at` behind.
+func _mark_bump(room: Dictionary) -> void:
+	if int(room.get("marked_at", -1)) != int(room.revision):
+		room.mark_base = int(room.revision)
+	room.revision += 1
+	room.marked_at = int(room.revision)
+
+
+## Did only mana marks move [param room] on since [param revision]? Then a
+## command built on that revision was built on the same duel: a mark is a
+## seat's preference, never a move ([method SgPracticeMatch.act] takes it
+## from either seat at any moment), and the other seat's Attack or Pass
+## sent as the mark arrived is no older for it. Before this, an idle seat's
+## marks — even ones that changed nothing — made every move of the
+## deciding seat fail with "The room changed." No wire change: the
+## revision a client echoes is the one it was sent.
+func _marks_alone_since(room: Dictionary, revision: int) -> bool:
+	var now := int(room.get("revision", -1))
+	return now >= 0 and int(room.get("marked_at", -1)) == now and revision < now \
+		and revision >= int(room.get("mark_base", now))
 
 
 ## Two Ready marks and two live connections are the whole condition for a

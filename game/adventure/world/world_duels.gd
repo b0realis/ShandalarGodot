@@ -30,7 +30,8 @@ extends Control
 ##    ([method WorldScreen.leave_after_panes]); the questions say so.
 ##  - THE QUESTIONS FIT THE DUEL [ours] (the playtest of part B, H1-4,
 ##    H2-6): "your ante is lost" only when the hero stakes a card (a lair's
-##    duel stakes none of theirs), and the menu's words the holder's own
+##    duel stakes none of theirs) — or the duel has put one of theirs in
+##    the ante since ([method _ante_moved]) — and the menu's words the holder's own
 ##    when it has them (a lair's, [constant MENU_LAIR]) — over, too (a
 ##    board's room, [constant DungeonPane.MENU_OVER]: the visit ends; part C
 ##    stage C3, h1-2).
@@ -61,7 +62,8 @@ const LEAVE_LABEL := "Concede"
 const LEAVE := "Concede the duel to the %s? It counts as a loss: your ante is lost."
 const MENU := "Return to the main menu? The duel is left unfinished and nothing is saved: the adventure goes back to where it was saved as you met the %s."
 ## [Ours] The Concede question when the hero stakes nothing (a lair's duel:
-## the hoard is the creature's stake alone, `global_ante_cards[0][0] = −1`).
+## the hoard is the creature's stake alone, `global_ante_cards[0][0] = −1`)
+## and the hero's ante pile is empty ([method _ante_moved]).
 const LEAVE_UNSTAKED := "Concede the duel to the %s? It counts as a loss: you stake nothing, and win nothing."
 ## [Ours] A lair's menu question (the lead's ruling C: saved and spent as it
 ## was entered, [method WorldScreen.enter_lair]).
@@ -96,6 +98,10 @@ var _dealing := false
 ## of another copy, and never counted twice ([method
 ## DuelSpoils.settle_exchanges]; the owner's player report of 2026-11-29).
 var _stakes: Array = []
+## The Concede question's words as this host last put them ([method _ready],
+## [method _ante_moved]): a holder's own words, and the duel-over ones, are
+## never written over.
+var _leave_words := ""
 
 
 ## THE DUEL OF [param config] OVER [param screen] against [param foe_name]:
@@ -121,8 +127,9 @@ static func host(on: Node, duel_config: DuelConfig, foe_name := "creature", menu
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var leave_text := (LEAVE if hero_stakes() else LEAVE_UNSTAKED) % foe
-	duel = DuelScreen.held(config, LEAVE_TITLE, leave_text, menu_words if menu_words != "" else MENU % foe,
+	var staked := hero_stakes()
+	_leave_words = (LEAVE if staked else LEAVE_UNSTAKED) % foe
+	duel = DuelScreen.held(config, LEAVE_TITLE, _leave_words, menu_words if menu_words != "" else MENU % foe,
 		LEAVE_LABEL)
 	duel.duel_closed.connect(_closed)
 	duel.duel_finished.connect(_questions_over)
@@ -138,6 +145,26 @@ func _ready() -> void:
 	_dealing = false
 	if duel.game != null:
 		_stakes = DuelReport.stakes_of(duel.game)
+		if not staked:
+			duel.game.state_changed.connect(_ante_moved)
+
+
+## THE CONCEDE QUESTION FOLLOWS THE HERO'S ANTE PILE where the hero staked
+## nothing [ours] (the campaign of 2026-12-01, adventure 1; the ante as on
+## paper, the owner's ruling of 2026-11-29): a Contract from Below, a
+## Demonic Attorney, a Rebirth or a Jeweled Bird puts one of the hero's
+## cards in the ante, and a concession, a loss, loses it ([method
+## LairDuels.settle]) — "you stake nothing" said so before it. The words
+## the pile asks for now: [constant LEAVE] with a card of the hero's in it,
+## [constant LEAVE_UNSTAKED] with none; only over this host's own words, so
+## a holder's ([AdventureFinale]) and the duel-over ones stand.
+func _ante_moved() -> void:
+	if _over or not is_instance_valid(duel) or duel.game == null or duel.leave_question != _leave_words:
+		return
+	var words := (LEAVE_UNSTAKED if duel.game.players[0].ante.is_empty() else LEAVE) % foe
+	if words != _leave_words:
+		_leave_words = words
+		duel.leave_question = words
 
 
 ## THE DUEL MADE READY BEFORE IT OPENS (the smoothness pass, 0.50.66;

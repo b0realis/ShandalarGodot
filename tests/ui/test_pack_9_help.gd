@@ -7,8 +7,8 @@ extends GutTest
 ## Slivers, Spikes, Humility as printed and the block's other rules-heavy
 ## cards — and, page of its own, every Pack 9 digital adaptation recorded
 ## in the simplified-card ledger and the roadmap, in plain words (Living
-## Death's entry stays on that page, now saying that its creatures return
-## together: Pack 10's arrive-together engine lifted its adaptation). The
+## Death and Skeleton Scavengers play as printed now, so their entries sit
+## with the block's notable cards). The
 ## Dueling Table page says where the licid and Curse payments are, the
 ## ability-badge icon page explains the small card's painted shadow disc,
 ## and the Deck Builder page's Pack 9 entry points at the Abilities pages. The
@@ -133,7 +133,8 @@ func test_licids_the_curse_slivers_and_spikes_are_explained() -> void:
 func test_humility_and_the_blocks_rules_heavy_cards_are_explained() -> void:
 	var page := _page(TEMPEST_PAGES[3])
 	assert_eq(_headings(page), ["Humility", "Volrath's Shapeshifter",
-		"Can't be countered, and Ertai's Meddling", "Static Orb", "The Oaths", "Pandemonium"])
+		"Can't be countered, and Ertai's Meddling", "Static Orb", "The Oaths", "Pandemonium",
+		"Living Death", "Skeleton Scavengers"])
 	var text := _text(page)
 	for phrase in ["every creature a 1/1 that has lost all its abilities",
 			"effects apply in the order they began", "after Humility arrived",
@@ -150,26 +151,23 @@ func test_humility_and_the_blocks_rules_heavy_cards_are_explained() -> void:
 			"Oath of Druids", "Oath of Ghouls", "Oath of Lieges", "Oath of Mages", "Oath of Scholars",
 			"every player's upkeep", "no longer qualifies",
 			"either player's, tokens included", "The entering creature's controller, not Pandemonium's",
-			"its last power"]:
+			"its last power",
+			"at the same moment, both players' together", "Soul Warden",
+			"sees all the others arrive",
+			"waits for the choice before the damage is dealt", "Its own shield gives it a +1/+1 counter", "its controller chooses which shield",
+			"Debt of Loyalty and Matopi Golem work the other way round"]:
 		assert_string_contains(text, phrase)
 
 
 func test_every_pack_9_ledger_adaptation_has_a_plain_words_entry() -> void:
 	var page := _page(TEMPEST_PAGES[4])
-	assert_eq(_headings(page), ["Living Death", "Skeleton Scavengers",
-		"Licids and the order of effects", "Whim of Volrath"])
+	assert_eq(_headings(page), ["Licids and the order of effects", "Whim of Volrath"])
 	var text := _text(page)
-	# docs/simplified-cards.md (the Pack 9 rows: Skeleton Scavengers in the
-	# Debt of Loyalty / Matopi Golem row; Whim of Volrath in the Text changes
-	# group) and docs/ROADMAP.md (become_licid_aura: a licid keeps its entry
-	# timestamp), each by the card a player meets. Living Death's row was
-	# lifted by Pack 10's MtgGame.put_onto_battlefield_together: its entry
-	# now says the creatures return together.
-	for phrase in ["at the same moment, both players' together", "Soul Warden",
-			"sees all the others arrive",
-			"waits for the choice before the damage is dealt", "Its own shield gives it a +1/+1 counter", "its controller chooses which shield",
-			"Debt of Loyalty and Matopi Golem work the other way round",
-			"keeps its place in the order of effects from when it entered the battlefield",
+	# docs/simplified-cards.md (Whim of Volrath in the Text changes group) and
+	# docs/ROADMAP.md (become_licid_aura: a licid keeps its entry timestamp),
+	# each by the card a player meets. Living Death and Skeleton Scavengers
+	# play as printed now: their entries sit with the notable cards.
+	for phrase in ["keeps its place in the order of effects from when it entered the battlefield",
 			"Radjan Spirit", "Gliding Licid", "does not give flying back",
 			"Humility never meets this case",
 			"works like Mind Bend, but only until end of turn", "chosen from a short list",

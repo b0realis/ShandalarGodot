@@ -26,7 +26,10 @@ extends RefCounted
 ## draw gives each its own pile back (manual p.168). The piles take the
 ## place of the meeting's own antes — a win's cards still show the stake
 ## first, given once, and the clue taken instead of the cards forfeits the
-## cards drawn, not the ante; a loss loses the hero's whole pile, "Lost this
+## cards drawn, not the ante (so the question fans the cards drawn alone and
+## names the ante's as the hero's either way, and with no card drawn to
+## forfeit it is not asked: the clue is taken — [method _won], the campaign
+## of 2026-12-01, adventure 3); a loss loses the hero's whole pile, "Lost this
 ## card" each. A report made by hand, with no pile, falls back on the
 ## meeting's antes, as before ([method ante_settles]).
 ##
@@ -87,7 +90,10 @@ extends RefCounted
 ##       WorldClues.mark_cards_taken]) or "Take the dungeon clue." (one more
 ##       clue, the cards forfeited — the creature's stake with them).
 ##       [Ours: 1997 slip — any answer but the first, Escape too, took the
-##       clue; Escape takes the cards (the pane's).]
+##       clue; Escape takes the cards (the pane's).] [Ours: the ante as on
+##       paper — the stake (and any card the duel put in the pile) is the
+##       hero's whichever is taken, so only a card drawn is forfeited, and
+##       with none drawn there is no question: the clue is taken.]
 ##     - the cards join the collection, in no deck ([method
 ##       AdventurePlayer.add_card]: "Acquired spell" for a rare; the 500-card
 ##       bag full, a card is lost); from 450 cards the note "Your magic bag
@@ -121,7 +127,9 @@ extends RefCounted
 ## disappointed…", "Better Luck Next Time!".
 ## Henchmen win the hero only the log, the journal and the quest (their
 ## spoils are DESIGNED, NEVER USED — `docs/adventure-unused-1997-features.md`
-## §12; the random reward's unreachable duplicate, §11).
+## §12; the random reward's unreachable duplicate, §11) — and, the ante as on
+## paper, every card the duel put into the henchman's pile, shown as cards
+## won [ours: [method _ante_alone]].
 ##
 ## [Ours] A conceded duel ("Exit duel" in an adventure duel) is a loss.
 ## [Ours] A henchman beaten, or a win with nothing to give, still says so
@@ -178,6 +186,12 @@ const BAG_LOST_NAMES := "Lost: %s."
 ## `lost_lines`).
 const ANTE_WON := "You win %s from the ante."
 const ANTE_LOST := "%s is lost with the ante."
+## [Ours] The ante's cards shown on a page of their own (a henchman's pile,
+## [method _ante_alone]; the clue taken unasked, [method _won]); and named
+## under the clue's question as the hero's whichever is taken (the campaign
+## of 2026-12-01, adventure 2 and 3).
+const WON_ANTE := "Won these cards from the ante."
+const ANTE_EITHER := "Yours from the ante either way: %s."
 ## `@BROWSE` 13–16: the cards' captions by rarity.
 const RARITY_WORDS: Array[String] = ["Common", "Uncommon", "Rare", "Unique"]
 ## The reward pick's six types (1997 type bits: land, creature,
@@ -202,7 +216,9 @@ const PICK_GUARD := 2000
 ## (`reward_lost`); `exchange` the owner changes settled ([method
 ## settle_exchanges]: first, before the cards won — a loss's stake before
 ## it). With a clue to offer (`asks`) the cards wait for [method choose]; the
-## rest of the spoils come with it.
+## rest of the spoils come with it — unless no card drawn is at stake (every
+## card shown the ante's, `picks` 1 or 2): the clue is then taken at once
+## (`took` "clue", `asks` false).
 static func settle(player: AdventurePlayer, meeting: Dictionary, report: DuelReport) -> Dictionary:
 	var row := int(meeting["row"])
 	var result := LOST if report == null or bool(meeting.get("conceded", false)) else report.result
@@ -551,6 +567,7 @@ static func _won(player: AdventurePlayer, meeting: Dictionary, spoils: Dictionar
 	spoils["quest"] = Quests.creature_beaten(player, row)
 	if not CreatureBook.gives_spoils(row):
 		spoils["words"] = [spoils["journal"] + "."] as Array[String]
+		_ante_alone(player, spoils)
 		return
 	spoils["hint"] = WorldClues.pick_for_hint(player)
 	var dice := MsvcRandom.new(player.dice)
@@ -609,6 +626,15 @@ static func _won(player: AdventurePlayer, meeting: Dictionary, spoils: Dictionar
 		WorldClues.forget_marks(player)
 		spoils["asks"] = true
 		spoils["words"] = lines_of(SLIMY % CreatureBook.name_of(row))
+		# [Ours] NOTHING TO FORFEIT, NO QUESTION (the campaign of 2026-12-01,
+		# adventure 3): every card shown is the hero's already through the
+		# ante (`picks` 1; 2 lost to the full bag) — the winner takes the ante
+		# whatever is taken, the owner's ruling — so "Take the cards." would
+		# give nothing and the clue would cost nothing. The clue is taken
+		# unasked; the pane shows the ante's cards before it.
+		if not picks.has(0):
+			spoils["words"] = [WON_ANTE] as Array[String]
+			choose(player, meeting, spoils, false)
 		return
 	_keep_cards(player, spoils, meeting)
 	spoils["took"] = "cards"
@@ -619,6 +645,40 @@ static func _won(player: AdventurePlayer, meeting: Dictionary, spoils: Dictionar
 		said = [String(spoils["journal"]) + "."]
 	spoils["words"] = said
 	_after_cards(player, meeting, spoils)
+
+
+## [Ours] A HENCHMAN'S ANTE SHOWN (the campaign of 2026-12-01, adventure 2):
+## a henchman stakes nothing and gives no spoils, but the ante as on paper
+## still gives the hero every card the duel put into its pile (its own
+## Demonic Attorney's, Contract from Below's or Rebirth's; the hero's
+## Attorney antes both) — joined to the collection by [method
+## settle_exchanges] (`ante_won`; `ante_extra_bag_lost` those the full bag
+## lost) with nothing on screen. Now shown as cards won: fanned, the
+## journal's line and "Won these cards from the ante.", the full bag's
+## losses named ([method _keep_cards]: `picks` 1 and 2, none given again).
+## Nothing for a pile that gave nothing.
+static func _ante_alone(player: AdventurePlayer, spoils: Dictionary) -> void:
+	var exchange: Dictionary = spoils.get("exchange", {})
+	var cards: Array[String] = []
+	var heights: Array[int] = []
+	var picks: Array[int] = []
+	for extra in [[exchange.get("ante_won", []), 1], [exchange.get("ante_extra_bag_lost", []), 2]]:
+		for card_name in extra[0]:
+			cards.append(String(card_name))
+			heights.append((cards.size() * 3) % 10)
+			picks.append(int(extra[1]))
+	if cards.is_empty():
+		return
+	var rarities: Array[int] = []
+	for card_name in cards:
+		rarities.append(_rarity(card_name, player))
+	spoils["cards"] = cards
+	spoils["rarities"] = rarities
+	spoils["heights"] = heights
+	spoils["picks"] = picks
+	_keep_cards(player, spoils)
+	spoils["took"] = "cards"
+	(spoils["words"] as Array[String]).append(WON_ANTE)
 
 
 ## THE HINT'S QUESTION ANSWERED ([param take_cards]: "Take the cards." or

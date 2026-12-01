@@ -118,5 +118,10 @@ static func Lich_cheapest_first(a: CardInstance, b: CardInstance) -> bool:
 	return a.data.cost.mana_value() < b.data.cost.mana_value()
 
 
-static func _the_reckoning(game: MtgGame, source: CardInstance, _event: GameEvent) -> void:
-	game.lose_game(source.controller_id, "the Lich left the battlefield")
+## "You" is who controlled the Lich as it left (CR 603.3a, 608.2h) — its
+## controller_id has gone home to its owner by now, so a Lich taken with
+## Aura Thief and destroyed used to cost its OWNER the game (campaign
+## 2026-12-01).
+static func _the_reckoning(game: MtgGame, source: CardInstance, event: GameEvent) -> void:
+	game.lose_game(int(event.data.get("from_controller", source.controller_id)),
+		"the Lich left the battlefield")

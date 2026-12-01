@@ -509,6 +509,40 @@ Version 0.70.11, Android version code 70011; `docs/releases/0.70.11.md`,
   `DuelScreen._drop_departed_mana_marks`. Tests:
   `tests/**/test_c1127k_lanmark_*.gd`.
 
+## Campaign of 2026-12-01 (on main) — bug hunt and fix
+
+`docs/campaign-2026-12-01.md`.
+
+- `engine/core/card_instance.gd` `is_named()`, `is_legendary()` (live: a
+  face-down card has neither), `last_controller_id`; `engine/core/card_data.gd`
+  `counter_caps`, `with_counter_cap()` (honoured by `MtgGame.add_counters`
+  and entering with counters); `MtgGame._sweeping` (Word of Command's
+  `PlayerCommand.current` is empty during the state check),
+  `_capturing_item` (`controller_acting_for` answers with the trigger's
+  controller while its context is captured: `F._source_context`);
+  `MtgPlayer.unblocked_redirect_all_damage` (Veteran Bodyguard);
+  `retarget_spell`/`single_spell_retargets` read a chosen mode's targets.
+- `engine/ai/attack_first.gd` `_arrival_shaped` (a card's own "can't
+  attack" starts no forecast), the hasty body's forecast and one attack
+  per position; `ai_player.gd` `_choose_attack_cohort`'s `_dies_memo` /
+  `_reach_memo`; `engine/ai/combat_reads.gd` `reflect_of`,
+  `reflect_attacks`, `reflect_blocks` (damage back to the pilot).
+- `cards/sets/ice/_more.gd` `_consult_hint`: only a "safe" name.
+- `game/duel/subgame_table.gd`: the main table's menus and questions
+  close as the sub-battle opens, its private view is reset, and it is
+  redressed (scale, territories) as it closes.
+- `game/adventure/duel_spoils.gd` `WON_ANTE`, `ANTE_EITHER`, `_ante_alone`;
+  `game/adventure/world/world_duels.gd` (a lair's Concede words follow the hero's ante
+  pile); `game/adventure/world/encounter_pane.gd`.
+- `game/portal_pack.gd` `EARLIER_RULES_NOTE_PACKS`, `earlier_rules_note()`;
+  `game/pack_builder/pack_recipes.gd` `pack_one_rules_note()`;
+  `game/help/ability_glossary.gd` (as-printed cards under their own headings).
+- `game/sgmanalink/local_server.gd` `_mark_bump`, `_marks_alone_since` (a
+  mark-only revision never stales the other seat's command);
+  `compatibility.gd` (same version, other build); `lobby.gd` ("Other
+  build"); `duel_projection.gd` (`LanUnsupported.mark`).
+- Tests: `tests/**/test_c1201_*.gd`.
+
 ## 0.70.18, folded (2026-11-29) — older packs accepted again
 
 - `game/portal_pack.gd`: `EARLIER_RULES_NOTES` (the notes Packs 3, 4 and 5

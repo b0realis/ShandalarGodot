@@ -28,6 +28,16 @@ var _attack_companions: Dictionary = {}
 var seat_mana_marks: Dictionary = {}
 
 
+## A projection is always a network table's (campaign 2026-12-01): marked
+## as the referee marks the game it runs, so a card's own LAN rider reads
+## the same here — the guest's screen asked this game whether Shahrazad
+## may be cast, found it unmarked, lit the card and started the cast the
+## referee then refused ([LanUnsupported]).
+func _init() -> void:
+	super()
+	LanUnsupported.mark(self)
+
+
 func player_damage_effects(pid: int) -> Array[String]:
 	var out: Array[String] = []
 	out.assign(_damage_effect_labels[pid])

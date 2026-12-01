@@ -626,6 +626,9 @@ var _resolving_item: StackItem = null
 ## The trigger whose targets [method _trigger_target_candidates] is ranking
 ## for its controller, or null — read by [method controller_acting_for].
 var _ranking_item: StackItem = null
+## The trigger whose context [method _push_trigger] is capturing, or null —
+## read by [method controller_acting_for].
+var _capturing_item: StackItem = null
 
 ## OPT IN to the pre-flight. Off by default, so the AI, the heuristic agent
 ## and every headless test resolve exactly as they always did; the DuelScreen
@@ -6086,9 +6089,17 @@ func _damage_gate_applies(packet: DamagePacket, p: MtgPlayer,
 			# blocked STATUS, not "does it have a blocker right now": a
 			# trampler whose blocker regenerated is still blocked and its
 			# spill-over is not redirected (CR 509.1h).
-			if not packet.is_combat or not source.is_creature() \
+			if not source.is_creature() \
 					or not combat.attackers.has(source.id) \
 					or combat.was_blocked(combat.band_of(source.id)):
+				return false
+			# Kjeldoran Royal Guard takes combat damage only; Veteran
+			# Bodyguard "all damage" (campaign 2026-12-01) — from a creature
+			# that IS unblocked, which it is only once blockers are declared
+			# (CR 509.1h).
+			if not packet.is_combat and (not p.unblocked_redirect_all_damage \
+					or awaiting_blockers or not current_step() in [Mtg.Step.DECLARE_BLOCKERS,
+					Mtg.Step.FIRST_STRIKE_DAMAGE, Mtg.Step.COMBAT_DAMAGE, Mtg.Step.COMBAT_END]):
 				return false
 			var guard := find_instance(p.combat_damage_redirect)
 			return guard != null and guard.zone == Mtg.Zone.BATTLEFIELD \
@@ -7533,7 +7544,9 @@ func player_damage_effects(pid: int) -> Array[String]:
 	raw.append_array(DAMAGE_FX.describe_for_player(self, pid))   # Pack 8 E5
 	if combat_damage_prevented: raw.append("Prevent all combat damage; this turn")
 	if p.combat_damage_redirect >= 0:
-		raw.append("Unblocked combat damage goes to %s; while active" % _public_damage_source_name(p.combat_damage_redirect))
+		raw.append("%s goes to %s; while active" % [
+			"Damage from unblocked creatures" if p.unblocked_redirect_all_damage else "Unblocked combat damage",
+			_public_damage_source_name(p.combat_damage_redirect)])
 	if p.artifact_damage_redirect >= 0:
 		raw.append("Artifact damage goes to %s; while active" % _public_damage_source_name(p.artifact_damage_redirect))
 	for packet in damage_pending:
@@ -8424,20 +8437,30 @@ func sacrifice_permanent(inst: CardInstance) -> void:
 	_move_to_graveyard(inst, true, true)
 
 ## Do all of [param inst]'s regeneration shields carry the same "this
-## way" rider (two activations of Matopi Golem)? Then which one is used
-## makes no difference and nobody is asked. Shields without a labelled
-## rider are asked about as before.
+## way" rider (two activations of Matopi Golem, two of Soldevi Sentry for
+## the same opponent)? Then which one is used makes no difference and
+## nobody is asked. A plain shield and a rider differ, as do two riders.
 func _regeneration_shields_alike(inst: CardInstance) -> bool:
 	var first := ""
 	for index in inst.regeneration_shields:
-		var entry: Dictionary = inst.regeneration_draws.get(index, {})
-		if not entry.has("label"):
-			return false
+		var key := _regeneration_shield_key(inst.regeneration_draws.get(index, {}))
 		if index == 0:
-			first = String(entry["label"])
-		elif String(entry["label"]) != first:
+			first = key
+		elif key != first:
 			return false
 	return true
+
+
+## What tells one shield's rider from another's: its label, a Soldevi
+## Sentry draw's beneficiary and controller (campaign 2026-12-01: two
+## Sentry shields used to hold the duel on two identical lines), or ""
+## for a plain shield.
+static func _regeneration_shield_key(entry: Dictionary) -> String:
+	if entry.has("label"):
+		return "label:" + String(entry["label"])
+	if entry.has("beneficiary"):
+		return "draw:%d:%d" % [int(entry["beneficiary"]), int(entry.get("controller", -1))]
+	return ""
 
 
 static func _optional_regeneration_draw(g: MtgGame, _s: CardInstance, _event: GameEvent, who: int) -> void:
@@ -9140,11 +9163,11 @@ func return_from_exile_to_play(inst: CardInstance, controller: int,
 		_rec(inst, &"face_down")
 	players[inst.owner_id].exile.erase(inst)
 	inst.face_down = false
-	if not _put_on_battlefield(inst, controller):
+	# "Return ... tapped" (Tawnos's Coffin): it ENTERS tapped — its own
+	# "as it enters" and its arrival's listeners see it so (campaign
+	# 2026-12-01: Rasputin read it as having entered untapped).
+	if not _put_on_battlefield(inst, controller, null, tapped):
 		return   # refused entry: it stayed in exile
-	if tapped:
-		if undo_log != null: _rec(inst, &"tapped")
-		inst.tapped = true
 	log_line("%s returns from exile to the battlefield" % inst.data.card_name)
 	recalculate()
 	_emit_state()
@@ -9783,7 +9806,7 @@ func retarget_spell(spell: CardInstance, index: int, ref: TargetRef) -> bool:
 	ref.amount = old_ref.amount
 	var replacements: Array = item.targets.duplicate()
 	replacements[index] = ref
-	var plan := TargetPlan.for_spell(self, spell.data, item.mode, replacements, item.x_value, spell)
+	var plan := _spell_retarget_plan(item, spell, replacements)
 	if plan.error != "": return false
 	_rec(item, &"targets")
 	_rec(item, &"target_groups")
@@ -9821,8 +9844,20 @@ func single_spell_retargets(spell: CardInstance) -> Array[TargetRef]:
 	for ref in candidates:
 		if ref.same_object(item.targets[0]) or (not ref.is_player and ref.instance_id == spell.id): continue
 		ref.amount = item.targets[0].amount
-		if TargetPlan.for_spell(self, spell.data, item.mode, [ref], item.x_value, spell).error == "": out.append(ref)
+		if _spell_retarget_plan(item, spell, [ref]).error == "": out.append(ref)
 	return out
+
+
+## The plan the spell [param item] would have with [param targets] — judged
+## against what it targets ON THE STACK: an opponent-chosen mode's own
+## effects when it has one (Fatal Lore's destroy mode, [OpponentModeCast];
+## campaign 2026-12-01 — the printed card targets nothing, so Deflection
+## used to resolve and change nothing), else the card's own.
+func _spell_retarget_plan(item: StackItem, spell: CardInstance, targets: Array) -> TargetPlan:
+	var mode_effects := OpponentModeCast.item_effects(item)
+	if not mode_effects.is_empty():
+		return TargetPlan.for_effects(self, mode_effects, targets, item.x_value, spell)
+	return TargetPlan.for_spell(self, spell.data, item.mode, targets, item.x_value, spell)
 
 
 func counter_ability(ability_id: int) -> void:
@@ -12905,6 +12940,10 @@ func _place_arrival(inst: CardInstance, controller: int, host: CardInstance,
 			inst.counters[kind] = int(inst.data.enters_with_counters[kind])
 	for kind in extra_counters:   # an effect's "with N counters on it" (h3-16)
 		inst.counters[kind] = int(inst.counters.get(kind, 0)) + int(extra_counters[kind])
+	if not silenced:   # a cap is its own ability too ([method counter_cap])
+		for kind in inst.data.counter_caps:
+			if int(inst.counters.get(kind, 0)) > int(inst.data.counter_caps[kind]):
+				inst.counters[kind] = int(inst.data.counter_caps[kind])
 	players[controller].battlefield.append(inst)
 	_battlefield_order.append(inst.id)
 	_battlefield_changed()
@@ -14051,12 +14090,31 @@ func aura_barred_by_another(aura: CardInstance, host: CardInstance) -> bool:
 func add_counters(inst: CardInstance, kind: String, count := 1) -> void:
 	if not is_present(inst) or count <= 0:   # CR 702.26b
 		return
+	# "Can't have more than seven dream counters on it" (Rasputin): every
+	# way counters arrive honours the cap — a Tawnos's Coffin release too
+	# (campaign 2026-12-01). The surplus is simply not put.
+	var most := counter_cap(inst, kind)
+	if most >= 0:
+		count = mini(count, most - int(inst.counters.get(kind, 0)))
+		if count <= 0:
+			return
 	_rec(inst, &"counters")
 	inst.counters[kind] = int(inst.counters.get(kind, 0)) + count
 	log_line("%s gets %d %s counter(s) (now %d)" % [
 		inst.data.card_name, count, kind, inst.counters[kind]])
 	recalculate()
 	check_state_based_actions()
+
+
+## The most [param kind] counters [param inst] may have
+## ([member CardData.counter_caps]), or -1 for no limit. The cap is the
+## permanent's own ability: a face-down one or one that lost its
+## abilities has none (CR 708.2, 613).
+func counter_cap(inst: CardInstance, kind: String) -> int:
+	if inst == null or inst.data.counter_caps.is_empty() or inst.face_down \
+			or inst.cur_abilities_silenced:
+		return -1
+	return int(inst.data.counter_caps.get(kind, -1))
 
 
 ## Take [param count] counters of [param kind] off a permanent — all of
@@ -14260,6 +14318,22 @@ func check_state_based_actions() -> void:
 	if game_over or _defer_state_based_actions or _resolution_sba_hold > 0 \
 			or _depart_hold > 0:
 		return
+	# A sweep is no part of the resolution before it (CR 704.3): "you
+	# control that player while that spell is resolving" (Word of Command)
+	# is over, so its questions go to their own seats ([member _sweeping],
+	# [method PlayerCommand.current]; campaign 2026-12-01).
+	_sweeping += 1
+	_sweep_state_based_actions()
+	_sweeping = maxi(_sweeping - 1, 0)
+
+
+## How many state-based sweeps are running ([method
+## check_state_based_actions]). While one is, no player is controlled by
+## another ([method PlayerCommand.current]).
+var _sweeping := 0
+
+
+func _sweep_state_based_actions() -> void:
 	var acted := true
 	while acted:
 		acted = false
@@ -15182,7 +15256,14 @@ func _push_trigger(item: StackItem) -> void:
 			% item.description, item.card, "trigger", item.controller)
 		return
 	if item.trigger.capture_context.is_valid() and not item.cost_paid.has("_trigger_context"):
+		# Captured FOR the trigger's controller (CR 603.3a, 603.7d):
+		# [method controller_acting_for] answers with it while the capture
+		# runs — a stolen Tarpan that died is its owner's again, its
+		# trigger is still its last controller's (campaign 2026-12-01).
+		var outer_capturing := _capturing_item
+		_capturing_item = item
 		item.cost_paid["_trigger_context"] = item.trigger.capture_context.call(self, item.card, item.event)
+		_capturing_item = outer_capturing
 	if _stack_frozen:
 		# A cost is being paid: nobody receives priority until the object
 		# being paid for is on the stack, so this waits (CR 603.3) — and
@@ -15198,7 +15279,11 @@ func _push_trigger(item: StackItem) -> void:
 	item.id = _next_stack_id
 	_next_stack_id += 1
 	stack.append(item)
-	log_line("Trigger: %s" % item.description, item.card, "trigger", item.controller)
+	# A target (or mode) a human seat is still to name is a provisional
+	# pick: the line waits until it is named ([method _hold_trigger_targets];
+	# campaign 2026-12-01 — the log used to keep the guess).
+	if not item.target_held:
+		log_line("Trigger: %s" % item.description, item.card, "trigger", item.controller)
 	_count_loop_step(item.controller)
 	# Its targets become the targets at the next priority moment, once a
 	# human seat has named them (see _flush_target_announcements).
@@ -15562,8 +15647,9 @@ func _hold_trigger_targets(actor := -1) -> bool:
 				slot_refs = _trigger_slot_candidates(item, refs)
 			if refs.size() < trig.target_min \
 					or (trig.target_slot_count() > 1 and slot_refs.is_empty()):
-				log_line("Trigger: %s — no legal target, removed (CR 603.3d)"
-					% item.description)
+				# Named without its provisional pick: nobody chose that.
+				log_line("Trigger: %s — %s — no legal target, removed (CR 603.3d)"
+					% [item.card.data.card_name, trig.text])
 				_rec(self, &"stack")
 				stack.erase(item)
 				item.target_held = false
@@ -15601,8 +15687,11 @@ func _hold_trigger_targets(actor := -1) -> bool:
 		if _hold_cost_choice(question, replay):
 			return true
 		_set_trigger_target(item, _ask_trigger_target(item, refs, question))
-	# Every question answered: the picks are final.
+	# Every question answered: the picks are final, and the trigger's line
+	# ([method _push_trigger] held it back) names them.
 	for item in held:
+		if item.target_held and stack.has(item):
+			log_line("Trigger: %s" % item.description, item.card, "trigger", item.controller)
 		item.target_held = false
 	return false
 
@@ -16032,6 +16121,8 @@ func current_resolution_controller() -> int:
 func controller_acting_for(source: CardInstance) -> int:
 	if source == null:
 		return -1
+	if _capturing_item != null and _capturing_item.card == source:
+		return _capturing_item.controller   # a trigger's context being captured
 	if _resolving_item != null and _resolving_item.card == source:
 		return _resolving_item.controller
 	if _ranking_item != null and _ranking_item.card == source:

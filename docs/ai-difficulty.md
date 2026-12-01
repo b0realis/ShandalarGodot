@@ -168,6 +168,15 @@ that code reads. Difficulty is made of two things, in this order:
    is the whole attack — 36.7% of such combats on Apprentice, 19.7% on
    Magician, 8.3% on Sorcerer, 0% on Wizard (300 seeds each).
 
+   Since 2026-12-01 the same `forecasts_tactics` layer (all four rungs)
+   reads damage that comes back to the pilot from its own creature's
+   printed trigger ("deals that much damage to you", "you lose that much
+   life", a fixed "N damage to you", "is dealt damage … to you":
+   Flesh Reaver, Emberwilde Caliph, Bellowing Fiend, Jackal Pup —
+   `combat_reads.gd` `reflect_attacks`, `reflect_blocks`): such a body
+   stays home, or does not block, when what comes back would kill the
+   pilot, unless the attack wins first or the rules force it.
+
 2. **Capabilities.** A handful of whole LAYERS of play are switched off
    below a rung — holding instants, sideboarding, reading the opponent's
    crack-back, the seven "does it understand…" knobs of the control sweeps

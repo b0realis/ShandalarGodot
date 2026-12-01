@@ -61,14 +61,17 @@ static func _effigy_damage(game: MtgGame, amounts: Dictionary,
 
 
 ## The opponent's creatures before your own, the biggest first. (The
-## Effigy is in the graveyard by now; its controller_id has been reset to
-## its owner, which is who is choosing.)
+## Effigy is in the graveyard by now and its controller_id has gone home
+## to its owner; the one choosing is the trigger's controller, who
+## controlled it as it died — [method MtgGame.controller_acting_for];
+## campaign 2026-12-01.)
 static func _enemy_biggest_first(game: MtgGame, source: CardInstance,
 		a: TargetRef, b: TargetRef) -> bool:
 	var ia := game.find_instance(a.instance_id)
 	var ib := game.find_instance(b.instance_id)
-	var a_enemy := ia.controller_id != source.controller_id
-	var b_enemy := ib.controller_id != source.controller_id
+	var me := game.controller_acting_for(source)
+	var a_enemy := ia.controller_id != me
+	var b_enemy := ib.controller_id != me
 	if a_enemy != b_enemy:
 		return a_enemy
 	var va := ia.cur_power + ia.cur_toughness

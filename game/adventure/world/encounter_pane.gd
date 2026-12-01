@@ -20,7 +20,10 @@ extends PanelContainer
 ## face), and THE DUEL over the world ([WorldDuels]): the pane waits hidden.
 ## THE SPOILS ([DuelSpoils]) after it: the cards won fanned on
 ## `win_back_cards` with their rarities and "Won these cards." — or the
-## dungeon's plaque and "Take the cards. / Take the dungeon clue." —, the
+## dungeon's plaque and "Take the cards. / Take the dungeon clue." over the
+## cards drawn alone, the ante's named as the hero's either way, and with
+## none drawn the ante's cards and the clue unasked [ours] —; a henchman's
+## ante "Won these cards from the ante." [ours]; the
 ## bag's note, the amulet on `win_back_reward`, the reward screen with its
 ## title, the card picks [ours: a full bag's losses named, its pick not
 ## offered]; a loss "Lost this card" on `lose_card`, a card at
@@ -322,6 +325,11 @@ func choose(action: String) -> void:
 				if action == "clue":
 					_clue_told()
 					return
+			elif String(spoils.get("took", "")) == "clue" and not _seen.has("clue"):
+				# The clue taken unasked, nothing to forfeit ([method
+				# DuelSpoils._won]): told after the ante's cards.
+				_clue_told()
+				return
 			_next_result()
 		"stake_lost", "told", "game_over":
 			_end()
@@ -647,30 +655,69 @@ func _exchange_lines() -> Array[String]:
 
 
 ## THE CARDS WON (`winbak01.pic`): fanned with their rarities; "Won these
-## cards." — or the dungeon's plaque and the question.
+## cards." — or the dungeon's plaque and the question. [Ours] UNDER THE
+## QUESTION ONLY THE CARDS IT FORFEITS (the campaign of 2026-12-01,
+## adventure 3): the ante's (`picks` 1), the hero's whichever is taken, are
+## named under it ([constant DuelSpoils.ANTE_EITHER]); those the full bag
+## lost (2) after the answer ([method _bag_lost_note]). The clue taken
+## unasked (nothing drawn to forfeit): the ante's cards here, "Won these
+## cards from the ante.", then the clue ([method choose]).
 func _cards_won() -> void:
 	step = "cards"
 	stage.clear()
 	stage.ground("win_back_cards")
-	stage.fan(spoils["cards"], spoils["rarities"], spoils["heights"])
 	if bool(spoils.get("asks", false)):
+		var at_stake := _shown([0])
+		stage.fan(at_stake[0], at_stake[1], at_stake[2])
 		stage.end_plaque(spoils["plaque"])
 		say(spoils["words"])
-		offer([["cards", DuelSpoils.TAKE_CARDS, true], ["clue", DuelSpoils.TAKE_CLUE, true]])
+		var yours: Array = _shown([1])[0]
+		var either := ""
+		if not yours.is_empty():
+			either = DuelSpoils.ANTE_EITHER % ", ".join(PackedStringArray(yours))
+		offer([["cards", DuelSpoils.TAKE_CARDS, true], ["clue", DuelSpoils.TAKE_CLUE, true]], either)
 	else:
+		stage.fan(spoils["cards"], spoils["rarities"], spoils["heights"])
 		say(spoils["words"])
 		offer([["go", GO_ON, true]], _bag_lost_note())
 
 
+## The cards won whose pick state ([member spoils] `picks`: 0 to give, 1
+## the hero's already, 2 lost to the full bag already) is one of [param
+## states], with their rarities and heights: `[cards, rarities, heights]`.
+## A record with no picks gives every card (state 0).
+func _shown(states: Array) -> Array:
+	var cards: Array = spoils.get("cards", [])
+	var rarities: Array = spoils.get("rarities", [])
+	var heights: Array = spoils.get("heights", [])
+	var picks: Array = spoils.get("picks", [])
+	var out := [[], [], []]
+	for i in cards.size():
+		var state := int(picks[i]) if i < picks.size() else 0
+		if not state in states:
+			continue
+		(out[0] as Array).append(String(cards[i]))
+		(out[1] as Array).append(int(rarities[i]) if i < rarities.size() else 1)
+		(out[2] as Array).append(int(heights[i]) if i < heights.size() else 0)
+	return out
+
+
 ## [Ours] The cards won the full bag could not hold, named — once: on the
 ## cards' step, or on the bag's note after the clue's question (P4-6). ""
-## for none. The reward's card is said on the reward's own screen.
+## for none. The reward's card is said on the reward's own screen. The clue
+## taken: the ante's cards the full bag lost (`picks` 2; the campaign of
+## 2026-12-01, adventure 3), the cards drawn being forfeited.
 func _bag_lost_note() -> String:
-	if _seen.has("bag_lost") or String(spoils.get("took", "")) != "cards":
+	var took := String(spoils.get("took", ""))
+	if _seen.has("bag_lost") or not took in ["cards", "clue"]:
 		return ""
-	var lost: Array = (spoils.get("bag_lost", []) as Array).duplicate()
-	if bool(spoils.get("reward_lost", false)) and not lost.is_empty():
-		lost.pop_back()
+	var lost: Array = []
+	if took == "cards":
+		lost = (spoils.get("bag_lost", []) as Array).duplicate()
+		if bool(spoils.get("reward_lost", false)) and not lost.is_empty():
+			lost.pop_back()
+	else:
+		lost = _shown([2])[0]
 	if lost.is_empty():
 		return ""
 	_seen["bag_lost"] = true
@@ -684,12 +731,15 @@ func _bag_lost_note() -> String:
 ## part B, c5, P4-4).
 func _clue_told() -> void:
 	step = "clue"
+	_seen["clue"] = true
 	stage.clear()
 	stage.ground("win_back_cards")
 	if not (spoils["plaque"] as Dictionary).is_empty():
 		stage.end_plaque(spoils["plaque"])
 	say(spoils.get("clue", [] as Array[String]))
-	offer([["go", GO_ON, true]])
+	# The ante's cards the full bag lost, not said before (the campaign of
+	# 2026-12-01, adventure 3).
+	offer([["go", GO_ON, true]], _bag_lost_note())
 
 
 ## A win with no cards (a henchman's): the journal's line [ours].

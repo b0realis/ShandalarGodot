@@ -11,8 +11,11 @@ extends CardScript
 ## Implementation: all five lines. The mana ability pays a dream counter
 ## instead of tapping (ManaAbility.with_counter_cost, new in this wave), so
 ## Rasputin can bank mana without ever tapping; the shield ability spends
-## the same currency into the engine's damage-prevention pool; the upkeep
-## refill respects the seven-counter cap.
+## the same currency into the engine's damage-prevention pool. The
+## seven-counter cap belongs to the counters (CardData.with_counter_cap):
+## every way they arrive honours it — the upkeep refill, and a Tawnos's
+## Coffin returning him with his noted counters on top of the seven he
+## enters with (campaign 2026-12-01: that made twelve).
 ##
 ## "STARTED THE TURN untapped" cannot be read at the upkeep — the untap
 ## step has already freed him by then — and the engine keeps no per-turn
@@ -22,12 +25,13 @@ extends CardScript
 ## which has no priority (CR 502.4), so that bookkeeping trigger sits
 ## UNDER the upkeep trigger on the stack and resolves after it — the
 ## upkeep check therefore still sees the flag as it stood when the turn
-## began, and the flag clears itself immediately afterwards. (The engine
-## fires no became-tapped event for a permanent that ENTERS tapped, which
-## nothing in this pool can do to a creature; Kismet taps on arrival and
-## so is seen.) The condition is deliberately NOT re-tested on resolution:
-## "started the turn untapped" is a fact about the past, so tapping him in
-## response to the trigger must not take the counter away.
+## began, and the flag clears itself immediately afterwards. A permanent
+## that ENTERS tapped fires no became-tapped event (Kismet, Tawnos's
+## Coffin), so "as he enters" sets the flag from how he arrived (campaign
+## 2026-12-01: one that entered tapped was paid a counter). The condition
+## is deliberately NOT re-tested on resolution: "started the turn
+## untapped" is a fact about the past, so tapping him in response to the
+## trigger must not take the counter away.
 
 
 func build() -> CardData:
@@ -36,6 +40,8 @@ func build() -> CardData:
 		.with_supertypes(Mtg.Supertype.LEGENDARY) \
 		.with_subtypes(["human", "wizard"]) \
 		.with_enters_counters("dream", 7) \
+		.with_counter_cap("dream", 7) \
+		.as_it_enters(_note_arrival) \
 		.mana(ManaAbility.new(Mtg.ManaColor.C).without_tap() \
 			.with_counter_cost("dream", 1)) \
 		.activated(ActivatedAbility.new("", false, [DreamShieldEffect.new()],
@@ -56,6 +62,12 @@ func build() -> CardData:
 
 static func _is_self(_game: MtgGame, source: CardInstance, event: GameEvent) -> bool:
 	return event.data.get("instance") == source
+
+
+## "Started the turn untapped" for a Rasputin that arrived since: he
+## started it as he entered.
+static func _note_arrival(_game: MtgGame, source: CardInstance, _controller: int) -> void:
+	source.memory["was_tapped"] = source.tapped
 
 
 static func _remember_tapped(_game: MtgGame, source: CardInstance,

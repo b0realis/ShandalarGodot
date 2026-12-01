@@ -1461,6 +1461,7 @@ func recalculate(game: MtgGame) -> void:
 		p.min_life_from_damage = 0
 		p.artifact_damage_redirect = -1
 		p.combat_damage_redirect = -1   # Veteran Bodyguard rebuilds it
+		p.unblocked_redirect_all_damage = false   # ... and this
 		p.assigns_attackers_damage = false   # Pack 10 E6: Defensive Formation rebuilds it
 		p.damage_caps.clear()           # Forethought Amulet rebuilds it
 		p.static_prevention_shields.clear()

@@ -45,7 +45,7 @@ func build() -> CardData:
 
 static func _muster(game: MtgGame, source: CardInstance) -> void:
 	for inst in game.players[source.controller_id].battlefield:
-		if inst.is_creature() and inst.data.card_name == KOBOLDS:
+		if inst.is_creature() and inst.is_named(KOBOLDS):   # a face-down one has no name
 			inst.cur_power += 2
 			inst.cur_toughness += 2
 
@@ -65,7 +65,7 @@ static func _pay_the_rent(game: MtgGame, source: CardInstance, event: GameEvent)
 	if source.zone == Mtg.Zone.BATTLEFIELD:
 		deserters.append(source)
 	for inst in game.all_battlefield():
-		if inst.is_creature() and inst.data.card_name == KOBOLDS:
+		if inst.is_creature() and inst.is_named(KOBOLDS):   # a face-down one has no name
 			deserters.append(inst)
 	var enemy := game.opponent_of(pid)
 	for inst in deserters:

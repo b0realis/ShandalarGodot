@@ -37,6 +37,6 @@ static func _apply(game: MtgGame, source: CardInstance) -> void:
 	if not found:
 		return
 	for inst in game.all_battlefield():
-		if inst.is_creature() and inst.data.card_name == "Ivory Guardians":
+		if inst.is_creature() and inst.is_named("Ivory Guardians"):   # not face-down (CR 708.2)
 			inst.cur_power += 1
 			inst.cur_toughness += 1

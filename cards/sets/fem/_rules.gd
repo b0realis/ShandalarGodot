@@ -784,15 +784,20 @@ static func _defending(g: MtgGame, _source: CardInstance, inst: CardInstance) ->
 static func _unblocked(g: MtgGame, source: CardInstance, _event: GameEvent) -> bool:
 	return g.combat.attackers.has(source.id) and g.combat.blockers_of_band(g.combat.band_of(source.id)).is_empty()
 
+## The ranking a trigger's controller prefers — "mine" read with
+## [method MtgGame.controller_acting_for]: a stolen Insidious Bookworms
+## that died is its owner's again, but its trigger is still its last
+## controller's, who aims it at the other seat (campaign 2026-12-01).
 static func _enemy_first(g: MtgGame, source: CardInstance, at: TargetRef, bt: TargetRef) -> bool:
+	var me := g.controller_acting_for(source)
 	if at.is_player or bt.is_player:
-		var av := (1000 if at.player_id != source.controller_id else -1000) if at.is_player else 0
-		var bv := (1000 if bt.player_id != source.controller_id else -1000) if bt.is_player else 0
+		var av := (1000 if at.player_id != me else -1000) if at.is_player else 0
+		var bv := (1000 if bt.player_id != me else -1000) if bt.is_player else 0
 		return av > bv
 	var a := g.find_instance(at.instance_id)
 	var b := g.find_instance(bt.instance_id)
-	var av := (1000 if a.controller_id != source.controller_id else 0) + a.cur_power + a.cur_toughness
-	var bv := (1000 if b.controller_id != source.controller_id else 0) + b.cur_power + b.cur_toughness
+	var av := (1000 if a.controller_id != me else 0) + a.cur_power + a.cur_toughness
+	var bv := (1000 if b.controller_id != me else 0) + b.cur_power + b.cur_toughness
 	return av > bv
 
 static func _no_assignment(g: MtgGame, source: CardInstance, id: int) -> void:
@@ -843,8 +848,16 @@ static func _farrel_target(g: MtgGame, source: CardInstance, inst: CardInstance,
 		return inst != context.attacker
 	return not mantle or inst.id != source.attached_to
 
-static func _source_context(_g: MtgGame, source: CardInstance, _event: GameEvent) -> Dictionary:
-	return {"timestamp": source.layer_timestamp, "controller": source.controller_id}
+## What a trigger remembers of its source as it goes on the stack. "You" is
+## the TRIGGER's controller (CR 603.3a) — [method MtgGame.controller_acting_for]
+## answers with it while the context is captured. For a source hearing its
+## own departure (dies, leaves the battlefield) that is the one who
+## controlled it AS IT LEFT (CR 608.2h): its controller_id has gone home to
+## its owner by then, so a stolen Tarpan used to feed its owner's life
+## (campaign 2026-12-01).
+static func _source_context(g: MtgGame, source: CardInstance, _event: GameEvent) -> Dictionary:
+	var controller := g.controller_acting_for(source) if g != null else source.controller_id
+	return {"timestamp": source.layer_timestamp, "controller": controller}
 
 ## The source of the resolving TRIGGER is still HERE: the object that
 ## triggered (same timestamp, CR 400.7) and phased in — a phased-out

@@ -49,9 +49,10 @@ static func _pull_the_strings(game: MtgGame, source: CardInstance,
 	if source.zone != Mtg.Zone.GRAVEYARD or source.is_token:
 		return
 	# The Aura is already in a graveyard, where CardInstance reset its
-	# controller to its owner (CR 400.3) — and nothing in this pool can
-	# steal an enchantment, so the two were the same anyway.
-	var pid := source.owner_id
+	# controller to its owner (CR 400.3). "You" is the trigger's controller,
+	# who controlled it as its host died — Aura Thief can steal it
+	# (campaign 2026-12-01).
+	var pid := game.controller_acting_for(source)
 	var cost := ManaCost.parse("{U}{U}{U}")
 	if game.can_afford_cost(pid, cost) \
 			and game.agents[pid].choose_yes_no(game, pid,

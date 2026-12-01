@@ -30,7 +30,7 @@ func build() -> CardData:
 
 
 static func _is_legendary(inst: CardInstance) -> bool:
-	return (inst.data.supertypes & Mtg.Supertype.LEGENDARY) != 0
+	return inst.is_legendary()   # live: never a face-down creature (CR 708.2)
 
 
 class HoldEffect extends EffectBase:

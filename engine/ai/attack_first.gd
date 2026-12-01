@@ -30,6 +30,11 @@ extends RefCounted
 ## once that attack has tapped its bodies. A card whose arrival is the
 ## bigger attack — a Thundermare's five against a bear's two — comes first
 ## as before, and so does every card when the attack is not cut.
+## A creature with haste that makes a body of ours leave is priced by the
+## same cast, its own attack included — a Ball Lightning's six against a
+## Skittering Skirge's three comes first; at the same damage a body that
+## is gone (or back in hand) at the end step stays in hand and the body
+## of ours attacks.
 ##
 ## A LAND WHOSE WHOLE PEACE IS OURS ("Creatures you control can't attack.",
 ## and no body to go with it) is own_goal.gd's Peacekeeper read from one
@@ -52,6 +57,7 @@ const _COLORS := [1, 2, 4, 8, 16, 32]
 const _OURS_STOPPED := "creatures you control can't attack."
 
 const OWN_GOAL := preload("res://engine/ai/own_goal.gd")
+const COMBAT_READS := preload("res://engine/ai/combat_reads.gd")
 
 static var _arrival_rx: RegEx = null
 static var _shaped: Dictionary = {}      # card name -> bool ([method _arrival_shaped])
@@ -103,30 +109,51 @@ static func _waits(g: MtgGame, pilot, inst: CardInstance) -> String:
 		state["stamp"] = stamp
 		state["memo"] = {}
 	var memo: Dictionary = state["memo"]
-	var key := "%d|%s" % [inst.id, pilot._public_signature(g)]
+	var position: String = pilot._public_signature(g)
+	var key := "%d|%s" % [inst.id, position]
 	if memo.has(key):
 		return String(memo[key])
 	state["busy"] = true
-	var why := _refusal(g, pilot, inst, arrival, leaving)
+	var why := _refusal(g, pilot, inst, arrival, leaving, memo, position)
 	state["busy"] = false
 	memo[key] = why
 	return why
 
 
+## [param memo] and [param position] are [method _waits]'s: the attack we
+## would declare now is the same for every card in hand, so it is asked
+## once per position and shared ("attack|" + position).
 static func _refusal(g: MtgGame, pilot, inst: CardInstance, arrival: bool,
-		leaving: Dictionary) -> String:
+		leaving: Dictionary, memo: Dictionary = {}, position := "") -> String:
 	var defender := g.opponent_of(pilot.pid)
 	if pilot._attack_candidates(g, defender).is_empty():
 		return ""   # no attack to cost
 	var nodes: int = pilot.last_combat_nodes   # a stat of the real declaration's, not ours
-	var before := _attack(g, pilot, defender, {})
+	var shared := "attack|" + position
+	var before: Dictionary = memo.get(shared, {}) if position != "" else {}
+	if before.is_empty():
+		before = _attack(g, pilot, defender, {})
+		if position != "":
+			memo[shared] = before
 	var damage := int(before["damage"])
 	var after := -1
+	# A BODY THAT ATTACKS THE TURN IT IS CAST (finding 2026-12-01: a Ball
+	# Lightning beside a Skittering Skirge): its own attack is part of the
+	# attack after the cast, so the leaving path asks the engine's cast as
+	# the arrival path does — the bodies that leave, and the one that comes.
+	var hasty := not leaving.is_empty() and _attacks_at_once(inst.data)
 	if damage > 0:
-		after = _cast_forecast(g, pilot, inst, defender) if arrival \
+		after = _cast_forecast(g, pilot, inst, defender) if arrival or hasty \
 			else int(_attack(g, pilot, defender, leaving)["damage"])
 	pilot.last_combat_nodes = nodes
-	if after < 0 or after >= damage:
+	if after < 0 or after > damage:
+		return ""
+	# The same damage either way: a card that is gone (or back in hand)
+	# at the end step, cast at the price of a body of ours, buys nothing
+	# — it is never cast after combat ([method CombatReads.cast_refusal]),
+	# so the body stays and attacks.
+	if after == damage and not (hasty
+			and COMBAT_READS.printed_fleeting(inst.data) != COMBAT_READS.STAYS):
 		return ""
 	if not _payable_after(g, pilot, inst, before["ids"]):
 		return ""   # its mana is in the attack: the old order stands
@@ -210,6 +237,12 @@ static func _payable_after(g: MtgGame, pilot, inst: CardInstance, attackers: Arr
 
 ## Does [param data] print a line that may take our attackers — "tap all"
 ## or "can't attack" ([constant _ARRIVAL_SHAPE])? Read once per card.
+## A "can't attack" that is the card's own — its Defender reminder "(This
+## creature can't attack.)", "This creature can't attack unless ...",
+## "Sea Serpent can't attack unless ..." — or that is about attacks on us
+## ("Creatures can't attack you unless ...") touches none of our attackers
+## and is not the shape (finding 2026-12-01: every Wall in the pool sent
+## the attack planner round twice per main-phase action).
 static func _arrival_shaped(data: CardData) -> bool:
 	_shape_lock.lock()
 	var known: Variant = _shaped.get(data.card_name)
@@ -217,10 +250,47 @@ static func _arrival_shaped(data: CardData) -> bool:
 		if _arrival_rx == null:
 			_arrival_rx = RegEx.create_from_string(_ARRIVAL_SHAPE)
 		var text := data.oracle_text.to_lower().replace("’", "'")
-		known = not text.is_empty() and _arrival_rx.search(text) != null
+		known = false
+		for found in _arrival_rx.search_all(text):
+			if found.get_string() != _CANT_ATTACK \
+					or _stops_others(text, found.get_start(), data.card_name.to_lower()):
+				known = true
+				break
 		_shaped[data.card_name] = known
 	_shape_lock.unlock()
 	return bool(known)
+
+
+const _CANT_ATTACK := "can't attack"
+## The subjects of a "can't attack" that is the card's own.
+const _OWN_SUBJECTS := ["this creature", "this permanent", "this land"]
+
+
+## Is the "can't attack" at [param at] of [param text] about creatures other
+## than the card itself (named [param own]), attacking anyone but us? Its
+## subject is the clause before it, back to the last stop.
+static func _stops_others(text: String, at: int, own: String) -> bool:
+	if text.substr(at + _CANT_ATTACK.length(), 4) == " you":
+		return false   # "... can't attack you": attacks on us, not ours
+	var head := text.substr(0, at)
+	var cut := -1
+	for stop in [".", "\n", "(", ";", ":", ",", "\""]:
+		cut = maxi(cut, head.rfind(stop))
+	var subject := head.substr(cut + 1).strip_edges()
+	for name in [own, own.get_slice(",", 0)]:   # "Shauku, Endbringer" prints "Shauku"
+		if subject == name or subject.ends_with(" " + name):
+			return false
+	for mine in _OWN_SUBJECTS:
+		if subject == mine or subject.ends_with(" " + mine):
+			return false
+	return true
+
+
+## Does the creature spell [param data] attack the turn it is cast — its
+## printed haste, cast without a choice ([method _untargeted])? The
+## reading [method CombatReads.cast_refusal] makes of the same body.
+static func _attacks_at_once(data: CardData) -> bool:
+	return data.is_creature() and data.keywords.has(Mtg.Keyword.HASTE) and _untargeted(data)
 
 
 ## Does [param data] print a line that stops every attack of its

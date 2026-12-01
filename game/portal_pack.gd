@@ -300,23 +300,51 @@ static func version_refusal(manifest: Dictionary, trusted: Dictionary,
 ## were made as printed): a Pack 3, 4 or 5 built with an earlier release
 ## carries one of these words for word, and is the same pack. Only these
 ## exact texts are taken; the note shown is then the current one.
+## Campaign 2026-12-01: every note the git history of `packaging/
+## card_packs/*/manifest.json` ever gave a pack whose `version` stayed
+## the same — also Pack 5's first note (until 0.50.61) and Packs 8 and
+## 9's first notes (0.50.11 and 0.50.15 until 0.50.61, which rewrote them
+## without a version bump). Pack 6's first note came with version 1.1.0
+## (a smaller card list) and is refused by its version; Packs 2, 7 and
+## 10 never changed their note; Pack 1's contract never compared it.
+## Each note is taken only for its own pack, [constant
+## EARLIER_RULES_NOTE_PACKS] at the same index.
 const EARLIER_RULES_NOTES: Array[String] = [
 	"No other numbered pack is required. The game ships the executable card rules; this ZIP supplies checked metadata and artwork only. Digital adaptations: Balduvian Shaman changes colors only on the five colored Circles of Protection, and Game of Chaos stops after 30 flips per resolution. See the cards' rules text and Help.",
 	"No other numbered pack is required. The game ships trusted executable card rules; this ZIP supplies checked metadata and artwork only. Ante cards follow the game's ante setting. Digital adaptation: Timmerian Fiends ownership exchanges exclude tokens. See Help and docs/simplified-cards.md.",
 	"No other numbered pack is required. The ZIP provides metadata and artwork, never executable scripts. SIMPLIFIED: Fatal Lore, Library of Lat-Nam and Misfortune choose their opponent-controlled mode on resolution; Fatal Lore also selects its creatures then. See Help and docs/simplified-cards.md.",
+	"No other numbered pack is required. The ZIP provides metadata and artwork, never executable scripts. SIMPLIFIED: Fatal Lore, Library of Lat-Nam and Misfortune choose their opponent-controlled mode on resolution; Fatal Lore also selects its creatures then. Bounty of the Hunt and Thawing Glaciers perform their cleanup actions without a response window. See Help and docs/simplified-cards.md.",
+	"Original Mirage, Visions and Weatherlight artwork with current Oracle rules. The 43 cards the game already has keep their existing scripts; the 31 of them that live only in Ice Age, Homelands, Portal or Portal Second Age are provided by this pack too when that pack is off.",
+	"Original Tempest, Stronghold and Exodus artwork with current Oracle rules. The 42 cards the game already has keep their existing scripts; the 27 of them that live only in Ice Age, Portal, Portal Second Age or Mirage are provided by this pack too when that pack is off.",
 ]
+## The pack (`id` of its trusted manifest) each of [constant
+## EARLIER_RULES_NOTES] belongs to, index for index.
+const EARLIER_RULES_NOTE_PACKS: Array[String] = [
+	"pack-3", "pack-4", "pack-5", "pack-5", "pack-8", "pack-9",
+]
+
+
+## Is [param note] one of [constant EARLIER_RULES_NOTES] given to the pack
+## [param trusted] describes?
+static func earlier_rules_note(note: String, trusted: Dictionary) -> bool:
+	var pack := str(trusted.get("id", ""))
+	for i in EARLIER_RULES_NOTES.size():
+		if EARLIER_RULES_NOTES[i] == note and i < EARLIER_RULES_NOTE_PACKS.size() \
+				and EARLIER_RULES_NOTE_PACKS[i] == pack:
+			return true
+	return false
 
 
 ## The first key of [param trusted] the zip's [param manifest] differs in,
 ## or "". Kinds first: `!=` between a number and text is a script error in
 ## this engine, and a hand-edited manifest reached it in every contract.
-## A `rules_note` of [constant EARLIER_RULES_NOTES] is no difference: the
-## manifest is given the current note in its place (it is the one the
-## Card Packs page shows), and the pack built before stays usable.
+## A `rules_note` of [constant EARLIER_RULES_NOTES] for this pack is no
+## difference: the manifest is given the current note in its place (it is
+## the one the Card Packs page shows), and the pack built before stays usable.
 static func manifest_mismatch(manifest: Dictionary, trusted: Dictionary) -> String:
 	for key in trusted:
 		var have: Variant = manifest.get(key)
-		if key == "rules_note" and have is String and EARLIER_RULES_NOTES.has(have):
+		if key == "rules_note" and have is String and earlier_rules_note(have, trusted):
 			manifest[key] = trusted[key]
 			continue
 		if typeof(have) != typeof(trusted[key]) or have != trusted[key]:

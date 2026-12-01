@@ -68,7 +68,7 @@ static func _grant_pack_banding(_game: MtgGame, source: CardInstance) -> void:
 
 ## The quality: "other creatures named Wolves of the Hunt".
 static func _is_wolf(inst: CardInstance) -> bool:
-	return inst.is_creature() and inst.data.card_name == "Wolves of the Hunt"
+	return inst.is_creature() and inst.is_named("Wolves of the Hunt")
 
 
 class MakeTokenEffect extends EffectBase:
