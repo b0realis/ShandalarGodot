@@ -421,8 +421,9 @@ func test_a_cleanup_trigger_holds_a_priority_window_at_the_networked_table() -> 
 	await _pump()
 	assert_eq(screen.game.current_step(), Mtg.Step.CLEANUP)
 	assert_eq(screen.game.stack.size(), 1)
-	assert_eq(screen.game.priority_player, 0, "the active player holds priority")
-	assert_false(screen._pass_button.disabled, "Done answers the window")
-	assert_ok(referee.act(0, {"op": "pass"}))
+	# The seat's own trigger, and nothing to answer it with: the screen
+	# passes the window for it, Stop or no Stop (smoothness campaign
+	# 2026-12-01, DuelScreen._auto_pass_applies).
+	assert_true(commands.has({"op": "pass"}), "the window was passed for the active player")
 	assert_ok(referee.act(1, {"op": "pass"}))
 	assert_eq(g.players[0].life, 21, "resolved in the cleanup step")

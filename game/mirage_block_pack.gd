@@ -59,8 +59,11 @@ static func catalog_sets() -> Dictionary:
 	var sets := {}
 	for code in SET_COUNTS:
 		var members: Array[String] = []
+		var listed := {}
 		for row in rows:
-			if row.set == code and not members.has(row.name): members.append(row.name)
+			if row.set == code and not listed.has(row.name):
+				listed[row.name] = true
+				members.append(row.name)
 		members.sort()
 		sets[code] = {"names": members, "named_cards": SET_COUNTS[code][1],
 			"published_printings": SET_COUNTS[code][0]}
@@ -140,6 +143,11 @@ static func _inspect(reader: ZIPReader, art_trusted := false, path := "") -> Dic
 	var artwork: Array = []
 	var additions := new_names()
 	additions.append_array(shared().keys())
+	# Looked up by name for every picture: a table, not a list scan
+	# (smoothness campaign 2026-12-01).
+	var adding := {}
+	for one in additions:
+		adding[one] = true
 	var rows := printings()
 	var seen := {}
 	var fallback := {}
@@ -148,7 +156,7 @@ static func _inspect(reader: ZIPReader, art_trusted := false, path := "") -> Dic
 		var stem := snake(row.name) + ("__" + String(row.collector_number) if seen.has(key) else "")
 		for suffix in [".jpg", "_card.jpg"]:
 			artwork.append(PREFIX + "art/" + row.set + "/" + stem + suffix)
-			if additions.has(row.name) and not fallback.has(row.name):
+			if adding.has(row.name) and not fallback.has(row.name):
 				artwork.append("skin/cardart/" + stem + suffix)
 		seen[key] = true
 		fallback[row.name] = true

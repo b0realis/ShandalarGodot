@@ -46,7 +46,12 @@ extends StagePane
 ## A record of a wizard beaten before (`already`) shows his room and the
 ## words, no picks: they were taken then. An empty record finishes at once.
 ## Escape or Enter reads a page on, as 1997's key did; a choice's first
-## letter lights it. Without the 1997 pictures each page is a plain dark
+## letter lights it. [QoL] At a pick the list takes the keys (the
+## smoothness campaign of 2026-12-01, sa-2): the arrows walk and choose its
+## rows, Enter on the card chosen lights Yes, Y and N still light theirs;
+## the pad's D-pad walks the rows ([method pad_walk]) and X looks at the
+## list, then at Yes, never at a chip ([method pad_first]). Without the
+## 1997 pictures each page is a plain dark
 ## field under the same words, the room's still his face.
 
 ## The pane is done: [param picked] the cards picked (each kept, or lost to
@@ -214,6 +219,7 @@ func _next_pick() -> void:
 	show_body(_pick_body)
 	_refresh()
 	_ask()
+	PaneStyle.take_keys(_list)
 
 
 ## [Ours] The bag full: the picks left not offered, said.
@@ -372,7 +378,8 @@ func _make_picks() -> HBoxContainer:
 	_list.fixed_column_width = int((width - 24.0) / 2.0)
 	var high := holder.custom_minimum_size.y - 6.0 * 3 - 24.0 * k - 30.0 - 22.0
 	_list.custom_minimum_size = Vector2(width, maxf(high, 140.0))
-	_list.focus_mode = Control.FOCUS_NONE
+	# Letters light Yes and No ([method VisitPane.letter_choice]), not a name.
+	_list.allow_search = false
 	var face_font := GameSkin.font("font_title")
 	if face_font != null:
 		_list.add_theme_font_override("font", face_font)
@@ -387,6 +394,7 @@ func _make_picks() -> HBoxContainer:
 	_list.add_theme_stylebox_override("selected", lit)
 	_list.add_theme_stylebox_override("selected_focus", lit)
 	_list.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	PaneStyle.walkable(_list)
 	_list.item_selected.connect(func(at: int) -> void:
 		if at >= 0 and at < _shown.size():
 			choose_card(_shown[at]))
@@ -487,7 +495,14 @@ func show_large(card_name: String) -> void:
 
 
 ## The pointer over the list: the row under it large; a right click reads it.
+## Enter on the card chosen lights Yes ([method VisitPane.light]).
 func _hover_list(input: InputEvent) -> void:
+	if input.is_action_pressed("ui_accept"):
+		_list.accept_event()
+		var yes := choice("yes")
+		if chosen != "" and yes != null and not yes.disabled:
+			VisitPane.light(yes)
+		return
 	if PaneStyle.right_click(input):
 		var at := _list.get_item_at_position((input as InputEventMouseButton).position, true)
 		if at >= 0 and at < _shown.size():
@@ -519,5 +534,27 @@ func _input(input: InputEvent) -> void:
 		return
 	get_viewport().set_input_as_handled()
 	_search.text = ""
-	_search.release_focus()
+	_list.grab_focus()
 	_refresh()
+
+
+## THE D-PAD ON THE PICKS' LIST (the pad layer on, [method
+## WorldScreen._pad_walk]): a row that way, true when it moved.
+func pad_walk(dir: Vector2, layer: Node) -> bool:
+	return step == "pick" and PaneStyle.pad_walk_list(_list, dir, layer)
+
+
+## X's choice at a pick ([method WorldScreen._pad_confirm]): Yes once a card
+## is chosen; else the list — the pointer put on its row first, then that
+## row chosen. Never a chip. On the other pages the page's own (null).
+func pad_first(layer: Node) -> Control:
+	if step != "pick" or _list == null:
+		return null
+	var yes := choice("yes")
+	if chosen != "" and yes != null and not yes.disabled:
+		return yes
+	if _list.item_count == 0:
+		return null
+	if layer != null and layer.call("is_on", _list):
+		return _list
+	return PaneStyle.row_mark(_list, PaneStyle.key_row(_list))

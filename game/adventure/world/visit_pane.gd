@@ -951,6 +951,13 @@ static func on_top(pane: Control) -> bool:
 	return true
 
 
+## [param button] lit as a letter lights a choice ([method _light]) — for a
+## pane whose list's Enter lights its answer (the traders, the castle's
+## picks: the smoothness campaign of 2026-12-01, sa-2).
+static func light(button: Button) -> void:
+	_light(button)
+
+
 ## [param button] lit as the choice Enter or Space takes: it takes the keys
 ## and wears a gold rim, its words lit.
 static func _light(button: Button) -> void:

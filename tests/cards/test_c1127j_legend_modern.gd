@@ -190,6 +190,8 @@ func test_only_the_controller_is_asked() -> void:
 	_human(1)
 	put_battlefield(1, ACADEMY)
 	var mine := put_battlefield(0, ACADEMY)
+	# A tapped one: identical copies are no question (LegendRule.twins).
+	mine.tapped = true
 	var second := give_hand(0, ACADEMY)
 	assert_ok(g.play_land(0, second))
 	assert_not_null(g.awaiting_choice)
@@ -208,6 +210,9 @@ func test_two_names_at_once_are_each_asked_and_go_together() -> void:
 	var academy2 := put_battlefield(0, ACADEMY)
 	var knight := put_battlefield(0, LEGEND)
 	var knight2 := put_battlefield(0, LEGEND)
+	# Copies that differ, so each name is a real question (LegendRule.twins).
+	academy.tapped = true
+	knight.tapped = true
 	g._open_priority()
 	assert_not_null(g.awaiting_choice)
 	if g.awaiting_choice == null: return

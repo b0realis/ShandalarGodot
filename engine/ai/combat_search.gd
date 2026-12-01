@@ -574,6 +574,16 @@ func _value_of(blocker: int, ours_attacks: bool) -> float:
 func best_attack(cohort_mask: int) -> int:
 	nodes = 0
 	total_nodes = 0
+	_gang_memo = {}
+	_resolve_memo = {}
+	_gang_memo_ok = _blockers_strictly_ordered()
+	_blockable.resize(_m)
+	for d in _m:
+		var bits := 0
+		for a in _n:
+			if block_theirs[a * _m + d] != 0:
+				bits |= 1 << a
+		_blockable[d] = bits
 	var forced_mask := 0
 	for i in _n:
 		if a_forced[i] != 0:
@@ -595,6 +605,9 @@ func best_attack(cohort_mask: int) -> int:
 		if score > best_score + 1e-9:
 			best_score = score
 			best = mask
+	_gang_memo = {}
+	_resolve_memo = {}
+	_gang_memo_ok = false
 	return best
 
 
@@ -762,12 +775,15 @@ func _crack_back(their_mask: int, my_mask: int, slice: int) -> float:
 	# more than it gains is one they simply do not make, and both rejected
 	# approximations went wrong by assuming they always attack anyway.
 	var worst := 0.0
+	var free := _blockers_of(my_mask)   # one order for every swing
+	_free_mask = _mask_of(free)
 	for swing in moves:
 		if nodes >= slice:
 			break
 		# Alpha-beta: `worst` is the value they have already secured, so a
 		# swing our blocks can push above it can be cut the moment they do.
-		var score := _our_best_defence(swing, my_mask, worst, slice)
+		_suffix = _power_after(swing)
+		var score := _assign(swing, 0, free, 0, 0.0, 0, worst, slice)
 		if score < worst:
 			worst = score
 	return worst
@@ -797,17 +813,113 @@ func _their_subsets(attackers: Array[int]) -> Array[Array]:
 ## defence pushes this one above it the branch cannot be their choice.
 func _our_best_defence(swing: Array, my_mask: int, cutoff: float,
 		slice: int) -> float:
+	var free := _blockers_of(my_mask)
+	_free_mask = _mask_of(free)
+	_suffix = _power_after(swing)
+	return _assign(swing, 0, free, 0, 0.0, 0, cutoff, slice)
+
+
+## Per index of [param swing]: the power of its attackers from there on —
+## what [method _assign] lets through when the budget is spent.
+func _power_after(swing: Array) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	out.resize(swing.size() + 1)
+	out[swing.size()] = 0
+	for i in range(swing.size() - 1, -1, -1):
+		out[i] = out[i + 1] + d_pow[int(swing[i])]
+	return out
+
+
+static func _mask_of(bodies: Array[int]) -> int:
+	var mask := 0
+	for a in bodies:
+		mask |= 1 << a
+	return mask
+
+
+## The bodies of [param my_mask], our best blocker first: a body that kills
+## what it blocks and lives is the move that most often produces the cut.
+func _blockers_of(my_mask: int) -> Array[int]:
 	var free: Array[int] = []
 	for a in _n:
 		if (my_mask & (1 << a)) != 0:
 			free.append(a)
-	# Our best blocker first: a body that kills what it blocks and lives
-	# is the move that most often produces the cut.
 	free.sort_custom(func(x: int, y: int) -> bool:
 		if absf(a_val[x] - a_val[y]) > 1e-6:
 			return a_val[x] > a_val[y]
 		return x < y)
-	return _assign(swing, 0, free, 0, 0.0, 0, cutoff, slice)
+	return free
+
+
+# THE BLOCKS OF ONE ATTACKER, ONCE (smoothness campaign 2026-12-01: 60-190 ms
+# a declaration). [method _assign] asked [method _gangs_of] and [method
+# resolve_block] again at every node for the same attacker and the same
+# bodies; both are pure functions of the sealed model. The table keeps, per
+# `(their attacker, our legal bodies)`, the gangs in the order [method
+# _gangs_of] gives them, each with its mask and its outcome (filled when first
+# needed), for one [method best_attack]. The legal bodies of a set always come
+# in the one order of [method _blockers_of] when that order is a total one
+# ([method _blockers_strictly_ordered]); otherwise the key also names the
+# blockers' set the order was made from. The same nodes are visited in the
+# same order: the answer and the node count are the ones the walk without it
+# gives.
+var _gang_memo: Dictionary = {}
+var _gang_memo_ok := false
+var _resolve_memo: Dictionary = {}     # [method _resolved]
+var _blockable := PackedInt64Array()   # per attacker of theirs: our bodies that may block it
+var _free_mask := 0                    # the bodies of the [method _assign] walk's `free`
+var _suffix := PackedInt32Array()      # [method _power_after] of the walk's swing
+
+
+## Does [method _blockers_of]'s comparison order every pair of our bodies
+## the same way in any company? Two values a hair apart (within its 1e-6
+## but not equal) could sort differently beside a third.
+func _blockers_strictly_ordered() -> bool:
+	for x in _n:
+		for y in range(x + 1, _n):
+			var gap := absf(a_val[x] - a_val[y])
+			if gap > 0.0 and gap <= 1e-6:
+				return false
+	return true
+
+
+## [method resolve_block] of their attacker [param d] met by our [param gang],
+## once per [method best_attack] (the same gang in the same order).
+func _resolved(d: int, gang: Array) -> Array:
+	var key := gang.size() * 64 + d
+	for a in gang:
+		key = key * 33 + int(a) + 1
+	var known: Variant = _resolve_memo.get(key)
+	if known == null:
+		known = resolve_block(d, gang, false)
+		_resolve_memo[key] = known
+	return known
+
+
+## [method _gangs_of] for their attacker [param d] and our bodies of
+## [param legal_mask] (in [param free]'s order), each as
+## `[gang, mask, outcome or null]` ([member _gang_memo]).
+func _gang_options(d: int, free: Array, legal_mask: int) -> Array:
+	# The bodies come in [param free]'s order, a function of its set: keyed
+	# by that set too unless the order is a total one.
+	var whose := 0 if _gang_memo_ok else _free_mask
+	var key := (whose * 32 + d) * 16777216 + legal_mask
+	var known: Variant = _gang_memo.get(key)
+	if known != null:
+		return known
+	var legal: Array[int] = []
+	for entry in free:
+		var a: int = entry
+		if (legal_mask & (1 << a)) != 0:
+			legal.append(a)
+	var out: Array = []
+	for gang in _gangs_of(legal, gang_bounds(d, false)):
+		var mask := 0
+		for a in gang:
+			mask |= 1 << a
+		out.append([gang, mask, null])
+	_gang_memo[key] = out
+	return out
 
 
 ## Recursive block assignment: attacker [param index] of [param swing] is
@@ -833,9 +945,7 @@ func _assign(swing: Array, index: int, free: Array, used: int,
 	if nodes >= slice:
 		# Budget spent: finish this line with everything unblocked rather
 		# than half a plan. Deterministic, and the pessimistic direction.
-		var rest := damage
-		for i in range(index, swing.size()):
-			rest += d_pow[swing[i]]
+		var rest := damage + _suffix[index]
 		nodes += 1
 		if rest >= my_life:
 			return -LOSS
@@ -848,19 +958,13 @@ func _assign(swing: Array, index: int, free: Array, used: int,
 	if best > cutoff:
 		return best
 	# Options 2..n: every legal block of it, narrowest first.
-	var legal: Array[int] = []
-	for entry in free:
-		var a: int = entry
-		if (used & (1 << a)) != 0:
-			continue
-		if block_theirs[a * _m + d] == 0:
-			continue
-		legal.append(a)
-	for gang in _gangs_of(legal, gang_bounds(d, false)):
-		var mask := 0
-		for a in gang:
-			mask |= 1 << a
-		var outcome := resolve_block(d, gang, false)
+	var legal_mask := _free_mask & int(_blockable[d]) & ~used
+	for option in _gang_options(d, free, legal_mask):
+		var gang: Array = option[0]
+		var mask: int = option[1]
+		if option[2] == null:
+			option[2] = _resolved(d, gang)
+		var outcome: Array = option[2]
 		var value := acc
 		if bool(outcome[0]):
 			value += d_val[d]           # the attacker dies to the block
@@ -868,8 +972,17 @@ func _assign(swing: Array, index: int, free: Array, used: int,
 		for a in gang:
 			if (dead & (1 << a)) != 0:
 				value -= a_val[a]
-		var score := _assign(swing, index + 1, free, used | mask, value,
-			damage + int(outcome[2]), cutoff, slice)
+		var score := 0.0
+		if nodes >= slice or index + 1 >= swing.size():
+			# The call would end at once — a leaf, or the budget spent and the
+			# rest let through — so its answer is taken here, node and all
+			# (the 20-a-side declaration made a thousand such calls a swing).
+			var rest := damage + int(outcome[2]) + _suffix[index + 1]
+			nodes += 1
+			score = -LOSS if rest >= my_life else value - _fdv(rest, my_life)
+		else:
+			score = _assign(swing, index + 1, free, used | mask, value,
+				damage + int(outcome[2]), cutoff, slice)
 		if score > best:
 			best = score
 		if best > cutoff:
@@ -896,6 +1009,14 @@ func _gangs_of(legal: Array[int], bounds := Vector2i.ZERO) -> Array:
 	if bounds.y > 0:
 		most = mini(most, bounds.y)
 	for size in range(maxi(2, bounds.x), most + 1):
+		if pool.size() < _COMBOS.size() and size < 4:
+			for combo in _COMBOS[pool.size()][size]:   # the same masks, ascending
+				var members: Array[int] = []
+				for i in pool.size():
+					if (int(combo) & (1 << i)) != 0:
+						members.append(pool[i])
+				out.append(members)
+			continue
 		for combo in 1 << pool.size():
 			var members: Array[int] = []
 			for i in pool.size():
@@ -904,6 +1025,11 @@ func _gangs_of(legal: Array[int], bounds := Vector2i.ZERO) -> Array:
 			if members.size() == size:
 				out.append(members)
 	return out
+
+
+## Per pool size (0..6) and gang size (0..3): the masks of that many bits,
+## ascending — the ones [method _gangs_of]'s walk over every mask keeps.
+const _COMBOS := [[[0], [], [], []], [[0], [1], [], []], [[0], [1, 2], [3], []], [[0], [1, 2, 4], [3, 5, 6], [7]], [[0], [1, 2, 4, 8], [3, 5, 6, 9, 10, 12], [7, 11, 13, 14]], [[0], [1, 2, 4, 8, 16], [3, 5, 6, 9, 10, 12, 17, 18, 20, 24], [7, 11, 13, 14, 19, 21, 22, 25, 26, 28]], [[0], [1, 2, 4, 8, 16, 32], [3, 5, 6, 9, 10, 12, 17, 18, 20, 24, 33, 34, 36, 40, 48], [7, 11, 13, 14, 19, 21, 22, 25, 26, 28, 35, 37, 38, 41, 42, 44, 49, 50, 52, 56]]]
 
 
 # ------------------------------------------------------------------ leaf --

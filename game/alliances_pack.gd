@@ -83,10 +83,15 @@ static func _inspect(reader: ZIPReader, art_trusted := false, path := "") -> Dic
 		PREFIX + "cards.json", PREFIX + "README.txt"]
 	var artwork: Array = []
 	var additions := new_names()
+	# Looked up by name for every picture: a table, not a list scan
+	# (smoothness campaign 2026-12-01).
+	var adding := {}
+	for one in additions:
+		adding[one] = true
 	for name in names():
 		for suffix in [".jpg", "_card.jpg"]:
 			artwork.append(PREFIX + "art/all/" + snake(name) + suffix)
-			if additions.has(name):
+			if adding.has(name):
 				artwork.append("skin/cardart/" + snake(name) + suffix)
 	var all_files := core + artwork
 	all_files.sort()

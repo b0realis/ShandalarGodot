@@ -32,6 +32,13 @@ extends PanelContainer
 ## dimming, the counts, the scroll and the card chosen are as they were; only
 ## a card chosen far down a list that grows longer is scrolled to a moment
 ## later, once its slice is filled.
+## [QoL] THE KEYS AND A CONTROLLER (smoothness campaign of 2026-12-01, sa-2):
+## the list takes the keys as the trader opens — the arrows walk and choose
+## its rows, Enter on the card chosen lights the trade's Yes (Enter again
+## trades), a letter typed goes to the name box, Enter there chooses the
+## first name left; the pad's D-pad walks the rows ([method pad_walk]) and
+## X looks at the list, then at Yes, never at the chips ([method
+## pad_first]).
 
 ## Done: back to the town or the lair.
 signal done
@@ -168,6 +175,7 @@ func _ready() -> void:
 	# The list follows the name box after a pause in the typing, not at
 	# every key.
 	_search.text_changed.connect(func(_text: String) -> void: _typing.start())
+	_search.text_submitted.connect(func(_text: String) -> void: _take_first())
 	column.add_child(_search)
 	_list = ItemList.new()
 	_list.name = "TradeCards"
@@ -176,7 +184,6 @@ func _ready() -> void:
 	_list.fixed_column_width = 290
 	_list.custom_minimum_size = Vector2(600, 260)
 	_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_list.focus_mode = Control.FOCUS_NONE
 	var face_font := GameSkin.font("font_title")
 	if face_font != null:
 		_list.add_theme_font_override("font", face_font)
@@ -191,6 +198,7 @@ func _ready() -> void:
 	_list.add_theme_stylebox_override("selected", pick)
 	_list.add_theme_stylebox_override("selected_focus", pick)
 	_list.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	PaneStyle.walkable(_list)
 	_list.item_selected.connect(func(index: int) -> void:
 		if _row_ready(index):
 			choose(_shown[index])
@@ -214,7 +222,9 @@ func _ready() -> void:
 	_yes.pressed.connect(trade_chosen)
 	buttons.add_child(_yes)
 	_no = _trade_button("No" if must_take() else "No Thanks", "TradeNo")
-	_no.pressed.connect(func() -> void: choose(""))
+	_no.pressed.connect(func() -> void:
+		choose("")
+		_keys_back())
 	buttons.add_child(_no)
 	var leave := _trade_button("Done", "TradeDone")
 	leave.pressed.connect(func() -> void: done.emit())
@@ -231,6 +241,18 @@ func _ready() -> void:
 	_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(_note)
 	refresh()
+	# The keys are the list's as the trader opens.
+	PaneStyle.take_keys(_list)
+
+
+## ENTER IN THE NAME BOX: the list follows it at once, the first name left
+## is chosen (the one chosen, while it is listed) and the keys are the
+## list's again.
+func _take_first() -> void:
+	refresh()
+	if not _shown.is_empty() and not chosen in _shown:
+		choose(_shown[0])
+	_list.grab_focus()
 
 
 ## A row of chips: the colours or the types; a town's fixed kind is fixed.
@@ -495,6 +517,14 @@ func trade_chosen() -> void:
 		# Rebuild after a refusal: a disabled pack or a reached copy limit
 		# can remove the selected card, not just change the purse.
 		refresh()
+	_keys_back()
+
+
+## The keys back on the list after Yes or No took them (lit by Enter).
+func _keys_back() -> void:
+	var held := get_viewport().gui_get_focus_owner() if is_inside_tree() else null
+	if held == _yes or held == _no or held == null:
+		_list.grab_focus()
 
 
 ## Card [param card_name] large beside the list ([method PaneStyle.show_card]:
@@ -505,8 +535,14 @@ func show_large(card_name: String) -> void:
 
 
 ## The pointer over the list: the row under it shown large — once, not at
-## every move within the row; a right click reads it full screen.
+## every move within the row; a right click reads it full screen. Enter on
+## the card chosen lights Yes ([method VisitPane.light]): Enter again trades.
 func _hover_list(input: InputEvent) -> void:
+	if input.is_action_pressed("ui_accept"):
+		_list.accept_event()
+		if chosen != "" and not _yes.disabled:
+			VisitPane.light(_yes)
+		return
 	if PaneStyle.right_click(input):
 		var at := _list.get_item_at_position((input as InputEventMouseButton).position, true)
 		if _row_ready(at):
@@ -557,19 +593,48 @@ func _town_wares() -> bool:
 ## the whole list again — and the box left, as Escape in a save's name puts
 ## the old name back ([SaveSlotsPane]); the next Escape, or one in an empty
 ## box, closes the trader.
+## A letter typed on the list goes to the name box (the list's own search
+## would only jump to a first letter).
 func _input(input: InputEvent) -> void:
-	if _search == null or not _search.has_focus() or not input.is_action_pressed("ui_cancel"):
+	if _search == null or not is_visible_in_tree():
+		return
+	if not _search.has_focus():
+		var held := get_viewport().gui_get_focus_owner()
+		if PaneStyle.types_a_name(input) and (held == null or held == _list) and VisitPane.on_top(self):
+			_search.grab_focus()
+			_search.caret_column = _search.text.length()
+		return
+	if not input.is_action_pressed("ui_cancel"):
 		return
 	get_viewport().set_input_as_handled()
 	if _search.text == "":
 		if must_take():
-			_search.release_focus()
+			_list.grab_focus()
 		else:
 			done.emit()
 		return
 	_search.text = ""
-	_search.release_focus()
+	_list.grab_focus()
 	refresh()
+
+
+## THE D-PAD ON THE LIST (the pad layer on, [method
+## WorldScreen._pad_walk]): a row that way, true when it moved.
+func pad_walk(dir: Vector2, layer: Node) -> bool:
+	return PaneStyle.pad_walk_list(_list, dir, layer)
+
+
+## X's choice here ([method WorldScreen._pad_confirm]): Yes once a card is
+## chosen and can be had; else the list — the pointer put on its row
+## first, then that row chosen. Never a chip.
+func pad_first(layer: Node) -> Control:
+	if chosen != "" and not _yes.disabled:
+		return _yes
+	if _list.item_count == 0:
+		return null
+	if layer != null and layer.call("is_on", _list):
+		return _list
+	return PaneStyle.row_mark(_list, PaneStyle.key_row(_list))
 
 
 ## A button of the trader: the panes' own, a little smaller, at least 110

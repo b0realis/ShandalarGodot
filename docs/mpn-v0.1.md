@@ -18,8 +18,9 @@ remains the player guide and overview of the ShandalarGodot prototype.
 
 At the end of a duel, choose **Export MPN** on the left of the
 win/loss popup's bottom row and save the `.mpn` file. **OK** is on the right and
-remains the main action. In **Options → View past-played games**, choose a file
-and press **View**, or **Cancel** to return. The history viewer offers
+remains the main action. **Options → View past-played games** opens the
+history viewer on your newest recording; **Open MPN…** there opens a file kept
+elsewhere, and Escape (or B) closes the viewer back to Options. The viewer offers
 previous/next, first/last, a seek bar and automatic playback. Click a public
 card tile for its recorded rules text; **Info** shows the metadata. No card
 pack, card-art download or simulation is required to read an archive.

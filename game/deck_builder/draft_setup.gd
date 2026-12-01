@@ -11,6 +11,11 @@ var launching := false
 var _previous: Control
 var _previous_process: Node.ProcessMode
 var _returning := false
+## The control that held the ring when the setup opened (the button that
+## opened it), and whether its ring was hidden (a mouse click): it has the
+## ring again after Back ([method _exit_tree]).
+var _opener: WeakRef = null
+var _opener_hidden := true
 ## True while this setup turned `auto_accept_quit` off for the Deck Builder
 ## it covers ([method _enter_tree]).
 var _holds_window_close := false
@@ -45,6 +50,12 @@ static func open_on(previous: Control, into: DraftSetup = null) -> DraftSetup:
 	var setup := into if into != null else DraftSetup.new()
 	setup._previous = previous
 	setup._previous_process = previous.process_mode
+	# Before the hide, which takes the ring off it (smoothness campaign
+	# 2026-12-01).
+	var held := previous.get_viewport().gui_get_focus_owner()
+	if held != null:
+		setup._opener = weakref(held)
+		setup._opener_hidden = not held.has_focus(true)
 	previous.hide()
 	previous.process_mode = Node.PROCESS_MODE_DISABLED
 	previous.get_parent().add_child(setup)
@@ -154,6 +165,23 @@ func _exit_tree() -> void:
 				_previous._apply_music_switch()
 			else:
 				ShellMusic.play()
+			# THE RING BACK ON THE OPENER (smoothness campaign 2026-12-01):
+			# Back left nothing focused, and the arrows and the D-pad did
+			# nothing until Tab or the mouse.
+			if _opener != null:
+				_give_ring_back.call_deferred(_previous.get_viewport(), _opener, _opener_hidden)
+
+
+## After Back: the ring on [param opener] again, unless something took it
+## meanwhile (a question the builder under this asks) or it has gone.
+static func _give_ring_back(viewport: Viewport, opener: WeakRef, hidden: bool) -> void:
+	if not is_instance_valid(viewport) or viewport.gui_get_focus_owner() != null:
+		return
+	var control := opener.get_ref() as Control
+	if control == null or not control.is_inside_tree() or not control.is_visible_in_tree() \
+			or control.focus_mode == Control.FOCUS_NONE:
+		return
+	control.grab_focus(hidden)
 
 
 func _ready() -> void:
@@ -256,6 +284,10 @@ func _ready() -> void:
 	verify.pressed.connect(_open_verifier)
 	window.add_button("Back").pressed.connect(close_setup)
 	_refresh()
+	# The first button takes the ring (smoothness campaign 2026-12-01): the
+	# setup opened with nothing focused, the opener hidden under it.
+	if pool_button.is_visible_in_tree():
+		pool_button.grab_focus(_opener_hidden)
 
 
 ## The counts as they will launch: a number typed into a box without Enter

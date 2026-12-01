@@ -59,16 +59,33 @@ func test_viewer_opens_steps_seeks_and_keeps_current_game_after_invalid_file() -
 	assert_false(screen._export.disabled)
 	await get_tree().process_frame
 
+## The button opens the viewer over Options at once, the newest recording
+## open and selected (smoothness campaign 2026-12-01, F6); the viewer's
+## own Open MPN… still offers the requested file picker.
 func test_options_offer_the_requested_file_picker() -> void:
+	assert_true(archive.start(g, MpnArchive.metadata(g, "test"), folder))
+	g.concede(1)
+	archive.close()
+	Settings.set_value(GamePaths.KEY_RECORDS, folder, false)
 	var options: Control = load("res://game/options_screen.tscn").instantiate()
 	add_child_autofree(options)
 	var button: Button = options.find_child("ViewPastGames", true, false)
 	assert_not_null(button)
 	button.pressed.emit()
-	var picker: FileDialog
+	var viewer: PastGamesScreen
 	for child in options.get_children():
+		assert_false(child is FileDialog, "no file box before the viewer")
+		if child is PastGamesScreen: viewer = child
+	Settings.clear_value(GamePaths.KEY_RECORDS)
+	assert_not_null(viewer, "the viewer opens over Options at once")
+	assert_true(viewer.overlay)
+	assert_eq(viewer.current_path, archive.path, "the newest recording is open")
+	assert_true(viewer._games.is_selected(0), "and selected in the viewer's list")
+	viewer._open_picker()
+	var picker: FileDialog
+	for child in viewer.get_children():
 		if child is FileDialog: picker = child
-	assert_not_null(picker)
+	assert_not_null(picker, "Open MPN… offers the file picker")
 	assert_eq(picker.ok_button_text, "View")
 	assert_eq(picker.cancel_button_text, "Cancel")
 	picker.canceled.emit()

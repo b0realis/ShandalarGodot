@@ -19,18 +19,27 @@ const SHARED := {"Dry Spell": "hml", "Elvish Ranger": "all",
 ## Only JSON and strings are cached; never card objects or Callables.
 static var _records: Array = []
 static var _names: Array[String] = []
+## The two sets' printings, read once (smoothness campaign 2026-12-01: a
+## check read and parsed both files four times).
+static var _printings: Array = []
 
 static func printings() -> Array:
-	var rows: Array = JSON.parse_string(FileAccess.get_file_as_string(SOURCE + "cards.json"))
-	rows.append_array(JSON.parse_string(FileAccess.get_file_as_string(SOURCE + "cards_p02.json")))
-	return rows
+	if _printings.is_empty():
+		var rows: Array = JSON.parse_string(FileAccess.get_file_as_string(SOURCE + "cards.json"))
+		rows.append_array(JSON.parse_string(FileAccess.get_file_as_string(SOURCE + "cards_p02.json")))
+		_printings = rows
+	return _printings.duplicate(true)
 
 static func catalog_sets() -> Dictionary:
+	var rows := printings()
 	var sets := {}
 	for code in SET_COUNTS:
 		var members: Array[String] = []
-		for row in printings():
-			if row.set == code and not members.has(row.name): members.append(row.name)
+		var listed := {}
+		for row in rows:
+			if row.set == code and not listed.has(row.name):
+				listed[row.name] = true
+				members.append(row.name)
 		members.sort()
 		sets[code] = {"names": members, "named_cards": SET_COUNTS[code][1],
 			"published_printings": SET_COUNTS[code][0]}
@@ -177,14 +186,20 @@ static func _inspect(reader: ZIPReader, art_trusted := false, path := "") -> Dic
 	var artwork: Array = []
 	var additions := new_names()
 	additions.append_array(SHARED.keys())
+	# Looked up by name for every picture: a table, not a list scan
+	# (smoothness campaign 2026-12-01).
+	var adding := {}
+	for one in additions:
+		adding[one] = true
+	var rows := printings()
 	var seen := {}
 	var fallback := {}
-	for row in printings():
+	for row in rows:
 		var key: String = row.set + ":" + row.name
 		var stem := snake(row.name) + ("__" + String(row.collector_number) if seen.has(key) else "")
 		for suffix in [".jpg", "_card.jpg"]:
 			artwork.append(PREFIX + "art/" + row.set + "/" + stem + suffix)
-			if additions.has(row.name) and not fallback.has(row.name):
+			if adding.has(row.name) and not fallback.has(row.name):
 				artwork.append("skin/cardart/" + stem + suffix)
 		seen[key] = true
 		fallback[row.name] = true
@@ -214,7 +229,7 @@ static func _inspect(reader: ZIPReader, art_trusted := false, path := "") -> Dic
 		return {"ok": false, "why": "Pack 6 counts or names do not match Portal"}
 	var wanted_catalog := {"pack_format": 1, "pack_id": ID, "counts": COUNTS,
 		"sets": catalog_sets()}
-	if not _same(catalog, wanted_catalog) or cards != printings():
+	if not _same(catalog, wanted_catalog) or cards != rows:
 		return {"ok": false, "why": "Pack 6 checklist differs from the trusted Portal data"}
 	var sums := {}
 	for name in ["catalog.json", "cards.json", "README.txt"]:

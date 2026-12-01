@@ -22728,6 +22728,26 @@ Left: Veteran Bodyguard does not take the damage of an unblocked attacker
 sacrificed to deal it (Mogg Fanatic); the computer names the least risky
 card when no Demonic Consultation name is safe, rather than holding it.
 
+## 2026-12-01 — smoothness of play campaign (on main, not in a release)
+
+Round two of the owner's campaign: four read-only reviewers measured
+frames, waits and clicks with all ten packs on, then five fixers. 24
+findings, 21 fixed, three left for the owner (the World Magic advert on
+every town left, the player's own triggers stopping combat while an
+instant is in hand, the computer turn's step pauses). The worst: a town's
+Sell sold the last card the pointer crossed; a damage effect on the table
+froze the computer's combat (a Wizard's attack at 20 a side 1.1 s, now
+0.09 s); the title's pack badge switched packs on the drawing thread (up
+to 1.2 s, now 9 ms). Numbers and narrowings:
+`docs/campaign-2026-12-01.md`, "Round two". LAN stays protocol 33; saves
+stay v9.
+
+Left: the attack searches still run on the drawing thread (about 90 ms a
+declaration at 20 a side); Furnace of Rath keeps its forecasts (about
+550 ms at 20 a side); about 220 ms of pack mounting at start-up stays on
+the main thread; no Go! shortcut in Magic Battle; the Game Browser does
+not search on opening.
+
 ## Standing quality gates
 
 - `./run_tests.sh` green on every commit; new code ships with tests.

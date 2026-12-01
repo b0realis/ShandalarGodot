@@ -105,8 +105,9 @@ func test_sell_cards_in_a_town() -> void:
 	var sell := builder.find_child("SellButton", true, false) as Button
 	assert_not_null(sell)
 	builder._show_in_showcase(CardRegistry.get_card("Grizzly Bears"))
+	builder.sell_target("Grizzly Bears")   # the pointer rested on it
 	var price := CardShop.sell_price_at(player, slot, "Grizzly Bears")
-	assert_eq(sell.text, "Sell for %d" % price)
+	assert_eq(sell.text, AdventureBuilder.SELL_NAMED % ["Grizzly Bears", price])
 	var gold := player.gold
 	var owned := player.cards.size()
 	sell.pressed.emit()
@@ -156,8 +157,9 @@ func test_buying_and_reselling_karma_in_one_town_does_not_increase_the_purse() -
 	await get_tree().process_frame
 	var builder := screen.find_child("DeckBuilder", true, false) as AdventureBuilder
 	builder._show_in_showcase(CardRegistry.get_card("Karma"))
+	builder.sell_target("Karma")   # the pointer rested on it
 	var sell := builder.find_child("SellButton", true, false) as Button
-	assert_eq(sell.text, "Sell for %d" % price, "the displayed quote matches the shop")
+	assert_eq(sell.text, AdventureBuilder.SELL_NAMED % ["Karma", price], "the displayed quote matches the shop")
 	sell.pressed.emit()
 	assert_eq(player.gold, before, "no gold created by buying and immediately selling")
 	assert_eq(player.cards.size(), count, "the purchased copy was sold")

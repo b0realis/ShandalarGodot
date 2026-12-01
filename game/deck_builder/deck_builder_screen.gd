@@ -5330,6 +5330,7 @@ func _write_deck(then := Callable()) -> void:
 	_dirty = false
 	_slot_dirty[_slot] = false
 	_remember_file(_slot, path, deck.deck_name)
+	SetupScreen.remember_built_deck(path, deck.is_legal())
 	_say(DeckStore.saved_message(deck, path))
 	if then.is_valid():
 		then.call()

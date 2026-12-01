@@ -1834,9 +1834,43 @@ static func valor_option(g: MtgGame, pilot, s: CardInstance, window: String) -> 
 ## on the table — Blind Fury's doubling, an Inner Sanctum, Lichenthrope's
 ## counters — or Ogre Enforcer's single-source rule. Cheap: the combat
 ## maths asks it n x m times.
-static func combat_damage_is_shaped(g: MtgGame, victim: CardInstance) -> bool:
-	return not g.damage_effects.is_empty() or not g.static_damage_effects.is_empty() \
-		or (victim != null and victim.cur_lethal_needs_single_source)
+##
+## ONLY AN ENTRY THAT CAN REACH THIS DAMAGE (smoothness campaign
+## 2026-12-01): an entry the engine never applies to a creature's combat
+## damage from [param hitter] to [param victim] — a spell's damage only
+## (Benevolent Unicorn, Sulfuric Vapors), a player's damage only (Urza's
+## Armor, Energy Field), another creature's, another source's — made every
+## pair of every declaration a full engine forecast (up to a second a
+## declaration) for the answer the arithmetic gives. The tests are
+## [method DamageReplacements.applies]' own; such a pair reads as on the
+## same table without the entry. Null [param hitter]: any source.
+static func combat_damage_is_shaped(g: MtgGame, victim: CardInstance,
+		hitter: CardInstance = null) -> bool:
+	if victim != null and victim.cur_lethal_needs_single_source:
+		return true
+	for list in [g.damage_effects, g.static_damage_effects]:
+		for e in list:
+			if _reaches_combat_damage(e, victim, hitter):
+				return true
+	return false
+
+
+const _DAMAGE_FX := preload("res://engine/damage_replacements.gd")
+
+
+## Could damage entry [param e] apply to the combat damage [param hitter]
+## deals to [param victim]? Null for either: it could.
+static func _reaches_combat_damage(e: Dictionary, victim: CardInstance,
+		hitter: CardInstance) -> bool:
+	if bool(e.get("spell_only", false)):
+		return false   # a creature's combat damage is never a spell's
+	if hitter != null and int(e.get("source_id", -1)) >= 0 \
+			and hitter.id != int(e["source_id"]):
+		return false   # the next damage of another source
+	if victim != null and e.has("victims") and e.has("creatures_of") \
+			and not _DAMAGE_FX.covers_creature(e, victim):
+		return false   # a player's damage only, or another creature's
+	return true
 
 
 ## THE SOURCE SHIELD (Circle of Despair, Honorable Passage, Shadowbane,

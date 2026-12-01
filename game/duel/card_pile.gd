@@ -388,15 +388,72 @@ func _redress_rows(highlights: Array) -> void:
 ## was last populated with — and then every face has read its card afresh
 ## — false when its shape has moved (a land tapped, a glow lit) and the
 ## caller has to build it anew.
-func redress() -> bool:
+##
+## With [param turn_in_place] (the duel's table, campaign 2026-12-01,
+## smoothness) a row that tapped or untapped does not move the shape: the
+## rows are laid out again where [method populate] would put them
+## ([method _turn_rows]) and kept. Tapping five lands for a spell built the
+## whole pile again; an untap step built every pile on the seat's side.
+func redress(turn_in_place := false) -> bool:
 	if _cards.is_empty() or not _rows_stand():
 		return false
 	var highlights := _highlights_of(_cards, _hidden, _highlight_cb)
-	if _structure_key(_cards, _hidden, _click_cb, _highlight_cb, highlights) != _built_key:
-		return false
+	var key := _structure_key(_cards, _hidden, _click_cb, _highlight_cb, highlights)
+	if key != _built_key:
+		if not turn_in_place or _unturned(key) != _unturned(_built_key):
+			return false
+		_turn_rows(key)
 	_redress_rows(highlights)
 	kept_count += 1
 	return true
+
+
+## [param key] ([method _structure_key]) with every row read as flat.
+static func _unturned(key: Array) -> Array:
+	var out := key.duplicate()
+	var shapes: Array = []
+	for shape in key[key.size() - 1]:
+		shapes.append([false, shape[1]] if shape is Array else shape)
+	out[out.size() - 1] = shapes
+	return out
+
+
+## Lay the kept rows out for the turned flags of [param key] — the boxes,
+## the turn and the pile's size exactly as [method populate] sets them on
+## rows it builds — and start (or forget) the turn of each row that tapped
+## (or untapped), as a new row's [method MiniCard._ready] would.
+func _turn_rows(key: Array) -> void:
+	var was: Array = _built_key[_built_key.size() - 1]
+	var turned: Array = []
+	for shape in key[key.size() - 1]:
+		turned.append(shape is Array and bool(shape[0]))
+	var boxes := layout_boxes(turned, _hidden or collapsed)
+	var span := boxes[0]
+	var at := 0
+	for child in get_children():
+		if not (child is Button) or child.is_queued_for_deletion():
+			continue
+		var holder := child as Button
+		holder.position = boxes[at].position
+		holder.size = boxes[at].size
+		var face := _face_in(holder)
+		if face != null:
+			face.face_down = (_cards[at] as CardInstance).face_down
+			if turned[at]:
+				MiniCard.aim_turn(face, boxes[at].size)
+			else:
+				face.size = MiniCard.SIZE
+				face.position = Vector2.ZERO
+				face.pivot_offset = Vector2.ZERO
+				face.rotation_degrees = 0.0
+			if (was[at] is Array and bool(was[at][0])) != bool(turned[at]):
+				if not turned[at]:
+					face.drop_untap_arrow()
+				face.tap_turn()
+		span = span.merge(boxes[at])
+		at += 1
+	custom_minimum_size = span.size
+	_built_key = key
 
 
 ## The cards the pile was last populated with, in order.

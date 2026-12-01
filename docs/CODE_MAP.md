@@ -541,6 +541,20 @@ Version 0.70.11, Android version code 70011; `docs/releases/0.70.11.md`,
   mark-only revision never stales the other seat's command);
   `compatibility.gd` (same version, other build); `lobby.gd` ("Other
   build"); `duel_projection.gd` (`LanUnsupported.mark`).
+- Smoothness (round two): `DuelScreen._auto_pass_applies` (the player's
+  own item passes when nothing could answer it), `CardPile.redress(turn_in_place)`,
+  `MiniCard.drop_untap_arrow`, `dual_land_text_box.gd` (a 23-pixel tile);
+  `engine/ai/mirage_tactics.gd` `combat_damage_is_shaped`,
+  `combat_search.gd`/`combat_study.gd` (repeated nodes' answers kept),
+  `engine/legend_rule.gd` `twins`; `engine/card_registry.gd` `_drop_pool`,
+  `_free_retired`; `game/card_packs.gd` `_scripts_of`, `_mount`,
+  `rescan_in_background`, `is_rescanning`; `game/main.gd` `_switch_pack`;
+  `game/adventure/adventure_player.gd` `LIST_CACHE`, `_write_list_cache`;
+  `game/adventure/world/card_list_pane.gd` (keys, pad, a name box over 60
+  names); `game/deck_builder/adventure_builder.gd` (Sell names the card
+  rested on); `OptionsScreen.open_past_games`, `_fill_plugins_line`;
+  `PastGamesScreen.open_newest`; `SetupScreen.remember_built_deck`;
+  `lobby.gd` (the ring kept by key; `lan_deck_name`, `lan_deck_group`).
 - Tests: `tests/**/test_c1201_*.gd`.
 
 ## 0.70.18, folded (2026-11-29) — older packs accepted again

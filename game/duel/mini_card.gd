@@ -2134,6 +2134,20 @@ func _kill_turn() -> void:
 	_turn = null
 
 
+## A KEPT CARD THAT UNTAPS WHERE IT STANDS (campaign 2026-12-01,
+## smoothness: [method DuelScreen._turn_slot], [method CardPile.redress])
+## lets go of the "This card will untap" arrow, which only a tapped card
+## wears and [method _ensure_overlay] made when it tapped, so it holds what
+## a card built flat holds. Built again, as ever, the next time it taps.
+func drop_untap_arrow() -> void:
+	if not _overlays.has(State.WILL_UNTAP):
+		return
+	var arrow: Control = _overlays[State.WILL_UNTAP]
+	_overlays.erase(State.WILL_UNTAP)
+	remove_child(arrow)
+	arrow.queue_free()
+
+
 ## Drop turns whose card object is gone. The book outlives a duel, so
 ## without this a finished game's entries are dead weight — and, worse, a
 ## later card landing on a recycled object id would arrive already turned.

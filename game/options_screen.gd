@@ -131,11 +131,7 @@ func _ready() -> void:
 	content.add_child(UiChrome.body_label("Game records:"))
 	var past := UiChrome.menu_button("View past-played games", Vector2(320, 36))
 	past.name = "ViewPastGames"
-	past.pressed.connect(func() -> void: MpnFiles.choose(self, func(path: String) -> void:
-		var viewer := PastGamesScreen.new()
-		viewer.overlay = true
-		add_child(viewer)
-		viewer.open_record(path)))
+	past.pressed.connect(func() -> void: open_past_games())
 	content.add_child(past)
 
 	content.add_child(UiChrome.body_label("Booster Draft:"))
@@ -178,7 +174,7 @@ func _ready() -> void:
 
 	content.add_child(UiChrome.body_label("AI pace in duels (seconds/action):"))
 	var pace := HSlider.new()
-	pace.tooltip_text = "Normal delay between computer actions. New opponent spells and abilities stay visible for at least two seconds before the computer acts again. If you can respond, the duel waits for you."
+	pace.tooltip_text = "Normal delay between computer actions. New opponent spells and abilities stay visible for two seconds before the computer acts again; Space or Return cuts that short. If you can respond, the duel waits for you."
 	pace.min_value = 0.1
 	pace.max_value = 1.5
 	pace.step = 0.05
@@ -624,6 +620,21 @@ func _add_card_packs_section(content: VBoxContainer) -> void:
 	content.add_child(row)
 
 
+## PAST GAMES AT ONCE (smoothness campaign 2026-12-01): `View past-played
+## games` opens the viewer over this screen with the newest recording open
+## and selected in its own list — a file box first was four steps to watch
+## the last duel again, and its Cancel showed nothing. The viewer's `Open
+## MPN…` keeps the file box for a file kept elsewhere. [param directory]
+## is the records folder ("" the game's own; tests give theirs).
+func open_past_games(directory := "") -> PastGamesScreen:
+	var viewer := PastGamesScreen.new()
+	viewer.overlay = true
+	viewer.archive_directory = directory
+	add_child(viewer)
+	viewer.open_newest()
+	return viewer
+
+
 ## The `Adventure plugins folder:` row's words: the folder, and how many
 ## plugins the game found in all its places ([AdventurePlugins]).
 static func adventure_plugins_line(shown: String, count: int) -> String:
@@ -759,11 +770,13 @@ func _add_skin_section(content: VBoxContainer) -> void:
 		# The adventure plugins' folder beside the card folder (adventure
 		# plugins, 2026-11-10): one line, its place and what is found; the
 		# Embark's plugins window ticks them.
+		# Its words are written when the "?" opens ([method
+		# _fill_plugins_line]): the count scans every plugin folder, 75 ms
+		# after the title and up to a second in a fresh start, and only the
+		# "?" window says it (smoothness campaign 2026-12-01).
 		var plugins := _place_label("AdventurePluginsFolder", "Adventure plugins — a .zip "
 			+ "or a folder each, data only — are found here and ticked in the Embark's "
 			+ "plugins window. The expanded_adventure_folder key in settings.cfg moves it.")
-		plugins.text = adventure_plugins_line(GamePaths.shown(GamePaths.expanded_adventure_folder()),
-			AdventurePlugins.all().size())
 		places.add_child(plugins)
 		places.add_child(_place_label("PortraitsFolder", "A PNG, JPG or WEBP "
 			+ "placed here joins the 1997 faces in the portrait chooser; the file "
@@ -830,6 +843,7 @@ static func short_places(line: String, places: Array = []) -> String:
 ## what it is for (the lines and their long forms, as they stood in the
 ## list), then how a place is moved.
 func skin_places_words() -> String:
+	_fill_plugins_line()
 	var parts: Array[String] = []
 	for kind in SkinPack.KINDS:
 		var status := find_child("SkinStatus_" + kind, true, false) as Label
@@ -843,6 +857,16 @@ func skin_places_words() -> String:
 				continue
 			parts.append(label.text if label.tooltip_text == "" else "%s\n%s" % [label.text, label.tooltip_text])
 	return "\n\n".join(parts)
+
+
+## The `Adventure plugins folder:` line, counted now: the folders are
+## scanned once a session ([method AdventurePlugins.all]), when the "?"
+## first asks, not when Options opens.
+func _fill_plugins_line() -> void:
+	var plugins := find_child("AdventurePluginsFolder", true, false) as Label
+	if plugins != null:
+		plugins.text = adventure_plugins_line(GamePaths.shown(GamePaths.expanded_adventure_folder()),
+			AdventurePlugins.all().size())
 
 
 ## The window the "?" opens, over this screen; the ring comes back to the

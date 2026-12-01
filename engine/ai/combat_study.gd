@@ -16,8 +16,20 @@ var damage_only := false
 var responses: Array[Dictionary] = []
 var _limit := 0
 var _best: Dictionary = {}
+## Per model (instance id): exchange outcomes and gang orders by
+## [method _key] (smoothness campaign 2026-12-01: an int key per model,
+## not a formatted string per lookup — the same tables, the same answers).
 var _outcomes: Dictionary = {}
 var _orders: Dictionary = {}
+var _otab: Dictionary = {}       # [member _outcomes] of [member model]
+var _gtab: Dictionary = {}       # [member _orders] of [member model]
+var _tab_id := 0                 # the model they are for
+var _tab_ours := true            # ...and the side that attacks
+var _can_block := PackedInt64Array()   # per attacker: who may block it
+var _free_mask := 0              # who is free to block in this answer
+var _reply: AiCombatStudy = null    # the counterattack's study, reused
+var _swings: Dictionary = {}     # their attackers' mask -> moves
+var _replies: Dictionary = {}    # (theirs, ours, allowance) -> [value, nodes]
 
 
 func _init(p_model: CombatSearch) -> void:
@@ -48,15 +60,74 @@ func best_attack() -> int:
 ## Block maps use model indices: defender -> attacker. Their best answer
 ## minimises the attacking side's gain, rather than ranking each body alone.
 func blocks(attack_mask: int, allowance := -1) -> Dictionary:
+	return _best_blocks(attack_mask, allowance).duplicate(true)
+
+
+## [method blocks] without the copy: the study's own result, read at once.
+func _best_blocks(attack_mask: int, allowance := -1) -> Dictionary:
+	_use_model(model)
+	# Who may block this time (a counterattack frees our survivors anew).
+	_free_mask = 0
+	var defenders := model.size_theirs() if ours_attacks else model.size_ours()
+	for defender in defenders:
+		if (model.d_free[defender] if ours_attacks else model.a_free[defender]) != 0:
+			_free_mask |= 1 << defender
 	_limit = mini(budget, nodes + (budget if allowance < 0 else allowance))
-	var fallback := _exchange_result(attack_mask, {})
+	# The answer with no blocks is fixed with the model: kept, read only.
+	var fallbacks: Dictionary = _gtab[-3 if ours_attacks else -4]
+	var fallback_key := Vector2i(attack_mask, chump_threshold)
+	var fallback: Dictionary = fallbacks.get(fallback_key, {})
+	if fallback.is_empty():
+		fallback = _exchange_result(attack_mask, {})
+		fallbacks[fallback_key] = fallback
 	_best = {"value": INF}
 	var attackers: Array[int] = []
 	var n := model.size_ours() if ours_attacks else model.size_theirs()
 	for i in n:
 		if attack_mask & (1 << i): attackers.append(i)
 	_assign(attackers, 0, 0, {}, attack_mask)
-	return (fallback if is_inf(float(_best["value"])) else _best).duplicate(true)
+	return fallback if is_inf(float(_best["value"])) else _best
+
+
+## Make [param m] the model, with its tables.
+func _use_model(m: CombatSearch) -> void:
+	model = m
+	var id := m.get_instance_id()
+	if id == _tab_id and ours_attacks == _tab_ours:
+		return
+	_tab_id = id
+	_tab_ours = ours_attacks
+	if not _outcomes.has(id):
+		_outcomes[id] = {}
+		_orders[id] = {}
+	_otab = _outcomes[id]
+	_gtab = _orders[id]
+	# Per attacker: the bodies that may legally block it — fixed with the
+	# model (kept beside its gang orders under a key no gang uses).
+	var side := -1 if ours_attacks else -2
+	var known: Variant = _gtab.get(side)
+	if known == null:
+		var rows := PackedInt64Array()
+		var attackers := m.size_ours() if ours_attacks else m.size_theirs()
+		var defenders := m.size_theirs() if ours_attacks else m.size_ours()
+		for attacker in attackers:
+			var bits := 0
+			for defender in defenders:
+				var cell := attacker * m.size_theirs() + defender if ours_attacks \
+					else defender * m.size_theirs() + attacker
+				if (m.block_ours[cell] if ours_attacks else m.block_theirs[cell]) != 0:
+					bits |= 1 << defender
+			rows.append(bits)
+		known = rows
+		_gtab[side] = rows
+		_gtab[side - 2] = {}   # [method _best_blocks]' answers with no blocks
+	_can_block = known
+
+
+## One exchange's key in this model's tables: who attacks, which side, and
+## the mask of the bodies blocking it.
+func _key(attacker: int, mask: int) -> int:
+	return (attacker * 2 + (1 if ours_attacks else 0)) * 4294967296 + mask
 
 
 func _assign(attackers: Array[int], index: int, used: int,
@@ -68,22 +139,22 @@ func _assign(attackers: Array[int], index: int, used: int,
 				or (is_equal_approx(float(result["value"]), float(_best["value"]))
 					and int(result["damage"]) == int(_best.get("damage", -1))
 					and assignments.size() < _best.get("blocks", {}).size()):
+			result["blocks"] = assignments.duplicate()   # kept: a copy of the walk's map
 			_best = result
 		return
 	var attacker := attackers[index]
-	var legal: Array[int] = []
-	var count := model.size_theirs() if ours_attacks else model.size_ours()
-	for defender in count:
-		if used & (1 << defender): continue
-		var free := model.d_free[defender] if ours_attacks else model.a_free[defender]
-		var cell := attacker * model.size_theirs() + defender if ours_attacks \
-			else defender * model.size_theirs() + attacker
-		var valid := model.block_ours[cell] if ours_attacks else model.block_theirs[cell]
-		if free != 0 and valid != 0: legal.append(defender)
-	var choices := _ordered_gangs(attacker, legal)
+	# The free bodies that may legally block it and are not yet blocking.
+	var legal_mask := _free_mask & int(_can_block[attacker]) & ~used
+	var choices: Variant = _gtab.get(_key(attacker, legal_mask))
+	if choices == null:
+		var legal: Array[int] = []
+		var count := model.size_theirs() if ours_attacks else model.size_ours()
+		for defender in count:
+			if legal_mask & (1 << defender): legal.append(defender)
+		choices = _ordered_gangs(attacker, legal, legal_mask)
 	# Visit promising exchanges first, but score complete assignments. Every
 	# blocker has one shared bit: it cannot answer two attackers at once.
-	for gang in choices:
+	for gang in (choices as Array):
 		if nodes >= _limit: break
 		var taken := used
 		for defender in gang:
@@ -93,30 +164,40 @@ func _assign(attackers: Array[int], index: int, used: int,
 		for defender in gang: assignments.erase(int(defender))
 
 
-func _ordered_gangs(attacker: int, legal: Array[int]) -> Array:
-	var key := _exchange_key(attacker, legal)
-	if _orders.has(key): return _orders[key]
+func _ordered_gangs(attacker: int, legal: Array[int], legal_mask: int) -> Array:
+	var key := _key(attacker, legal_mask)
+	var known: Variant = _gtab.get(key)
+	if known != null: return known
 	var choices: Array = [[]]
 	choices.append_array(model._gangs_of(legal, model.gang_bounds(attacker, ours_attacks)))
-	var ranked: Array = []
-	for gang in choices: ranked.append({"gang": gang, "value": _exchange(attacker, gang)})
-	ranked.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		return float(a["value"]) < float(b["value"]))
-	choices = ranked.map(func(entry: Dictionary) -> Array: return entry["gang"])
-	_orders[key] = choices
-	return choices
-
-
-func _exchange_key(attacker: int, gang: Array) -> String:
-	var mask := 0
-	for defender in gang: mask |= 1 << int(defender)
-	return "%d:%d:%d:%d" % [model.get_instance_id(), int(ours_attacks), attacker, mask]
+	# Ranked by the exchange each gives, as positions over one value list:
+	# the same comparisons as ranking the gangs themselves, so the same order.
+	var values := PackedFloat64Array()
+	var ranked: Array[int] = []
+	for i in choices.size():
+		values.append(_exchange(attacker, choices[i]))
+		ranked.append(i)
+	ranked.sort_custom(func(a: int, b: int) -> bool: return values[a] < values[b])
+	var out: Array = []
+	for i in ranked: out.append(choices[i])
+	_gtab[key] = out
+	return out
 
 
 func _outcome(attacker: int, gang: Array) -> Array:
-	var key := _exchange_key(attacker, gang)
-	if not _outcomes.has(key): _outcomes[key] = model.resolve_block(attacker, gang, ours_attacks)
-	return _outcomes[key]
+	var mask := 0
+	for defender in gang: mask |= 1 << int(defender)
+	return _outcome_of(attacker, gang, mask)
+
+
+## [method _outcome] with the gang's [param mask] already known.
+func _outcome_of(attacker: int, gang: Array, mask: int) -> Array:
+	var key := _key(attacker, mask)
+	var known: Variant = _otab.get(key)
+	if known == null:
+		known = model.resolve_block(attacker, gang, ours_attacks)
+		_otab[key] = known
+	return known
 
 
 func _exchange(attacker: int, gang: Array) -> float:
@@ -138,7 +219,7 @@ func _evaluate(mask: int, assignments: Dictionary, count_node: bool) -> Dictiona
 		if ours_attacks and not (mask & (1 << target)): continue
 		if not ours_attacks and not assignments.has(target): continue
 		nodes += 1
-		model = response["model"]
+		_use_model(response["model"])
 		var alternative := _exchange_result(mask, assignments)
 		# A card is spent only when it changes the exchange enough to pay
 		# for it. Winning now outranks that opportunity cost.
@@ -148,7 +229,7 @@ func _evaluate(mask: int, assignments: Dictionary, count_node: bool) -> Dictiona
 		if _prefers(alternative, result, ours_attacks):
 			result = alternative
 			result["trick_target"] = target
-	model = base
+	_use_model(base)
 	# Pump spells expire before the reply. Only casualties carry forward;
 	# the counterattack reads the unmodified public model.
 	if ours_attacks and counterattack and count_node and nodes < _limit \
@@ -182,28 +263,34 @@ func _exchange_result(mask: int, assignments: Dictionary) -> Dictionary:
 	var chump_damage := 0
 	var chump_value := 0.0
 	var count := model.size_ours() if ours_attacks else model.size_theirs()
+	var attacker_values := model.a_val if ours_attacks else model.d_val
+	var defender_values := model.d_val if ours_attacks else model.a_val
+	var life := _defender_life()
 	for attacker in count:
 		if not (mask & (1 << attacker)): continue
 		var gang: Array[int] = []
+		var gang_mask := 0
 		for defender in assignments:
-			if int(assignments[defender]) == attacker: gang.append(int(defender))
-		var outcome := _outcome(attacker, gang)
+			if int(assignments[defender]) == attacker:
+				gang.append(int(defender))
+				gang_mask |= 1 << int(defender)
+		var outcome := _outcome_of(attacker, gang, gang_mask)
 		if bool(outcome[0]):
 			attacker_dead |= 1 << attacker
-			value -= _attacker_value(attacker)
+			value -= attacker_values[attacker]
 		defender_dead |= int(outcome[1])
 		damage += int(outcome[2])
 		# Throwaway blocks are a last resort, not a way to cash every
 		# small body in for life while comfortably ahead of lethal.
-		if not bool(outcome[0]) and not gang.is_empty() \
-				and gang.all(func(d: int) -> bool: return int(outcome[1]) & (1 << d)):
-			chump_damage += maxi(int(_outcome(attacker, [])[2])
+		if not bool(outcome[0]) and gang_mask != 0 \
+				and (int(outcome[1]) & gang_mask) == gang_mask:
+			chump_damage += maxi(int(_outcome_of(attacker, [], 0)[2])
 				- int(outcome[2]), 0)
-			for d in gang: chump_value += _defender_value(d)
+			for d in gang: chump_value += defender_values[d]
 	for defender in (model.size_theirs() if ours_attacks else model.size_ours()):
-		if defender_dead & (1 << defender): value += _defender_value(defender)
-	value += CombatSearch._fdv(damage, _defender_life())
-	if _defender_life() - damage - chump_damage > chump_threshold:
+		if defender_dead & (1 << defender): value += defender_values[defender]
+	value += CombatSearch._fdv(damage, life)
+	if life - damage - chump_damage > chump_threshold:
 		value += chump_value * 2.0
 		# ...AND THE LIFE IT SAVED IS NO SAVING up here (bug hunt
 		# 2026-10-21): the surcharge alone left a small body cheaper than
@@ -212,11 +299,13 @@ func _exchange_result(mask: int, assignments: Dictionary) -> Dictionary:
 		# with it, "a way to cash every small body in for life" exactly.
 		# Above the panic line the face damage a throwaway block stops is
 		# counted as taken, so the block is never the better line.
-		value += CombatSearch._fdv(damage + chump_damage, _defender_life()) \
-			- CombatSearch._fdv(damage, _defender_life())
-	if damage >= _defender_life():
+		value += CombatSearch._fdv(damage + chump_damage, life) \
+			- CombatSearch._fdv(damage, life)
+	if damage >= life:
 		value = CombatSearch.LOSS
-	return {"value": value, "damage": damage, "blocks": assignments.duplicate(),
+	# "blocks" is the walk's own map: [method _assign] copies it into the
+	# result it keeps; every other result is read and dropped at once.
+	return {"value": value, "damage": damage, "blocks": assignments,
 		"attacker_dead": attacker_dead, "defender_dead": defender_dead}
 
 
@@ -225,29 +314,47 @@ func _counterattack_value(theirs: int, ours: int, allowance: int) -> float:
 	for i in model.size_theirs():
 		if theirs & (1 << i): attackers.append(i)
 	if attackers.is_empty() or allowance <= 0: return 0.0
+	# THE SAME REPLY, ONCE (smoothness campaign 2026-12-01): the reply is a
+	# pure function of who swings back, who is left to block and the
+	# allowance — many leaves of one study leave the same two boards — so
+	# its value and the nodes it spent are kept and counted again.
+	var memo_key := Vector3i(theirs, ours, allowance)
+	var known: Variant = _replies.get(memo_key)
+	if known != null:
+		nodes += int(known[1])
+		return float(known[0])
 	var old_free := model.a_free.duplicate()
 	for i in model.size_ours(): model.a_free[i] = 1 if ours & (1 << i) else 0
-	var reply := AiCombatStudy.new(model)
 	# The model's damage characteristics are fixed for this study. Share
 	# public exchange/order memo tables across reply searches, not across
 	# real game decisions. Legality keys include the available blocker mask.
-	reply._outcomes = _outcomes
-	reply._orders = _orders
-	reply.ours_attacks = false
-	reply.counterattack = false
+	# One reply study serves every leaf: fresh counters, the same tables.
+	if _reply == null:
+		_reply = AiCombatStudy.new(model)
+		_reply._outcomes = _outcomes
+		_reply._orders = _orders
+		_reply.ours_attacks = false
+		_reply.counterattack = false
+	var reply := _reply
+	reply.model = model
+	reply.nodes = 0
 	reply.chump_threshold = chump_threshold
 	reply.budget = allowance
-	var moves := model._their_subsets(attackers)
+	var moves: Array = _swings.get(theirs, [])
+	if moves.is_empty():
+		moves = model._their_subsets(attackers)
+		_swings[theirs] = moves
 	var slice := maxi(1, allowance / maxi(moves.size(), 1))
 	var worst := 0.0
 	for move in moves:
 		if reply.nodes >= allowance: break
 		var mask := 0
 		for i in move: mask |= 1 << int(i)
-		var answer := reply.blocks(mask, slice)
+		var answer := reply._best_blocks(mask, slice)
 		worst = maxf(worst, float(answer["value"]))
 	model.a_free = old_free
 	nodes += reply.nodes
+	_replies[memo_key] = [-worst, reply.nodes]
 	return -worst
 
 

@@ -86,6 +86,9 @@ var _waiting_text := ""
 var _pack_notice: Control
 var _pack_warning: Control
 var _version_label: Label
+## The globe that opens the lobby, which takes the ring back when the
+## lobby closes ([method _open_manalink_notice]).
+var _manalink_button: Button
 
 
 func _ready() -> void:
@@ -303,6 +306,7 @@ func _ready() -> void:
 	online.tooltip_text = "SGManalink - Magic duels and tournaments with players on your local network. No account, no Internet."
 	online.size_flags_horizontal = Control.SIZE_SHRINK_END
 	online.pressed.connect(_open_manalink_notice)
+	_manalink_button = online
 	status.add_child(online)
 	var globe := ManalinkGlobe.new()
 	globe.name = "Globe"
@@ -406,11 +410,16 @@ func _ready() -> void:
 ## three that cost a dead click cold — the setup screen, the deck builder
 ## and the SGManalink lobby. [ScreenWarmup] says why and what it costs;
 ## nothing here waits for them, and a click that comes first joins the
-## load in flight.
+## load in flight. Options, Help and the Embark screen too since the
+## smoothness campaign of 2026-12-01 (F4): their first click loaded for
+## 276-318 ms, 12 ms and 593-663 ms on the desk.
 const WARM_SCREENS: Array[String] = [
 	"res://game/setup_screen.tscn",
 	"res://game/deck_builder/deck_builder_screen.tscn",
 	"res://game/sgmanalink/lobby.gd",
+	"res://game/options_screen.tscn",
+	"res://game/help/help_screen.tscn",
+	"res://game/adventure/embark_screen.tscn",
 ]
 
 
@@ -506,7 +515,7 @@ func _open_pack_notice(id: String) -> void:
 	_pack_notice = UiChrome.action_popup(self, "%s — %s" % [
 		CardPacks.label_for(id), info.get("name", "Card pack")], body, [
 		{"label": "Enable", "name": "Enable", "disabled": enabled or not refusal.is_empty(),
-			"callable": CardPacks.set_enabled.bind(id, true)},
+			"callable": _switch_pack.bind(id, true)},
 		{"label": "Disable", "name": "Disable", "disabled": not enabled or not refusal.is_empty(),
 			"callable": _request_disable_pack.bind(id)},
 		{"label": "Close", "name": "Close"},
@@ -514,10 +523,22 @@ func _open_pack_notice(id: String) -> void:
 	_pack_notice.tree_exited.connect(func() -> void: _pack_notice = null)
 
 
+## A pack switched from its notice, the card pool rebuilt on a thread as
+## the Card Packs page has it rebuilt (smoothness campaign 2026-12-01, F1:
+## the notice stood frozen with the button held down, 0.35 s with ten
+## packs, 1.25 s the first time). Meanwhile the version corner says
+## "loading cards…" and a card screen pressed waits for the pool
+## ([method _open]); where no thread may run, it is rebuilt here as before.
+func _switch_pack(id: String, on: bool) -> void:
+	var ids: Array[String] = [id]
+	CardPacks.set_enabled_many(ids, on, true)
+	_refresh_version()
+
+
 func _request_disable_pack(id: String) -> void:
 	var warning := CardPacks.disable_warning(id)
 	if warning == "":
-		CardPacks.set_enabled(id, false)
+		_switch_pack(id, false)
 		return
 	if is_instance_valid(_pack_warning):
 		return
@@ -525,7 +546,7 @@ func _request_disable_pack(id: String) -> void:
 		warning, [
 			{"label": "Keep enabled", "name": "KeepEnabled"},
 			{"label": "Disable anyway", "name": "DisableAnyway",
-				"callable": CardPacks.set_enabled.bind(id, false)},
+				"callable": _switch_pack.bind(id, false)},
 		], 570.0)
 	_pack_warning.tree_exited.connect(func() -> void: _pack_warning = null)
 
@@ -568,8 +589,31 @@ func _unhandled_input(event: InputEvent) -> void:
 func _open_manalink_notice() -> void:
 	if is_instance_valid(_manalink_notice):
 		return
+	var viewport := get_viewport()
+	var before: Control = viewport.gui_get_focus_owner() if viewport != null else null
 	_manalink_notice = load("res://game/sgmanalink/lobby.gd").new()
 	add_child(_manalink_notice)
+	# THE RING BACK TO THE GLOBE (smoothness campaign 2026-12-01, F8): the
+	# lobby closed left nothing focused, and the arrows and a pad's D-pad
+	# did nothing until Tab or the mouse. As the title's popups give it
+	# back ([UiChrome]), the button that opened it takes it — the globe,
+	# shown as it was (a click's focus shows no ring).
+	var opener: Control = before if before != null else _manalink_button
+	var hidden := before == null or not before.has_focus(true)
+	_manalink_notice.tree_exited.connect(_ring_back.bind(weakref(opener), hidden))
+
+
+## [param was] takes the ring back once a window over the title closed,
+## while it is still on the title and nothing else holds it.
+func _ring_back(was: WeakRef, hidden: bool) -> void:
+	var viewport: Viewport = get_viewport() if is_inside_tree() else null
+	if viewport == null or viewport.gui_get_focus_owner() != null:
+		return
+	var control := was.get_ref() as Control
+	if control == null or not control.is_inside_tree() or not control.is_visible_in_tree() \
+			or control.focus_mode == Control.FOCUS_NONE:
+		return
+	control.grab_focus(hidden)
 
 
 ## [constant DEBUG_WIN_FLAG] among [param args]: the duel screen's debug

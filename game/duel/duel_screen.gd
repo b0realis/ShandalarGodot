@@ -5596,9 +5596,7 @@ func _maybe_schedule_ai() -> void:
 	if Engine.get_process_frames() - _ai_thought_frame <= 1:
 		wait = dwell_after_thinking(wait, _ai_thought_seconds)
 	_ai_thought_seconds = 0.0
-	wait = maxf(wait, _opponent_action_wait())
-	get_tree().create_timer(wait).timeout.connect(
-		_ai_step, CONNECT_ONE_SHOT)
+	_arm_ai_timer(maxf(wait, _opponent_action_wait()), wait)
 
 
 ## THE COMPUTER WAITS FOR A CAST'S OWN QUESTION (gap review 2026-11-10;
@@ -5611,6 +5609,47 @@ func _maybe_schedule_ai() -> void:
 ## and Cancel redraw, and the redraw arms a fresh dwell.
 func _cast_window_open() -> bool:
 	return _x_dialog != null or _search_dialog != null or _mode_overlay != null
+
+
+# --- campaign 2026-12-01 (smoothness): the reading pause, exact and hurried ---
+## The one timer the computer's next act waits on, while it runs; how long
+## of it was the pace's own dwell; and when it was armed.
+var _ai_timer: SceneTreeTimer = null
+var _ai_timer_dwell := 0.0
+var _ai_timer_from := 0
+
+
+## Arm the computer's next act [param wait] seconds from now — THE ONE PLACE
+## ITS TIMER IS MADE ([method _maybe_schedule_ai], and [method _ai_step]'s
+## wait for what is left of a reading pause). [param dwell] is the part of
+## the wait that is the pace's own, kept for [method _hurry_opponent_action].
+func _arm_ai_timer(wait: float, dwell: float) -> void:
+	_ai_pending = true
+	_ai_timer_dwell = minf(dwell, wait)
+	_ai_timer_from = Time.get_ticks_msec()
+	_ai_timer = get_tree().create_timer(wait)
+	_ai_timer.timeout.connect(_ai_step, CONNECT_ONE_SHOT)
+
+
+## THE READING PAUSE CAN BE HURRIED (campaign 2026-12-01, smoothness): the
+## bar's two keys — Space and Return, the pad's buttons for them — end the
+## [constant OPPONENT_ACTION_SECONDS] a computer's new spell or ability
+## stands on the chain, as they end the coin toss and the dying count. The
+## computer then acts once its ordinary dwell is over, and nothing else
+## changes: the player's own window to answer comes after that act, as
+## before. True when a pause was running and is now cut short.
+func _hurry_opponent_action() -> bool:
+	if not _ai_pending or _ai_timer == null or mode != Mode.NORMAL \
+			or _pending_card != null or _modal_open():
+		return false
+	var now := Time.get_ticks_msec()
+	if _pace_action_until <= now:
+		return false
+	_pace_action_until = 0
+	var dwell_left := maxf(0.0, _ai_timer_dwell - float(now - _ai_timer_from) / 1000.0)
+	_ai_timer.time_left = minf(_ai_timer.time_left, dwell_left)
+	return true
+# --- end campaign 2026-12-01 ---
 
 
 func _ai_step() -> void:
@@ -5635,8 +5674,14 @@ func _ai_step() -> void:
 	if pid != -1:
 		# A short dwell may already have been armed when this spell appeared.
 		# Let the same scheduler finish its reading time before any next act.
-		if _opponent_action_wait() > 0.0:
-			_maybe_schedule_ai()
+		# ONLY WHAT IS LEFT OF IT (campaign 2026-12-01, smoothness): the
+		# timer counts whole frames and can fire a frame early, and a fresh
+		# full dwell on top made 6 of 7 two-second pauses 2.35 s.
+		var reading := _opponent_action_wait()
+		if reading > 0.0:
+			if not is_inside_tree():
+				return
+			_arm_ai_timer(reading, 0.0)
 			return
 		# The opt-in timing log ([PerfLog]): the decision runs on the
 		# thread that draws the screen, so its length is a frozen screen.
@@ -7750,12 +7795,21 @@ func _auto_pass_applies() -> bool:
 	# the order was given in: an automatic pass is exactly the thing a
 	# Stop says "cannot pass automatically". On your own turn the three
 	# defaults (PhaseStops.default_masks()) are what this catches.
+	#
+	# ...EXCEPT WHILE YOUR OWN SPELL OR ABILITY IS ON TOP OF THE CHAIN
+	# (campaign 2026-12-01, smoothness): passing so that it resolves does
+	# not leave the phase — the duel comes back to it with the chain empty,
+	# where the Stop (and the rest mark below) holds as before — and (b)
+	# above has already held the window for a player who could answer it.
+	# Every creature cast in a stopped main phase cost one more Done.
 	var here := _phase_key()
-	if stops != null and stops.is_marked(here[0], here[1], here[2]):
+	var own_on_top := not game.stack.is_empty() \
+		and (game.stack.back() as StackItem).controller == _human_seat()
+	if not own_on_top and stops != null and stops.is_marked(here[0], here[1], here[2]):
 		return false
 	# ...and the phase a Run to / Go to / Done order stopped in, which the
 	# player named and is therefore standing in on purpose.
-	if here == _rested_at:
+	if not own_on_top and here == _rested_at:
 		return false
 	# manual p.112's third condition, the owner's "something castable".
 	if _has_affordable_fast_effect(_human_seat()):
@@ -12027,7 +12081,10 @@ func _slot_key(cards: Array) -> Array:
 			attached.append(aura)
 	# Phased out or in is a card built anew: its ghost's mark is made only
 	# for a card that phased (tests/ui/test_pack_8_phasing_board.gd).
-	return [&"card", inst, inst.zone, _turned_on_table(inst), inst.phased_out,
+	# NOT WHETHER IT IS TURNED (campaign 2026-12-01, smoothness): a card
+	# that taps or untaps keeps its widget and turns where it stands
+	# ([method _turn_slot]).
+	return [&"card", inst, inst.zone, inst.phased_out,
 		_shield_ghost_data(inst) if on_table else null,
 		_chosen_ghost_data(inst) if on_table else null,
 		_text_change_ghost_data(inst), attached]
@@ -12064,12 +12121,14 @@ func _lay_slots(container: Control, slots: Array, places: Array = []) -> Array[C
 		var kept: Array = standing.get(key, [])
 		while node == null and not kept.is_empty():
 			var candidate: Control = kept.pop_front()
-			if _redress_slot(candidate):
-				node = candidate
+			var turned := _turn_slot(container, candidate, cards)
+			if turned != null and _redress_slot(turned):
+				node = turned
 				slots_kept += 1
 			else:
-				container.remove_child(candidate)
-				candidate.queue_free()
+				var gone: Control = turned if turned != null else candidate
+				container.remove_child(gone)
+				gone.queue_free()
 		if node == null:
 			var before := container.get_child_count()
 			if container is Container:
@@ -12081,6 +12140,8 @@ func _lay_slots(container: Control, slots: Array, places: Array = []) -> Array[C
 				continue
 			node = container.get_child(container.get_child_count() - 1)
 			node.set_meta(SLOT_KEY, key)
+			if cards.size() == 1:
+				node.set_meta(SLOT_TURNED, _turned_on_table(cards[0]))
 			slots_built += 1
 		laid.append(node)
 	for named in standing:
@@ -12102,9 +12163,82 @@ func _lay_slots(container: Control, slots: Array, places: Array = []) -> Array[C
 ## shape) and has to be built anew.
 func _redress_slot(node: Control) -> bool:
 	if node is CardPile:
-		return (node as CardPile).redress()
+		# A row that tapped or untapped turns where it stands (campaign
+		# 2026-12-01, smoothness; [method CardPile.redress]).
+		return (node as CardPile).redress(true)
 	_redress_cards_in(node)
 	return true
+
+
+# --- campaign 2026-12-01 (smoothness): a tap turns the kept card ---
+#
+# A TAP OR AN UNTAP BUILT THE CARD AGAIN. The slot's name held whether its
+# card was turned, so every card that tapped lost its widget and a land
+# pile all its rows: the untap step at 60 permanents was a 26-31 ms frame
+# of building, an attack or a seat tapping out 22-25 ms. A lone card now
+# keeps its [MiniCard] and is moved into, or out of, the plain holder a
+# turned card stands in ([method MiniCard.turn_holder], exactly what
+# [method _make_widget] builds), and a pile turns its rows in place
+# ([method CardPile.redress]). A card wearing a fan of Auras or reminders
+# is built anew as before: its fan is laid from the turned or flat host.
+
+## Whether a single card's slot was built turned ([method _turn_slot]).
+const SLOT_TURNED := &"table_slot_turned"
+
+
+## The kept slot [param node] of [param cards], in the shape the card has
+## now: the same node when nothing turned, the card in a turn holder (or
+## out of one) at the same place when it tapped (or untapped), and null
+## when the slot has to be built anew.
+func _turn_slot(container: Control, node: Control, cards: Array) -> Control:
+	if cards.size() != 1 or node is CardPile:
+		return node
+	var inst: CardInstance = cards[0]
+	var turned := _turned_on_table(inst)
+	var w: MiniCard = node as MiniCard
+	var held := w == null and not (node is MiniCard) and node.get_child_count() == 1 \
+		and node.get_child(0) is MiniCard \
+		and node.custom_minimum_size == MiniCard.TURN_HOLDER_SIZE
+	if held:
+		w = node.get_child(0) as MiniCard
+	if w == null:
+		# A card wearing a fan: its fan is laid from the host's shape.
+		return node if bool(node.get_meta(SLOT_TURNED, turned)) == turned else null
+	if held == turned:
+		return node
+	var at := node.get_index()
+	var key: Variant = node.get_meta(SLOT_KEY)
+	var placed: Variant = node.get_meta(PLACED_ID) if node.has_meta(PLACED_ID) else null
+	w.face_down = inst.face_down
+	var result: Control
+	if turned:
+		container.remove_child(w)
+		for meta in [SLOT_KEY, SLOT_TURNED, PLACED_ID]:
+			if w.has_meta(meta):
+				w.remove_meta(meta)
+		result = MiniCard.turn_holder(w)
+	else:
+		node.remove_child(w)
+		container.remove_child(node)
+		node.queue_free()
+		# What a flat card fresh from [method _make_card] has.
+		w.rotation_degrees = 0.0
+		w.pivot_offset = Vector2.ZERO
+		w.position = Vector2.ZERO
+		w.size = MiniCard.SIZE
+		w.drop_untap_arrow()
+		result = w
+	container.add_child(result)
+	container.move_child(result, at)
+	result.set_meta(SLOT_KEY, key)
+	result.set_meta(SLOT_TURNED, turned)
+	if placed != null:
+		result.set_meta(PLACED_ID, placed)
+	# The turn begins now (or, untapped, is forgotten), as a new card's
+	# own [method MiniCard._ready] would have it.
+	w.tap_turn()
+	return result
+# --- end campaign 2026-12-01 ---
 
 
 func _redress_cards_in(node: Node) -> void:
@@ -15235,6 +15369,9 @@ func _on_control(event: InputEvent) -> void:
 		if result_window_up() or _death_counting:
 			_answer_result()
 		elif not _can_cancel() and not _dialogs_open():
+			# The computer's reading pause is hurried (campaign 2026-12-01);
+			# Done itself is dark then, so the press does nothing else.
+			_hurry_opponent_action()
 			_on_done()
 	elif Controls.pressed(event, "duel_done"):
 		# Manual p.116: "Return has the same effect as clicking the
@@ -15256,6 +15393,7 @@ func _on_control(event: InputEvent) -> void:
 		elif _modal_open() or _dialogs_open():
 			pass          # the dialog's own OK answers it
 		elif mode == Mode.NORMAL:
+			_hurry_opponent_action()   # campaign 2026-12-01, as Space does
 			_on_pass_turn()
 		else:
 			_on_done()

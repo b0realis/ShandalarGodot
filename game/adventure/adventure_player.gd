@@ -2254,10 +2254,125 @@ static var files_parsed := 0
 ## click). Reading and hashing a file costs a hundredth of parsing it.
 static var _read := {}
 
+## [QoL] THE LISTS' LINES KEPT FROM ONE RUN TO THE NEXT (smoothness
+## campaign of 2026-12-01, sa-5): the first Load of a run still parsed every
+## save whole for the few words of its line — 38 long saves, 0.2 s with the
+## window frozen on the click, most of a second on a Quest 3. Each line
+## [member _read] knows is kept in this small file with the stamp of the
+## bytes it came from; the next run reads it once ([method _read_list_cache])
+## and a save whose bytes still match, size and hash, is not parsed again.
+## The saves and their format are untouched: the file is a shortcut only —
+## written whole or not at all, from another version of the game or odd in
+## any way it is not used, a line in it is rebuilt with the checks a save's
+## own line passes ([method _cached_line]), and a save it does not know is
+## parsed as before.
+const LIST_CACHE := "user://save_list_cache.json"
+## The kept lines' form (one more whenever [method _summary] changes its
+## fields), the most lines kept and the largest such file read.
+const LIST_CACHE_FORM := 1
+const LIST_CACHE_MOST := 4000
+const LIST_CACHE_BYTES := 4 << 20
+## The fields of a save's line ([method _summary]).
+const LINE_FIELDS: Array[String] = ["slot_name", "days", "gold", "id", "name", "color", "difficulty",
+	"saved", "seed_text", "ended", "score", "life_rule", "at_door"]
+## Whether this run has read [constant LIST_CACHE], and whether [member
+## _read] knows what that file does not.
+static var _list_cache_read := false
+static var _list_cache_dirty := false
 
-## Forget what the save files held (a test; they are read again).
+
+## Forget what the save files held (a test; they are read again — the
+## lines kept from the last run too).
 static func forget_saves() -> void:
 	_read.clear()
+	_list_cache_read = true
+	_list_cache_dirty = true
+
+
+## THE LINES KEPT BY THE LAST RUN ([constant LIST_CACHE]) into [member
+## _read], once a run; what this run knows already stays. Nothing when the
+## file is not there, too large, not this game version's or not whole.
+static func _read_list_cache() -> void:
+	if _list_cache_read:
+		return
+	_list_cache_read = true
+	if not FileAccess.file_exists(LIST_CACHE):
+		return
+	var file := FileAccess.open(LIST_CACHE, FileAccess.READ)
+	if file == null:
+		return
+	if file.get_length() > LIST_CACHE_BYTES:
+		file.close()
+		return
+	var text := file.get_as_text()
+	file.close()
+	var json := JSON.new()
+	if json.parse(text) != OK or not json.data is Dictionary:
+		return
+	var kept: Dictionary = json.data
+	if _number(kept.get("form"), -1) != LIST_CACHE_FORM or _text(kept.get("version")) != _list_cache_version():
+		return
+	var lines := _object(kept.get("lines"))
+	var taken := 0
+	for path: Variant in lines:
+		if taken >= LIST_CACHE_MOST:
+			break
+		if not path is String or _read.has(path):
+			continue
+		var row := _object(lines[path])
+		var stamp := _list(row.get("stamp"))
+		var line: Variant = _cached_line(row.get("entry"))
+		if stamp.size() != 2 or not _is_number(stamp[0]) or not _is_number(stamp[1]) or line == null:
+			continue
+		_read[path] = {"stamp": [_number(stamp[0]), _number(stamp[1])], "entry": line}
+		taken += 1
+
+
+## A line kept in [constant LIST_CACHE], [param value], as [method _summary]
+## gives one — the same fields, each of its kind and checked as a save's own
+## are; `{}` for a file that could not be read; null for anything else.
+static func _cached_line(value: Variant) -> Variant:
+	if not value is Dictionary:
+		return null
+	var row := value as Dictionary
+	if row.is_empty():
+		return {}
+	if row.size() != LINE_FIELDS.size():
+		return null
+	for field in LINE_FIELDS:
+		if not row.has(field):
+			return null
+	var how := _text(row["ended"])
+	how = how if how in ENDINGS else ""
+	return {"slot_name": _text(row["slot_name"]), "days": _count(row["days"]), "gold": _count(row["gold"]),
+		"id": saved_id(row["id"]), "name": _text(row["name"]), "color": _text(row["color"]),
+		"difficulty": clampi(_number(row["difficulty"]), 0, 3), "saved": _text(row["saved"]),
+		"seed_text": _text(row["seed_text"]), "ended": how,
+		"score": _number(row["score"]) if how == ENDED_WON else 0,
+		"life_rule": life_rule_of(row["life_rule"]), "at_door": row["at_door"] is bool and bool(row["at_door"])}
+
+
+## THE LINES THIS RUN KNOWS written to [constant LIST_CACHE] — whole or not
+## at all — when it knows what the file does not; a file gone since is left
+## out.
+static func _write_list_cache() -> void:
+	if not _list_cache_dirty:
+		return
+	_list_cache_dirty = false
+	var lines := {}
+	for path: String in _read:
+		if lines.size() >= LIST_CACHE_MOST:
+			break
+		if FileAccess.file_exists(path):
+			lines[path] = _read[path]
+	var text := JSON.stringify({"form": LIST_CACHE_FORM, "version": _list_cache_version(), "lines": lines})
+	if Settings.write_atomically(LIST_CACHE, text.to_utf8_buffer()) != OK:
+		_list_cache_dirty = true
+
+
+## The game's version, which the kept lines were made by.
+static func _list_cache_version() -> String:
+	return String(ProjectSettings.get_setting("application/config/version", ""))
 
 
 ## The adventure saved at [param path] — or, when that file cannot be read,
@@ -2332,6 +2447,8 @@ static func scan_saves(folder := "") -> Dictionary:
 	for key in by_slot:
 		saves.append(by_slot[key])
 	saves.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return String(a["saved"]) > String(b["saved"]))
+	# The lines kept for the next run's first look ([constant LIST_CACHE]).
+	_write_list_cache()
 	return {"saves": saves, "unreadable": unreadable}
 
 
@@ -2362,8 +2479,10 @@ static func _shown_before(save: Dictionary, other: Dictionary) -> bool:
 ## The line in the lists for [param bytes], the file at [param path] —
 ## known when its bytes are those last read, else parsed and kept.
 static func _entry_of(path: String, bytes: PackedByteArray) -> Dictionary:
+	_read_list_cache()
 	if bytes.is_empty():
-		_read.erase(path)
+		if _read.erase(path):
+			_list_cache_dirty = true
 		return {}
 	var known: Dictionary = _read.get(path, {})
 	if known.get("stamp", []) == [bytes.size(), hash(bytes)]:
@@ -2376,6 +2495,7 @@ static func _entry_of(path: String, bytes: PackedByteArray) -> Dictionary:
 static func _remember(path: String, bytes: PackedByteArray, data: Dictionary) -> Dictionary:
 	var entry := _summary(data) if not data.is_empty() else {}
 	_read[path] = {"stamp": [bytes.size(), hash(bytes)], "entry": entry}
+	_list_cache_dirty = true
 	return entry
 
 
@@ -2386,7 +2506,9 @@ static func _remember(path: String, bytes: PackedByteArray, data: Dictionary) ->
 ## adventure's years, else 0 (part C: the load list shows a won adventure
 ## with its score, a failed one as failed); `at_door` the door mark as the
 ## load reads it ([method door_mark]) — under "One life" a battle begun,
-## which the load settles as lost (part C stage C3, h3-2).
+## which the load settles as lost (part C stage C3, h3-2). Its fields are
+## [constant LINE_FIELDS]; a change to them or to what one means is a new
+## [constant LIST_CACHE_FORM] (the lines kept by the last run).
 static func _summary(data: Dictionary) -> Dictionary:
 	var game: Dictionary = data["adventure"]
 	var hero: Dictionary = data["hero"]

@@ -55,6 +55,7 @@ func _a_deck_card_with_a_spare() -> String:
 
 func _hover(builder: AdventureBuilder, card_name: String) -> void:
 	builder._deck_area.card_hovered.emit(CardRegistry.get_card(card_name))
+	builder.sell_target(card_name)   # the pointer rested on it
 
 
 func _strip(builder: AdventureBuilder) -> Array[String]:

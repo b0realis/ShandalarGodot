@@ -211,6 +211,7 @@ func test_a_town_s_builder_still_sells_and_hides_the_doors() -> void:
 	assert_false(builder._dice_button.visible)
 	assert_false(builder._pool_button.visible)
 	builder._show_in_showcase(CardRegistry.get_card("Shivan Dragon"))
+	builder.sell_target("Shivan Dragon")   # the pointer rested on it
 	assert_false(sell.disabled, "a copy in no deck may be sold")
 	var gold := hero.gold
 	var price := builder.sell("Shivan Dragon")

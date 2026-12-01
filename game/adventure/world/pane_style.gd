@@ -207,3 +207,123 @@ static func centre(pane: Control) -> void:
 static func right_click(input: InputEvent) -> bool:
 	var click := input as InputEventMouseButton
 	return click != null and click.pressed and click.button_index == MOUSE_BUTTON_RIGHT
+
+
+# ------------------------------------------- a list the pad and keys walk --
+
+## [QoL] A LIST OF CARDS THE KEYS AND A CONTROLLER WALK (smoothness campaign
+## of 2026-12-01, sa-2: a trader's list, a pick, a creature's deck and the
+## castle's picks answered only the mouse — no key chose a row, and the
+## pad's hop reached none). [param list] takes the keys — the arrows walk
+## its rows and choose them, as a click does —, it is a target of the pad's
+## hop ([constant PAD_TARGET]), and it carries the mark the pad's pointer
+## is put on, row by row ([method pad_walk_list]). Its look is as it was:
+## the row chosen and the cursor drawn as without the keys.
+const PAD_TARGET := "pad_target"
+const PAD_ROW := "PadRow"
+
+
+static func walkable(list: ItemList) -> void:
+	list.focus_mode = Control.FOCUS_ALL
+	list.set_meta(PAD_TARGET, true)
+	list.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	list.add_theme_stylebox_override("selected_focus", list.get_theme_stylebox("selected"))
+	list.add_theme_stylebox_override("cursor", list.get_theme_stylebox("cursor_unfocused"))
+	var mark := Control.new()
+	mark.name = PAD_ROW
+	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mark.focus_mode = Control.FOCUS_NONE
+	mark.size = Vector2.ZERO
+	list.add_child(mark)
+
+
+## THE PAD'S POINTER WALKED ONE ROW OF [param list] the way of [param dir]
+## (the D-pad's), from the row under it: the list scrolled to the row and
+## the pointer put on it by [param layer] (the pad layer), so the card shows
+## large as under the mouse and A chooses it. False — the hop goes on — when
+## the pointer is not on the list, or at its edge that way.
+static func pad_walk_list(list: ItemList, dir: Vector2, layer: Node) -> bool:
+	if list == null or not list.is_visible_in_tree() or list.item_count == 0 or layer == null \
+			or not layer.call("is_on", list):
+		return false
+	var at: Vector2 = list.get_global_transform_with_canvas().affine_inverse() * (layer.call("pointer") as Vector2)
+	var from := list.get_item_at_position(at, true)
+	var next := -1
+	if from < 0:
+		var picked := list.get_selected_items()
+		next = picked[0] if not picked.is_empty() else 0
+	else:
+		next = row_beside(list, from, dir)
+	if next < 0:
+		return false
+	var mark := row_mark(list, next)
+	return mark != null and layer.call("point_at", mark) == true
+
+
+## The row of [param list] beside row [param from] the way of [param dir]
+## (its columns as drawn), -1 at the list's edge.
+static func row_beside(list: ItemList, from: int, dir: Vector2) -> int:
+	var count := list.item_count
+	var most := list.max_columns if list.max_columns > 0 else count
+	var columns := 1
+	var top := list.get_item_rect(0).position.y
+	while columns < count and columns < most and is_equal_approx(list.get_item_rect(columns).position.y, top):
+		columns += 1
+	if dir.x > 0.0:
+		return from + 1 if from % columns < columns - 1 and from + 1 < count else -1
+	if dir.x < 0.0:
+		return from - 1 if from % columns > 0 else -1
+	if dir.y > 0.0:
+		return from + columns if from + columns < count else -1
+	if dir.y < 0.0:
+		return from - columns if from - columns >= 0 else -1
+	return -1
+
+
+## Row [param index] of [param list] scrolled into sight, and its mark
+## ([method walkable]) laid over it: the place the pad's pointer goes; null
+## for a list without the mark or a row it does not have.
+static func row_mark(list: ItemList, index: int) -> Control:
+	var mark := list.get_node_or_null(PAD_ROW) as Control
+	if mark == null or index < 0 or index >= list.item_count:
+		return null
+	var row := list.get_item_rect(index)
+	var panel := list.get_theme_stylebox("panel")
+	var top := panel.get_margin(SIDE_TOP) if panel != null else 0.0
+	var bottom := list.size.y - (panel.get_margin(SIDE_BOTTOM) if panel != null else 0.0)
+	var bar := list.get_v_scroll_bar()
+	if bar != null:
+		if row.position.y - bar.value < top:
+			bar.value = row.position.y - top
+		elif row.end.y - bar.value > bottom:
+			bar.value = row.end.y - bottom
+	var scrolled := bar.value if bar != null else 0.0
+	# A little inside the row, so the pointer is on no other.
+	mark.position = row.position - Vector2(0, scrolled) + Vector2(2, 2)
+	mark.size = Vector2(minf(row.size.x, 200.0), maxf(row.size.y - 4.0, 1.0))
+	return mark
+
+
+## The keys given to [param control] as its pane opens, where it stands
+## shown (a pane not yet on the screen, or a page turned, takes none).
+static func take_keys(control: Control) -> void:
+	if is_instance_valid(control) and control.is_inside_tree() and control.is_visible_in_tree() \
+			and not control.is_queued_for_deletion():
+		control.grab_focus()
+
+
+## The row the list's keys stand on: the row chosen, else the first; -1 for
+## an empty list.
+static func key_row(list: ItemList) -> int:
+	if list == null or list.item_count == 0:
+		return -1
+	var picked := list.get_selected_items()
+	return picked[0] if not picked.is_empty() else 0
+
+
+## Whether [param event] is a key that types a name (a letter, a digit, a
+## mark — not Space, which answers the list): the name box takes it.
+static func types_a_name(event: InputEvent) -> bool:
+	var key := event as InputEventKey
+	return key != null and key.pressed and not key.ctrl_pressed and not key.alt_pressed \
+		and not key.meta_pressed and key.unicode > 32

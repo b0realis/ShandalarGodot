@@ -57,6 +57,8 @@ var report_lines: Array[String] = []
 var _printing_cache_ready := false
 var _current_deck_names: Array[String] = []
 var _catalogue_users: Dictionary = {}
+## id -> that contract's script list ([method _scripts_of]).
+var _script_lists: Dictionary = {}
 
 
 ## A listener/client (including reconnecting seats) must retain its catalogue.
@@ -78,6 +80,9 @@ func change_refusal() -> String:
 
 
 func _ready() -> void:
+	# Only while a Rescan's checks run beside the window ([method
+	# rescan_in_background]).
+	set_process(false)
 	discover()
 	_configure_registry()
 	# The pool compiles on a thread from here (2026-09-30): the title
@@ -98,26 +103,41 @@ func _ready() -> void:
 ## folder, a portable game's folder, and the checkout's sibling build dir.
 ## The first valid exact-name ZIP wins.
 func discover() -> void:
+	_discover({})
+
+
+## [method discover], taking the checks [param checked] that ran on worker
+## threads already ([method rescan_in_background]) where they still hold.
+func _discover(checked: Dictionary) -> void:
 	if not change_refusal().is_empty(): return
+	# A Rescan's checks still at work are let go: this reads the folder now.
+	_stop_scan()
 	_available.clear()
 	_rejections.clear()
 	_art_cache.clear()
 	report_lines.clear()
+	_take_packs(_existing_paths(), true, checked)
+
+
+## The candidate files that exist, in the order they are tried.
+func _existing_paths() -> Array:
 	var paths: Array = []
 	for path in _all_candidate_paths():
 		if FileAccess.file_exists(path):
 			paths.append(path)
-	_take_packs(paths)
+	return paths
 
 
 ## Judge [param paths] in order, the first valid file of each pack taking
 ## it: [method discover]'s body. [param mount] false judges without
 ## mounting a pack's pictures — for the tests, whose mounts would outlive
-## them; the game always mounts.
-func _take_packs(paths: Array, mount := true) -> void:
+## them; the game always mounts. [param prechecked]: the checks a Rescan ran
+## on worker threads ([method _checked_report]); empty, the plan runs them
+## itself, side by side where it may ([method _hash_plan]).
+func _take_packs(paths: Array, mount := true, prechecked: Dictionary = {}) -> void:
 	# The packs whose pictures will be read now, and the screen that says
 	# so ([PackCheckScreen]), opened only when one will be read.
-	var plan := _hash_plan(paths)
+	var plan := _hash_plan(paths, prechecked)
 	var files: Dictionary = plan["files"]
 	var to_hash: int = plan["to_hash"]
 	var screen: PackCheckScreen = PackCheckScreen.open(get_viewport()) if to_hash > 0 else null
@@ -132,6 +152,8 @@ func _take_packs(paths: Array, mount := true) -> void:
 		var was_sealed := bool(file["sealed"]) or bool(file["legacy"])
 		var report: Dictionary
 		var read_pictures := false
+		# What a check beside this one took, for the line below.
+		var beside_ms := 0
 		if String(file["remembered"]) != "":
 			# Refused at an earlier start, after its pictures were read; the
 			# file has not changed since (PackSeal.refuse).
@@ -152,18 +174,27 @@ func _take_packs(paths: Array, mount := true) -> void:
 						screen.begin_pack(checked["packs"], to_hash, shown)
 					screen.pictures(done, of)
 			var before := PackSeal.pictures_hashed
-			report = inspect(path, was_sealed)
+			# A sealed pack's check may have run already, beside the others.
+			report = _checked_report(prechecked, path, seal) if was_sealed else {}
+			if report.is_empty():
+				report = inspect(path, was_sealed)
+			else:
+				beside_ms = int(prechecked[path].get("msec", 0))
 			read_pictures = PackSeal.pictures_hashed > before
 			PackSeal.progress = Callable()
 		if bool(report.get("ok", false)):
 			if mount and bool(report.get("has_art", false)) \
-					and not ProjectSettings.load_resource_pack(path, false):
+					and not _mount(path, seal):
 				var why := "its metadata is valid but its artwork could not be mounted"
 				_rejections.append({"id": id, "path": path, "why": why})
 				report_lines.append("card pack: %s refused — %s" % [path, why])
 				push_warning(report_lines.back())
 				continue
 			_available[id] = report
+			# Its script list, built beside its check ([method _scan_one]).
+			var specs: Variant = prechecked.get(path, {}).get("scripts", null)
+			if specs is Array and not _script_lists.has(id):
+				_script_lists[id] = specs
 			if not bool(file["sealed"]):
 				# Hashed now, or sealed by an older build as its table alone:
 				# sealed as this file from now on, the old seal used up.
@@ -174,7 +205,7 @@ func _take_packs(paths: Array, mount := true) -> void:
 			# again ([PackSeal]); hashed: they were read now — and the
 			# milliseconds say what either cost on this machine.
 			var line := "card pack: found %s (%s, %d ms)" % [path,
-				"sealed" if was_sealed else "hashed", Time.get_ticks_msec() - started]
+				"sealed" if was_sealed else "hashed", Time.get_ticks_msec() - started + beside_ms]
 			report_lines.append(line)
 			printerr(line)
 			continue
@@ -212,7 +243,42 @@ func _take_packs(paths: Array, mount := true) -> void:
 ## the first file that is neither sealed nor refused at once — so the
 ## check screen says "Pack 2 of 2", not "of 4" with two refused in a
 ## millisecond.
-func _hash_plan(paths: Array) -> Dictionary:
+func _hash_plan(paths: Array, checked: Dictionary = {}) -> Dictionary:
+	var files := _seal_plan(paths)
+	# Each pack's first check, side by side on worker threads (smoothness
+	# campaign 2026-12-01, F3): the quick look below and the sealed checks
+	# of [method _take_packs] are the same [method inspect] calls, and
+	# they share nothing; the reports wait in [param checked].
+	if checked.is_empty() and check_side_by_side and _threads_here():
+		var first := _first_files(paths, files)
+		if first.size() > 1:
+			checked.merge(_finish_scan(_start_scan(first, files)))
+	var to_hash := 0
+	var decided := {}
+	for path in paths:
+		var id := _id_for(path)
+		if decided.has(id):
+			continue
+		var file: Dictionary = files[path]
+		if String(file["remembered"]) != "":
+			continue
+		if bool(file["sealed"]) or bool(file["legacy"]):
+			decided[id] = true
+			continue
+		var early := _checked_report(checked, path, String(file["seal"]))
+		if early.is_empty():
+			early = inspect(path, true)
+		if not bool(early.get("ok", false)):
+			file["early"] = early
+			continue
+		decided[id] = true
+		to_hash += 1
+	return {"files": files, "to_hash": to_hash}
+
+
+## The first half of [method _hash_plan]: each file's seal, an older
+## build's seal it may stand on, and a refusal remembered for it.
+func _seal_plan(paths: Array) -> Dictionary:
 	var files := {}
 	var shared := {}
 	for path in paths:
@@ -230,27 +296,232 @@ func _hash_plan(paths: Array) -> Dictionary:
 		file["legacy"] = table != "" and int(shared.get(table, 0)) == 1 and PackSeal.sealed(table)
 		if not bool(file["legacy"]):
 			file["remembered"] = PackSeal.refusal(String(file["seal"]))
-	var to_hash := 0
-	var decided := {}
-	for path in paths:
-		var id := _id_for(path)
-		if decided.has(id):
-			continue
-		var file: Dictionary = files[path]
-		if String(file["remembered"]) != "":
-			continue
-		if bool(file["sealed"]) or bool(file["legacy"]):
-			decided[id] = true
-			continue
-		var early := inspect(path, true)
-		if not bool(early.get("ok", false)):
-			file["early"] = early
-			continue
-		decided[id] = true
-		to_hash += 1
-	return {"files": files, "to_hash": to_hash}
+	return files
 
 # --- end campaign 2026-10-12 f-packs ---
+
+
+# --- smoothness campaign 2026-12-01 (F2, F3): the checks side by side ---
+
+## THE PACKS ARE CHECKED SIDE BY SIDE (smoothness campaign 2026-12-01).
+## The start spent 235 ms of the ten real packs' 0.55 s before the title
+## in their checks, one after another on the drawing thread; a Rescan the
+## same, in one frame. Each check ([method inspect]) reads one zip and its
+## own contract's trusted lists and nothing another check touches, so the
+## first check of every pack runs on a worker thread of its own, and what
+## each found waits for the plan and the start, which use it exactly where
+## they would have called [method inspect] themselves — for the same file,
+## unchanged since (its seal, [PackSeal]); everything else (the order, the
+## picture checks, the mounts, the seals and the reports) stays on this
+## thread as it was. Off where no thread may run (the browser, a build
+## without threads) and for a test that compares ([member
+## check_side_by_side]).
+static var check_side_by_side := true
+## How many rounds of checks went to worker threads since the start (a test
+## reads it, as [member PackSeal.pictures_hashed]).
+static var scans_started := 0
+
+
+## One round of checks on worker threads: the files, each one's seal when
+## the round began, and what [method inspect] said of each — `{path:
+## {seal, report}}`, written under the mutex, as is [member cancel].
+class PackScan extends RefCounted:
+	var paths: Array = []
+	var seals: Dictionary = {}
+	var reports: Dictionary = {}
+	var mutex := Mutex.new()
+	var cancel := false
+	var task := -1
+
+
+## A Rescan's round, while it is out ([method rescan_in_background]).
+var _scan: PackScan = null
+## path -> the seal of the file mounted from it: the same file is not
+## mounted again at every Rescan (F2: 242 ms for the ten real packs, and
+## the engine kept every mount's zip open).
+var _mounted: Dictionary = {}
+
+
+## Where worker threads may run the checks: as the pool's own build
+## decides ([method CardRegistry.load_in_background]).
+static func _threads_here() -> bool:
+	return OS.has_feature("threads") and not OS.has_feature("web")
+
+
+## The file each pack's check begins with — in [param paths]' order, the
+## first of that pack not refused at an earlier start: the one the plan's
+## quick look reads, or the sealed one the start checks.
+static func _first_files(paths: Array, files: Dictionary) -> Array:
+	var out: Array = []
+	var seen := {}
+	for path in paths:
+		var id := _id_for(path)
+		if seen.has(id) or String(files[path]["remembered"]) != "":
+			continue
+		seen[id] = true
+		out.append(path)
+	return out
+
+
+## [param paths]' checks put on worker threads at once; [param files] is
+## the plan that names their seals ([method _seal_plan]).
+func _start_scan(paths: Array, files: Dictionary) -> PackScan:
+	scans_started += 1
+	var scan := PackScan.new()
+	for path in paths:
+		scan.paths.append(path)
+		scan.seals[path] = String(files[path]["seal"])
+	scan.task = WorkerThreadPool.add_group_task(_scan_one.bind(scan), scan.paths.size(),
+		-1, true, "card pack checks")
+	return scan
+
+
+## One check of [param scan], on a worker thread: [method inspect] with the
+## manifest's word for the pictures, as the plan's quick look and a sealed
+## start take it — so no picture is read here.
+func _scan_one(index: int, scan: PackScan) -> void:
+	scan.mutex.lock()
+	var stop := scan.cancel
+	scan.mutex.unlock()
+	if stop:
+		return
+	var path := String(scan.paths[index])
+	var started := Time.get_ticks_msec()
+	var report := inspect(path, true)
+	var took := Time.get_ticks_msec() - started
+	# The pack's script list too (F3: 18 ms of the start for ten packs):
+	# trusted lists of the same contract, read by no other check.
+	var specs: Variant = null
+	if bool(report.get("ok", false)):
+		var contract: Variant = _contract_of(_id_for(path))
+		if contract != null:
+			specs = contract.scripts()
+	scan.mutex.lock()
+	scan.reports[path] = {"seal": scan.seals[path], "report": report, "msec": took,
+		"scripts": specs}
+	scan.mutex.unlock()
+
+
+## The expansion contract of [param id], null for Pack 1 (this file's own).
+static func _contract_of(id: String) -> Variant:
+	for contract in expansions():
+		if contract.ID == id:
+			return contract
+	return null
+
+
+## What [param scan] found, once every check is done (waited for here).
+static func _finish_scan(scan: PackScan) -> Dictionary:
+	WorkerThreadPool.wait_for_group_task_completion(scan.task)
+	return scan.reports
+
+
+## The report a check beside this one gave for [param path], when the
+## file is the one it read ([param seal]); {} to check it here. A refusal
+## is checked again here: it is rare, and what it reads stays exactly as
+## before.
+static func _checked_report(checked: Dictionary, path: String, seal: String) -> Dictionary:
+	var one: Variant = checked.get(path, null)
+	if seal == "" or not (one is Dictionary) or String(one.get("seal", "")) != seal:
+		return {}
+	var report: Variant = one.get("report", null)
+	if not (report is Dictionary) or not bool(report.get("ok", false)):
+		return {}
+	return report
+
+
+## Mount the pictures of the pack at [param path] — once for the same file
+## ([param seal]); a file mounted again under the same name and table was
+## the very same file, and the mount added nothing.
+func _mount(path: String, seal: String) -> bool:
+	if seal != "" and String(_mounted.get(path, "")) == seal:
+		return true
+	if not ProjectSettings.load_resource_pack(path, false):
+		return false
+	_mounted[path] = seal
+	return true
+
+
+## THE CARD PACKS PAGE'S RESCAN, ITS CHECKS OFF THE DRAWING THREAD (F2):
+## the folder is read, each pack's check put on a worker thread, and this
+## returns at once; when they are done ([method _process]) the rescan
+## finishes as [method rescan] with `background` does, taking their
+## reports, and [signal rescanned] is emitted. The caller waits while
+## [method is_rescanning], then for the pool. False where no thread may
+## run or a session holds the catalogue — the caller calls [method rescan]
+## instead, which answers as it always did.
+func rescan_in_background() -> bool:
+	if _scan != null:
+		return true
+	if not change_refusal().is_empty() or not check_side_by_side or not _threads_here():
+		return false
+	var paths := _existing_paths()
+	var files := _seal_plan(paths)
+	var first := _first_files(paths, files)
+	if first.is_empty():
+		return false
+	# The trusted lists each check reads are filled here, before the
+	# threads read them while this thread goes on drawing.
+	_warm_contracts()
+	_scan = _start_scan(first, files)
+	set_process(true)
+	return true
+
+
+## True while a Rescan's checks are out.
+func is_rescanning() -> bool:
+	return _scan != null
+
+
+func _process(_delta: float) -> void:
+	if _scan == null:
+		set_process(false)
+		return
+	if not WorkerThreadPool.is_group_task_completed(_scan.task):
+		return
+	var checked := _finish_scan(_scan)
+	_scan = null
+	set_process(false)
+	_rescan(true, checked)
+
+
+## The round out, stopped and waited for (each check in hand finishes; the
+## rest do not start). Nothing it found is used.
+func _stop_scan() -> void:
+	if _scan == null:
+		return
+	_scan.mutex.lock()
+	_scan.cancel = true
+	_scan.mutex.unlock()
+	WorkerThreadPool.wait_for_group_task_completion(_scan.task)
+	_scan = null
+	set_process(false)
+
+
+func _exit_tree() -> void:
+	_stop_scan()
+
+
+## Each contract's trusted lists read here, on the drawing thread, before
+## checks run beside it: they are kept on first use, and two threads must
+## never be the first together.
+static func _warm_contracts() -> void:
+	# Each list is asked for only while it is not kept yet: asked for, a
+	# kept list is handed out as a copy, milliseconds for nothing here.
+	for contract in expansions():
+		contract.names()
+	if PortalPack._printings.is_empty(): PortalPack.printings()
+	if FifthEditionPack._printings.is_empty(): FifthEditionPack.printings()
+	if MirageBlockPack._printings.is_empty(): MirageBlockPack.printings()
+	if TempestBlockPack._printings.is_empty(): TempestBlockPack.printings()
+	if UrzaBlockPack._printings.is_empty(): UrzaBlockPack.printings()
+	if FifthEditionPack._shared.is_empty(): FifthEditionPack.shared()
+	if MirageBlockPack._shared.is_empty(): MirageBlockPack.shared()
+	if TempestBlockPack._shared.is_empty(): TempestBlockPack.shared()
+	if UrzaBlockPack._shared.is_empty(): UrzaBlockPack.shared()
+	PackRecipes.pack_one_rules_note()
+
+# --- end smoothness campaign 2026-12-01 ---
 
 
 ## Every place a pack may be, pack by pack, in the order they are tried.
@@ -287,8 +558,13 @@ static func _id_for(path: String) -> String:
 ## that it is working and waits for [method CardRegistry.poll]. Without it,
 ## or where no thread may run, the pool is rebuilt here as before.
 func rescan(background := false) -> void:
+	_rescan(background, {})
+
+
+## [method rescan], with the checks [param checked] that ran beside it.
+func _rescan(background: bool, checked: Dictionary) -> void:
 	if not change_refusal().is_empty(): return
-	discover()
+	_discover(checked)
 	_configure_registry()
 	if not background or not CardRegistry.load_in_background():
 		CardRegistry.ensure_loaded()
@@ -1228,7 +1504,7 @@ func _configure_registry() -> void:
 		if is_enabled(contract.ID):
 			var report: Dictionary = _available[contract.ID]
 			sets.merge(report.catalog.sets)
-			for spec in contract.scripts():
+			for spec in _scripts_of(contract):
 				if provided.has(spec.name): continue
 				provided[spec.name] = true
 				scripts.append(spec)
@@ -1236,6 +1512,18 @@ func _configure_registry() -> void:
 	CardRegistry.configure_expansion_packs(sets, scripts, records)
 	# The cards players made, after every pack ([CommunityCards]).
 	CommunityCards.configure()
+
+
+## [param contract]'s dormant scripts ([method UrzaBlockPack.scripts] and
+## its siblings), built once: trusted data that does not change while the
+## game runs, plain strings, read and never written by the registry. Built
+## afresh at every switch they took 20 ms of the press (smoothness campaign
+## 2026-12-01, F2).
+func _scripts_of(contract: Variant) -> Array:
+	var id := String(contract.ID)
+	if not _script_lists.has(id):
+		_script_lists[id] = contract.scripts()
+	return _script_lists[id]
 
 
 ## Sets whose basic lands ship several numbered illustrations.

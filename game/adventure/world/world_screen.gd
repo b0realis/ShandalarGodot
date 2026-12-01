@@ -1973,6 +1973,8 @@ func _copyable(counted: Dictionary) -> Dictionary:
 ## (visitLocation.c ~996), so the next "Speak to Wise Man" here is no fresh
 ## talk with a gift — and the town's pane again.
 func _left_wise_man(_then: String, pane: Variant, slot: int) -> void:
+	var taken: Variant = (pane as Node).get(&"accepted") if is_instance_valid(pane) else ""
+	var accepted := String(taken) if taken is String else ""
 	if _alive(pane):
 		(pane as Node).queue_free()
 	if _visit == pane:
@@ -1981,6 +1983,12 @@ func _left_wise_man(_then: String, pane: Variant, slot: int) -> void:
 	hud.refresh()
 	_show_hero()
 	_back_to_town()
+	if accepted != "" and _alive(_visit) and _visit != pane:
+		# The quest taken: its deadline under the town's words ([member
+		# WiseManPane.accepted]), as a quest's reward is said there.
+		var lines: Array = Array(_visit.place.get("lines", []))
+		lines.append(accepted)
+		_visit.say(lines)
 	_sync_rest()
 
 
@@ -3471,6 +3479,8 @@ func _pad_in_pane(pad: InputEventJoypadButton) -> bool:
 				return true
 	if building() or _duel_held or not modal() or (reader != null and reader.is_open()):
 		return false
+	if PAD_ROW_WAYS.has(pad.button_index) and _pad_walk(PAD_ROW_WAYS[pad.button_index]):
+		return true
 	if action == "world_confirm":
 		return _pad_confirm()
 	if action == "" and Controls.pressed(pad, "duel_read"):
@@ -3492,12 +3502,50 @@ func _pad_confirm() -> bool:
 	if held != null and is_ancestor_of(held):
 		held.text_submitted.emit(held.text)
 		return true
-	var first := _first_choice()
+	var first := _pad_first(layer)
 	if first == null:
 		return false
 	if layer.is_on(first):
 		return layer.tap()
 	return layer.point_at(first)
+
+
+## The D-pad's four ways, for a list of cards ([method _pad_walk]).
+const PAD_ROW_WAYS := {
+	JOY_BUTTON_DPAD_UP: Vector2.UP, JOY_BUTTON_DPAD_DOWN: Vector2.DOWN,
+	JOY_BUTTON_DPAD_LEFT: Vector2.LEFT, JOY_BUTTON_DPAD_RIGHT: Vector2.RIGHT,
+}
+
+
+## [QoL] THE D-PAD ON A LIST OF CARDS (smoothness campaign of 2026-12-01,
+## sa-2): with the pad's pointer on a pane's list — a trader's, a pick, a
+## creature's deck, the castle's picks — the D-pad walks it a row at a time
+## (the pane's `pad_walk`, [method PaneStyle.pad_walk_list]): scrolled to
+## the row, the card shown large, A to choose it. At the list's edge, or
+## off it, the pad layer's hop goes on as everywhere. True when it walked.
+func _pad_walk(dir: Vector2) -> bool:
+	var layer := _pad_layer()
+	if layer == null or not layer.is_active() or not layer.is_awake():
+		return false
+	var node: Node = get_viewport().gui_get_hovered_control()
+	while node != null and node != self:
+		if node.has_method("pad_walk"):
+			return node.call("pad_walk", dir, layer) == true
+		node = node.get_parent()
+	return false
+
+
+## X's choice on the pane on top: the pane's own where it has one (`pad_first`:
+## a list's row, the shop's first card, then Choose, Yes or Buy — never the
+## Never mind or the Done a pick would be given up by, [QoL] sa-2), else
+## [method _first_choice].
+func _pad_first(layer: Node) -> Control:
+	var pane := _top_pane()
+	if pane != null and pane.has_method("pad_first"):
+		var own: Variant = pane.call("pad_first", layer)
+		if own is Control and is_instance_valid(own) and (own as Control).is_visible_in_tree():
+			return own as Control
+	return _first_choice()
 
 
 ## The pane on top of the world: its last shown child that stops the

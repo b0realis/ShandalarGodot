@@ -377,7 +377,9 @@ func test_a_town_offers_its_creature_and_the_wise_man_gives_it() -> void:
 	assert_not_null(wise, "Begin a Quest: the wise man")
 	assert_eq(wise.words(), "\n".join(words))
 	await _choose(wise, "accept")
-	assert_eq(wise.words(), "You have 3 days to complete the quest.")
+	# The quest taken, the town again with its deadline (campaign 2026-12-01, sa-4).
+	assert_false(is_instance_valid(wise) and wise.is_inside_tree(), "no page of its own")
+	assert_string_ends_with(screen._visit.words(), "You have 3 days to complete the quest.")
 	assert_lt(int(screen.player.quest["type"]), 0)
 	assert_eq(int(screen.player.quest["giver"]), town)
 

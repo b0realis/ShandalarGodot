@@ -18,6 +18,9 @@ const SHARED_COUNT := 147
 static var _records: Array = []
 static var _names: Array[String] = []
 static var _shared: Dictionary = {}
+## The set's printings, read once (smoothness campaign 2026-12-01: a check
+## read and parsed the file three times).
+static var _printings: Array = []
 
 ## The 147 Ice Age, Homelands and Fallen Empires cards Fifth Edition
 ## reprints, keyed to the set whose trusted script the pack reuses even
@@ -30,15 +33,21 @@ static func shared() -> Dictionary:
 	return _shared.duplicate()
 
 static func printings() -> Array:
-	var rows: Array = JSON.parse_string(FileAccess.get_file_as_string(SOURCE + "cards.json"))
-	return rows
+	if _printings.is_empty():
+		var rows: Array = JSON.parse_string(FileAccess.get_file_as_string(SOURCE + "cards.json"))
+		_printings = rows
+	return _printings.duplicate(true)
 
 static func catalog_sets() -> Dictionary:
+	var rows := printings()
 	var sets := {}
 	for code in SET_COUNTS:
 		var members: Array[String] = []
-		for row in printings():
-			if row.set == code and not members.has(row.name): members.append(row.name)
+		var listed := {}
+		for row in rows:
+			if row.set == code and not listed.has(row.name):
+				listed[row.name] = true
+				members.append(row.name)
 		members.sort()
 		sets[code] = {"names": members, "named_cards": SET_COUNTS[code][1],
 			"published_printings": SET_COUNTS[code][0]}
@@ -118,14 +127,20 @@ static func _inspect(reader: ZIPReader, art_trusted := false, path := "") -> Dic
 	var artwork: Array = []
 	var additions := new_names()
 	additions.append_array(shared().keys())
+	# Looked up by name for every picture: a table, not a list scan
+	# (smoothness campaign 2026-12-01).
+	var adding := {}
+	for one in additions:
+		adding[one] = true
+	var rows := printings()
 	var seen := {}
 	var fallback := {}
-	for row in printings():
+	for row in rows:
 		var key: String = row.set + ":" + row.name
 		var stem := snake(row.name) + ("__" + String(row.collector_number) if seen.has(key) else "")
 		for suffix in [".jpg", "_card.jpg"]:
 			artwork.append(PREFIX + "art/" + row.set + "/" + stem + suffix)
-			if additions.has(row.name) and not fallback.has(row.name):
+			if adding.has(row.name) and not fallback.has(row.name):
 				artwork.append("skin/cardart/" + stem + suffix)
 		seen[key] = true
 		fallback[row.name] = true
@@ -155,7 +170,7 @@ static func _inspect(reader: ZIPReader, art_trusted := false, path := "") -> Dic
 		return {"ok": false, "why": "Pack 7 counts or names do not match Fifth Edition"}
 	var wanted_catalog := {"pack_format": 1, "pack_id": ID, "counts": COUNTS,
 		"sets": catalog_sets()}
-	if not _same(catalog, wanted_catalog) or cards != printings():
+	if not _same(catalog, wanted_catalog) or cards != rows:
 		return {"ok": false, "why": "Pack 7 checklist differs from the trusted Fifth Edition data"}
 	var sums := {}
 	for name in ["catalog.json", "cards.json", "README.txt"]:

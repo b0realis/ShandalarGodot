@@ -199,6 +199,9 @@ static func _settle() -> void:
 ## either sees a complete pool, and a report that is already written.
 static func _load_all(how := "") -> void:
 	var started := Time.get_ticks_msec()
+	# The pool a reconfiguration set aside goes first, here, on the
+	# build's own thread ([method _drop_pool]).
+	_free_retired()
 	_ensure_printings()
 	# The eight known folders, not every directory someone happens to add
 	# under cards/sets. Numbered packs are configured explicitly below.
@@ -244,19 +247,46 @@ static func _load_all(how := "") -> void:
 ## run that had opened the Deck Builder was still exiting 134 for it.
 ## Key such a cache by name or instance id, or clear it from `Lifecycle`.
 static func unload() -> void:
+	_drop_pool()
+	_free_retired()
+
+
+## THE OLD POOL IS LET GO BY THE NEXT BUILD (smoothness campaign
+## 2026-12-01, F2): freeing 3,684 cards took 42 to 51 ms of every pack
+## switch on the drawing thread, before the hourglass could show. A
+## reconfiguration ([method configure_optional_pack] and its siblings) now
+## only sets the old tables aside here, and the build that follows —
+## on its thread, [method load_in_background] — frees them first
+## ([method _load_all]); [method unload] (the process end, a test) frees
+## them at once, as it always freed the pool. Plain Dictionaries whose
+## [CardData] are owned by nothing else; never read again.
+static var _retired: Array = []
+
+
+## Everything [method unload] did, except that the tables are set aside
+## in [member _retired] rather than cleared in place.
+static func _drop_pool() -> void:
 	# A build in flight finishes first: it must not write into a pool
 	# that is being cleared, and a [Thread] must be joined before it goes.
 	_settle()
 	revision += 1
 	_report = ""
-	_cards.clear()
-	_original_set.clear()
-	_artists.clear()
-	_rarities.clear()
-	_pack_rarities.clear()
+	_retired.append_array([_cards, _original_set, _artists, _rarities, _pack_rarities])
+	_cards = {}
+	_original_set = {}
+	_artists = {}
+	_rarities = {}
+	_pack_rarities = {}
 	_loaded = false
 	_printings_loaded = false
 	ProxyCard.unload()
+
+
+## Free what [method _drop_pool] set aside, on the thread that calls it.
+static func _free_retired() -> void:
+	for table: Dictionary in _retired:
+		table.clear()
+	_retired.clear()
 
 
 ## The card-script names a raw directory listing stands for — deduped,
@@ -426,11 +456,14 @@ static func size() -> int:
 static func configure_optional_pack(enabled: bool, sets: Dictionary,
 		scripts: Array, records: Array, counts: Dictionary) -> void:
 	if _loaded or is_loading():
-		unload()
+		_drop_pool()
 	_optional_enabled = enabled
-	_optional_sets = sets.duplicate(true) if enabled else {}
-	_optional_scripts = scripts.duplicate(true) if enabled else []
-	_optional_records = records.duplicate(true) if enabled else []
+	# The lists are the registry's own; the rows in them are the caller's
+	# JSON, read and never written here (smoothness campaign 2026-12-01:
+	# deep copies of every row took 30 ms of each pack switch).
+	_optional_sets = sets.duplicate() if enabled else {}
+	_optional_scripts = scripts.duplicate() if enabled else []
+	_optional_records = records.duplicate() if enabled else []
 	_optional_counts = counts.duplicate(true) if enabled else {}
 	_optional_membership.clear()
 	if not enabled:
@@ -458,7 +491,7 @@ static func optional_pack_enabled() -> bool:
 ## the pool already has is skipped ([method community_skipped]).
 static func configure_community(specs: Array, records: Array) -> void:
 	if _loaded or is_loading():
-		unload()
+		_drop_pool()
 	_community_specs = specs.duplicate(true)
 	_community_records = records.duplicate(true)
 
@@ -623,10 +656,11 @@ static func community_skipped() -> Array[String]:
 static func configure_expansion_packs(sets: Dictionary, scripts: Array,
 		records: Array) -> void:
 	if _loaded or is_loading():
-		unload()
-	_expansion_sets = sets.duplicate(true)
-	_expansion_scripts = scripts.duplicate(true)
-	_expansion_records = records.duplicate(true)
+		_drop_pool()
+	# Own lists, the caller's rows ([method configure_optional_pack]).
+	_expansion_sets = sets.duplicate()
+	_expansion_scripts = scripts.duplicate()
+	_expansion_records = records.duplicate()
 
 
 static func extra_set_order() -> Array[String]:

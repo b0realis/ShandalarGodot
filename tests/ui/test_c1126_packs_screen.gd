@@ -121,7 +121,12 @@ func test_rescan_goes_the_same_way() -> void:
 	assert_true((page.find_child("Working", true, false) as Control).visible)
 	assert_true(_held(page))
 	assert_eq(seen[0], 0)
-	await wait_process_frames(3)
+	# The packs are checked on worker threads now (smoothness campaign
+	# 2026-12-01): wait for the read rather than a fixed three frames.
+	var frames := 0
+	while seen[0] == 0 and frames < 600:
+		await get_tree().process_frame
+		frames += 1
 	assert_eq(seen[0], 1, "the folder was read")
 	assert_true(page.is_working(), "and the pool is built behind the hourglass")
 	assert_true(CardRegistry.is_loading())

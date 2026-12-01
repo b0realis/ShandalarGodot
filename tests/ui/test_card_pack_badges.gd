@@ -22,6 +22,16 @@ func _button(root: Node, name: String) -> Button:
 	return root.find_child(name, true, false) as Button
 
 
+## A switch from the notice rebuilds the pool on a thread (smoothness
+## campaign 2026-12-01): the corner says "loading cards…" until it is done
+## and fills in on the frame after.
+func _wait_for_pool(version: Label) -> void:
+	var frames := 0
+	while version.text.contains("loading cards") and frames < 600:
+		await get_tree().process_frame
+		frames += 1
+
+
 func test_present_pack_keeps_the_set_strip_compact() -> void:
 	var title := await _title()
 	var pack := _button(title, "Pack1")
@@ -70,6 +80,7 @@ func test_enable_and_disable_refresh_the_bottom_right_count_live() -> void:
 	await get_tree().process_frame
 	_button(title._pack_notice, "Enable").pressed.emit()
 	await get_tree().process_frame
+	await _wait_for_pool(version)
 	assert_string_contains(version.text, "1,270 set entries · 901 unique cards")
 	assert_true(CardRegistry.has_card("Falling Star"))
 	assert_string_contains(_button(title, "Pack1").tooltip_text, "enabled")
@@ -80,5 +91,6 @@ func test_enable_and_disable_refresh_the_bottom_right_count_live() -> void:
 	assert_false(_button(title._pack_notice, "Disable").disabled)
 	_button(title._pack_notice, "Disable").pressed.emit()
 	await get_tree().process_frame
+	await _wait_for_pool(version)
 	assert_string_contains(version.text, "897 cards")
 	assert_false(CardRegistry.has_card("Falling Star"))

@@ -111,7 +111,7 @@ static func asked_names(game: MtgGame) -> Array[String]:
 	for group in groups(game):
 		var pid: int = group["pid"]
 		if pid >= 0 and pid < game.agents.size() and game.agents[pid].wants_to_be_asked() \
-				and not out.has(String(group["name"])):
+				and not out.has(String(group["name"])) and not twins(game, group["members"]):
 			out.append(String(group["name"]))
 	return out
 
@@ -144,6 +144,60 @@ static func value(game: MtgGame, inst: CardInstance) -> int:
 	return score
 
 
+## TWINS (smoothness campaign 2026-12-01): do [param members] differ in
+## nothing a player could care about? A second untapped Karakas beside the
+## first was a question with two identical answers. Copies are twins when
+## they agree on all that [method value] reads and on every other mark one
+## copy can carry and the other not — tapped, counters, damage, whether a
+## creature is ready, in combat, its live body, keywords, colors, types and
+## protection, shields, a skipped untap, uses of its abilities, its owner and
+## any control-changing effect, being a token or a copy — and neither has
+## anything attached or is attached to anything. A face-down copy has no
+## name and is never a member. A seat that wants to be asked keeps the first
+## of [method ranked] (the older) without the question; the computer's seat
+## is asked as before.
+static func twins(game: MtgGame, members: Array) -> bool:
+	if members.size() < 2:
+		return false
+	var first := _twin_marks(game, members[0])
+	if first.is_empty():
+		return false
+	for i in range(1, members.size()):
+		if _twin_marks(game, members[i]) != first:
+			return false
+	return true
+
+
+## What [method twins] compares; empty when [param inst] has something
+## attached or is attached (never a twin).
+static func _twin_marks(game: MtgGame, inst: CardInstance) -> Array:
+	if not inst.attachments.is_empty() or inst.attached_to >= 0:
+		return []
+	var creature := inst.is_creature()
+	var sickness := creature or _animates_itself(inst)   # CR 302.6
+	return [inst.tapped, inst.damage, inst.counters, inst.owner_id, inst.controller_id,
+		inst.controlled_via, inst.control_upkeep_mark, inst.is_token, inst.is_copy,
+		inst.printed_data.card_name if inst.printed_data != null else "",
+		creature, sickness and (not inst.summoning_sick or inst.has_keyword(Mtg.Keyword.HASTE)),
+		creature and (game.combat.attackers.has(inst.id) or game.combat.blocks.has(inst.id)),
+		inst.cur_power, inst.cur_toughness, inst.cur_keywords, inst.cur_colors,
+		inst.cur_types, inst.cur_subtypes, inst.cur_protection, inst.cur_abilities_silenced,
+		inst.regeneration_shields, inst.prevention, inst.destruction_shields,
+		inst.skip_next_untap, inst.skip_untaps, inst.skip_untap_for, inst.phase_hold,
+		inst.cant_attack_next_turn, inst.must_attack_this_turn, inst.ability_uses,
+		inst.memory, inst.exile_instead_of_dying]
+
+
+## Can [param inst] make itself a creature (Mishra's Factory's shape)? Then
+## its summoning sickness matters while it is not one yet.
+static func _animates_itself(inst: CardInstance) -> bool:
+	for ability in inst.cur_activated_abilities:
+		for effect in ability.effects:
+			if effect is AnimateSelfEffect:
+				return true
+	return false
+
+
 ## [param members], the one worth most first ([method value]); a tie keeps
 ## battlefield order, the older first.
 static func ranked(game: MtgGame, members: Array) -> Array[CardInstance]:
@@ -172,7 +226,8 @@ static func apply(game: MtgGame) -> bool:
 		var name := String(group["name"])
 		var candidates := ranked(game, group["members"])
 		var kept: CardInstance = candidates[0]
-		if pid >= 0 and pid < game.agents.size():
+		if pid >= 0 and pid < game.agents.size() \
+				and not (game.agents[pid].wants_to_be_asked() and twins(game, candidates)):
 			# Outside a resolution the question wears the legends' name: a
 			# held sweep parks the answer under it ([RegenerationHold]).
 			var outer_turn := game._turn_source

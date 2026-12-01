@@ -56,6 +56,14 @@ extends DeckBuilderScreen
 ## `wndproc_HorzListClass`, deckdll 0x1002887e in the matching
 ## decompilation), and asks 1997's "How many to Sell?" (`@NUMBERTOSELL`)
 ## when more than one copy may go ([method _ask_sell]).
+## [QoL] SELL SELLS THE CARD CHOSEN, BY NAME (smoothness campaign of
+## 2026-12-01, sa-1): the showcase follows every card the pointer crosses,
+## and Sell sold the card on show — on its way to the button the pointer
+## crossed others, and Sell sold the last of them, unasked and for good.
+## The card to sell is now the one the pointer rested on ([constant
+## SELL_REST], the world's pointer rest) or the keys stood on, and the
+## button names it — "Sell Aladdin for 120" ([constant SELL_NAMED]); the
+## showcase and the worth strip follow the pointer as before.
 ##
 ## WHAT THE ADVENTURE KEEPS, ALL ON THIS SCREEN (the owner, 2026-10-28:
 ## *"check that money (gold) and other Adventure relevant functionality is
@@ -101,6 +109,10 @@ const GOLD_TITLE := "GOLD: %d"
 ## (`@SELLCARD`), and its question when more than one copy may go
 ## (`@NUMBERTOSELL`).
 const SELL_CARD := "Sell Card for %d"
+## The Sell button with the card it sells ([method _price_sell]), and how
+## long the pointer rests on a card before Sell is for it, in seconds.
+const SELL_NAMED := "Sell %s for %d"
+const SELL_REST := 0.15
 const NUMBER_TO_SELL := "How many to Sell?"
 ## The card hold on the worth strip ([method hold_line]): the bag
 ## against its 500 under the 1997 hold, the count alone without one.
@@ -132,6 +144,17 @@ var can_leave := Callable()
 var _gold: Label
 var _written := false
 var _sell_button: Button
+## The card Sell sells ("" none yet) — the one rested on, not every card the
+## pointer crosses ([constant SELL_REST]) —, the card on show waiting for
+## its rest, and the rest's clock.
+var _sell_card := ""
+var _sell_waiting := ""
+var _sell_rest: Timer
+## Whether a key is being heard ([method _input]), and whether the card
+## waiting for its rest was put on show by one (the Inventory's arrows: no
+## pointer rests there).
+var _keying := false
+var _waiting_by_key := false
 ## The worth strip ([method _build_sideboard_area]): its card's name and
 ## its lines, and the card it tells of ("" for none yet).
 var _worth: VBoxContainer
@@ -214,9 +237,19 @@ func _before_first_fill() -> void:
 	if sell_site >= 0:
 		_sell_button = OriginalDialog.button("Sell", Vector2(150, COMMAND_BAR_H))
 		_sell_button.name = "SellButton"
+		# Its width as it was: a long name ends in "…", whole on the tip.
+		_sell_button.clip_text = true
+		_sell_button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		_sell_button.disabled = true
 		_sell_button.pressed.connect(func() -> void:
-			if _showcase._shown != null:
-				sell(_showcase._shown.data.card_name))
+			if _sell_card != "":
+				sell(_sell_card))
+		_sell_rest = Timer.new()
+		_sell_rest.name = "SellRest"
+		_sell_rest.one_shot = true
+		_sell_rest.wait_time = SELL_REST
+		_sell_rest.timeout.connect(_sale_rested)
+		add_child(_sell_rest)
 		_command_row.add_child(_sell_button)
 		_command_row.move_child(_sell_button, _command_row.get_node("DoneButton").get_index())
 
@@ -342,7 +375,7 @@ func refresh() -> void:
 	# button beside them, are read again (a card taken out may be sold now).
 	if _worth_card != "":
 		_show_worth(_worth_card)
-		_price_sell(_worth_card)
+	_price_sell()
 
 
 func gold_text() -> String:
@@ -383,22 +416,70 @@ func rule_line() -> String:
 
 # ------------------------------------------------------------ selling --
 
-## The card on show — the one under the mouse — and what it is worth: on
-## the Sell button in a town, and on the worth strip.
+## The card on show — the one under the mouse — and what it is worth, on
+## the worth strip; once the pointer rests on it, on the Sell button in a
+## town ([method _sale_rested]).
 func _show_in_showcase(data: CardData) -> void:
 	super._show_in_showcase(data)
 	# The hero's decks keep no printing ([method _choose_printing]): the
 	# artwork picker the Showcase offers elsewhere stays away.
 	_variant_button.visible = false
-	_price_sell(data.card_name)
 	_show_worth(data.card_name)
+	if _sell_rest != null:
+		_sell_waiting = data.card_name
+		_waiting_by_key = _keying
+		_sell_rest.start()
 
 
-func _price_sell(card_name: String) -> void:
+## THE POINTER HAS RESTED on the card on show — still over the cards, not
+## gone on to the buttons (the showcase keeps the last card it crossed) —,
+## or the keys stood on it: Sell is for it, by name.
+func _sale_rested() -> void:
+	if _sell_waiting == "":
+		return
+	var over := get_viewport().gui_get_hovered_control() if is_inside_tree() else null
+	var on_cards := false
+	for area: Control in [_inventory, _deck_area, _sideboard_area]:
+		if area != null and over != null and (area == over or area.is_ancestor_of(over)):
+			on_cards = true
+	var waiting := _sell_waiting
+	_sell_waiting = ""
+	if on_cards or _waiting_by_key:
+		sell_target(waiting)
+
+
+## THE CARD SELL SELLS: [param card_name], named on the button ([method
+## _price_sell]); "" none.
+func sell_target(card_name: String) -> void:
+	_sell_card = card_name
+	_price_sell()
+
+
+## A key heard by the screen ([method DeckBuilderScreen._input]): a card the
+## Inventory's arrows put on show is the one to sell once it rests there.
+func _input(event: InputEvent) -> void:
+	var key := event as InputEventKey
+	_keying = key != null and key.pressed
+	super._input(event)
+	_keying = false
+
+
+## The Sell button as [member _sell_card] stands: "Sell Aladdin for 120",
+## "Sell Aladdin" closed while no copy may go, "Sell" closed before any card
+## is rested on. ([param _card_name] is the card the caller had in hand;
+## the button tells of the card it sells.)
+func _price_sell(_card_name := "") -> void:
 	if _sell_button == null:
 		return
-	var spare := _spare_copy(card_name) >= 0
-	_sell_button.text = "Sell for %d" % CardShop.sell_price_at(player, sell_site, card_name) if spare else "Sell"
+	if _sell_card == "":
+		_sell_button.text = "Sell"
+		_sell_button.tooltip_text = ""
+		_sell_button.disabled = true
+		return
+	var spare := _spare_copy(_sell_card) >= 0
+	_sell_button.text = SELL_NAMED % [_sell_card, CardShop.sell_price_at(player, sell_site, _sell_card)] \
+		if spare else "Sell %s" % _sell_card
+	_sell_button.tooltip_text = _sell_button.text
 	_sell_button.disabled = not spare
 
 

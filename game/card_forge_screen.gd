@@ -51,6 +51,11 @@ var _fields := {}
 var _dialog: Control
 var _layer: CanvasLayer
 var _previous: Control
+## The control that held the ring when the screen opened (the button that
+## opened it) and whether that ring was hidden: it has the ring again after
+## Done ([method close]).
+var _opener: WeakRef = null
+var _opener_hidden := true
 ## UNDO: the card as it was before each change ({spec, art, icon}), the
 ## newest last; redo the ones undone. [member _now] is the card as shown.
 const HISTORY := 200
@@ -114,6 +119,10 @@ static func open_on(previous: Control) -> CardForgeScreen:
 	screen._layer.name = "CardForgeLayer"
 	screen._layer.layer = 90
 	screen._layer.add_child(screen)
+	var held := previous.get_viewport().gui_get_focus_owner()
+	if held != null:
+		screen._opener = weakref(held)
+		screen._opener_hidden = not held.has_focus(true)
 	previous.get_viewport().gui_release_focus()
 	previous.visible = false
 	previous.get_tree().root.add_child(screen._layer)
@@ -3832,11 +3841,32 @@ func close(force := false) -> void:
 	CommunityCards.clear_draft()
 	if is_instance_valid(_previous):
 		_previous.visible = true
+		# THE RING BACK ON THE OPENER (smoothness campaign 2026-12-01): Done
+		# left nothing focused, and the arrows and the D-pad did nothing.
+		# This screen goes at the end of the frame: its Done lets go now.
+		var viewport: Viewport = _previous.get_viewport() if _previous.is_inside_tree() else null
+		if viewport != null and _opener != null:
+			var held := viewport.gui_get_focus_owner()
+			if held != null and (held == self or is_ancestor_of(held)):
+				viewport.gui_release_focus()
+			_give_ring_back.call_deferred(viewport, _opener, _opener_hidden)
 	left.emit()
 	if is_instance_valid(_layer):
 		_layer.queue_free()
 	else:
 		queue_free()
+
+
+## After Done: the ring on [param opener] again, unless something took it
+## meanwhile or it has gone.
+static func _give_ring_back(viewport: Viewport, opener: WeakRef, hidden: bool) -> void:
+	if not is_instance_valid(viewport) or viewport.gui_get_focus_owner() != null:
+		return
+	var control := opener.get_ref() as Control
+	if control == null or not control.is_inside_tree() or not control.is_visible_in_tree() \
+			or control.focus_mode == Control.FOCUS_NONE:
+		return
+	control.grab_focus(hidden)
 
 
 ## UNDO AND REDO before any field sees them (Ctrl+Z, Ctrl+Y; Cmd on a

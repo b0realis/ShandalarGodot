@@ -379,9 +379,11 @@ func _switch(id: String, on: bool) -> void:
 	_wait_for_the_pool()
 
 
-## Rescan, the same way. Reading the folder itself is still done in one
-## go ([method CardPacks.discover], 0.2 to 0.35 s with ten packs), so the
-## hourglass is drawn first and the folder read two frames later.
+## Rescan, the same way. The hourglass is drawn first and the folder read
+## two frames later; the packs' checks then run on worker threads
+## ([method CardPacks.rescan_in_background], smoothness campaign
+## 2026-12-01: the Rescan was one frame of 0.3 s, about 0.6 s with real
+## packs), or in one go where no thread may run ([method CardPacks.rescan]).
 func _rescan() -> void:
 	_pool_is_in()
 	if _busy or not CardPacks.change_refusal().is_empty():
@@ -413,7 +415,7 @@ func _process(_delta: float) -> void:
 		return
 	if _rescan_in > 0:
 		_rescan_in -= 1
-		if _rescan_in == 0:
+		if _rescan_in == 0 and not CardPacks.rescan_in_background():
 			CardPacks.rescan(true)
 		return
 	if _pool_is_in():
@@ -424,7 +426,7 @@ func _process(_delta: float) -> void:
 ## this page started, or something that asked for a card meanwhile and
 ## built it in place. True when that ended the wait just now.
 func _pool_is_in() -> bool:
-	if not _busy or _rescan_in > 0:
+	if not _busy or _rescan_in > 0 or CardPacks.is_rescanning():
 		return false
 	if CardRegistry.is_loading() and not CardRegistry.poll():
 		return false

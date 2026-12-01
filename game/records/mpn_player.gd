@@ -216,13 +216,18 @@ func close_player() -> void:
 	queue_free()
 
 ## A controller's B is this viewer's Escape (campaign 2026-11-26): the card
-## looked at put away, else the viewer closed.
+## looked at put away, else the viewer closed. ESCAPE ITSELF TOO (smoothness
+## campaign 2026-12-01): a key reaches every _unhandled_input before any
+## _unhandled_key_input, and Options under the viewer took Escape to the
+## title; a popup over the viewer (Info) is closed first.
 func _unhandled_input(event: InputEvent) -> void:
-	if not is_visible_in_tree() or not (event is InputEventJoypadButton) \
-			or not event.is_action_pressed("ui_cancel"):
+	if not is_visible_in_tree() or not event.is_action_pressed("ui_cancel"):
 		return
 	get_viewport().set_input_as_handled()
-	if _table.inspection_open():
+	var popup := UiChrome.open_popup(self)
+	if popup != null:
+		UiChrome.dismiss_popup(popup)
+	elif _table.inspection_open():
 		_table.dismiss_inspection()
 	else:
 		close_player()

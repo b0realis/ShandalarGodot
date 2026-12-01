@@ -15,6 +15,11 @@ extends PanelContainer
 ## and a buy remakes only the place sold ([method refresh]). Nothing in the
 ## row is freed under its own click (a click once freed the place being
 ## clicked: the shop never asked, and the row lost a card a click).
+## [QoL] THE KEYS AND A CONTROLLER (smoothness campaign of 2026-12-01, sa-2):
+## ← and → choose the card beside the one chosen, Enter buys it ("Buy … for
+## … gold?" is the question it answers); the pad's hop lands on the cards
+## and A chooses one, and X looks at the first card while none is chosen,
+## then at Buy — never at Done first ([method pad_first]).
 
 ## Done: back to the town.
 signal done
@@ -205,6 +210,9 @@ func _offer(index: int, card_name: String) -> Control:
 	place.set_meta("available", CardRegistry.has_card(card_name))
 	place.add_theme_constant_override("separation", 4)
 	place.mouse_filter = Control.MOUSE_FILTER_STOP
+	if not card_name.is_empty():
+		# A card the pad's hop lands on ([PadControls]); A chooses it.
+		place.set_meta(PaneStyle.PAD_TARGET, true)
 	var holder := Control.new()
 	holder.custom_minimum_size = CardPreview.SIZE * SMALL
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -339,4 +347,43 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
 		done.emit()
+		return
+	if not VisitPane.on_top(self):
+		return
+	if event.is_action_pressed("ui_left", true) or event.is_action_pressed("ui_right", true):
+		get_viewport().set_input_as_handled()
+		step_choice(1 if event.is_action_pressed("ui_right", true) else -1)
+	elif event.is_action_pressed("ui_accept") and chosen >= 0 and not _buy.disabled:
+		get_viewport().set_input_as_handled()
+		buy_chosen()
+
+
+## THE CARD BESIDE THE ONE CHOSEN chosen, [param way] 1 the next, -1 the one
+## before (none chosen: the first or the last); a place sold is passed by.
+func step_choice(way: int) -> void:
+	var count := _row.get_child_count()
+	var at := chosen
+	if at < 0:
+		at = -1 if way > 0 else count
+	for i in count:
+		at += way
+		if at < 0 or at >= count:
+			return
+		if String(_row.get_child(at).get_meta("card", "")) != "":
+			choose(at)
+			return
+
+
+## X's choice here ([method WorldScreen._pad_confirm]): Buy once a card it
+## may buy is chosen; else, nothing chosen, the first card; else (a card the
+## purse cannot pay) the world's own first choice (null).
+func pad_first(_layer: Node) -> Control:
+	if chosen >= 0 and not _buy.disabled:
+		return _buy
+	if chosen >= 0:
+		return null
+	for place in _row.get_children():
+		if bool((place as Control).get_meta(PaneStyle.PAD_TARGET, false)):
+			return place as Control
+	return null
 

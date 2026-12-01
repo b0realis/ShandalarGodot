@@ -570,13 +570,17 @@ func _next_result() -> void:
 					_won_words()
 				return
 			if int(spoils.get("bag", 0)) > 0 and not _seen.has("bag"):
-				_seen["bag"] = true
-				step = "bag"
-				say(CreatureMeeting.lines_of(DuelSpoils.BAG_NOTE % int(spoils["bag"])))
 				# The cards taken over the clue, lost to the full bag: said here,
-				# the cards' step being past (P4-6).
-				offer([["go", GO_ON, true]], _bag_lost_note())
-				return
+				# the cards' step being past (P4-6) — the bag's own page only
+				# then; else its count goes under the next page ([method
+				# _bag_line]).
+				var lost := _bag_lost_note()
+				if lost != "":
+					_seen["bag"] = true
+					step = "bag"
+					say(CreatureMeeting.lines_of(DuelSpoils.BAG_NOTE % int(spoils["bag"])))
+					offer([["go", GO_ON, true]], lost)
+					return
 			if String(spoils.get("amulet", "")) != "" and not _seen.has("amulet"):
 				_seen["amulet"] = true
 				_amulet_won()
@@ -679,7 +683,7 @@ func _cards_won() -> void:
 	else:
 		stage.fan(spoils["cards"], spoils["rarities"], spoils["heights"])
 		say(spoils["words"])
-		offer([["go", GO_ON, true]], _bag_lost_note())
+		offer([["go", GO_ON, true]], _notes(_bag_lost_note(), _bag_line()))
 
 
 ## The cards won whose pick state ([member spoils] `picks`: 0 to give, 1
@@ -724,6 +728,28 @@ func _bag_lost_note() -> String:
 	return "%s\n%s" % [BAG_FULL, BAG_LOST % ", ".join(PackedStringArray(lost))]
 
 
+## [QoL] THE BAG'S COUNT UNDER A PAGE THE WIN SHOWS ANYWAY (smoothness
+## campaign of 2026-12-01, sa-4): from 450 cards in the bag every won duel
+## added a page of its own — 1997's "Note: Your magic bag only holds 500
+## spells and you currently have N" — with one way on. Its words are the
+## note of the first page the win shows: the cards won, the clue, the
+## amulet, the reward; the bag's own page is left only for the cards a full
+## bag lost after the clue's question ([method _next_result]); a win that
+## shows no page after its count is known says it on the panel ([method
+## _end]). Once; "" when the bag is not that full.
+func _bag_line() -> String:
+	var count := int(spoils.get("bag", 0))
+	if count <= 0 or _seen.has("bag"):
+		return ""
+	_seen["bag"] = true
+	return " ".join(PackedStringArray(CreatureMeeting.lines_of(DuelSpoils.BAG_NOTE % count)))
+
+
+## Notes [param first] and [param second] a line each, the empty left out.
+static func _notes(first: String, second: String) -> String:
+	return "\n".join(PackedStringArray([first, second].filter(func(line: String) -> bool: return line != "")))
+
+
 ## The clue taken instead of the cards: what is now known of the place. The
 ## plaque keeps the word it was asked with — the clues known before this one
 ## (E:2336–2356, counted before `RevealRandomCastleDungeonClue`; counted again
@@ -739,7 +765,7 @@ func _clue_told() -> void:
 	say(spoils.get("clue", [] as Array[String]))
 	# The ante's cards the full bag lost, not said before (the campaign of
 	# 2026-12-01, adventure 3).
-	offer([["go", GO_ON, true]], _bag_lost_note())
+	offer([["go", GO_ON, true]], _notes(_bag_lost_note(), _bag_line()))
 
 
 ## A win with no cards (a henchman's): the journal's line [ours].
@@ -749,7 +775,7 @@ func _won_words() -> void:
 	stage.ground("win_back_reward")
 	stage.creature_face(int(meeting["row"]), EncounterStage.FACE_AT, EncounterStage.BANNER_AT, true)
 	say(spoils.get("words", [] as Array[String]))
-	offer([["go", GO_ON, true]])
+	offer([["go", GO_ON, true]], _bag_line())
 
 
 ## THE AMULET (`winbak02.pic`, E:2421–2449): "Won this Amulet." with its
@@ -760,7 +786,7 @@ func _amulet_won() -> void:
 	stage.ground("win_back_reward")
 	stage.amulet(String(spoils["amulet"]))
 	say([DuelSpoils.WON_AMULET] as Array[String])
-	offer([["go", GO_ON, true]])
+	offer([["go", GO_ON, true]], _bag_line())
 
 
 ## THE REWARD (`winbak02.pic`, `treasure.wav`, E:2455–2632): the tinted
@@ -776,11 +802,12 @@ func _reward() -> void:
 	var lines: Array[String] = CreatureMeeting.lines_of(String(spoils.get("title", "")))
 	lines.append_array(spoils.get("rewards", [] as Array[String]))
 	say(lines)
-	offer([["go", GO_ON, true]])
+	offer([["go", GO_ON, true]], _bag_line())
 
 
 ## "You get any card of your choice!": every card listed; it must be picked
-## (Never mind and Escape list them again, as 1997 asked again).
+## (Never mind lists them again, as 1997 asked again; Escape only puts the
+## card chosen back).
 func _pick_any() -> void:
 	step = "pick"
 	var every := {}
@@ -799,7 +826,7 @@ func _pick_lost() -> void:
 	spoils["pick_any"] = false
 	spoils["pick_duplicate"] = false
 	say([BAG_FULL, PICK_LOST] as Array[String])
-	offer([["go", GO_ON, true]])
+	offer([["go", GO_ON, true]], _bag_line())
 
 
 ## "You get a duplicate card of your choice!": the hero's own cards; Never
@@ -841,6 +868,9 @@ func _end() -> void:
 		return
 	_done = true
 	step = "done"
+	var bag := _bag_line()
+	if bag != "" and screen != null and screen.get("hud") is WorldHud:
+		(screen.get("hud") as WorldHud).say(bag)
 	_stop_music()
 	_close_list()
 	WorldDuels.world_music(self)
@@ -934,7 +964,10 @@ func note() -> String:
 
 ## A list of cards over the world, this pane hidden under it
 ## ([CardListPane] in pick mode): [param on_pick] with the card picked,
-## [param on_done] on Never mind or Escape.
+## [param on_done] on Never mind — every list here is a gift, so Escape
+## only puts the card chosen back ([member CardListPane.escape_gives_up]; the
+## smoothness campaign of 2026-12-01, sa-2: Escape, or a pad's B pressed
+## twice, gave up the duplicate card and the creature's spell unasked).
 func _open_list(title: String, subtitle: String, cards: Dictionary, on_pick: Callable,
 		on_done: Callable) -> void:
 	_close_list()
@@ -943,6 +976,7 @@ func _open_list(title: String, subtitle: String, cards: Dictionary, on_pick: Cal
 	list.subtitle = subtitle
 	list.cards = cards
 	list.picking = true
+	list.escape_gives_up = false
 	list.k = k
 	_list = list
 	visible = false

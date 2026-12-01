@@ -24,6 +24,7 @@ var _watch: Button
 var _moves: Button
 var _delete: Button
 var _delete_all: Button
+var _open_file: Button
 var _move_list: Control
 var _player: MpnPlayer
 var _library: VBoxContainer
@@ -63,7 +64,8 @@ func _ready() -> void:
 	bar.add_child(heading)
 	bar.add_child(_button("Refresh", refresh))
 	bar.add_child(_button("Info", _show_info))
-	bar.add_child(_button("Open MPN…", _open_picker))
+	_open_file = _button("Open MPN…", _open_picker)
+	bar.add_child(_open_file)
 	_export = _button("Export…", _export_picker)
 	_export.disabled = true
 	bar.add_child(_export)
@@ -155,6 +157,41 @@ func _ready() -> void:
 	refresh()
 	resized.connect(_fit)
 	_fit.call_deferred()
+	# THE RING GOES BACK TO THE OPENER (smoothness campaign 2026-12-01):
+	# over Options, the button that opened the viewer has it again when the
+	# viewer goes — as every popup gives it back ([method
+	# UiChrome.action_popup]) — and is not left on nothing.
+	if overlay:
+		var opener := get_viewport().gui_get_focus_owner()
+		if opener != null and not is_ancestor_of(opener):
+			tree_exited.connect(_give_ring_back.bind(get_viewport(), weakref(opener),
+				not opener.has_focus(true)))
+
+
+## The viewer has gone: the ring back on [param opener], unless something
+## has taken it since or the opener has gone too.
+static func _give_ring_back(viewport: Viewport, opener: WeakRef, hidden: bool) -> void:
+	if not is_instance_valid(viewport) or viewport.gui_get_focus_owner() != null:
+		return
+	var control := opener.get_ref() as Control
+	if control == null or not control.is_inside_tree() or not control.is_visible_in_tree() \
+			or control.focus_mode == Control.FOCUS_NONE:
+		return
+	control.grab_focus(hidden)
+
+
+## THE NEWEST RECORDING, OPEN (smoothness campaign 2026-12-01): the list's
+## top row — the names are dated, newest first ([method MpnArchive.files])
+## — opened and selected, the ring on Play. With none (or one that cannot
+## be read, said on the notice) the ring is on `Open MPN…`, never left on
+## a control under the viewer. True when a recording opened.
+func open_newest() -> bool:
+	if not _paths.is_empty() and open_record(_paths[0]):
+		_games.select(0)
+		_games.ensure_current_is_visible()
+		return true
+	_open_file.grab_focus()
+	return false
 
 func _fit() -> void:
 	_library.visible = size.x >= 1000
@@ -611,14 +648,17 @@ func close_move_list() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	# The list closes on the back button of a pad, a headset or a handheld
-	# too (ui_cancel), before the screen under it reads it.
-	if is_instance_valid(_move_list) and not event is InputEventKey and event.is_action_pressed("ui_cancel"):
+	# ESCAPE FROM ANY DEVICE, HERE (smoothness campaign 2026-12-01): a key
+	# reaches every node's _unhandled_input before any _unhandled_key_input,
+	# so Options under the viewer read Escape first and went to the title,
+	# the viewer with it. Escape, a pad's B, a headset's or a handheld's
+	# back: the move list closed, else the popup over the viewer, else Back.
+	if not is_visible_in_tree() or not event.is_action_pressed("ui_cancel"):
+		return
+	if is_instance_valid(_move_list):
 		close_move_list()
 		get_viewport().set_input_as_handled()
-	elif event is InputEventJoypadButton and event.is_action_pressed("ui_cancel"):
-		# A controller's B (campaign 2026-11-26): the popup over the viewer
-		# closed, else Back.
+	else:
 		get_viewport().set_input_as_handled()
 		var popup := UiChrome.open_popup(self)
 		if popup != null:

@@ -126,6 +126,21 @@ var _room_copy: Button
 ## once it is back (gap review 2026-11-10, R4-9).
 var _deck_status_online := ""
 const DECKS_OFFLINE := "Connection lost. Your selection is kept while you reconnect."
+## THE DECK SENT LAST (smoothness campaign 2026-12-01): its name and its
+## shelf ([method SgDeckCatalog.available]'s `group`), kept in settings.cfg
+## and selected when the deck chooser opens at the next table — not looked
+## for again among every shipped and saved deck.
+const LAN_DECK_NAME := "lan_deck_name"
+const LAN_DECK_GROUP := "lan_deck_group"
+## The shelf of the deck selected in the chooser (the payload sent leaves
+## it out).
+var _deck_selected_group := ""
+## THE RING KEPT WHERE IT WAS (smoothness campaign 2026-12-01): the control
+## the ring is to come back to once the page is rebuilt or the deck chooser
+## closes ([method _settle_ring]), and whether its ring was hidden.
+var _ring_want := ""
+var _ring_hidden := true
+var _ring_queued := false
 
 
 func _ready() -> void:
@@ -633,6 +648,80 @@ func _show_page(page: String) -> void:
 	_close_windows()
 	_refresh()
 	_close_button.grab_focus()
+
+
+## [param control]'s place in the page body: its own `ring_key` (a Join
+## of one host's row, the room's deck button), else its child indexes
+## under the body — the same place in a body built again for the same page.
+func _ring_key(control: Control) -> String:
+	if control.has_meta(&"ring_key"):
+		return "key:" + String(control.get_meta(&"ring_key"))
+	var at: Array[String] = []
+	var node: Node = control
+	while node != null and node != _body:
+		at.push_front(str(node.get_index()))
+		node = node.get_parent()
+	return "at:" + "/".join(PackedStringArray(at)) if node == _body else ""
+
+
+## The control of the body now at [param key] ([method _ring_key]), or null.
+func _ring_target(key: String) -> Control:
+	if key.begins_with("key:"):
+		var wanted := key.trim_prefix("key:")
+		for node in _body.find_children("*", "Control", true, false):
+			if node.has_meta(&"ring_key") and String(node.get_meta(&"ring_key")) == wanted:
+				return node as Control
+		return null
+	if not key.begins_with("at:"):
+		return null
+	var here: Node = _body
+	for part in key.trim_prefix("at:").split("/"):
+		var index := part.to_int()
+		if index < 0 or index >= here.get_child_count():
+			return null
+		here = here.get_child(index)
+	return here as Control
+
+
+## THE RING COMES BACK (smoothness campaign 2026-12-01): the page body
+## rebuilt under a focused control, or the deck chooser closed, left
+## nothing focused — the arrows and the D-pad did nothing until Tab or the
+## mouse. [param key] is where it goes back to, once this frame's changes
+## are in ([method _settle_ring]).
+func _remember_ring(key: String, hidden: bool) -> void:
+	_ring_want = key
+	_ring_hidden = hidden
+	if not _ring_queued:
+		_ring_queued = true
+		_settle_ring.call_deferred()
+
+
+## The ring on the remembered control — else Find LAN games on the Game
+## Browser, else the page's tab, else Close — when nothing holds it and no
+## window, popup, chooser or table is up.
+func _settle_ring() -> void:
+	_ring_queued = false
+	var key := _ring_want
+	_ring_want = ""
+	if key.is_empty() or not is_inside_tree() or is_queued_for_deletion() or not is_visible_in_tree():
+		return
+	if get_viewport().gui_get_focus_owner() != null or is_instance_valid(_duel) \
+			or is_instance_valid(_deck_picker) or is_instance_valid(_master_overlay) \
+			or _window_open() or UiChrome.open_popup(self) != null:
+		return
+	var target := _ring_target(key)
+	if not _takes_ring(target):
+		target = _scan if _page == "browser" and _takes_ring(_scan) else null
+	if target == null and _navigation.has(_page) and _takes_ring(_navigation[_page]):
+		target = _navigation[_page]
+	if target == null:
+		target = _close_button
+	target.grab_focus(_ring_hidden)
+
+
+static func _takes_ring(control: Control) -> bool:
+	return control != null and control.is_visible_in_tree() and control.focus_mode != Control.FOCUS_NONE \
+		and not (control is BaseButton and (control as BaseButton).disabled)
 
 
 func _keep_focus(control: Control) -> void:
@@ -1214,6 +1303,11 @@ func _refresh() -> void:
 		_update_lobby_actions()
 		return
 	_body_snapshot = snapshot.duplicate(true)
+	# The ring on a control of the old body comes back to its twin in the new
+	# one: a new host listed while a Join held it left nothing focused.
+	var held := get_viewport().gui_get_focus_owner()
+	if held != null and _body.is_ancestor_of(held):
+		_remember_ring(_ring_key(held), not held.has_focus(true))
 	for child in _body.get_children():
 		_body.remove_child(child)
 		child.queue_free()
@@ -1422,10 +1516,16 @@ func _waiting_room(room: Dictionary) -> void:
 	var rules := SgLobbyStyle.column(_body, "Duel rules")
 	rules.add_child(_label(SgTableRules.summary(SgTableRules.normalize(room.get("rules", {}))), 16))
 	var actions := SgLobbyStyle.row(rules)
-	actions.add_child(_network_button("Review assigned deck" if fixed else "Choose / review deck", _open_decks))
-	actions.add_child(_network_button("Not ready" if room.ready[int(room.seat)] else "Ready", func() -> void:
-		_send({"op":"ready", "value":not room.ready[int(room.seat)]})))
-	actions.add_child(_network_button("Leave room", func() -> void: _send({"op":"leave"})))
+	var choose_button := _network_button("Review assigned deck" if fixed else "Choose / review deck", _open_decks)
+	choose_button.set_meta(&"ring_key", "decks")
+	actions.add_child(choose_button)
+	var ready_button := _network_button("Not ready" if room.ready[int(room.seat)] else "Ready", func() -> void:
+		_send({"op":"ready", "value":not room.ready[int(room.seat)]}))
+	ready_button.set_meta(&"ring_key", "ready")
+	actions.add_child(ready_button)
+	var leave_button := _network_button("Leave room", func() -> void: _send({"op":"leave"}))
+	leave_button.set_meta(&"ring_key", "leave")
+	actions.add_child(leave_button)
 	if int(room.seat) == 0 and not room.connected[1] and room.names[1] != "Empty seat":
 		rules.add_child(_network_button("Remove disconnected guest", func() -> void: _send({"op":"remove_guest"})))
 	var bots: Array = room.get("bots", [{}, {}])
@@ -1464,6 +1564,10 @@ func _update_lobby_actions() -> void:
 
 func _close_decks() -> void:
 	if is_instance_valid(_deck_picker):
+		# The ring back on the button that opened the chooser, rebuilt or not.
+		var held: Control = get_viewport().gui_get_focus_owner() if is_inside_tree() else null
+		if held == null or _deck_picker.is_ancestor_of(held):
+			_remember_ring("key:decks", held == null or not held.has_focus(true))
 		_deck_picker.get_parent().remove_child(_deck_picker)
 		_deck_picker.queue_free()
 	_deck_picker = null
@@ -1473,6 +1577,7 @@ func _close_decks() -> void:
 	_deck_status_online = ""
 	_deck_room_id = ""
 	_deck_selected.clear()
+	_deck_selected_group = ""
 	_deck_submission.clear()
 
 
@@ -1534,6 +1639,7 @@ func _open_decks() -> void:
 			return
 		var deck := _deck_selected.duplicate(true)
 		if _send(SgDeckCatalog.payload(deck).merged({"op": "deck"})):
+			_remember_lan_deck(String(deck.get("name", "")), _deck_selected_group)
 			_deck_submission = deck
 			_deck_status.text = "Waiting for the host to confirm your deck…"
 			_deck_use.disabled = true)
@@ -1542,6 +1648,7 @@ func _open_decks() -> void:
 	column.add_child(_deck_use)
 	var show_deck := func(deck: Dictionary) -> void:
 		_deck_selected = SgDeckCatalog.payload(deck)
+		_deck_selected_group = String(deck.get("group", ""))
 		details.text = _deck_text(deck)
 		_deck_use.disabled = not client.online or client.busy()
 	list.item_selected.connect(func(index: int) -> void: show_deck.call(_catalog[int(list.get_item_metadata(index))]))
@@ -1564,7 +1671,49 @@ func _open_decks() -> void:
 	search.text_changed.connect(refill)
 	refill.call("")
 	if not client.state.room.deck.is_empty(): show_deck.call(client.state.room.deck)
+	else:
+		# No deck chosen at this table yet: the one sent last, selected, and
+		# the ring on Use this deck while it can be pressed.
+		var kept_row := _remembered_deck_row(list)
+		if kept_row >= 0:
+			list.select(kept_row)
+			list.ensure_current_is_visible()
+			show_deck.call(_catalog[int(list.get_item_metadata(kept_row))])
+			if not _deck_use.disabled:
+				_deck_use.grab_focus()
+				return
 	search.grab_focus()
+
+
+## Keep [param deck_name] of the shelf [param group] as the deck sent last.
+static func _remember_lan_deck(deck_name: String, group: String) -> void:
+	if deck_name.is_empty():
+		return
+	Settings.set_value(LAN_DECK_NAME, deck_name, false)
+	Settings.set_value(LAN_DECK_GROUP, group, false)
+	Settings.flush()
+
+
+## The row of [param list] holding the deck sent last — its shelf first,
+## else the first of its name — or -1.
+func _remembered_deck_row(list: ItemList) -> int:
+	var wanted := String(Settings.get_value(LAN_DECK_NAME, ""))
+	if wanted.is_empty():
+		return -1
+	var group := String(Settings.get_value(LAN_DECK_GROUP, ""))
+	var by_name := -1
+	for row in list.item_count:
+		var index := int(list.get_item_metadata(row))
+		if index < 0 or index >= _catalog.size():
+			continue
+		var deck: Dictionary = _catalog[index]
+		if String(deck.get("name", "")) != wanted:
+			continue
+		if String(deck.get("group", "")) == group:
+			return row
+		if by_name < 0:
+			by_name = row
+	return by_name
 
 static func _deck_text(deck: Dictionary) -> String:
 	var result := "%s\n%d cards · %d sideboard\n" % [deck.name, deck.cards.size(), deck.sideboard.size()]
@@ -1606,7 +1755,8 @@ func _browser() -> void:
 					"decks": _table_rules_cell(entry), "row": entry})
 			if rows.is_empty():
 				rows.append({"name": "No table yet", "decks": "", "open": true, "table": ""})
-			for entry: Dictionary in rows:
+			for at in rows.size():
+				var entry: Dictionary = rows[at]
 				_cell(table, String(entry.name), true)
 				var host := _cell(table, String(advert.name))
 				host.tooltip_text = "%s:%d" % [advert.address, int(advert.port)]
@@ -1621,6 +1771,9 @@ func _browser() -> void:
 				var join := _button("Join" if entry.open else "In play", _join_advert.bind(advert.duplicate(true), String(entry.table),
 					(entry.get("row", {}) as Dictionary).duplicate(true)), Vector2(100,34))
 				join.disabled = not entry.open or client.connecting() or client.has_session()
+				# Its own: the ring stays on this row's Join when other hosts
+				# come and go ([method _settle_ring]).
+				join.set_meta(&"ring_key", "join|%s|%d|%s" % [key, at, entry.name])
 				table.add_child(join)
 		# A host of another protocol version (2026-10-03): listed, named, never joinable.
 		var other_keys := _discovery.others.keys()
@@ -1642,6 +1795,7 @@ func _browser() -> void:
 			build.tooltip_text = why
 			var join := _button("Other build" if same_release else "Other version", func() -> void: _notice_text = why, Vector2(100, 34))
 			join.tooltip_text = why
+			join.set_meta(&"ring_key", "other|%s" % key)
 			table.add_child(join)
 		return
 	if not client.state.get("tournament", {}).is_empty():
@@ -1660,8 +1814,10 @@ func _browser() -> void:
 		_cell(table, String(room.host))
 		_deck_cell(table, _table_rules_cell(room))
 		_cell(table, "Open" if room.open else "Taken")
-		table.add_child(_network_button("Join" if room.open else "In use", func() -> void:
-			_send({"op":"join", "room":room.id}), room.open))
+		var join := _network_button("Join" if room.open else "In use", func() -> void:
+			_send({"op":"join", "room":room.id}), room.open)
+		join.set_meta(&"ring_key", "room|%s" % room.id)
+		table.add_child(join)
 
 
 ## A browser row's DECKS cell: the deck rule, then the table's rules

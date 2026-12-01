@@ -1103,18 +1103,33 @@ func _planned_cast(game: MtgGame, proposals: Array, sources: Array,
 	_action_completed.clear()
 	var planner := AiActionPlanner.new()
 	planner.budget = profile.action_search_nodes
+	# ONE BOARD, EACH ANSWER ONCE (smoothness campaign 2026-12-01): the
+	# planner asks this for every ordering of the same cards. What one card
+	# adds (its targets, cost, surcharge, mana keys) is read once per card,
+	# and the tap plan once per distinct bill — the bill as it is built
+	# (the colors in the order they were added, the keys in theirs), so
+	# every answer is the one the plan itself gives.
+	var parts := {}   # proposal id -> [spared ids, cost, extra, mana keys]
+	var bills := {}   # the plan's inputs -> payable
 	var line := planner.choose(proposals, func(cards: Array) -> bool:
 		var cost := ManaCost.new()
 		var extra := 0
 		var keys: Array = []
 		var spared: Dictionary = {}
 		for i in cards.size():
-			spared.merge(_own_target_ids(game, cards[i]["targets"]))
-			var card: CardInstance = cards[i]["card"]
-			var x: int = cards[i]["x"]
-			cost = _combined_cost(cost, game.spell_cost_for(pid, card.data, x, int(cards[i].get("mode", 0))))
-			extra += _generic_x(card.data, x) + game.spell_surcharge(pid, card.data)
-			var card_keys: Array = game.mana_usage_keys(card.data, card)
+			var part: Array = parts.get(int(cards[i]["id"]), [])
+			if part.is_empty():
+				var card: CardInstance = cards[i]["card"]
+				var x: int = cards[i]["x"]
+				part = [_own_target_ids(game, cards[i]["targets"]),
+					game.spell_cost_for(pid, card.data, x, int(cards[i].get("mode", 0))),
+					_generic_x(card.data, x) + game.spell_surcharge(pid, card.data),
+					game.mana_usage_keys(card.data, card)]
+				parts[int(cards[i]["id"])] = part
+			spared.merge(part[0])
+			cost = _combined_cost(cost, part[1])
+			extra += int(part[2])
+			var card_keys: Array = part[3]
 			if i == 0: keys = card_keys.duplicate()
 			else: keys = keys.filter(func(k: Variant) -> bool: return card_keys.has(k))
 		# Different spells must share the same finite sources. Restricted mana
@@ -1123,8 +1138,16 @@ func _planned_cast(game: MtgGame, proposals: Array, sources: Array,
 			cost = _combined_cost(cost, reserve["cost"])
 		if _free_at(cost, extra):
 			return true
+		var spared_ids: Array = spared.keys()
+		spared_ids.sort()
+		var bill := [cost.generic, cost.colored.keys(), cost.colored.values(), extra, keys, spared_ids]
+		var known: Variant = bills.get(bill)
+		if known != null:
+			return bool(known)
 		var line_plan := _plan_taps_from(_sources_sparing(sources, spared), cost, extra, keys)
-		return not line_plan.is_empty() and not _pain_kills(game, sources, line_plan))
+		var payable := not line_plan.is_empty() and not _pain_kills(game, sources, line_plan)
+		bills[bill] = payable
+		return payable)
 	last_action_nodes = planner.nodes
 	var picked: Dictionary = line[0]
 	# Only independent creature development has a predictable cache context.
@@ -8671,7 +8694,7 @@ func _dies_to(game: MtgGame, victim: CardInstance, hitter: CardInstance,
 	# counters creature, Ogre Enforcer's single source — the engine's own
 	# prediction, from our seat, says what the hit does.
 	if hit > 0 and profile.forecasts_tactics \
-			and MIRAGE_TACTICS.combat_damage_is_shaped(game, victim):
+			and MIRAGE_TACTICS.combat_damage_is_shaped(game, victim, hitter):
 		var told := game.predict_damage(hitter, TargetRef.card(victim), hit, true, 0, pid)
 		if victim_bonus == Vector2i.ZERO:
 			return bool(told["dies"]) and not _shieldable(game, victim)
@@ -11119,13 +11142,17 @@ func _attack_choice(game: MtgGame, candidates: Array[CardInstance],
 	var lethal_push := _damage_through_blocks(game, candidates, blockers, defender) \
 		>= game.players[defender].life
 	var attackers: Array = []
+	# ONE DECLARATION, ONE PAIR TABLE (smoothness campaign 2026-12-01): the
+	# cohort and the crack-back model below ask [method _dies_to] of the
+	# same pairs on the same board ([method _dies_memo]).
+	var pairs := {"dies": {}, "reach": {}}
 	if lethal_push:
 		for inst in candidates:
 			if inst.cur_power <= 0 and not _conscripted(game, inst):
 				continue
 			attackers.append(inst.id)
 	else:
-		attackers = _choose_attack_cohort(game, candidates, blockers, defender)
+		attackers = _choose_attack_cohort_with(game, candidates, blockers, defender, pairs)
 	# A pump in hand (Giant Growth) with the mana open turns ONE more
 	# doubtful attack into a sound one — the most valuable such body goes
 	# too, since the trick will be there for it. One, not every: a single
@@ -11163,7 +11190,7 @@ func _attack_choice(game: MtgGame, candidates: Array[CardInstance],
 	# added is on the table it searches. A lethal push never reaches here:
 	# a swing that wins the game has no next turn to survive.
 	if not lethal_push:
-		attackers = _search_hold_back(game, candidates, attackers, defender)
+		attackers = _search_hold_back_with(game, candidates, attackers, defender, pairs)
 	# Must-attackers are non-optional whatever the analysis said — the
 	# printed "attacks each combat if able" (Juggernaut) and the ORDER of
 	# the turn (Nettling Imp, Siren's Call — `must_attack_this_turn`).
@@ -12206,6 +12233,13 @@ func _attack_risk(game: MtgGame, inst: CardInstance,
 ## agree about what "close to dead" means.
 func _search_hold_back(game: MtgGame, candidates: Array[CardInstance],
 		chosen: Array, defender: int) -> Array:
+	return _search_hold_back_with(game, candidates, chosen, defender, null)
+
+
+## [method _search_hold_back] with the declaration's pair table [param memo]
+## ([method _dies_memo]; null: none).
+func _search_hold_back_with(game: MtgGame, candidates: Array[CardInstance],
+		chosen: Array, defender: int, memo: Variant) -> Array:
 	if profile.combat_search_nodes <= 0:
 		return chosen        # a capability the bottom of the ladder does not have
 	if chosen.is_empty():
@@ -12238,7 +12272,7 @@ func _search_hold_back(game: MtgGame, candidates: Array[CardInstance],
 	if mine.is_empty() or theirs.is_empty() \
 			or mine.size() > 24 or theirs.size() > 24:
 		return chosen        # the move mask is a 64-bit int; keep it honest
-	var search := _build_combat_model(game, mine, theirs, candidates, defender)
+	var search := _build_combat_model_with(game, mine, theirs, candidates, defender, memo)
 	search.budget = profile.combat_search_nodes
 	var cohort_mask := 0
 	for i in mine.size():
@@ -12271,6 +12305,15 @@ func _search_hold_back(game: MtgGame, candidates: Array[CardInstance],
 func _build_combat_model(game: MtgGame, mine: Array[CardInstance],
 		theirs: Array[CardInstance], candidates: Array[CardInstance],
 		defender: int) -> CombatSearch:
+	return _build_combat_model_with(game, mine, theirs, candidates, defender, null)
+
+
+## [method _build_combat_model] reading its kills through [param memo], a
+## pair table of [method _dies_memo] (null: none) that the caller keeps
+## for one unchanged board.
+func _build_combat_model_with(game: MtgGame, mine: Array[CardInstance],
+		theirs: Array[CardInstance], candidates: Array[CardInstance],
+		defender: int, memo: Variant) -> CombatSearch:
 	var search := CombatSearch.new()
 	var n := mine.size()
 	var m := theirs.size()
@@ -12388,8 +12431,8 @@ func _build_combat_model(game: MtgGame, mine: Array[CardInstance],
 				game, theirs[j], mine[i], defender, true, pid) == "" else 0
 			search.block_theirs[cell] = 1 if CombatState.block_illegality(
 				game, mine[i], theirs[j], pid) == "" else 0
-			search.we_kill[cell] = 1 if _dies_to(game, theirs[j], mine[i]) else 0
-			search.they_kill[cell] = 1 if _dies_to(game, mine[i], theirs[j]) else 0
+			search.we_kill[cell] = 1 if _dies_memo(game, memo, theirs[j], mine[i]) else 0
+			search.they_kill[cell] = 1 if _dies_memo(game, memo, mine[i], theirs[j]) else 0
 			# The GANG half (2026-09-05): the raw damage each side lands,
 			# without the first-strike clause a gang has to decide per
 			# assignment — see [method _damage_after_prevention].
@@ -12745,12 +12788,19 @@ func _trim_attackers_to_lands(game: MtgGame, ids: Array) -> Array:
 ## difficulty knob: it is the slack a marginal extra body is allowed.
 func _choose_attack_cohort(game: MtgGame, candidates: Array[CardInstance],
 		blockers: Array[CardInstance], defender: int) -> Array:
+	return _choose_attack_cohort_with(game, candidates, blockers, defender,
+		{"dies": {}, "reach": {}})
+
+
+## [method _choose_attack_cohort] filling the caller's pair table
+## [param memo] ([method _dies_memo]) for one unchanged board.
+func _choose_attack_cohort_with(game: MtgGame, candidates: Array[CardInstance],
+		blockers: Array[CardInstance], defender: int, memo: Dictionary) -> Array:
 	var tolerance := _combat_tolerance(game)
 	var risk: Dictionary = {}
 	var base: Array[CardInstance] = []
 	var spare: Array[CardInstance] = []
 	var taxed: Array[CardInstance] = []
-	var memo := {"dies": {}, "reach": {}}   # one board, one table ([method _dies_memo])
 	for inst in candidates:
 		if inst.cur_power <= 0:
 			continue   # must-attackers are conscripted by the caller

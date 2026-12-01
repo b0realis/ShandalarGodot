@@ -145,6 +145,11 @@ func _lose_ack(client: SgLocalClient, action: Dictionary, applied: Callable) -> 
 
 func _pass_until_question() -> void:
 	for i in 12:
+		# The seat's own screen passes its own spell or trigger when it holds
+		# nothing to answer it with, Stops or no Stops (smoothness campaign
+		# 2026-12-01): let a pass already on its way land before reading
+		# whose priority it is.
+		await _until(func() -> bool: return not a.busy() and not b.busy())
 		if g.awaiting_choice != null: break
 		await _command(a if g.priority_player == 0 else b, {"op":"pass"})
 	assert_not_null(g.awaiting_choice)

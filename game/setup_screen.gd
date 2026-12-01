@@ -1900,6 +1900,18 @@ func _restore_choices() -> void:
 	_apply_match_mode()
 
 
+## A DECK JUST BUILT OPENS MAGIC BATTLE (smoothness campaign 2026-12-01):
+## the Deck Builder calls this when it writes [param path], and the deck is
+## remembered as seat 1's, as a `Go!` with it would have — so "build a deck
+## and play it" finds it chosen instead of last of some 350 rows (the
+## player's own group is listed last). [param playable] false (too few
+## cards to be listed here at all) leaves the last deck played remembered.
+## The only key written: the rest of the screen stays as it was played.
+static func remember_built_deck(path: String, playable: bool) -> void:
+	if playable and path != "":
+		Settings.set_value(REMEMBER_PREFIX + "deck_0", path)
+
+
 ## One remembered value, or [param fallback] when it was never written.
 static func _remembered(key: String, fallback: Variant) -> Variant:
 	return Settings.get_value(REMEMBER_PREFIX + key, fallback)

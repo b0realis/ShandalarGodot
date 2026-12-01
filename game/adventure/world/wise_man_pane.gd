@@ -24,6 +24,9 @@ signal copying(color: int)
 var mode := "talk"
 ## What he says ([method WiseMan.speak]).
 var talk := {}
+## What the quest taken came to ("You have 3 days to complete the quest."),
+## for the town's pane after this one to say; "" until one is taken.
+var accepted := ""
 var _page := 0
 
 
@@ -103,9 +106,13 @@ func choose(action: String) -> void:
 			if refused():
 				_offer_quest()
 				return
-			var said := Quests.accept(player, int(place["slot"]))
-			say([said])
-			offer([["leave", "Leave", true]])
+			# [QoL] THE QUEST TAKEN, THE TOWN AGAIN (smoothness campaign of
+			# 2026-12-01, sa-4): its deadline was a page of its own with one
+			# way on, Leave; it is said under the town's words instead
+			# ([member accepted], [method WorldScreen._left_wise_man]).
+			accepted = Quests.accept(player, int(place["slot"]))
+			say([accepted])
+			super.choose("leave")
 		"copy":
 			copying.emit(int(talk.get("color", 1)))
 		_:
