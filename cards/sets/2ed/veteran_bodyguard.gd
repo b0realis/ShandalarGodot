@@ -5,9 +5,11 @@ extends CardScript
 ##         instead.
 ##
 ## Implementation: a redirection registered on its controller
-## (MtgPlayer.combat_damage_redirect, rebuilt each recalculation like
-## Martyrs of Korlis' artifact redirect). MtgGame.deal_damage checks that
-## the source really is an UNBLOCKED attacker before sending the blow this
+## (MtgPlayer.all_damage_redirect, rebuilt each recalculation like
+## Martyrs of Korlis' artifact redirect; its own slot, so an activated
+## Kjeldoran Royal Guard beside it no longer takes its place — campaign
+## 2026-12-02, CR 616.1 lets the player pick between the two).
+## MtgGame.deal_damage checks that the source really is an UNBLOCKED attacker before sending the blow this
 ## way, so a blocked creature's trample damage still gets through. ALL
 ## damage, combat or not, once blockers are declared (CR 509.1h: before
 ## that no creature is "unblocked").
@@ -25,8 +27,7 @@ func build() -> CardData:
 static func _stand_guard(game: MtgGame, source: CardInstance) -> void:
 	if source.tapped:
 		return
-	game.players[source.controller_id].combat_damage_redirect = source.id
 	# "ALL damage" — an unblocked Ifh-Bíff Efreet's ability too, not only
 	# combat damage (campaign 2026-12-01; Kjeldoran Royal Guard is the
-	# combat-only one).
-	game.players[source.controller_id].unblocked_redirect_all_damage = true
+	# combat-only one, MtgPlayer.combat_damage_redirect).
+	game.players[source.controller_id].all_damage_redirect = source.id

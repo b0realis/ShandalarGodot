@@ -146,15 +146,27 @@ static func read(path_value: String) -> Dictionary:
 	file.close()
 	return MpnCodec.parse_bytes(bytes)
 
+## THE GAME'S OWN RECORDINGS FIRST, NEWEST FIRST (bug campaign 2026-12-02):
+## the names of [method is_recorded_name] by their time, then every other
+## `.mpn` in the folder. Sorted all together by name, an imported file
+## (`import-…`) or one the player named sorted above the dated ones, and
+## `View past-played games` opened it instead of the duel just played
+## ([method PastGamesScreen.open_newest] opens the top row).
 static func files(directory := "") -> Array[String]:
 	var out: Array[String] = []
 	var folder := GamePaths.records_folder() if directory == "" else directory
 	var dir := DirAccess.open(folder)
 	if dir == null: return out
+	var others: Array[String] = []
 	for name in dir.get_files():
-		if name.get_extension().to_lower() == "mpn": out.append(folder.path_join(name))
+		if name.get_extension().to_lower() != "mpn": continue
+		if is_recorded_name(name): out.append(folder.path_join(name))
+		else: others.append(folder.path_join(name))
 	out.sort()
 	out.reverse()
+	others.sort()
+	others.reverse()
+	out.append_array(others)
 	return out
 
 

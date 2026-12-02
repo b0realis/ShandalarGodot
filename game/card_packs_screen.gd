@@ -357,6 +357,7 @@ func _ready() -> void:
 
 	CardPacks.changed.connect(_on_pack_changed)
 	CardPacks.pack_added.connect(_on_pack_added)
+	CardPacks.add_started.connect(_on_add_started)
 	CardPacks.rescanned.connect(_refresh)
 	CardPacks.locks_changed.connect(_refresh)
 	_refresh()
@@ -366,6 +367,10 @@ func _ready() -> void:
 	# from and there was no way back without a mouse. Up walks the list.
 	back.grab_focus()
 	set_process(false)
+	# Back on the page while a pack is still being added or read: held as
+	# the press that started it held it.
+	if CardPacks.is_adding() or CardPacks.is_rescanning():
+		_hold()
 
 
 ## Switch [param id] on or off with the card pool rebuilt behind the
@@ -403,10 +408,26 @@ func is_working() -> bool:
 func _wait_for_the_pool() -> void:
 	if not CardRegistry.is_loading() or CardRegistry.poll():
 		return
+	_hold()
+
+
+## The hourglass up and the buttons that change the packs held until
+## [method _pool_is_in].
+func _hold() -> void:
 	_busy = true
 	_working.visible = true
 	set_process(true)
 	_refresh()
+
+
+## `Add pack...` ANSWERED (campaign 2026-12-02, shell-1): the zip is
+## copied and checked beside the window ([method CardPacks.add_pack]),
+## then the folder read again and the pool rebuilt; the hourglass stands
+## from the file box's answer until all of that is in. The last add's
+## line goes until this one's comes.
+func _on_add_started(_shown: String) -> void:
+	_add_note.visible = false
+	_hold()
 
 
 func _process(_delta: float) -> void:
@@ -426,7 +447,7 @@ func _process(_delta: float) -> void:
 ## this page started, or something that asked for a card meanwhile and
 ## built it in place. True when that ended the wait just now.
 func _pool_is_in() -> bool:
-	if not _busy or _rescan_in > 0 or CardPacks.is_rescanning():
+	if not _busy or _rescan_in > 0 or CardPacks.is_rescanning() or CardPacks.is_adding():
 		return false
 	if CardRegistry.is_loading() and not CardRegistry.poll():
 		return false

@@ -1007,7 +1007,7 @@ func poll() -> void:
 		return
 	if _socket.get_selected_protocol() != SgProtocol.SUBPROTOCOL:
 		var theirs := SgProtocol.subprotocol_version(_socket.get_selected_protocol())
-		_fail(SgCompatibility.protocol_difference(SgProtocol.VERSION, theirs) if theirs > 0 else INVALID)
+		_fail(SgCompatibility.protocol_difference(SgProtocol.VERSION, theirs, SgCompatibility.game_version()) if theirs > 0 else INVALID)
 		return
 	for i in 8:
 		if phase == "" or _socket.get_available_packet_count() == 0:

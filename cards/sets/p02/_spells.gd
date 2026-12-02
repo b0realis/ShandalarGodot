@@ -158,17 +158,21 @@ static func _harmony(g: MtgGame, _s: CardInstance, pid: int, _t: TargetRef, _x: 
 static func _war_cry(g: MtgGame, s: CardInstance, _pid: int, t: TargetRef, _x: int) -> void:
 	var cards := g.players[t.player_id].creatures()
 	var pick := g.agents[t.player_id].choose_card(g, t.player_id, cards, "Choose the creature that may block this turn")
-	if pick == null and not cards.is_empty(): pick = cards[0]
-	# Freeze the affected objects on resolution (CR 611.2c); later arrivals
-	# are not in this continuous effect and can block normally.
-	for i in cards:
-		if i == pick: continue
-		g.continuous.add_floating_static(s, StaticAbility.new(_no_block.bind(i.id), "Can't block this turn."), ContinuousEffects.Duration.END_OF_TURN, -1, false, i.id)
+	if (pick == null or not cards.has(pick)) and not cards.is_empty(): pick = cards[0]
+	# "Other creatures they control can't block this turn" is a rule for the
+	# rest of the turn, not a frozen set: CR 611.2c fixes the affected objects
+	# only for effects that change characteristics or control, so a creature
+	# that becomes theirs, or becomes a creature, later this turn can't block
+	# either (bug campaign 2026-12-02, C5). Only the chosen OBJECT is spared
+	# (id and timestamp, CR 400.7).
+	var spared: Array = [pick.id, pick.layer_timestamp] if pick != null else [-1, -1]
+	g.continuous.add_floating_static(s, StaticAbility.new(_no_block.bind(t.player_id, spared), "Other creatures they control can't block this turn."), ContinuousEffects.Duration.END_OF_TURN)
 	g.recalculate()
 
-static func _no_block(g: MtgGame, _s: CardInstance, id: int) -> void:
-	var i := g.find_instance(id)
-	if i != null: S._no_block(g, i)
+static func _no_block(g: MtgGame, _s: CardInstance, pid: int, spared: Array) -> void:
+	for i in g.players[pid].battlefield:
+		if i.is_creature() and not (i.id == int(spared[0]) and i.layer_timestamp == int(spared[1])):
+			S._no_block(g, i)
 
 static func _power(g: MtgGame, s: CardInstance, kind: String) -> void:
 	var me := g.players[s.controller_id if s.zone in [Mtg.Zone.BATTLEFIELD, Mtg.Zone.STACK] else s.owner_id]

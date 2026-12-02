@@ -18,6 +18,23 @@ extends PanelContainer
 ## it first. A pick that is a reward ([member escape_gives_up] off) is not
 ## given up by Escape: Escape only puts the card chosen back, and Never
 ## mind is the one way to let it go.
+## THE LIST WITHOUT A STALL (bug campaign of 2026-12-02, A1): a list of more
+## names than the base game has ([constant CardTradePane.ROWS_AT_ONCE]: any
+## card of one's choice with card packs, about 3,700; a big bag's copies)
+## refilled every row in one frame at each pause in the typing and at
+## Escape — up to 60 ms on the desk. Now it fills as the traders' list does
+## ([CardTradePane], 0.60.15): the names at once (sorted once, as the list
+## opens); a row whose name stays where it was kept; the card chosen and
+## the rows in sight set at once, the rest [constant
+## CardTradePane.ROWS_PER_FRAME] a frame from the top ([method _process]),
+## the rows in sight again each frame (a wheel turned meanwhile); the rows
+## of a longer list left over let go [constant
+## CardTradePane.ROWS_DROPPED_PER_FRAME] a frame — at once when the scroll
+## would show them or a key comes to the list first ([method
+## _drop_left_over]). Every row of the list is there from the first frame,
+## and a row the pointer, a key or the pad reaches is set that moment, so
+## a key pressed before the fill is done reaches a row of this list, with
+## its own name. A list of the base game's size fills at once, as before.
 
 ## A card picked (pick mode).
 signal picked(card_name: String)
@@ -50,6 +67,16 @@ var _choose: Button
 var _search: LineEdit
 ## The pause in the typing ([constant CardTradePane.TYPING_PAUSE]).
 var _typing: Timer
+## Every name of [member cards] sorted, and each in lower case for the name
+## box, made once for the [member cards] they were made of ([method _fill]).
+var _sorted: Array[String] = []
+var _lowered := PackedStringArray()
+var _sorted_of: Dictionary = {}
+## The rows of [member _names] set from the top so far (a long list's rest
+## follow a slice a frame, [method _fill_rows]); and whether the list is
+## filled at once ([constant CardTradePane.ROWS_AT_ONCE]).
+var _filled := 0
+var _at_once := true
 
 
 ## The counts of [param names], a card each: `{name: count}`.
@@ -122,8 +149,19 @@ func _ready() -> void:
 	_list.add_theme_stylebox_override("panel", PaneStyle.well())
 	_list.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	PaneStyle.walkable(_list)
-	_list.item_selected.connect(func(index: int) -> void: choose(_names[index]))
+	_list.item_selected.connect(func(index: int) -> void:
+		if index >= _names.size():
+			# A row left over from a longer list (never met: a key or a
+			# click lets them go first): no choice, the card chosen kept.
+			_drop_left_over()
+			_reselect()
+			return
+		_set_row(index)
+		choose(_names[index]))
 	_list.item_activated.connect(func(index: int) -> void:
+		if index >= _names.size():
+			return
+		_set_row(index)
 		choose(_names[index])
 		if picking:
 			pick())
@@ -152,27 +190,140 @@ func _ready() -> void:
 
 
 ## The list as the name box stands: every card, or those whose name holds
-## what is typed; the card chosen kept chosen while it is listed.
+## what is typed; the card chosen kept chosen while it is listed. The names
+## at once, the rows of a long list a slice a frame ([method _fill_rows]).
 func _fill() -> void:
 	if _typing != null:
 		_typing.stop()
 	var look := _search.text.strip_edges().to_lower() if _search != null else ""
+	if not is_same(_sorted_of, cards) or _sorted.size() != cards.size():
+		_sorted.clear()
+		for card_name in cards:
+			_sorted.append(String(card_name))
+		_sorted.sort()
+		_lowered.resize(_sorted.size())
+		for index in _sorted.size():
+			_lowered[index] = _sorted[index].to_lower()
+		_sorted_of = cards
 	_names.clear()
-	for card_name in cards:
-		if look == "" or String(card_name).to_lower().contains(look):
-			_names.append(String(card_name))
-	_names.sort()
-	_list.clear()
-	for card_name in _names:
-		var count := int(cards[card_name])
-		_list.add_item("%d %s" % [count, card_name] if count > 1 or not picking else card_name)
-	if chosen != "" and not chosen in _names:
+	for index in _sorted.size():
+		if look == "" or _lowered[index].contains(look):
+			_names.append(_sorted[index])
+	var at := _names.find(chosen) if chosen != "" else -1
+	if chosen != "" and at < 0:
 		choose("")
-	elif chosen != "":
-		_list.select(_names.find(chosen))
-		_list.ensure_current_is_visible()
+	else:
+		# The card chosen is selected again as its row is set ([method _set_row]).
+		_list.deselect_all()
+	_filled = 0
+	_at_once = cards.size() <= CardTradePane.ROWS_AT_ONCE
+	if _at_once:
+		_fill_rows(_names.size())
+	else:
+		_fill_sight(at)
+		_fill_rows(CardTradePane.ROWS_PER_FRAME)
 	if not _names.is_empty() and chosen == "":
 		show_large(_names[0])
+
+
+## The next [param count] rows of [member _names] into the list from the
+## top ([method _set_row]); the list done, the rows past it go (a long
+## list's [constant CardTradePane.ROWS_DROPPED_PER_FRAME] a frame). Work
+## left, the next slice comes next frame ([method _process]).
+func _fill_rows(count: int) -> void:
+	var stop := mini(_filled + count, _names.size())
+	for index in range(_filled, stop):
+		_set_row(index)
+	_filled = stop
+	if _filled >= _names.size() and _list.item_count > _names.size():
+		_list.item_count = _names.size() if _at_once or count >= _list.item_count \
+			else maxi(_names.size(), _list.item_count - CardTradePane.ROWS_DROPPED_PER_FRAME)
+	set_process(_filled < _names.size() or _list.item_count > _names.size())
+
+
+## Row [param index] of the list as [member _names] has it: its name (with
+## its count) set when it differs, or added; the card chosen selected (not
+## for the pointer only passing over it, [param selects] off).
+func _set_row(index: int, selects := true) -> void:
+	var card_name := _names[index]
+	var count := int(cards.get(card_name, 1))
+	var text := "%d %s" % [count, card_name] if count > 1 or not picking else card_name
+	if index >= _list.item_count:
+		_list.add_item(text)
+	elif _list.get_item_text(index) != text:
+		_list.set_item_text(index, text)
+	if selects and card_name == chosen and not _list.is_selected(index):
+		_list.select(index)
+		_list.ensure_current_is_visible()
+
+
+## A LONG LIST'S ROWS IN SIGHT FIRST ([method CardTradePane._fill_sight]):
+## where the list will show — the card chosen [param at] and the rows round
+## it (the list scrolls to it), or the rows the scroll shows now, at the
+## list's end when the list grows shorter than that (the rows left over go
+## at once, and the scroll comes back to the end, as it did). A list grown
+## longer has all its rows at once, empty until set: the scroll is the
+## whole list's, and a key reaches only rows of this list. Each frame of
+## the fill again ([method _process]), for a scroll turned meanwhile.
+func _fill_sight(at := -1) -> void:
+	var count := _names.size()
+	var top := -1
+	var bottom := -1
+	if _list.item_count > 0:
+		# Inside the well's margin a position finds no row reliably: 20 points in.
+		top = _list.get_item_at_position(Vector2(20, 2))
+		bottom = _list.get_item_at_position(_list.size - Vector2(20, 2))
+	var seen := clampi(bottom - top + 1, 2, CardTradePane.ROWS_PER_FRAME) if top >= 0 and bottom >= top else 0
+	if seen > 0 and top + seen > count and _list.item_count > count:
+		_list.item_count = count
+	if _list.item_count < count:
+		_list.item_count = count
+	if at >= 0:
+		_set_row(at)
+	if seen == 0:
+		return
+	var from := top
+	if at >= 0:
+		from = at - seen
+	elif top + seen > count:
+		from = count - seen
+	var to := mini(from + seen * (2 if at >= 0 else 1), count)
+	for index in range(maxi(from, 0), to):
+		_set_row(index)
+
+
+func _process(_delta: float) -> void:
+	if _list == null or _at_once:
+		set_process(false)
+		return
+	_fill_sight()
+	_fill_rows(CardTradePane.ROWS_PER_FRAME)
+
+
+## Every row of the list set now, and no row left over (a test, or a caller
+## that reads the rows).
+func fill_now() -> void:
+	if _list != null:
+		_fill_rows(_list.item_count + _names.size())
+
+
+## THE ROWS LEFT OVER from a longer list let go now: a key (or a pad's
+## button, or the pad's walk) came to the list before their slices did, and
+## moves only among this list's rows.
+func _drop_left_over() -> void:
+	if _list != null and _list.item_count > _names.size():
+		_list.item_count = _names.size()
+		set_process(_filled < _names.size())
+
+
+## The card chosen selected again (none: nothing selected).
+func _reselect() -> void:
+	var at := _names.find(chosen) if chosen != "" else -1
+	if at >= 0:
+		_set_row(at)
+		_list.select(at)
+	else:
+		_list.deselect_all()
 
 
 ## ENTER IN THE NAME BOX: the list follows it at once, the first name left
@@ -225,6 +376,11 @@ func names() -> Array[String]:
 
 
 func _list_input(input: InputEvent) -> void:
+	if input.is_pressed() and _list.item_count > _names.size() and (input is InputEventKey \
+			or input is InputEventJoypadButton or input is InputEventJoypadMotion or input is InputEventAction):
+		# A key before the rows left over are gone (met before the list
+		# moves): they go now ([method _drop_left_over]).
+		_drop_left_over()
 	var motion := input as InputEventMouseMotion
 	var click := input as InputEventMouseButton
 	var at := Vector2(-1, -1)
@@ -235,6 +391,8 @@ func _list_input(input: InputEvent) -> void:
 	var index := _list.get_item_at_position(at, true) if at.x >= 0 else -1
 	if index < 0 or index >= _names.size():
 		return
+	# A row not set yet is set as the pointer comes to it.
+	_set_row(index, false)
 	if motion != null:
 		show_large(_names[index])
 	elif PaneStyle.right_click(input):
@@ -282,6 +440,7 @@ func _input(input: InputEvent) -> void:
 ## THE D-PAD ON THE LIST (the pad layer on, [method
 ## WorldScreen._pad_walk]): a row that way, true when it moved.
 func pad_walk(dir: Vector2, layer: Node) -> bool:
+	_drop_left_over()
 	return PaneStyle.pad_walk_list(_list, dir, layer)
 
 
@@ -292,6 +451,7 @@ func pad_walk(dir: Vector2, layer: Node) -> bool:
 func pad_first(layer: Node) -> Control:
 	if _choose != null and not _choose.disabled:
 		return _choose
+	_drop_left_over()
 	if not picking or _list.item_count == 0:
 		return null
 	if layer != null and layer.call("is_on", _list):

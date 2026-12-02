@@ -210,6 +210,12 @@ var life_gain: int = 0
 ## Tutor) and keeps its old reading in [member life_gain].
 var life_loss: int = 0
 
+## THE DRAIN (campaign 1202): the caster gains life equal to the damage
+## the spell deals, no more than the victim's toughness or the player's
+## life (Drain Life). Read from [constant CARD_LOCAL] only; priced by
+## [method AiPlayer._size_x_burn] for a pilot that is low on life.
+var drains: bool = false
+
 ## Mana produced by a SPELL (Dark Ritual) — worth nothing on its own.
 var adds_mana: bool = false
 
@@ -369,7 +375,7 @@ const CARD_LOCAL := {
 	"Fireball": {"damage_x": true, "divided": true, "evenly": true},
 	"Chain Lightning": {"damage": 3},
 	"Swords to Plowshares": {"removes": true, "ignores_regeneration": true},
-	"Drain Life": {"damage_x": true},
+	"Drain Life": {"damage_x": true, "drains": true},
 	"Disintegrate": {"damage_x": true, "ignores_regeneration": true},
 	# "A creature dealt damage this way can't be regenerated this turn"
 	# (campaign fix-ai-a). The card's DamageEffect subclass reads as 3
@@ -824,6 +830,8 @@ static func read(effects: Array, card_name: String = "") -> EffectIntent:
 			intent.taps = true
 		if bool(note.get("untaps", false)):
 			intent.untaps = true
+		if bool(note.get("drains", false)):
+			intent.drains = true
 		intent.damage_to_target_controller += int(note.get("controller_damage", 0))
 	return intent
 

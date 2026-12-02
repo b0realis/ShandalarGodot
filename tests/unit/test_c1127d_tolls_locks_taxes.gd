@@ -511,6 +511,7 @@ func _scepter(orb: bool, card_in_hand: bool, profile: AiProfile = null) -> AiPla
 	if orb:
 		put_battlefield(1, "Winter Orb")
 	_many(0, "Forest", 4)
+	_many(0, "Forest", 2, true)   # the two the untap steps give back
 	put_battlefield(0, "Disrupting Scepter")
 	_hand(1, "Forest", 3)
 	if card_in_hand:
@@ -551,6 +552,7 @@ func _fireball(orb: bool, card_in_hand: bool, profile: AiProfile = null) -> Arra
 	if orb:
 		put_battlefield(1, "Winter Orb")
 	_many(0, "Mountain", 4)
+	_many(0, "Mountain", 2, true)   # the two the untap steps give back
 	_many(1, "Grizzly Bears", 1)
 	if card_in_hand:
 		give_hand(0, "Shivan Dragon")

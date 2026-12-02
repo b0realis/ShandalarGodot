@@ -631,10 +631,18 @@ func test_done_stops_when_a_fast_effect_is_affordable() -> void:
 	g.players[0].mana_pool.add(Mtg.ManaColor.R, 1)
 	assert_true(screen._has_affordable_fast_effect(0),
 		"handy AND payable — the manual's two halves")
-	var step: int = g.current_step()
-	screen._on_pass_turn()
-	assert_eq(g.current_step(), step,
-		"Done refuses to burn the window it can actually use")
+	# Since the second campaign of 2026-12-02 (duel F6) the third condition
+	# waits, like the other two, until the order has left the window it was
+	# given in: a Done pressed here IS the pass out of it.
+	screen._advance_mode = DuelScreen.Advance.DONE
+	screen._advance_from = [PhaseStops.Half.OPPONENTS, PhaseStops.Bar.PHASE, 0]
+	screen._advance_moved = true
+	assert_eq(screen._advance_stop_reason(), "a fast effect is available",
+		"Done stops for the window it can actually use")
+	screen._advance_moved = false
+	assert_eq(screen._advance_stop_reason(), "",
+		"but not in the window it was given in")
+	screen._cancel_advance()
 
 
 func test_done_still_takes_a_quiet_duel_forward() -> void:

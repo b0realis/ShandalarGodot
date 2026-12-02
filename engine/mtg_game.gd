@@ -350,6 +350,15 @@ var _end_of_combat_doom_stamps: Dictionary = {}
 var _control_until_eot: Array[Dictionary] = []
 var _control_layers: Dictionary = {}
 var deaths_this_turn: Array[Dictionary] = []
+## Every CARD put into a graveyard from the battlefield this turn, whatever
+## it was as it left — {id, entry} with the graveyard visit
+## ([member CardInstance.graveyard_entry]) it began. "Creature cards in your
+## graveyard that were put there from the battlefield this turn" (No Rest
+## for the Wicked) reads the card AS IT IS in the graveyard, so a creature
+## card that left as an enchantment (Soul Sculptor) or an Aura (a Licid)
+## counts, though it never DIED as a creature ([member deaths_this_turn]
+## has only those; campaign 2026-12-02). Emptied at cleanup.
+var graveyard_from_battlefield_this_turn: Array[Dictionary] = []
 var _next_prevention_receipt := 1
 ## Last-known death listeners for a simultaneous move/destruction batch.
 var _departure_batch: Array[Dictionary] = []
@@ -937,7 +946,7 @@ const TURN_FIELDS: Array[StringName] = [
 	# the per-turn tallies CLEANUP empties wholesale — each is journaled
 	# at its own write site as well, but nothing else records the wipe
 	&"damage_dealt_this_turn", &"creatures_died_this_turn",
-	&"deaths_this_turn",
+	&"deaths_this_turn", &"graveyard_from_battlefield_this_turn",
 	&"_departure_batch", &"_damage_received_batch", &"_damage_dealt_batch",
 	&"spells_cast_this_turn",
 	# a turn-based action can end the duel (the 1997 phase-end life check)
@@ -5981,6 +5990,7 @@ func _has_damage_gates(p: MtgPlayer, source: CardInstance,
 		or not p.static_prevention_shields.is_empty() \
 		or p.damage_prevention > 0 \
 		or p.combat_damage_redirect != -1 \
+		or p.all_damage_redirect != -1 \
 		or p.artifact_damage_redirect != -1 \
 		or (source.damage_all_redirect_to >= 0 and not packet.from_redirect) \
 		or DAMAGE_FX.any(self)
@@ -6021,10 +6031,19 @@ func _damage_gates(packet: DamagePacket, p: MtgPlayer,
 			"label": String(cap["desc"])})
 	if not p.reverse_damage_sources.is_empty():
 		candidates.append({"kind": &"reverse", "label": "Reverse Damage"})
+	# The two unblocked-creature redirects keep a slot each (campaign
+	# 2026-12-02): Kjeldoran Royal Guard's combat-only one first — the one
+	# the shared slot used to give the damage to — then Veteran
+	# Bodyguard's "all damage" one; with both there the player picks.
 	if p.combat_damage_redirect != -1:
 		var guard := find_instance(p.combat_damage_redirect)
 		if guard != null:
 			candidates.append({"kind": &"bodyguard",
+				"label": guard.data.card_name})
+	if p.all_damage_redirect != -1:
+		var guard := find_instance(p.all_damage_redirect)
+		if guard != null:
+			candidates.append({"kind": &"bodyguard_all",
 				"label": guard.data.card_name})
 	if p.artifact_damage_redirect != -1:
 		var soak := find_instance(p.artifact_damage_redirect)
@@ -6084,7 +6103,7 @@ func _damage_gate_applies(packet: DamagePacket, p: MtgPlayer,
 				and bool(cap["filter"].call(self, source))
 		&"reverse":
 			return p.reverse_damage_sources.has(source.id)
-		&"bodyguard":
+		&"bodyguard", &"bodyguard_all":
 			# "All damage UNBLOCKED creatures would deal to you" — the
 			# blocked STATUS, not "does it have a blocker right now": a
 			# trampler whose blocker regenerated is still blocked and its
@@ -6097,11 +6116,12 @@ func _damage_gate_applies(packet: DamagePacket, p: MtgPlayer,
 			# Bodyguard "all damage" (campaign 2026-12-01) — from a creature
 			# that IS unblocked, which it is only once blockers are declared
 			# (CR 509.1h).
-			if not packet.is_combat and (not p.unblocked_redirect_all_damage \
+			var all_damage := StringName(gate["kind"]) == &"bodyguard_all"
+			if not packet.is_combat and (not all_damage \
 					or awaiting_blockers or not current_step() in [Mtg.Step.DECLARE_BLOCKERS,
 					Mtg.Step.FIRST_STRIKE_DAMAGE, Mtg.Step.COMBAT_DAMAGE, Mtg.Step.COMBAT_END]):
 				return false
-			var guard := find_instance(p.combat_damage_redirect)
+			var guard := find_instance(_unblocked_redirect_of(p, gate))
 			return guard != null and guard.zone == Mtg.Zone.BATTLEFIELD \
 				and guard != source
 		&"artifact":
@@ -6123,6 +6143,14 @@ func _damage_gate_applies(packet: DamagePacket, p: MtgPlayer,
 		&"pool":
 			return p.damage_prevention > 0
 	return false
+
+
+## The permanent an unblocked-creature redirect gate sends the damage to:
+## Veteran Bodyguard's "all damage" slot for a `bodyguard_all` gate,
+## Kjeldoran Royal Guard's combat-only one for a `bodyguard` gate.
+func _unblocked_redirect_of(p: MtgPlayer, gate: Dictionary) -> int:
+	return p.all_damage_redirect if StringName(gate["kind"]) == &"bodyguard_all" \
+		else p.combat_damage_redirect
 
 
 ## Apply ONE gate the affected player picked. Returns -1 when the event
@@ -6190,13 +6218,13 @@ func _apply_damage_gate(packet: DamagePacket, p: MtgPlayer,
 				p.player_name, amount, source.data.card_name])
 			adjust_life(packet.target.player_id, amount)
 			return 0
-		&"bodyguard":
+		&"bodyguard", &"bodyguard_all":
 			# "All damage unblocked creatures would deal to you is dealt to
 			# this creature instead" (Veteran Bodyguard). The body is
 			# re-read here rather than carried on the gate: a replacement
 			# taken before this one may have killed it, and a replacement
 			# that cannot be applied simply does not apply (CR 614.6).
-			var guard := find_instance(p.combat_damage_redirect)
+			var guard := find_instance(_unblocked_redirect_of(p, gate))
 			if guard == null or guard.zone != Mtg.Zone.BATTLEFIELD:
 				return -1
 			log_line("%s takes the blow for %s" % [
@@ -7543,10 +7571,12 @@ func player_damage_effects(pid: int) -> Array[String]:
 		raw.append(String(row.get("desc", "Damage prevention")) + "; while active")
 	raw.append_array(DAMAGE_FX.describe_for_player(self, pid))   # Pack 8 E5
 	if combat_damage_prevented: raw.append("Prevent all combat damage; this turn")
+	if p.all_damage_redirect >= 0:
+		raw.append("Damage from unblocked creatures goes to %s; while active" % \
+			_public_damage_source_name(p.all_damage_redirect))
 	if p.combat_damage_redirect >= 0:
-		raw.append("%s goes to %s; while active" % [
-			"Damage from unblocked creatures" if p.unblocked_redirect_all_damage else "Unblocked combat damage",
-			_public_damage_source_name(p.combat_damage_redirect)])
+		raw.append("Unblocked combat damage goes to %s; while active" % \
+			_public_damage_source_name(p.combat_damage_redirect))
 	if p.artifact_damage_redirect >= 0:
 		raw.append("Artifact damage goes to %s; while active" % _public_damage_source_name(p.artifact_damage_redirect))
 	for packet in damage_pending:
@@ -13264,6 +13294,9 @@ func _move_to_graveyard(inst: CardInstance, died: bool,
 	# (CR 704.5e) — its dies-trigger still fires, then it is gone.
 	if not inst.is_token:
 		players[inst.owner_id].graveyard.append(inst)
+		_rec(self, &"graveyard_from_battlefield_this_turn")
+		graveyard_from_battlefield_this_turn.append(
+			{"id": inst.id, "entry": inst.graveyard_entry})
 	dispatch_event(Mtg.EventType.LEAVES_BATTLEFIELD,
 		{"instance": inst, "from_controller": controller,
 			"sacrificed": sacrificed, "memory": parting_memory},
@@ -15441,7 +15474,13 @@ func _set_trigger_mode(item: StackItem, mode: int) -> void:
 ## triggers have.
 func _trigger_target_candidates(item: StackItem, slot := 0) -> Array[TargetRef]:
 	var trig := item.trigger
-	var refs: Array[TargetRef] = trig.slot_spec(slot).legal_targets(self, item.card)
+	# Drawn from the trigger's CONTROLLER's seat, the seat its targets are
+	# judged from on resolution ([method _trigger_ref_legal]): a stolen
+	# Junk Diver that dies is the thief's trigger (CR 603.3a), so "your
+	# graveyard" is the thief's though the card has gone home (campaign
+	# 2026-12-02 — it used to offer the owner's cards and fizzle).
+	var refs: Array[TargetRef] = trig.slot_spec(slot).legal_targets_from(
+		self, item.card, [], item.controller)
 	var slot_order: Callable = trig.slot_order(slot)
 	if slot_order.is_valid() and refs.size() > 1:
 		var order: Callable = slot_order
@@ -18187,6 +18226,7 @@ func _finish_cleanup() -> void:
 	CONTROL_LAYERS.refresh(self, true)
 	_control_until_eot.clear()
 	deaths_this_turn.clear()
+	graveyard_from_battlefield_this_turn.clear()
 	camouflage_this_turn = false
 	no_attacks_this_turn = false
 	life_on_damage_watchers.clear()   # Glyph of Life is a this-turn watch
@@ -19244,7 +19284,9 @@ func single_target_retargets(item: StackItem) -> Array[TargetRef]:
 		spec = item.trigger.target_spec
 	if spec == null:
 		return out
-	for ref in spec.legal_targets(self, item.card):
+	# From the item's controller, the seat its target is judged from on
+	# resolution (CR 603.3a, 113.7a; campaign 2026-12-02).
+	for ref in spec.legal_targets_from(self, item.card, [], item.controller):
 		if ref.same_object(current):
 			continue
 		var candidate := ref.with_amount(current.amount)

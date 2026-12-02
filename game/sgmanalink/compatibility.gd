@@ -219,8 +219,26 @@ static func protocol_difference(mine: int, theirs: int, my_game := "", their_gam
 	if not their_game.is_empty():
 		return "%s runs Shandalar %s (SGManalink protocol %d); your game uses protocol %d. Both players need the same version." \
 			% [them, their_game, theirs, mine]
+	# THEIR RELEASE UNKNOWN, OURS KNOWN (campaign 2026-12-02, lan L1): a
+	# guest meets the host's other protocol at the handshake, before any
+	# hello names a release. It may be the same number (0.70.18 went from
+	# 32 to 33), so the words do not end on "the same version" alone.
+	if not my_game.is_empty():
+		return "%s runs %s build of Shandalar (SGManalink protocol %d; yours uses protocol %d). %s" \
+			% [them, "an older" if theirs < mine else "a newer", theirs, mine,
+				same_release_advice(mine, theirs, my_game, them)]
 	return "%s runs %s version of Shandalar (SGManalink protocol %d; you run %d). Both players need the same version." \
 		% [them, "an older" if theirs < mine else "a newer", theirs, mine]
+
+
+## What to do when the other side's release is unknown but may be this
+## game's own [param my_game] at another protocol (campaign 2026-12-02,
+## lan L1): the older download is fetched again; any other release needs
+## the same version. [param them] names the other side ("The host").
+static func same_release_advice(mine: int, theirs: int, my_game: String, them := "The host") -> String:
+	var who := "%s should download it again" % them.to_lower() if theirs < mine else "download it again"
+	return "If %s also runs Shandalar %s, %s; otherwise both players need the same version." \
+		% [them.to_lower(), my_game, who]
 
 
 ## The same for a table cell: the other release when it differs, else the protocol.

@@ -6223,7 +6223,44 @@ func _size_x_burn(game: MtgGame, inst: CardInstance, intent: EffectIntent,
 	if face_ok and max_x >= 4 and them.life <= intent.damage_at(max_x) * 2:
 		return {"x": max_x, "targets": [TargetRef.player(opponent)],
 			"value": intent.damage_at(max_x) * 0.75 + 2.0}
+	if not face_ok or not profile.forecasts_tactics:
+		return {}
+	# THE HAND'S REACH (campaign 1202): the X burns in hand finish them
+	# between them, one a turn at this mana — three Drain Life for five
+	# against fifteen life were held all game, the face shot asking only
+	# whether ONE copy reached within two casts.
+	if max_x >= 4 and them.life <= intent.damage_at(max_x) * (1 + _x_burns_beside(game, inst, max_x)):
+		return {"x": max_x, "targets": [TargetRef.player(opponent)],
+			"value": intent.damage_at(max_x) * 0.75 + 2.0}
+	# THE DRAIN AT LOW LIFE (campaign 1202): a drain gives back what it
+	# deals, and the life was never priced — the Warlock died at seven life
+	# with three Drain Life in hand against a burn deck's small creatures.
+	if intent.drains and max_x >= 3 and not _holds_x_burn(game, max_x) \
+			and (game.players[pid].life * 2 <= FULL_LIFE or _in_danger(game)):
+		var dealt: int = mini(intent.damage_at(max_x), them.life)
+		var gained := _life_gain_worth(game, dealt)
+		if gained > 0.0:
+			return {"x": max_x, "targets": [TargetRef.player(opponent)],
+				"value": float(dealt) * 0.75 + gained}
 	return {}
+
+
+## The other X burns in hand that could hit the opponent's face at [param
+## max_x] — [method _size_x_burn]'s count of the hand's reach (campaign
+## 1202). Printed data and the targeting rule only.
+func _x_burns_beside(game: MtgGame, inst: CardInstance, max_x: int) -> int:
+	var face := TargetRef.player(game.opponent_of(pid))
+	var count := 0
+	for other in game.players[pid].hand:
+		if other == inst or other.is_land() or not other.data.cost.has_x \
+				or _choice_modal(other.data):
+			continue
+		var shot := EffectIntent.read(other.data.spell_effects, other.data.card_name)
+		if not shot.damage_uses_x or shot.target_spec == null or shot.sweeper != null:
+			continue
+		if game.target_legal_at(shot.target_spec, face, other, max_x):
+			count += 1
+	return count
 
 
 ## THE X BURN HELD FOR A BIGGER ONE (2026-09-10, [member

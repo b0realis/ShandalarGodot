@@ -159,7 +159,7 @@ static func option(g: MtgGame, pilot, s: CardInstance, index: int, window: Strin
 			return result(float(maxi(0, s.cur_power)) * pilot._life_price(g.players[pid].life) + 2.0)
 		return {}
 	if name == "Kjeldoran Royal Guard":
-		if not reacting or g.active_player == pid or g.players[pid].combat_damage_redirect >= 0: return {}
+		if not reacting or g.active_player == pid or (g.players[pid].combat_damage_redirect >= 0 or g.players[pid].all_damage_redirect >= 0): return {}
 		# THE GUARD WAITS FOR THE BLOCKS (gap review 2026-11-10, r1a-5;
 		# [member AiProfile.forecasts_tactics]): at the declaration every
 		# attacker read as unblocked, and the Guard tapped itself out of the

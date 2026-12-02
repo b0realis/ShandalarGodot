@@ -198,10 +198,22 @@ func test_space_cuts_the_reading_pause_short() -> void:
 
 
 func test_return_cuts_the_reading_pause_short_too() -> void:
-	_armed_pause()
+	# ...and the Done it also gives has not seen the Swords (campaign
+	# 2026-12-02, duel F1): with a Counterspell to answer them the player
+	# still gets the window.
+	_card("Island", 0, Mtg.Zone.BATTLEFIELD)
+	_card("Island", 0, Mtg.Zone.BATTLEFIELD)
+	_card("Counterspell", 0, Mtg.Zone.HAND)
+	var board := _armed_pause()
 	await _press(KEY_ENTER)
 	assert_eq(screen._opponent_action_wait(), 0.0)
 	assert_lte(screen._ai_timer.time_left, 0.351)
+	await get_tree().create_timer(0.6).timeout
+	assert_eq(pilot.acted, 1, "the computer acted after its ordinary dwell")
+	assert_eq(g.priority_player, 0, "the player holds priority")
+	assert_eq((board["swords"] as CardInstance).zone, Mtg.Zone.STACK,
+		"the Swords wait for the Counterspell")
+	assert_eq((board["bear"] as CardInstance).zone, Mtg.Zone.BATTLEFIELD)
 
 
 # --------------------------------------------------- 3. the dual land plate --

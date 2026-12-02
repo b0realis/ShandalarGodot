@@ -265,9 +265,10 @@ var holds_repeats := true
 var mulligans := true
 
 ## THE TRIBUTE: when a card makes this profile give up one of its own —
-## The Abyss at its upkeep, a Lord of the Pit's or a Lich's tribute, a
+## a Lord of the Pit's or a Lich's tribute, a
 ## Mana Vortex's land, an Elder Spawn's Island, a Sylvan Library's extra
-## draw — does it give up the LEAST valuable? Until 2026-09-08 the
+## draw — does it give up the LEAST valuable? (The Abyss's victim has been
+## a ranked target since 2026-12-02, out of this knob's reach.) Until 2026-09-08 the
 ## answer to every such ask was the card the seat valued MOST
 ## ([method AiPlayer.answer_card] priced every card ask as a gain), so
 ## an AI under The Abyss fed it a Serra Angel and kept the Bears beside

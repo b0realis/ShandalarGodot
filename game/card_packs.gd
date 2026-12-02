@@ -112,6 +112,10 @@ func _discover(checked: Dictionary) -> void:
 	if not change_refusal().is_empty(): return
 	# A Rescan's checks still at work are let go: this reads the folder now.
 	_stop_scan()
+	# An `Add pack...` whose copy or check is out finishes first (campaign
+	# 2026-12-02): its pictures are read on a thread through the same
+	# [PackSeal] calls the start makes here ([method _wait_for_add]).
+	_wait_for_add()
 	_available.clear()
 	_rejections.clear()
 	_art_cache.clear()
@@ -474,14 +478,18 @@ func is_rescanning() -> bool:
 
 
 func _process(_delta: float) -> void:
+	# An `Add pack...` out ([method add_pack]) is seen to its end once no
+	# Rescan's checks are out: the Rescan it asks for then reads its pack.
+	if _adding != null and _scan == null:
+		_add_step()
 	if _scan == null:
-		set_process(false)
+		set_process(_adding != null)
 		return
 	if not WorkerThreadPool.is_group_task_completed(_scan.task):
 		return
 	var checked := _finish_scan(_scan)
 	_scan = null
-	set_process(false)
+	set_process(_adding != null)
 	_rescan(true, checked)
 
 
@@ -495,11 +503,12 @@ func _stop_scan() -> void:
 	_scan.mutex.unlock()
 	WorkerThreadPool.wait_for_group_task_completion(_scan.task)
 	_scan = null
-	set_process(false)
+	set_process(_adding != null)
 
 
 func _exit_tree() -> void:
 	_stop_scan()
+	_cancel_add()
 
 
 ## Each contract's trusted lists read here, on the drawing thread, before
@@ -1041,13 +1050,43 @@ func pick_pack() -> void:
 
 ## [method install_pack] into the pack folder, then a Rescan so the page
 ## shows the pack, and [signal pack_added] with the outcome. Not while a
-## LAN table has the catalogue locked ([method change_refusal]).
-func add_pack(source: String) -> Dictionary:
+## LAN table has the catalogue locked ([method change_refusal]), nor while
+## another pack is still being added.
+##
+## BESIDE THE WINDOW (campaign 2026-12-02, shell-1): the press held the
+## window through two whole copies of the zip, a Rescan that read the
+## new pack's pictures and a rebuild of the card pool — 402 ms for a 62 KB
+## metadata pack with every pack on, seconds for a real 250 MB one on an
+## SD card or the headset, with nothing on screen. Now only the zip's
+## table is read here (is it a pack at all?); the copy and its check run
+## on a thread of their own ([method _add_work]), the Rescan after it
+## reads the folder beside the window ([method rescan_in_background]) and
+## the pool is rebuilt on a thread. Returns the outcome when it is known
+## at once — a refusal, a zip that is no pack — and [signal pack_added]
+## says it; otherwise `{"ok": false, "id", "message": "", "working":
+## true}`, [signal add_started] says the work is out, [method is_adding]
+## stays true until it is done, and [signal pack_added] says what it came
+## to. [param folder]: the card folder unless a test names its own.
+func add_pack(source: String, folder := "") -> Dictionary:
 	var refusal := change_refusal()
-	var result := {"ok": false, "id": "", "message": refusal} if refusal != "" \
-		else install_pack(source, ensure_folder())
-	if result.ok:
-		rescan()
+	if refusal == "" and _adding != null:
+		refusal = STILL_ADDING
+	var result := {"ok": false, "id": "", "message": refusal}
+	if refusal == "":
+		var job := _add_job(source, folder if folder != "" else ensure_folder())
+		result = job.result
+		if not job.done:
+			_adding = job
+			if _threads_here():
+				# The trusted lists the check reads, filled here first, as
+				# for a Rescan's checks ([method rescan_in_background]).
+				_warm_contracts()
+				job.thread = Thread.new()
+				if job.thread.start(_add_work.bind(job)) != OK:
+					job.thread = null      # done in one go instead ([method _add_step])
+			set_process(true)
+			add_started.emit(job.shown)
+			return {"ok": false, "id": job.id, "message": "", "working": true}
 	pack_added.emit(result)
 	return result
 
@@ -1078,36 +1117,208 @@ static func pack_in(source: String) -> String:
 
 ## Copy [param source] into [param folder] under its pack's exact name, but
 ## only once the copy has passed that pack's own checks: it is copied whole
-## to [const INCOMING] first and judged there ([method inspect], the
-## pictures' digest taken from the manifest as for a sealed pack — the
-## Rescan after reads them), so a wrong version, a half download or a zip
-## of something else never replaces a pack that works. The copy into the
-## folder is whole or nothing ([method SkinPack.copy_whole]).
+## to [const INCOMING] first and judged there ([method inspect]), so a
+## wrong version, a half download or a zip of something else never
+## replaces a pack that works. The copy goes into the folder whole or not
+## at all. In one go: [method add_pack] does the same beside the window.
 static func install_pack(source: String, folder: String) -> Dictionary:
-	var shown := source.get_file()
-	var id := pack_in(source)
-	if id == "":
-		return {"ok": false, "id": "",
-			"message": "%s is not a numbered card pack (Pack-1 to Pack-10)." % shown}
-	var file_name := file_name_for(id)
-	var staging := ProjectSettings.globalize_path(INCOMING)
-	DirAccess.make_dir_recursive_absolute(staging)
-	var staged := staging.path_join(file_name)
-	if _skin_pack().copy_whole(source, staged) != OK:
-		return {"ok": false, "id": id, "message": "%s could not be copied." % shown}
-	var report := inspect(staged, true)
-	if not bool(report.get("ok", false)):
-		DirAccess.remove_absolute(staged)
-		return {"ok": false, "id": id, "message": "%s was not added: %s" % [
-			shown, String(report.get("why", "refused"))]}
-	var dest := folder.path_join(file_name)
-	var copied: Error = _skin_pack().copy_whole(staged, dest)
-	DirAccess.remove_absolute(staged)
-	if copied != OK:
-		return {"ok": false, "id": id, "message": "%s could not be copied into %s." % [
-			shown, GamePaths.shown(folder)]}
-	return {"ok": true, "id": id,
-		"message": "%s is added as %s. Press its Enable to use it." % [label_for(id), file_name]}
+	var job := _add_job(source, folder)
+	if not job.done:
+		_add_work(job)
+	return job.result
+
+
+# --- campaign 2026-12-02 (packs): Add pack... beside the window ---
+
+## [method add_pack]'s work is out: the copy and its check run beside the
+## window from now on, and [signal pack_added] says what they came to.
+signal add_started(shown: String)
+
+const STILL_ADDING := "Another pack is still being added. Try again in a moment."
+## Bytes a block, and how long the copy goes on between two looks at
+## whether it was stopped.
+const ADD_BLOCK := 1 << 20
+const ADD_SLICE_USEC := 50_000
+
+
+## ONE `Add pack...`: what was chosen, the pack it is, where it is checked
+## ([member staged], in [const INCOMING]) and where it goes ([member dest]).
+## The thread doing it writes [member result], [member sealable] and
+## [member done]; this thread reads them once the thread is joined.
+## [member cancel] is shared, under the mutex.
+class PackAdd extends RefCounted:
+	var source := ""
+	var shown := ""
+	var id := ""
+	var folder := ""
+	var staged := ""
+	var dest := ""
+	## The skin pack's script, whose copy helpers do the copying
+	## ([method CardPacks._skin_pack]); taken on this thread.
+	var copier: Script = null
+	## `{ok, id, message}`, the line the page shows.
+	var result: Dictionary = {}
+	## The file now in the folder is the very file whose pictures were read
+	## (moved there, not copied again): it may be sealed ([PackSeal]).
+	var sealable := false
+	var done := false
+	var thread: Thread = null
+	var mutex := Mutex.new()
+	var cancel := false
+
+	func stopped() -> bool:
+		mutex.lock()
+		var out := cancel
+		mutex.unlock()
+		return out
+
+
+## The `Add pack...` out, while it is ([method add_pack]).
+var _adding: PackAdd = null
+
+
+## True while an [method add_pack] is copying or checking its zip.
+func is_adding() -> bool:
+	return _adding != null
+
+
+## [param source] looked at (is it a numbered pack at all — its table
+## only) and its job laid out; done at once, with its refusal, when it is
+## no pack.
+static func _add_job(source: String, folder: String) -> PackAdd:
+	var job := PackAdd.new()
+	job.source = source
+	job.shown = source.get_file()
+	job.folder = folder
+	job.copier = _skin_pack()
+	job.id = pack_in(source)
+	if job.id == "":
+		_add_end(job, false, "%s is not a numbered card pack (Pack-1 to Pack-10)." % job.shown)
+		return job
+	var file_name := file_name_for(job.id)
+	job.staged = ProjectSettings.globalize_path(INCOMING).path_join(file_name)
+	job.dest = folder.path_join(file_name)
+	return job
+
+
+## THE ADD ITSELF, on its own thread (or in one go where none may run):
+## the zip copied whole into [const INCOMING]; judged there with EVERY
+## PICTURE READ — the bug campaign of 2026-12-02 (shell-10) found it judged
+## on the manifest's word for the pictures, so a copy damaged in one
+## picture replaced a pack that worked, and the Rescan after refused it;
+## then moved into the folder (copied, where a move cannot be), whole or
+## not at all. Stopped ([member PackAdd.cancel]) between blocks of the
+## copy and between the steps, it leaves nothing behind and replaces
+## nothing.
+static func _add_work(job: PackAdd) -> void:
+	var shown := job.shown
+	DirAccess.make_dir_recursive_absolute(job.staged.get_base_dir())
+	if _add_copy(job, job.source, job.staged) != OK:
+		_add_end(job, false, "%s could not be copied." % shown)
+		return
+	var report := inspect(job.staged, false)
+	if job.stopped() or not bool(report.get("ok", false)):
+		DirAccess.remove_absolute(job.staged)
+		_add_end(job, false, "%s was not added: %s" % [shown, String(report.get("why", "refused"))])
+		return
+	# Moved beside the pack it replaces, then over it: the folder never
+	# holds half a pack. A move that cannot be made (another disk, say)
+	# is a copy, whose bytes nobody read: that file is not sealed, and
+	# the Rescan reads its pictures, as it always did.
+	var pending := Settings.pending_path(job.dest)
+	var placed := DirAccess.rename_absolute(job.staged, pending)
+	var moved := placed == OK
+	if moved:
+		placed = DirAccess.rename_absolute(pending, job.dest)
+		if placed != OK:
+			# Windows will not rename over a file that is open (the pack
+			# mounted this run): copied over it in place, as ever.
+			moved = false
+			placed = job.copier._put_in_place(OK, pending, job.dest)
+	else:
+		placed = _add_copy(job, job.staged, job.dest)
+	if FileAccess.file_exists(job.staged):
+		DirAccess.remove_absolute(job.staged)
+	if placed != OK:
+		_add_end(job, false, "%s could not be copied into %s." % [shown, GamePaths.shown(job.folder)])
+		return
+	job.sealable = moved
+	_add_end(job, true, "%s is added as %s. Press its Enable to use it." % [
+		label_for(job.id), job.dest.get_file()])
+
+
+## [param from] copied to [param to] whole or not at all ([method
+## SkinPack.copy_whole]'s way: to the pending name, checked, renamed),
+## a block at a time with a look at [member PackAdd.cancel] between.
+static func _add_copy(job: PackAdd, from: String, to: String) -> Error:
+	var pending := Settings.pending_path(to)
+	var copy: RefCounted = job.copier.Copy.new()
+	var err: Error = copy.call(&"open", from, pending)
+	if err != OK:
+		copy.call(&"abandon")
+		return err
+	while copy.call(&"step", ADD_BLOCK, ADD_SLICE_USEC):
+		if job.stopped():
+			break
+	if job.stopped():
+		copy.call(&"abandon")
+		return ERR_SKIP
+	return job.copier._put_in_place(copy.call(&"close"), pending, job.copier._pending_target(pending))
+
+
+static func _add_end(job: PackAdd, ok: bool, message: String) -> void:
+	job.result = {"ok": ok, "id": job.id, "message": message}
+	job.done = true
+
+
+## One frame of the add out: nothing while its thread works; then what it
+## came to — the new file sealed when its pictures were read in it, the
+## Rescan beside the window, and [signal pack_added].
+func _add_step() -> void:
+	var job := _adding
+	if job.thread != null:
+		if job.thread.is_alive():
+			return
+		job.thread.wait_to_finish()
+		job.thread = null
+	elif not job.done:
+		# No thread may run here: in one go, a frame after the press.
+		_add_work(job)
+	_adding = null
+	if bool(job.result.get("ok", false)):
+		if job.sealable:
+			PackSeal.seal(PackSeal.fingerprint(job.dest))
+		if not rescan_in_background():
+			rescan(true)
+	pack_added.emit(job.result)
+
+
+## The add's thread waited for, when one is out: what it does is then done
+## ([method _add_step] takes the rest a frame later).
+func _wait_for_add() -> void:
+	if _adding != null and _adding.thread != null:
+		_adding.thread.wait_to_finish()
+		_adding.thread = null
+
+
+## The add out let go — the game closing: the copy stops between two
+## blocks and leaves nothing; a check already reading is waited for, and
+## nothing is put in the folder after it.
+func _cancel_add() -> void:
+	if _adding == null:
+		return
+	var job := _adding
+	_adding = null
+	job.mutex.lock()
+	job.cancel = true
+	job.mutex.unlock()
+	if job.thread != null:
+		job.thread.wait_to_finish()
+		job.thread = null
+	elif FileAccess.file_exists(job.staged):
+		DirAccess.remove_absolute(job.staged)
+
+# --- end campaign 2026-12-02 (packs) ---
 
 
 ## Available installed printings. Earlier packs expose their supplied

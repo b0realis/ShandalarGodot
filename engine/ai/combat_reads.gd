@@ -155,7 +155,11 @@ static func worthless_tomorrow(g: MtgGame, inst: CardInstance) -> bool:
 ## A body lost at the end step always (it has power, and attacking is
 ## free); one returned to hand unless a blocker stops it cold.
 static func sent_regardless(g: MtgGame, pilot, inst: CardInstance) -> bool:
-	if inst == null or inst.cur_power <= 0 or not inst.is_creature():
+	if inst == null or not inst.is_creature():
+		return false
+	if home_toll_is_lethal(g, pilot, inst):
+		return true   # staying home is the loss (campaign 1202, Erg Raiders)
+	if inst.cur_power <= 0:
 		return false
 	var kind := fleeting(g, inst)
 	if kind == STAYS:
@@ -2464,11 +2468,23 @@ static func _back_from(reflect: Dictionary, body: CardInstance, foe: CardInstanc
 ## would kill the pilot by what comes back — unless the attack wins first.
 ## The worst a body can meet is read: what it deals whether blocked or
 ## not, the biggest blocker that may block it for what it is dealt.
+## Campaign 1202: what a body is dealt comes back once per BLOCKER, not
+## once per body — one Grizzly Bears blocks one Jackal Pup, so two Pups
+## into it send back 2, not 4 ([method _taken_back]); and the attack's own
+## toll ([method attack_toll_of], Hasran Ogress) is paid first, before any
+## combat damage, so "the attack wins first" never saves the pilot from it
+## ([method _toll_cut]).
 static func reflect_attacks(g: MtgGame, pilot, attackers: Array, defender: int) -> Array:
 	if not pilot.profile.forecasts_tactics or attackers.is_empty():
 		return attackers
-	var back := {}   # id -> what comes back at worst
+	var life: int = g.players[pilot.pid].life
+	var tolled := _toll_cut(g, pilot, attackers)
+	attackers = tolled["out"]
+	life -= int(tolled["unpaid"])
+	var back := {}   # id -> what comes back at worst (the taken bodies: alone)
+	var taken := {}   # id -> [method reflect_of] of a body that sends back what it is dealt
 	var bodies: Array[CardInstance] = []
+	var blockers: Array[CardInstance] = pilot._untapped_creatures(g, defender)
 	for id in attackers:
 		var body := g.find_instance(int(id))
 		if body == null:
@@ -2478,32 +2494,228 @@ static func reflect_attacks(g: MtgGame, pilot, attackers: Array, defender: int) 
 		if reflect.is_empty() or pilot._must_attack(body):
 			continue   # a requirement attacks whatever comes back
 		var worst := _back_from(reflect, body, null)
-		for blocker in pilot._untapped_creatures(g, defender):
+		for blocker in blockers:
 			if CombatState.block_illegality(g, blocker, body, defender, true, pilot.pid) == "":
 				worst = maxi(worst, _back_from(reflect, body, blocker))
 		if worst > 0:
 			back[body.id] = worst
+			if bool(reflect["taken"]):
+				taken[body.id] = reflect
 	if back.is_empty():
 		return attackers
-	var life: int = g.players[pilot.pid].life
-	var total := 0
-	for id in back:
-		total += int(back[id])
+	var total := _reflect_total(g, pilot, back, taken, blockers, defender)
 	if total < life:
 		return attackers
-	var blockers: Array[CardInstance] = pilot._untapped_creatures(g, defender)
 	if pilot._damage_through_blocks(g, bodies, blockers, defender) >= g.players[defender].life:
 		return attackers   # they are gone before anything comes back
 	var out := attackers.duplicate()
 	while total >= life and not back.is_empty():
 		var worst_id := -1
+		var worst_left := 0
 		for id in back:
-			if worst_id < 0 or int(back[id]) > int(back[worst_id]):
+			var kept: Dictionary = back.duplicate()
+			kept.erase(id)
+			var left := _reflect_total(g, pilot, kept, taken, blockers, defender)
+			if worst_id < 0 or left < worst_left \
+					or (left == worst_left and int(back[id]) > int(back[worst_id])):
 				worst_id = int(id)
-		total -= int(back[worst_id])
+				worst_left = left
+		total = worst_left
 		back.erase(worst_id)
 		out.erase(worst_id)
 	return out
+
+
+## What comes back at worst from the bodies in [param back] (id -> each
+## alone): the others' own worsts, and for the bodies in [param taken]
+## what the blockers can deal them ([method _taken_back]).
+static func _reflect_total(g: MtgGame, pilot, back: Dictionary, taken: Dictionary,
+		blockers: Array[CardInstance], defender: int) -> int:
+	var total := 0
+	var hit: Array[CardInstance] = []
+	for id in back:
+		if taken.has(id):
+			hit.append(g.find_instance(int(id)))
+		else:
+			total += int(back[id])
+	return total + _taken_back(g, pilot, hit, blockers, defender)
+
+
+## What the blockers can deal [param bodies] (each sends back what it is
+## dealt): every blocker that may legally block one of them, once — a
+## blocker blocks one attacker, and two on one body send back both hits.
+static func _taken_back(g: MtgGame, pilot, bodies: Array[CardInstance],
+		blockers: Array[CardInstance], defender: int) -> int:
+	if bodies.is_empty():
+		return 0
+	var total := 0
+	for blocker in blockers:
+		for body in bodies:
+			if CombatState.block_illegality(g, blocker, body, defender, true, pilot.pid) == "":
+				total += maxi(blocker.cur_power, 0)
+				break
+	return total
+
+
+## THE ATTACK'S OWN TOLL (campaign 1202: a Hasran Ogress at three life
+## attacked its own pilot to death on every rung). An attack trigger of the
+## body that deals N damage to its controller or makes it lose N life,
+## "unless you pay {C}" or not: `{damage: N, cost: ManaCost or null}`, `{}`
+## when it prints none. Read off the printed line, never a name.
+static func attack_toll_of(inst: CardInstance) -> Dictionary:
+	if inst == null or inst.cur_triggered_abilities.is_empty():
+		return {}
+	var own := inst.data.card_name.to_lower()
+	for trigger in inst.cur_triggered_abilities:
+		var line := String(trigger.text).to_lower().replace("’", "'")
+		if not line.begins_with("whenever this creature attacks") \
+				and not line.begins_with("whenever %s attacks" % own):
+			continue
+		var amount := _fixed_back(line)
+		if amount <= 0:
+			amount = _lost_life(line)
+		if amount <= 0:
+			continue
+		var cost: ManaCost = null
+		var at := line.find("unless you pay {")
+		if at >= 0:
+			var price := line.substr(at + "unless you pay ".length())
+			var end := price.rfind("}")
+			if end < 0:
+				continue
+			cost = ManaCost.parse(price.substr(0, end + 1).to_upper())
+		return {"damage": amount, "cost": cost}
+	return {}
+
+
+static var _lost_rx: RegEx = null
+
+
+## "you lose 2 life": the 2.
+static func _lost_life(line: String) -> int:
+	if _lost_rx == null:
+		_lost_rx = RegEx.create_from_string("\\byou lose (\\d+) life\\b")
+	var found := _lost_rx.search(line)
+	return found.get_string(1).to_int() if found != null else 0
+
+
+## [param attackers] less the tolled bodies whose tolls, left unpaid by the
+## mana open (the attackers' own mana sources left out), would take the
+## pilot's last life — the biggest toll first, a requirement never:
+## `{out: Array, unpaid: int}`, unpaid the toll still due.
+static func _toll_cut(g: MtgGame, pilot, attackers: Array) -> Dictionary:
+	var tolls := {}   # id -> attack_toll_of
+	for id in attackers:
+		var toll := attack_toll_of(g.find_instance(int(id)))
+		if not toll.is_empty():
+			tolls[int(id)] = toll
+	if tolls.is_empty():
+		return {"out": attackers, "unpaid": 0}
+	var life: int = g.players[pilot.pid].life
+	var out := attackers.duplicate()
+	var unpaid := _unpaid_tolls(g, pilot, out, tolls)
+	while unpaid >= life:
+		var drop := -1
+		for id in tolls:
+			if not out.has(id) or pilot._must_attack(g.find_instance(id)):
+				continue
+			if drop < 0 or int(tolls[id]["damage"]) > int(tolls[drop]["damage"]):
+				drop = id
+		if drop < 0:
+			break
+		out.erase(drop)
+		unpaid = _unpaid_tolls(g, pilot, out, tolls)
+	return {"out": out, "unpaid": unpaid}
+
+
+## The tolls of [param tolls] among [param out] the open mana does not
+## pay — the biggest paid first (the engine asks each in turn and the
+## pilot pays what it can).
+static func _unpaid_tolls(g: MtgGame, pilot, out: Array, tolls: Dictionary) -> int:
+	var ids: Array = []
+	for id in tolls:
+		if out.has(id):
+			ids.append(id)
+	if ids.is_empty():
+		return 0
+	ids.sort_custom(func(a: int, b: int) -> bool:
+		return int(tolls[a]["damage"]) > int(tolls[b]["damage"]) \
+			or (int(tolls[a]["damage"]) == int(tolls[b]["damage"]) and a < b))
+	var sources: Array = pilot._mana_sources(g).filter(func(row: Array) -> bool:
+		var source: CardInstance = row[0]
+		return source == null or not out.has(source.id) \
+			or source.has_keyword(Mtg.Keyword.VIGILANCE))
+	var paid: ManaCost = null
+	var unpaid := 0
+	for id in ids:
+		var cost: ManaCost = tolls[id]["cost"]
+		if cost != null:
+			var both: ManaCost = cost if paid == null else pilot._combined_cost(paid, cost)
+			if pilot._cost_is_free(both) or not pilot._plan_taps_from(sources, both, 0).is_empty():
+				paid = both
+				continue
+		unpaid += int(tolls[id]["damage"])
+	return unpaid
+
+
+## THE TOLL FOR STAYING HOME (campaign 1202: Erg Raiders at two life kept
+## home against a blocker, and its own end step killed the pilot). "At the
+## beginning of your end step, if this creature didn't attack this turn,
+## it deals N damage to you [unless it came under your control this
+## turn]": the N [param inst] would deal tonight if it stays home, or 0.
+## Read off the printed line, never a name.
+static func home_toll_of(inst: CardInstance) -> int:
+	if inst == null or inst.attacked_this_turn or inst.cur_triggered_abilities.is_empty():
+		return 0
+	for trigger in inst.cur_triggered_abilities:
+		if trigger.event_type != Mtg.EventType.END_STEP_START:
+			continue
+		var line := String(trigger.text).to_lower().replace("’", "'")
+		if not line.contains("didn't attack this turn") and not line.contains("did not attack this turn"):
+			continue
+		if line.contains("came under your control this turn") and inst.summoning_sick:
+			continue   # the engine's own proxy for "came under your control"
+		var amount := _fixed_back(line)
+		if amount <= 0:
+			amount = _lost_life(line)
+		if amount > 0:
+			return amount
+	return 0
+
+
+## Must [param inst] attack so the stay-home tolls of ours ([method
+## home_toll_of]) leave the pilot alive tonight? The bodies that can attack
+## go biggest toll first until what is left is survivable; a legal attack
+## beats a certain loss.
+static func home_toll_is_lethal(g: MtgGame, pilot, inst: CardInstance) -> bool:
+	if home_toll_of(inst) <= 0:
+		return false
+	var pid: int = pilot.pid
+	var life: int = g.players[pid].life
+	var total := 0
+	var sendable: Array = []   # [toll, id]
+	var defender := g.opponent_of(pid)
+	for body in g.players[pid].battlefield:
+		if not body.is_creature() or body.phased_out:
+			continue
+		var toll := home_toll_of(body)
+		if toll <= 0:
+			continue
+		total += toll
+		if body == inst or (not body.tapped \
+				and CombatState.attack_illegality(g, body, defender) == ""):
+			sendable.append([toll, body.id])
+	if total < life:
+		return false
+	sendable.sort_custom(func(a: Array, b: Array) -> bool:
+		return int(a[0]) > int(b[0]) or (int(a[0]) == int(b[0]) and int(a[1]) < int(b[1])))
+	for row in sendable:
+		if total < life:
+			break
+		if int(row[1]) == inst.id:
+			return true
+		total -= int(row[0])
+	return false
 
 
 ## [param plan] (blocker id -> attacker id), our block declaration against

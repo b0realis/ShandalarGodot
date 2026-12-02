@@ -881,6 +881,7 @@ func _new_game() -> void:
 	_placements.clear()
 	_no_auto_tap.clear()
 	_choose_mana.clear()
+	_chain_held.clear()   # campaign 2026-12-02, duel F1
 	_humans.clear()
 	for pid in 2:
 		if config.is_ai(pid):
@@ -6650,7 +6651,20 @@ var _advance_automatic := false
 ## Stack items already on the chain when the order was given: only something
 ## NEW from the opponent is *"something that requires or permits a
 ## response"*.
+## ...AND THAT THE PLAYER HAS HELD PRIORITY OVER (campaign 2026-12-02, duel
+## F1): an order given while the other seat holds priority — Return or the
+## pad's X pressed to cut the computer's reading pause short, a Run to
+## clicked then, a LAN guest's Return under the host's spell — has not seen
+## the spell that seat has just cast ([method _chain_seen_by]).
 var _advance_seen: Array = []
+## WHOSE ORDER IT IS (campaign 2026-12-02, duel F5): the seat [method
+## _viewing_seat] named when it was given, or -1. [member _advance_seen] is
+## that seat's alone: at an open hotseat the other human, once priority is
+## theirs, has seen none of the chain ([method _advance_stop_reason]).
+var _advance_seat := -1
+## The chain each human seat last held priority over, noted on every redraw
+## ([method _note_chain_held]): seat -> its StackItems.
+var _chain_held := {}
 ## Re-entrancy guard: every pass_priority emits `state_changed`, which calls
 ## [method _refresh], which calls the driver again.
 var _advancing := false
@@ -7468,7 +7482,11 @@ func _advance_stop_reason() -> String:
 	# run): any new item of theirs on the chain halts a run.
 	if not game.stack.is_empty():
 		var top: StackItem = game.stack.back()
-		if top.controller != viewer and not _advance_seen.has(top):
+		# What the order's own seat saw; the other human at an open
+		# hotseat has seen nothing yet (campaign 2026-12-02, duel F5).
+		var seen: Array = _advance_seen \
+			if _advance_seat < 0 or viewer == _advance_seat else []
+		if top.controller != viewer and not seen.has(top):
 			if _advance_mode == Advance.RUN_TO or _advance_mode == Advance.SKIP_COMBAT:
 				return "%s is on the chain" % top.description
 			# ...AND FOR DONE AND GO TO WHEN IT CAN BE ANSWERED (issue #19,
@@ -7494,8 +7512,12 @@ func _advance_stop_reason() -> String:
 		var window := _instant_window_reason()
 		if window != "" and _could_respond(viewer):
 			return window
-	# Done's third condition, which run-to does not share.
-	if _advance_mode == Advance.DONE \
+	# Done's third condition, which run-to does not share — and, like the
+	# two above, not in the phase the order was given in (campaign
+	# 2026-12-02, duel F6): Return with mana floating and an instant it
+	# pays for was refused on the spot and did nothing at all, where the
+	# Done button and Space pass.
+	if _advance_mode == Advance.DONE and _advance_moved \
 			and _has_affordable_fast_effect(viewer):
 		return "a fast effect is available"
 	return ""
@@ -7662,7 +7684,8 @@ func _arm_advance(kind: int) -> void:
 	_advance_from = _phase_key()
 	_advance_moved = false
 	_advance_automatic = false   # c12 h4-3: the caller says when it is
-	_advance_seen = game.stack.duplicate()
+	_advance_seat = _viewing_seat()   # campaign 2026-12-02, duel F5
+	_advance_seen = _chain_seen_by(_advance_seat)   # ...and F1
 	if kind == Advance.SKIP_COMBAT:
 		# The destination is the second main phase's icon on your half.
 		_run_to = [PhaseStops.half_for_seat(game.active_player, _human_seat()),
@@ -7678,6 +7701,26 @@ func _cancel_advance() -> void:
 	_advance_moved = false
 	_advance_automatic = false   # c12 h4-3
 	_advance_seen = []
+	_advance_seat = -1
+
+
+# --- campaign 2026-12-02, duel F1: only a chain held priority over is seen ---
+## Note the chain a human seat holds priority over right now ([method
+## _refresh], before the driver reads it).
+func _note_chain_held() -> void:
+	if game != null and _is_human(game.priority_player):
+		_chain_held[game.priority_player] = game.stack.duplicate()
+
+
+## What of the chain [param seat] has held priority over: all of it while
+## the priority is its own, otherwise what was on it when the seat last held
+## it. The rest is NEW to that seat, whoever cast it while it waited.
+func _chain_seen_by(seat: int) -> Array:
+	if game.priority_player == seat:
+		return game.stack.duplicate()
+	var held: Array = _chain_held.get(seat, [])
+	return game.stack.filter(func(item: StackItem) -> bool: return held.has(item))
+# --- end campaign 2026-12-02 ---
 
 
 # ----------------------------- AN UNSTOPPED PHASE RUNS ITSELF (§6.20a) --
@@ -7912,6 +7955,11 @@ func _drive_advance() -> void:
 	if _advancing or game == null or mini_help_open() or _question_holds_duel():
 		return
 	if config.private_hotseat() and not _hotseat_revealed:
+		# An order given with the hands folded is not kept for the moment
+		# the hand is shown (campaign 2026-12-02, duel F4): that Show hand
+		# walked out of the phase the player opened it to play in.
+		if _advance_mode != Advance.NONE:
+			_cancel_advance()
 		return
 	# The rest mark belongs to ONE phase; the moment the duel is anywhere
 	# else it has been left manually and is spent.
@@ -8000,7 +8048,12 @@ func _drive_advance() -> void:
 			# running status line straight over anything _set_prompt left,
 			# and this is a MOMENT rather than a state — it should flash
 			# and hand the Situation Bar back.
-			if _advance_moved and mode == Mode.NORMAL and not game.game_over:
+			# Nor for a stop for something to answer (campaign 2026-12-02,
+			# duel F2): the duel has paused nowhere new, and the flash hid
+			# the line the computer's reading pause is for — its spell and
+			# its target.
+			if _advance_moved and mode == Mode.NORMAL and not game.game_over \
+					and not _answer_stop:
 				_report(paused_message(game.current_step()))
 			_cancel_advance()
 			break
@@ -8030,7 +8083,10 @@ func _drive_advance() -> void:
 func _on_pass_turn() -> void:
 	if mode != Mode.NORMAL or _toss_active:
 		return
-	if config.private_hotseat() and _hotseat_response_seat >= 0:
+	# ...and with the hands folded (campaign 2026-12-02, duel F4), Return
+	# is the Done button's one pass, as it is for a respondent: an order
+	# cannot run under a folded hand.
+	if config.private_hotseat() and (_hotseat_response_seat >= 0 or not _hotseat_revealed):
 		_on_pass()
 		return
 	_order_done_advance()
@@ -8152,6 +8208,10 @@ func _open_x_dialog() -> void:
 	_x_dialog.add_button("OK").pressed.connect(_on_x_confirmed)
 	_x_dialog.add_button("Cancel").pressed.connect(_on_x_canceled)
 	add_child(_x_dialog)
+	# Its OK holds the keys (campaign 2026-12-02, duel F7): the table's
+	# Return leaves a centre popup to "the dialog's own OK", which had no
+	# focus, so a keyboard could not confirm X at all.
+	_x_dialog.focus_first_button()
 
 
 const OC := preload("res://engine/additional_object_costs.gd")
@@ -8578,6 +8638,7 @@ func _refresh() -> void:
 	var perf_start := PerfLog.now()
 	_settle_hotseat_priority()
 	_sync_hotseat()
+	_note_chain_held()   # campaign 2026-12-02, duel F1
 	_show_waiting_reveals()
 	_drop_departed_mana_marks()
 	if _spectator_hands():
@@ -10034,6 +10095,7 @@ func _show_reveal(viewer: int, title: String, names: Array) -> void:
 			Vector2(440, 200))
 		_reveal_window.add_button("OK").pressed.connect(_close_reveal_window)
 		add_child(_reveal_window)
+		_reveal_window.focus_first_button()   # campaign 2026-12-02, duel F7
 		_reveal_private = false
 	var body := _reveal_window.body()
 	body.add_child(OriginalDialog.wrapped(title, 15, true))
@@ -10387,11 +10449,16 @@ func _ask_to_concede() -> void:
 		SubgameTable.dress_concede(_concede_dialog)
 	_concede_dialog.add_button(TerritoryMenu.CONCEDE_CONFIRM) \
 		.pressed.connect(_confirm_concede)
-	_concede_dialog.add_button("Cancel").pressed.connect(_cancel_concede)
+	var cancel := _concede_dialog.add_button("Cancel")
+	cancel.pressed.connect(_cancel_concede)
 	_concede_dialog.closed.connect(func() -> void:
 		_concede_dialog = null
 		_resume_after_question())   # the bug campaign c12, h4-1
 	add_child(_concede_dialog)
+	# Cancel holds the focus, as on the leave question: the reflex Return
+	# is the harmless answer (campaign 2026-12-02, duel F7).
+	if is_inside_tree():
+		cancel.grab_focus()
 
 
 ## campaign 2026-10-12 f-duel (r2-6): a second press of Cancel in the same
@@ -15447,6 +15514,8 @@ func _on_control(event: InputEvent) -> void:
 			pass          # the dialog's own OK answers it
 		elif mode == Mode.NORMAL:
 			_hurry_opponent_action()   # campaign 2026-12-01, as Space does
+			# The order has not seen the spell being read, so it still
+			# stops for it (campaign 2026-12-02, duel F1: _chain_seen_by).
 			_on_pass_turn()
 		else:
 			_on_done()

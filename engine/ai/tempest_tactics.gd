@@ -1030,11 +1030,10 @@ static func evasion_trick(g: MtgGame, pilot) -> String:
 	if attackers.is_empty() or blockers.is_empty():
 		return ""
 	var life := g.players[foe].life
-	var before: float = pilot._cohort_value(g, attackers, blockers, foe)
-	var through_before: int = pilot._damage_through_blocks(g, attackers, blockers, foe)
-	var best := {}
-	var best_value := 0.0
-	var best_victim: CardInstance = null
+	# THE TOOLS FIRST (campaign 1202): the exchange is priced only when an
+	# attacker has a way to gain shadow — on a big board the forecast below
+	# cost 1.4 s a priority pass with no shadow source in play at all.
+	var tooled: Array = []   # [attacker, tools]
 	for attacker in attackers:
 		if attacker.controller_id != pid or attacker.has_keyword(Mtg.Keyword.SHADOW):
 			continue
@@ -1045,9 +1044,19 @@ static func evasion_trick(g: MtgGame, pilot) -> String:
 				break
 		if not blockable:
 			continue
-		var tools := shadow_tools(g, pilot, attacker, 1)
-		if tools.is_empty():
-			continue
+		var found := shadow_tools(g, pilot, attacker, 1)
+		if not found.is_empty():
+			tooled.append([attacker, found])
+	if tooled.is_empty():
+		return ""
+	var before: float = pilot._cohort_value(g, attackers, blockers, foe)
+	var through_before: int = pilot._damage_through_blocks(g, attackers, blockers, foe)
+	var best := {}
+	var best_value := 0.0
+	var best_victim: CardInstance = null
+	for row in tooled:
+		var attacker: CardInstance = row[0]
+		var tools: Array = row[1]
 		var nested := g.undo_log != null
 		var mark := g.make_mark()
 		g.continuous.add_until_eot_keywords(attacker.id, [Mtg.Keyword.SHADOW])
@@ -1088,16 +1097,22 @@ static func deny_evasion(g: MtgGame, pilot) -> String:
 	var blockers: Array[CardInstance] = pilot._untapped_creatures(g, pid)
 	if attackers.is_empty() or blockers.is_empty():
 		return ""
+	var tooled: Array = []   # [attacker, tools] — the tools first, as above
+	for attacker in attackers:
+		if attacker.controller_id == pid or not attacker.has_keyword(Mtg.Keyword.SHADOW):
+			continue
+		var found := shadow_tools(g, pilot, attacker, -1)
+		if not found.is_empty():
+			tooled.append([attacker, found])
+	if tooled.is_empty():
+		return ""
 	var before: int = pilot._damage_through_blocks(g, attackers, blockers, pid)
 	var best := {}
 	var best_value := 0.0
 	var best_victim: CardInstance = null
-	for attacker in attackers:
-		if attacker.controller_id == pid or not attacker.has_keyword(Mtg.Keyword.SHADOW):
-			continue
-		var tools := shadow_tools(g, pilot, attacker, -1)
-		if tools.is_empty():
-			continue
+	for row in tooled:
+		var attacker: CardInstance = row[0]
+		var tools: Array = row[1]
 		var nested := g.undo_log != null
 		var mark := g.make_mark()
 		g.continuous.add_until_eot_loss(attacker.id, [Mtg.Keyword.SHADOW])

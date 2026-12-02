@@ -388,11 +388,24 @@ static func damage(desc: String = "", p_filter: Callable = Callable()) -> Target
 ## one, for a [member sibling_filter] to read (empty = unknown).
 func legal_targets(game: MtgGame, source: CardInstance,
 		earlier: Array = []) -> Array[TargetRef]:
+	return legal_targets_from(game, source, earlier, -1)
+
+
+## [method legal_targets] judged from seat [param controller] rather than
+## from [param source]'s current controller (see [method is_legal]): a
+## stolen permanent's dies / leaves trigger is the thief's (CR 603.3a), so
+## "your graveyard" and "target opponent" are read from the thief's seat
+## though the card has gone home to its owner (campaign 2026-12-02). -1 =
+## [param source]'s controller, exactly [method legal_targets]. A separate
+## method so [method legal_targets]'s signature — which presentation
+## subclasses override (SgTargetSpec) — never changes.
+func legal_targets_from(game: MtgGame, source: CardInstance,
+		earlier: Array, controller: int) -> Array[TargetRef]:
 	var out: Array[TargetRef] = []
 	if kind == Kind.PLAYER or kind == Kind.ANY:
 		for i in game.players.size():
 			var ref := TargetRef.player(i)
-			if is_legal(game, ref, source, earlier):
+			if is_legal(game, ref, source, earlier, controller):
 				out.append(ref)
 	if kind == Kind.SPELL_OR_ABILITY:
 		# Pack 9 E7: every object on the stack — a spell by its card, an
@@ -405,7 +418,7 @@ func legal_targets(game: MtgGame, source: CardInstance,
 				stack_ref = TargetRef.card(item.card)
 			else:
 				stack_ref = TargetRef.ability(item)
-			if is_legal(game, stack_ref, source, earlier):
+			if is_legal(game, stack_ref, source, earlier, controller):
 				out.append(stack_ref)
 		return out
 	if kind == Kind.ABILITY:
@@ -413,7 +426,7 @@ func legal_targets(game: MtgGame, source: CardInstance,
 			if item.kind != Mtg.StackKind.ABILITY:
 				continue
 			var ability_ref := TargetRef.ability(item)
-			if is_legal(game, ability_ref, source):
+			if is_legal(game, ability_ref, source, [], controller):
 				out.append(ability_ref)
 		return out
 	if kind == Kind.DAMAGE:
@@ -421,7 +434,7 @@ func legal_targets(game: MtgGame, source: CardInstance,
 		# while a damage-prevention step is open.
 		for packet in game.damage_pending:
 			var packet_ref := TargetRef.damage(packet)
-			if is_legal(game, packet_ref, source):
+			if is_legal(game, packet_ref, source, [], controller):
 				out.append(packet_ref)
 		return out
 	var pool: Array[CardInstance] = []
@@ -448,7 +461,7 @@ func legal_targets(game: MtgGame, source: CardInstance,
 			pool = game.all_battlefield()
 	for inst in pool:
 		var ref := TargetRef.card(inst)
-		if is_legal(game, ref, source, earlier):
+		if is_legal(game, ref, source, earlier, controller):
 			out.append(ref)
 	return out
 

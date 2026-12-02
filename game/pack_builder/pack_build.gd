@@ -260,6 +260,12 @@ func _drop_work_folder() -> void:
 	DirAccess.remove_absolute(host.folder().path_join(PackBuildHost.BUILDING))
 
 
+## Everything under [param folder], for [method _tidy_some]. A LINK IS
+## REMOVED AS A LINK, NEVER FOLLOWED (bug campaign 2026-12-02, shell-9):
+## the engine reports a link to a folder as a folder, and the tidying
+## walked into a folder of the player's own linked into the cache and
+## deleted its files — as [method PackBuildHost._sweep_list] in the same
+## tree always guarded against.
 func _list_cache(folder: String) -> void:
 	var dir := DirAccess.open(folder)
 	if dir == null:
@@ -268,11 +274,12 @@ func _list_cache(folder: String) -> void:
 	dir.list_dir_begin()
 	var entry := dir.get_next()
 	while entry != "":
-		if dir.current_is_dir():
+		var path := folder.path_join(entry)
+		if dir.current_is_dir() and not dir.is_link(path):
 			if entry != "." and entry != "..":
-				_list_cache(folder.path_join(entry))
+				_list_cache(path)
 		else:
-			_tidy.append(folder.path_join(entry))
+			_tidy.append(path)
 		entry = dir.get_next()
 	dir.list_dir_end()
 

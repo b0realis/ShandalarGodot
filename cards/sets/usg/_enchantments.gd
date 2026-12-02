@@ -13,8 +13,10 @@ extends RefCounted
 ## - Diabolic Servitude links the creature it returned to THIS object by id
 ##   and battlefield timestamp (CR 400.7, 607.2a); the leave trigger reads
 ##   the link from the departing memory snapshot.
-## - No Rest for the Wicked reads MtgGame.deaths_this_turn: a creature card
-##   in your graveyard that died this turn, on the same graveyard visit.
+## - No Rest for the Wicked reads MtgGame.graveyard_from_battlefield_this_turn:
+##   a creature card in your graveyard put there from the battlefield this
+##   turn, on the same graveyard visit — whatever it was as it left (a
+##   Sculpted creature, a Licid that was an Aura; campaign 2026-12-02).
 ## - Sneak Attack: the haste is permanent (no duration, CR 611.2), the
 ##   sacrifice is a delayed end-step sacrifice by the activating player,
 ##   who must still control the creature (CR 603.7d, 701.17a).
@@ -648,11 +650,13 @@ static func _servitude_leaves(g: MtgGame, s: CardInstance, _e: GameEvent) -> voi
 
 # ---------------------------------------------------- No Rest for the Wicked --
 
-## Every creature card of the activator's graveyard that DIED this turn —
-## the same graveyard visit as its death row (CR 400.7).
+## Every creature card of the activator's graveyard that was put there from
+## the battlefield this turn — the same graveyard visit as its row (CR
+## 400.7). A creature CARD, read in the graveyard: one that left as an
+## enchantment (Soul Sculptor) counts though it never died as a creature.
 static func _no_rest(g: MtgGame, _s: CardInstance, pid: int, _t: TargetRef, _x: int) -> void:
 	var back: Array[CardInstance] = []
-	for row in g.deaths_this_turn:
+	for row in g.graveyard_from_battlefield_this_turn:
 		var card := g.find_instance(int(row.get("id", -1)))
 		if card != null and card.zone == Mtg.Zone.GRAVEYARD and card.owner_id == pid \
 				and card.graveyard_entry == int(row.get("entry", -2)) \

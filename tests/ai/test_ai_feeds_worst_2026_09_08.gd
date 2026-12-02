@@ -54,14 +54,18 @@ func test_the_abyss_is_fed_the_bears_not_the_angel() -> void:
 	assert_eq(serra.zone, Mtg.Zone.BATTLEFIELD, "the Angel stays")
 
 
-func test_off_the_abyss_is_fed_the_angel() -> void:
+## Since the second campaign of 2026-12-02 The Abyss's victim is a TARGET
+## the upkeep player chooses as the trigger goes on the stack, its choices
+## ranked least valuable first; the null's tribute knob no longer reaches
+## it (the Lord of the Pit's tests below still pin the knob).
+func test_off_the_abyss_still_takes_the_ranked_worst() -> void:
 	_ai(_off())
 	put_battlefield(0, "The Abyss")
 	var bears := put_battlefield(1, "Grizzly Bears")
 	var serra := put_battlefield(1, "Serra Angel")
 	_through_their_upkeep()
-	assert_eq(serra.zone, Mtg.Zone.GRAVEYARD, "the null gives up its best")
-	assert_eq(bears.zone, Mtg.Zone.BATTLEFIELD)
+	assert_eq(bears.zone, Mtg.Zone.GRAVEYARD, "a ranked target, not a tribute ask")
+	assert_eq(serra.zone, Mtg.Zone.BATTLEFIELD)
 
 
 func test_the_abyss_takes_the_legal_worst() -> void:

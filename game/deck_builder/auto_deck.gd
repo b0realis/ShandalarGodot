@@ -1452,8 +1452,19 @@ static func _drawbacks(data: CardData) -> float:
 	if enters >= 0:
 		var clause := line.substr(enters, 80)
 		var asked := 3.0 if " three " in clause else (2.0 if " two " in clause else 1.0)
-		cost += asked * (1.0 if "unless you discard" in clause else 2.0) \
-			if "unless you" in clause else asked
+		# CREATURES OF TOTAL POWER N (bug campaign 2026-12-02): Phyrexian
+		# Dreadnought asks for creatures of total power 12 — read as one
+		# permanent, it was a 12/12 trampler for one mana, scored 23 where
+		# a fair card scores 2.5, and every deck from a pool with Mirage in
+		# it took four. Each point of power asked for is a body given up,
+		# priced as [method _creature_score] prices one: 1.2 for the power,
+		# 0.8 for the toughness that comes with it.
+		var power_at := line.find("total power ", enters)
+		if "unless you" in clause and power_at >= 0 and power_at < enters + 160:
+			cost += 2.0 * maxi(line.substr(power_at + 12).get_slice(" ", 0).to_int(), 1)
+		else:
+			cost += asked * (1.0 if "unless you discard" in clause else 2.0) \
+				if "unless you" in clause else asked
 	if "flip a coin" in line:
 		cost += 0.6
 	return cost

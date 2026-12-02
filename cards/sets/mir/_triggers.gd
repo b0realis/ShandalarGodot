@@ -687,10 +687,17 @@ static func _purgatory_context(g: MtgGame, s: CardInstance, e: GameEvent) -> Dic
 	ctx["exiled"] = (s.memory.get("purgatory_exiled", []) as Array).duplicate(true)
 	return ctx
 
+## "A card exiled with this enchantment" is read as this RESOLVES: while
+## the Purgatory that triggered is still that object, its live link — a
+## creature exiled after the trigger went on the stack (killed in response)
+## counts; once it has left, the link it had as it triggered (bug campaign
+## 2026-12-02, C4).
 static func _purgatory_return(g: MtgGame, s: CardInstance, _e: GameEvent) -> void:
 	var pid := pid_of(g, s)
 	var candidates: Array[CardInstance] = []
-	for row in g.trigger_context(s).get("exiled", []):
+	var rows: Array = s.memory.get("purgatory_exiled", []) if F._same_trigger_object(g, s) \
+		else g.trigger_context(s).get("exiled", [])
+	for row in rows:
 		var card := g.find_instance(int(row[0]))
 		if card != null and card.zone == Mtg.Zone.EXILE and card.exile_entry == int(row[1]):
 			candidates.append(card)

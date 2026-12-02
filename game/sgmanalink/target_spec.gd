@@ -9,6 +9,10 @@ func legal_targets(_game: MtgGame, _source: CardInstance, _earlier: Array = []) 
 	return candidates.duplicate()
 
 
+func legal_targets_from(_game: MtgGame, _source: CardInstance, _earlier: Array, _controller: int) -> Array[TargetRef]:
+	return candidates.duplicate()
+
+
 func refusal_reason(_game: MtgGame, ref: TargetRef, _source: CardInstance, _earlier: Array = []) -> String:
 	return "" if token_for(ref) != "" else "Illegal target."
 

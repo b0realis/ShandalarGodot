@@ -394,7 +394,7 @@ func test_a_board_with_no_such_offer_answers_the_same_on_both_arms() -> void:
 func test_the_pool_prints_one_rent_a_mana_source_pays_itself() -> void:
 	# What the reading actually reaches, counted rather than claimed — the
 	# way `test_ai_minds_the_vise_2026_09_10.gd` counts its three hand
-	# tolls. Twenty-four cards print a mana escape at one of the beats;
+	# tolls. Twenty-three cards print a mana escape at one of the beats;
 	# exactly one of them is a permanent whose whole worth is the mana it
 	# makes, and it is the card the regression of `b3d3f18` was measured on.
 	var ai := _ai(_on())
@@ -414,7 +414,10 @@ func test_the_pool_prints_one_rent_a_mana_source_pays_itself() -> void:
 		priced.append(card_name)
 		if ai._makes_only_mana(put_battlefield(0, card_name)):
 			mana_only.append(card_name)
-	assert_eq(priced.size(), 24, "cards whose own line names a mana escape at a beat")
+	# 23 since 2026-12-02: The Tabernacle at Pendrell Vale's upkeep charge is
+	# granted to each creature by its static (so a newer Humility removes it),
+	# no longer a trigger of the card's own.
+	assert_eq(priced.size(), 23, "cards whose own line names a mana escape at a beat")
 	assert_eq(mana_only, ["Mana Vault"],
 		"and the one of them the purchase can be counted in mana for")
 

@@ -2301,7 +2301,13 @@ the same places; `docs/ROADMAP.md`, "THE INSTANT WINDOWS". And since
 2026-12-02 (GitHub issue #19) an opponent's new spell or ability on the
 chain stops a Done or Go to order on that same test, leaving no rest mark:
 a Done pressed to end the turn walked past every computer spell a held
-Mana Drain could answer. Two divergences, both deliberate:
+Mana Drain could answer. Since the second campaign of 2026-12-02 an order
+counts as seen only the chain its own seat has held priority over
+(`_chain_seen_by`): Return pressed to cut the computer's reading pause
+short had counted the spell being read as passed. And Done's third
+condition (a fast effect you can pay for) waits, like the other two, until
+the order has left the window it was given in: Return there is the pass.
+Two divergences, both deliberate:
 
 | | Ours | Why |
 |---|---|---|

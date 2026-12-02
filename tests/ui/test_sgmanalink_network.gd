@@ -410,8 +410,8 @@ func test_a_host_of_another_protocol_version_is_named_and_not_retried() -> void:
 	var attempts := await _foreign_host("sgmanalink-local-v%d" % older, a, func() -> bool: return not a._wanted)
 	assert_false(a._wanted, "a different version is not retried")
 	assert_eq(attempts, 1)
-	assert_eq(a.status, "The host runs an older version of Shandalar (SGManalink protocol %d; you run %d). Both players need the same version." \
-		% [older, SgProtocol.VERSION])
+	assert_eq(a.status, "The host runs an older build of Shandalar (SGManalink protocol %d; yours uses protocol %d). If the host also runs Shandalar %s, the host should download it again; otherwise both players need the same version." \
+		% [older, SgProtocol.VERSION, SgCompatibility.game_version()])
 	assert_eq(SgProtocol.subprotocols()[0], SgProtocol.SUBPROTOCOL, "its own version first, so a current host picks it")
 
 
@@ -447,8 +447,8 @@ func test_an_invitation_from_another_version_names_both_versions() -> void:
 		"address": "192.168.1.2", "port": 17897, "access": "a".repeat(64),
 		"certificate": "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n"}).to_utf8_buffer())
 	lobby._connect_local()
-	assert_eq(lobby._notice.text, "This invitation is from an older version of Shandalar (SGManalink protocol %d; you run %d). Both players need the same version." \
-		% [older, SgProtocol.VERSION])
+	assert_eq(lobby._notice.text, "This invitation is from an older build of Shandalar (SGManalink protocol %d; yours uses protocol %d). If the host also runs Shandalar %s, the host should download it again; otherwise both players need the same version." \
+		% [older, SgProtocol.VERSION, SgCompatibility.game_version()])
 	assert_false(lobby.client.connecting())
 
 

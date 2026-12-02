@@ -283,6 +283,8 @@ func _ready() -> void:
 	settle_retired()
 	settle_successors(USER_DIR)
 	settle_successors(GamePaths.cardpacks_folder())
+	# Before a repack of this run can begin (campaign 2026-12-02).
+	_drop_stale_repack()
 	# The skin folder instead of the zip: no skin zip is opened, the
 	# player's or the shipped one — [GameSkin] reads the folder.
 	var folder_instead := GamePaths.use_skin_folder()
@@ -897,10 +899,12 @@ func _copy_step() -> bool:
 	_copy_shown = ""
 	_copy_kind = ""
 	_copy_dest = ""
-	set_process(picking or fetching or _repack != null)
+	_keep_stepping()
 	fetch_progressed.emit(-1.0)
 	var pending := job.to
-	if _put_in_place(job.close(), pending, _pending_target(pending)) != OK:
+	var placed := _put_in_place(job.close(), pending, _pending_target(pending))
+	_drop_copy_source(job)
+	if placed != OK:
 		_complain(shown, "could not be copied into the game's folder")
 		return false
 	return _adopted(dest, kind)
@@ -912,6 +916,8 @@ func _copy_step() -> bool:
 ## caller says what that means to the player.
 class Copy extends RefCounted:
 	var to := ""
+	## The file copied (campaign 2026-12-02: [method SkinPack.remove_after_copy]).
+	var from := ""
 	var _from: FileAccess = null
 	var _into: FileAccess = null
 	var _length := 0
@@ -921,6 +927,7 @@ class Copy extends RefCounted:
 
 	func open(source: String, to_path: String) -> Error:
 		to = to_path
+		from = source
 		_from = FileAccess.open(source, FileAccess.READ)
 		if _from == null:
 			_err = ERR_FILE_CANT_OPEN
@@ -987,11 +994,71 @@ class Copy extends RefCounted:
 
 
 ## A copy in flight as the game closes: the half copy is not left behind.
+## Nor a repack's half zip (campaign 2026-12-02, shell-8): it was left in
+## `user://skins/repacking.zip`, up to the size of the pack, which nothing
+## lists, mounts or removes ([method _drop_stale_repack] sweeps one an
+## older build left).
 func _exit_tree() -> void:
 	if _copy != null:
-		_copy.abandon()
+		var job := _copy
 		_copy = null
+		job.abandon()
+		_drop_copy_source(job)
+	if _repack != null:
+		_repack.abandon()
+		if _repack_disposable and FileAccess.file_exists(_repack_source):
+			DirAccess.remove_absolute(_repack_source)
+		_repack = null
 # --- end 0.50.66 bug campaign, h5-4 ---
+
+
+# --- campaign 2026-12-02 (packs): nothing left behind, nothing left still ---
+
+## Whether the source of the copy under way is deleted once it is over
+## ([method remove_after_copy]).
+var _copy_source_disposable := false
+
+
+## THE SKIN BUILDER'S SCRATCH ZIP (shell-8): its window hands the zip it
+## built to [method adopt], which copies it in a piece a frame; a game
+## closed meanwhile took the window first, and the scratch zip — 80 MB in
+## `user://skin_builder` — stayed for good (and a file the copy holds
+## open cannot be deleted on Windows). Asked by the window as it goes,
+## [param source] is deleted once the copy reading it is over, however it
+## ends. False when no copy is reading it.
+func remove_after_copy(source: String) -> bool:
+	if _copy == null or ProjectSettings.globalize_path(_copy.from) != ProjectSettings.globalize_path(source):
+		return false
+	_copy_source_disposable = true
+	return true
+
+
+func _drop_copy_source(job: Copy) -> void:
+	if not _copy_source_disposable:
+		return
+	_copy_source_disposable = false
+	if job.from != "" and FileAccess.file_exists(job.from):
+		DirAccess.remove_absolute(job.from)
+
+
+## A repack's half zip from a run that was closed under it (shell-8): a
+## later repack only wrote over it, and none might come.
+func _drop_stale_repack() -> void:
+	if _repack == null and FileAccess.file_exists(REPACKING):
+		DirAccess.remove_absolute(REPACKING)
+
+
+## STEPPED UNTIL NOTHING IS LEFT TO STEP (shell-7). The copy, the repack,
+## the browser's chooser and its download all go on from [method
+## _process]; each one's end switched processing off for the others but
+## itself — the page's own skin download ending in the browser stopped a
+## dropped zip's copy (or a tar's repack) for good: "Copying… n%" stayed,
+## [method busy] stayed true and every later drop was refused until a
+## reload.
+func _keep_stepping() -> void:
+	set_process(picking or fetching or _copy != null or _repack != null)
+
+# --- end campaign 2026-12-02 (packs) ---
 
 
 ## COPY [param source] OVER [param dest] WHOLE OR NOT AT ALL (review of
@@ -1348,7 +1415,7 @@ func _repack_step() -> void:
 	_repack_shown = ""
 	_repack_source = ""
 	_repack_disposable = false
-	set_process(picking or fetching)
+	_keep_stepping()
 	fetch_progressed.emit(-1.0)
 	if disposable:
 		DirAccess.remove_absolute(source)
@@ -1687,7 +1754,7 @@ func _pick_over() -> void:
 	_pick_name = ""
 	_pick_size = 0
 	_pick_offset = 0
-	set_process(fetching)
+	_keep_stepping()
 	fetch_progressed.emit(-1.0)
 
 
@@ -1817,7 +1884,7 @@ func _on_measured(result: int, code: int, headers: PackedStringArray,
 
 func _fetch_over() -> void:
 	fetching = false
-	set_process(picking)
+	_keep_stepping()
 	_request.queue_free()
 	_request = null
 	fetch_progressed.emit(-1.0)

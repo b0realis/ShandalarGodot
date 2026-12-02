@@ -45,6 +45,9 @@ var _control_slots: Dictionary = {}
 var _listening: Control = null
 ## The browser's file box being watched ([method _choose_card_back]).
 var _card_back_poll: Timer = null
+## The stone panel of rows, hidden while Past Games covers this screen
+## ([method open_past_games]).
+var _panel: Control = null
 
 
 func _ready() -> void:
@@ -101,6 +104,7 @@ func _ready() -> void:
 	panel.offset_top = PANEL_MARGIN
 	panel.offset_bottom = -PANEL_MARGIN
 	add_child(panel)
+	_panel = panel
 
 	var title := UiChrome.body_label("Options", 26)
 	var title_font := GameSkin.font("font_title")
@@ -626,13 +630,32 @@ func _add_card_packs_section(content: VBoxContainer) -> void:
 ## the last duel again, and its Cancel showed nothing. The viewer's `Open
 ## MPN…` keeps the file box for a file kept elsewhere. [param directory]
 ## is the records folder ("" the game's own; tests give theirs).
+##
+## THE ROWS UNDER IT ARE PUT AWAY (bug campaign 2026-12-02): Tab past the
+## viewer's last control walked on into this screen's rows, covered by
+## the viewer — Full screen first, which Space then toggled unseen — and
+## the same under Watch duel. The panel is hidden while the viewer is up
+## and shown again as it goes, before the viewer gives the ring back to
+## the button that opened it.
 func open_past_games(directory := "") -> PastGamesScreen:
 	var viewer := PastGamesScreen.new()
 	viewer.overlay = true
 	viewer.archive_directory = directory
 	add_child(viewer)
+	if is_instance_valid(_panel):
+		_panel.hide()
+		viewer.tree_exiting.connect(_past_games_leaving.bind(viewer))
 	viewer.open_newest()
 	return viewer
+
+
+## A Past Games viewer is going: the rows back, unless another is still up.
+func _past_games_leaving(leaving: Node) -> void:
+	for child in get_children():
+		if child is PastGamesScreen and child != leaving and not child.is_queued_for_deletion():
+			return
+	if is_instance_valid(_panel):
+		_panel.show()
 
 
 ## The `Adventure plugins folder:` row's words: the folder, and how many
@@ -1196,9 +1219,68 @@ func _portable_window(what: String, text: String, go: bool) -> void:
 		GauntletOptions.fit(dialog.add_button("Cancel")).pressed.connect(_close_portable)
 	else:
 		GauntletOptions.fit(dialog.add_button("Close")).pressed.connect(_close_portable)
+	# THE WINDOW IS MODAL (bug campaign 2026-12-02): it stood bare on the
+	# rows, so the mouse, the pad pointer and the D-pad still reached Back
+	# and the rest around it, mid-copy too — Back then left with the copy
+	# stopped, unsaid, and the restart dropped. A clear veil takes every
+	# click behind it, the ring is fenced on the window's buttons ([method
+	# UiChrome.action_popup]'s rule) and goes back to the button that
+	# opened the first window when the last one goes.
+	var holder := get_viewport().gui_get_focus_owner() if is_inside_tree() else null
+	if holder != null and not _in_portable_window(holder):
+		_portable_opener = weakref(holder)
+		_portable_ring_hidden = not holder.has_focus(true)
+	var veil := Control.new()
+	veil.name = "PortableVeil"
+	veil.set_meta(&"portable_veil", true)
+	veil.set_anchors_preset(Control.PRESET_FULL_RECT)
+	veil.mouse_filter = Control.MOUSE_FILTER_STOP
+	veil.add_child(dialog)
+	dialog.tree_exited.connect(veil.queue_free)
+	veil.tree_exited.connect(_portable_ring_back)
 	_portable_dialog = dialog
-	add_child(dialog)
+	add_child(veil)
 	dialog.fit_height()
+	var buttons: Array = []
+	for node in dialog.find_children("*", "Button", true, false):
+		if (node as Button).focus_mode != Control.FOCUS_NONE:
+			buttons.append(node)
+	if not buttons.is_empty():
+		UiChrome._fence(buttons)
+		(buttons[0] as Button).grab_focus(_portable_ring_hidden if holder == null
+			else not holder.has_focus(true))
+
+
+## The button that opened the first portable window, and whether its ring
+## was hidden (a click): it has the ring again when the last window goes.
+var _portable_opener: WeakRef = null
+var _portable_ring_hidden := true
+
+
+static func _in_portable_window(node: Node) -> bool:
+	while node != null:
+		if node.has_meta(&"portable_veil"):
+			return true
+		node = node.get_parent()
+	return false
+
+
+## A portable window has gone: unless another is up (the next step's), the
+## ring back on the opener — if nothing has taken it and it is still there.
+func _portable_ring_back() -> void:
+	if not is_inside_tree() or _portable_opener == null:
+		return
+	if is_instance_valid(_portable_dialog) and not _portable_dialog.is_queued_for_deletion():
+		return
+	var viewport := get_viewport()
+	if viewport.gui_get_focus_owner() != null:
+		return
+	var control := _portable_opener.get_ref() as Control
+	_portable_opener = null
+	if control == null or not control.is_inside_tree() or not control.is_visible_in_tree() \
+			or control.focus_mode == Control.FOCUS_NONE:
+		return
+	control.grab_focus(_portable_ring_hidden)
 
 
 func _close_portable() -> void:

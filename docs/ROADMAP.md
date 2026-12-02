@@ -22772,6 +22772,26 @@ free redraw of a hand with no land or all land. Saved in the hero's record
 (`hero.mulligan_any_hand`; the format stays 9, a save from before reads
 off). LAN stays protocol 33.
 
+## 2026-12-02 — second bug hunt and fix campaign (on main, not in a release)
+
+The owner: "Then do one bug hunt/bug fix campaign over all!" Seven
+read-only hunters (engine, cards, computer, duel screen, adventure,
+menus/packs, LAN/tools), looking hardest at the three commits no hunt had
+read (the 2026-12-01 campaign, its smoothness round, issues #19 and #18),
+then eight fixers with separate files: 39 findings (8 medium, none that
+crashes or loses data), all fixed. What held, what changed:
+`docs/campaign-2026-12-02.md`. The worst: Return or the pad's X pressed to
+cut the computer's reading pause short passed the player's chance to
+answer that spell (the issue #19 window, by another road); a stolen
+creature's targeted dies trigger aimed from its owner's side and fizzled.
+LAN stays protocol 33 (a published 0.70.18 still shares a table); saves
+stay v9.
+
+Left: a room hosted from another computer still waits the computer's
+whole reading pause (protocol 34); AutoDeck's "Best" builds the same
+colors for every seed (by design; Variety varies them); the computer's
+attack and blocks on a 20-a-side Furnace of Rath board (1.6 s, 2.2 s).
+
 ## Standing quality gates
 
 - `./run_tests.sh` green on every commit; new code ships with tests.

@@ -229,14 +229,24 @@ var upkeeps_begun: int = 0
 var library_top_epoch: int = 0
 
 ## Instance id of a permanent that soaks up COMBAT damage this player would
-## be dealt by UNBLOCKED creatures (Veteran Bodyguard). -1 = nobody;
-## rebuilt by the continuous pipeline every recalculation.
+## be dealt by UNBLOCKED creatures (an activated Kjeldoran Royal Guard).
+## -1 = nobody; rebuilt by the continuous pipeline every recalculation.
 var combat_damage_redirect: int = -1
 
-## The redirect above takes ALL damage unblocked creatures would deal this
-## player (Veteran Bodyguard's printed "all damage"), not only their
-## combat damage (Kjeldoran Royal Guard). Rebuilt with it.
-var unblocked_redirect_all_damage := false
+## Instance id of a permanent that soaks up ALL damage this player would be
+## dealt by UNBLOCKED creatures, combat or not (Veteran Bodyguard's printed
+## "all damage"). Its own slot beside [member combat_damage_redirect]: the
+## two used to share one, and a Royal Guard activated beside an untapped
+## Bodyguard overwrote it (campaign 2026-12-02); now both apply and the
+## player picks which first (CR 616.1). -1 = nobody; rebuilt with it.
+var all_damage_redirect: int = -1
+
+## Does this player have a redirect that takes ALL damage unblocked
+## creatures would deal ([member all_damage_redirect]), not only their
+## combat damage? Read-only: it is that slot, asked.
+var unblocked_redirect_all_damage: bool:
+	get:
+		return all_damage_redirect != -1
 
 ## Pack 10 E6 — "Rather than the attacking player, you assign the combat
 ## damage of each creature attacking you. You can divide that creature's

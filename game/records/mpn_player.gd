@@ -210,6 +210,13 @@ func _export_record() -> void:
 	stop()
 	if current_path != "": MpnFiles.export_bytes(self, FileAccess.get_file_as_bytes(current_path), current_path.get_file())
 
+## The ring on Play (bug campaign 2026-12-02): opened with nothing focused,
+## a pad's D-pad and A had nothing to move or press. [param hidden] keeps
+## it unseen until a key or the pad moves it, as after a mouse click.
+func take_ring(hidden := false) -> void:
+	if _play != null and _play.is_visible_in_tree():
+		_play.grab_focus(hidden)
+
 func close_player() -> void:
 	stop()
 	closed.emit(cursor)

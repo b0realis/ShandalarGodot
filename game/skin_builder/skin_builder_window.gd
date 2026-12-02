@@ -788,3 +788,12 @@ func _exit_tree() -> void:
 		_job.call(&"wait")
 		_job = null
 		_remove_scratch()
+	elif _wearing or _waiting_to_wear:
+		# THE GAME CLOSED WHILE THE SKIN WAS PUT ON (campaign 2026-12-02,
+		# shell-8): the built zip stayed in the scratch folder for good,
+		# 80 MB nobody would choose. Deleted now; the door copying it in
+		# deletes it once its copy is over, where a file it holds open
+		# cannot be deleted (Windows).
+		if _wearing and pack != null and pack.has_method(&"remove_after_copy"):
+			pack.call(&"remove_after_copy", _dest)
+		_remove_scratch()

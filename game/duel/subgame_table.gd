@@ -227,6 +227,12 @@ static func _redress(screen: DuelScreen) -> void:
 	screen._apply_ui_scale()
 	for pid in 2:
 		screen._redress_territory(pid)
+	# ...AND THE STOPS (campaign 2026-12-02, duel F3): one set on the
+	# sub-battle's Phase Bar was saved but not the main table's, and the
+	# main table's next Stop change saved its old set over it. Into the
+	# same object the Phase and Combat Bars hold.
+	if screen.stops != null:
+		screen.stops.from_masks(PhaseStops.load_saved().to_masks())
 	if screen.duel_log_is_open():
 		screen._close_duel_log()
 		screen._open_duel_log()

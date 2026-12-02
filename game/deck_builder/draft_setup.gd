@@ -27,6 +27,8 @@ var _pool_ok := false
 ## only then part of [method options].
 var community_row: Control
 var community_field: SpinBox
+## `Launch draft`: it has the ring again after `Back to draft setup`.
+var _launch_button: Button
 
 
 ## The draft session a setup starts. Its window close is the session's as
@@ -278,7 +280,8 @@ func _ready() -> void:
 		var web_hint := OriginalDialog.label("Web: saved in this browser. Download your deck and pool on the results screen to keep external copies.", 14)
 		web_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		body.add_child(web_hint)
-	window.add_button("Launch draft").pressed.connect(_launch)
+	_launch_button = window.add_button("Launch draft")
+	_launch_button.pressed.connect(_launch)
 	var verify := window.add_button("Verify saved deck…")
 	verify.name = "VerifyDraftDeck"
 	verify.pressed.connect(_open_verifier)
@@ -480,4 +483,13 @@ func _launch() -> void:
 	session.tree_exiting.connect(func() -> void:
 		launching = false
 		window.show()
-		if session.returning_to_setup: ShellMusic.play())
+		if session.returning_to_setup:
+			ShellMusic.play()
+			# THE RING BACK ON LAUNCH DRAFT (bug campaign 2026-12-02): the
+			# session went with the focused `Back to draft setup` in it, and
+			# the setup came back with nothing focused — the D-pad and the
+			# arrows did nothing until Tab or the mouse. After the session
+			# has gone (its button has left the ring by now, so it cannot
+			# say how it was pressed): shown or hidden as when the setup
+			# opened, as its first button's was ([method _ready]).
+			_give_ring_back.call_deferred(get_viewport(), weakref(_launch_button), _opener_hidden))

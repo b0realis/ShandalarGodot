@@ -181,10 +181,12 @@ static func _give_ring_back(viewport: Viewport, opener: WeakRef, hidden: bool) -
 
 
 ## THE NEWEST RECORDING, OPEN (smoothness campaign 2026-12-01): the list's
-## top row — the names are dated, newest first ([method MpnArchive.files])
-## — opened and selected, the ring on Play. With none (or one that cannot
-## be read, said on the notice) the ring is on `Open MPN…`, never left on
-## a control under the viewer. True when a recording opened.
+## top row — the game's own recordings are dated and listed first, newest
+## first, an imported or self-named file after them ([method
+## MpnArchive.files]) — opened and selected, the ring on Play. With none
+## (or one that cannot be read, said on the notice) the ring is on `Open
+## MPN…`, never left on a control under the viewer. True when a recording
+## opened.
 func open_newest() -> bool:
 	if not _paths.is_empty() and open_record(_paths[0]):
 		_games.select(0)
@@ -546,17 +548,29 @@ func _export_picker() -> void:
 	_stop()
 	MpnFiles.export_bytes(self, FileAccess.get_file_as_bytes(current_path), current_path.get_file())
 
+## THE RING GOES WITH THE DUEL AND COMES BACK (bug campaign 2026-12-02):
+## hiding this screen took the ring off Watch duel and the player took
+## none, so a pad's D-pad and A did nothing while watching, and nothing
+## again back here. The player's Play has it while watching — shown as
+## Watch's was, hidden after a click — and Watch duel has it again after.
 func watch_duel() -> void:
 	if document.is_empty() or is_instance_valid(_player): return
 	_stop()
+	var holder := get_viewport().gui_get_focus_owner()
+	var hidden := holder == null or not holder.has_focus(true)
 	_player = MpnPlayer.new()
 	get_parent().add_child(_player)
 	_player.open_document(document, current_path, cursor)
 	_player.closed.connect(func(index: int) -> void:
+		var now := get_viewport().gui_get_focus_owner() if is_inside_tree() else null
+		var ring_hidden := now == null or not now.has_focus(true)
 		show()
 		seek(index)
-		_player = null)
+		_player = null
+		if _watch.is_visible_in_tree():
+			_watch.grab_focus(ring_hidden))
 	hide()
+	_player.take_ring(hidden)
 
 ## THE MOVE LIST (the owner, 2026-10-24: "try to make it human readable and
 ## lapidary!"): the open record read as a person reads a game ([MpnMoveList])

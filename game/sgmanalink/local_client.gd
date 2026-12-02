@@ -497,7 +497,9 @@ func poll() -> void:
 		var theirs := SgProtocol.subprotocol_version(_socket.get_selected_protocol())
 		_wanted = false
 		online = false
-		status = SgCompatibility.protocol_difference(SgProtocol.VERSION, theirs) if theirs > 0 \
+		# This game's own release beside the protocols (campaign 2026-12-02,
+		# lan L1): the host may run the same number at another protocol.
+		status = SgCompatibility.protocol_difference(SgProtocol.VERSION, theirs, SgCompatibility.game_version()) if theirs > 0 \
 			else "Host sent an invalid response. Connection stopped."
 		_socket.close(-1)
 		changed.emit()

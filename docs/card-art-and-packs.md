@@ -63,8 +63,10 @@ Folders are created automatically. Do not rename the generated ZIPs.
 A pack built on another computer (or copied to a phone's Downloads) goes in
 through **Options → Card Packs → Add pack...**: choose the ZIP and the game
 checks it and copies it into its own pack folder under its exact name, even
-if the copy was renamed on the way (`… (1).zip`). A ZIP it refuses is not
-copied, and the page says why. Then press the pack's **Enable**.
+if the copy was renamed on the way (`… (1).zip`). The copy and the check
+(every picture read) run in the background behind the page's hourglass. A
+ZIP it refuses is not copied and never replaces a working pack, and the
+page says why. Then press the pack's **Enable**.
 
 Pack 1 — 1-tDotP, completes the original set checklists:
 

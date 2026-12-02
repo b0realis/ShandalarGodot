@@ -105,6 +105,13 @@ static func protocol(invitation: String) -> int:
 ## Why an invitation of [param version] cannot be used here, or "".
 static func version_mismatch(version: int) -> String:
 	if version == 0 or version == SgProtocol.VERSION: return ""
+	# An invitation names no release; the host may run this game's own
+	# number at another protocol (campaign 2026-12-02, lan L1).
+	var my_game := SgCompatibility.game_version()
+	if not my_game.is_empty():
+		return "This invitation is from %s build of Shandalar (SGManalink protocol %d; yours uses protocol %d). %s" \
+			% ["an older" if version < SgProtocol.VERSION else "a newer", version, SgProtocol.VERSION,
+				SgCompatibility.same_release_advice(SgProtocol.VERSION, version, my_game)]
 	return "This invitation is from %s version of Shandalar (SGManalink protocol %d; you run %d). Both players need the same version." \
 		% ["an older" if version < SgProtocol.VERSION else "a newer", version, SgProtocol.VERSION]
 

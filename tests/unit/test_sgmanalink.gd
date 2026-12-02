@@ -105,7 +105,7 @@ func test_other_protocol_versions_are_read_only_as_far_as_naming_them() -> void:
 		SgLanInvite.PREFIX + Marshalls.utf8_to_base64("[".repeat(50))]:
 		assert_eq(SgLanInvite.protocol(invitation), 0, invitation)
 	assert_eq(SgLanInvite.version_mismatch(SgProtocol.VERSION), "")
-	assert_string_contains(SgLanInvite.version_mismatch(SgProtocol.VERSION + 1), "a newer version")
+	assert_string_contains(SgLanInvite.version_mismatch(SgProtocol.VERSION + 1), "a newer build")
 	var scanner := SgLanDiscovery.new()
 	add_child_autofree(scanner)
 	scanner.scanning = true

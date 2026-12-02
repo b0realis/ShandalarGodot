@@ -1233,16 +1233,24 @@ static func stock_refusal(g: MtgGame, pilot, inst: CardInstance) -> String:
 ## reach of [param mana] now, within [constant STOCK_TURNS] turns of the
 ## stock at [param refill] lands a turn (one more with a land in hand),
 ## and put a turn further off by [param spent] lands tapped now?
+## The untap step gives back only what is TAPPED (campaign 1202): with
+## every source of ours open and no land in hand the stock is at its
+## ceiling, and a card above it is never saved for ([method _stock_gain]).
 static func _better_card_waits(g: MtgGame, pilot, inst: CardInstance, mana: int,
 		spent: int, refill: int, bar: float) -> bool:
 	var me = g.players[pilot.pid]
-	var rate := refill
+	var drop := 0
 	for card in me.hand:
 		if card.is_land():
-			rate += 1
+			drop = 1
 			break
+	var rate := refill + drop
 	if rate <= 0:
 		return false
+	var tapped := 0
+	for perm in me.battlefield:
+		if perm.tapped and not perm.phased_out:
+			tapped += pilot._mana_per_tap(perm.cur_mana_abilities)
 	for card in me.hand:
 		if card == inst or card.is_land() or card.data.cost.has_x:
 			continue
@@ -1252,10 +1260,23 @@ static func _better_card_waits(g: MtgGame, pilot, inst: CardInstance, mana: int,
 		var wait := ceili(float(need) / float(rate))
 		if wait > STOCK_TURNS or ceili(float(need + spent) / float(rate)) <= wait:
 			continue
+		while wait <= STOCK_TURNS and _stock_gain(refill, drop, tapped, wait) < need:
+			wait += 1
+		if wait > STOCK_TURNS:
+			continue   # the stock never holds it that soon
+		if _stock_gain(refill, drop, tapped + spent, wait) >= need + spent:
+			continue   # the lands tapped now are back in time
 		if cast_refusal(g, pilot, card, true) != "":
 			continue   # a card we would not cast is not saved for
 		return true
 	return false
+
+
+## The mana the stock gains in [param turns] of our untap steps: [param
+## refill] a turn, no more than the [param tapped] mana there is to untap,
+## and [param drop] land a turn from hand.
+static func _stock_gain(refill: int, drop: int, tapped: int, turns: int) -> int:
+	return mini(maxi(refill, 0) * turns, tapped) + drop * turns
 
 
 # =============================================================== the hand --

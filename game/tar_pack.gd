@@ -388,6 +388,12 @@ func _fail(reason: String) -> bool:
 	return _finish(false, reason)
 
 
+## Stop where it is (campaign 2026-12-02: the game closing mid-repack): the
+## files closed and the half zip deleted, as a bad tar's is.
+func abandon() -> void:
+	_finish(false, "was stopped")
+
+
 ## The end, either way: the zip closed (and deleted when the tar was
 ## bad — a half zip in the folder would be mounted at the next start).
 func _finish(succeeded: bool, reason: String) -> bool:

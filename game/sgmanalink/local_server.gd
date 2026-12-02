@@ -123,6 +123,9 @@ var bot_pace_override := -1
 const BOT_READING_MS := 2000
 ## The bot seats' objects on each table's chain, by room id: {object id: true}.
 var _bot_reading: Dictionary = {}
+## When each table's bot may step at its pace alone, by room id: its last
+## step's time plus the pace — the floor [method hurry_reading] keeps.
+var _bot_paced: Dictionary = {}
 ## Encrypted connections told [constant HOST_CLOSED], kept open until the
 ## guest has read it: [{socket, until}] (see [method _tell_closing]).
 var _closing: Array = []
@@ -306,6 +309,7 @@ func stop() -> void:
 	_pending_publish.clear()
 	_bot_due.clear()
 	_bot_reading.clear()
+	_bot_paced.clear()
 	_entries_from.clear()
 	_shelf = []
 	_shelf_revision = -1
@@ -1003,6 +1007,7 @@ func _poll_bots(now: int) -> void:
 		_note_bot_reading(room, now, pace)
 		if now < int(_bot_due.get(room.id, 0)): continue
 		_bot_due[room.id] = now + pace
+		_bot_paced[room.id] = now + pace
 		SgBotPlayer.step(match_game, match_game.bots[actor])
 		_note_bot_reading(room, now, pace)
 		room.revision += 1
@@ -1029,6 +1034,8 @@ func _poll_bots(now: int) -> void:
 		if not _rooms.has(room_id): _bot_due.erase(room_id)
 	for room_id in _bot_reading.keys():
 		if not _rooms.has(room_id): _bot_reading.erase(room_id)
+	for room_id in _bot_paced.keys():
+		if not _rooms.has(room_id): _bot_paced.erase(room_id)
 
 
 ## [constant BOT_READING_MS]: remembers [param room]'s bot-seat objects on
@@ -1051,6 +1058,29 @@ func _note_bot_reading(room: Dictionary, now: int, pace: int) -> void:
 	_bot_reading[room.id] = live
 	if fresh:
 		_bot_due[room.id] = maxi(int(_bot_due.get(room.id, 0)), now + BOT_READING_MS)
+
+
+## THE READING PAUSE CAN BE HURRIED HERE TOO (campaign 2026-12-02, lan L3):
+## Space, Return and the pad's buttons for them end a local table's pause
+## (`DuelScreen._hurry_opponent_action`); at a bot table this host's own
+## seat asks this, through its lobby — no op crosses the wire. Drops the
+## [constant BOT_READING_MS] part of the seat's table's next bot step,
+## never below the bot's pace from its last step. [param resume_code] is
+## the asking client's own; true when a pause was running and is cut short.
+## A room host on another computer has no op for it (protocol 33).
+func hurry_reading(resume_code: String, now := -1) -> bool:
+	if resume_code.is_empty(): return false
+	var sid := int(_tokens.get(resume_code.sha256_text(), 0))
+	if _is_bot(sid) or not _connected(sid): return false
+	var room_id := String(_sessions[sid].room)
+	var room: Dictionary = _rooms.get(room_id, {})
+	if room.is_empty() or room.match == null or room.match.game.game_over: return false
+	if now < 0: now = Time.get_ticks_msec()
+	var due := int(_bot_due.get(room_id, 0))
+	var floor_at := maxi(int(_bot_paced.get(room_id, 0)), now)
+	if due <= floor_at: return false
+	_bot_due[room_id] = floor_at
+	return true
 
 
 func _command(sid: int, action: Dictionary, revision: int) -> String:

@@ -83,6 +83,7 @@ func _hydra(orb: bool, better: bool, profile: AiProfile = null) -> Array:
 	if orb:
 		put_battlefield(1, "Winter Orb")
 	_many(0, "Mountain", 4)
+	for _i in 2: put_battlefield(0, "Mountain").tapped = true   # the two untaps
 	if better:
 		give_hand(0, "Shivan Dragon")
 	var hydra := give_hand(0, "Rock Hydra")
@@ -131,6 +132,7 @@ func _wall(profile: AiProfile = null, orb := true) -> Array:
 	if orb:
 		put_battlefield(1, "Static Orb")
 	_many(0, "Forest", 4)
+	for _i in 3: put_battlefield(0, "Forest").tapped = true   # the untaps the Giant waits on
 	give_hand(0, "Craw Giant")
 	var wall := give_hand(0, "Shifting Wall")
 	g.recalculate()

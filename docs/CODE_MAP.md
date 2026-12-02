@@ -509,6 +509,54 @@ Version 0.70.11, Android version code 70011; `docs/releases/0.70.11.md`,
   `DuelScreen._drop_departed_mana_marks`. Tests:
   `tests/**/test_c1127k_lanmark_*.gd`.
 
+## Campaign of 2026-12-02 (on main) — second bug hunt and fix
+
+`docs/campaign-2026-12-02.md`.
+
+- `engine/core/target.gd` `legal_targets_from(game, source, earlier,
+  controller)` (`legal_targets` calls it with -1; the LAN override in
+  `game/sgmanalink/target_spec.gd` has its own);
+  `MtgGame._trigger_target_candidates` and `single_target_retargets` read
+  the trigger's controller; `MtgGame.graveyard_from_battlefield_this_turn`
+  (a `TURN_FIELDS` list: No Rest for the Wicked);
+  `MtgPlayer.all_damage_redirect` (Veteran Bodyguard) beside
+  `combat_damage_redirect` (Kjeldoran Royal Guard), each its own damage
+  gate; `unblocked_redirect_all_damage` now only reads the first.
+- Cards: The Abyss (a target `chosen_by` the upkeep player), The
+  Tabernacle at Pendrell Vale (a charge granted to each creature, as
+  Pendrell Mists), Purgatory (the live exile list), Goblin War Cry (a
+  floating static), War Barge (`[id, timestamp]` passengers), Giant Slug
+  (one choice per activation).
+- `engine/ai/own_goal.gd` `_stock_gain`; `engine/ai/combat_reads.gd`
+  `attack_toll_of`, `_toll_cut`, `_unpaid_tolls`, `home_toll_of`,
+  `home_toll_is_lethal`, `_taken_back`, `_reflect_total`;
+  `engine/ai/tempest_tactics.gd` `evasion_trick`/`deny_evasion` (the tools
+  first); `engine/ai/effect_intent.gd` `drains`; `AiPlayer._size_x_burn`'s
+  drain arm and `_x_burns_beside`; `engine/ai/ice_age_tactics.gd` reads
+  both redirects.
+- `game/duel/duel_screen.gd` `_note_chain_held`, `_chain_seen_by(seat)`
+  (a standing order counts as seen only what its seat held priority
+  over); `_answer_stop` reports no pause; Done's third condition after
+  `_advance_moved`; `game/duel/subgame_table.gd` `_redress` reloads the
+  Stops.
+- `game/adventure/world/card_list_pane.gd`: a long list fills a slice a
+  frame (`fill_now()`).
+- `game/card_packs.gd` `add_pack(…, folder)` on a thread, `add_started`,
+  `is_adding()`; `game/skin_pack.gd` `_keep_stepping`,
+  `remove_after_copy()`; `game/tar_pack.gd` `abandon()`;
+  `game/skin_builder/iso_image.gd` `MAX_RECORDS`;
+  `game/pack_builder/pack_build.gd` `_list_cache` (links are not followed).
+- `game/records/mpn_archive.gd` `files()` (dated recordings first),
+  `MpnPlayer.take_ring()`; `game/card_pack_badges.gd` (updates in place);
+  `game/options_screen.gd` (the rows hidden under the viewer, the
+  portable-copy veil); `game/deck_builder/draft_setup.gd`;
+  `game/deck_builder/auto_deck.gd` (power asked of a sacrifice costs).
+- `game/sgmanalink/compatibility.gd` `same_release_advice()`;
+  `lobby.gd` `_table_deck_row()`, `_hurry_host_reading()`;
+  `local_server.gd` `hurry_reading()`; `duel_view.gd` `hurry_reading`,
+  `_hurry_opponent_action()`.
+- Tests: `tests/**/test_c1202_*.gd`.
+
 ## Campaign of 2026-12-01 (on main) — bug hunt and fix
 
 `docs/campaign-2026-12-01.md`.

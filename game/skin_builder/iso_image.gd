@@ -48,6 +48,12 @@ const MAX_DEPTH := 24
 ## The most bytes one directory, and all of them together, may be.
 const MAX_DIR_BYTES := 4 << 20
 const MAX_TREE_BYTES := 64 << 20
+## The most directory records the walk looks at, all directories together
+## (bug campaign 2026-12-02, shell-11): every file and folder a disc may
+## hold, and each directory's own two. A crafted image packed its 64 MB of
+## directories with folder records — about two million names built in one
+## frame of the window, hundreds of MB.
+const MAX_RECORDS := MAX_ENTRIES + 3 * MAX_DIRS
 const MAX_DESCRIPTORS := 32
 const MAX_CUE_BYTES := 64 << 10
 ## The most a [method read] hands back when the caller sets no bound.
@@ -282,6 +288,7 @@ func _walk(file: FileAccess, root_at: int, root_size: int) -> String:
 	var stack: Array = [[root_at, root_size, "", 0]]
 	var dirs := 0
 	var tree_bytes := 0
+	var records := 0
 	var partial := {}
 	while not stack.is_empty():
 		var here: Array = stack.pop_back()
@@ -323,8 +330,18 @@ func _walk(file: FileAccess, root_at: int, root_size: int) -> String:
 			var interleaved := data[pos + 26] != 0 or data[pos + 27] != 0
 			var name_bytes := data.slice(pos + 33, pos + 33 + data[pos + 32])
 			pos += length
+			records += 1
+			if records > MAX_RECORDS:
+				cut_short = true
+				stack.clear()
+				break
 			if name_bytes.size() == 1 and name_bytes[0] <= 1:
 				continue   # the directory itself, and its parent
+			if flags & 0x02 and _folders.size() >= MAX_DIRS:
+				# No more folders than the walk may read (shell-11): each
+				# one was kept, and put on the walk, before any bound.
+				cut_short = true
+				continue
 			var name := _name(name_bytes)
 			if name == "" or name == "." or name == ".." or name.contains("/") or name.contains("\\"):
 				continue

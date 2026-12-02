@@ -48,6 +48,10 @@ var _tournament_panel_open := false
 var _ended := ""
 var _final := false
 var _banner_button: Button
+## Set by the lobby on the machine that hosts this table ([method
+## SgLobby._hurry_host_reading]): asks the host's referee to end a bot
+## seat's reading pause; true when it did. Unset anywhere else.
+var hurry_reading := Callable()
 
 
 func _ready() -> void:
@@ -217,6 +221,24 @@ func _waiting_for_action() -> bool:
 
 func _maybe_schedule_ai() -> void:
 	pass
+
+
+## THE BOT'S READING PAUSE CAN BE HURRIED AT A LAN TABLE (campaign
+## 2026-12-02, lan L3). This view schedules no computer ([method
+## _maybe_schedule_ai]), so the local screen's Space, Return and pad
+## buttons found no timer to cut: the host's referee holds the bot's next
+## step ([constant SgLocalServer.BOT_READING_MS]). On the host's own
+## machine the lobby asks it directly — no op crosses the wire, so a
+## published 0.70.18 at the table sees nothing new. A seat on another
+## computer still waits the pause out: that needs a new op (protocol 34).
+## The local screen's own conditions: the table bare, a computer seat's
+## object on the chain and that seat the one to act.
+func _hurry_opponent_action() -> bool:
+	if not hurry_reading.is_valid() or not _built or game == null or game.game_over \
+			or mode != Mode.NORMAL or _pending_card != null or _modal_open() \
+			or _pace_chain_ids.is_empty() or not _computer_seat(game.priority_player):
+		return false
+	return bool(hurry_reading.call())
 
 
 ## A BOT SEAT IS A COMPUTER OPPONENT HERE TOO (0.60.13 bug campaign, h4-1):

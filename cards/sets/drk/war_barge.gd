@@ -10,7 +10,11 @@ extends CardScript
 ## delayed trigger only lasts "this turn" (CR 603.7a: the delayed ability
 ## is created by the resolving ability and expires with its duration). A
 ## Barge sunk on a later turn drowns nobody; the passengers of the current
-## turn all go down with it, without regeneration.
+## turn all go down with it, without regeneration. A passenger is
+## remembered as the OBJECT it was ([id, layer_timestamp], Goblin Kites'
+## shape): one that left and came back is a new object (CR 400.7) and is
+## not "that creature" (bug campaign 2026-12-02, C6). A manifest of bare
+## ids (written before that) still matches by id.
 
 
 func build() -> CardData:
@@ -41,11 +45,25 @@ static func _sink(game: MtgGame, _source: CardInstance, event: GameEvent) -> voi
 	# calls — a deferral left open freezes state-based actions for the rest
 	# of the game.
 	game.begin_simultaneous()
-	for passenger_id in Array(parting.get("passengers", [])):
-		var passenger := game.find_instance(int(passenger_id))
+	for row in Array(parting.get("passengers", [])):
+		var passenger := _passenger(game, row)
 		if passenger != null and passenger.zone == Mtg.Zone.BATTLEFIELD:
 			game.destroy(passenger, false)
 	game.end_simultaneous()
+
+
+## The creature a manifest row names, while it is still that object: a row
+## is [id, layer_timestamp], or a bare id from an older manifest.
+static func _passenger(game: MtgGame, row: Variant) -> CardInstance:
+	if row is Array:
+		var pair: Array = row
+		if pair.size() < 2:
+			return null
+		var inst := game.find_instance(int(pair[0]))
+		return inst if inst != null and inst.layer_timestamp == int(pair[1]) else null
+	if row is int or row is float:
+		return game.find_instance(int(row))
+	return null
 
 
 class BoardTheBargeEffect extends EffectBase:
@@ -62,9 +80,11 @@ class BoardTheBargeEffect extends EffectBase:
 		# turn starts a fresh one.
 		var manifest: Array = []
 		if int(source.memory.get("passenger_turn", -1)) == game.turn_number:
-			manifest = source.memory.get("passengers", [])
-		if not manifest.has(passenger.id):
-			manifest.append(passenger.id)
+			manifest = Array(source.memory.get("passengers", [])).duplicate(true)
+		var row := [passenger.id, passenger.layer_timestamp]
+		if not manifest.has(row):
+			manifest.append(row)
+		game._rec(source, &"memory")
 		source.memory["passengers"] = manifest
 		source.memory["passenger_turn"] = game.turn_number
 		game.recalculate()

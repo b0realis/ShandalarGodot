@@ -911,6 +911,15 @@ func _open_master() -> void:
 	back.grab_focus()
 
 
+## Space, Return or the pad at this machine's own table: the bot seat's
+## reading pause ends on this host's referee, as at a local table
+## (campaign 2026-12-02, lan L3). Only the seat this lobby's client holds
+## on this lobby's own service — a table joined elsewhere has no wire op
+## for it (protocol 33) and keeps its pause.
+func _hurry_host_reading() -> bool:
+	return service != null and client.online and service.hurry_reading(client._resume)
+
+
 func _start_service() -> void:
 	if service != null or not _valid_nickname():
 		return
@@ -1170,6 +1179,7 @@ func _refresh() -> void:
 			_duel = SgDuelView.new()
 			add_child(_duel)
 			_duel.action_requested.connect(_send)
+			_duel.hurry_reading = _hurry_host_reading
 			_duel.mpn_requested.connect(func() -> void:
 				if client.mpn.active: return
 				if not client.online or client.busy():
@@ -1670,7 +1680,17 @@ func _open_decks() -> void:
 		_deck_status.text = "%d decks available" % list.item_count if list.item_count > 0 else "No matching decks. Try a shorter name."
 	search.text_changed.connect(refill)
 	refill.call("")
-	if not client.state.room.deck.is_empty(): show_deck.call(client.state.room.deck)
+	if not client.state.room.deck.is_empty():
+		show_deck.call(client.state.room.deck)
+		# THE TABLE'S DECK ON ITS OWN SHELF (campaign 2026-12-02, lan L2):
+		# the room's copy is the wire payload, with no shelf, so sent again
+		# from here it was remembered on shelf "" and the next table chose a
+		# namesake from another shelf. Its catalogue row, when one holds it.
+		var table_row := _table_deck_row(list, client.state.room.deck)
+		if table_row >= 0:
+			list.select(table_row)
+			list.ensure_current_is_visible()
+			_deck_selected_group = String(_catalog[int(list.get_item_metadata(table_row))].get("group", ""))
 	else:
 		# No deck chosen at this table yet: the one sent last, selected, and
 		# the ring on Use this deck while it can be pressed.
@@ -1714,6 +1734,28 @@ func _remembered_deck_row(list: ItemList) -> int:
 		if by_name < 0:
 			by_name = row
 	return by_name
+
+
+## The row of [param list] whose deck is [param deck] as sent (name, cards,
+## sideboard, printings) — the one on the shelf sent last first, as two
+## shelves may hold the same list — or -1 (campaign 2026-12-02, lan L2).
+func _table_deck_row(list: ItemList, deck: Dictionary) -> int:
+	var wanted := JSON.stringify(SgDeckCatalog.payload(deck), "", true)
+	var group := String(Settings.get_value(LAN_DECK_GROUP, ""))
+	var first := -1
+	for row in list.item_count:
+		var index := int(list.get_item_metadata(row))
+		if index < 0 or index >= _catalog.size():
+			continue
+		var candidate: Dictionary = _catalog[index]
+		if String(candidate.get("name", "")) != String(deck.get("name", "")) \
+				or JSON.stringify(SgDeckCatalog.payload(candidate), "", true) != wanted:
+			continue
+		if String(candidate.get("group", "")) == group:
+			return row
+		if first < 0:
+			first = row
+	return first
 
 static func _deck_text(deck: Dictionary) -> String:
 	var result := "%s\n%d cards · %d sideboard\n" % [deck.name, deck.cards.size(), deck.sideboard.size()]
@@ -1780,8 +1822,11 @@ func _browser() -> void:
 		other_keys.sort()
 		for key in other_keys:
 			var other: Dictionary = _discovery.others[key].host
+			# An advert without a release is from before the stamp travelled
+			# in adverts: never this release, so no download-again advice
+			# (campaign 2026-12-02, lan L1; see protocol_difference).
 			var why := SgCompatibility.protocol_difference(SgProtocol.VERSION, int(other.protocol),
-				SgCompatibility.game_version(), String(other.game), "This host")
+				SgCompatibility.game_version() if not String(other.game).is_empty() else "", String(other.game), "This host")
 			# The same release number at another protocol is another build
 			# of it (campaign 2026-12-01; see protocol_difference).
 			var same_release := not String(other.game).is_empty() and String(other.game) == SgCompatibility.game_version()
