@@ -598,7 +598,7 @@ footer p { margin: 0; }
               <span class="box many" style="left: 2.6%; top: 41.8%; width: 20.6%; height: 6.5%"></span>
               <span class="box many" style="left: 2.6%; top: 64.5%; width: 20.6%; height: 6.5%"></span>
             </div>
-            <figcaption>Click <b>Enable</b> under each pack, and scroll down for the rest. Newer versions also have an <b>Add pack...</b> button at the top, for a pack zip made on another computer.</figcaption>
+            <figcaption>Click <b>Enable</b> under each pack, and scroll down for the rest. <b>Add pack...</b>, at the top, takes a pack zip made on another computer: the game checks it before it keeps it.</figcaption>
           </figure>
           <p>The card pictures need nothing more: they show by themselves, at the latest after the next start of the game. If a pack is missing from the list, click <b>Rescan</b>.</p>
           <label class="check"><input type="checkbox" data-step="5"><span class="tick"></span>Done</label>
@@ -620,7 +620,7 @@ footer p { margin: 0; }
             <li>Deck → Save deck</li><li class="sep" aria-hidden="true">→</li>
             <li>Done</li>
           </ol>
-          <p><b>Extras</b> picks which sets the Deck Builder shows: <b>1997</b> at its top shows the original cards alone, <b>All</b> switches every set on (or, when all are on, off), and each set's <b>Only</b> shows that set alone. <b>AutoDeck</b>, the gold line at the top of the <b>Deck</b> menu, builds a deck for you from the sets and colors you choose; you can also build one card by card. Then pick your deck in Magic Battle.</p>
+          <p><b>Extras</b> picks which sets the Deck Builder shows: <b>1997</b> at its top shows the original cards alone, <b>All</b> switches every set on (or, when all are on, off), and each set's <b>Only</b> shows that set alone. <b>AutoDeck</b>, the gold line at the top of the <b>Deck</b> menu, builds a deck for you from the sets and colors you choose; you can also build one card by card. Then pick your deck in Magic Battle; from version 0.70.19 the deck you saved last is already chosen for your seat.</p>
           <p><b>Rather play with a controller?</b> From version 0.70.11 the whole game answers one: the left stick moves the pointer, <b>A</b> presses, <b>B</b> closes or goes back, and the D-pad walks your hero on the adventure map and jumps from button to button in menus. <b>Options → Controls</b> shows every button and lets you change it. With no controller connected, nothing changes.</p>
           <label class="check"><input type="checkbox" data-step="6"><span class="tick"></span>Done</label>
         </div>
@@ -833,6 +833,10 @@ footer p { margin: 0; }
     <details>
       <summary>A card won't cast at a LAN table</summary>
       <div><p>A few cards can't be played over the network. On the LAN page, the <b>Unsupported cards</b> tab lists them and says why: Shahrazad, for one, starts a separate sub-battle, which a network table can't host. At a table on your own computer they play as printed.</p></div>
+    </details>
+    <details>
+      <summary>A LAN game says both players need the same version, packs or build</summary>
+      <div><p>Both players need the same version of the game and the same card packs switched on; the message names what differs. For a pack, switch it on or off on the Card Packs page. For the version, both take the newest from the downloads page (step 1); decks, adventures and options stay (see <b>A new version is out</b> below). If both already run the same version number, one of the two downloads is an older build of it, replaced on the downloads page after a fix: the player with the older one downloads it again (if you can't tell which, both do).</p></div>
     </details>
     <details data-os="linux">
       <summary><code>Permission denied</code> when starting run.sh</summary>

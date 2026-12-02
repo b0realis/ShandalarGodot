@@ -22802,6 +22802,17 @@ stays protocol 33 and saves stay v9. `SgCompatibility.RULES_REVISION` is
 unchanged: the version number in the fingerprint already parts 0.70.19
 from 0.70.18, and players of the two are told they need the same version.
 
+## 2026-12-02 — the guide and the README brought up to date
+
+The owner: "Go one pass over github pages and update stale docs". The
+getting-started guide (`pages/index.html`): the Card Packs picture's
+caption no longer calls Add pack... new (the picture shows it); step 6
+says that from 0.70.19 the deck saved last is already chosen in Magic
+Battle; a new answer for a LAN table's "same version, packs or build"
+message (an older build of the same version: download it again). The
+README: the campaign packs, Get Card Packs... and Build from a 1997
+install... are no longer "on current main" (published since 0.70.11).
+
 ## Standing quality gates
 
 - `./run_tests.sh` green on every commit; new code ships with tests.

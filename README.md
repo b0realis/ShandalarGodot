@@ -89,12 +89,11 @@ all ten optional packs enabled, from DotP Complete and Fallen Empires through
 the Urza block, including both Portal sets. Packs are optional and built locally;
 [the pack guide](docs/card-art-and-packs.md) lists every set and builder.
 
-**Campaigns on current main:** tick any of **Packs 2–10** on Embark to add each
-pack's own cards to mainland shops, trades and rewards: 20% of random shop and
-reward cards per pack, 60% at most, the rest base cards. The first deck and the
+**Campaigns:** tick any of **Packs 2–10** on Embark to add each pack's own
+cards to mainland shops, trades and rewards: 20% of random shop and reward
+cards per pack, 60% at most, the rest base cards. The first deck and the
 creatures' decks stay base cards. All ten packs are available for ordinary
-duels and deck building on native platforms. Published downloads may predate
-these campaign additions.
+duels and deck building on native platforms.
 
 ## Adventure plugins
 
@@ -136,7 +135,7 @@ Choose a `-with-skin` download for the original 1997 look and sounds, or use
 the built-in appearance. A separate **2× skin** is available for larger screens.
 Use a current skin: older packs may lack the adventure artwork and sounds.
 
-**Card pictures and completed card packs are not bundled.** On current main
+**Card pictures and completed card packs are not bundled.** Since 0.70.11
 the game builds them itself: **Options → Get Card Packs...** downloads the
 pictures and makes each pack. Every release also includes Python 3.10+ tools
 that build the same ZIPs. Follow the
@@ -149,7 +148,7 @@ Web supports skin and base artwork in browser storage, but currently has no
 numbered-pack installation or LAN multiplayer.
 
 To make a skin from your own 1997 installation, use **Options → Build from a
-1997 install...** on current main (kept as `classic_no-video.zip`); for the
+1997 install...** (since 0.70.11; kept as `classic_no-video.zip`); for the
 complete skin with the movies, or to customize one, see the
 [skin importer](tools/mtg_assets.py), [player-file locations](docs/player-files.md)
 and [asset catalogue](docs/skin-catalogue.txt).
