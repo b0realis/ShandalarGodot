@@ -108,7 +108,7 @@ func test_the_window_holds_every_row_in_the_owners_order() -> void:
 	var names := {"LifeRule": "Final battle", "CardRule": "Card rule", "BanList": "Ban list",
 		"AllTraderCards": "Traders",
 		"CardHold": "Card hold", "Sieges": "Sieges", "Creatures": "Creatures", "LifeStart": "Starting life",
-		"NegativeLife": "Life at 0", "Ascetic": "Ascetic hero"}
+		"NegativeLife": "Life at 0", "Mulligan": "Mulligan", "Ascetic": "Ascetic hero"}
 	for base in EmbarkScreen.SETTING_ROWS:
 		var row := _find(base + "Row") as Control
 		assert_gt(row.global_position.y, last, "%s below the one before" % base)
@@ -227,6 +227,37 @@ func test_the_negative_life_box() -> void:
 	assert_false(screen.summary(plain.resolve({})).contains(EmbarkScreen.NEGATIVE_LIFE_SUMMARY), "off says nothing")
 
 
+## Issue #18 (the owner's ruling of 2026-12-02, option A): Magic Battle's
+## opening for every duel of the adventure, its line and tooltip saying what
+## it does.
+func test_the_mulligan_box() -> void:
+	var box := _find("Mulligan") as CheckBox
+	assert_eq(box.text, "Mulligan any hand")
+	assert_false(box.button_pressed, "off by default: 1997's mulligan")
+	assert_eq((_find("MulliganLine") as Label).text, EmbarkScreen.MULLIGAN_OFF_LINE)
+	for words in ["any opening hand", "one card fewer", "1997", "no land or nothing but land"]:
+		assert_string_contains(box.tooltip_text, words)
+	box.button_pressed = true
+	assert_true(screen.setup.mulligan_any_hand)
+	assert_eq((_find("MulliganLine") as Label).text, EmbarkScreen.MULLIGAN_ON_LINE)
+	assert_string_contains((_find("CampaignSummary") as Label).text, EmbarkScreen.MULLIGAN_SHORT)
+	assert_string_contains(EmbarkScreen.settings_words(screen.setup), "Mulligan any hand: on")
+	watch_signals(screen)
+	(_find("HeroName") as LineEdit).text = "Ysolde Starfall"
+	screen.embark()
+	var record: Dictionary = get_signal_parameters(screen, "embarked")[0]
+	assert_true(bool(record["mulligan_any_hand"]))
+	assert_true(AdventureSetup.restore([] as Array[String]).mulligan_any_hand, "the next visit")
+	assert_string_contains(screen.summary(record), EmbarkScreen.MULLIGAN_SUMMARY, "the arrival")
+	var hero := AdventurePlayer.begin(record, AdventureSetup.make_world(record))
+	assert_true(hero.mulligan_any_hand, "the adventure plays it")
+	assert_eq(CreatureMeeting.duel_config(hero, CreatureMeeting.meet(hero, 22, 3)).mulligan_rule, "",
+		"in its duels")
+	var plain := AdventureSetup.new()
+	plain.player_name = "Ysolde Starfall"
+	assert_false(screen.summary(plain.resolve({})).contains(EmbarkScreen.MULLIGAN_SUMMARY), "off says nothing")
+
+
 func test_all_trader_cards_is_optional_and_remembered() -> void:
 	var box := _find("AllTraderCards") as CheckBox
 	assert_eq(box.text, "All cards offered by traders")
@@ -256,6 +287,7 @@ func test_as_1997_sets_every_row_to_the_1997_game() -> void:
 	screen.choose_life_start(AdventurePlayer.START_BASE)
 	screen.choose_ascetic(true)
 	screen.choose_negative_life(false)
+	screen.choose_mulligan(true)
 	(_find("As1997") as Button).pressed.emit()
 	var s := screen.setup
 	assert_eq([s.life_rule, s.card_rule, s.ban_list, s.card_hold, s.sieges, s.creatures, s.life_start, s.ascetic,
@@ -263,6 +295,8 @@ func test_as_1997_sets_every_row_to_the_1997_game() -> void:
 		[AdventurePlayer.LIFE_RELOAD, AdventurePlayer.RULE_SHIPPED, ClassicBans.OLD, AdventurePlayer.HOLD_1997,
 		AdventurePlayer.SIEGES_1997, AdventurePlayer.CREATURES_HUNT, AdventurePlayer.START_LINKS, false, true])
 	assert_true((_find("NegativeLife") as CheckBox).button_pressed, "1997's own life check")
+	assert_false(s.mulligan_any_hand, "1997's own mulligan")
+	assert_false((_find("Mulligan") as CheckBox).button_pressed)
 	assert_eq((_find("Sieges") as OptionButton).selected, 0, "the rows show it")
 	assert_eq((_find("Creatures") as OptionButton).selected, 0)
 	assert_eq((_find("CardRule") as OptionButton).selected, 1)
@@ -307,11 +341,11 @@ func test_by_the_mouse_and_the_keys() -> void:
 	life_rule.grab_focus()
 	await _frames()
 	var walked: Array[String] = []
-	for i in 11:
+	for i in 12:
 		walked.append(String(port.gui_get_focus_owner().name))
 		await _key(port, KEY_DOWN)
 	assert_eq(walked, ["LifeRule", "CardRule", "AllTraderCards", "CardHold", "Sieges", "Creatures", "LifeStart",
-		"NegativeLife", "Ascetic", "As1997", "Done"] as Array[String], "the rows, then the buttons")
+		"NegativeLife", "Mulligan", "Ascetic", "As1997", "Done"] as Array[String], "the rows, then the buttons")
 	assert_eq(String(port.gui_get_focus_owner().name), "LifeRule", "and round again: the ring stays in")
 	await _key(port, KEY_UP)
 	assert_eq(String(port.gui_get_focus_owner().name), "Done")

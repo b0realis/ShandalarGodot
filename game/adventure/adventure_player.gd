@@ -61,7 +61,9 @@ extends RefCounted
 ## Version 9 (adventure plugin API 2, 2026-11-21; the owner: *"Yes saves
 ## work!"*) carries the sites plugins' progress, `sites` ([member sites]), and
 ## a ticked plugin's kind in its row of `hero.adventures`; a save from before
-## reads none and every row an island's.
+## reads none and every row an island's. Version 9 also carries Mulligan any
+## hand (issue #18, 2026-12-02), `hero.mulligan_any_hand` ([member
+## mulligan_any_hand]); absent, off — the version is unchanged.
 const FORMAT := "shandalar-adventure"
 const FORMAT_VERSION := 9
 ## Where the adventures are saved (tests point it elsewhere): this folder
@@ -338,6 +340,14 @@ var ascetic := false
 ## Off, the Options decide, as before. An adventure from before the choice:
 ## off.
 var life_checked_at_phase_end := false
+## MULLIGAN ANY HAND in every duel of the adventure, chosen at the Embark
+## [ours, the owner's ruling of 2026-12-02 on issue #18, option A]: on, the
+## opening is Magic Battle's — either duelist may throw back any opening
+## hand, one card fewer each time ([member MtgGame.mulligan_rule] ""); off,
+## 1997's ([constant MtgGame.MULLIGAN_1997]: one free redraw, only of a hand
+## with no land or nothing but land). Applied by [method
+## CreatureMeeting.campaign_rules]. An adventure from before the choice: off.
+var mulligan_any_hand := false
 
 
 # --------------------------------------------------------------- where --
@@ -597,6 +607,7 @@ static func begin(record: Dictionary, made: ShandalarWorld) -> AdventurePlayer:
 	player.life_start = life_start_of(record.get("life_start"))
 	player.ascetic = record.get("ascetic") is bool and bool(record.get("ascetic"))
 	player.life_checked_at_phase_end = _flag(record.get("life_checked_at_phase_end"))
+	player.mulligan_any_hand = _flag(record.get("mulligan_any_hand"))
 	player.playmat = (record.get("playmat", {}) as Dictionary).duplicate(true)
 	player.packs = (record.get("packs", []) as Array).duplicate(true)
 	player.adventures = _cleaned_adventures(record.get("adventures"))
@@ -1048,6 +1059,7 @@ func to_dict(include_regions := true) -> Dictionary:
 			"sieges": sieges,
 			"creatures": creatures, "life_start": life_start, "ascetic": ascetic,
 			"life_checked_at_phase_end": life_checked_at_phase_end,
+			"mulligan_any_hand": mulligan_any_hand,
 			"playmat": playmat, "packs": packs, "adventures": adventures},
 		"where": {"x": position.x, "y": position.y, "tile": [tile().x, tile().y],
 			"facing": facing, "entered": [entered_tile.x, entered_tile.y]},
@@ -1217,6 +1229,8 @@ static func _read_hero(player: AdventurePlayer, hero: Dictionary) -> void:
 	player.ascetic = _flag(hero.get("ascetic"))
 	# A save from before Negative life is survivable (2026-11-13): off.
 	player.life_checked_at_phase_end = _flag(hero.get("life_checked_at_phase_end"))
+	# A save from before Mulligan any hand (2026-12-02): off, 1997's.
+	player.mulligan_any_hand = _flag(hero.get("mulligan_any_hand"))
 	player.playmat = _whole(_object(hero.get("playmat")))
 	player.packs = _whole(_list(hero.get("packs")))
 	player.adventures = _cleaned_adventures(hero.get("adventures"))

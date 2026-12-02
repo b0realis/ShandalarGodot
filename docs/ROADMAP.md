@@ -2761,7 +2761,7 @@ picker before tutor casts).
 | ~~An until-end-of-turn LOSS beats a later grant (`ContinuousEffects._losses`)~~ **DONE 2026-09-10 (the engine pass)** — `ContinuousEffects._layer_six` applies the grants and the losses in one timestamp-sorted pass (CR 613.7), so Radjan Spirit then Jump leaves the Angel flying; since 2026-09-11 printed statics that change abilities join the same pass | — |
 | ~~`ContinuousEffects` durations are end-of-turn and end-of-combat only~~ **DONE 2026-09-01** — every floating entry now carries a `lasts` (`ContinuousEffects.Duration`), so the pipeline knows four: end of turn, end of combat, **until your next upkeep** (`expire_upkeep_of`, called as the upkeep step opens and before its triggers stack — Xenic Poltergeist, Erhnam Djinn) and **indefinite** (Brine Hag). `add_granted_activated_ability` is the same idea for a granted ABILITY, which CR 611.2b makes durationless by default (Life Matrix). Pinned by `tests/unit/test_effect_durations.gd` | — |
 | The CR 613 layer passes have no general dependency analysis (CR 613.8) — **NARROWED**: layer 4 applies the land-type WRITERS before the READERS in two waves (2026-09-10, `ContinuousEffects.recalculate`), and `ContinuousEffects._ordered_readers` orders the readers among themselves, a loop broken by timestamp (CR 613.8b; 0.40.16, 2026-09-25). Any other dependency is not detected: those effects apply in the order their layer's pass takes them. The `SIMPLIFIED` marker sits in `recalculate`, above the two waves. **Pack 10 E3 (2026-11-06):** a layer-4 static that decides by CARD TYPE whom it affects (`StaticAbility.reading_card_types`, Opalescence) applies after every other layer-4 writer, type changes that SET a type included; a floating pure silencer runs before the live silencers it reaches; and an effect that started in layer 4 or as a silencer keeps its later halves after its source loses its abilities (CR 613.6, `StaticAbility.part_of`) | Real dependency ordering |
-| ~~No POTENTIAL-mana query~~ **HALF-LIFTED 2026-09-03** — `MtgGame.could_afford(pid, data, excluded)` walks the untapped sources through the shared [ManaPlanner] and prices them with `can_afford`'s own modifiers, restricted-mana keys and `spell_payment` arithmetic, so a plan and a payment cannot disagree. The **castable highlight** now uses it, which is what makes the yellow name mean what `Duel.hlp` says it means (*"you must have enough mana available"*, topic **Hands**) and what the click-then-tap flow and the auto-cast both promise. **STILL OWED:** `DuelScreen._has_affordable_fast_effect` — the Done order's third condition — is deliberately left on the FLOATING pool, so Done stops only for a fast effect the player has actually floated for; its own `SIMPLIFIED` marker still says so. Moving it to `could_afford` would make Done stop at every phase you hold an instant, which is the clicking the 2026-09-03 playtest was about. **Narrowed 2026-09-08:** the four instant windows (both combat fast-effects rounds, after first-strike damage, the opponent's end step) hold on POTENTIAL mana through `_could_respond` — see "THE INSTANT WINDOWS" | Point `_has_affordable_fast_effect` at `could_afford` when (and only when) the player asks for the stricter 1997 Done |
+| ~~No POTENTIAL-mana query~~ **HALF-LIFTED 2026-09-03** — `MtgGame.could_afford(pid, data, excluded)` walks the untapped sources through the shared [ManaPlanner] and prices them with `can_afford`'s own modifiers, restricted-mana keys and `spell_payment` arithmetic, so a plan and a payment cannot disagree. The **castable highlight** now uses it, which is what makes the yellow name mean what `Duel.hlp` says it means (*"you must have enough mana available"*, topic **Hands**) and what the click-then-tap flow and the auto-cast both promise. **STILL OWED:** `DuelScreen._has_affordable_fast_effect` — the Done order's third condition — is deliberately left on the FLOATING pool, so Done stops only for a fast effect the player has actually floated for; its own `SIMPLIFIED` marker still says so. Moving it to `could_afford` would make Done stop at every phase you hold an instant, which is the clicking the 2026-09-03 playtest was about. **Narrowed 2026-09-08:** the four instant windows (both combat fast-effects rounds, after first-strike damage, the opponent's end step) hold on POTENTIAL mana through `_could_respond` — see "THE INSTANT WINDOWS". **Narrowed again 2026-12-02 (issue #19):** an opponent's new chain item stops a Done or Go to order on the same potential-mana test | Point `_has_affordable_fast_effect` at `could_afford` when (and only when) the player asks for the stricter 1997 Done |
 | **SIMPLIFIED — `could_afford` under-reports for two cards** (`mtg_game.gd`): colour SUBSTITUTIONS (Sunglasses of Urza) and North Star's any-type charge widen only the FLOATING half of the answer, because `can_afford` is asked first and [ManaPlanner] models neither. It never over-reports, which is the safe direction for a highlight and for an auto-tapper | Teach the planner substitutions and the wildcard, or price the potential pool through `ManaPool.can_pay` once it can take a source list |
 | **SIMPLIFIED — the legacy/specialised fallback prices one blocker per attacker in forward combat. NARROWED 2026-09-13:** the `studies_combat` path coordinates `_cohort_value`, `_damage_through_blocks` and declarations over whole assignments and the shared `CombatSearch.resolve_block` resolver. Bounded gangs and an own-hand trick are included; repeatable pumps, gaze/tap execution and wide boards retain specialised policies. The historical 2026-09-05 measurement above explains why an isolated ply-2 change was rejected. The new coordinated path and its tests/measurements are documented in [the planning study](planning-study-2026-09-13.md). The old model remains an explicit reproducible null. | Extend the shared model to the remaining specialised cases only with legality, hidden-information, latency and fixed-baseline regression evidence. Multiple attackers per blocker and defensive banding remain separate limits. |
 | **SIMPLIFIED — Two dying-card replacements are applied in a fixed order** (`MtgGame._move_to_graveyard`, Pack 8 E7, 2026-10-03): a creature's OWN "if it would die, instead" (Firestorm Phoenix's hand, Gravebane Zombie's library top, Disintegrate's exile) is applied before Forbidden Crypt's "if a card would be put into your graveyard, exile it instead", without asking. CR 616.1 lets the affected object's controller choose; the fixed order is the one that keeps the card | A choice when both apply (the CR 616.1 question `_replace_draw` already asks for draws, struck above) |
@@ -22732,9 +22732,11 @@ card when no Demonic Consultation name is safe, rather than holding it.
 
 Round two of the owner's campaign: four read-only reviewers measured
 frames, waits and clicks with all ten packs on, then five fixers. 24
-findings, 21 fixed, three left for the owner (the World Magic advert on
-every town left, the player's own triggers stopping combat while an
-instant is in hand, the computer turn's step pauses). The worst: a town's
+findings, 21 fixed, three kept as they are by the owner's ruling of
+2026-12-02 (the World Magic advert on every town left, the player's own
+triggers stopping combat while an instant is in hand, the computer turn's
+step pauses; and the dungeon clue given without a question when nothing
+is at stake stays). The worst: a town's
 Sell sold the last card the pointer crossed; a damage effect on the table
 froze the computer's combat (a Wizard's attack at 20 a side 1.1 s, now
 0.09 s); the title's pack badge switched packs on the drawing thread (up
@@ -22747,6 +22749,28 @@ declaration at 20 a side); Furnace of Rath keeps its forecasts (about
 550 ms at 20 a side); about 220 ms of pack mounting at start-up stays on
 the main thread; no Go! shortcut in Magic Battle; the Game Browser does
 not search on opening.
+
+## 2026-12-02 — GitHub issues #19 and #18 (on main, not in a release)
+
+#19, "Mana Drain not always given option to cast". A Done order (the Done
+button, Return), the usual way to end a turn, stood through the computer's
+turn and stopped for its spells only when mana was already floating; the
+same spell with no order standing, or under a Run to, held the window. Done
+and Go to now stop for an opponent's new spell or ability the player could
+answer (the automatic pass's own test, `DuelScreen._could_respond`), and
+that stop leaves no rest mark, so the phase runs itself again once the
+chain is empty. And the response test counts lands marked Don't auto tap,
+which the player may still tap by hand (`_payable_by_hand`; the castable
+light and the auto-cast still leave them out). Quiet steps still pass
+themselves; Done's third condition still reads the floating pool.
+
+#18, "modern mulligan rules as an option": the owner's option A. Campaign
+Settings has a new box, **Mulligan any hand** (off by default and under As
+1997): ticked, every duel of the adventure opens as a Magic Battle does,
+any opening hand going back one card fewer each time; unticked, 1997's one
+free redraw of a hand with no land or all land. Saved in the hero's record
+(`hero.mulligan_any_hand`; the format stays 9, a save from before reads
+off). LAN stays protocol 33.
 
 ## Standing quality gates
 

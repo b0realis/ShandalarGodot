@@ -6598,7 +6598,11 @@ func _withdraw_choice() -> void:
 # use that effect.)"* Note the two lists DIFFER, deliberately: Done stops
 # for an affordable fast effect and does not list the opponent's actions;
 # Run to stops for the opponent's actions and does not weigh affordability.
-# Both are honoured as written.
+# Both are honoured as written — with one reading added (issue #19,
+# 2026-12-02): an opponent's new chain item that the player COULD answer
+# (untapped sources, a target) is "able to use a fast effect" in the
+# manual's own sense, so Done and Go to stop for it as well; the floating
+# pool still decides everywhere else.
 #
 # A STOP (p.117) *"does not end until you tell it to manually; it cannot
 # pass automatically"* — so a Stop halts progress on the phases you ENTER,
@@ -6631,6 +6635,10 @@ var _run_to: Array = []
 ## again, including a second visit to that same phase next turn.
 var _advance_from: Array = []
 var _advance_moved := false
+## The last [method _advance_stop_reason] was a Done or Go to stopping for
+## an opponent's chain item the player could answer (issue #19): such a
+## stop leaves no [member _rested_at] behind.
+var _answer_stop := false
 ## THE ORDER NOBODY GAVE (the bug campaign c12, h4-3): the Stop-off skip
 ## [method _drive_advance] arms by itself ([method _auto_skip_applies]).
 ## It walks like the Skip button's order, but where it comes to rest is
@@ -6731,11 +6739,37 @@ func _payable_now(pid: int, inst: CardInstance) -> bool:
 
 
 ## [method _payable_now], asked of the engine (what a kept verdict equals).
-func _payable_now_fresh(pid: int, inst: CardInstance) -> bool:
-	return (game.could_afford(pid, inst.data, _no_auto_tap, inst)
+## [param marks]: the sources the mana may not come from — the player's
+## `Don't auto tap` marks unless the caller says otherwise
+## ([method _payable_by_hand] passes none).
+func _payable_now_fresh(pid: int, inst: CardInstance, marks: Variant = null) -> bool:
+	var left_out: Dictionary = _no_auto_tap if marks == null else marks
+	return (game.could_afford(pid, inst.data, left_out, inst)
 			and _printed_object_costs_payable(pid, inst)
 			and _printed_row_announceable(pid, inst)) \
-		or _alternative_row_payable(pid, inst)
+		or _alternative_row_payable(pid, inst, left_out)
+
+
+## COULD [param pid] PAY FOR [param inst] BY HAND — [method _payable_now]
+## with the `Don't auto tap` marks NOT applied (issue #19, 2026-12-02). The
+## response test ([method _could_respond]) asks this: a marked land is
+## still a land the player may click (*"The only way to tap a locked land
+## is manually, by clicking on it"*, `Duel.hlp`, topic **Territory**), and
+## a click on the card waits for exactly that ([method
+## _pending_is_reachable]). A player who marked two Islands to keep them
+## for Mana Drain was walked past every spell the computer cast. The
+## castable highlight and the auto-cast keep the marks.
+func _payable_by_hand(pid: int, inst: CardInstance) -> bool:
+	if _no_auto_tap.is_empty():
+		return _payable_now(pid, inst)
+	var key := [&"pay_by_hand", pid, inst]
+	if _verdicts_live and _verdicts.has(key):
+		verdict_hits += 1
+		return _verdicts[key]
+	var payable := _payable_now_fresh(pid, inst, {})
+	if _verdicts_live:
+		_verdicts[key] = payable
+	return payable
 
 
 # --- review 2026-11-21: one verdict per card and ability a redraw ---
@@ -6837,7 +6871,9 @@ func _printed_object_costs_payable(pid: int, inst: CardInstance) -> bool:
 ## fix is the engine's own refusal ([method MtgGame.payment_row_refusal]);
 ## the mana is planned here as before, so a land marked `Don't auto tap`
 ## is still left out of the promise.
-func _alternative_row_payable(pid: int, inst: CardInstance) -> bool:
+func _alternative_row_payable(pid: int, inst: CardInstance,
+		marks: Variant = null) -> bool:
+	var left_out: Dictionary = _no_auto_tap if marks == null else marks
 	var data := inst.data
 	var rows := game.payment_rows(pid, inst)
 	for mode in rows.size():
@@ -6859,7 +6895,7 @@ func _alternative_row_payable(pid: int, inst: CardInstance) -> bool:
 		if ManaPlanner.cost_is_free(payment["cost"]) and extra <= 0:
 			return true
 		if not ManaPlanner.plan(game, pid, payment["cost"], extra, payment["usage"],
-				_no_auto_tap).is_empty():
+				left_out).is_empty():
 			return true
 	return false
 
@@ -7234,8 +7270,9 @@ func _spec_reachable(spec: TargetSpec, inst: CardInstance, need := 1, x_cost := 
 func _could_respond(pid: int) -> bool:
 	if not _is_human(pid):
 		return false
+	# By hand (issue #19): a land marked `Don't auto tap` still answers.
 	for inst in _fast_spells(pid):
-		if _payable_now(pid, inst) and _has_something_to_aim_at(inst):
+		if _payable_by_hand(pid, inst) and _has_something_to_aim_at(inst):
 			return true
 	# THE ENGINE'S OWN VERDICT (campaign w5-10, w5-7): [method
 	# MtgGame.activation_refusal] prices the mana the way an instant's is
@@ -7408,6 +7445,7 @@ func _window_holds_for(pid: int) -> bool:
 ## Why the duel must not advance one more time, or "" to keep going. The
 ## three run-to exceptions plus the arrival check, in the manual's order.
 func _advance_stop_reason() -> String:
+	_answer_stop = false
 	if game == null or game.game_over:
 		return "the duel is over"
 	if config.private_hotseat() and not _hotseat_revealed:
@@ -7426,14 +7464,26 @@ func _advance_stop_reason() -> String:
 	if _advance_moved and _advance_mode != Advance.SKIP_COMBAT \
 			and stops != null and stops.is_marked(here[0], here[1], here[2]):
 		return "Stop"
-	# (2) the opponent did something. A run-to exception only (the Skip
-	# is a run): Done's own list weighs affordability instead (see the
-	# block comment above).
-	if (_advance_mode == Advance.RUN_TO or _advance_mode == Advance.SKIP_COMBAT) \
-			and not game.stack.is_empty():
+	# (2) the opponent did something. A run-to exception (the Skip is a
+	# run): any new item of theirs on the chain halts a run.
+	if not game.stack.is_empty():
 		var top: StackItem = game.stack.back()
 		if top.controller != viewer and not _advance_seen.has(top):
-			return "%s is on the chain" % top.description
+			if _advance_mode == Advance.RUN_TO or _advance_mode == Advance.SKIP_COMBAT:
+				return "%s is on the chain" % top.description
+			# ...AND FOR DONE AND GO TO WHEN IT CAN BE ANSWERED (issue #19,
+			# 2026-12-02). Done's own list weighs the FLOATING pool (its
+			# third condition, below), so a Done pressed to end the turn
+			# walked through every spell the computer cast on its own:
+			# Mana Drain in hand with two Islands open was never offered,
+			# while the same spell with no order standing held the window
+			# ([method _auto_pass_applies], clause (b)). The automatic
+			# pass's own test, so an order and no order stop for the same
+			# spells — and only when something in hand or on the table
+			# could answer it: a quiet step still passes itself.
+			if _could_respond(viewer):
+				_answer_stop = true
+				return "%s is on the chain" % top.description
 	# (2) again, read as the manual lists it — *"declares an attack, or
 	# whatever"* — for an order that TRAVELLED into one of the instant
 	# windows with a response in hand (2026-09-08). Not the window the
@@ -7936,7 +7986,10 @@ func _drive_advance() -> void:
 			# passing itself once whatever refused it is gone.
 			# Nor when nobody gave it (c12 h4-3): the automatic pass
 			# reads that phase as it reads any other.
-			if _advance_moved and not _advance_automatic:
+			# Nor for a Done or Go to that stopped for something to answer
+			# (issue #19): once the chain is empty the phase runs itself
+			# again, as it does when no order stood.
+			if _advance_moved and not _advance_automatic and not _answer_stop:
 				_rested_at = _phase_key()
 			# The original has its own word for a run that halted, and it
 			# is not "stopped": @PROMPT_STOPANYWAY (UIStrings.txt:1078).

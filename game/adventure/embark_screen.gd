@@ -230,6 +230,16 @@ const NEGATIVE_LIFE_ON_LINE := "Life at 0 or less loses only as the phase ends, 
 const NEGATIVE_LIFE_OFF_LINE := "The Rules in Options decide when life at 0 loses."
 const NEGATIVE_LIFE_SUMMARY := "Negative life is survivable: life at 0 or less loses only as the phase ends, as in 1997."
 const NEGATIVE_LIFE_SHORT := "Negative life survivable"
+## MULLIGAN ANY HAND [ours, the owner's ruling of 2026-12-02 on issue #18]: a
+## box ([member AdventurePlayer.mulligan_any_hand]), Magic Battle's opening
+## in every duel of the adventure instead of 1997's mulligan.
+var _mulligan: CheckBox
+const MULLIGAN_BOX := "Mulligan any hand"
+const MULLIGAN_TIP := "Ticked, every duel of this adventure opens as a Magic Battle does: you and your opponent may each throw back any opening hand and draw again, one card fewer each time, as often as you like. Unticked, the 1997 rule: one free redraw of seven cards, and only of a hand with no land or nothing but land; your opponent redraws on its own."
+const MULLIGAN_ON_LINE := "Any opening hand may be redrawn, one card fewer each time."
+const MULLIGAN_OFF_LINE := "One free redraw, only with no land or all land, as in 1997."
+const MULLIGAN_SUMMARY := "Mulligan any hand: an opening hand may be redrawn, one card fewer each time."
+const MULLIGAN_SHORT := "Mulligan any hand"
 ## THE ASCETIC HERO [ours, the owner's ruling of 2026-10-29]: a box.
 var _ascetic: CheckBox
 const ASCETIC_BOX := "Eat half as much"
@@ -825,6 +835,7 @@ func _build_settings() -> Control:
 	body.add_child(_build_creatures())
 	body.add_child(_build_life_start())
 	body.add_child(_build_negative_life())
+	body.add_child(_build_mulligan())
 	body.add_child(_build_ascetic())
 	_as_1997 = _settings_dialog.add_button(AS_1997_WORDS)
 	_as_1997.name = "As1997"
@@ -852,9 +863,9 @@ const SETTINGS_BUTTON := "Campaign Settings..."
 ## choices' nodes; Negative life is survivable (2026-11-13) under the
 ## starting life, the other row of the duels' life.
 const SETTING_ROWS: Array[String] = ["LifeRule", "CardRule", "BanList", "AllTraderCards", "CardHold", "Sieges",
-	"Creatures", "LifeStart", "NegativeLife", "Ascetic"]
+	"Creatures", "LifeStart", "NegativeLife", "Mulligan", "Ascetic"]
 const AS_1997_WORDS := "As 1997"
-const AS_1997_TIP := "Reset these campaign settings to their 1997 choices: reload allowed, copies not counted, the 1998 ban list, original traders, a 500-card bag, accelerating sieges, hunting creatures, links-only life, negative life survivable and normal food use. The ban list is inactive under this card rule. Selected card packs are unchanged."
+const AS_1997_TIP := "Reset these campaign settings to their 1997 choices: reload allowed, copies not counted, the 1998 ban list, original traders, a 500-card bag, accelerating sieges, hunting creatures, links-only life, negative life survivable, the 1997 mulligan and normal food use. The ban list is inactive under this card rule. Selected card packs are unchanged."
 ## WHAT "AS 1997" CHOOSES, each row the 1997 game's own: the card rule as
 ## it shipped (no copy limit), the 500-card bag, the sieges' 1997 clock, the
 ## creatures hunting, a life for each link, the food as eaten, and life
@@ -868,7 +879,8 @@ const AS_1997_TIP := "Reset these campaign settings to their 1997 choices: reloa
 const AS_1997 := {"life_rule": AdventurePlayer.LIFE_RELOAD, "card_rule": AdventurePlayer.RULE_SHIPPED,
 	"ban_list": ClassicBans.OLD, "all_trader_cards": false, "card_hold": AdventurePlayer.HOLD_1997,
 	"sieges": AdventurePlayer.SIEGES_1997, "creatures": AdventurePlayer.CREATURES_HUNT,
-	"life_start": AdventurePlayer.START_LINKS, "life_checked_at_phase_end": true, "ascetic": false}
+	"life_start": AdventurePlayer.START_LINKS, "life_checked_at_phase_end": true,
+	"mulligan_any_hand": false, "ascetic": false}
 
 
 ## A SETTING'S ROW: its name, dim, in a column of its own and beside it
@@ -1224,6 +1236,41 @@ func _show_negative_life() -> void:
 	_show_settings_summary()
 
 
+## MULLIGAN ANY HAND [ours, the owner's ruling of 2026-12-02 on issue #18]:
+## a box, off by default ([member AdventureSetup.mulligan_any_hand]).
+func _build_mulligan() -> Control:
+	_mulligan = CheckBox.new()
+	_mulligan.text = MULLIGAN_BOX
+	_mulligan.add_theme_color_override("font_color", OriginalDialog.CHOICE)
+	_mulligan.add_theme_color_override("font_hover_color", OriginalDialog.CHOICE_LIT)
+	_mulligan.add_theme_color_override("font_pressed_color", OriginalDialog.CHOICE_LIT)
+	_mulligan.add_theme_color_override("font_hover_pressed_color", OriginalDialog.CHOICE_LIT)
+	_mulligan.add_theme_color_override("font_focus_color", OriginalDialog.CHOICE_LIT)
+	_mulligan.add_theme_font_size_override("font_size", 15)
+	_mulligan.add_theme_icon_override("checked", UiChrome.check_icon(true))
+	_mulligan.add_theme_icon_override("unchecked", UiChrome.check_icon(false))
+	_mulligan.tooltip_text = MULLIGAN_TIP
+	var row := _setting_row("Mulligan", "Mulligan", _mulligan)
+	_mulligan.toggled.connect(choose_mulligan)
+	_show_mulligan()
+	return row
+
+
+## Mulligan any hand chosen ([param on]) or not.
+func choose_mulligan(on: bool) -> void:
+	setup.mulligan_any_hand = on
+	_show_mulligan()
+
+
+func _show_mulligan() -> void:
+	if _mulligan == null:
+		return
+	_mulligan.set_pressed_no_signal(setup.mulligan_any_hand)
+	_explain_line("Mulligan", MULLIGAN_ON_LINE if setup.mulligan_any_hand
+		else MULLIGAN_OFF_LINE, MULLIGAN_TIP)
+	_show_settings_summary()
+
+
 ## THE ASCETIC HERO [ours, the owner's ruling of 2026-10-29: "The option
 ## halves food consumption by the hero"; [member AdventureSetup.ascetic],
 ## [member AdventurePlayer.ascetic]]: a box, off by default.
@@ -1270,6 +1317,7 @@ func _show_settings() -> void:
 	_show_creatures()
 	_show_life_start()
 	_show_negative_life()
+	_show_mulligan()
 	_show_ascetic()
 
 
@@ -1284,6 +1332,7 @@ func as_1997() -> void:
 	setup.creatures = String(AS_1997["creatures"])
 	setup.life_start = String(AS_1997["life_start"])
 	setup.life_checked_at_phase_end = bool(AS_1997["life_checked_at_phase_end"])
+	setup.mulligan_any_hand = bool(AS_1997["mulligan_any_hand"])
 	setup.ascetic = bool(AS_1997["ascetic"])
 	_show_settings()
 
@@ -1363,6 +1412,8 @@ static func settings_line(chosen: AdventureSetup) -> String:
 		parts.append(START_SHORT)
 	if chosen.life_checked_at_phase_end:
 		parts.append(NEGATIVE_LIFE_SHORT)
+	if chosen.mulligan_any_hand:
+		parts.append(MULLIGAN_SHORT)
 	if chosen.ascetic:
 		parts.append(ASCETIC_SHORT)
 	if chosen.card_hold == AdventurePlayer.HOLD_UNLIMITED:
@@ -1386,6 +1437,7 @@ static func settings_words(chosen: AdventureSetup) -> String:
 		"Creatures: %s" % CREATURE_NAMES[AdventurePlayer.creatures_of(chosen.creatures)],
 		"Starting life: %s" % START_NAMES[AdventurePlayer.life_start_of(chosen.life_start)],
 		"Negative life is survivable: %s" % ("on" if chosen.life_checked_at_phase_end else "off"),
+		"Mulligan any hand: %s" % ("on" if chosen.mulligan_any_hand else "off"),
 		"Ascetic hero: %s" % ("on" if chosen.ascetic else "off")]
 	return "\n".join(lines)
 
@@ -2113,6 +2165,8 @@ func summary(record: Dictionary) -> String:
 	lines.append(String(START_SUMMARY[AdventurePlayer.life_start_of(record.get("life_start"))]))
 	if record.get("life_checked_at_phase_end") is bool and bool(record.get("life_checked_at_phase_end")):
 		lines.append(NEGATIVE_LIFE_SUMMARY)
+	if record.get("mulligan_any_hand") is bool and bool(record.get("mulligan_any_hand")):
+		lines.append(MULLIGAN_SUMMARY)
 	if record.get("ascetic") is bool and bool(record.get("ascetic")):
 		lines.append(ASCETIC_SUMMARY)
 	if record.get("all_trader_cards") is bool and bool(record.get("all_trader_cards")):

@@ -556,6 +556,15 @@ Version 0.70.11, Android version code 70011; `docs/releases/0.70.11.md`,
   `PastGamesScreen.open_newest`; `SetupScreen.remember_built_deck`;
   `lobby.gd` (the ring kept by key; `lan_deck_name`, `lan_deck_group`).
 - Tests: `tests/**/test_c1201_*.gd`.
+- GitHub issues #19 and #18 (2026-12-02): `DuelScreen._advance_stop_reason`
+  (Done and Go to stop for an opponent's new chain item the player could
+  answer; `_answer_stop` leaves no rest mark), `_payable_by_hand` (the
+  response test counts lands marked Don't auto tap);
+  `AdventurePlayer.mulligan_any_hand`, `AdventureSetup.mulligan_any_hand`,
+  `CreatureMeeting.campaign_rules` (Magic Battle's mulligan in every
+  adventure duel), the Embark's `Mulligan` row. Tests:
+  `tests/ui/test_issue19_mana_drain_windows.gd`,
+  `tests/unit/test_issue18_mulligan_any_hand.gd`.
 
 ## 0.70.18, folded (2026-11-29) — older packs accepted again
 

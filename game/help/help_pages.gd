@@ -481,6 +481,7 @@ static func _page_embark() -> Dictionary:
 		_text("Creatures: Notice (the default) is the 1997 game's own design, which it never switched on: a creature wanders its own lands until you come within its range — a tile and a half for a wizard, up to four and a half for a troll or a wyrm, twice that for a few wide-ranging ones, for the creature nearest you (the others notice you at half that) — then hurries at you, and some are slowed on certain lands (a Merfolk Shaman in black swamps, a Sedge Beast in green forests). Hunt is the 1997 game as it played: every creature comes at you from wherever it is."),
 		_text("Starting life: Links only (the default) starts every adventure duel with a life for each mana link, as in 1997. Base 10 + links, the 1997 game's own design, starts every duel at 10, 2 more with Haggler's Coin, 3 with Ring of the Guardian and 5 with Fruit of Sustenance, then a life for each mana link: a new hero's duels start at 20."),
 		_text("Life at 0: Negative life is survivable (off to begin with, ticked by As 1997) plays the 1997 rule in every duel of the adventure, whatever the Rules in Options say: a duelist at 0 life or less loses only when the phase ends, and lives on if they gain life back before then. So the life gained from the blow that ends a duel, such as Spirit Link's, still counts, and in a dungeon it is carried to the next room. Unticked, the Rules in Options decide, as for every other duel; by default 0 life loses at once, before any such gain. Poison counters are not affected."),
+		_text("Mulligan: Mulligan any hand (off to begin with and under As 1997) opens every duel of the adventure as a Magic Battle does: you and your opponent may each throw back any opening hand and draw again, one card fewer each time. Unticked, the 1997 rule: one free redraw of seven cards, only of a hand with no land or nothing but land."),
 		_text("Ascetic hero (off to begin with): your hero eats half as much, so food lasts twice as long; Fruit of Sustenance still gives its food in the forests."),
 		_heading("Randomize, Adventure and Leave"),
 		_text("Randomize draws every choice on the screen at random: a face, a name made of a magical first name and surname, the figure on the map, the color, the playmat, the difficulty and a seed, and ticks each card pack on the list, or not, at random; the Campaign Settings stay as you set them. Change any of them before you set out. Every world is made at random from a seed, as in 1997, when the game seeded its dice from the clock: World seed comes filled in with the time each time the screen opens, hours, minutes and seconds (14:35:07 makes 143507). Keep it for a new world, or type a number or a word (capitals make no difference) to make the same world again. Adventure checks your hero, keeps every choice for your next visit, makes the world and sets you down in it; while the world is conjured, an hourglass runs in the bottom strip. Leave, or Escape, goes back to the main menu."),
@@ -1274,6 +1275,11 @@ static func _page_icons_phase_marks() -> Dictionary:
 			+ "could answer, or if it meets a Stop — and then your original "
 			+ "destination is forgotten, because the situation has "
 			+ "changed."),
+		_text("Done (Return) passes on until a Stop, until something needs "
+			+ "doing, until you have mana floating for an instant, or until "
+			+ "your opponent casts a spell or uses an ability you could "
+			+ "answer with the lands you have untapped, those marked Don't "
+			+ "Auto Tap included: tap them by hand."),
 		_heading("Why Stops exist"),
 		_quote("Stop is another function of the Phase Bar. You can "
 			+ "right-click on any phase and select Mark from the mini-menu "

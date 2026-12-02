@@ -2196,3 +2196,23 @@ adventure plays the 1997 life check whatever Options → Rules says
 decide, as before. Saved in the hero's record; a save from before it reads
 off. Campaign settings are chosen at the Embark, so an adventure begun
 before it keeps Options → Rules as its way to the 1997 rule.
+
+### Follow-up: GitHub issue #18 — Mulligan any hand (2026-12-02)
+
+The request: *"I miss being able to voluntarily mulligan unworkable hands
+when playing in an ante system."* Magic Battle has let any hand go back,
+one card fewer each time, since the owner's ruling of 2026-09-08; every
+adventure duel (a meeting, a lair, a ruled town, a dungeon room, the final
+battle, a plugin land's) set 1997's mulligan: one free redraw, only of a
+hand with no land or nothing but land.
+
+The owner's ruling (option A): a Campaign Settings box, **Mulligan any
+hand** (the row `Mulligan`, under Life at 0), off for a new adventure and
+under As 1997. Ticked, `CreatureMeeting.campaign_rules` sets
+`DuelConfig.mulligan_rule` to Magic Battle's (`""`) after each adventure
+duel has set 1997's, and the opening window asks as it does in Magic
+Battle; the creature decides with the computer's own mulligan reading.
+Saved as `hero.mulligan_any_hand`; a save from before it reads off. The
+London mulligan (draw seven, put cards on the bottom) was offered as option
+B and not chosen. Pinned by `tests/unit/test_issue18_mulligan_any_hand.gd`
+and `tests/ui/test_c19_A1_campaign_settings.gd`.

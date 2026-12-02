@@ -867,9 +867,16 @@ static func hero_playmat(config: DuelConfig, player: AdventurePlayer) -> void:
 ## life at 0 or less loses only as the phase ends, so the gain of a duel's
 ## last blow (Spirit Link's) still counts, and a dungeon carries it. Unticked,
 ## the Options decide, as before.
+##
+## "Mulligan any hand" (the owner's ruling of 2026-12-02 on issue #18, [member
+## AdventurePlayer.mulligan_any_hand]): the opening is Magic Battle's — any
+## hand may be thrown back, one card fewer each time — in place of the 1997
+## mulligan each adventure duel sets before calling this. Unticked, 1997's.
 static func campaign_rules(config: DuelConfig, player: AdventurePlayer) -> void:
 	if player != null and player.life_checked_at_phase_end:
 		config.rule_forks["life_checked_at_phase_end"] = true
+	if player != null and player.mulligan_any_hand:
+		config.mulligan_rule = ""
 
 
 ## THE DECK IN USE MADE UP TO THE DIFFICULTY'S LEAST ([constant DECK_LEAST],

@@ -2297,8 +2297,11 @@ an order that travelled into one of the instant windows (the two combat
 fast-effects rounds, after first-strike damage, the opponent's end
 step) rests there when the player holds an answer — the automatic
 pass's own test (`_could_respond`), so an order and no order stop in
-the same places; `docs/ROADMAP.md`, "THE INSTANT WINDOWS". Two
-divergences, both deliberate:
+the same places; `docs/ROADMAP.md`, "THE INSTANT WINDOWS". And since
+2026-12-02 (GitHub issue #19) an opponent's new spell or ability on the
+chain stops a Done or Go to order on that same test, leaving no rest mark:
+a Done pressed to end the turn walked past every computer spell a held
+Mana Drain could answer. Two divergences, both deliberate:
 
 | | Ours | Why |
 |---|---|---|
