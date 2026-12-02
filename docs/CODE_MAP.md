@@ -509,7 +509,14 @@ Version 0.70.11, Android version code 70011; `docs/releases/0.70.11.md`,
   `DuelScreen._drop_departed_mana_marks`. Tests:
   `tests/**/test_c1127k_lanmark_*.gd`.
 
-## Campaign of 2026-12-02 (on main) — second bug hunt and fix
+## 0.70.19 (2026-12-02) — two bug campaigns, a smoothness round, issues #19 and #18
+
+Version 0.70.19, Android version code 70019; `docs/releases/0.70.19.md`,
+`docs/campaign-2026-12-01.md`, `docs/campaign-2026-12-02.md`. Its code is
+the two campaign sections below (the smoothness round and the issues are
+filed in the first campaign's).
+
+## Campaign of 2026-12-02 (0.70.19) — second bug hunt and fix
 
 `docs/campaign-2026-12-02.md`.
 
@@ -557,7 +564,7 @@ Version 0.70.11, Android version code 70011; `docs/releases/0.70.11.md`,
   `_hurry_opponent_action()`.
 - Tests: `tests/**/test_c1202_*.gd`.
 
-## Campaign of 2026-12-01 (on main) — bug hunt and fix
+## Campaign of 2026-12-01 (0.70.19) — bug hunt and fix
 
 `docs/campaign-2026-12-01.md`.
 

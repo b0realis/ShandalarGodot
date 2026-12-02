@@ -22712,7 +22712,7 @@ while the guide was being brought up to date.
   folded into the published v0.70.18** (the owner: "Fix all without
   version bump! We will fold all into latest release").
 
-## 2026-12-01 — bug hunt and fix campaign (on main, not in a release)
+## 2026-12-01 — bug hunt and fix campaign (0.70.19)
 
 The owner: "spawn agents and do one bug find and one bugfix campaign over
 all project. Then do one smoothness of play campaign". Seven read-only
@@ -22728,7 +22728,7 @@ Left: Veteran Bodyguard does not take the damage of an unblocked attacker
 sacrificed to deal it (Mogg Fanatic); the computer names the least risky
 card when no Demonic Consultation name is safe, rather than holding it.
 
-## 2026-12-01 — smoothness of play campaign (on main, not in a release)
+## 2026-12-01 — smoothness of play campaign (0.70.19)
 
 Round two of the owner's campaign: four read-only reviewers measured
 frames, waits and clicks with all ten packs on, then five fixers. 24
@@ -22750,7 +22750,7 @@ declaration at 20 a side); Furnace of Rath keeps its forecasts (about
 the main thread; no Go! shortcut in Magic Battle; the Game Browser does
 not search on opening.
 
-## 2026-12-02 — GitHub issues #19 and #18 (on main, not in a release)
+## 2026-12-02 — GitHub issues #19 and #18 (0.70.19)
 
 #19, "Mana Drain not always given option to cast". A Done order (the Done
 button, Return), the usual way to end a turn, stood through the computer's
@@ -22772,7 +22772,7 @@ free redraw of a hand with no land or all land. Saved in the hero's record
 (`hero.mulligan_any_hand`; the format stays 9, a save from before reads
 off). LAN stays protocol 33.
 
-## 2026-12-02 — second bug hunt and fix campaign (on main, not in a release)
+## 2026-12-02 — second bug hunt and fix campaign (0.70.19)
 
 The owner: "Then do one bug hunt/bug fix campaign over all!" Seven
 read-only hunters (engine, cards, computer, duel screen, adventure,
@@ -22791,6 +22791,16 @@ Left: a room hosted from another computer still waits the computer's
 whole reading pause (protocol 34); AutoDeck's "Best" builds the same
 colors for every seed (by design; Variety varies them); the computer's
 attack and blocks on a 20-a-side Furnace of Rath board (1.6 s, 2.2 s).
+
+## 2026-12-02 — Version 0.70.19
+
+Version 0.70.19 (Android version code 70019). Its notes are
+`docs/releases/0.70.19.md`. The owner: "Bump version!" It holds the four
+entries above: the bug hunt and the smoothness round of 2026-12-01,
+GitHub issues #19 and #18, and the second bug hunt of 2026-12-02. LAN
+stays protocol 33 and saves stay v9. `SgCompatibility.RULES_REVISION` is
+unchanged: the version number in the fingerprint already parts 0.70.19
+from 0.70.18, and players of the two are told they need the same version.
 
 ## Standing quality gates
 
