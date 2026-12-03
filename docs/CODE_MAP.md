@@ -509,7 +509,7 @@ Version 0.70.11, Android version code 70011; `docs/releases/0.70.11.md`,
   `DuelScreen._drop_departed_mana_marks`. Tests:
   `tests/**/test_c1127k_lanmark_*.gd`.
 
-## 0.70.19 (2026-12-02) — two bug campaigns, a smoothness round, issues #19 and #18
+## 0.70.19 (2026-12-02) — two bug campaigns, a smoothness round, issues #19, #18 and #20
 
 Version 0.70.19, Android version code 70019; `docs/releases/0.70.19.md`,
 `docs/campaign-2026-12-01.md`, `docs/campaign-2026-12-02.md`. Its code is
@@ -620,6 +620,14 @@ filed in the first campaign's).
   adventure duel), the Embark's `Mulligan` row. Tests:
   `tests/ui/test_issue19_mana_drain_windows.gd`,
   `tests/unit/test_issue18_mulligan_any_hand.gd`.
+- GitHub issue #20 (2026-12-03): `DuelScreen._layer_graveyard` (an open
+  pile over the Situation Bar while looked at, the bar under
+  `GraveyardView.Z` and before the view in the tree; over it while
+  TARGETING), `_seat_situation_bar` / `BAR_SEAT` / `BAR_Z` (the bar moved
+  to `GraveyardView.bar_slot` and back; `_fit_duel_log` reads the seat),
+  `_open_graveyard` frees the keys (`_free_keys_from_table`);
+  `GraveyardView.bar_room` (the row kept over the Done). Tests:
+  `tests/ui/test_graveyard_view.gd`.
 
 ## 0.70.18, folded (2026-11-29) — older packs accepted again
 
@@ -6611,7 +6619,8 @@ pipe, for a program that speaks the Model Context Protocol.
 - `docs/releases/0.40.47.md`: the third Deck playtest answered —
   `GraveyardView.Z` 85 (`game/duel/graveyard_view.gd`) over every duel
   window and under the Situation Bar's 90, the DuelScreen parking the
-  view before the bar in its tree on open (picking is tree order); a
+  view before the bar in its tree on open (picking is tree order; since
+  issue #20 only while TARGETING, see 0.70.19); a
   double click's second press closes nothing, the dim closes on the
   release of a press it took, and a Done button (`DONE_SIZE`) stands
   under the shelves; `EffectIntent.stacks` / `aura_repeats` /

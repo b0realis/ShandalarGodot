@@ -22797,10 +22797,26 @@ attack and blocks on a 20-a-side Furnace of Rath board (1.6 s, 2.2 s).
 Version 0.70.19 (Android version code 70019). Its notes are
 `docs/releases/0.70.19.md`. The owner: "Bump version!" It holds the four
 entries above: the bug hunt and the smoothness round of 2026-12-01,
-GitHub issues #19 and #18, and the second bug hunt of 2026-12-02. LAN
+GitHub issues #19 and #18, and the second bug hunt of 2026-12-02; GitHub
+issue #20 (2026-12-03) went in after the bump, without another. LAN
 stays protocol 33 and saves stay v9. `SgCompatibility.RULES_REVISION` is
 unchanged: the version number in the fingerprint already parts 0.70.19
 from 0.70.18, and players of the two are told they need the same version.
+
+## 2026-12-03 — GitHub issue #20 (0.70.19)
+
+#20, "Graveyard overlay during combat step has combat dialog display
+overlaid". The graveyard view (graveyards, exiled cards, antes) was drawn
+under the Situation Bar on purpose (the Steam Deck playtest of 2026-09-28:
+"on top, but below main message window"), and the bar, which stands across
+the middle of the board, lay over the middle shelf with a Done that passes.
+The owner's pick, the reporter's ask: a pile opened to look lies over the
+bar, which waits under the dim until the pile's own Done (or Escape, B, a
+click on the dim) closes it; opening the pile also takes the keyboard focus
+off a bar button clicked earlier. While a target is being chosen (Raise
+Dead), the 2026-09-28 ruling stands, the bar's Cancel and sentence over the
+dim, but on a row of its own between the shelves and the pile's Done.
+Version stays 0.70.19 (not released); LAN 33, saves v9.
 
 ## 2026-12-02 — the guide and the README brought up to date
 

@@ -362,17 +362,23 @@ func test_the_done_button_closes_the_view() -> void:
 
 
 ## *"Really check this graveyard window so it is visible and stays on top,
-## but below main message window."* Drawn over every window of the duel
-## and under the Situation Bar; and since a click goes to the LAST sibling
-## under the pointer whatever its z, the tree agrees with the z: the view
-## after everything, the bar after the view.
-func test_the_view_sits_over_the_windows_and_under_the_bar() -> void:
+## but below main message window."* Drawn over every window of the duel;
+## and since a click goes to the LAST sibling under the pointer whatever
+## its z, the tree agrees with the z: the view after everything.
+##
+## GITHUB ISSUE #20 (2026-12-03): a pile opened only to LOOK lies over the
+## Situation Bar too — *"the graveyard should capture all actions until
+## Done is pressed, and then the fast effects dialog should be accessible
+## again."* The bar is drawn under the dim and sits before the view in
+## the tree, so its Done (which passes) cannot be clicked through it.
+func test_the_view_sits_over_the_windows_and_over_the_bar_while_looking() -> void:
 	# The log window is made on demand, after the bar: the case the tree
 	# order is settled for.
 	screen._open_duel_log()
 	var view := _open_pile(3)
+	var bar: Control = screen._situation_bar
+	assert_eq(screen.mode, DuelScreen.Mode.NORMAL, "only looking")
 	assert_eq(view.z_index, GraveyardView.Z)
-	assert_lt(view.z_index, screen._situation_bar.z_index, "under the Situation Bar")
 	assert_lt(view.z_index, 200, "under the dialogs")
 	for window in [screen._combat_window, screen._hand_rows[1], screen._flight,
 			screen._chain_box, screen._duel_log]:
@@ -380,12 +386,97 @@ func test_the_view_sits_over_the_windows_and_under_the_bar() -> void:
 			continue
 		assert_gt(view.z_index, window.z_index, "over %s" % window.name)
 		assert_lt(window.get_index(), view.get_index(), "%s before the view" % window.name)
-	assert_eq(screen._situation_bar.get_index(), screen.get_child_count() - 1,
-		"the bar is the last sibling: picked first")
-	assert_eq(view.get_index(), screen.get_child_count() - 2, "the view right before it")
+	assert_lt(bar.z_index, view.z_index, "the bar drawn under the pile's dim")
+	assert_eq(view.get_index(), screen.get_child_count() - 1,
+		"the view is the last sibling: picked first")
+	assert_lt(bar.get_index(), view.get_index(), "the bar before it in the tree")
+	assert_eq(view.bar_room, 0.0, "no row kept for a bar it covers")
+	assert_eq(Vector2(bar.offset_left, bar.offset_top), DuelScreen.BAR_SEAT,
+		"the bar stays on its seat, under the dim")
 	assert_gt(screen._card_preview.z_index, view.z_index, "the big card over the dim")
-	assert_lt(screen._card_preview.z_index, screen._situation_bar.z_index,
-		"and still under the bar")
+
+
+## Issue #20, the way back: the pile's own Done gives the bar back, over
+## every window again and on its own seat.
+func test_closing_the_view_gives_the_bar_back() -> void:
+	var view := _open_pile(3)
+	var bar: Control = screen._situation_bar
+	view.done_button().pressed.emit()
+	await get_tree().process_frame
+	assert_false(screen.graveyard_is_open())
+	assert_eq(bar.z_index, DuelScreen.BAR_Z, "over every window again")
+	assert_eq(Vector2(bar.offset_left, bar.offset_top), DuelScreen.BAR_SEAT,
+		"on its own seat")
+
+
+## Issue #20, the reporter's own click: with the pile open over "Fast
+## Effects?", a real click where the bar's Done is drawn lands on the
+## pile's dim — it closes the pile and passes nothing.
+func test_a_real_click_on_the_bars_done_under_the_pile_passes_nothing() -> void:
+	_xform = get_tree().root.get_final_transform()
+	var game: MtgGame = screen.game
+	game.active_player = 0
+	game.priority_player = 0
+	game._step_index = Mtg.STEP_ORDER.find(Mtg.Step.MAIN1)
+	screen._refresh()
+	var done: Button = screen._pass_button
+	assert_true(done.is_visible_in_tree(), "the bar's Done is up")
+	var presses := [0]
+	done.pressed.connect(func() -> void: presses[0] += 1)
+	_open_pile(3)
+	var at := done.get_global_rect().get_center()
+	await _wait_ms(GraveyardView.SETTLE_MS + 20)
+	await _click(at)
+	assert_eq(presses[0], 0, "the bar's Done was not pressed through the pile")
+	assert_eq(game.priority_player, 0, "and priority was not passed")
+	assert_false(screen.graveyard_is_open(), "the click fell on the dim and closed the pile")
+
+
+## Issue #20, the keys: a bar button clicked earlier keeps the keyboard
+## focus, and Space or Return would press it under the pile. Opening the
+## pile lets that focus go.
+func test_opening_the_pile_takes_the_focus_off_the_bar() -> void:
+	screen._pass_button.grab_focus()
+	await get_tree().process_frame
+	assert_true(screen._pass_button.has_focus(), "staged: Done holds the focus")
+	_open_pile(3)
+	assert_false(screen._pass_button.has_focus(), "the pile takes the keys")
+
+
+## The 2026-09-28 ruling, kept for a pile opened FOR A TARGET: the bar's
+## Cancel and its sentence stand over the dim, last in the tree. Issue
+## #20's other half: it stands on a row of its own between the shelves and
+## the Done, never across a shelf, and goes back to its seat with the pile.
+func test_choosing_a_target_the_bar_stands_over_the_view_on_its_own_row() -> void:
+	var staged := _stage_raise_dead()
+	_bury_many(0, 4)
+	_bury(1, "Hill Giant")
+	screen._click_hand_card(staged[1])
+	assert_eq(screen.mode, DuelScreen.Mode.TARGETING)
+	screen._on_grave_pile_clicked(0)
+	await get_tree().process_frame
+	var view: GraveyardView = screen._grave_view
+	var bar: Control = screen._situation_bar
+	assert_gt(bar.z_index, view.z_index, "the bar over the dim")
+	assert_eq(bar.get_index(), screen.get_child_count() - 1, "and picked first")
+	assert_gt(view.bar_room, 0.0, "a row kept for it")
+	var bar_rect := bar.get_global_rect()
+	var shelves: Rect2 = view._scroll.get_global_rect()
+	var done_rect := view.done_button().get_global_rect()
+	assert_lte(shelves.end.y, bar_rect.position.y, "the shelves end above the bar")
+	assert_lte(bar_rect.end.y, done_rect.position.y, "the bar ends above the Done")
+	assert_almost_eq(bar_rect.position.x, shelves.position.x, 1.0,
+		"at the shelves' left edge")
+	for zone in [Mtg.Zone.GRAVEYARD]:
+		for pid in 2:
+			for card in view.widgets(zone, pid):
+				assert_false(bar_rect.intersects((card as Control).get_global_rect()),
+					"the bar covers no card (%s)" % (card as MiniCard).name)
+	assert_true(screen._cancel_button.is_visible_in_tree(), "its Cancel is up")
+	screen._close_graveyard()
+	assert_eq(Vector2(bar.offset_left, bar.offset_top), DuelScreen.BAR_SEAT,
+		"back on its seat with the pile")
+	assert_eq(bar.z_index, DuelScreen.BAR_Z)
 
 
 ## *"8. Big card is on top of windows, for example battle window in the

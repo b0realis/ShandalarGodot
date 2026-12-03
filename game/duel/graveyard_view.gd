@@ -126,14 +126,27 @@ const SETTLE_MS := 250
 const DONE_SIZE := Vector2(64, 26)
 const DONE_GAP := 10.0
 ## Over every window of the duel — the chain box (80), a card in flight
-## (70), the hand window (60), the log (50), the combat window (30) —
-## and UNDER the Situation Bar (90): its Cancel is the way out of a cast
-## the pile was opened for, and its sentence says what the pile is being
-## asked for. The dialogs (200) and the choice scrim (190) stay modal
-## over it. Drawing is z-sorted but PICKING is tree order, so the
-## DuelScreen also parks the view directly before the bar in its tree
-## ([method DuelScreen._open_graveyard]) — the bar is drawn over the dim
-## and clicked through it alike.
+## (70), the hand window (60), the log (50), the combat window (30). The
+## dialogs (200) and the choice scrim (190) stay modal over it.
+##
+## THE SITUATION BAR (90) IS OVER IT ONLY WHILE A TARGET IS BEING CHOSEN
+## (GitHub issue #20, 2026-12-03). A player opened the graveyard during
+## "Fast Effects?...Activate Carrion Ants" and the bar, which stands
+## across the middle of the board, lay over the exiled cards with a Done
+## that passes. Their ask, and the owner's pick: *"the graveyard should
+## capture all actions until Done is pressed, and then the fast effects
+## dialog should be accessible again."* So a pile opened to LOOK lies
+## over the bar as over every other window — the duel lowers the bar
+## under [constant Z] and parks it before the view in its tree — and its
+## own Done (or Escape, or B, or a click on the dim) gives the bar back.
+## While the duel is TARGETING, the 2026-09-28 Steam Deck ruling stands
+## (*"visible and stays on top, but below main message window"*): the
+## bar's Cancel is the way out of the cast the pile was opened for and its
+## sentence says what the pile is being asked for. It is drawn over the
+## dim then, but on a row of its own over the Done ([member bar_room],
+## [method bar_slot]), never across a shelf. Drawing is z-sorted but
+## PICKING is tree order, so the DuelScreen settles both together
+## ([method DuelScreen._layer_graveyard]).
 const Z := 85
 
 ## A card in one of the piles was clicked.
@@ -153,6 +166,12 @@ var preview: CardPreview = null
 ## stay readable while the pointer walks the pile. The DuelScreen hands
 ## over its own `_board_area()`; an empty rect means "the whole view".
 var board_area := Rect2()
+
+## [Issue #20] The height of the Situation Bar as drawn, while it stands
+## over this view (the duel is TARGETING): the shelves stop that much
+## (and a gap) higher, and the bar takes the row between them and the
+## Done ([method bar_slot]). 0 while the pile is only being looked at.
+var bar_room := 0.0
 
 var _backdrop: ColorRect = null
 var _scroll: ScrollContainer = null
@@ -425,7 +444,7 @@ func _place_scroll() -> void:
 	# plate carries its own minimum), so the row and the seat are cut from
 	# the height the button REALLY takes — or its foot hangs past the board.
 	var done := Vector2(DONE_SIZE.x, maxf(DONE_SIZE.y, _done.get_combined_minimum_size().y))
-	var row := done.y + DONE_GAP
+	var row := done.y + DONE_GAP + _bar_band()
 	_scroll.set_anchors_preset(Control.PRESET_TOP_LEFT, true)
 	_scroll.position = rect.position - global_position
 	_scroll.size = Vector2(rect.size.x, maxf(rect.size.y - row, 0.0))
@@ -436,6 +455,21 @@ func _place_scroll() -> void:
 	_backdrop.set_anchors_preset(Control.PRESET_TOP_LEFT, true)
 	_backdrop.position = _scroll.position - Vector2.ONE * BACKDROP_BLEED
 	_backdrop.size = rect.size + 2.0 * Vector2.ONE * BACKDROP_BLEED
+
+
+## [Issue #20] Where the Situation Bar's top-left corner stands (GLOBAL)
+## while it is over this view: at the shelves' left edge, on the row
+## [member bar_room] keeps free between the last shelf and the Done, a
+## [constant DONE_GAP] clear of each.
+func bar_slot() -> Vector2:
+	var rect := _content_rect()
+	var done_h := maxf(DONE_SIZE.y, _done.get_combined_minimum_size().y)
+	return Vector2(rect.position.x, rect.end.y - done_h - DONE_GAP - bar_room)
+
+
+## The bar's row and its gap, cut from the shelves' height (0 without it).
+func _bar_band() -> float:
+	return bar_room + DONE_GAP if bar_room > 0.0 else 0.0
 
 
 ## Where this shelf's window starts. Clamped so the LAST page is always a

@@ -2502,18 +2502,19 @@ func _open_graveyard(pid: int) -> void:
 	_grave_open_pile = pid
 	_grave_view.visible = true
 	_grave_view.opened()
-	# OVER EVERY WINDOW, UNDER THE SITUATION BAR (the third Steam Deck
-	# playtest, 2026-09-28: *"visible and stays on top, but below main
-	# message window"*). The view's z ([constant GraveyardView.Z]) settles
-	# the DRAWING; a click goes to the LAST sibling under the pointer,
-	# whatever its z, so the tree order is settled here every time the
-	# view opens: the view after everything that came before (the log
-	# window is made on demand and would otherwise be picked through the
-	# dim), and the bar after the view, so its Cancel and Done are
-	# clicked over the dim exactly as they are seen over it.
+	# OVER EVERY WINDOW (the third Steam Deck playtest, 2026-09-28). The
+	# view's z ([constant GraveyardView.Z]) settles the DRAWING; a click
+	# goes to the LAST sibling under the pointer, whatever its z, so the
+	# tree order is settled here every time the view opens: the view after
+	# everything that came before (the log window is made on demand and
+	# would otherwise be picked through the dim). Whether the Situation
+	# Bar is over it (choosing a target) or under it (looking) is
+	# [method _layer_graveyard]'s, run by the repopulate below (issue #20).
 	move_child(_grave_view, -1)
-	if _situation_bar != null:
-		move_child(_situation_bar, -1)
+	# A bar button clicked earlier keeps the keyboard focus, and Space or
+	# Return would press it under the pile — its Done passes (issue #20:
+	# the pile takes every action until its own Done).
+	_free_keys_from_table(_grave_view)
 	# The docked big card rests under every window (2026-09-28) — under
 	# the view's dim too, which would darken the very card the pile
 	# fills. Over the dim while the view is up, back when it goes.
@@ -2528,6 +2529,69 @@ func _close_graveyard() -> void:
 		_grave_view.visible = false
 	if _card_preview != null:
 		_card_preview.z_index = _card_preview.rest_z()
+	_layer_graveyard()   # the bar back over everything, on its seat
+
+
+## WHO IS OVER WHOM: THE SITUATION BAR OR AN OPEN PILE (GitHub issue #20,
+## 2026-12-03). Run at every open, close and repopulate — so at every
+## refresh, since the duel can start or stop TARGETING under an open pile.
+##
+## LOOKING (any mode but TARGETING): the pile lies over the bar as over
+## every other window, drawn and picked alike — the bar's z under
+## [constant GraveyardView.Z], the bar before the view in the tree — so
+## its Done, which passes, is not there to hit through the dim. The
+## player's words: *"the graveyard should capture all actions until Done
+## is pressed, and then the fast effects dialog should be accessible
+## again."* The keys were the pile's already ([method _modal_open]).
+## AIMING: the bar over the pile, as the 2026-09-28 Steam Deck playtest
+## ruled (*"visible and stays on top, but below main message window"*):
+## its Cancel is the way out of the cast and its sentence says what the
+## pile is asked for. It stands on the row the view keeps free over its
+## Done ([method GraveyardView.bar_slot]) rather than across the middle
+## shelf. CLOSED: the bar over everything again, on [constant BAR_SEAT].
+func _layer_graveyard() -> void:
+	if _situation_bar == null:
+		return
+	var open := _grave_view != null and graveyard_is_open()
+	var aiming := open and mode == Mode.TARGETING
+	if open and not aiming:
+		_situation_bar.z_index = GraveyardView.Z - 1
+		if _situation_bar.get_index() > _grave_view.get_index():
+			move_child(_situation_bar, _grave_view.get_index())
+	else:
+		_situation_bar.z_index = BAR_Z
+		if aiming and _situation_bar.get_index() < _grave_view.get_index():
+			move_child(_situation_bar, -1)
+	if _grave_view != null:
+		_grave_view.bar_room = _bar_drawn_height() if aiming else 0.0
+	_seat_situation_bar(_grave_view.bar_slot() if aiming else Vector2.INF)
+
+
+## The bar's height as drawn: laid out, or asked for by a sentence that has
+## just changed, at the UI scale.
+func _bar_drawn_height() -> float:
+	var h := maxf(_situation_bar.size.y, _situation_bar.get_combined_minimum_size().y)
+	return h * _situation_bar.scale.y
+
+
+## Stand the bar with its top-left corner at [param at] (GLOBAL), or back
+## on its seat ([constant BAR_SEAT]) for `Vector2.INF`. Only the offsets
+## move — the anchors stay on the seam, so [method _fit_duel_log] and a
+## resize read it as before — and only when the place changes, so the
+## refresh that runs this costs nothing.
+func _seat_situation_bar(at := Vector2.INF) -> void:
+	var left := BAR_SEAT.x
+	var top := BAR_SEAT.y
+	if at != Vector2.INF:
+		var local := at - global_position
+		left = local.x
+		top = local.y - size.y * _situation_bar.anchor_top
+	if is_equal_approx(_situation_bar.offset_left, left) \
+			and is_equal_approx(_situation_bar.offset_top, top):
+		return
+	_situation_bar.offset_left = left
+	_situation_bar.offset_top = top
+	_fit_prompt()   # the sentence's room runs from where the bar now starts
 
 
 ## Is the graveyard overlay showing? (Escape peels it first, and the
@@ -2562,6 +2626,9 @@ func _repopulate_graveyard() -> void:
 	# BOARD only: the sidebar holds the big card they fill, and a pile
 	# sitting on top of it would hide the very thing hovering is for.
 	_grave_view.board_area = _board_area()
+	# Over or under the bar, and the bar's row kept free when it is over
+	# (issue #20) — before the shelves are laid out round that row.
+	_layer_graveyard()
 	# The seat at the screen, at an open hotseat too (the bug campaign c12,
 	# h4-4). What it may READ face down is [method _looking_seat]'s (h4-6):
 	# nobody's before Show hand at a private hotseat, so the view shows
@@ -9950,7 +10017,9 @@ const DUEL_LOG_BAR_GAP := 6.0
 func _fit_duel_log() -> void:
 	if not duel_log_is_open() or _situation_bar == null:
 		return
-	var bar_top := size.y * _situation_bar.anchor_top + _situation_bar.offset_top
+	# Its SEAT, not where it stands now: over a pile opened for a target
+	# the bar stands at the board's foot for a while (issue #20).
+	var bar_top := size.y * _situation_bar.anchor_top + BAR_SEAT.y
 	_duel_log.keep_above(bar_top - DUEL_LOG_BAR_GAP)
 
 
@@ -11492,6 +11561,13 @@ func _fit_prompt() -> void:
 
 ## The sentence's least room on the bar — its width since the bar was built.
 const PROMPT_MIN_WIDTH := 340.0
+## The bar's own seat: x from the screen's left, y from the seam (its
+## anchor, the screen's middle row). It leaves it only to stand over a pile
+## opened for a target ([method _layer_graveyard], issue #20).
+const BAR_SEAT := Vector2(372, -18)
+## The bar over every window of the duel; under an open pile only while
+## that pile is being looked at ([constant GraveyardView.Z], issue #20).
+const BAR_Z := 90
 ## How near the screen's right edge the bar may come (k3-4).
 const BAR_RIGHT_MARGIN := 8.0
 
@@ -14486,9 +14562,9 @@ func _build_ui() -> void:
 	msg_panel.anchor_bottom = 0.5
 	# Measured: the reference puts Done at x 0.31 of the screen — INSIDE
 	# the board, just right of the phase strip (ours sat on top of it).
-	msg_panel.offset_left = 372
-	msg_panel.offset_top = -18
-	msg_panel.z_index = 90
+	msg_panel.offset_left = BAR_SEAT.x
+	msg_panel.offset_top = BAR_SEAT.y
+	msg_panel.z_index = BAR_Z
 	# The bar's stone is RULED — Winbk_Telluser carries no frame of its
 	# own (`OriginalDialog.PANELS`, "the ONE ground with no bevel of its
 	# own"), so the era's own rule is painted onto the tile: 2px of pale
