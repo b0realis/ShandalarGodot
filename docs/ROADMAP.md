@@ -22804,7 +22804,7 @@ unchanged: the version number in the fingerprint already parts 0.70.19
 from 0.70.18, and players of the two are told they need the same version.
 GitHub issues #21 and #22 and MPN 0.2 (2026-12-04) went in the same way.
 
-## 2026-12-04 — Random quest spell (0.70.19)
+## 2026-12-04 — Random quest spell (0.70.20)
 
 The owner: "The quests where you bring a coloured spell were chosen by
 random in original. We have a picker now? Lets add switch to campaign
@@ -22825,7 +22825,7 @@ given before a 1.5 s reel of the fitting cards shows it (skipped by any
 press; off with the Transitions; never headless); off, the picker as
 before.
 
-## 2026-12-04 — every 1997 icon in the skin; the town medallions (0.70.19)
+## 2026-12-04 — every 1997 icon in the skin; the town medallions (0.70.20)
 
 The owner: "inspect if we can incorporate beautiful original icons that were
 in 1997 shandalar (for example town and village visits) … And other icons
@@ -22876,7 +22876,7 @@ ingame".
   even at its least picture folds its medallions away
   (`TownMedallion.fold`, the visit, meeting and dungeon panes).
 
-## 2026-12-04 — MPN: the recorder's cost, the LAN host told (0.70.19)
+## 2026-12-04 — MPN: the recorder's cost, the LAN host told (0.70.20)
 
 The owner: "Fix this", the two items the MPN pass had left open.
 
@@ -22893,7 +22893,7 @@ The owner: "Fix this", the two items the MPN pass had left open.
   says it on the bar of its own duel of that table (`SgDuelView.flash_host_note`)
   and in its notice line. Nothing new on the wire; protocol stays 33.
 
-## 2026-12-04 — MPN 0.2: a pass and a bug pass over MPN (0.70.19)
+## 2026-12-04 — MPN 0.2: a pass and a bug pass over MPN (0.70.20)
 
 The owner: "lets also do one pass over MPN and do one bug pass over it.
 Bump the MPN version and be aware that MPN now lives in its own github
@@ -22923,7 +22923,7 @@ writer, the reader), then three fixers on disjoint files.
   `docs/mpn-examples/invalid/`. The MPN repository gets the same documents,
   the reference reader and move list, and a CHANGELOG entry.
 
-## 2026-12-04 — GitHub issues #21 and #22 (0.70.19)
+## 2026-12-04 — GitHub issues #21 and #22 (0.70.20)
 
 #21, "Mulligans not working properly": *"if one player draws all land or
 no land, the opposing player should also be offered the opportunity to
@@ -22945,10 +22945,10 @@ a rule. The owner's pick: that preset now has `pool_empties_on_attack` on
 plain "Modern rules" keeps the step clear, and burn with the step clear is
 a Custom mix. `Settings.RULES_REVISION` 4 moves a saved file on the old
 burn mix (stored or default) and the host's remembered SGManalink table
-on it to the new answer; any other mix keeps the timing it played. Version
-stays 0.70.19 (not released); LAN 33, saves v9.
+on it to the new answer; any other mix keeps the timing it played. In
+0.70.20; LAN 33, saves v9.
 
-## 2026-12-03 — GitHub issue #20 (0.70.19)
+## 2026-12-03 — GitHub issue #20 (0.70.20)
 
 #20, "Graveyard overlay during combat step has combat dialog display
 overlaid". The graveyard view (graveyards, exiled cards, antes) was drawn
@@ -22961,7 +22961,18 @@ click on the dim) closes it; opening the pile also takes the keyboard focus
 off a bar button clicked earlier. While a target is being chosen (Raise
 Dead), the 2026-09-28 ruling stands, the bar's Cancel and sentence over the
 dim, but on a row of its own between the shelves and the pile's Done.
-Version stays 0.70.19 (not released); LAN 33, saves v9.
+In 0.70.20; LAN 33, saves v9.
+
+## 2026-12-04 — Version 0.70.20
+
+Version 0.70.20 (Android version code 70020). Its notes are
+`docs/releases/0.70.20.md`. The owner: "Version bump!" It holds what
+came after the 0.70.19 bump, which was not released: GitHub
+issues #20, #21 and #22, MPN 0.2 with the recorder's cost and the LAN
+host's notice, every 1997 icon in the skin with the medallions over the
+choices, and the Random quest spell. LAN stays protocol 33 and saves stay
+v9. `SgCompatibility.RULES_REVISION` is unchanged: the version number in
+the fingerprint already parts 0.70.20 from 0.70.19.
 
 ## 2026-12-02 — the guide and the README brought up to date
 

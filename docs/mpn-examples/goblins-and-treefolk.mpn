@@ -11,7 +11,7 @@
 [RulesOptions {"attackers_revocable":true,"damage_effects_fixed_order":false,"damage_prevention_window":false,"free_damage_assignment":true,"life_checked_at_phase_end":false,"mana_burn":true,"modern_legend_rule":false,"pool_empties_on_attack":true,"sacrifice_clauses_wait":false,"tapped_artifacts_stop":false}]
 [CardPool ["2ed","arn","atq","leg","drk","4ed","past","phpr"]]
 [Mode "local"]
-[Recorder "ShandalarGodot/0.70.19"]
+[Recorder "ShandalarGodot/0.70.20"]
 [Comments []]
 [X.ShandalarGodot.Mulligan "paris"]
 [X.ShandalarGodot.StartingLife [20,20]]

@@ -61,7 +61,7 @@ The game keeps the newest 500 recordings, up to 64 MB: older ones are removed
 when a new recording starts, whole, never cut short; a file you imported or
 named yourself is never removed, and Past Games has **Delete** and **Delete all**.
 
-Recordings since 0.70.19 are written as `MPN/0.2`; the game still opens the
+Recordings since 0.70.20 are written as `MPN/0.2`; the game still opens the
 `MPN/0.1` records written before, with their own meanings, and says which
 version a file is when it cannot open it.
 
@@ -166,14 +166,14 @@ Options screen names them (Options › Rules); `true` is the answer named here.
 | `modern_legend_rule` | Modern legend rule | A player with two legends of a name chooses which to keep. |
 
 `RulesProfile` is the Options preset's name, or `Custom`. A preset's
-switches can change between releases: since 0.70.19, "Modern rules, mana
+switches can change between releases: since 0.70.20, "Modern rules, mana
 burn on" has `pool_empties_on_attack` on, and records made before it carry
 the same label with it off. Read the switches, not the label.
 
 ### The opening's rules
 
 Three headers of this game's own (the specification's `X.ProducerName.Field`
-form) say how the duel opened; records before 0.70.19 do not have them:
+form) say how the duel opened; records before 0.70.20 do not have them:
 
 | Header | Value |
 |---|---|

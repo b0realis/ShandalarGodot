@@ -509,7 +509,54 @@ Version 0.70.11, Android version code 70011; `docs/releases/0.70.11.md`,
   `DuelScreen._drop_departed_mana_marks`. Tests:
   `tests/**/test_c1127k_lanmark_*.gd`.
 
-## Every icon in the skin (2026-12-04)
+## 0.70.20 (2026-12-04) — issues #20, #21 and #22, MPN 0.2, every 1997 icon, the Random quest spell
+
+Version 0.70.20, Android version code 70020; `docs/releases/0.70.20.md`.
+Its code is the bullets below and the next section (the icons, the
+medallions, the Random quest spell).
+
+- GitHub issue #20 (2026-12-03): `DuelScreen._layer_graveyard` (an open
+  pile over the Situation Bar while looked at, the bar under
+  `GraveyardView.Z` and before the view in the tree; over it while
+  TARGETING), `_seat_situation_bar` / `BAR_SEAT` / `BAR_Z` (the bar moved
+  to `GraveyardView.bar_slot` and back; `_fit_duel_log` reads the seat),
+  `_open_graveyard` frees the keys (`_free_keys_from_table`);
+  `GraveyardView.bar_room` (the row kept over the Done). Tests:
+  `tests/ui/test_graveyard_view.gd`.
+- GitHub issue #21 (2026-12-04): `MtgGame._may_mulligan_1997` (the
+  adventurer may redraw any hand once the creature's no-land / all-land
+  hand went back, as `dlgproc_duel_redraw_ante` offered);
+  `EmbarkScreen.MULLIGAN_TIP` / `MULLIGAN_OFF_LINE`. Tests:
+  `tests/unit/test_b_w2_adventure_engine.gd`,
+  `tests/ui/test_b_w2_adventure_duel_screen.gd`.
+- GitHub issue #22 (2026-12-04): `RulesOptions.PRESETS` ("Modern rules,
+  mana burn on" has `pool_empties_on_attack` on); `Settings.RULES_REVISION`
+  4, `_migrate_burn_pool_timing`, `_migrate_burn_table`. Tests:
+  `tests/unit/test_issue22_burn_pool_timing.gd`,
+  `tests/unit/test_issue22_saved_rules.gd`.
+- MPN 0.2 (2026-12-04): `MpnCodec.VERSION` "MPN/0.2", `READABLE`,
+  `MAX_LIVE_OBJECTS`, copy-on-write `apply_patch` and in-place `fold_patch`;
+  `MpnMoveList.NAME_LIMIT` / `LIST_LIMIT` / `TEXT_LIMIT` (clipping), the
+  linear block/death bookkeeping, `clean`'s line-break and direction
+  rules; `MpnRecorder._left_handle` (leave/die name the handle in play),
+  `_shown_hand` (name order), `_stamp` (library top epoch), `announces_x` /
+  `announced_mode`, `_subgame_told` with `Subgame.watchers`;
+  `MpnArchive.metadata(…, names)` and the `X.ShandalarGodot.*` headers;
+  `PastGamesScreen.fold_document` / `fold_to` / `clip_*` / `header_words`,
+  `MpnFiles.import_bytes`, `MpnDownload.WHOLE_MS`. Examples:
+  `docs/mpn-examples/goblins-and-treefolk.*` and `docs/mpn-examples/invalid/`.
+  Tests: `tests/unit/test_mpn_02_reader.gd`, `test_mpn_02_writer.gd`,
+  `test_mpn_02_examples.gd`, `tests/ui/test_mpn_02_viewer.gd`.
+- The recorder's cost and the LAN host told (2026-12-04): `MpnRecorder._row_of`
+  / `_row_key` (an unchanged card's row kept; the key lists everything
+  `_card` reads), `_build_names`, `_types_of`, `_stamp` as a `Vector3i`;
+  `SgPracticeMatch.record_failed` / `record_error`,
+  `SgLocalServer.record_failed` / `_watch_record` (also from
+  `SgTournamentHost`), `SgLobby._on_record_failed` / `_record_problems`,
+  `SgDuelView.flash_host_note`. Tests: `test_mpn_02_writer.gd` (kept rows),
+  `tests/ui/test_mpn_02_lan_record.gd`.
+
+## Every icon in the skin (2026-12-04, 0.70.20)
 
 The owner: "Yes make the skin builder pick up all icons!" Twenty-two new
 skin keys out of the player's own 1997 install, built the same by both
@@ -568,7 +615,7 @@ builders.
   `tests/support/c1123_skin_fixtures.gd` (`make_icon_install`,
   `sheet_digest`), `tools/test_upscale_skin.py`.
 
-## 0.70.19 (2026-12-02) — two bug campaigns, a smoothness round, issues #19, #18, #20, #21 and #22, MPN 0.2
+## 0.70.19 (2026-12-02) — two bug campaigns, a smoothness round, issues #19 and #18
 
 Version 0.70.19, Android version code 70019; `docs/releases/0.70.19.md`,
 `docs/campaign-2026-12-01.md`, `docs/campaign-2026-12-02.md`. Its code is
@@ -679,46 +726,6 @@ filed in the first campaign's).
   adventure duel), the Embark's `Mulligan` row. Tests:
   `tests/ui/test_issue19_mana_drain_windows.gd`,
   `tests/unit/test_issue18_mulligan_any_hand.gd`.
-- GitHub issue #20 (2026-12-03): `DuelScreen._layer_graveyard` (an open
-  pile over the Situation Bar while looked at, the bar under
-  `GraveyardView.Z` and before the view in the tree; over it while
-  TARGETING), `_seat_situation_bar` / `BAR_SEAT` / `BAR_Z` (the bar moved
-  to `GraveyardView.bar_slot` and back; `_fit_duel_log` reads the seat),
-  `_open_graveyard` frees the keys (`_free_keys_from_table`);
-  `GraveyardView.bar_room` (the row kept over the Done). Tests:
-  `tests/ui/test_graveyard_view.gd`.
-- GitHub issue #21 (2026-12-04): `MtgGame._may_mulligan_1997` (the
-  adventurer may redraw any hand once the creature's no-land / all-land
-  hand went back, as `dlgproc_duel_redraw_ante` offered);
-  `EmbarkScreen.MULLIGAN_TIP` / `MULLIGAN_OFF_LINE`. Tests:
-  `tests/unit/test_b_w2_adventure_engine.gd`,
-  `tests/ui/test_b_w2_adventure_duel_screen.gd`.
-- GitHub issue #22 (2026-12-04): `RulesOptions.PRESETS` ("Modern rules,
-  mana burn on" has `pool_empties_on_attack` on); `Settings.RULES_REVISION`
-  4, `_migrate_burn_pool_timing`, `_migrate_burn_table`. Tests:
-  `tests/unit/test_issue22_burn_pool_timing.gd`,
-  `tests/unit/test_issue22_saved_rules.gd`.
-- MPN 0.2 (2026-12-04): `MpnCodec.VERSION` "MPN/0.2", `READABLE`,
-  `MAX_LIVE_OBJECTS`, copy-on-write `apply_patch` and in-place `fold_patch`;
-  `MpnMoveList.NAME_LIMIT` / `LIST_LIMIT` / `TEXT_LIMIT` (clipping), the
-  linear block/death bookkeeping, `clean`'s line-break and direction
-  rules; `MpnRecorder._left_handle` (leave/die name the handle in play),
-  `_shown_hand` (name order), `_stamp` (library top epoch), `announces_x` /
-  `announced_mode`, `_subgame_told` with `Subgame.watchers`;
-  `MpnArchive.metadata(…, names)` and the `X.ShandalarGodot.*` headers;
-  `PastGamesScreen.fold_document` / `fold_to` / `clip_*` / `header_words`,
-  `MpnFiles.import_bytes`, `MpnDownload.WHOLE_MS`. Examples:
-  `docs/mpn-examples/goblins-and-treefolk.*` and `docs/mpn-examples/invalid/`.
-  Tests: `tests/unit/test_mpn_02_reader.gd`, `test_mpn_02_writer.gd`,
-  `test_mpn_02_examples.gd`, `tests/ui/test_mpn_02_viewer.gd`.
-- The recorder's cost and the LAN host told (2026-12-04): `MpnRecorder._row_of`
-  / `_row_key` (an unchanged card's row kept; the key lists everything
-  `_card` reads), `_build_names`, `_types_of`, `_stamp` as a `Vector3i`;
-  `SgPracticeMatch.record_failed` / `record_error`,
-  `SgLocalServer.record_failed` / `_watch_record` (also from
-  `SgTournamentHost`), `SgLobby._on_record_failed` / `_record_problems`,
-  `SgDuelView.flash_host_note`. Tests: `test_mpn_02_writer.gd` (kept rows),
-  `tests/ui/test_mpn_02_lan_record.gd`.
 
 ## 0.70.18, folded (2026-11-29) — older packs accepted again
 
@@ -6715,7 +6722,7 @@ pipe, for a program that speaks the Model Context Protocol.
   `GraveyardView.Z` 85 (`game/duel/graveyard_view.gd`) over every duel
   window and under the Situation Bar's 90, the DuelScreen parking the
   view before the bar in its tree on open (picking is tree order; since
-  issue #20 only while TARGETING, see 0.70.19); a
+  issue #20 only while TARGETING, see 0.70.20); a
   double click's second press closes nothing, the dim closes on the
   release of a press it took, and a Done button (`DONE_SIZE`) stands
   under the shelves; `EffectIntent.stacks` / `aura_repeats` /
