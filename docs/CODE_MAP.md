@@ -3772,7 +3772,8 @@ Python or open a command window in the game folder.
   row and the Card Packs page, from the game with the 1997 skin, no card
   art. `pages/.gdignore` keeps the folder out of the Godot project.
 - `.github/workflows/pages.yml`: deploys `pages/` alone to GitHub Pages
-  (source: GitHub Actions); `docs/` is not published.
+  (source: GitHub Actions) in two jobs, `build` uploading the site and
+  `deploy` publishing it; `docs/` is not published.
 - `docs/card-art-and-packs.md`: the Mac's own `python3` is too old (the
   tools stop with `TypeError: unsupported operand type(s) for |`), and
   python.org's Python needs **Install Certificates.command** once before

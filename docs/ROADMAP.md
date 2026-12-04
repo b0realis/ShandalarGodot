@@ -22991,6 +22991,13 @@ and the other player's free redraw (#21). `docs/handhelds.md`: the
 graveyard and the bar. `DeckLab/README.md`: default-rules baselines from
 before 0.70.20 may differ where mana floats.
 
+The Pages deploy of that commit failed four times in a row: in its one
+job, `deploy-pages` asked for the uploaded site a third of a second after
+the upload and was told there was none (the same action versions found it
+on 2026-12-02; GitHub's status page showed no incident). `pages.yml` now
+has two jobs, `build` uploading and `deploy` publishing on a runner of its
+own, as GitHub's own Pages templates do.
+
 ## 2026-12-02 — the guide and the README brought up to date
 
 The owner: "Go one pass over github pages and update stale docs". The
