@@ -2238,3 +2238,42 @@ unchanged, and so is "one redraw each". The Embark line and tooltip and
 the Help's Campaign Settings page say so. Pinned by
 `tests/unit/test_b_w2_adventure_engine.gd` and
 `tests/ui/test_b_w2_adventure_duel_screen.gd`.
+
+### Follow-up: Random quest spell (2026-12-04)
+
+The owner: *"The quests where you bring a coloured spell were chosen by
+random in original. We have a picker now? Lets add switch to campaign
+settings on embark screen - keep random quest spell picker on/off (with
+off default)."* Since 2026-11-26 the hero picks the card a card quest
+takes (`QuestCardPane`).
+
+What 1997 did (rlerrr's decompilation): no die is cast. Arriving at the
+keeper's town, `VisitTownSlot` (`visitLocation.c` 4463–4487) asks
+`FindDeckSlotForQuestColorAndType` (`adventureWorldUi.c` 428–451), which
+walks the hero's 500 card slots from the first and returns the first card
+of the quest's colour and class. It reads every slot: a card in the deck
+and one outside it (the `0x4000` bit a card outside the deck wears, set at
+`visitLocation.c` 4158) alike. The card goes unasked (`RemoveDeckSlot`).
+The slots are kept sorted by the card's type byte, colour and the first
+letter of its name (`AddCardToDeckSorted`, `duel.c` 1839–1889), so which
+card went was fixed but looked like chance to a player.
+
+The setting: a Campaign Settings box, **Random quest spell** (the row
+`QuestSpell`, last), off for a new adventure; **As 1997 ticks it** (the
+1997 game gave the hero no say). Ticked, the keeper's town says "The
+keeper asks for a …" on arriving, opens no picker and takes nothing; its
+choice reads **Give a random spell**. Pressed, `Quests.draw_card_for_quest`
+draws one of the hero's cards that fit on the adventure's dice
+(`player.dice`, `MsvcRandom`): 1997's pool, in a deck or not, each copy
+one chance. The card is given at once as the picker gives one
+(`Quests.complete_at` with its name: the copy no deck holds first, the
+amulet, the link, the journal, `DeckRescue`), before anything is shown, so
+no skip or save can change it. Then `QuestCardReel` shows it: the cards
+that fit flick past in a small card frame, slower and slower, and stop on
+the card drawn (about 1.5 s); any click, key or pad button skips it, and
+it plays only when the Options' Transitions do (never headless). The
+offer's third line and the wise man's reminder say the card is drawn at
+random. Saved as `hero.random_quest_spell`; a save from before reads off
+(the format stays 9). Pinned by `tests/unit/test_c1204_random_quest_spell.gd`,
+`tests/ui/test_c1204_random_quest_spell_ui.gd` and
+`tests/ui/test_c19_A1_campaign_settings.gd`.

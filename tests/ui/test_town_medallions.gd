@@ -97,7 +97,8 @@ func test_each_choice_stands_under_its_1997_picture() -> void:
 		var picture := holder._picture.get_global_rect()
 		var button := holder.button.get_global_rect()
 		assert_lt(picture.position.y, button.position.y, action + ": the picture over the button")
-		assert_almost_eq(picture.get_center().x, button.get_center().x, 1.0, action + ": centred over it")
+		assert_almost_eq(picture.position.x + holder._middle(), button.get_center().x, 1.0,
+			action + ": the button centred under the ring")
 
 
 func test_a_medallion_is_the_picture_in_its_ring_as_1997_drew_it() -> void:
@@ -157,15 +158,15 @@ func test_without_the_sheets_the_choices_are_buttons_as_before() -> void:
 	assert_eq(String(pane._choices.get_child(0).name), "Choice_buy")
 
 
-func test_only_a_town_s_choices_wear_medallions() -> void:
+func test_a_choice_without_a_scene_stays_a_button() -> void:
 	_sheets()
 	var pane := VisitPane.new()
-	pane.place = {"kind": "castle", "name": "A Castle", "subtitle": "Castle", "picture": "", "lines": [],
-		"actions": [["leave", "Well... No.", true], ["enter", "Yes, enter the castle.", true]]}
+	pane.place = {"kind": "place", "name": "A Place", "subtitle": "A plugin's", "picture": "", "lines": [],
+		"actions": [["leave", "Leave", true], ["won", "Continue", true]]}
 	add_child_autofree(pane)
 	await get_tree().process_frame
 	for child in pane._choices.get_children():
-		assert_true(child is Button, "1997 asked at a castle with words alone")
+		assert_true(child is Button, "%s: no scene for it" % child.name)
 
 
 func test_a_2x_skin_composes_at_its_own_resolution() -> void:
@@ -184,3 +185,122 @@ func test_a_2x_skin_composes_at_its_own_resolution() -> void:
 	assert_eq(made.get_image().get_size(), Vector2i(208, 156))
 	assert_eq(float(made.get_meta("feet")), 56.0)
 	assert_eq(made.get_image().get_pixel(200, 140).r8, 30, "the scene at its own place, doubled")
+
+
+# ------------------------------------ the other places (owner, 2026-12-04) --
+
+func _place(kind: String, actions: Array, picture := "") -> VisitPane:
+	var pane := VisitPane.new()
+	pane.place = {"kind": kind, "name": "Somewhere", "subtitle": kind, "picture": picture, "lines": [],
+		"actions": actions}
+	add_child_autofree(pane)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	return pane
+
+
+func test_the_scenes_1997_never_drew_dress_the_other_places() -> void:
+	assert_eq(TownMedallion.scene_for({"kind": "castle", "picture": "visit_castle_red"}, "enter"), 19,
+		"a castle's way in is the doorway of its color")
+	for pair in [["black", 7], ["blue", 18], ["green", 20], ["white", 21]]:
+		assert_eq(TownMedallion.scene_for({"kind": "castle", "picture": "visit_castle_" + pair[0]}, "enter"),
+			pair[1], pair[0])
+	assert_eq(TownMedallion.scene_for({"kind": "castle"}, "leave"), 11, "Well... No.: the open land")
+	assert_eq(TownMedallion.scene_for({"kind": "dungeon"}, "enter"), 10, "the cave mouth")
+	assert_eq(TownMedallion.scene_for({"kind": "ruled"}, "duel"), 12, "the iron gate")
+	assert_eq(TownMedallion.scene_for({"kind": "lair"}, "oasis"), 17, "the stream")
+	assert_eq(TownMedallion.scene_for({"kind": "wiseman"}, "copy"), 8, "the chapel")
+	assert_eq(TownMedallion.scene_for({"kind": "lair"}, "won"), -1, "a Continue stays bare")
+	assert_eq(TownMedallion.scene_for({"kind": "place"}, "leave"), -1, "a place of a plugin's own: none")
+	_sheets()
+	var pane: VisitPane = await _place("castle",
+		[["leave", "Well... No.", true], ["enter", "Yes, enter the castle.", true]], "visit_castle_green")
+	var door := _holder(pane, "enter")
+	assert_not_null(door)
+	assert_eq(_scene_grey(door._picture.texture), 200, "the green doorway, scene 20")
+	assert_eq(_scene_grey(_holder(pane, "leave")._picture.texture), 110, "the open land, scene 11")
+
+
+func test_a_meeting_wears_them_and_still_reads_its_ids() -> void:
+	_sheets()
+	var setup := AdventureSetup.new()
+	setup.player_name = "Medallion"
+	setup.color = "green"
+	setup.difficulty = 0
+	setup.walker = "male"
+	setup.seed_text = "1204"
+	var record := setup.resolve({})
+	var hero := AdventurePlayer.begin(record, AdventureSetup.make_world(record))
+	hero.monsters = []
+	var meeting := EncounterPane.new()
+	meeting.player = hero
+	meeting.meeting = CreatureMeeting.meet(hero, 1, 1)
+	add_child_autofree(meeting)
+	await get_tree().process_frame
+	meeting.offer([["duel", "Duel this Troll.", true], ["pay", "Pay 50 gold.", true], ["go", "Continue", true]])
+	await get_tree().process_frame
+	assert_eq(meeting.choice_ids(), ["duel", "pay", "go"] as Array[String], "the ids through the holders")
+	assert_true(meeting._choices.get_child(0) is TownMedallion, "Duel under the iron gate")
+	assert_true(meeting._choices.get_child(2) is Button, "Continue bare")
+
+
+func test_the_button_stands_centred_under_the_ring() -> void:
+	_sheets()
+	var pane: VisitPane = await _town()
+	for action in ["buy", "deck", "food"]:
+		var holder := _holder(pane, action)
+		var ring_middle := holder._picture.get_global_rect().position.x + holder._middle()
+		assert_almost_eq(ring_middle, holder.button.get_global_rect().get_center().x, 1.0,
+			action + ": the button's middle under the ring's")
+	# The made-up ring fills its 94-wide frame: its middle is 47 from the
+	# picture's left, not the 52 of the 104-wide picture.
+	assert_almost_eq(float(TownMedallion.medallion(3, 0).get_meta("middle")), 47.0, 0.01)
+
+
+func _ring_x(holder: TownMedallion) -> float:
+	return holder._picture.get_global_rect().position.x + holder._middle()
+
+
+func test_medallions_on_one_line_stand_evenly_apart() -> void:
+	_sheets()
+	var pane: VisitPane = await _place("town", [["buy", "Buy Cards", true],
+		["deck", "Edit deck/Sell cards", true], ["leave", "Leave", true]])
+	for i in 4:
+		await get_tree().process_frame
+	var rings: Array[float] = []
+	for action in ["buy", "deck", "leave"]:
+		rings.append(_ring_x(_holder(pane, action)))
+	assert_almost_eq(rings[1] - rings[0], rings[2] - rings[1], 1.0,
+		"the rings' middles evenly apart, short and long words alike")
+	for action in ["buy", "deck", "leave"]:
+		var holder := _holder(pane, action)
+		assert_almost_eq(_ring_x(holder), holder.button.get_global_rect().get_center().x, 1.0,
+			action + ": its button still centred under it")
+	var gap := float(pane._choices.get_theme_constant("h_separation"))
+	var buy := _holder(pane, "buy").button.get_global_rect()
+	var deck := _holder(pane, "deck").button.get_global_rect()
+	assert_gte(deck.position.x - buy.end.x, gap - 0.5, "no two buttons closer than the row's gap")
+
+
+func test_a_row_that_cannot_hold_them_evenly_keeps_its_own_spacing() -> void:
+	_sheets()
+	var long := "A very long choice of many words indeed, longer than the row"
+	var pane: VisitPane = await _place("town", [["buy", long, true], ["deck", long, true],
+		["leave", long, true]])
+	for i in 4:
+		await get_tree().process_frame
+	for action in ["buy", "deck", "leave"]:
+		assert_eq(_holder(pane, action).pad_right, 0.0, action + ": no room kept")
+
+
+func test_medallions_fold_away_when_the_pane_cannot_fit() -> void:
+	_sheets()
+	var pane: VisitPane = await _town()
+	var row: Container = pane._choices
+	assert_true(TownMedallion.fold(row), "folded")
+	await get_tree().process_frame
+	var buy := _holder(pane, "buy")
+	assert_true(buy.folded)
+	assert_false(buy._picture.visible, "the picture put away")
+	assert_eq(buy.get_combined_minimum_size(), buy.button.get_combined_minimum_size(), "the button alone")
+	assert_false(TownMedallion.fold(row), "nothing more to fold")

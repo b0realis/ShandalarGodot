@@ -525,6 +525,10 @@ func _fit() -> void:
 	var words := _said.get_combined_minimum_size().y if shown else 0.0
 	var held := _said_scroll.custom_minimum_size.y if shown else 0.0
 	var rest := get_combined_minimum_size().y - _art.custom_minimum_size.y - held
+	# Not even the least picture fits: the choices' medallions give way first
+	# ([method TownMedallion.fold]).
+	if (room - rest - words) / PICTURE.y < LEAST and TownMedallion.fold(_choices):
+		return
 	var grow := clampf((room - rest - words) / PICTURE.y, LEAST, _most)
 	if shown:
 		var want := ceilf(minf(words, maxf(WORDS_LEAST, room - rest - PICTURE.y * grow)))
@@ -579,14 +583,16 @@ func has_picture() -> bool:
 func _fill_choices() -> void:
 	# Out now, freed after: the button pressed may be the one replaced.
 	PaneStyle.drop_children(_choices)
-	# A village's, town's or city's choices stand under their 1997
-	# medallions when the skin has them ([TownMedallion]; ours, the owner's
-	# word of 2026-12-04).
-	var town := String(place.get("kind", "")) in KINDS
+	# The choices stand under their 1997 medallions when the skin has them
+	# ([TownMedallion]: a town's as 1997 drew them, the other places' with
+	# the scenes 1997 never drew; ours, the owner's words of 2026-12-04),
+	# evenly spaced when they fit on one line.
 	for action in place.get("actions", []):
 		var choice := _button(String(action[1]), String(action[0]))
 		choice.disabled = not bool(action[2])
-		_choices.add_child(TownMedallion.wrap(choice, String(action[0]), k) if town else choice)
+		_choices.add_child(TownMedallion.wrap_scene(choice,
+			TownMedallion.scene_for(place, String(action[0])), k))
+	TownMedallion.keep_even(_choices)
 	_note.text = ""
 
 

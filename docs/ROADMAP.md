@@ -22804,6 +22804,27 @@ unchanged: the version number in the fingerprint already parts 0.70.19
 from 0.70.18, and players of the two are told they need the same version.
 GitHub issues #21 and #22 and MPN 0.2 (2026-12-04) went in the same way.
 
+## 2026-12-04 — Random quest spell (0.70.19)
+
+The owner: "The quests where you bring a coloured spell were chosen by
+random in original. We have a picker now? Lets add switch to campaign
+settings on embark screen - keep random quest spell picker on/off (with
+off default). The off is a picker as now. With on - the pick button is
+replaced by random spell selection button and then with some nice small
+random art the random Card is selected". What 1997 did (rlerrr's
+decompilation): at the keeper's town `VisitTownSlot` (visitLocation.c
+4463-4487) took, unasked, the FIRST card of the quest's color and class
+in the hero's collection (`FindDeckSlotForQuestColorAndType`,
+adventureWorldUi.c 428-451), decks included — the collection kept sorted
+by type, color and name, so it looked random and was not. Ours: the
+Campaign Settings box "Random quest spell" (off for a new adventure,
+ticked by As 1997, `hero.random_quest_spell`, save format 9): on, the
+town's choice is "Give a random spell" — one die on the adventure's dice
+over every fitting card, in a deck or not, each copy alike, the card
+given before a 1.5 s reel of the fitting cards shows it (skipped by any
+press; off with the Transitions; never headless); off, the picker as
+before.
+
 ## 2026-12-04 — every 1997 icon in the skin; the town medallions (0.70.19)
 
 The owner: "inspect if we can incorporate beautiful original icons that were
@@ -22839,8 +22860,21 @@ ingame".
   1.5x): lit on hover, sunk on press, grey when it cannot be taken (ours,
   the unused grey row); a click on the picture takes the choice. Without
   the sheets, the buttons as before.
-- Open: whether the unused scenes (cave, gates, chapel …) dress castles,
-  dungeons and lairs — 1997 gave them none; the owner's call.
+- The owner's follow-ups: "center the button with the image and make even
+  spacing between imaged buttons" — the button under the ring's own middle
+  (the ring is not centred in its frame), the medallions of a row at one
+  pitch (`TownMedallion.even_out`: each holder keeps room after itself; a
+  row that cannot hold them evenly on one line keeps its own spacing); and
+  "use the rest for other popup windows we have and other world
+  encounters" — the owner's pick of the proposal: a castle's way in its
+  color's doorway (black 7, blue 18, green 20, red 19, white 21), leaving
+  the open land (11), a dungeon's cave mouth (10), a duel the iron gate
+  (12), the lairs' (13 ghost, 6 miners, 3 nomads, 17 oasis), the wise
+  man's (14, 8, 15, 1), a creature met on the road (12 duel, 0 pay or
+  tribute, 5 riddle, 4 change ante, 11 leave), inside a dungeon (10, 15,
+  4, 5); a plain Continue stays bare. A pane that cannot fit the window
+  even at its least picture folds its medallions away
+  (`TownMedallion.fold`, the visit, meeting and dungeon panes).
 
 ## 2026-12-04 — MPN: the recorder's cost, the LAN host told (0.70.19)
 

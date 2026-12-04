@@ -249,6 +249,10 @@ var life_checked_at_phase_end := false
 ## AdventurePlayer.mulligan_any_hand]) — the owner's setting of 2026-12-02
 ## (issue #18); off for a new adventure and under As 1997.
 var mulligan_any_hand := false
+## RANDOM QUEST SPELL ([member AdventurePlayer.random_quest_spell]) — the
+## owner's setting of 2026-12-04; off for a new adventure (the picker), on
+## under As 1997 (1997 chose the card itself, unasked).
+var random_quest_spell := false
 var seed_text := ""
 ## The walking figure's colours, `{part: key}` ([HeroColors]); a part not
 ## named keeps its 1997 colour.
@@ -444,6 +448,7 @@ func resolve(pack_versions: Dictionary, rolled := 0) -> Dictionary:
 		"ascetic": ascetic,
 		"life_checked_at_phase_end": life_checked_at_phase_end,
 		"mulligan_any_hand": mulligan_any_hand,
+		"random_quest_spell": random_quest_spell,
 		"playmat": {"color": playmat_color_shown(), "type": style},
 		"packs": chosen_packs,
 		"adventures": AdventurePlayer.ticked_rows(lands),
@@ -550,6 +555,7 @@ func remember() -> void:
 	Settings.set_value(KEY_PREFIX + "ascetic", ascetic, false)
 	Settings.set_value(KEY_PREFIX + "life_checked_at_phase_end", life_checked_at_phase_end, false)
 	Settings.set_value(KEY_PREFIX + "mulligan_any_hand", mulligan_any_hand, false)
+	Settings.set_value(KEY_PREFIX + "random_quest_spell", random_quest_spell, false)
 	Settings.set_value(KEY_PREFIX + "difficulty", difficulty)
 
 
@@ -605,6 +611,8 @@ static func restore(installed: Array[String]) -> AdventureSetup:
 	setup.life_checked_at_phase_end = life_kept is bool and bool(life_kept)
 	var mulligan_kept: Variant = Settings.get_value(KEY_PREFIX + "mulligan_any_hand", false)
 	setup.mulligan_any_hand = mulligan_kept is bool and bool(mulligan_kept)
+	var random_kept: Variant = Settings.get_value(KEY_PREFIX + "random_quest_spell", false)
+	setup.random_quest_spell = random_kept is bool and bool(random_kept)
 	return setup
 
 
@@ -613,7 +621,7 @@ static func restore(installed: Array[String]) -> AdventureSetup:
 const REMEMBERED: Array[String] = ["portrait", "name", "walker", "color",
 	"playmat_color", "playmat_type", "packs", "plugins", "expanded_adventure", "difficulty", "figure_colors", "card_rule", "copy_limit",
 	"life_rule", "card_hold", "ban_list", "all_trader_cards", "sieges", "creatures", "life_start", "ascetic",
-	"life_checked_at_phase_end", "mulligan_any_hand"]
+	"life_checked_at_phase_end", "mulligan_any_hand", "random_quest_spell"]
 
 
 ## Forget the remembered hero, so the screen opens on the defaults.

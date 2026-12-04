@@ -536,12 +536,28 @@ builders.
 - `game/adventure/world/town_medallion.gd` (`TownMedallion`): a town's
   choice under its 1997 medallion, from `town_medallions` and `town_rings`
   (the owner: "lets try to use them above our buttons for decor", at 1997's
-  size): `SCENES` (1997's frames for each choice), `medallion` (the picture
-  in its blue, lit or grey ring, composed once, 1x and 2x skins), `wrap`
-  (the button under it; the button alone without the sheets), `button_of`
-  (`VisitPane.letter_choice` / `drop_letter` look through it). `VisitPane._fill_choices`
-  wraps a village's, town's or city's choices. Tests:
+  size): `SCENES` (1997's frames for each choice), `PLACE_SCENES`,
+  `CASTLE_DOORS`, `MEETING_SCENES`, `ROOM_SCENES` (the scenes 1997 never
+  drew, the owner's pick), `scene_for`, `medallion` (the picture in its
+  blue, lit or grey ring, composed once, 1x and 2x skins; its `feet` and
+  the ring's `middle`), `wrap` / `wrap_scene` (the button under it; the
+  button alone without the sheets), `button_of` (`VisitPane.letter_choice`
+  / `drop_letter`, the panes' `choice_ids` look through it), `even_out` /
+  `keep_even` (one pitch for a row's medallions), `fold` (put away when the
+  pane cannot fit). `VisitPane._fill_choices`, `EncounterPane.offer` and
+  `DungeonPane.offer` wrap their choices; their `_fit` folds. Tests:
   `tests/ui/test_town_medallions.gd`.
+- Random quest spell (2026-12-04, the owner: "lets add switch to campaign
+  settings on embark screen - keep random quest spell picker on/off (with
+  off default)"): `game/adventure/world/quest_card_reel.gd`
+  (`QuestCardReel`: the short reel of the fitting cards that shows the one
+  drawn, skipped by any press, off with the Transitions);
+  `Quests.draw_card_for_quest` (one die on the adventure's dice over every
+  fitting card, in a deck or not); `WorldScreen.give_random_quest_card` /
+  `QUEST_RANDOM_CHOICE`; `AdventurePlayer.random_quest_spell` /
+  `AdventureSetup.random_quest_spell`; the Embark's `QuestSpell` row
+  (`_build_quest_spell`, `choose_random_quest_spell`; As 1997 ticks it).
+  Tests: `tests/**/test_c1204_*.gd`.
 - `tools/upscale_skin.py`: `ALONE_SHEETS` — the new sheets upscaled frame
   by frame, each frame alone; an opaque sheet stays RGB.
 - `tools/skin_catalogue.py`: the new keys' notes; `docs/skin-catalogue.txt`

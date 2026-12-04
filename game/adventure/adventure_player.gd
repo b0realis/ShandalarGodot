@@ -63,7 +63,9 @@ extends RefCounted
 ## a ticked plugin's kind in its row of `hero.adventures`; a save from before
 ## reads none and every row an island's. Version 9 also carries Mulligan any
 ## hand (issue #18, 2026-12-02), `hero.mulligan_any_hand` ([member
-## mulligan_any_hand]); absent, off — the version is unchanged.
+## mulligan_any_hand]); absent, off — the version is unchanged. And Random
+## quest spell (2026-12-04), `hero.random_quest_spell` ([member
+## random_quest_spell]); absent, off — the version unchanged again.
 const FORMAT := "shandalar-adventure"
 const FORMAT_VERSION := 9
 ## Where the adventures are saved (tests point it elsewhere): this folder
@@ -349,6 +351,14 @@ var life_checked_at_phase_end := false
 ## such hand went back). Applied by [method
 ## CreatureMeeting.campaign_rules]. An adventure from before the choice: off.
 var mulligan_any_hand := false
+## RANDOM QUEST SPELL, chosen at the Embark [ours, the owner's word of
+## 2026-12-04: *"keep random quest spell picker on/off (with off
+## default)"*]: on, a card quest's town draws the card it takes at random
+## among all the hero's cards that fit, on the adventure's dice ([method
+## Quests.draw_card_for_quest]), the town's choice "Give a random spell"
+## ([method WorldScreen.give_random_quest_card]); off, the hero picks it
+## ([QuestCardPane]). An adventure from before the choice: off.
+var random_quest_spell := false
 
 
 # --------------------------------------------------------------- where --
@@ -609,6 +619,7 @@ static func begin(record: Dictionary, made: ShandalarWorld) -> AdventurePlayer:
 	player.ascetic = record.get("ascetic") is bool and bool(record.get("ascetic"))
 	player.life_checked_at_phase_end = _flag(record.get("life_checked_at_phase_end"))
 	player.mulligan_any_hand = _flag(record.get("mulligan_any_hand"))
+	player.random_quest_spell = _flag(record.get("random_quest_spell"))
 	player.playmat = (record.get("playmat", {}) as Dictionary).duplicate(true)
 	player.packs = (record.get("packs", []) as Array).duplicate(true)
 	player.adventures = _cleaned_adventures(record.get("adventures"))
@@ -1061,6 +1072,7 @@ func to_dict(include_regions := true) -> Dictionary:
 			"creatures": creatures, "life_start": life_start, "ascetic": ascetic,
 			"life_checked_at_phase_end": life_checked_at_phase_end,
 			"mulligan_any_hand": mulligan_any_hand,
+			"random_quest_spell": random_quest_spell,
 			"playmat": playmat, "packs": packs, "adventures": adventures},
 		"where": {"x": position.x, "y": position.y, "tile": [tile().x, tile().y],
 			"facing": facing, "entered": [entered_tile.x, entered_tile.y]},
@@ -1232,6 +1244,8 @@ static func _read_hero(player: AdventurePlayer, hero: Dictionary) -> void:
 	player.life_checked_at_phase_end = _flag(hero.get("life_checked_at_phase_end"))
 	# A save from before Mulligan any hand (2026-12-02): off, 1997's.
 	player.mulligan_any_hand = _flag(hero.get("mulligan_any_hand"))
+	# A save from before Random quest spell (2026-12-04): off, the picker.
+	player.random_quest_spell = _flag(hero.get("random_quest_spell"))
 	player.playmat = _whole(_object(hero.get("playmat")))
 	player.packs = _whole(_list(hero.get("packs")))
 	player.adventures = _cleaned_adventures(hero.get("adventures"))

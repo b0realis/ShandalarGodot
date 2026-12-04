@@ -240,6 +240,20 @@ const MULLIGAN_ON_LINE := "Any opening hand may be redrawn, one card fewer each 
 const MULLIGAN_OFF_LINE := "One free redraw if either hand has no land or all land, as in 1997."
 const MULLIGAN_SUMMARY := "Mulligan any hand: an opening hand may be redrawn, one card fewer each time."
 const MULLIGAN_SHORT := "Mulligan any hand"
+## RANDOM QUEST SPELL [ours, the owner's word of 2026-12-04: *"keep random
+## quest spell picker on/off (with off default)"*]: a box ([member
+## AdventurePlayer.random_quest_spell]); ticked, a card quest's card is
+## drawn at random ([method Quests.draw_card_for_quest]) instead of picked
+## ([QuestCardPane]). As 1997 ticks it: 1997 chose the card itself, unasked
+## (the first that fit in its own order, `FindDeckSlotForQuestColorAndType`,
+## adventureWorldUi.c 428–451) — the hero had no say, as here.
+var _quest_spell: CheckBox
+const QUEST_SPELL_BOX := "Random quest spell"
+const QUEST_SPELL_TIP := "Ticked, when a quest asks you to bring a card of a color and kind, the keeper's town offers Give a random spell: one of your cards that fit is drawn at random, in a deck or not, each copy as likely as any other, and given at once; a short reel of the cards shows which. As in 1997, you do not choose; the 1997 game took such a card itself as you arrived. Unticked, you choose the card to give from a list, or keep them all for now."
+const QUEST_SPELL_ON_LINE := "A card quest's card is drawn at random from all that fit."
+const QUEST_SPELL_OFF_LINE := "You choose which card a card quest takes."
+const QUEST_SPELL_SUMMARY := "Random quest spell: a card quest's card is drawn at random from all that fit."
+const QUEST_SPELL_SHORT := "Random quest spell"
 ## THE ASCETIC HERO [ours, the owner's ruling of 2026-10-29]: a box.
 var _ascetic: CheckBox
 const ASCETIC_BOX := "Eat half as much"
@@ -837,6 +851,7 @@ func _build_settings() -> Control:
 	body.add_child(_build_negative_life())
 	body.add_child(_build_mulligan())
 	body.add_child(_build_ascetic())
+	body.add_child(_build_quest_spell())
 	_as_1997 = _settings_dialog.add_button(AS_1997_WORDS)
 	_as_1997.name = "As1997"
 	_as_1997.custom_minimum_size.x = 120
@@ -861,16 +876,19 @@ const SETTINGS_TITLE := "Campaign Settings"
 const SETTINGS_BUTTON := "Campaign Settings..."
 ## The rows, in the owner's order (2026-10-29), by the names of their
 ## choices' nodes; Negative life is survivable (2026-11-13) under the
-## starting life, the other row of the duels' life.
+## starting life, the other row of the duels' life; Random quest spell
+## (2026-12-04) last, a row of the world's.
 const SETTING_ROWS: Array[String] = ["LifeRule", "CardRule", "BanList", "AllTraderCards", "CardHold", "Sieges",
-	"Creatures", "LifeStart", "NegativeLife", "Mulligan", "Ascetic"]
+	"Creatures", "LifeStart", "NegativeLife", "Mulligan", "Ascetic", "QuestSpell"]
 const AS_1997_WORDS := "As 1997"
-const AS_1997_TIP := "Reset these campaign settings to their 1997 choices: reload allowed, copies not counted, the 1998 ban list, original traders, a 500-card bag, accelerating sieges, hunting creatures, links-only life, negative life survivable, the 1997 mulligan and normal food use. The ban list is inactive under this card rule. Selected card packs are unchanged."
+const AS_1997_TIP := "Reset these campaign settings to their 1997 choices: reload allowed, copies not counted, the 1998 ban list, original traders, a 500-card bag, accelerating sieges, hunting creatures, links-only life, negative life survivable, the 1997 mulligan, normal food use and a random quest spell. The ban list is inactive under this card rule. Selected card packs are unchanged."
 ## WHAT "AS 1997" CHOOSES, each row the 1997 game's own: the card rule as
 ## it shipped (no copy limit), the 500-card bag, the sieges' 1997 clock, the
 ## creatures hunting, a life for each link, the food as eaten, and life
 ## checked as each phase ends (the 1997 rules' own, manual p.174: Negative
-## life is survivable). Two rows had
+## life is survivable), and a card quest's card not the hero's to pick
+## (Random quest spell: 1997 took the first that fit, unasked —
+## adventureWorldUi.c 428–451, visitLocation.c 4463–4487). Two rows had
 ## no choice in 1997 and take the nearest: the final battle "Reload
 ## allowed" (1997 ended the program after the battle and its Resume took up
 ## the last save, from before the fifth castle — a retry from further back,
@@ -880,7 +898,7 @@ const AS_1997 := {"life_rule": AdventurePlayer.LIFE_RELOAD, "card_rule": Adventu
 	"ban_list": ClassicBans.OLD, "all_trader_cards": false, "card_hold": AdventurePlayer.HOLD_1997,
 	"sieges": AdventurePlayer.SIEGES_1997, "creatures": AdventurePlayer.CREATURES_HUNT,
 	"life_start": AdventurePlayer.START_LINKS, "life_checked_at_phase_end": true,
-	"mulligan_any_hand": false, "ascetic": false}
+	"mulligan_any_hand": false, "ascetic": false, "random_quest_spell": true}
 
 
 ## A SETTING'S ROW: its name, dim, in a column of its own and beside it
@@ -1306,6 +1324,42 @@ func _show_ascetic() -> void:
 	_show_settings_summary()
 
 
+## RANDOM QUEST SPELL [ours, the owner's word of 2026-12-04]: a box, off
+## for a new adventure, ticked by As 1997 ([member
+## AdventureSetup.random_quest_spell]).
+func _build_quest_spell() -> Control:
+	_quest_spell = CheckBox.new()
+	_quest_spell.text = QUEST_SPELL_BOX
+	_quest_spell.add_theme_color_override("font_color", OriginalDialog.CHOICE)
+	_quest_spell.add_theme_color_override("font_hover_color", OriginalDialog.CHOICE_LIT)
+	_quest_spell.add_theme_color_override("font_pressed_color", OriginalDialog.CHOICE_LIT)
+	_quest_spell.add_theme_color_override("font_hover_pressed_color", OriginalDialog.CHOICE_LIT)
+	_quest_spell.add_theme_color_override("font_focus_color", OriginalDialog.CHOICE_LIT)
+	_quest_spell.add_theme_font_size_override("font_size", 15)
+	_quest_spell.add_theme_icon_override("checked", UiChrome.check_icon(true))
+	_quest_spell.add_theme_icon_override("unchecked", UiChrome.check_icon(false))
+	_quest_spell.tooltip_text = QUEST_SPELL_TIP
+	var row := _setting_row("QuestSpell", "Quest spell", _quest_spell)
+	_quest_spell.toggled.connect(choose_random_quest_spell)
+	_show_quest_spell()
+	return row
+
+
+## Random quest spell chosen ([param on]) or not.
+func choose_random_quest_spell(on: bool) -> void:
+	setup.random_quest_spell = on
+	_show_quest_spell()
+
+
+func _show_quest_spell() -> void:
+	if _quest_spell == null:
+		return
+	_quest_spell.set_pressed_no_signal(setup.random_quest_spell)
+	_explain_line("QuestSpell", QUEST_SPELL_ON_LINE if setup.random_quest_spell
+		else QUEST_SPELL_OFF_LINE, QUEST_SPELL_TIP)
+	_show_settings_summary()
+
+
 ## Every row shown as [member setup] holds it.
 func _show_settings() -> void:
 	_show_life_rule()
@@ -1319,6 +1373,7 @@ func _show_settings() -> void:
 	_show_negative_life()
 	_show_mulligan()
 	_show_ascetic()
+	_show_quest_spell()
 
 
 ## "AS 1997": every row the 1997 game's choice ([constant AS_1997]), at once.
@@ -1334,6 +1389,7 @@ func as_1997() -> void:
 	setup.life_checked_at_phase_end = bool(AS_1997["life_checked_at_phase_end"])
 	setup.mulligan_any_hand = bool(AS_1997["mulligan_any_hand"])
 	setup.ascetic = bool(AS_1997["ascetic"])
+	setup.random_quest_spell = bool(AS_1997["random_quest_spell"])
 	_show_settings()
 
 
@@ -1416,6 +1472,8 @@ static func settings_line(chosen: AdventureSetup) -> String:
 		parts.append(MULLIGAN_SHORT)
 	if chosen.ascetic:
 		parts.append(ASCETIC_SHORT)
+	if chosen.random_quest_spell:
+		parts.append(QUEST_SPELL_SHORT)
 	if chosen.card_hold == AdventurePlayer.HOLD_UNLIMITED:
 		parts.append(HOLD_SHORT)
 	if chosen.all_trader_cards:
@@ -1438,7 +1496,8 @@ static func settings_words(chosen: AdventureSetup) -> String:
 		"Starting life: %s" % START_NAMES[AdventurePlayer.life_start_of(chosen.life_start)],
 		"Negative life is survivable: %s" % ("on" if chosen.life_checked_at_phase_end else "off"),
 		"Mulligan any hand: %s" % ("on" if chosen.mulligan_any_hand else "off"),
-		"Ascetic hero: %s" % ("on" if chosen.ascetic else "off")]
+		"Ascetic hero: %s" % ("on" if chosen.ascetic else "off"),
+		"Random quest spell: %s" % ("on" if chosen.random_quest_spell else "off")]
 	return "\n".join(lines)
 
 
@@ -2169,6 +2228,8 @@ func summary(record: Dictionary) -> String:
 		lines.append(MULLIGAN_SUMMARY)
 	if record.get("ascetic") is bool and bool(record.get("ascetic")):
 		lines.append(ASCETIC_SUMMARY)
+	if record.get("random_quest_spell") is bool and bool(record.get("random_quest_spell")):
+		lines.append(QUEST_SPELL_SUMMARY)
 	if record.get("all_trader_cards") is bool and bool(record.get("all_trader_cards")):
 		lines.append(TRADER_ON_LINE)
 	lines.append("World seed %s." % String(record.get("seed_text", str(record["seed"]))))

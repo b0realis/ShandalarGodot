@@ -187,6 +187,10 @@ var result := {}
 
 var _title: Label
 var _choices: HFlowContainer
+## The choices' medallions put away for this board: the window too small
+## for them ([method _fit]); every choice offered after stays folded, so the
+## pane keeps its size.
+var _medallions_folded := false
 var _box: PanelContainer
 var _box_words: Label
 var _box_answers: HFlowContainer
@@ -338,6 +342,11 @@ func _fit() -> void:
 	var room := get_viewport_rect().size
 	_most = clampf((room.x - 120.0) / DungeonView.PAGE.x, LEAST, MOST)
 	var rest := get_combined_minimum_size().y - view.custom_minimum_size.y
+	# Not even the least board fits: the choices' medallions give way first
+	# ([method TownMedallion.fold]).
+	if (room.y - ROOM_MARGIN - rest) / DungeonView.PAGE.y < LEAST and TownMedallion.fold(_choices):
+		_medallions_folded = true
+		return
 	var grow := clampf((room.y - ROOM_MARGIN - rest) / DungeonView.PAGE.y, LEAST, _most)
 	if absf(grow - _factor) * DungeonView.PAGE.y >= 1.0:
 		_set_factor(grow)
@@ -1146,7 +1155,17 @@ func offer(actions: Array) -> void:
 	_guard_until = maxi(_guard_until, Time.get_ticks_msec() + READ_GUARD_MS)
 	PaneStyle.drop_children(_choices)
 	for action in actions:
-		_choices.add_child(_button(String(action[1]), String(action[0]), bool(action[2])))
+		# Under a 1997 scene when the skin has them ([TownMedallion]; ours,
+		# the owner's pick of 2026-12-04): Leave the cave mouth, Stay the
+		# corridor, Swap the arch of the deck, Leave it here the stone door.
+		# The board keeps one size whatever it offers (the pane never swells):
+		# a choice with no scene keeps a medallion's room unseen.
+		var choice := _button(String(action[1]), String(action[0]), bool(action[2]))
+		_choices.add_child(TownMedallion.wrap_scene(choice,
+			int(TownMedallion.ROOM_SCENES.get(String(action[0]), -1)), k, true))
+	if _medallions_folded:
+		TownMedallion.fold(_choices)
+	TownMedallion.keep_even(_choices)
 
 
 func _button(words: String, action: String, ready := true) -> Button:
@@ -1166,7 +1185,7 @@ func choice_ids() -> Array[String]:
 	var out: Array[String] = []
 	for child in _choices.get_children():
 		if not child.is_queued_for_deletion():
-			out.append(String(child.name).trim_prefix("Choice_"))
+			out.append(String(TownMedallion.button_of(child).name).trim_prefix("Choice_"))
 	return out
 
 

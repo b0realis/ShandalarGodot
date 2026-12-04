@@ -233,6 +233,9 @@ func _fit() -> void:
 		return
 	var room := get_viewport_rect().size.y - ROOM_MARGIN
 	var rest := get_combined_minimum_size().y - stage.custom_minimum_size.y
+	# Not even the least page fits: the choices' medallions give way first.
+	if (room - rest) / EncounterStage.PAGE.y < LEAST and TownMedallion.fold(_choices):
+		return
 	var grow := clampf((room - rest) / EncounterStage.PAGE.y, LEAST, minf(_most, _ceiling))
 	if absf(grow - _factor) * EncounterStage.PAGE.y >= 1.0:
 		_set_factor(grow)
@@ -938,7 +941,11 @@ func offer(actions: Array, note_text := "") -> void:
 			var press := input as InputEventMouseButton
 			if press != null and press.double_click:
 				choice.accept_event())
-		_choices.add_child(choice)
+		# Under a 1997 scene when the skin has them ([TownMedallion]; ours,
+		# the owner's word of 2026-12-04: "other world encounters").
+		_choices.add_child(TownMedallion.wrap_scene(choice,
+			int(TownMedallion.MEETING_SCENES.get(String(action[0]), -1)), k))
+	TownMedallion.keep_even(_choices)
 	_note.text = note_text
 	_note.visible = note_text != ""
 
@@ -952,7 +959,7 @@ func choice_ids() -> Array[String]:
 	var out: Array[String] = []
 	for child in _choices.get_children():
 		if not child.is_queued_for_deletion():
-			out.append(String(child.name).trim_prefix("Choice_"))
+			out.append(String(TownMedallion.button_of(child).name).trim_prefix("Choice_"))
 	return out
 
 

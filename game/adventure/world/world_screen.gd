@@ -153,6 +153,11 @@ const CLOSING := CONNECT_DEFERRED | CONNECT_ONE_SHOT
 ## to give ([method open_quest_card]).
 const QUEST_CARD_ACTION := "quest_card"
 const QUEST_CARD_CHOICE := "Give a card for the quest"
+## The same choice with the Campaign Settings' Random quest spell (the
+## owner, 2026-12-04): it gives a card drawn at random ([method
+## give_random_quest_card]) — the same place among the choices, the same
+## letter.
+const QUEST_RANDOM_CHOICE := "Give a random spell"
 ## The places whose entering pushes the creatures back (1997's sites, flag
 ## 0x10: a village, a town, a city, a castle, as a wizard holds them or
 ## not; a dungeon never). [ours] And an optional land's ports and castle as
@@ -300,6 +305,9 @@ var _card_list: CardListPane
 ## The card a card quest asks for, chosen by the hero over the town's pane
 ## ([QuestCardPane], [method open_quest_card]).
 var _quest_card: QuestCardPane
+## The card drawn at random shown as it is given ([QuestCardReel], [method
+## give_random_quest_card]).
+var _quest_reel: QuestCardReel
 var _magic_seller: WorldMagicPane
 var _city_list: CityListPane
 ## The dungeon and castle clues (F4), over the world ([CluesPane]).
@@ -1310,13 +1318,15 @@ func visit(tile: Vector2i, write := true) -> VisitPane:
 		# (adventure_input.c 838–883).
 		WorldCreatures.push_back(player)
 	# A card quest's town [ours]: the card is the hero's to choose
-	# ([method open_quest_card]) — among the town's choices as long as the
-	# quest runs and the hero holds such a card.
+	# ([method open_quest_card]) — or, with Random quest spell, to give
+	# drawn at random ([method give_random_quest_card]) — among the town's
+	# choices as long as the quest runs and the hero holds such a card.
 	var card_town := town >= 0 and String(place["kind"]) in VisitPane.KINDS and Quests.card_wanted_at(player, town)
 	var card_held := card_town and Quests.card_for_quest(player) >= 0
 	if card_held:
 		var actions: Array = place["actions"]
-		actions.insert(maxi(actions.size() - 1, 0), [QUEST_CARD_ACTION, QUEST_CARD_CHOICE, true])
+		actions.insert(maxi(actions.size() - 1, 0), [QUEST_CARD_ACTION,
+			QUEST_RANDOM_CHOICE if player.random_quest_spell else QUEST_CARD_CHOICE, true])
 	_visit = VisitPane.new()
 	_visit.player = player
 	_visit.place = place
@@ -1353,7 +1363,15 @@ func visit(tile: Vector2i, write := true) -> VisitPane:
 			# over the town's pane, free, one to be taken.
 			open_trade(CardTrade.REWARD, town, {"trade": int(arrived["pick"]),
 				"words": " ".join(Array(arrived["lines"]))})
-	if card_held:
+	if card_held and player.random_quest_spell:
+		# Random quest spell: the choice draws and gives; nothing is
+		# drawn on arriving — the keeper only asks.
+		var choice := _visit.find_child("Choice_" + QUEST_CARD_ACTION, true, false) as Button
+		if choice != null:
+			choice.pressed.connect(give_random_quest_card.bind(town))
+		if fresh:
+			_visit.say([Quests.ASK_WORDS % Quests.spell_name(int(player.quest.get("color", 1)), town)])
+	elif card_held:
 		var choice := _visit.find_child("Choice_" + QUEST_CARD_ACTION, true, false) as Button
 		if choice != null:
 			choice.pressed.connect(open_quest_card.bind(town))
@@ -1407,10 +1425,71 @@ func _close_quest_card(slot: int, card_name: String) -> void:
 				_visit.say([Quests.NOT_GIVEN_WORDS % Quests.spell_name(int(player.quest.get("color", 1)), slot)])
 		_sync_rest()
 		return
+	_quest_card_given(slot)
+	_show_quest_done(arrived)
+
+
+## A RANDOM QUEST SPELL GIVEN at the card quest's town [param slot] [ours;
+## the owner, 2026-12-04: *"With on - the pick button is replaced by random
+## spell selection button and then with some nice small random art the
+## random Card is selected :)"*]: the card drawn on the adventure's dice
+## ([method Quests.draw_card_for_quest]) and given at once, as the picker
+## gives one ([method Quests.complete_at] with its name: the copy no deck
+## holds first, the amulet, the link) — before anything is shown, so no
+## press, no skip and no save in between can change which card goes. Then
+## the reel shows it ([QuestCardReel], about 1.5 s, any press skips it;
+## none with the transitions off or headless) and the town comes back with
+## the keeper's words, as after the picker. The reel, or null when none
+## plays or nothing could be given.
+func give_random_quest_card(slot: int) -> QuestCardReel:
+	if _alive(_quest_reel):
+		return _quest_reel
+	if player == null or _alive(_quest_card) or not Quests.card_wanted_at(player, slot):
+		return null
+	var fit: Array[String] = []
+	for row in Quests.cards_for_quest(player):
+		fit.append(String(row["name"]))
+	var card_name := Quests.draw_card_for_quest(player)
+	var arrived := Quests.complete_at(player, slot, card_name) if card_name != "" else {}
+	if arrived.is_empty():
+		return null
+	_quest_card_given(slot)
+	if not QuestCardReel.wanted():
+		_show_quest_done(arrived)
+		return null
+	_quest_reel = QuestCardReel.new()
+	_quest_reel.names = fit
+	_quest_reel.drawn = card_name
+	_quest_reel.k = WorldHud.BIG if hud.big else 1.0
+	add_child(_quest_reel)
+	PaneStyle.centre(_quest_reel)
+	_quest_reel.finished.connect(_close_quest_reel.bind(arrived), CLOSING)
+	_hold()
+	return _quest_reel
+
+
+## The reel over ([param arrived]: what the quest's completion said): gone,
+## and the town as after the picker.
+func _close_quest_reel(arrived: Dictionary) -> void:
+	if _alive(_quest_reel):
+		_quest_reel.queue_free()
+	_quest_reel = null
+	_show_quest_done(arrived)
+
+
+## A card quest's card given at town [param slot] (the picker's or the
+## dice's): the journal's line and a deck left without its last spell
+## rescued.
+func _quest_card_given(slot: int) -> void:
 	player.log_event("quest", "Completed quest at %s" % WorldNames.site_name(world, slot), {"done": true})
 	# A deck the card was the last spell of: a playable one in use, said
 	# on the panel ([DeckRescue], [method _sync_rest]).
 	DeckRescue.rescue(player)
+
+
+## The town after a card quest's card was given: its pane anew with the
+## keeper's words ([param arrived]), the sound, the panel.
+func _show_quest_done(arrived: Dictionary) -> void:
 	# The town's pane anew: its choices as they now stand.
 	if _alive(_visit):
 		_visit.queue_free()
@@ -1475,7 +1554,7 @@ func shop_cards_to_warm(slot: int) -> Array[String]:
 ## on the world ([method map_in_town]).
 func visiting() -> bool:
 	return (_alive(_visit) and _town_aside != "map") or shopping() or trading() or _alive(_card_list) \
-		or _alive(_quest_card) \
+		or _alive(_quest_card) or _alive(_quest_reel) \
 		or _alive(_magic_seller) or _alive(_city_list) or _alive(_save_slots) or _alive(_unsaved) \
 		or _alive(_quit_ask) or _alive(_clues)
 
@@ -1567,7 +1646,7 @@ func town_on_top() -> bool:
 		return false
 	if not String(_visit.place.get("kind", "")) in VisitPane.KINDS:
 		return false
-	if shopping() or trading() or _alive(_card_list) or _alive(_quest_card) or _alive(_magic_seller) or _alive(_city_list) \
+	if shopping() or trading() or _alive(_card_list) or _alive(_quest_card) or _alive(_quest_reel) or _alive(_magic_seller) or _alive(_city_list) \
 			or _alive(_save_slots) or _alive(_unsaved) or _alive(_quit_ask) or _alive(_clues):
 		return false
 	if building() or loading() or meeting() or _duel_held or news_shown() or on_board() or _lost:

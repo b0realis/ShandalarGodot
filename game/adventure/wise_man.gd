@@ -268,9 +268,12 @@ static func reminder(player: AdventurePlayer) -> String:
 		Quests.CARD:
 			if Quests.card_for_quest(player) < 0:
 				return "I see that the people of %s have asked for a %s." % [town, Quests.spell_name(color, destination)]
-			# [ours] A card of the hero's will go, and which is theirs to say.
+			# [ours] A card of the hero's will go, and which is theirs to say —
+			# or the dice's, with Random quest spell (the owner, 2026-12-04).
 			quest["data"] = way
-			return "If you seek the %s, travel %s to %s. There you choose a %s of yours to give." % [
+			return ("If you seek the %s, travel %s to %s. There you give a %s of yours, drawn at random."
+				if player.random_quest_spell else
+				"If you seek the %s, travel %s to %s. There you choose a %s of yours to give.") % [
 				Quests.amulet_name(color), WorldNames.DIRECTIONS[way], town, Quests.spell_name(color, destination)]
 	quest["data"] = way
 	return "If you seek the %s, travel %s to %s." % [Quests.amulet_name(color), WorldNames.DIRECTIONS[way], town]

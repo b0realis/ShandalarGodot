@@ -85,6 +85,25 @@ extends RefCounted
 ## way and its clock runs; the town offers it again on every arrival and
 ## among its choices). The offer says so ([constant CHOOSE_WORDS]).
 ## [method complete_at] without a name still takes the first, as before.
+## OR DRAWN AT RANDOM [ours; the owner, 2026-12-04: *"The quests where you
+## bring a coloured spell were chosen by random in original … add switch to
+## campaign settings"*]: with the Campaign Settings' Random quest spell
+## ([member AdventurePlayer.random_quest_spell]) the town's choice gives a
+## card drawn on the adventure's dice ([method draw_card_for_quest]) — no
+## picker, the hero's say gone as it was in 1997. What 1997 did is not a
+## draw: arriving at the town, `FindDeckSlotForQuestColorAndType`
+## (adventureWorldUi.c 428–451) walked the hero's 500 card slots from the
+## first and took the first card of the colour and class — every slot, the
+## cards of the deck and the ones outside it alike (the 0x4000 bit a card
+## outside the deck wears, visitLocation.c 4158, is not read) — and
+## `VisitTownSlot` gave it unasked (visitLocation.c 4463–4487,
+## `RemoveDeckSlot`). The slots are kept sorted by class, colour and the
+## name's first letter (`AddCardToDeckSorted`, duel.c 1839–1889), so which
+## card went looked like chance to a player. Ours keeps 1997's pool — every
+## card of the hero's that fits, in a deck or not — and draws one of them,
+## each copy one chance as each copy was one slot; the copy given is the
+## picker's ([method card_for_quest] with the name: one no deck holds
+## first).
 ##
 ## DESIGNED, NEVER USED — kept dead here (and in
 ## docs/adventure-unused-1997-features.md):
@@ -143,6 +162,10 @@ const DRAGON_TIER := 18
 const CHOOSE_WORDS := "You will give one such card of yours away. You choose which."
 const NO_CARD_WORDS := "The keeper asks for a %s. You hold none."
 const NOT_GIVEN_WORDS := "The keeper still asks for a %s."
+## Random quest spell's own [ours, 2026-12-04]: the offer's third line, and
+## the town's line as the hero arrives with such a card.
+const RANDOM_WORDS := "You will give one such card of yours away, drawn at random."
+const ASK_WORDS := "The keeper asks for a %s."
 
 
 # ------------------------------------------------------------ the offer --
@@ -287,7 +310,7 @@ static func offer_words(player: AdventurePlayer) -> PackedStringArray:
 		CARD:
 			lines.append("Take a %s %s to the keeper of %s." % [spell_name(color, destination), way, town])
 			lines.append(("He will give you a mana link and 1 %s." if AdventureExpansions.mana_links_allowed(player.world) else "He will give you 1 %s.") % amulet_name(color))
-			lines.append(CHOOSE_WORDS)
+			lines.append(RANDOM_WORDS if player.random_quest_spell else CHOOSE_WORDS)
 	return lines
 
 
@@ -458,6 +481,31 @@ static func card_for_quest(player: AdventurePlayer, give := "") -> int:
 			in_a_deck = i
 			fewest = held
 	return in_a_deck
+
+
+## A CARD QUEST'S CARD DRAWN AT RANDOM [ours; the owner, 2026-12-04; see
+## the class doc for what 1997 did]: the name of one of the hero's cards
+## of the quest's colour and class, in a deck or not — each copy one chance
+## ([method cards_for_quest]'s rows, each `copies` chances, in their order)
+## — drawn on the adventure's dice ([member AdventurePlayer.dice]), so a
+## save drawn from again draws the same. "" (no die cast) with no card quest
+## under way or no such card. Nothing is given: [method complete_at] with
+## the name gives it, the copy the picker would.
+static func draw_card_for_quest(player: AdventurePlayer) -> String:
+	var rows := cards_for_quest(player)
+	var copies := 0
+	for row in rows:
+		copies += int(row["copies"])
+	if copies <= 0:
+		return ""
+	var dice := MsvcRandom.new(player.dice)
+	var chance := dice.below_wide(copies)
+	player.dice = dice.state
+	for row in rows:
+		chance -= int(row["copies"])
+		if chance < 0:
+			return String(row["name"])
+	return ""
 
 
 ## Whether town [param slot] is where a card quest under way wants its

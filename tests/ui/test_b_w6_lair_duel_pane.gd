@@ -123,7 +123,8 @@ func _choice_ids(pane: VisitPane) -> Array[String]:
 	var out: Array[String] = []
 	for child in pane.find_child("Choices", true, false).get_children():
 		if not child.is_queued_for_deletion():
-			out.append(String(child.name).trim_prefix("Choice_"))
+			# A choice may stand under its medallion ([TownMedallion]).
+			out.append(String(TownMedallion.button_of(child).name).trim_prefix("Choice_"))
 	return out
 
 

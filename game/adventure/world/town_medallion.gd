@@ -24,6 +24,26 @@ extends Container
 ## arch of light, the wise man / quest / trade the door, food the stall,
 ## Leave the forest path.
 const SCENES := {"buy": 3, "deck": 4, "wiseman": 2, "trade": 2, "quest": 2, "food": 0, "leave": 1}
+## THE SCENES 1997 NEVER DREW, over the choices of the other places and
+## meetings (ours: the owner's pick of 2026-12-04, "use the rest for other
+## popup windows we have and other world encounters"): by the place's kind
+## ([member VisitPane.place]), then the choice. A castle's way in is the
+## doorway of its own color ([constant CASTLE_DOORS]); a plain "Continue"
+## has none.
+const PLACE_SCENES := {
+	"castle": {"leave": 11},
+	"fallen": {"leave": 11},
+	"dungeon": {"enter": 10, "leave": 11},
+	"ruled": {"leave": 1, "duel": 12},
+	"lair": {"ghost": 13, "mine": 6, "bazaar": 3, "oasis": 17, "leave": 11},
+	"wiseman": {"accept": 14, "copy": 8, "next": 15, "leave": 1},
+}
+const CASTLE_DOORS := {"black": 7, "blue": 18, "green": 20, "red": 19, "white": 21}
+## A creature met on the road ([EncounterPane]) and the choices inside a
+## dungeon or a castle ([DungeonPane]).
+const MEETING_SCENES := {"duel": 12, "fight": 12, "pay": 0, "tribute": 0, "riddle": 5, "change": 4,
+	"leave": 11}
+const ROOM_SCENES := {"leave": 10, "stay": 15, "swap": 4, "keep": 5}
 const SCENE_KEY := "town_medallions"
 const RING_KEY := "town_rings"
 ## The rings' frames: blue, lit (a row on), grey (two rows on).
@@ -50,24 +70,53 @@ var _textures: Array[Texture2D] = []   # blue, lit, grey
 var _k := 1.0
 var _lit := false
 var _sunk := false
+## Room kept after the medallion, so the medallions of its row stand
+## evenly apart ([method even_out]); 0 for none.
+var pad_right := 0.0
+## Put away: the button alone, the picture hidden ([method fold]).
+var folded := false
+## No picture over this choice, only its room ([method wrap_scene]).
+var blank := false
 
 
 ## [param choice] under its medallion for town action [param action], at
 ## scale [param k]; [param choice] itself when the action has none or the
 ## skin lacks the sheets.
 static func wrap(choice: Button, action: String, k: float) -> Control:
-	if not SCENES.has(action):
+	return wrap_scene(choice, int(SCENES.get(action, -1)), k)
+
+
+## The scene for choice [param action] of place [param place] (a
+## [member VisitPane.place]): a town's ([constant SCENES]), a castle's way
+## in by its color, the others' ([constant PLACE_SCENES]); −1 for none.
+static func scene_for(place: Dictionary, action: String) -> int:
+	var kind := String(place.get("kind", ""))
+	if kind in ["village", "town", "city"]:
+		return int(SCENES.get(action, -1))
+	if kind == "castle" and action == "enter":
+		return int(CASTLE_DOORS.get(String(place.get("picture", "")).trim_prefix("visit_castle_"), -1))
+	return int((PLACE_SCENES.get(kind, {}) as Dictionary).get(action, -1))
+
+
+## [param choice] under scene [param scene]'s medallion, at scale [param k];
+## [param choice] itself for scene −1 or without the sheets — or, with
+## [param keep_room], under an UNSEEN medallion that keeps its room (a pane
+## of one size whatever it offers: the dungeon's board).
+static func wrap_scene(choice: Button, scene: int, k: float, keep_room := false) -> Control:
+	var blank := scene < 0
+	if blank and not keep_room:
 		return choice
 	var textures: Array[Texture2D] = []
 	for ring in [RING_BLUE, RING_LIT, RING_GREY]:
-		var made := medallion(int(SCENES[action]), ring)
+		var made := medallion(SCENES["leave"] if blank else scene, ring)
 		if made == null:
 			return choice
 		textures.append(made)
 	var holder := TownMedallion.new()
-	holder.name = "Medallion_" + action
+	holder.name = "Medallion_" + String(choice.name).trim_prefix("Choice_")
 	holder.button = choice
 	holder._textures = textures
+	holder.blank = blank
 	holder._k = k * size_factor
 	holder._build()
 	return holder
@@ -118,6 +167,12 @@ static func medallion(scene: int, ring: int) -> Texture2D:
 	var cut := canvas.get_region(used)
 	var made := GameSkin.texture_of(cut, Vector2i(cut.get_width() / scale, cut.get_height() / scale))
 	made.set_meta("feet", (FEET - used.position.y / float(scale)))
+	# THE RING'S OWN MIDDLE, where the button is centred (the owner,
+	# 2026-12-04: "center the button with the image"): the ring is not in
+	# the middle of its frame, nor the frame of what is drawn.
+	var ring_used := ring_cut.get_used_rect()
+	var middle := ring_used.position.x + ring_used.size.x / 2.0 if ring_used.size.x > 0 else size.x / 2.0
+	made.set_meta("middle", (middle - used.position.x) / float(scale))
 	_made[key] = made
 	return made
 
@@ -156,6 +211,7 @@ func _build() -> void:
 	_picture.mouse_filter = Control.MOUSE_FILTER_STOP
 	_picture.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_picture.tooltip_text = button.tooltip_text
+	_picture.visible = not blank
 	add_child(_picture)
 	add_child(button)
 	button.mouse_entered.connect(func() -> void: _set_lit(true))
@@ -221,6 +277,100 @@ func _picture_input(event: InputEvent) -> void:
 			button.pressed.emit()
 
 
+## EVEN SPACING (the owner, 2026-12-04: "make even spacing between imaged
+## buttons"): the medallions of a row of them stand at one pitch, the
+## widest neighbouring pair's half-widths and the row's gap apart, the
+## group centred as the row centres it — each holder keeps room after
+## itself ([member pad_right]) so that the next one's middle lands there.
+## A row that would not hold them so on one line, or one with a plain
+## button among them, keeps its own spacing. Run as [param row] sorts.
+static func even_out(row: Container) -> void:
+	var holders: Array[TownMedallion] = []
+	for child in row.get_children():
+		var control := child as Control
+		if control == null or not control.visible or control.is_queued_for_deletion():
+			continue
+		if not control is TownMedallion or (control as TownMedallion).folded:
+			_unpad(row)
+			return
+		holders.append(control as TownMedallion)
+	if holders.size() < 2:
+		_unpad(row)
+		return
+	var gap := float(row.get_theme_constant("h_separation"))
+	var widths: Array[float] = []
+	for holder in holders:
+		widths.append(holder.natural_width())
+	var pitch := 0.0
+	for i in range(holders.size() - 1):
+		pitch = maxf(pitch, (widths[i] + widths[i + 1]) / 2.0 + gap)
+	var span := pitch * (holders.size() - 1) + (widths[0] + widths[-1]) / 2.0
+	if span > row.size.x + 0.5:
+		_unpad(row)
+		return
+	for i in holders.size():
+		var room := 0.0
+		if i < holders.size() - 1:
+			room = pitch - (widths[i] + widths[i + 1]) / 2.0 - gap
+		holders[i].set_pad(room)
+
+
+static func _unpad(row: Container) -> void:
+	for child in row.get_children():
+		if child is TownMedallion:
+			(child as TownMedallion).set_pad(0.0)
+
+
+## Keep [param row] evenly spaced from now on ([method even_out]).
+static func keep_even(row: Container) -> void:
+	if row.has_meta("medallions_even"):
+		return
+	row.set_meta("medallions_even", true)
+	row.pre_sort_children.connect(even_out.bind(row))
+
+
+## THE MEDALLIONS GIVE WAY TO THE SCREEN: a pane that would not fit the
+## window even at its least picture (a meeting at 1024 x 600 with big
+## buttons) puts its row's medallions away, the buttons as they were
+## before them. A pane folds them as it fits itself; the next choices it
+## offers come unfolded and are measured again. True when one was folded.
+static func fold(row: Container) -> bool:
+	var any := false
+	for child in row.get_children():
+		var holder := child as TownMedallion
+		if holder != null and not holder.folded and not holder.is_queued_for_deletion():
+			holder.folded = true
+			holder._picture.visible = false
+			holder.update_minimum_size()
+			holder.queue_sort()
+			any = true
+	return any
+
+
+func set_pad(width: float) -> void:
+	if is_equal_approx(pad_right, width):
+		return
+	pad_right = width
+	update_minimum_size()
+
+
+## The holder's width of its own: the button, or the medallion either side
+## of the ring's middle.
+func natural_width() -> float:
+	var choice := button.get_combined_minimum_size().x if button != null else 0.0
+	var picture := _picture_size()
+	var middle := _middle()
+	return maxf(choice, 2.0 * maxf(middle, picture.x - middle))
+
+
+## The ring's middle in the drawn picture, from its left edge.
+func _middle() -> float:
+	var texture := _picture.texture if _picture != null else null
+	if texture == null:
+		return 0.0
+	return float(texture.get_meta("middle", texture.get_size().x / 2.0)) * _k
+
+
 ## The medallion's drawn size at this scale.
 func _picture_size() -> Vector2:
 	var texture := _picture.texture if _picture != null else null
@@ -238,7 +388,9 @@ func _feet() -> float:
 func _get_minimum_size() -> Vector2:
 	var picture := _picture_size()
 	var choice := button.get_combined_minimum_size() if button != null else Vector2.ZERO
-	return Vector2(maxf(picture.x, choice.x), maxf(picture.y, _feet() + choice.y))
+	if folded:
+		return choice
+	return Vector2(natural_width() + pad_right, maxf(picture.y, _feet() + choice.y))
 
 
 func _notification(what: int) -> void:
@@ -246,9 +398,15 @@ func _notification(what: int) -> void:
 		return
 	var picture := _picture_size()
 	var choice := button.get_combined_minimum_size()
+	if folded:
+		fit_child_in_rect(button, Rect2(Vector2((size.x - choice.x) / 2.0, 0.0), choice))
+		return
 	var sink := SINK * _k if _sunk else 0.0
 	var shrink := Vector2(4.0, 2.0) * _k if _sunk else Vector2.ZERO
-	fit_child_in_rect(_picture, Rect2(Vector2((size.x - picture.x) / 2.0 + shrink.x / 2.0, sink),
+	# The ring's middle over the middle of the holder's own width (the room
+	# kept after it is the row's), the button centred under it (the owner,
+	# 2026-12-04).
+	var middle := (size.x - pad_right) / 2.0
+	fit_child_in_rect(_picture, Rect2(Vector2(middle - _middle() + shrink.x / 2.0, sink),
 		picture - shrink))
-	var width := maxf(choice.x, minf(size.x, choice.x))
-	fit_child_in_rect(button, Rect2(Vector2((size.x - width) / 2.0, _feet()), Vector2(width, choice.y)))
+	fit_child_in_rect(button, Rect2(Vector2(middle - choice.x / 2.0, _feet()), choice))
