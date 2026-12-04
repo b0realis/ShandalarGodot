@@ -139,9 +139,12 @@ beside it — a card on the table, a button in the Situation Bar, the
 graveyard and exile plates, which are hop targets like any button. A hop
 never lands on what is already under the pointer, so pressing the same
 direction again always moves on. An open graveyard or exile view stays
-over every duel window and under the Situation Bar, whose Cancel still
-works over it; its cards are hop targets, a **Done** button under the
-shelves closes it, and a double click on the plate leaves it open.
+over every duel window; while you only look through it, it lies over the
+Situation Bar too, and its **Done** button under the shelves (or B) closes
+it and brings the bar back (since 0.70.20). While you choose a
+target in it, the Situation Bar stands over it on a row of its own above
+that **Done**, and its Cancel still works. Its cards are hop targets, and a
+double click on the plate leaves it open.
 
 ## Reading a card
 

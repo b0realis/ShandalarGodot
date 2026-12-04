@@ -22974,6 +22974,23 @@ choices, and the Random quest spell. LAN stays protocol 33 and saves stay
 v9. `SgCompatibility.RULES_REVISION` is unchanged: the version number in
 the fingerprint already parts 0.70.20 from 0.70.19.
 
+## 2026-12-04 — the player docs brought up to 0.70.20
+
+The owner: "also in parallel update the game docs / game manual etc".
+Help: the open graveyard over the Situation Bar (#20) on the duel table
+page and in the graveyard's pop-up help, the 1997 pictures over a place's
+choices on the Towns page, and the card shop's Sell (the card pointed at,
+named on its button). The guide (`pages/index.html`): a troubleshooting
+entry for towns with plain buttons and a 0.70.20 paragraph under "A new
+version is out". README, `docs/setup.txt`, `docs/card-art-and-packs.md`
+and `docs/player-files.md`: the skin's new icons and rebuilding an older
+skin; the records row names MPN 0.2. `docs/adventure-unused-1997-features.md`
+§49: the medallion scenes 1997 never showed, now in use.
+`docs/glossary-1997.md`: the default burn preset's phase-end pools (#22)
+and the other player's free redraw (#21). `docs/handhelds.md`: the
+graveyard and the bar. `DeckLab/README.md`: default-rules baselines from
+before 0.70.20 may differ where mana floats.
+
 ## 2026-12-02 — the guide and the README brought up to date
 
 The owner: "Go one pass over github pages and update stale docs". The

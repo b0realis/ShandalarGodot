@@ -742,6 +742,37 @@ would change** · **How to switch it on**.
   Move" only for the world's gift (`DungeonBoard`'s header).
 - **How to switch it on.** Not needed.
 
+## 49. The town medallions' unused scenes and the grey ring
+
+- **What 1997 shipped and loaded.** `Icons.spr`, the round pictures a
+  village, town or city draws over its choices, holds 24 frames, and
+  `Iconb.spr` the rings round them in blue, lit and grey. 1.3 draws only
+  frames 0–4 (the food stall, the forest path, the wise man's door, the
+  tent and the arch of light), on the town screen alone
+  (`DrawTownMenuIconWithTooltip`, visitLocation.c 703–788, its one caller
+  the fixed five-control table), and only the blue and lit rings.
+- **Why it never took effect.** Frames 5–21 (doors, gates, a cave mouth, a
+  chapel, halls, a forest hut, a stream, four colored doorways) and the
+  grey ring are loaded and never drawn; frame 9 is frame 4 again, 22–23
+  are numbered blanks. Castles, lairs, dungeons and the wise man ask in
+  words alone.
+- **What it would change.** Every place would look like a town: its
+  choices under pictures, a choice that cannot be taken marked as such.
+- **Ours: in use since 0.70.20** (the owner's words of 2026-12-04, "use
+  the rest for other popup windows we have and other world encounters").
+  The skin builder (the in-game one and `tools/import_original.py`) takes
+  both sheets as `town_medallions` and `town_rings`; `TownMedallion` sets
+  a town's choices under frames 0–4 as 1997 did, and the other places'
+  under the unused scenes: a castle's way in under the doorway of its
+  color (black 7, blue 18, green 20, red 19, white 21), leaving under the
+  open land (11), a dungeon's cave mouth (10), a duel under the iron gate
+  (12), the lairs' (13, 6, 3, 17), the wise man's (14, 8, 15, 1), a
+  creature met on the road (12, 0, 5, 4, 11) and the rooms of a dungeon
+  (10, 15, 4, 5); a plain Continue stays bare. A choice that cannot be
+  taken wears the grey ring. Without the two sheets (no skin, or one
+  built before 0.70.20), or on a pane too small for them, the choices are
+  plain buttons.
+
 ---
 
 *The castles, the dungeons and the end are built (part C, 0.50.62–0.50.64)

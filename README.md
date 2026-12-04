@@ -148,8 +148,11 @@ Web supports skin and base artwork in browser storage, but currently has no
 numbered-pack installation or LAN multiplayer.
 
 To make a skin from your own 1997 installation, use **Options → Build from a
-1997 install...** (since 0.70.11; kept as `classic_no-video.zip`); for the
-complete skin with the movies, or to customize one, see the
+1997 install...** (since 0.70.11; kept as `classic_no-video.zip`). Since
+0.70.20 it takes every icon of the 1997 game, and the adventure's towns,
+castles, lairs and dungeons show their choices under the 1997 pictures;
+a skin built before shows plain buttons there until it is built again.
+For the complete skin with the movies, or to customize one, see the
 [skin importer](tools/mtg_assets.py), [player-file locations](docs/player-files.md)
 and [asset catalogue](docs/skin-catalogue.txt).
 

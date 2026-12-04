@@ -538,6 +538,12 @@ tournament duels that a `modern` Lab run could not see). So:
 - a run at the new default prints no `rules` on its `settings:` line;
   `--rules modern` and `--rules fifth` do.
 
+Since 0.70.20 (GitHub issue #22) the `modern_mana_burn` preset empties the
+mana pools at the 1997 phase ends, as Magic did while mana burn was a rule:
+mana made during an attack lasts until combat is over. Before, it emptied
+them at every step, as plain `modern` still does, so a baseline taken under
+the default before 0.70.20 may differ from a new one where mana floats.
+
 **The mulligan default (owner, 2026-10-28).** The Lab offers the mulligan
 before turn 1, as every real duel does — `--mulligan off` is now the
 switch, not `on`. The same three consequences as for the rules:

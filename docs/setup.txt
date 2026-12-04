@@ -275,6 +275,15 @@ decoded out of the disc's own .PIC, .SPR and .TTF files, so nothing
 else has to be found first. --check lists every asset the game can
 wear, where it would come from and what is missing, and writes nothing.
 
+Since 0.70.20 Build from a 1997 install... and the tool take every icon
+of the 1997 game: the town pictures and their rings, the card shop's
+plaques and its Yes and No, the Done plaques, the difficulty pictures
+and color shields, the compass, thirty small paintings, the map's marks
+and the hero's stat plaques. With them, the adventure's towns, castles,
+lairs and dungeons show their choices under the 1997 pictures. A skin
+made before still works and shows plain buttons there; make it again,
+or take the new original_skin.zip, for the pictures.
+
 The 1997 skin is the default, and the only skin a release ever
 carries. With no 1997 copy, the tool can read a later Manalink install
 as a backup: add --manalink, and each file is taken from Manalink's own

@@ -226,6 +226,11 @@ An already-installed skin can still appear when running a plain package.
 separate download, `original_skin_realesrgan-anime_2x.zip` — the same
 files as `original_skin.zip` with every picture at twice the size. It is
 a whole skin, chosen the same way; one skin is worn at a time.)
+Since 0.70.20 a skin also holds every icon of the 1997 game, and the
+adventure's places show their choices under the 1997 pictures. A skin
+from an earlier version still works, with plain buttons there: take the
+new `original_skin.zip`, or build yours again with **Build from a 1997
+install...** under Options > Skin.
 
 ## Web differs from desktop
 
