@@ -2216,3 +2216,23 @@ Saved as `hero.mulligan_any_hand`; a save from before it reads off. The
 London mulligan (draw seven, put cards on the bottom) was offered as option
 B and not chosen. Pinned by `tests/unit/test_issue18_mulligan_any_hand.gd`
 and `tests/ui/test_c19_A1_campaign_settings.gd`.
+
+### Follow-up: GitHub issue #21 — the other player may redraw too (2026-12-04)
+
+The report: *"if one player draws all land or no land, the opposing player
+should also be offered the opportunity to take a mulligan, even if their
+hand has both lands and spells."* Right, by both 1997 sources. `Duel.hlp`,
+topic **Mulligan**: *"The other player has the option to do so as well."*
+And `dlgproc_duel_redraw_ante` (`duel_engine_coin_flip.c`, rlerrr's
+decompilation) shows its `Take &mulligan` button whenever the creature's
+dealt hand has no land or all land, whatever the adventurer holds. Our
+1997 door had offered the adventurer a redraw only for their own no-land /
+all-land hand.
+
+Now `MtgGame._may_mulligan_1997` opens the adventurer's one free redraw of
+seven as well once the creature's no-land / all-land hand has gone back
+(step 1 of `OpeningHand._run_1997_mulligans`). The creature's own rules are
+unchanged, and so is "one redraw each". The Embark line and tooltip and
+the Help's Campaign Settings page say so. Pinned by
+`tests/unit/test_b_w2_adventure_engine.gd` and
+`tests/ui/test_b_w2_adventure_duel_screen.gd`.

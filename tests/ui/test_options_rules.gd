@@ -181,8 +181,10 @@ func test_choosing_the_named_default_writes_once_and_burns_mana() -> void:
 	preset.item_selected.emit(_row_of("modern_mana_burn"))
 	assert_eq(Settings.write_count - before, 1, "every fork, ONE write")
 	assert_true(Settings.rule("mana_burn"))
+	# The phase-end pool timing comes with the burn (issue #22, 2026-12-04).
+	assert_true(Settings.rule("pool_empties_on_attack"))
 	for fork in RulesOptions.FORKS:
-		if fork["key"] != "mana_burn":
+		if not fork["key"] in ["mana_burn", "pool_empties_on_attack"]:
 			var want := false if fork["key"] in ["sacrifice_clauses_wait", "modern_legend_rule"] \
 				else RulesOptions.modern_answer(fork)
 			assert_eq(Settings.rule(fork["key"]), want, fork["key"])
@@ -199,4 +201,7 @@ func test_one_more_flip_reads_custom_and_flipping_back_reads_the_name() -> void:
 	rows["Tapped artifacts stop working"].button_pressed = false
 	assert_eq(preset.selected, _row_of("modern_mana_burn"), "and back")
 	rows["Mana burn"].button_pressed = false
-	assert_eq(preset.selected, _row_of("modern"), "no burn at all is plain modern")
+	assert_eq(preset.get_item_text(preset.selected), "Custom",
+		"burn off keeps the burn preset's phase timing: a mix (issue #22)")
+	rows["1997 mana-pool timing"].button_pressed = false
+	assert_eq(preset.selected, _row_of("modern"), "no burn and the step clear is plain modern")

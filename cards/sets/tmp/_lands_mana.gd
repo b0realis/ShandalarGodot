@@ -25,8 +25,8 @@ extends RefCounted
 ##   stated criteria, no mana is produced").
 ## Eladamri's Vineyard — MAIN_PHASE_START (precombat) for EACH player; the
 ##   resolving trigger adds {G}{G} to that player's pool (not a mana
-##   ability). Unspent, it burns under the mana-burn presets — at the end of
-##   the step under modern_mana_burn, at the end of the phase under fifth.
+##   ability). Unspent, it burns under the mana-burn presets, at the end of
+##   the phase (both empty the pools at phase ends since issue #22).
 ## Ghost Town — "{0}: Return this land to its owner's hand. Activate only if
 ##   it's not your turn." Its AI role is `self_bounce` (the answer to an
 ##   opposing spell or ability aimed at it).

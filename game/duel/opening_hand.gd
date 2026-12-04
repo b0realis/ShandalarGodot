@@ -413,9 +413,11 @@ func _ask_mulligan(_pid: int) -> bool:
 ##   1. the creature's hand of no land or nothing but land goes back at
 ##      once, and the window says so before the adventurer is asked — the
 ##      1997 dialog opened on that line;
-##   2. the adventurer is offered ONE free redraw of seven, and only for a
-##      hand of no land or all land; any other hand is not offered one and
-##      the window has `Start the duel` alone;
+##   2. the adventurer is offered ONE free redraw of seven, for a hand of
+##      no land or all land — and for ANY hand once the creature's went
+##      back in step 1, as the 1997 dialog showed its `Take mulligan` on
+##      the creature's land count alone (GitHub issue #21); otherwise the
+##      window has `Start the duel` alone;
 ##   3. when the adventurer redrew, the creature redraws too if its hand
 ##      holds fewer than two lands or more than five ("%s will also take a
 ##      mulligan"), and otherwise says it will not ("%s decided not to take

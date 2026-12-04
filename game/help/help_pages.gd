@@ -299,7 +299,7 @@ static func _page_mana() -> Dictionary:
 		]},
 		_text("{X} is an amount you choose while casting. {T} is a tap cost: turn that permanent sideways to pay it."),
 		_heading("Spend it before it empties"),
-		_text("Mana does not carry into the next step under modern pool timing. The 1997 timing option empties pools at phase boundaries instead: the upkeep and the draw are a phase each, and combat is one. Mana burn is on by default: lose 1 life for each unspent mana when the pool empties. You can change either option in Options, under Rules."),
+		_text("Under plain Modern rules, mana does not carry into the next step. The 1997 timing option empties pools at phase boundaries instead: the upkeep and the draw are a phase each, and combat is one, so mana made during an attack lasts until combat is over. Mana burn is on by default, with the 1997 timing: lose 1 life for each unspent mana when the pool empties. You can change either option in Options, under Rules."),
 	]}
 
 
@@ -481,7 +481,7 @@ static func _page_embark() -> Dictionary:
 		_text("Creatures: Notice (the default) is the 1997 game's own design, which it never switched on: a creature wanders its own lands until you come within its range — a tile and a half for a wizard, up to four and a half for a troll or a wyrm, twice that for a few wide-ranging ones, for the creature nearest you (the others notice you at half that) — then hurries at you, and some are slowed on certain lands (a Merfolk Shaman in black swamps, a Sedge Beast in green forests). Hunt is the 1997 game as it played: every creature comes at you from wherever it is."),
 		_text("Starting life: Links only (the default) starts every adventure duel with a life for each mana link, as in 1997. Base 10 + links, the 1997 game's own design, starts every duel at 10, 2 more with Haggler's Coin, 3 with Ring of the Guardian and 5 with Fruit of Sustenance, then a life for each mana link: a new hero's duels start at 20."),
 		_text("Life at 0: Negative life is survivable (off to begin with, ticked by As 1997) plays the 1997 rule in every duel of the adventure, whatever the Rules in Options say: a duelist at 0 life or less loses only when the phase ends, and lives on if they gain life back before then. So the life gained from the blow that ends a duel, such as Spirit Link's, still counts, and in a dungeon it is carried to the next room. Unticked, the Rules in Options decide, as for every other duel; by default 0 life loses at once, before any such gain. Poison counters are not affected."),
-		_text("Mulligan: Mulligan any hand (off to begin with and under As 1997) opens every duel of the adventure as a Magic Battle does: you and your opponent may each throw back any opening hand and draw again, one card fewer each time. Unticked, the 1997 rule: one free redraw of seven cards, only of a hand with no land or nothing but land."),
+		_text("Mulligan: Mulligan any hand (off to begin with and under As 1997) opens every duel of the adventure as a Magic Battle does: you and your opponent may each throw back any opening hand and draw again, one card fewer each time. Unticked, the 1997 rule: one free redraw of seven cards, for a hand with no land or nothing but land, or for any hand once your opponent throws back such a hand of its own."),
 		_text("Ascetic hero (off to begin with): your hero eats half as much, so food lasts twice as long; Fruit of Sustenance still gives its food in the forests."),
 		_heading("Randomize, Adventure and Leave"),
 		_text("Randomize draws every choice on the screen at random: a face, a name made of a magical first name and surname, the figure on the map, the color, the playmat, the difficulty and a seed, and ticks each card pack on the list, or not, at random; the Campaign Settings stay as you set them. Change any of them before you set out. Every world is made at random from a seed, as in 1997, when the game seeded its dice from the clock: World seed comes filled in with the time each time the screen opens, hours, minutes and seconds (14:35:07 makes 143507). Keep it for a new world, or type a number or a word (capitals make no difference) to make the same world again. Adventure checks your hero, keeps every choice for your next visit, makes the world and sets you down in it; while the world is conjured, an hourglass runs in the bottom strip. Leave, or Escape, goes back to the main menu."),
@@ -622,7 +622,7 @@ static func _page_adventure_plugins() -> Dictionary:
 static func _page_ruleset() -> Dictionary:
 	var blocks: Array = [
 		_heading("Choose the rules before the duel"),
-		_text("Options offers Modern rules, Modern rules with mana burn on (the default), 1997 — Fifth Edition, or your own Custom combination of the switches below; a saved choice is remembered."),
+		_text("Options offers Modern rules, Modern rules with mana burn on (the default, which empties the pool at phase ends, as Magic did while mana burn was a rule), 1997 — Fifth Edition, or your own Custom combination of the switches below; a saved choice is remembered."),
 		{"kind": ICONS, "entries": [_icon("Mana burn", "Lose 1 life per unspent mana when your pool empties. Turn this off for the modern no-burn rule.", {"src": SRC_MANA, "sym": "B"}, "{B}")]},
 	]
 	for fork in RulesOptions.FORKS:
@@ -2166,7 +2166,8 @@ static func mini(subject: String) -> Dictionary:
 				+ "here, beside your life register, and pays your costs as you "
 				+ "cast — which is why this menu's spend entries stay greyed. "
 				+ "The pool empties as each step ends, or each phase with the "
-				+ "1997 timing option. With mana burn on, you lose 1 life for "
+				+ "1997 timing option, which mana burn's preset uses. With mana "
+				+ "burn on, you lose 1 life for "
 				+ "each mana still in it.", "Mana — the fuel of every spell")
 		MINI_SHOWCASE:
 			var read := Controls.text("duel_read")

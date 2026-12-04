@@ -22802,6 +22802,32 @@ issue #20 (2026-12-03) went in after the bump, without another. LAN
 stays protocol 33 and saves stay v9. `SgCompatibility.RULES_REVISION` is
 unchanged: the version number in the fingerprint already parts 0.70.19
 from 0.70.18, and players of the two are told they need the same version.
+GitHub issues #21 and #22 (2026-12-04) went in the same way.
+
+## 2026-12-04 — GitHub issues #21 and #22 (0.70.19)
+
+#21, "Mulligans not working properly": *"if one player draws all land or
+no land, the opposing player should also be offered the opportunity to
+take a mulligan, even if their hand has both lands and spells."* Right by
+both 1997 sources: `Duel.hlp` ("The other player has the option to do so
+as well") and `dlgproc_duel_redraw_ante` in the decompilation, which shows
+`Take &mulligan` on the creature's land count alone. The adventure's 1997
+mulligan (`MtgGame._may_mulligan_1997`) now offers the adventurer the one
+free redraw of seven once the creature's no-land / all-land hand has gone
+back; the creature's own rules and "one redraw each" are unchanged. The
+Embark's Mulligan line and tooltip and the Help say so.
+
+#22, "Manaburn not working properly": *"I took mana burn between declaring
+attackers and declaring blockers."* The player default, "Modern rules,
+mana burn on", paired burn with the modern every-step clear, a mix Magic
+never had: pools emptied only at phase ends for as long as mana burn was
+a rule. The owner's pick: that preset now has `pool_empties_on_attack` on
+(combat is one phase, and mana made in it burns only when it is over);
+plain "Modern rules" keeps the step clear, and burn with the step clear is
+a Custom mix. `Settings.RULES_REVISION` 4 moves a saved file on the old
+burn mix (stored or default) and the host's remembered SGManalink table
+on it to the new answer; any other mix keeps the timing it played. Version
+stays 0.70.19 (not released); LAN 33, saves v9.
 
 ## 2026-12-03 — GitHub issue #20 (0.70.19)
 

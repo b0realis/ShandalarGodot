@@ -501,7 +501,8 @@ All ten optional packs are implemented for ordinary duels.
 Do not describe source-only additions as already published.
 
 Duel rules forks live in `engine/rules_options.gd`. A fresh player profile
-uses **Modern rules, mana burn on**. All presets keep
+uses **Modern rules, mana burn on**, which also empties the mana pools at
+phase ends (`pool_empties_on_attack`, issue #22). All presets keep
 `sacrifice_clauses_wait` off; enabling it is a custom mix. Bare engine
 defaults and the soak's `--rules modern` are different contexts, so tests
 must choose their rules explicitly. Campaign card-acquisition rules are a

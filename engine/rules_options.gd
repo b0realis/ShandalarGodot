@@ -46,6 +46,15 @@ const IMPLEMENTED := ["mana_burn", "attackers_revocable",
 ## by default (Settings.rule), and their word of 2026-09-25 is that this
 ## one mix has a name — *"all other mix and match should be custom"*.
 ##
+## "MANA BURN ON" EMPTIES THE POOLS AT PHASE ENDS (the owner's ruling of
+## 2026-12-04 on GitHub issue #22, "I took mana burn between declaring
+## attackers and declaring blockers"): Magic emptied pools only at the end
+## of each phase for as long as mana burn was a rule, and the two left
+## together in 2009. So that preset keeps `pool_empties_on_attack` on —
+## combat is one phase, and mana made in it burns only when it is over —
+## and plain "Modern rules" keeps the every-step clear. Older settings on
+## the old mix move with it (`Settings._migrate_burn_pool_timing`).
+##
 ## BOTH MODERN PRESETS keep `sacrifice_clauses_wait` at the 1997 answer
 ## (the owner's ruling of 2026-10-13: "leave it as is" under every preset),
 ## so a sacrifice clause is checked at once whichever preset is chosen and
@@ -57,8 +66,8 @@ const PRESETS := [
 	{"id": "modern", "label": "Modern rules", "edition": "modern",
 		"except": {"sacrifice_clauses_wait": false, "modern_legend_rule": false}},
 	{"id": "modern_mana_burn", "label": "Modern rules, mana burn on",
-		"edition": "modern", "except": {"mana_burn": true, "sacrifice_clauses_wait": false,
-			"modern_legend_rule": false}},
+		"edition": "modern", "except": {"mana_burn": true, "pool_empties_on_attack": true,
+			"sacrifice_clauses_wait": false, "modern_legend_rule": false}},
 	{"id": "fifth", "label": "1997 — Fifth Edition", "edition": "fifth", "except": {}},
 ]
 
@@ -245,6 +254,8 @@ var life_checked_at_phase_end := false
 ## are the manual's six (p.60, `Mtg.phase_of_1997`): the upkeep and the
 ## draw are a phase EACH — the owner's ruling of 2026-10-21, "as separate
 ## phases!" — where the modern map lumps them into one beginning phase.
+## On under "Modern rules, mana burn on" too since issue #22 (2026-12-04):
+## see [constant PRESETS].
 var pool_empties_on_attack := false
 
 ## The attacking player divides combat damage among the blockers with no

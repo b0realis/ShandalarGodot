@@ -198,7 +198,7 @@ static func _keep_aside(err: Error) -> void:
 
 ## The marker a file carries once [method _migrate_rules] has looked at it.
 const RULES_REVISION_KEY := "rules_revision"
-const RULES_REVISION := 3
+const RULES_REVISION := 4
 
 ## REVISION 2 — ONE fork changed its modern answer (2026-09-18): free combat damage
 ## division is now what modern Magic does too (Foundations, 2024), so a
@@ -224,6 +224,15 @@ const RULES_REVISION := 3
 ## ([method RulesOptions.preset_matching]); only the 1997 preset's differs
 ## from the default, so only such a file is written.
 ##
+## REVISION 4 — A PRESET CHANGED ITS ANSWER (2026-12-04, issue #22):
+## "Modern rules, mana burn on" now empties the pools at the end of each
+## phase (`pool_empties_on_attack` on, [constant RulesOptions.PRESETS]).
+## A file on the old burn mix — its forks stored, or left at the player
+## default — moves with the preset; any other mix keeps the step timing
+## it was played under, written out if it had only been the default. The
+## host's remembered SGManalink table on the old mix moves too
+## ([method _migrate_burn_table]).
+##
 ## THE NINTH FORK NEEDS NO REVISION (2026-10-13): every preset answers
 ## `sacrifice_clauses_wait` OFF, and so does the player default, so a file
 ## from any older build reads the same rules without it, its preset keeps
@@ -243,6 +252,7 @@ static func _migrate_rules() -> void:
 	var revision := int(coerce(_config.get_value("options", RULES_REVISION_KEY, 1), 1))
 	if revision >= RULES_REVISION:
 		return
+	var table_moved := revision < 4 and _migrate_burn_table()
 	var stored_any := false
 	for fork in RulesOptions.FORKS:
 		if _config.has_section_key("options", "rule_" + String(fork["key"])):
@@ -253,13 +263,81 @@ static func _migrate_rules() -> void:
 		# memory for the next save, so a rule set on this build is never
 		# taken for an older build's.
 		_put(RULES_REVISION_KEY, RULES_REVISION)
+		if table_moved:
+			_save()
 		return
 	if revision < 2:
 		_migrate_free_division()
 	if revision < 3:
 		_migrate_new_forks(["damage_effects_fixed_order"])
+	if revision < 4:
+		_migrate_burn_pool_timing()
 	_put(RULES_REVISION_KEY, RULES_REVISION)
 	_save()
+
+
+## The fork revision 4 moved ([method _migrate_rules]).
+const BURN_TIMING_FORK := "pool_empties_on_attack"
+
+
+## "Modern rules, mana burn on" as it was before revision 4: the pools
+## emptied at every step.
+static func _old_burn_mix() -> RulesOptions:
+	var old := RulesOptions.new()
+	old.set_preset("modern_mana_burn")
+	old.set_fork(BURN_TIMING_FORK, false)
+	return old
+
+
+## Revision 4 (see [method _migrate_rules]): the player's forks, each
+## stored answer as [method get_value] reads it and every other one the
+## old player default, which was the old burn mix. On that mix the stored
+## step timing gives way to the preset's; on any other an unstored step
+## timing is written, so the mix plays as it did.
+static func _migrate_burn_pool_timing() -> void:
+	var old := _old_burn_mix()
+	var on_old_mix := true
+	for fork in RulesOptions.FORKS:
+		var key: String = fork["key"]
+		var answer: bool = old.get_fork(key)
+		if _config.has_section_key("options", "rule_" + key):
+			var stored: Variant = _yes_or_no(_config.get_value("options", "rule_" + key))
+			if stored is bool:
+				answer = stored
+		if answer != old.get_fork(key):
+			on_old_mix = false
+			break
+	var stored_timing := _config.has_section_key("options", "rule_" + BURN_TIMING_FORK)
+	if on_old_mix:
+		if stored_timing:
+			_put("rule_" + BURN_TIMING_FORK, true)
+	elif not stored_timing:
+		_put("rule_" + BURN_TIMING_FORK, false)
+
+
+## Revision 4 for the host's remembered SGManalink table
+## ([constant SgTableRulesSetup.KEY], named here so the settings do not
+## load the LAN scripts; the standard table is never stored): a table
+## whose forks are exactly the old burn mix's takes the new timing. True
+## when it was rewritten.
+const _HOST_TABLE_KEY := "sgmanalink_table_rules"
+static func _migrate_burn_table() -> bool:
+	var key := _HOST_TABLE_KEY
+	if not _config.has_section_key("options", key):
+		return false
+	var table: Variant = _config.get_value("options", key)
+	if not table is Dictionary or not (table as Dictionary).get("forks") is Dictionary:
+		return false
+	var forks: Dictionary = table.forks
+	var old := _old_burn_mix()
+	for fork_key: String in RulesOptions.IMPLEMENTED:
+		if not forks.has(fork_key) or not forks[fork_key] is bool \
+				or bool(forks[fork_key]) != old.get_fork(fork_key):
+			return false
+	var moved: Dictionary = (table as Dictionary).duplicate(true)
+	moved.forks[BURN_TIMING_FORK] = true
+	_put(key, moved)
+	return true
 
 
 ## Revision 3 (see [method _migrate_rules]): give each of [param added] —

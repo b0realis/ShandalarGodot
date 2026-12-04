@@ -345,6 +345,33 @@ func test_1997_the_creatures_redraw_is_up_before_the_player_is_asked() -> void:
 	assert_eq(game.turn_number, 1)
 
 
+func test_1997_the_creatures_redraw_offers_the_player_one_too() -> void:
+	# GitHub issue #21: a hand of land and spells may follow the creature's
+	# all-land redraw ("The other player has the option to do so as well").
+	var game := _deal(_bears(), _bears(40), MtgGame.MULLIGAN_1997)
+	_set_hand(game, 0, 3)
+	assert_false(game.hand_is_a_mulligan_hand(0), "three lands of seven")
+	var lines: Array[String] = []
+	var opening := OpeningHand.new()
+	opening.forced_first = true
+	opening.announced.connect(func(line: String) -> void: lines.append(line))
+	host.add_child(opening)
+	opening.run(game, 0, func(pid: int) -> bool: return pid == 0)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var window := opening.window()
+	assert_eq(window.status_text(), "Witch has all land and will take a mulligan")
+	assert_eq(window.button_labels(), PackedStringArray(["Take mulligan", "Start the duel"]),
+		"1997's dialog showed Take mulligan on the creature's land count alone")
+	await _press(window, "Take mulligan")
+	assert_eq(game.mulligans_taken, [1, 1] as Array[int], "one redraw each, no third")
+	assert_eq(game.players[0].hand.size(), 7, "free: seven again")
+	assert_true(lines.has("Hero has chosen to take a mulligan"), str(lines))
+	# Nothing follows the press (the creature has had its one redraw), so
+	# the duel begins, as the 1997 dialog closed on its own timer.
+	assert_eq(game.turn_number, 1)
+
+
 ## Test-only surgery: [param pid]'s hand made [param lands] Forests and the
 ## rest Grizzly Bears, out of its own library.
 func _set_hand(game: MtgGame, pid: int, lands: int) -> void:

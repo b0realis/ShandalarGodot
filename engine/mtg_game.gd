@@ -1419,7 +1419,8 @@ func may_mulligan(pid: int) -> bool:
 ## `duel.c:2077-2124`, the offer in `dlgproc_duel_redraw_ante`,
 ## `duel_engine_coin_flip.c`):
 ##  - THE ADVENTURER (seat [constant MULLIGAN_1997_HERO]) is offered ONE
-##    redraw, and only of a hand of no land or nothing but land;
+##    redraw, of a hand of no land or nothing but land — or of any hand
+##    when the creature's no-land / all-land hand went back;
 ##  - THE CREATURE (the other seat) redraws AUTOMATICALLY — a hand of no
 ##    land or all land always, and one of fewer than two lands or more
 ##    than five when the adventurer redrew;
@@ -1447,13 +1448,18 @@ var mulligan_rule := ""
 ## the creature's the same or, after the adventurer's redraw, fewer than
 ## two lands or more than five (`evaluate_opening_hand_land_counts`; the
 ## creature's hand is still the one it was dealt, as in 1997, because it
-## has not redrawn).
+## has not redrawn). The adventurer is ALSO offered one when the
+## creature's own no-land / all-land hand went back, whatever the
+## adventurer holds: `dlgproc_duel_redraw_ante` showed its `Take mulligan`
+## button on the creature's land count alone (GitHub issue #21).
 func _may_mulligan_1997(pid: int) -> bool:
 	if mulligans_taken[pid] > 0:
 		return false
 	if hand_is_a_mulligan_hand(pid):
 		return true
-	if pid == MULLIGAN_1997_HERO or not has_mulliganed(opponent_of(pid)):
+	if pid == MULLIGAN_1997_HERO:
+		return has_mulliganed(opponent_of(pid))
+	if not has_mulliganed(opponent_of(pid)):
 		return false
 	var lands := 0
 	for inst in players[pid].hand:

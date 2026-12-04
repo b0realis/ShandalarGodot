@@ -235,9 +235,9 @@ const NEGATIVE_LIFE_SHORT := "Negative life survivable"
 ## in every duel of the adventure instead of 1997's mulligan.
 var _mulligan: CheckBox
 const MULLIGAN_BOX := "Mulligan any hand"
-const MULLIGAN_TIP := "Ticked, every duel of this adventure opens as a Magic Battle does: you and your opponent may each throw back any opening hand and draw again, one card fewer each time, as often as you like. Unticked, the 1997 rule: one free redraw of seven cards, and only of a hand with no land or nothing but land; your opponent redraws on its own."
+const MULLIGAN_TIP := "Ticked, every duel of this adventure opens as a Magic Battle does: you and your opponent may each throw back any opening hand and draw again, one card fewer each time, as often as you like. Unticked, the 1997 rule: one free redraw of seven cards, for a hand with no land or nothing but land, or for any hand once your opponent throws back such a hand of its own; your opponent redraws on its own."
 const MULLIGAN_ON_LINE := "Any opening hand may be redrawn, one card fewer each time."
-const MULLIGAN_OFF_LINE := "One free redraw, only with no land or all land, as in 1997."
+const MULLIGAN_OFF_LINE := "One free redraw if either hand has no land or all land, as in 1997."
 const MULLIGAN_SUMMARY := "Mulligan any hand: an opening hand may be redrawn, one card fewer each time."
 const MULLIGAN_SHORT := "Mulligan any hand"
 ## THE ASCETIC HERO [ours, the owner's ruling of 2026-10-29]: a box.

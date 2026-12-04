@@ -599,9 +599,11 @@ Choose X by outcome, not by automatically spending everything.
 
 ### Mana burn and pool boundaries
 
-Fresh ShandalarGodot settings use modern rules **with mana burn on**. Confirm
-the live match: a custom session can differ. When burn applies, unspent mana
-at a pool-clearing boundary costs that much life. **This is life loss, not
+Fresh ShandalarGodot settings use modern rules **with mana burn on**, and
+that preset clears pools at phase ends (combat is one phase), as Magic did
+while mana burn was a rule. Confirm the live match: a custom session can
+differ. When burn applies, unspent mana at a pool-clearing boundary costs
+that much life. **This is life loss, not
 damage**; an ordinary damage-prevention effect does not stop it.
 
 Do not tap every land “to use the mana.” Tap what your line needs. Under the
@@ -788,7 +790,8 @@ mana, reads hidden cards or treats the opponent as cooperative.
 
 ### Read effective rules, not just the preset name
 
-The fresh-install preset is **Modern rules, mana burn on**. The engine's bare
+The fresh-install preset is **Modern rules, mana burn on** (with 1997
+mana-pool timing). The engine's bare
 rules object defaults to modern rules without burn, and callers can override
 settings. A preset name is therefore not enough evidence about a running duel.
 

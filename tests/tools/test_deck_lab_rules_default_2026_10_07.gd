@@ -57,7 +57,10 @@ func test_an_unknown_preset_names_the_three() -> void:
 func test_a_rule_override_still_lands_on_top() -> void:
 	var rules := _rules_for(BASE + ["--rule", "mana_burn=off"])
 	assert_false(rules.get_fork("mana_burn"))
-	assert_eq(rules.preset(), "modern", "the default with burn turned off is plain modern")
+	assert_true(rules.get_fork("pool_empties_on_attack"), "the rest of the default stays")
+	assert_eq(rules.preset(), "custom", "the default with burn turned off is a mix (issue #22)")
+	rules = _rules_for(BASE + ["--rule", "mana_burn=off", "--rule", "pool_empties_on_attack=off"])
+	assert_eq(rules.preset(), "modern", "and with the step clear too, plain modern")
 
 
 func test_the_settings_line_names_only_a_move_from_the_default() -> void:

@@ -264,12 +264,33 @@ func test_the_creature_answers_the_adventurers_redraw() -> void:
 	assert_true(g.may_mulligan(1), "and no land always goes")
 
 
-func test_the_adventurer_gets_no_courtesy() -> void:
-	# The 1997 offer to the adventurer never depends on the creature's.
+func test_the_adventurer_may_follow_the_creatures_redraw() -> void:
+	# GitHub issue #21. `Duel.hlp`, topic Mulligan: "The other player has
+	# the option to do so as well." dlgproc_duel_redraw_ante showed its
+	# Take mulligan on the creature's no land / all land alone.
+	for creature_lands in [0, 7]:
+		_deal_1997()
+		_hand(1, creature_lands)
+		for lands in [1, 3, 6]:
+			_hand(0, lands)
+			assert_false(g.may_mulligan(0), "%d lands, creature not yet redrawn" % lands)
+		assert_ok(g.take_mulligan(1))
+		for lands in [1, 3, 6]:
+			_hand(0, lands)
+			assert_true(g.may_mulligan(0),
+				"%d lands after the creature's %d-land redraw" % [lands, creature_lands])
+		assert_ok(g.take_mulligan(0))
+		assert_eq(g.players[0].hand.size(), 7, "free: seven for seven")
+		_hand(0, 0)
+		assert_false(g.may_mulligan(0), "still one redraw each")
+
+
+func test_a_kept_hand_closes_the_adventurers_offer() -> void:
 	_deal_1997()
 	_hand(1, 0)
 	assert_ok(g.take_mulligan(1))
-	_hand(0, 1)
+	_hand(0, 3)
+	assert_ok(g.decline_mulligan(0))
 	assert_false(g.may_mulligan(0))
 
 

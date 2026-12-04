@@ -344,8 +344,9 @@ var life_checked_at_phase_end := false
 ## [ours, the owner's ruling of 2026-12-02 on issue #18, option A]: on, the
 ## opening is Magic Battle's — either duelist may throw back any opening
 ## hand, one card fewer each time ([member MtgGame.mulligan_rule] ""); off,
-## 1997's ([constant MtgGame.MULLIGAN_1997]: one free redraw, only of a hand
-## with no land or nothing but land). Applied by [method
+## 1997's ([constant MtgGame.MULLIGAN_1997]: one free redraw, of a hand
+## with no land or nothing but land, or of any hand once the creature's
+## such hand went back). Applied by [method
 ## CreatureMeeting.campaign_rules]. An adventure from before the choice: off.
 var mulligan_any_hand := false
 

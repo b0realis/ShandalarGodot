@@ -192,8 +192,12 @@ func test_modern_with_mana_burn_is_a_named_preset() -> void:
 	# The owner's word (2026-09-25): the player default — modern rules
 	# with mana burn on — has a name of its own on the Options screen;
 	# *"all other mix and match should be custom"*.
+	# Since issue #22 (the owner's ruling of 2026-12-04) the preset also
+	# empties the pools at phase ends, as Magic did while burn was a rule.
 	var rules := RulesOptions.new()
-	rules.mana_burn = true          # the one 1997 answer among modern ones
+	rules.mana_burn = true          # the two 1997 answers among modern ones
+	assert_eq(rules.preset(), "custom", "burn with the step clear is a mix")
+	rules.pool_empties_on_attack = true
 	assert_eq(rules.preset(), "modern_mana_burn")
 	assert_eq(RulesOptions.preset_label("modern_mana_burn"), "Modern rules, mana burn on")
 	assert_eq(RulesOptions.DEFAULT_PRESET, "modern_mana_burn", "and it is the player default")

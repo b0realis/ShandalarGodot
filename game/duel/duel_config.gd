@@ -94,8 +94,9 @@ var start_in_play: Array = [[], []]
 var mirror_seat0 := false
 ## THE MULLIGAN: "" is ours (the Paris rule, any hand, one card fewer each
 ## time — the owner's ruling of 2026-09-08); [constant MtgGame.MULLIGAN_1997]
-## is the adventure's — seat 0 may redraw seven for free only with no land
-## or all land, seat 1 redraws by the creature's own rule.
+## is the adventure's — seat 0 may redraw seven for free with no land or
+## all land, or with any hand once seat 1's no-land / all-land hand went
+## back (issue #21); seat 1 redraws by the creature's own rule.
 var mulligan_rule := ""
 ## 1997'S TOSS WINNER AT THE COMPUTER'S SEAT chooses play or draw at random,
 ## 50/50 (`dlgproc_duel_coin_flip`, `internal_rand(2)`): "and will play

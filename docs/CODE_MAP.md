@@ -509,7 +509,7 @@ Version 0.70.11, Android version code 70011; `docs/releases/0.70.11.md`,
   `DuelScreen._drop_departed_mana_marks`. Tests:
   `tests/**/test_c1127k_lanmark_*.gd`.
 
-## 0.70.19 (2026-12-02) — two bug campaigns, a smoothness round, issues #19, #18 and #20
+## 0.70.19 (2026-12-02) — two bug campaigns, a smoothness round, issues #19, #18, #20, #21 and #22
 
 Version 0.70.19, Android version code 70019; `docs/releases/0.70.19.md`,
 `docs/campaign-2026-12-01.md`, `docs/campaign-2026-12-02.md`. Its code is
@@ -628,6 +628,17 @@ filed in the first campaign's).
   `_open_graveyard` frees the keys (`_free_keys_from_table`);
   `GraveyardView.bar_room` (the row kept over the Done). Tests:
   `tests/ui/test_graveyard_view.gd`.
+- GitHub issue #21 (2026-12-04): `MtgGame._may_mulligan_1997` (the
+  adventurer may redraw any hand once the creature's no-land / all-land
+  hand went back, as `dlgproc_duel_redraw_ante` offered);
+  `EmbarkScreen.MULLIGAN_TIP` / `MULLIGAN_OFF_LINE`. Tests:
+  `tests/unit/test_b_w2_adventure_engine.gd`,
+  `tests/ui/test_b_w2_adventure_duel_screen.gd`.
+- GitHub issue #22 (2026-12-04): `RulesOptions.PRESETS` ("Modern rules,
+  mana burn on" has `pool_empties_on_attack` on); `Settings.RULES_REVISION`
+  4, `_migrate_burn_pool_timing`, `_migrate_burn_table`. Tests:
+  `tests/unit/test_issue22_burn_pool_timing.gd`,
+  `tests/unit/test_issue22_saved_rules.gd`.
 
 ## 0.70.18, folded (2026-11-29) — older packs accepted again
 
