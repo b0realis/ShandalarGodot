@@ -1,4 +1,4 @@
-# Magic Public Notation — MPN 0.1 prototype
+# Magic Public Notation — MPN 0.2 prototype
 
 **A record of what happened, not a recipe for making it happen again.**
 
@@ -9,7 +9,7 @@ events, and includes a read-only viewer. It deliberately does **not** claim
 complete rules coverage or deterministic game resumption.
 
 Implementing MPN in another engine? See the standalone
-[MPN 0.1 implementer's specification](mpn-specification.md) for the grammar,
+[MPN 0.2 implementer's specification](mpn-specification.md) for the grammar,
 field schemas, public-information boundary, reconstruction algorithms and
 conformance checklist, with [importable examples](mpn-examples/). This page
 remains the player guide and overview of the ShandalarGodot prototype.
@@ -40,7 +40,7 @@ left out, and a table of every symbol it uses at the top — `⚔` attacks, `†
 died, `✕` exiled, `→` a target or the life left after damage, `#` the life
 that ended the game, and the rest. **Copy** puts its text on the clipboard,
 **Save text…** writes it as a `.txt`; Escape or **Close** returns. The file
-stays MPN 0.1: the move list is read from it, word for word as
+stays MPN: the move list is read from it, word for word as
 [`mpn-move-list.md`](mpn-move-list.md) sets out.
 
 This is a read-only reconstruction, **not a playable resumed duel**. Detailed
@@ -57,14 +57,20 @@ another folder. Each duel has its own file; games in a local best-of match
 share a `Match` identifier and have separate `Game` numbers. This prototype
 exports **one duel at a time**, not a combined best-of-match container.
 Test hands and automated test/lab runs do not create player archives.
-There is no automatic deletion or retention quota across files yet.
+The game keeps the newest 500 recordings, up to 64 MB: older ones are removed
+when a new recording starts, whole, never cut short; a file you imported or
+named yourself is never removed, and Past Games has **Delete** and **Delete all**.
+
+Recordings since 0.70.19 are written as `MPN/0.2`; the game still opens the
+`MPN/0.1` records written before, with their own meanings, and says which
+version a file is when it cannot open it.
 
 **Online/LAN:** either player can use Export MPN at the result screen, before
 leaving the table. The host supplies the **same neutral record** to both
 seats, in bounded chunks. It does not export either player's private view.
 Save before closing the host or advancing away from the finished table. A
-lost transfer can be retried after reconnecting. This requires protocol 30
-on both ends. The host retains a local archive too. Tournament duels are
+lost transfer can be retried after reconnecting. Both players need the same
+version of the game, as for any LAN table. The host retains a local archive too. Tournament duels are
 exported separately; cross-round tournament grouping is not implemented.
 
 In the Web build, export uses the browser's download action; opening a file
@@ -111,7 +117,7 @@ One game per file. UTF-8, LF recommended; CRLF is accepted. Blank lines and
 lines beginning with `#` are ignored. Metadata precedes every event:
 
 ```text
-[Notation "MPN/0.1"]
+[Notation "MPN/0.2"]
 [Visibility "public"]
 [Coverage "public-observations"]
 [Started "2026-10-21T18:30:00Z"]
@@ -121,7 +127,7 @@ lines beginning with `#` are ignored. Metadata precedes every event:
 [Player.P1 "Green Wizard"]
 [Player.P2 "Red Wizard"]
 [RulesProfile "Modern rules, mana burn on"]
-[RulesOptions {"mana_burn":true}]
+[RulesOptions {"mana_burn":true,"pool_empties_on_attack":true}]
 [CardPool ["2ed","arn","atq","leg","drk","4ed","past","phpr"]]
 [Format "Unrestricted"]
 [Comments ["A friendly game."]]
@@ -134,10 +140,47 @@ lines beginning with `#` are ignored. Metadata precedes every event:
 
 That short example is intentionally an **unfinished** record, not a played
 game. A real writer emits every implemented rules fork in `RulesOptions`;
-the label alone is not a rules specification. `CardPool` describes the
+the label alone is not a rules specification (see the table below). `CardPool` describes the
 enabled public set catalogue, not the unseen sets in someone's deck.
 `definition_set` on a visible card identifies its rules definition;
 `printing` identifies a selected printing when supplied. They are different.
+
+### The rules switches in `RulesOptions`
+
+This game writes all ten of its rules switches, each `true` or `false`. The
+Options screen names them (Options › Rules); `true` is the answer named here.
+
+| Key | Options row | `true` means |
+|---|---|---|
+| `mana_burn` | Mana burn | Each unspent mana costs 1 life when the pool empties. |
+| `pool_empties_on_attack` | 1997 mana-pool timing | The pool empties at the end of each phase (the upkeep and the draw are a phase each, combat is one), not at every step. |
+| `life_checked_at_phase_end` | Negative life is survivable | Life at 0 or less loses only as the phase ends. |
+| `attackers_revocable` | Attacker selection revocable | A declared attacker can be taken back until Done. |
+| `tapped_artifacts_stop` | Tapped artifacts stop working | A tapped artifact's continuous effects stop (artifact creatures excepted). |
+| `damage_prevention_window` | Damage prevention step | Damage waits for prevention and regeneration before it takes effect. |
+| `free_damage_assignment` | Free combat damage division | An attacker's damage is divided among its blockers in any way. |
+| `damage_effects_fixed_order` | Fixed order for damage effects | Several effects on the same damage apply in a fixed order; nobody is asked. |
+| `sacrifice_clauses_wait` | Forced sacrifices wait on the chain | A card that must go when its condition is met waits until the chain resolves. |
+| `modern_legend_rule` | Modern legend rule | A player with two legends of a name chooses which to keep. |
+
+`RulesProfile` is the Options preset's name, or `Custom`. A preset's
+switches can change between releases: since 0.70.19, "Modern rules, mana
+burn on" has `pool_empties_on_attack` on, and records made before it carry
+the same label with it off. Read the switches, not the label.
+
+### The opening's rules
+
+Three headers of this game's own (the specification's `X.ProducerName.Field`
+form) say how the duel opened; records before 0.70.19 do not have them:
+
+| Header | Value |
+|---|---|
+| `X.ShandalarGodot.Mulligan` | `"paris"`: any hand may go back, one card fewer each time; `"1997"`: the adventure's free redraw of seven. |
+| `X.ShandalarGodot.StartingLife` | The two seats' starting life, `[20, 20]` for example; written only when the recording began before turn 1. |
+| `X.ShandalarGodot.Ante` | `true` when the duel was played for ante. |
+
+A Shahrazad sub-battle is not recorded. Its outer game's record says where it
+began and ended with two `comment` events, the second naming the winner.
 `Recorder` and `Mode` are optional provenance labels, never dependencies.
 `Started` is the game recording's start; `MatchStarted` groups the series.
 Timestamps should be RFC 3339 with a timezone; this writer uses UTC `Z`.
@@ -244,8 +287,8 @@ state resumption and proof of private legality require a different format.
 
 ## Reliability and trust
 
-The writer flushes each line and never truncates an old game to make room
-for a new one. A complete prefix without a `result` is visibly incomplete.
+The writer flushes each line; to make room it removes whole old recordings,
+never part of one. A complete prefix without a `result` is visibly incomplete.
 A malformed/truncated line is refused; the viewer never guesses missing
 JSON or a winner. Recovering a crash-cut last line is a possible future
 repair tool, not a silent import behavior.

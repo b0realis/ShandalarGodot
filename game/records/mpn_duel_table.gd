@@ -231,7 +231,8 @@ func _show_public_hand(pid: int) -> void:
 	scroll.add_child(list)
 	for zone in [game.players[pid].hand, game.players[pid].library]:
 		for card in zone:
-			var button := OriginalDialog.button("%s (%s)" % [card.data.card_name, "hand" if card.zone == Mtg.Zone.HAND else "library"], Vector2(420, 30))
+			# A recorded name, cut as the viewer cuts it (MPN bug pass 2026-12-04).
+			var button := OriginalDialog.button("%s (%s)" % [PastGamesScreen.clip_name(card.data.card_name), "hand" if card.zone == Mtg.Zone.HAND else "library"], Vector2(420, 30))
 			button.pressed.connect(func() -> void:
 				_on_card_clicked(card)
 				dialog.dismiss())

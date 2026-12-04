@@ -13,13 +13,14 @@ Questions and reports: an issue at
 
 ## What to read
 
-1. [`mpn-specification.md`](mpn-specification.md) — MPN 0.1, the file
+1. [`mpn-specification.md`](mpn-specification.md) — MPN 0.2, the file
    format: headers, the public state, handles, the events, ordering, limits
    and the conformance checklist (§12).
 2. [`mpn-move-list.md`](mpn-move-list.md) — the move list: how a record is
    told for people, exactly.
-3. [`mpn-examples/`](mpn-examples/) — four records and two expected move
-   lists, the acceptance tests.
+3. [`mpn-examples/`](mpn-examples/) — five records and three expected move
+   lists, and in `invalid/` broken records a reader must refuse: the
+   acceptance tests.
 
 The reference implementation is this project (GDScript, Godot 4):
 `engine/records/mpn_codec.gd` (read and validate), `engine/records/mpn_recorder.gd`
@@ -28,12 +29,12 @@ orientation; write your own in your engine's language and idiom.
 
 ## The task
 
-### 1. Record a game as MPN 0.1 (the writer)
+### 1. Record a game as MPN 0.2 (the writer)
 
 Observe the game as a **third party at the table** and write one `.mpn` file
 per game:
 
-- the headers (`Notation "MPN/0.1"`, `Visibility "public"`,
+- the headers (`Notation "MPN/0.2"`, `Visibility "public"`,
   `Coverage "public-observations"`, `Started`, `Match`, `Game`, the two
   players' names, and the recommended ones);
 - an initial `state` with every required section, then a `state` patch
@@ -53,17 +54,21 @@ Two lessons from the reference implementation:
 - Write a `state` patch **before** the event that describes it, where your
   engine lets you; readers must not depend on it, but the move list reads
   best that way.
-- When a card leaves play for a place no one sees (a token ceasing, a card
-  returned to a hand or a library), its handle is retired — but the `leave`
-  and `die` events should still name it, **by the handle it had** (MPN 0.1
-  §4: historical records keep their handles). A reader names it from its
-  history; without the handle it can only guess.
+- When a card leaves play, the `leave` and `die` events name it **by the
+  handle it had on the battlefield** (MPN 0.2 §4), whether it went to a
+  graveyard (where it already has a new handle) or to a place no one sees (a
+  token ceasing, a card returned to a hand or a library, where its handle is
+  retired). A reader names it from its history.
+- List cards that become public together (a revealed hand) **by name**, never
+  in the order they reached the hand.
 
-### 2. Read MPN 0.1 (the reader)
+### 2. Read MPN 0.2 and 0.1 (the reader)
 
 Parse and validate as §9–§10 require (fail closed: a malformed record is an
 error, not a partial game), fold `state` patches into the public table at any
-serial, and never execute anything a record says.
+serial, and never execute anything a record says. Read `MPN/0.1` records as
+well, with 0.1's meanings (the specification's §11 lists the differences),
+and refuse a version you do not implement, naming it.
 
 ### 3. Show the move list
 
@@ -80,17 +85,21 @@ Your implementation is accepted when:
    `mpn-examples/knights-and-raiders.mpn` into exactly
    `mpn-examples/knights-and-raiders.txt`, and
    `mpn-examples/mandurang-and-hydra.mpn` into exactly
-   `mpn-examples/mandurang-and-hydra.txt` (UTF-8, LF, a final LF).
-2. **Your reader accepts all four example records** and rejects broken ones
-   (a truncated line, a wrong serial, an unknown event kind, events after the
-   result) with an error.
+   `mpn-examples/mandurang-and-hydra.txt`, and the MPN 0.2 game
+   `mpn-examples/goblins-and-treefolk.mpn` into exactly
+   `mpn-examples/goblins-and-treefolk.txt` (UTF-8, LF, a final LF).
+2. **Your reader accepts all the example records**, `MPN/0.1` ones included,
+   and rejects broken ones (a truncated line, a wrong serial, an unknown event
+   kind, an event other than `comment` or `close` after the result, a version
+   it does not implement): every record in `mpn-examples/invalid/` is one,
+   and each says in its first line what is wrong with it.
 3. **Your writer's records pass your reader**, and a game you record renders
    to a move list in which every land, spell, ability and attack of the game
    appears in its turn, and each player's last life in a turn equals the
    life the record shows at that turn's end.
 4. **Privacy**: two games identical in public play but different in hidden
    cards (hands, library order) produce identical records apart from the
-   headers' times and IDs.
+   headers' times and IDs and the result's `ended` time.
 
 ## Pitfalls
 

@@ -40,7 +40,10 @@ func ingest(state: Dictionary, headers: Dictionary) -> void:
 	for pid in 2:
 		var player := players[pid]
 		var row: Dictionary = state.players[pid]
-		player.player_name = headers["Player.P%d" % (pid + 1)]
+		# A name another writer chose, cut as the viewer cuts it (MPN bug
+		# pass 2026-12-04): it is the life panel's tooltip and the hand
+		# badge's and dialog's words.
+		player.player_name = PastGamesScreen.clip_name(headers["Player.P%d" % (pid + 1)])
 		player.life = int(row.life)
 		player.poison = int(row.get("poison", 0))
 		for zone in [player.battlefield, player.phased_out, player.hand,

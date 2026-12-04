@@ -9,7 +9,10 @@ var cursor := -1
 var current_path := ""
 var _state := {}
 var _turns: Array[int] = []
+## Record index -> folded state and handle -> last name, as [method
+## PastGamesScreen.fold_document] gives them; never edited in place.
 var _checkpoints := {}
+var _names := {}
 var _table: MpnDuelTable
 var _stage: Control
 var _play: Button
@@ -104,13 +107,15 @@ func open_record(path: String, index := 0) -> bool:
 	open_document(parsed, path, index)
 	return true
 
-func open_document(parsed: Dictionary, path := "", index := 0) -> void:
+## [param history] is the record's fold when the caller has it already
+## ([method PastGamesScreen.fold_document]: its checkpoints and names);
+## otherwise the record is folded here, once.
+func open_document(parsed: Dictionary, path := "", index := 0, history := {}) -> void:
 	stop()
 	document = parsed
 	current_path = path
 	cursor = -1
-	_state.clear()
-	_checkpoints.clear()
+	_state = {}
 	_turns.assign([0])
 	var turn := -1
 	for i in _count():
@@ -118,6 +123,10 @@ func open_document(parsed: Dictionary, path := "", index := 0) -> void:
 		if record.kind == "state" and record.data.has("turn"):
 			if i > 0 and int(record.data.turn) != turn: _turns.append(i)
 			turn = int(record.data.turn)
+	if not history.get("checkpoints") is Dictionary or not history.get("names") is Dictionary:
+		history = PastGamesScreen.fold_document(document.records)
+	_checkpoints = history.checkpoints
+	_names = history.names
 	_changing = true
 	_slider.max_value = maxi(0, _count() - 1)
 	_changing = false
@@ -126,30 +135,21 @@ func open_document(parsed: Dictionary, path := "", index := 0) -> void:
 func seek(index: int) -> void:
 	if document.is_empty(): return
 	index = clampi(index, 0, _count() - 1)
-	var start := cursor + 1
-	if index != cursor + 1:
-		_state = {}
-		start = 0
-		for checkpoint in _checkpoints:
-			if int(checkpoint) <= index and int(checkpoint) + 1 > start:
-				_state = _checkpoints[checkpoint].duplicate(true)
-				start = int(checkpoint) + 1
-	for i in range(start, index + 1):
-		var record: Dictionary = document.records[i]
-		if record.kind == "state": _state = MpnCodec.apply_patch(_state, record.data)
-		if i % 256 == 0 and MpnProjection.refusal(_state) == "":
-			if _checkpoints.size() >= 8 and not _checkpoints.has(i): _checkpoints.erase(_checkpoints.keys()[0])
-			_checkpoints[i] = _state.duplicate(true)
+	# A step folds the one record; End or any other seek folds from the
+	# nearest checkpoint, or from the state shown when that is nearer — it
+	# folded from record 1 when no checkpoint had been passed yet (MPN bug
+	# pass 2026-12-04). Nothing is edited in place.
+	_state = PastGamesScreen.fold_to(document.records, _checkpoints, _state, cursor, index)
 	cursor = index
 	_table.dismiss_inspection()
 	var refusal := MpnProjection.refusal(_state)
 	_table.visible = refusal == ""
 	if refusal == "": _table.present(_state, document.headers)
 	else: stop()
-	var caption := PastGamesScreen.event_label(document.records[cursor], _state, document.headers, document.finished)
+	var caption := PastGamesScreen.event_label(document.records[cursor], _state, document.headers, document.finished, _names)
 	_caption.text = caption.replace("\n", " ") if refusal == "" else refusal
 	_caption.tooltip_text = caption
-	_position.text = "%d/%d · Turn %d · %s" % [cursor + 1, _count(), int(_state.turn), String(_state.step).replace("_", " ")]
+	_position.text = "%d/%d · Turn %d · %s" % [cursor + 1, _count(), int(_state.turn), PastGamesScreen.clip_name(_state.step).replace("_", " ")]
 	_position.tooltip_text = "Read-only public history. Unrecorded information is omitted."
 	_changing = true
 	_slider.value = cursor
@@ -202,9 +202,13 @@ func _info() -> void:
 		"Recorded public observations, not a running duel. Hidden cards remain hidden.",
 		"Unrecorded combat choices, shields, effects and timing are omitted. Highlighted creatures are recorded attackers/blockers; arrows show recorded blocks and targets.",
 		"Artwork and printed mana costs use your installed card catalogue when available. Recorded state and text take precedence. Pile and hand order are not reconstructed."])
+	# The headers one paragraph under these, in the lines left ([method
+	# PastGamesScreen.header_words]): each was a paragraph of its own and
+	# an ordinary record's ran off the screen (MPN bug pass 2026-12-04).
 	if not document.is_empty():
-		for key in document.headers: lines.append("%s: %s" % [key, JSON.stringify(document.headers[key])])
-	UiChrome.explain_popup(self, "Recorded duel", "\n\n".join(lines))
+		lines.append(PastGamesScreen.header_words(document,
+			PastGamesScreen.INFO_LINES - PastGamesScreen.info_lines("\n\n".join(lines)) - 1))
+	UiChrome.explain_popup(self, "Recorded duel", "\n\n".join(lines), PastGamesScreen.INFO_WIDTH)
 
 func _export_record() -> void:
 	stop()

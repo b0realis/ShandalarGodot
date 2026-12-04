@@ -1,13 +1,23 @@
 class_name MpnCodec
 extends RefCounted
-## [QoL] MPN 0.1: public observations, never executable game commands.
-## See docs/mpn-v0.1.md. JSON values keep quoting portable and unambiguous.
+## [QoL] MPN 0.2: public observations, never executable game commands.
+## See docs/mpn-specification.md. JSON values keep quoting portable and unambiguous.
 
-const VERSION := "MPN/0.1"
+## The version this game writes (the MPN bug pass, 2026-12-04: 0.1 was the
+## draft; 0.2 fixes which handle `leave`/`die` name, and writes a stack
+## entry's `x`/`mode` only for a spell or ability that has one).
+const VERSION := "MPN/0.2"
+## Every version this game reads: a player's archive of 0.1 records keeps
+## opening. 0.2 added no event kind, zone or field, so both are checked
+## alike.
+const READABLE := ["MPN/0.1", "MPN/0.2"]
 const COVERAGE := "public-observations"
 const MAX_BYTES := 32 * 1024 * 1024
 const MAX_LINE := 1024 * 1024
 const MAX_RECORDS := 100000
+## The most public objects a record may hold at once (the MPN bug pass,
+## 2026-12-04): every reader keeps the live table, and a viewer copies it.
+const MAX_LIVE_OBJECTS := 8192
 const KINDS := ["state", "land", "cast", "activate", "draw", "discard", "enter",
 	"leave", "die", "mana", "attack", "block", "damage", "tap", "untap",
 	"regenerate", "reveal", "mana_burn", "result", "close", "comment"]
@@ -40,6 +50,8 @@ static func parse(text: String) -> Dictionary:
 	var headers := {}
 	var records: Array = []
 	var number := 0
+	# The handles alive after each state patch (the MPN bug pass, 2026-12-04).
+	var live := {}
 	for raw in text.split("\n"):
 		number += 1
 		var line := raw.strip_edges()
@@ -56,6 +68,11 @@ static func parse(text: String) -> Dictionary:
 				return _error("Invalid header value at line %d." % number)
 			headers[key] = json.data
 			continue
+		# The version is known before the first event is read: a newer
+		# record's events are not judged by this version's rules.
+		if records.is_empty():
+			var refused := _version_error(headers.get("Notation"))
+			if refused != "": return _error(refused)
 		var parts := line.split(" ", false, 2)
 		# The digits are counted BEFORE int() (the bug campaign c12, h5-3):
 		# a 20-digit serial made the engine print "Cannot represent … as a
@@ -71,12 +88,18 @@ static func parse(text: String) -> Dictionary:
 			return _error("Invalid event payload at line %d." % number)
 		var payload: Dictionary = json.data
 		if not _bounded(payload): return _error("Invalid or excessive event data at line %d." % number)
-		if parts[1] == "state" and not valid_patch(payload): return _error("Invalid public state at line %d." % number)
+		if parts[1] == "state":
+			if not valid_patch(payload): return _error("Invalid public state at line %d." % number)
+			for id in payload.get("removed", []): live.erase(id)
+			for card in payload.get("objects", []): live[card.id] = true
+			if live.size() > MAX_LIVE_OBJECTS:
+				return _error("This record holds more than 8,192 public objects at once (line %d)." % number)
 		if parts[1] == "result" and payload.get("result", "") not in ["1-0", "0-1", "1/2-1/2"]:
 			return _error("Invalid result at line %d." % number)
 		records.append({"kind": parts[1], "data": payload})
 		if records.size() > MAX_RECORDS: return _error("Too many events.")
-	if not _literal(headers.get("Notation"), VERSION): return _error("Unsupported or missing MPN version.")
+	var refused := _version_error(headers.get("Notation"))
+	if refused != "": return _error(refused)
 	if not _literal(headers.get("Visibility"), "public") or not _literal(headers.get("Coverage"), COVERAGE):
 		return _error("This viewer supports public-observation records only.")
 	for key in ["Started", "Match", "Player.P1", "Player.P2"]:
@@ -91,10 +114,23 @@ static func parse(text: String) -> Dictionary:
 		if closed or (finished and record.kind not in ["close", "comment"]): return _error("Events follow the end of the game.")
 		if record.kind == "result": finished = true
 		if record.kind == "close": closed = true
-	return {"headers": headers, "records": records, "finished": finished, "error": ""}
+	return {"headers": headers, "records": records, "finished": finished, "error": "",
+		"version": String(headers.Notation)}
 
 static func _error(message: String) -> Dictionary:
-	return {"error": message, "headers": {}, "records": [], "finished": false}
+	return {"error": message, "headers": {}, "records": [], "finished": false, "version": ""}
+
+## Why a record's `Notation` is not one this game reads, for the player; ""
+## when it is. A version named back is clipped and kept to one line.
+static func _version_error(notation: Variant) -> String:
+	if not notation is String or String(notation).strip_edges().is_empty():
+		return "Not an MPN record: the Notation header is missing."
+	if notation in READABLE: return ""
+	var named := ""
+	for i in mini(String(notation).length(), 40):
+		named += " " if String(notation).unicode_at(i) < 32 else String(notation)[i]
+	if String(notation).length() > 40: named += "…"
+	return "This record is %s; this game reads %s. A newer version of the game may open it." % [named, " and ".join(PackedStringArray(READABLE))]
 
 static func _literal(value: Variant, expected: String) -> bool:
 	return value is String and value == expected
@@ -171,28 +207,67 @@ static func valid_patch(data: Dictionary) -> bool:
 static func _integer(value: Variant, low: int, high: int) -> bool:
 	return (value is int or value is float) and is_finite(value) and float(value) == floor(float(value)) and value >= low and value <= high
 
-## A handle's number has at most 18 digits — any more and int() prints an
-## engine ERROR on the way to refusing it (the bug campaign c12, h5-3).
+## A handle: the prefix, then a positive number in plain digits (no sign,
+## no leading zero) up to 2^63-1. int() is never called: on 19 digits past
+## the largest it prints an engine ERROR (the bug campaign c12, h5-3), so a
+## 19-digit number is compared as text with the largest (the MPN bug pass,
+## 2026-12-04: 18 digits had been the limit).
 static func _id(value: Variant, prefix: String) -> bool:
-	return value is String and value.begins_with(prefix) and value.substr(1).is_valid_int() and _digits(value.substr(1)) <= 18 and int(value.substr(1)) > 0 and value.substr(1) == str(int(value.substr(1)))
+	if not value is String or not value.begins_with(prefix): return false
+	var number: String = value.substr(prefix.length())
+	if number.is_empty() or number.length() > 19 or not number.is_valid_int() or number[0] in ["+", "-", "0"]: return false
+	return number.length() < 19 or number <= "9223372036854775807"
 
 ## The significant digits of an integer token is_valid_int() passed.
 static func _digits(token: String) -> int:
 	return token.trim_prefix("+").trim_prefix("-").lstrip("0").length()
 
+## [param state] with [param patch] folded in, as a NEW state; [param state]
+## itself is never changed. COPY ON WRITE (the MPN bug pass, 2026-12-04): it
+## deep-copied the whole state for every patch, and a record of 4,096
+## objects and 100,000 empty patches froze Past Games for minutes. The new
+## state shares with [param state] every row and value the patch leaves
+## alone, and copies the table of objects only when the patch changes it.
+## Nothing shared is ever written, as a row is replaced whole (MPN §7): a
+## caller treats a state it did not make as read-only, or deep-copies it.
+## A table still costs its size to copy (about 1.5 ms for 8,192 rows):
+## a caller folding many patches into a state of its own uses
+## [method fold_patch].
 static func apply_patch(state: Dictionary, patch: Dictionary) -> Dictionary:
-	var out := state.duplicate(true)
-	if not out.has("objects"): out.objects = {}
-	for key in patch:
-		if key not in ["objects", "removed"]: out[key] = patch[key].duplicate(true) if patch[key] is Array or patch[key] is Dictionary else patch[key]
-	for id in patch.get("removed", []): out.objects.erase(id)
-	for card in patch.get("objects", []): out.objects[card.id] = card.duplicate(true)
+	var out := state.duplicate()
+	var objects: Dictionary = state.objects if state.get("objects") is Dictionary else {}
+	if _changes_objects(objects, patch): objects = objects.duplicate()
+	out.objects = objects
+	fold_patch(out, patch)
 	return out
 
+## Folds [param patch] into [param state] IN PLACE, in time of the patch's
+## size: for a caller that owns [param state] outright, no row or value of
+## it shared with another state (one built from {} by this function, or a
+## deep copy). The patch's rows and values are copied, never shared.
+static func fold_patch(state: Dictionary, patch: Dictionary) -> void:
+	if not state.get("objects") is Dictionary: state.objects = {}
+	for key in patch:
+		if key not in ["objects", "removed"]: state[key] = patch[key].duplicate(true) if patch[key] is Array or patch[key] is Dictionary else patch[key]
+	for id in patch.get("removed", []): state.objects.erase(id)
+	for card in patch.get("objects", []): state.objects[card.id] = card.duplicate(true)
+
+## Whether [param patch] adds, replaces or removes a row of [param objects].
+static func _changes_objects(objects: Dictionary, patch: Dictionary) -> bool:
+	var rows: Variant = patch.get("objects", [])
+	if rows is Array and not rows.is_empty(): return true
+	var removed: Variant = patch.get("removed", [])
+	if removed is Array:
+		for id in removed:
+			if objects.has(id): return true
+	return false
+
+## The state after record [param index]: one state of its own, folded in
+## place from nothing.
 static func state_at(records: Array, index: int) -> Dictionary:
 	var state := {}
 	for i in mini(index + 1, records.size()):
-		if records[i].kind == "state": state = apply_patch(state, records[i].data)
+		if records[i].kind == "state": fold_patch(state, records[i].data)
 	return state
 
 static func summary(record: Dictionary) -> String:

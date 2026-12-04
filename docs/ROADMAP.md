@@ -22802,7 +22802,37 @@ issue #20 (2026-12-03) went in after the bump, without another. LAN
 stays protocol 33 and saves stay v9. `SgCompatibility.RULES_REVISION` is
 unchanged: the version number in the fingerprint already parts 0.70.19
 from 0.70.18, and players of the two are told they need the same version.
-GitHub issues #21 and #22 (2026-12-04) went in the same way.
+GitHub issues #21 and #22 and MPN 0.2 (2026-12-04) went in the same way.
+
+## 2026-12-04 — MPN 0.2: a pass and a bug pass over MPN (0.70.19)
+
+The owner: "lets also do one pass over MPN and do one bug pass over it.
+Bump the MPN version and be aware that MPN now lives in its own github
+repo!" Three read-only reviews (the specification against the code, the
+writer, the reader), then three fixers on disjoint files.
+
+- The format: `MPN/0.2`, written by the game; `MPN/0.1` records are read
+  with 0.1's meanings (`MpnCodec.READABLE`), an unknown version is refused by
+  name. 0.2: `leave`/`die` name the handle the card had in play for every
+  destination; `x`/`mode` only where a spell or ability has them; at most
+  8,192 live public objects; handles up to 2^63−1. The specification's §11
+  now states one versioning rule and how older records are read.
+- The writer: a revealed hand in name order and a shown library top with a
+  new handle after a shuffle (no hidden order leaks); a Shahrazad sub-battle
+  marked by two comments (`Subgame.watchers`); private hotseat headers carry
+  the players' names; `X.ShandalarGodot.Mulligan`, `.StartingLife`, `.Ante`;
+  the size check reads the open file instead of reopening it per line.
+- The reader: hostile records can no longer make gigabytes of text (names
+  clipped to 64 characters, lists to 32 entries, the move list to 4,000,000
+  characters), freeze Past Games (copy-on-write patches, checkpointed folds,
+  a capped table) or make the move list quadratic; line breaks and direction
+  controls are cleaned; a failed open no longer leaves Delete on the record
+  before; the Web import reads bytes strictly and keeps one copy; the LAN
+  download has a 10-minute deadline; Info is clipped to the screen.
+- Examples: a recorded MPN 0.2 game with its move list
+  (`goblins-and-treefolk`) and seven broken records under
+  `docs/mpn-examples/invalid/`. The MPN repository gets the same documents,
+  the reference reader and move list, and a CHANGELOG entry.
 
 ## 2026-12-04 — GitHub issues #21 and #22 (0.70.19)
 

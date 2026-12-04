@@ -26,17 +26,43 @@ static func new_id() -> String:
 static func utc_now() -> String:
 	return Time.get_datetime_string_from_system(true) + "Z"
 
-static func metadata(game: MtgGame, mode: String, match_id := "", game_number := 1) -> Dictionary:
+## The headers of a recording of [param game]. [param names]: the
+## players' own names for `Player.P1`/`Player.P2` — a private hotseat's
+## game calls its seats "Alice (below)" ([method DuelConfig.seat_name]),
+## which is no player's name; the game's own when not given.
+##
+## THE OPENING RULES (MPN 0.2), in this producer's own headers (spec §3:
+## custom keys `X.ProducerName.Field`): `X.ShandalarGodot.Mulligan` the
+## mulligan played ("paris", or "1997" for the adventure's
+## [constant MtgGame.MULLIGAN_1997]), `X.ShandalarGodot.StartingLife` each
+## seat's life as the game began — written only before turn 1, when the
+## life is still that — and `X.ShandalarGodot.Ante` whether the duel is
+## played for ante ([member MtgGame.ante_enabled]; staked before this).
+static func metadata(game: MtgGame, mode: String, match_id := "", game_number := 1, names: Array = []) -> Dictionary:
 	var rules := {}
 	for key in RulesOptions.IMPLEMENTED: rules[key] = game.rules.get_fork(key)
 	var started := utc_now()
-	return {"Notation": MpnCodec.VERSION, "Visibility": "public", "Coverage": MpnCodec.COVERAGE,
+	var seats: Array = []
+	for pid in 2:
+		var given: Variant = names[pid] if pid < names.size() else ""
+		seats.append(given if given is String and not String(given).strip_edges().is_empty() else game.players[pid].player_name)
+	var out := {"Notation": MpnCodec.VERSION, "Visibility": "public", "Coverage": MpnCodec.COVERAGE,
 		"Started": started, "MatchStarted": started, "Match": new_id() if match_id == "" else match_id, "Game": game_number,
-		"Player.P1": game.players[0].player_name, "Player.P2": game.players[1].player_name,
+		"Player.P1": seats[0], "Player.P2": seats[1],
 		"RulesProfile": RulesOptions.preset_label(game.rules.preset()), "RulesOptions": rules,
 		"CardPool": Array(CardRegistry.active_set_order()), "Mode": mode,
 		"Recorder": "ShandalarGodot/" + String(ProjectSettings.get_setting("application/config/version", "unknown")),
 		"Comments": []}
+	out[HEADER_MULLIGAN] = "1997" if game.mulligan_rule == MtgGame.MULLIGAN_1997 else "paris"
+	if game.turn_number == 0:
+		out[HEADER_LIFE] = [game.players[0].life, game.players[1].life]
+	out[HEADER_ANTE] = game.ante_enabled
+	return out
+
+## This producer's own headers ([method metadata]).
+const HEADER_MULLIGAN := "X.ShandalarGodot.Mulligan"
+const HEADER_LIFE := "X.ShandalarGodot.StartingLife"
+const HEADER_ANTE := "X.ShandalarGodot.Ante"
 
 func start(game: MtgGame, headers: Dictionary, directory := "") -> bool:
 	if recorder != null or _file != null: return false
@@ -56,6 +82,7 @@ func start(game: MtgGame, headers: Dictionary, directory := "") -> bool:
 	if _file == null: return false
 	prune(folder, KEEP_RECORDS, KEEP_BYTES, path)
 	recorder = MpnRecorder.new(game)
+	recorder.seat_names = [headers.get("Player.P1", ""), headers.get("Player.P2", "")]
 	recorder.recorded.connect(_record)
 	recorder.observe()
 	return error == ""
@@ -80,7 +107,10 @@ func _record(kind: String, data: Dictionary) -> void:
 ## whole. After each flush the file's size on disk must be what was
 ## written; when it is not, the file is cut back to the last whole line
 ## (or removed, when not even the headers landed), so the prefix stays a
-## readable record, and [signal failed] says so.
+## readable record, and [signal failed] says so. The size is the OPEN
+## file's (MPN 0.2 bug pass): asking it by path opened and closed the file
+## once per event — slow on Windows under a virus scanner, and on the
+## Quest — where the handle's own length costs no open.
 func _write(text: String) -> void:
 	var size := text.to_utf8_buffer().size()
 	_bytes += size
@@ -97,10 +127,11 @@ func _write(text: String) -> void:
 	_written += size
 
 
-## The recording's size on disk; -1 when the file is gone (asked first, as
-## FileAccess.get_size prints an engine ERROR for a missing file).
+## The recording's size on disk, from the open file; -1 when the file is
+## gone from its folder (an open file can still be written after that, and
+## nobody would ever read it).
 func _on_disk() -> int:
-	return FileAccess.get_size(path) if FileAccess.file_exists(path) else -1
+	return _file.get_length() if FileAccess.file_exists(path) else -1
 
 
 ## A write that did not land: close the file (its buffer is not trusted),
@@ -212,11 +243,16 @@ static func prune(directory := "", keep_records := KEEP_RECORDS, keep_bytes := K
 	var full := false    # once the bound is met, everything older goes
 	for name in names:
 		var at := folder.path_join(name)
-		var size := FileAccess.get_size(at)
-		full = full or kept >= keep_records or bytes + size > keep_bytes
+		# Measured only while the bound is not met: once it is, every older
+		# file goes whatever its size (each measure opens the file).
+		if not full:
+			full = kept >= keep_records
+			if not full:
+				var size := FileAccess.get_size(at)
+				full = bytes + size > keep_bytes
+				bytes += maxi(0, size)
 		if at == spare or not full:
 			kept += 1
-			bytes += maxi(0, size)
 		elif not dir.is_link(name) and DirAccess.remove_absolute(at) == OK:
 			removed += 1
 	return removed

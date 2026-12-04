@@ -174,7 +174,7 @@ Open it through **Options → Game records → View past-played games** to brows
 a move list or watch recorded states on the duel table. Hidden hands and
 library order stay private; playback does not invent unrecorded details.
 
-**Magic Public Notation 0.1** is a proposed open format, independent of this
+**Magic Public Notation 0.2** is a proposed open format, independent of this
 engine, with a home of its own: **[MagicPublicNotation-MPN](https://github.com/b0realis/MagicPublicNotation-MPN)** —
 the specification, the implementation guide and the examples, developed with
 other Magic programs. Other implementations and feedback are welcome there.

@@ -80,6 +80,16 @@ static var last_turns := 0
 ## The actions one played-out subgame may take before it is called a draw.
 const MAX_STEPS := 20000
 
+## WHO IS TOLD a sub-battle begins and ends: the main game's public record
+## ([MpnRecorder], MPN 0.2), which writes a comment for each — the main
+## game's own events say nothing of the libraries lifted out and brought
+## back, nor why a life is halved. Each is called with (parent: MtgGame,
+## sub: Subgame, begun: bool): as a sub-battle begins, before the libraries
+## are lifted out, and as it ends ([method finish]), its result settled
+## and before they come back. Read by nothing in the rules, never in a
+## probe or a search (neither begins a sub-battle), not game state.
+static var watchers: Array[Callable] = []
+
 var parent: MtgGame
 var child: MtgGame
 ## Who controls the spell that started it (the main game's seat).
@@ -125,6 +135,7 @@ static func begin(game: MtgGame, p_controller: int, agents: Array = [],
 	sub.parent = game
 	sub.controller = p_controller
 	started += 1
+	_tell(game, sub, true)
 	var decks: Array = [[], []]
 	for pid in 2:
 		var p := game.players[pid]
@@ -319,6 +330,7 @@ func finish() -> Array[int]:
 	_finished = true
 	if not child.game_over:
 		child.draw_game("the subgame was left")
+	_tell(parent, self, false)
 	var order: Array[int] = [parent.active_player, parent.opponent_of(parent.active_player)]
 	for pid in order:
 		var p := parent.players[pid]
@@ -331,6 +343,15 @@ func finish() -> Array[int]:
 		if child.winner != pid:
 			losers.append(pid)
 	return losers
+
+
+## Tell [member watchers] (pruned of any whose object is gone).
+static func _tell(game: MtgGame, sub: Subgame, begun: bool) -> void:
+	for watcher: Callable in watchers.duplicate():
+		if watcher.is_valid():
+			watcher.call(game, sub, begun)
+		else:
+			watchers.erase(watcher)
 
 
 ## The seat's player for a played-out subgame: a computer seat's own

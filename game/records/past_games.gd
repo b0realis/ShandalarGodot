@@ -33,7 +33,35 @@ var _changing := false
 var _state := {}
 ## Record index -> the folded public state there, taken while the event
 ## list is labelled (hunt 2026-10-21): a seek folds from the nearest one.
+## Never edited in place: rows are shared, a state is replaced whole.
 var _checkpoints := {}
+## Handle -> the last public name it had: a `leave` or `die` names the
+## handle the card had where it left (MPN 0.2 §4), gone from the state by
+## then — the record's own history names it.
+var _names := {}
+
+## THE VIEWER'S BOUNDS (MPN bug pass 2026-12-04). A record is someone
+## else's file: two objects with 8,192-letter names and a hundred attacks
+## of 4,096 handles each — a 2 MB file — made 13 GB of event labels, and
+## the newest file opened by itself. Every name is cut to [constant
+## NAME_CHARS] (63 and "…"), every list to [constant LIST_NAMES] names and
+## ", … +N"; a row of the event list to [constant ROW_CHARS], the details
+## to [constant DETAIL_CHARS]; Info's headers to [constant VALUE_CHARS]
+## each and [constant INFO_LINES] lines in all; the table to [constant
+## TILES] cards a side, the rest counted.
+const NAME_CHARS := 64
+const LIST_NAMES := 32
+const ROW_CHARS := 160
+const DETAIL_CHARS := 600
+const VALUE_CHARS := 400
+## Info's popups: wide, as the Options' list of folders is, for the
+## headers' values; [constant INFO_LINES] lines of their 15-point text
+## fit the smallest screen, 800 high ([method info_lines] counts them).
+const INFO_WIDTH := 760.0
+const INFO_LINES := 30
+const TILES := MpnProjection.MAX_VISIBLE / 2
+## Rows held by all checkpoints together; past it they are thinned.
+const CHECKPOINT_ROWS := 262144
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -287,8 +315,10 @@ func _closed_record(words: String) -> void:
 	document = {}
 	current_path = ""
 	cursor = 0
-	_state.clear()
-	_checkpoints.clear()
+	# New empty values, never clear(): a watched duel may share them.
+	_state = {}
+	_checkpoints = {}
+	_names = {}
 	_events.clear()
 	_export.disabled = true
 	_watch.disabled = true
@@ -321,8 +351,20 @@ func _focus_after_delete() -> void:
 				(child as Button).grab_focus()
 				break
 
+## A row clicked opens its recording. ONE THAT CANNOT BE OPENED (MPN bug
+## pass 2026-12-04) left its row lit over the recording still shown, and
+## Delete — its question naming the shown one's date — Watch duel, Move
+## list and Export all acted on that other recording: the row of the one
+## shown is lit again.
 func _choose_game(index: int) -> void:
-	if index >= 0 and index < _paths.size(): open_record(_paths[index])
+	if index >= 0 and index < _paths.size() and not open_record(_paths[index]):
+		_light_current_row()
+
+## The list's lit row is the recording shown, or none (one opened from
+## elsewhere, or nothing open).
+func _light_current_row() -> void:
+	if _paths.has(current_path): _games.select(_paths.find(current_path))
+	else: _games.deselect_all()
 
 func open_record(path: String) -> bool:
 	_stop()
@@ -336,39 +378,140 @@ func open_record(path: String) -> bool:
 	_watch.disabled = false
 	_moves.disabled = false
 	_delete.disabled = not _paths.has(path)
+	_light_current_row()
 	var headers: Dictionary = document.headers
-	_title.text = "%s  vs  %s" % [String(headers["Player.P1"]).left(80), String(headers["Player.P2"]).left(80)]
-	_notice.text = "%s · %s\nPublic observations, not a complete rules replay. %s" % [headers.Started,
-		_text_or(headers.get("RulesProfile"), "Rules not specified"),
+	_title.text = "%s  vs  %s" % [clip_name(headers["Player.P1"]), clip_name(headers["Player.P2"])]
+	_notice.text = "%s · %s\nPublic observations, not a complete rules replay. %s" % [clip_name(headers.Started),
+		clip_name(_text_or(headers.get("RulesProfile"), "Rules not specified")),
 		"Finished." if document.finished else "Incomplete / stopped: no final result recorded."]
 	_events.clear()
-	_checkpoints.clear()
-	# About 64 checkpoints whatever the length, never closer than 256
-	# records: a seek folds at most one interval. apply_patch returns a new
-	# state each time, so a kept one is never changed afterwards.
-	var every := maxi(256, document.records.size() / 64)
-	var label_state := {}
-	for i in document.records.size():
-		if document.records[i].kind == "state": label_state = MpnCodec.apply_patch(label_state, document.records[i].data)
-		if i % every == 0: _checkpoints[i] = label_state
-		_events.add_item("%d  %s" % [i + 1, event_label(document.records[i], label_state, headers, document.finished)])
+	# The record folded once ([method fold_document]), each row labelled
+	# as it is reached, never longer than [constant ROW_CHARS].
+	var records: Array = document.records
+	var finished: bool = document.finished
+	var events := _events
+	var read := fold_document(records, func(i: int, state: Dictionary, names: Dictionary) -> void:
+		events.add_item("%d  %s" % [i + 1, event_label(records[i], state, headers, finished, names, ROW_CHARS)]))
+	_checkpoints = read.checkpoints
+	_names = read.names
 	_changing = true
 	_slider.max_value = maxi(0, _record_count() - 1)
 	_changing = false
-	_state.clear()
+	_state = {}
 	cursor = -1
 	seek(0)
 	_play.grab_focus()
 	return true
 
-static func event_label(record: Dictionary, state := {}, headers := {}, finished := false) -> String:
+## THE RECORD FOLDED ONCE, IN PLACE (MPN bug pass 2026-12-04). Opening
+## folded every record with [method MpnCodec.apply_patch], a new state each
+## time — one copy of the whole table a record — and the player's End
+## folded from record 1 again. Here one working state takes each patch in
+## place (its rows are the record's own, never edited); a checkpoint is a
+## shallow copy of it. About 64 checkpoints whatever the length, never
+## closer than 256 records, and no more than [constant CHECKPOINT_ROWS]
+## rows held by all of them: past that they thin out, every other one
+## going. [param each], when given, is called as
+## [code]each(index, state, names)[/code] after each record: read the
+## working state there, never keep it. Returns
+## [code]{"checkpoints": {index: state}, "names": {handle: name}}[/code].
+static func fold_document(records: Array, each := Callable()) -> Dictionary:
+	var work := {"objects": {}}
+	var names := {}
+	var checkpoints := {}
+	var every := maxi(256, records.size() / 64)
+	var held := 0
+	for i in records.size():
+		var record: Dictionary = records[i]
+		if record.kind == "state": _patch_in_place(work, record.data, names)
+		if i % every == 0:
+			var rows: int = work.objects.size()
+			while held + rows > CHECKPOINT_ROWS and every < records.size():
+				every *= 2
+				for at: int in checkpoints.keys():
+					if at % every != 0:
+						held -= checkpoints[at].objects.size()
+						checkpoints.erase(at)
+			if i % every == 0 and held + rows <= CHECKPOINT_ROWS:
+				var kept := work.duplicate()
+				kept.objects = (work.objects as Dictionary).duplicate()
+				checkpoints[i] = kept
+				held += rows
+		if each.is_valid(): each.call(i, work, names)
+	return {"checkpoints": checkpoints, "names": names}
+
+## The state at [param index]: folded from the nearest of the checkpoint
+## at or before it and [param state] (the one shown, at [param at]) — a
+## step, a seek or End never folds from record 1 when either is nearer.
+## Neither is changed; the answer may be one of them.
+static func fold_to(records: Array, checkpoints: Dictionary, state: Dictionary, at: int, index: int) -> Dictionary:
+	var start := -1
+	var from := {}
+	for mark: int in checkpoints:
+		if mark <= index and mark > start: start = mark
+	if start >= 0: from = checkpoints[start]
+	if at >= 0 and at <= index and at >= start and not state.is_empty():
+		start = at
+		from = state
+	var work := {}
+	for i in range(start + 1, index + 1):
+		if records[i].kind != "state": continue
+		if work.is_empty():
+			work = from.duplicate()
+			work.objects = (from.get("objects", {}) as Dictionary).duplicate()
+		_patch_in_place(work, records[i].data)
+	return from if work.is_empty() else work
+
+## [method MpnCodec.fold_patch]'s fold, in [param work] itself: the
+## sections replaced whole, the rows put in and taken out by handle. The
+## record's own rows and values are kept, not copied — nothing here or in
+## the views edits a row — so a record's table is held once, not twice.
+static func _patch_in_place(work: Dictionary, patch: Dictionary, names := {}) -> void:
+	var objects: Dictionary = work.objects
+	for key in patch:
+		if key != "objects" and key != "removed": work[key] = patch[key]
+	for id in patch.get("removed", []): objects.erase(id)
+	for card in patch.get("objects", []):
+		objects[card.id] = card
+		names[card.id] = card.name
+
+## [param text] no longer than [constant NAME_CHARS]: 63 and "…".
+static func clip_name(text: Variant) -> String:
+	return clip_text(text, NAME_CHARS)
+
+static func clip_text(text: Variant, chars: int) -> String:
+	var said: String = text if text is String else str(text)
+	return said if said.length() <= chars else said.left(chars - 1) + "…"
+
+## [param shown] joined; when [param total] is more, ", … +N" for the rest.
+static func clip_list(shown: Array[String], total: int) -> String:
+	var said := ", ".join(shown)
+	return said if total <= shown.size() else said + ", … +%d" % (total - shown.size())
+
+## The objects [param ids] names: at most [constant LIST_NAMES] looked up,
+## fewer once [param chars] are said.
+static func _object_list(ids: Array, state: Dictionary, headers: Dictionary, names: Dictionary, chars: int) -> String:
+	var shown: Array[String] = []
+	var said := 0
+	for id in ids:
+		if shown.size() >= LIST_NAMES: break
+		var label := _object_label(id, state, headers, names)
+		if not shown.is_empty() and said + label.length() + 2 > chars: break
+		shown.append(label)
+		said += label.length() + 2
+	return clip_list(shown, ids.size())
+
+static func event_label(record: Dictionary, state := {}, headers := {}, finished := false, names := {}, chars := DETAIL_CHARS) -> String:
+	return clip_text(_event_words(record, state, headers, finished, names, chars), chars)
+
+static func _event_words(record: Dictionary, state: Dictionary, headers: Dictionary, finished: bool, names: Dictionary, chars: int) -> String:
 	var data: Dictionary = record.data
 	if record.kind == "state":
-		if data.has("step"): return "Turn %s · %s" % [_number_text(state.get("turn", data.get("turn", 0))), String(data.step).replace("_", " ").capitalize()]
+		if data.has("step"): return "Turn %s · %s" % [_number_text(state.get("turn", data.get("turn", 0))), clip_name(String(data.step).left(NAME_CHARS).replace("_", " ").capitalize())]
 		return "Public table updated"
 	var seat: Variant = data.get("player", "")
-	var player := str(headers.get("Player." + seat, seat)) if seat in ["P1", "P2"] else "Unknown player"
-	var subject := _object_label(str(data.get("object", "")), state, headers)
+	var player := clip_name(headers.get("Player." + seat, seat)) if seat in ["P1", "P2"] else "Unknown player"
+	var subject := _object_label(data.get("object", ""), state, headers, names)
 	match record.kind:
 		"draw": return "%s draws %s card(s)" % [player, _number_text(data.get("count", 1))]
 		"land": return "%s plays %s" % [player, subject]
@@ -383,18 +526,22 @@ static func event_label(record: Dictionary, state := {}, headers := {}, finished
 		"mana": return "%s produces mana" % subject
 		"mana_burn": return "%s loses %s life to mana burn" % [player, _number_text(data.get("amount"))]
 		"attack":
-			var attackers: Array[String] = []
-			if data.get("objects") is Array:
-				for id in data.objects: attackers.append(_object_label(str(id), state, headers))
-			return "%s attacks: %s" % [player, ", ".join(attackers)]
+			var attackers: Variant = data.get("objects")
+			# Room left for the count: ", … +4096".
+			return "%s attacks: %s" % [player, _object_list(attackers if attackers is Array else [], state, headers, names, chars - player.length() - 24)]
 		"regenerate": return "%s regenerates" % subject
-		"damage": return "%s → %s: %s damage" % [_object_label(str(data.get("source", "")), state, headers), _object_label(str(data.get("target", "")), state, headers), _number_text(data.get("amount"))]
-		"block": return "%s blocks %s" % [_object_label(str(data.get("blocker", "")), state, headers), _object_label(str(data.get("attacker", "")), state, headers)]
-		"reveal": return "Public reveal: " + JSON.stringify(data.get("cards", []))
-		"result": return "Game result: " + str(data.get("result", ""))
+		"damage": return "%s → %s: %s damage" % [_object_label(data.get("source", ""), state, headers, names), _object_label(data.get("target", ""), state, headers, names), _number_text(data.get("amount"))]
+		"block": return "%s blocks %s" % [_object_label(data.get("blocker", ""), state, headers, names), _object_label(data.get("attacker", ""), state, headers, names)]
+		"reveal":
+			var cards: Variant = data.get("cards", [])
+			var shown: Array[String] = []
+			if cards is Array:
+				for card in cards.slice(0, LIST_NAMES): shown.append(clip_name(card) if card is String else "?")
+			return "Public reveal: " + clip_list(shown, cards.size() if cards is Array else 0)
+		"result": return "Game result: " + clip_name(data.get("result", ""))
 		"close": return "Recording closed — final result recorded" if finished else "Recording stopped — no final result"
-		"comment": return str(data.get("text", ""))
-	return MpnCodec.summary(record)
+		"comment": return clip_text(data.get("text", ""), chars)
+	return clip_text(MpnCodec.summary(record), chars)
 
 static func _number_text(value: Variant) -> String:
 	return str(int(value)) if value is int or value is float else "?"
@@ -402,50 +549,80 @@ static func _number_text(value: Variant) -> String:
 static func _text_or(value: Variant, fallback: String) -> String:
 	return value if value is String else fallback
 
-static func _object_label(id: String, state: Dictionary, headers: Dictionary) -> String:
-	if id in ["P1", "P2"]: return str(headers.get("Player." + id, id))
+## An object's words: its name and handle from the state shown, else
+## the name its handle last had ([member _names]); a seat's player.
+static func _object_label(id: Variant, state: Dictionary, headers: Dictionary, names := {}) -> String:
+	if not id is String: return "Unidentified public source"
+	if id in ["P1", "P2"]: return clip_name(headers.get("Player." + id, id))
 	if id == "": return "Unidentified public source"
-	return "%s [%s]" % [state.get("objects", {}).get(id, {}).get("name", "Object"), id]
+	var row: Variant = state.get("objects", {}).get(id)
+	var title: Variant = row.get("name", "Object") if row is Dictionary else names.get(id, "Object")
+	return "%s [%s]" % [clip_name(title), clip_name(id)]
 
 func _show_info() -> void:
 	if document.is_empty(): return
-	var lines: Array[String] = []
-	for key in document.headers:
-		lines.append("%s: %s" % [key, JSON.stringify(document.headers[key])])
-	UiChrome.explain_popup(self, "Game information", "\n".join(lines))
+	UiChrome.explain_popup(self, "Game information", header_words(document), INFO_WIDTH)
+
+## INFO, BOUNDED (MPN bug pass 2026-12-04): every header's whole JSON went
+## into one wrapped label — up to some 31 MB of headers, a popup taller
+## than any screen. The record's own Notation first (MPN/0.1 or 0.2), then
+## each header, its value cut to [constant VALUE_CHARS], while they fit
+## [param lines] lines ([method info_lines]); the rest counted.
+static func header_words(parsed: Dictionary, lines := INFO_LINES) -> String:
+	var headers: Dictionary = parsed.get("headers", {})
+	var version: Variant = parsed.get("version", headers.get("Notation"))
+	var out := PackedStringArray(["Notation: " + clip_name(version if version is String else "not given")])
+	var used := 1
+	var rest := headers.size() - (1 if headers.has("Notation") else 0)
+	for key in headers:
+		if key == "Notation": continue
+		var line := "%s: %s" % [clip_name(key), clip_text(JSON.stringify(headers[key]), VALUE_CHARS)]
+		var cost := info_lines(line)
+		# The last line kept for the count when more follow.
+		if used + cost > lines - (1 if rest > 1 else 0): break
+		out.append(line)
+		used += cost
+		rest -= 1
+	if rest > 0: out.append("… +%d more" % rest)
+	return "\n".join(out)
+
+## The lines [param text] takes in an Info popup: broken as its label
+## breaks them, in the body face, a little narrower than the popup's text.
+static func info_lines(text: String) -> int:
+	var font := GameSkin.font("font_body")
+	if font == null: font = ThemeDB.fallback_font
+	var count := 0
+	for part in text.split("\n"):
+		var paragraph := TextParagraph.new()
+		paragraph.width = INFO_WIDTH - 60.0
+		paragraph.break_flags = TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND | TextServer.BREAK_ADAPTIVE
+		paragraph.add_string(part, font, 15)
+		count += maxi(1, paragraph.get_line_count())
+	return count
 
 func seek(index: int) -> void:
 	if document.is_empty(): return
 	index = clampi(index, 0, _record_count() - 1)
-	# Adjacent playback is incremental; an arbitrary seek folds from the
-	# nearest checkpoint at or before it. It folded from the initial
-	# observation, and a 20,000-record history took 1-2 s for each step of
-	# a drag of the seek bar (hunt 2026-10-21). No simulated actions or
-	# card catalogue needed.
-	if index != cursor + 1:
-		_state = _fold_to(index)
-	elif document.records[index].kind == "state":
-		_state = MpnCodec.apply_patch(_state, document.records[index].data)
+	# A step folds the one record; any other seek folds from the nearest
+	# checkpoint at or before it, or from the state shown when that is
+	# nearer ([method fold_to]). It folded from the initial observation, and
+	# a 20,000-record history took 1-2 s for each step of a drag of the seek
+	# bar (hunt 2026-10-21). No simulated actions or card catalogue needed.
+	_state = fold_to(document.records, _checkpoints, _state, cursor, index)
 	cursor = index
 	_changing = true
 	_slider.value = cursor
 	_changing = false
 	_events.select(cursor)
 	_events.ensure_current_is_visible()
-	_position.text = "%d / %d · Turn %d · %s" % [cursor + 1, _record_count(), int(_state.get("turn", 0)), String(_state.get("step", "pregame")).replace("_", " ")]
+	_position.text = "%d / %d · Turn %d · %s" % [cursor + 1, _record_count(), int(_state.get("turn", 0)), clip_name(_state.get("step", "pregame")).replace("_", " ")]
 	_draw_table()
-	_details.text = event_label(document.records[cursor], _state, document.headers, document.finished).left(600)
+	_details.text = event_label(document.records[cursor], _state, document.headers, document.finished, _names)
 
-func _fold_to(index: int) -> Dictionary:
-	var start := -1
-	for at: int in _checkpoints:
-		if at <= index and at > start: start = at
-	var state: Dictionary = {} if start < 0 else _checkpoints[start].duplicate(true)
-	for i in range(start + 1, index + 1):
-		if document.records[i].kind == "state": state = MpnCodec.apply_patch(state, document.records[i].data)
-	return state
-
-
+## THE TABLE, BOUNDED (MPN bug pass 2026-12-04): a button a card for every
+## object, with no cap, where the graphical player refuses past [constant
+## MpnProjection.MAX_VISIBLE]. At most [constant TILES] cards a side are
+## drawn and the rest counted under them; two looks a draw, not one a card.
 func _draw_table() -> void:
 	for child in _table.get_children():
 		_table.remove_child(child)
@@ -454,10 +631,30 @@ func _draw_table() -> void:
 	var stack: Array = _state.get("stack", [])
 	if not stack.is_empty():
 		var names: Array[String] = []
-		for item in stack: names.append(String(item.name) + " " + JSON.stringify(item.targets))
+		var below := maxi(0, stack.size() - LIST_NAMES)
+		if below > 0: names.append("… +%d below" % below)
+		for item in stack.slice(below):
+			var targets: Variant = item.targets
+			names.append(clip_name(item.name) + " " + clip_name(JSON.stringify(targets.slice(0, 4)) + (" +%d" % (targets.size() - 4) if targets.size() > 4 else "")))
 		var chain := _light("Spell Chain (bottom → top)\n" + "\n".join(names), 16)
 		chain.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_table.add_child(chain)
+	var combat: Dictionary = _state.get("combat", {})
+	var attacking := {}
+	for id in combat.get("attackers", []): attacking[id] = true
+	var blocking := {}
+	for pair in combat.get("blocks", []):
+		if not blocking.has(pair[0]): blocking[pair[0]] = []
+		blocking[pair[0]].append(pair[1])
+	var sides: Array = [[], []]
+	var counted := [0, 0]
+	for id in _state.objects:
+		var card: Dictionary = _state.objects[id]
+		var side := int(card.controller if card.zone in ["battlefield", "phased_out", "stack"] else card.owner)
+		if side != 0 and side != 1: continue
+		counted[side] += 1
+		if sides[side].size() < TILES: sides[side].append(card)
+	var compact := size.y < 700
 	for pid in [1, 0]:
 		var group := VBoxContainer.new()
 		var panel := UiChrome.panel_around(group, 10)
@@ -465,7 +662,7 @@ func _draw_table() -> void:
 		_table.add_child(panel)
 		var player: Dictionary = _state.players[pid]
 		var name_value: String = document.headers["Player.P%d" % (pid + 1)]
-		var title := UiChrome.body_label("%s  ·  %d life%s" % [name_value.left(80), int(player.life), "  ·  Active" if int(_state.get("active", -1)) == pid else ""], 21)
+		var title := UiChrome.body_label("%s  ·  %d life%s" % [clip_name(name_value), int(player.life), "  ·  Active" if int(_state.get("active", -1)) == pid else ""], 21)
 		title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		group.add_child(title)
 		var mana: Array[String] = []
@@ -484,44 +681,49 @@ func _draw_table() -> void:
 		flow.add_theme_constant_override("h_separation", 8)
 		flow.add_theme_constant_override("v_separation", 8)
 		cards_scroll.add_child(flow)
-		for id in _state.objects:
-			var card: Dictionary = _state.objects[id]
-			if int(card.controller if card.zone in ["battlefield", "phased_out", "stack"] else card.owner) != pid: continue
+		var style := StyleBoxFlat.new()
+		style.bg_color = Color("323b46") if pid == 0 else Color("493829")
+		style.set_border_width_all(2)
+		style.border_color = Color("c8b78e")
+		style.set_corner_radius_all(5)
+		style.content_margin_left = 8
+		style.content_margin_right = 8
+		for card: Dictionary in sides[pid]:
+			var id: String = card.id
 			var tile := Button.new()
-			var compact := size.y < 700
 			tile.custom_minimum_size = Vector2(140 if compact else 150, 60 if compact else 82)
 			tile.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			var stats := "  %d/%d" % [int(card.power), int(card.toughness)] if card.creature else ""
-			var fighting := ""
-			if _state.get("combat", {}).get("attackers", []).has(id): fighting = " · attacking"
-			for pair in _state.get("combat", {}).get("blocks", []):
-				if pair[0] == id: fighting += " · blocking " + str(pair[1])
-			tile.text = "%s%s\n%s · %s%s%s" % [card.name, stats, card.id, card.zone,
+			var fighting := " · attacking" if attacking.has(id) else ""
+			if blocking.has(id):
+				var blocked: Array = blocking[id]
+				var shown: Array[String] = []
+				for attacker in blocked.slice(0, LIST_NAMES): shown.append(String(attacker))
+				fighting += " · blocking " + clip_list(shown, blocked.size())
+			tile.text = "%s%s\n%s · %s%s%s" % [clip_name(card.name), stats, id, card.zone,
 				" · tapped" if card.tapped else "", " · %d damage" % int(card.damage) if card.damage else ""]
 			tile.text += fighting
 			tile.tooltip_text = tile.text
 			if compact:
-				tile.text = "%s%s\n%s%s%s" % [card.name, stats, card.id,
+				tile.text = "%s%s\n%s%s%s" % [clip_name(card.name), stats, id,
 					" · tapped" if card.tapped else "", " · %d dmg" % int(card.damage) if card.damage else ""]
-				tile.text += " · attacking" if fighting.contains("attacking") else " · blocking" if fighting.contains("blocking") else ""
+				tile.text += " · attacking" if attacking.has(id) else " · blocking" if blocking.has(id) else ""
 			tile.add_theme_font_size_override("font_size", 13 if compact else 15)
-			var style := StyleBoxFlat.new()
-			style.bg_color = Color("323b46") if pid == 0 else Color("493829")
-			style.set_border_width_all(2)
-			style.border_color = Color("c8b78e")
-			style.set_corner_radius_all(5)
-			style.content_margin_left = 8
-			style.content_margin_right = 8
 			tile.add_theme_stylebox_override("normal", style)
-			tile.pressed.connect(_show_card.bind(card.duplicate(true)))
+			# The row itself: rows are replaced whole, never edited.
+			tile.pressed.connect(_show_card.bind(card))
 			flow.add_child(tile)
+		if counted[pid] > sides[pid].size():
+			var more := UiChrome.body_label("… +%d more public cards, too many to draw here." % (counted[pid] - sides[pid].size()), 15)
+			more.name = "MoreCards"
+			group.add_child(more)
 		if flow.get_child_count() == 0: group.add_child(UiChrome.body_label("No public cards in this observation.", 16))
 
 func _show_card(card: Dictionary) -> void:
-	_details.text = "%s [%s] · %s%s · %d damage · %s\n%s" % [card.name, card.id, card.zone,
-		" · tapped" if card.tapped else "", int(card.damage), _text_or(card.get("printing"), ""),
-		_text_or(card.get("rules_text"), "Identity is not public." if card.face_down else "Rules text not recorded.")]
-	if not card.counters.is_empty(): _details.text += "\nCounters: " + JSON.stringify(card.counters)
+	_details.text = "%s [%s] · %s%s · %d damage · %s\n%s" % [clip_name(card.name), card.id, card.zone,
+		" · tapped" if card.tapped else "", int(card.damage), clip_name(_text_or(card.get("printing"), "")),
+		clip_text(_text_or(card.get("rules_text"), "Identity is not public." if card.face_down else "Rules text not recorded."), DETAIL_CHARS * 2)]
+	if not card.counters.is_empty(): _details.text += "\nCounters: " + clip_text(JSON.stringify(card.counters), VALUE_CHARS)
 
 func _record_count() -> int:
 	return document.get("records", []).size()
@@ -541,7 +743,11 @@ func _stop() -> void:
 
 func _open_picker() -> void:
 	_stop()
-	MpnFiles.choose(self, open_record)
+	# The list read again first: a file brought in on the web is a copy in
+	# the folder, listed and lit like the others.
+	MpnFiles.choose(self, func(path: String) -> bool:
+		refresh()
+		return open_record(path))
 
 func _export_picker() -> void:
 	if document.is_empty(): return
@@ -560,7 +766,7 @@ func watch_duel() -> void:
 	var hidden := holder == null or not holder.has_focus(true)
 	_player = MpnPlayer.new()
 	get_parent().add_child(_player)
-	_player.open_document(document, current_path, cursor)
+	_player.open_document(document, current_path, cursor, {"checkpoints": _checkpoints, "names": _names})
 	_player.closed.connect(func(index: int) -> void:
 		var now := get_viewport().gui_get_focus_owner() if is_inside_tree() else null
 		var ring_hidden := now == null or not now.has_focus(true)
@@ -576,7 +782,7 @@ func watch_duel() -> void:
 ## lapidary!"): the open record read as a person reads a game ([MpnMoveList])
 ## — each turn under its player, one action a line under its phase — over
 ## this screen, in a table so the phases line up in any font. Copy puts its
-## text on the clipboard; Save text… writes it (the record stays MPN 0.1).
+## text on the clipboard; Save text… writes it (the record stays MPN).
 func show_move_list() -> Control:
 	if document.is_empty():
 		return null

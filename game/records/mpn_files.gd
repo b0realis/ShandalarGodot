@@ -86,6 +86,11 @@ static func export_bytes(owner: Node, bytes: PackedByteArray, filename := "game.
 static func write_whole(path: String, bytes: PackedByteArray) -> bool:
 	return Settings.write_atomically(path, bytes) == OK
 
+## THE WEB'S IMPORT READS BYTES (MPN bug pass 2026-12-04): the browser
+## read the file as text, which puts U+FFFD for every damaged byte, and the
+## text was parsed and stored — a damaged record opened and kept altered,
+## where [method MpnCodec.parse_bytes] refuses it. The file comes over as
+## base64 now and is checked as bytes ([method import_bytes]).
 static func _choose_web(owner: Node, selected: Callable) -> void:
 	# No server/upload: the browser reads the chosen file locally. Polling
 	# is owned by the screen, so closing it cancels the import as well.
@@ -99,7 +104,13 @@ static func _choose_web(owner: Node, selected: Callable) -> void:
 	  const f = input.files[0];
 	  if (!f) { window[key] = {error:'cancel'}; return; }
 	  if (f.size > %d) { window[key] = {error:'File exceeds 32 MiB.'}; return; }
-	  try { window[key] = {text:await f.text()}; }
+	  try {
+	   const bytes = new Uint8Array(await f.arrayBuffer());
+	   let text = '';
+	   for (let i = 0; i < bytes.length; i += 32768)
+	    text += String.fromCharCode.apply(null, bytes.subarray(i, i + 32768));
+	   window[key] = {bytes:btoa(text)};
+	  }
 	  catch (_) { window[key] = {error:'Could not read this file.'}; }
 	 };
 	 input.click();
@@ -113,17 +124,43 @@ static func _choose_web(owner: Node, selected: Callable) -> void:
 		var answer: Variant = JavaScriptBridge.eval("window['%s'] ? JSON.stringify(window['%s']) : ''" % [key, key], true)
 		if not answer is String or answer.is_empty(): return
 		timer.stop()
-		var data: Dictionary = JSON.parse_string(answer)
-		if data.has("error"):
+		var data: Variant = JSON.parse_string(answer)
+		if data is Dictionary and data.get("error") is String:
 			if data.error != "cancel": UiChrome.explain_popup(owner, "Cannot view MPN", data.error)
-		else:
-			var parsed := MpnCodec.parse(data.text)
-			if parsed.error != "": UiChrome.explain_popup(owner, "Cannot view MPN", parsed.error)
-			else:
-				DirAccess.make_dir_recursive_absolute(GamePaths.records_folder())
-				var path := GamePaths.records_folder().path_join("import-" + MpnArchive.new_id() + ".mpn")
-				if write_whole(path, String(data.text).to_utf8_buffer()):
-					selected.call(path)
-				else: UiChrome.explain_popup(owner, "Cannot view MPN", "Could not store the imported file.")
+		elif data is Dictionary and data.get("bytes") is String:
+			import_bytes(owner, Marshalls.base64_to_raw(data.bytes), selected)
+		else: UiChrome.explain_popup(owner, "Cannot view MPN", "Could not read this file.")
 		timer.queue_free())
 	timer.start()
+
+## A record brought in ([param bytes]): checked as bytes, kept in the
+## records folder ([param folder]; "" the game's own) and handed to
+## [param selected] by its path there. The same record brought in again
+## is not kept twice: the copy already there is opened. The path, or ""
+## when refused (said in a popup over [param owner]).
+static func import_bytes(owner: Node, bytes: PackedByteArray, selected: Callable, folder := "") -> String:
+	var parsed := MpnCodec.parse_bytes(bytes)
+	if parsed.error != "":
+		UiChrome.explain_popup(owner, "Cannot view MPN", parsed.error)
+		return ""
+	var into := GamePaths.records_folder() if folder == "" else folder
+	var path := kept_copy(into, bytes)
+	if path == "":
+		DirAccess.make_dir_recursive_absolute(into)
+		path = into.path_join("import-" + MpnArchive.new_id() + ".mpn")
+		if not write_whole(path, bytes):
+			UiChrome.explain_popup(owner, "Cannot view MPN", "Could not store the imported file.")
+			return ""
+	selected.call(path)
+	return path
+
+## The record in [param folder] holding exactly [param bytes], or "".
+## Only a file of the same length is read to compare.
+static func kept_copy(folder: String, bytes: PackedByteArray) -> String:
+	for path in MpnArchive.files(folder):
+		var file := FileAccess.open(path, FileAccess.READ)
+		if file == null: continue
+		var length := file.get_length()
+		file.close()
+		if length == bytes.size() and FileAccess.get_file_as_bytes(path) == bytes: return path
+	return ""

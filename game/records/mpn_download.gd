@@ -5,6 +5,10 @@ extends RefCounted
 signal completed(bytes: PackedByteArray)
 signal failed(message: String)
 const CHUNK := 16384
+## THE WHOLE DOWNLOAD HAS A DEADLINE (MPN bug pass 2026-12-04): each chunk
+## had 15 s, the whole none — a host sending one chunk every 14 s kept a
+## 32 MiB download going some 8 hours, and Export MPN waited behind it.
+const WHOLE_MS := 10 * 60 * 1000
 var active := false
 var room := ""
 var record := ""
@@ -13,6 +17,7 @@ var total := -1
 var _waiting := false
 var _due := 0
 var _deadline := 0
+var _began := -1 # the clock of the first request; -1 before it
 
 static func valid_message(message: Dictionary) -> bool:
 	return SgProtocol.exact(message, ["type", "record", "offset", "total", "data", "error"]) \
@@ -36,6 +41,7 @@ func reset() -> void:
 	total = -1
 	_waiting = false
 	_due = 0
+	_began = -1
 
 func abort(message: String) -> void:
 	reset()
@@ -43,6 +49,10 @@ func abort(message: String) -> void:
 
 func next(now: int) -> Dictionary:
 	if not active: return {}
+	if _began < 0: _began = now
+	if now - _began >= WHOLE_MS:
+		abort("The MPN download took longer than 10 minutes and was stopped. Try Export MPN again.")
+		return {}
 	if _waiting and now >= _deadline:
 		abort("MPN download timed out. Reconnect and try Export MPN again before leaving the table.")
 		return {}

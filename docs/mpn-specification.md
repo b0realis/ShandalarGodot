@@ -1,6 +1,8 @@
-# Magic Public Notation (MPN) 0.1 — implementer's specification
+# Magic Public Notation (MPN) 0.2 — implementer's specification
 
-Status: **draft**, 21 October 2026. Format identifier: `MPN/0.1`.
+Status: **draft**, 4 December 2026. Format identifier: `MPN/0.2`. Readers
+of this draft also read `MPN/0.1` records (21 October 2026), with that
+version's meanings ([§11](#11-compatibility-and-extensions)).
 
 MPN is a small, text-based interchange format for the **public history of a
 two-player Magic game**. It records what happened, not instructions for making
@@ -46,13 +48,15 @@ Separate files can share match metadata. The supported coverage is
 observations. Observations may begin after the game has started. An initial
 snapshot is mandatory; reconstructing unrecorded earlier actions is forbidden.
 
-MPN 0.1 does **not** promise every public choice or intermediate rules state.
+MPN 0.2 does **not** promise every public choice or intermediate rules state.
 It cannot resume a live game, reproduce private decisions or random outcomes,
 prove legal play, or determine whether two engines implement the same rules.
 It has no command zone, multiplayer seats, team model or comprehensive modern
 card-characteristic schema. Do not force unsupported information into an
-incorrect zone or pretend it is covered. Supporting all Magic formats requires
-a later revision. A finished result means the outcome was recorded, not that
+incorrect zone or pretend it is covered. A game played inside another game
+(a sub-battle, as Shahrazad makes) is not recorded; a writer MAY mark in the
+outer game's record, with `comment` events, where one began and ended.
+Supporting all Magic formats requires a later revision. A finished result means the outcome was recorded, not that
 the history is complete.
 
 ## 2. Encoding and grammar
@@ -95,7 +99,7 @@ The size and numeric bounds in section 10 apply throughout.
 
 | Header | Type / requirement | Meaning |
 |---|---|---|
-| `Notation` | Required string, exactly `"MPN/0.1"` | Selects this format, not the game's version. |
+| `Notation` | Required string: `"MPN/0.2"` for a record written to this draft; readers also accept `"MPN/0.1"` (§11) | Selects this format and its version, not the game's version. |
 | `Visibility` | Required string, exactly `"public"` | Neutral-observer disclosure boundary. |
 | `Coverage` | Required string, exactly `"public-observations"` | No complete-replay claim. |
 | `Started` | Required timestamp string | Start of this game's recording. |
@@ -103,8 +107,8 @@ The size and numeric bounds in section 10 apply throughout.
 | `Player.P1`, `Player.P2` | Required nonempty strings | Public display names of the two seats. |
 | `MatchStarted` | Recommended timestamp string | Match start, when known; do not guess an earlier start. |
 | `Game` | Recommended positive integer | Game number within the match, starting at 1. |
-| `RulesProfile` | Recommended string | Human-readable rules description, not a universal ruleset ID. |
-| `RulesOptions` | Optional object of boolean values | Named rule switches; vocabulary is defined by the producer. |
+| `RulesProfile` | Recommended string | Human-readable rules description, not a universal ruleset ID. A producer may change what a label covers between its releases. |
+| `RulesOptions` | Optional object of boolean values | Named rule switches; vocabulary is defined by the producer. When both are present, the switches, not the label, say which rules were played. |
 | `CardPool` | Recommended array of strings | Publicly enabled/allowed set identifiers, **not** sets secretly present in decks. |
 | `Format` | Optional string | Public format label, such as `"Unrestricted"`. |
 | `Mode` | Optional string | Public mode label, such as `"local"` or `"lan-host"`. |
@@ -117,7 +121,7 @@ Timestamps are descriptive wall-clock information; record serials determine
 order. A producer without a reliable clock SHOULD disclose that in `Comments`.
 `Started` is not a file modification time. Use `MatchStarted` for a known
 earlier match start when recording begins late, and explain late attachment
-in a comment. There are no required per-event timestamps in 0.1.
+in a comment. There are no required per-event timestamps.
 
 Generate `Match` independently of game RNG and private identifiers. It is
 neither a seed, an authentication token nor a player identity. Preserve seat
@@ -168,8 +172,12 @@ handle. Any later public appearance gets a fresh handle. Never reuse retired IDs
 Transient hidden-zone visits MUST also retire handles, even between snapshots.
 
 Historical records retain their old handles and names. This is not permission
-to track a presently hidden card. Version 0.1 has no explicit old-to-new object
+to track a presently hidden card. MPN has no explicit old-to-new object
 link: equal names or adjacent records do not prove the same physical card.
+In `MPN/0.2`, a `leave` or `die` event names the handle the object had in the
+zone it left, even when the same observation already gave it a new public
+handle in its destination; a reader names it from its history. An `MPN/0.1`
+writer could name the new handle instead (§11).
 Stack handles last for one stack entry; leaving and re-entering is a new entry.
 
 ### Neutral-observer boundary
@@ -278,7 +286,8 @@ Required fields are `id` (stack handle), `name` (string), and `targets` (array).
 Recommended optional fields: `kind` (`spell`, `ability`, `trigger`),
 `controller` (0 or 1), and `source` (object handle or `""`). Further optional
 fields: `x` (nonnegative integer, announced X), `mode` (integer, producer's
-announced mode index). `ability` means activated ability; `trigger` means
+announced mode index). An `MPN/0.2` writer writes `x` only for a spell or
+ability that has an X and `mode` only for a modal one. `ability` means activated ability; `trigger` means
 triggered ability. Mode indexes are not a portable rules definition and MUST
 NOT be used to execute an ability in another engine. An absent X/mode is
 unreported, not necessarily zero. A stack item's `name` is a display label;
@@ -301,7 +310,7 @@ announced divided share when relevant; for a non-divided effect it has no
 damage meaning. The prototype commonly emits 1 for such effects. Missing
 `amount` is unspecified. Array order is preserved but has no universal
 target-slot interpretation. Unannounced choices MUST NOT appear.
-`targets: []` can mean no targets or no reportable targets yet; 0.1 does not
+`targets: []` can mean no targets or no reportable targets yet; MPN does not
 distinguish those cases. Never infer an otherwise hidden target.
 
 ### Combat object
@@ -337,8 +346,8 @@ permitted on `land` through `mana_burn` below, including `reveal`.
 | `draw` | Required `count`: positive integer | Cards drawn. Normally no `object`: the drawn identity is private. |
 | `discard` | None | Card discarded; public object reference when available. |
 | `enter` | None | Object entered the battlefield. |
-| `leave` | None | Object left the battlefield; destination is not encoded here. |
-| `die` | None | Creature died. Do not infer this solely from a missing object. |
+| `leave` | None | Object left the battlefield; destination is not encoded here. `object` is the handle it had there (§4). |
+| `die` | None | Creature died. Do not infer this solely from a missing object. `object` as for `leave`. |
 | `mana` | None | Observed mana-production action; exact pool is in `state`. |
 | `attack` | Required `objects`: array of object handles | Declared attackers; may be empty. |
 | `block` | Required `attacker`, `blocker`: object handles or `""` | One declared blocking relationship. |
@@ -351,7 +360,7 @@ permitted on `land` through `mana_burn` below, including `reveal`.
 | `close` | Required `reason`: string | Recording stopped; not a result. |
 | `comment` | Required `text`: string | Human annotation, not authoritative game state. |
 
-There are no other portable action fields in 0.1. A validator SHOULD flag
+There are no other portable action fields in MPN 0.2. A validator SHOULD flag
 unexpected fields; a tolerant reader MAY preserve them as uninterpreted data
 with a warning, but MUST NOT give them game-state semantics. Empty basic
 annotations such as `cast {}` are permitted when details were not observable.
@@ -462,7 +471,12 @@ speculative search. Recording errors should stop recording visibly, not alter
 the duel or manufacture a result. Use independent randomness for archive IDs.
 
 Before recording a reveal, determine its audience explicitly. A boolean
-"visible to the local player" is insufficient. For online play, the referee
+"visible to the local player" is insufficient. Cards that become public
+together, such as a revealed hand, are listed and given handles in a public
+order (by name), never in the order they reached the hand: that order tells
+which card was drawn or searched for when. A library's top card shown face up
+gets a new handle after any shuffle or change of the top, even if the same
+card comes back. For online play, the referee
 can distribute one neutral file to both seats; each may save it independently.
 Transport authentication, chunking, storage paths and UI are outside MPN.
 Do not merge two seat-private logs and call the union public.
@@ -507,8 +521,9 @@ combat picture without reconstructing a full damage-assignment interface.
 
 ## 10. Limits, errors and trust
 
-These are the 0.1 interoperability limits, chosen to match the prototype's
-bounded reader. Writers MUST stay within them or stop with a visible warning.
+These are MPN 0.2's interoperability limits, chosen to match the prototype's
+bounded reader; they are 0.1's with the live-object limit added. Writers MUST
+stay within them or stop with a visible warning.
 Readers MAY impose smaller resource budgets if they report the limitation
 clearly instead of presenting a silently truncated history.
 
@@ -522,6 +537,7 @@ clearly instead of presenting a silently truncated history.
 | Entries per JSON array/object | 4,096; also applies to the collected header object. |
 | JSON depth | At most 12 edges from payload/header-map root to any value, including scalar leaves. |
 | State integers | Absolute value at most 1,000,000; counts and damage nonnegative; seats only 0/1. |
+| Live public objects | 8,192 at once: the objects in the public state after any patch. |
 
 For portability, writers SHOULD keep event counts/amounts, X/mode and game
 numbers within the same million-value numeric bound, with mode allowed to
@@ -540,41 +556,75 @@ Plain text can be edited. No username, result, hash or shared download proves
 the host honest, the player authenticated, or the game legal. Checksums can
 detect transfer changes only when compared with a trusted expected checksum.
 Signatures and tournament attestations need a separately designed trust layer.
-There is no canonical byte serialization for signing in 0.1; signing raw bytes
+There is no canonical byte serialization for signing in MPN; signing raw bytes
 means whitespace or newline changes change the signature.
 
 ## 11. Compatibility and extensions
 
-Readers MUST reject unsupported `Notation`, `Visibility`, `Coverage`, unknown
-record kinds and unknown state/object/player fields rather than silently
-misrepresenting a newer state model. Preserve unfamiliar public metadata and
-descriptive labels. No arbitrary executable extension hooks are allowed.
-Version 0.1 is a draft: claiming to support its syntax does not imply support
-for a future version or complete Magic rules coverage.
+**Versions.** The identifier in `Notation` changes whenever a change would
+make an existing reader misread a record: a new event kind, field, zone or
+seat model, a stronger coverage promise, or a new meaning for something an
+older version already had. Headers are the one place a record may carry
+something new without a new identifier, because every reader may ignore an
+unknown header (§3). Versions numbered `0.x` are drafts.
+
+**Reading older versions.** A reader of this draft MUST read `MPN/0.1`
+records, with `MPN/0.1`'s meanings for the differences listed below. A
+writer writes only the newest version it implements, and never mixes
+versions in one file: an `MPN/0.1` record holds nothing that only 0.2
+defines.
+
+**Unknown versions.** Readers MUST reject a `Notation` they do not implement,
+and SHOULD name it in the message ("This record is MPN/0.3; this program
+reads MPN/0.1 and MPN/0.2"), as well as unsupported `Visibility`, `Coverage`,
+unknown record kinds and unknown state/object/player fields, rather than
+silently misrepresenting a newer state model. Preserve unfamiliar public
+metadata and descriptive labels. No arbitrary executable extension hooks are
+allowed. Claiming to support a draft's syntax does not imply support for a
+future version or complete Magic rules coverage.
+
+**What changed from 0.1 to 0.2:**
+
+| | `MPN/0.1` | `MPN/0.2` |
+|---|---|---|
+| `leave` / `die` `object` | The object's handle; a writer could give the new handle a public destination had just allocated (stack to graveyard, battlefield to exile). | Always the handle the object had in the zone it left (§4). |
+| Stack row `x` / `mode` | Absent means unreported, but a writer could write `0` for "none". | Written only for a spell or ability that has an X, or is modal. |
+| Live public objects | No limit beyond the collection limits. | At most 8,192 at once (§10). |
+| Handle suffixes | Up to 2^63−1. | The same, stated so that readers accept all 19 digits. |
+
+The rest of the format, the event vocabulary and the state model are the
+same. The privacy rules of §8 for revealed hands and a shown library top are
+clarifications that apply to every version.
 
 Adding a typed event, required field, zone, seat model, or stronger coverage
-promise requires a new version/defined profile and accompanying migration
-rules. Do not emit a future event under `MPN/0.1`. A `comment` may describe an
-unsupported public action in prose, but it MUST NOT be presented as a typed,
-machine-replayable event. Optional metadata must not change patch semantics.
+promise requires a new version and says, as above, how older records are
+read. Do not emit an event under a version that does not define it. A
+`comment` may describe an unsupported public action in prose, but it MUST NOT
+be presented as a typed, machine-replayable event. Optional metadata must not
+change patch semantics.
 
 Useful later work includes public object-transition links, explicit targets
 and mode descriptions, damage-packet identity/simultaneity, public costs and
 resolution choices, replacement/prevention order, complete public effects,
-coin-flip outcomes, more zones and multiplayer. None requires publishing
-private hands or RNG. Even a complete public history would remain distinct
-from a private saved-game/resumption format.
+coin-flip outcomes, more zones, sub-battles and multiplayer. None requires
+publishing private hands or RNG. Even a complete public history would remain
+distinct from a private saved-game/resumption format.
 
 ## 12. Conformance checklist
 
-Use the supplied examples as positive fixtures, then test these boundaries:
+Use the supplied examples as positive fixtures and the records in
+`mpn-examples/invalid/` as negative ones (each says in its first line what is
+wrong with it), then test these boundaries:
 
 | Test | Required behavior |
 |---|---|
 | Unicode name, quotes and an escaped newline | One intact JSON string, no injected record. |
 | CRLF or no final newline after complete JSON | Same parsed history. |
 | Duplicate header/JSON key, missing initial section, serial gap | Reject in strict validation. |
-| Unknown version/kind/zone, invalid seat or reference syntax | Reject, not guessed compatibility. |
+| Unknown version/kind/zone, invalid seat or reference syntax | Reject, not guessed compatibility; name an unknown version. |
+| An `MPN/0.1` record read by a 0.2 reader | Read, with 0.1's meanings (§11). |
+| More live public objects than §10 allows | Explicit bounded failure. |
+| A hand revealed after draws and searches | Cards listed in a public order (by name), not in hand order. |
 | Partial `players` array or partial object upsert | Reject; these are replacement rows/sections. |
 | Empty `objects` vs explicit `removed` | First retains objects; second removes specified objects. |
 | Same-name cards, control change, phasing, zone change | Distinct handles; keep on control/phasing, renew on zone change. |
@@ -612,12 +662,21 @@ another engine is [`mpn-agent-brief.md`](mpn-agent-brief.md). Since 24 October
 2026 its writer names a card that left play out of sight (a token ceasing, a
 card returned to a hand) in the `leave` and `die` events by the handle the
 card had (§4's historical handles); earlier records omit `object` there.
+Since 4 December 2026 it writes `MPN/0.2`: `leave` and `die` name the handle
+the card had for every destination, `x` and `mode` appear only where a spell
+has them, a revealed hand is in name order, a shown library top gets a new
+handle after a shuffle, a Shahrazad sub-battle is marked by two `comment`
+events in the outer record, and the headers `X.ShandalarGodot.*` name the
+opening's rules (§3's custom keys; see the player guide). Its reader reads
+`MPN/0.1` and `MPN/0.2`.
 
 Known differences from a full strict validator: its JSON parser does not
 explicitly reject duplicate object keys; serial parsing is permissive; it
 accepts more whitespace/header-key forms; it does not validate timestamp
 syntax, most annotation schemas, every optional object/stack field, counter
-values, or global reference lifetimes. It accepts signed `damage` values
+values, or global reference lifetimes, and it does not reject a handle both
+removed and upserted in one patch, duplicate `removed` entries or duplicate
+stack handles; it passes over a leading byte-order mark. It accepts signed `damage` values
 within the numeric range even though writers should never use negative marked
 damage. Its per-line bound is checked after trimming and after skipping line
 comments. Passing this parser is therefore weaker than passing this draft's

@@ -509,7 +509,7 @@ Version 0.70.11, Android version code 70011; `docs/releases/0.70.11.md`,
   `DuelScreen._drop_departed_mana_marks`. Tests:
   `tests/**/test_c1127k_lanmark_*.gd`.
 
-## 0.70.19 (2026-12-02) — two bug campaigns, a smoothness round, issues #19, #18, #20, #21 and #22
+## 0.70.19 (2026-12-02) — two bug campaigns, a smoothness round, issues #19, #18, #20, #21 and #22, MPN 0.2
 
 Version 0.70.19, Android version code 70019; `docs/releases/0.70.19.md`,
 `docs/campaign-2026-12-01.md`, `docs/campaign-2026-12-02.md`. Its code is
@@ -639,6 +639,19 @@ filed in the first campaign's).
   4, `_migrate_burn_pool_timing`, `_migrate_burn_table`. Tests:
   `tests/unit/test_issue22_burn_pool_timing.gd`,
   `tests/unit/test_issue22_saved_rules.gd`.
+- MPN 0.2 (2026-12-04): `MpnCodec.VERSION` "MPN/0.2", `READABLE`,
+  `MAX_LIVE_OBJECTS`, copy-on-write `apply_patch` and in-place `fold_patch`;
+  `MpnMoveList.NAME_LIMIT` / `LIST_LIMIT` / `TEXT_LIMIT` (clipping), the
+  linear block/death bookkeeping, `clean`'s line-break and direction
+  rules; `MpnRecorder._left_handle` (leave/die name the handle in play),
+  `_shown_hand` (name order), `_stamp` (library top epoch), `announces_x` /
+  `announced_mode`, `_subgame_told` with `Subgame.watchers`;
+  `MpnArchive.metadata(…, names)` and the `X.ShandalarGodot.*` headers;
+  `PastGamesScreen.fold_document` / `fold_to` / `clip_*` / `header_words`,
+  `MpnFiles.import_bytes`, `MpnDownload.WHOLE_MS`. Examples:
+  `docs/mpn-examples/goblins-and-treefolk.*` and `docs/mpn-examples/invalid/`.
+  Tests: `tests/unit/test_mpn_02_reader.gd`, `test_mpn_02_writer.gd`,
+  `test_mpn_02_examples.gd`, `tests/ui/test_mpn_02_viewer.gd`.
 
 ## 0.70.18, folded (2026-11-29) — older packs accepted again
 
@@ -3359,13 +3372,17 @@ Each fix in full: `docs/whole-project-review-2026-10-21.md`.
   actual WebSockets, chunk bounds and table/record authorization.
 - `docs/mpn-v0.1.md`: proposed notation, player instructions, privacy
   boundary, actual coverage, transfer contract and future work.
-- `docs/mpn-specification.md`: engine-independent MPN 0.1 implementer's
-  specification: grammar, schemas, privacy, patch algorithms, validation,
-  versioning and explicit prototype conformance gaps.
+- `docs/mpn-specification.md`: engine-independent MPN 0.2 implementer's
+  specification (reading 0.1 too): grammar, schemas, privacy, patch
+  algorithms, validation, versioning and explicit prototype conformance gaps.
 - `docs/mpn-examples/finished-game.mpn`: importable public spell/damage
   timeline ending in a recorded result; recording starts mid-game.
 - `docs/mpn-examples/stopped-game.mpn`: importable incomplete history with
   a private draw represented only by counts and no invented outcome.
+- `docs/mpn-examples/goblins-and-treefolk.mpn` / `.txt`: a recorded MPN 0.2
+  game between two computer players and its move list.
+- `docs/mpn-examples/invalid/`: broken records a reader must refuse, each
+  saying in its first line what is wrong.
 
 Local duels attach the archive in `game/duel/duel_screen.gd`; local best-of
 games share grouping metadata from `game/match_screen.gd`. The LAN referee

@@ -915,7 +915,9 @@ func _new_game() -> void:
 	if MpnArchive.allowed():
 		_public_archive = MpnArchive.new()
 		_public_archive.failed.connect(_report)
-		var metadata := MpnArchive.metadata(game, "local", config.record_match, config.record_game)
+		# The players' own names: a private hotseat's seats read "(below)".
+		var metadata := MpnArchive.metadata(game, "local", config.record_match, config.record_game,
+			config.player_names)
 		metadata.Format = config.deck_format
 		if config.record_started != "": metadata.MatchStarted = config.record_started
 		_public_archive.start(game, metadata)
