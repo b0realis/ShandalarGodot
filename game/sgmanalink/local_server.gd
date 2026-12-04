@@ -15,6 +15,13 @@ extends Node
 ## [constant HOST_FULL] at the hello. Before, the two limits were equal, and
 ## a full host dropped the connection at the door, before a word could
 ## travel: the player read "Host unavailable… reconnecting" forever.
+## THIS HOST'S PUBLIC RECORD OF A TABLE STOPPED (2026-12-04): the
+## referee in this process could not write it ([signal
+## SgPracticeMatch.record_failed]). The lobby of this same process tells
+## the host player ([method SgLobby._on_record_failed]); nothing goes on
+## the wire.
+signal record_failed(room_id: String, message: String)
+
 const MAX_SESSIONS := SgTournament.MAX_PLAYERS * 2 + 8
 const SPARE_CONNECTIONS := 8
 const MAX_CONNECTIONS := MAX_SESSIONS + SPARE_CONNECTIONS
@@ -1271,7 +1278,20 @@ func _start_if_both_ready(room: Dictionary) -> void:
 	if not _connected(room.seats[0]) or not _connected(room.seats[1]):
 		return
 	room.match = _create_match(room.decks, [_guest_name(room.seats[0]), _guest_name(room.seats[1])], _table_rules(room))
+	_watch_record(room)
 	_attach_bots(room)
+
+
+## Pass [param room]'s recording failures to [signal record_failed] — one
+## that stopped the recording as it started, inside [method _create_match],
+## at once.
+func _watch_record(room: Dictionary) -> void:
+	var match_value: SgPracticeMatch = room.get("match")
+	if match_value == null: return
+	var room_id := String(room.get("id", ""))
+	match_value.record_failed.connect(func(message: String) -> void: record_failed.emit(room_id, message))
+	if match_value.record_error != "":
+		record_failed.emit(room_id, match_value.record_error)
 
 
 func _create_match(decks: Array, names: Array, rules: Dictionary = {}) -> SgPracticeMatch:

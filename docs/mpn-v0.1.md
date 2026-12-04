@@ -70,7 +70,9 @@ leaving the table. The host supplies the **same neutral record** to both
 seats, in bounded chunks. It does not export either player's private view.
 Save before closing the host or advancing away from the finished table. A
 lost transfer can be retried after reconnecting. Both players need the same
-version of the game, as for any LAN table. The host retains a local archive too. Tournament duels are
+version of the game, as for any LAN table. If the host's recording stops (a
+full disk, a folder it cannot write), the host's duel bar says so, as a
+local duel's does, and Export MPN is not offered for that duel. The host retains a local archive too. Tournament duels are
 exported separately; cross-round tournament grouping is not implemented.
 
 In the Web build, export uses the browser's download action; opening a file

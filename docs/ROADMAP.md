@@ -22804,6 +22804,23 @@ unchanged: the version number in the fingerprint already parts 0.70.19
 from 0.70.18, and players of the two are told they need the same version.
 GitHub issues #21 and #22 and MPN 0.2 (2026-12-04) went in the same way.
 
+## 2026-12-04 — MPN: the recorder's cost, the LAN host told (0.70.19)
+
+The owner: "Fix this", the two items the MPN pass had left open.
+
+- The recorder re-read the whole public table on every engine event: on
+  computer-vs-computer duels it added 65–213% to the engine's own time
+  (604 µs an observation on a 46-object board). Now a snapshot is kept as
+  built instead of deep-copied, the enums' names are built once, and an
+  unchanged card's row is the row built before (`MpnRecorder._row_of`,
+  keyed on everything `_card` reads): 187 µs an observation, 30–60% over
+  the engine; four long seeded duels record byte for byte as before.
+- A LAN host's recording failure reached only push_warning. Now
+  `SgPracticeMatch.record_failed` / `record_error`, passed on by
+  `SgLocalServer.record_failed` with the table's id, and the host's lobby
+  says it on the bar of its own duel of that table (`SgDuelView.flash_host_note`)
+  and in its notice line. Nothing new on the wire; protocol stays 33.
+
 ## 2026-12-04 — MPN 0.2: a pass and a bug pass over MPN (0.70.19)
 
 The owner: "lets also do one pass over MPN and do one bug pass over it.

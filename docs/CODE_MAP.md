@@ -652,6 +652,14 @@ filed in the first campaign's).
   `docs/mpn-examples/goblins-and-treefolk.*` and `docs/mpn-examples/invalid/`.
   Tests: `tests/unit/test_mpn_02_reader.gd`, `test_mpn_02_writer.gd`,
   `test_mpn_02_examples.gd`, `tests/ui/test_mpn_02_viewer.gd`.
+- The recorder's cost and the LAN host told (2026-12-04): `MpnRecorder._row_of`
+  / `_row_key` (an unchanged card's row kept; the key lists everything
+  `_card` reads), `_build_names`, `_types_of`, `_stamp` as a `Vector3i`;
+  `SgPracticeMatch.record_failed` / `record_error`,
+  `SgLocalServer.record_failed` / `_watch_record` (also from
+  `SgTournamentHost`), `SgLobby._on_record_failed` / `_record_problems`,
+  `SgDuelView.flash_host_note`. Tests: `test_mpn_02_writer.gd` (kept rows),
+  `tests/ui/test_mpn_02_lan_record.gd`.
 
 ## 0.70.18, folded (2026-11-29) — older packs accepted again
 

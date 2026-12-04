@@ -250,6 +250,7 @@ func launch_ready_games() -> void:
 		server()._rooms[room_id] = {"id": room_id, "name": "Round %d Table %d" % [event.rounds.size(), SgTournament.table_number(pair.id)],
 			"seats": seats, "ready": [true, true], "revision": 1, "decks": decks, "rules": rules,
 			"match": server()._create_match(decks, names, rules), "t_pair": pair.id, "t_game": pair.game}
+		server()._watch_record(server()._rooms[room_id])
 		server()._attach_bots(server()._rooms[room_id])
 		for sid: int in seats: server()._sessions[sid].room = room_id
 

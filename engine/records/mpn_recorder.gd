@@ -88,11 +88,11 @@ func _hand_key(card: CardInstance) -> Array:
 ## library's top count too, so a top card that went through a shuffle, or
 ## left the top and came back, is a new object (MPN 0.2) — a hidden shuffle
 ## that left the same card on top must not say so.
-func _stamp(card: CardInstance) -> String:
-	var stamp := "%d/%d" % [card.zone, card.layer_timestamp]
+func _stamp(card: CardInstance) -> Vector3i:
+	var epoch := 0
 	if card.zone == Mtg.Zone.LIBRARY and card.owner_id in [0, 1]:
-		stamp += "/%d" % game.players[card.owner_id].library_top_epoch
-	return stamp
+		epoch = game.players[card.owner_id].library_top_epoch
+	return Vector3i(card.zone, card.layer_timestamp, epoch)
 
 func _sync_handles(cards: Array) -> void:
 	var live := {}
@@ -116,6 +116,7 @@ func _sync_handles(cards: Array) -> void:
 			_retired[id] = {"id": String(_handles[id].id), "zone": int(_handles[id].zone)}
 			_previous.erase(id)
 			_handles.erase(id)
+			_rows.erase(id)
 	var stack_live := {}
 	for item in game.stack:
 		stack_live[item.id] = true
@@ -125,11 +126,71 @@ func _sync_handles(cards: Array) -> void:
 	for id in _stack_handles.keys():
 		if not stack_live.has(id): _stack_handles.erase(id)
 
+## THE ENUMS' NAMES, built once (the recorder's performance pass,
+## 2026-12-04): `Mtg.Zone.keys()` and its kind made a new array for every
+## card of every observation, and the type names were looked up bit by bit.
+## Positional, as `keys()[value]` read them.
+static var _zone_names: PackedStringArray = []
+static var _keyword_names: PackedStringArray = []
+static var _stack_kind_names: PackedStringArray = []
+static var _step_names: PackedStringArray = []
+## [key, value] of Mtg.ManaColor and of Mtg.CardType, in their order.
+static var _mana_keys: Array = []
+static var _type_bits: Array = []
+## cur_types -> its names (shared, never edited: a row is compared and
+## copied on its way out, never changed in place).
+static var _types_by_bits := {}
+
+static func _build_names() -> void:
+	if not _zone_names.is_empty(): return
+	for key in Mtg.Zone.keys(): _zone_names.append(String(key).to_lower())
+	for key in Mtg.Keyword.keys(): _keyword_names.append(String(key).to_lower())
+	for key in Mtg.StackKind.keys(): _stack_kind_names.append(String(key).to_lower())
+	for key in Mtg.Step.keys(): _step_names.append(String(key).to_lower())
+	for key in Mtg.ManaColor: _mana_keys.append([key, Mtg.ManaColor[key]])
+	for key in Mtg.CardType: _type_bits.append([String(key).to_lower(), Mtg.CardType[key]])
+
+static func _types_of(bits: int) -> Array:
+	var names: Variant = _types_by_bits.get(bits)
+	if names == null:
+		names = []
+		for pair in _type_bits:
+			if bits & int(pair[1]): names.append(pair[0])
+		_types_by_bits[bits] = names
+	return names
+
 func _ref(card: CardInstance) -> String:
 	return "" if card == null else String(_handles.get(card.id, {}).get("id", ""))
 
+## Card id -> [what its row was built from, the row]: an unchanged card's
+## row is the same row again (the recorder's performance pass, 2026-12-04:
+## every card of the table was built anew on every observation, a few
+## microseconds each, thousands of times a duel). The kept row is never
+## edited; a changed card gets a new one.
+var _rows := {}
+
+func _row_of(card: CardInstance) -> Dictionary:
+	var key := _row_key(card)
+	var kept: Variant = _rows.get(card.id)
+	if kept != null and kept[0] == key: return kept[1]
+	var row := _card(card)
+	_rows[card.id] = [key, row]
+	return row
+
+## EVERYTHING [method _card] reads from [param card], as values: when none of
+## it changed, neither did the row. KEEP THE TWO IN STEP — a field [method
+## _card] starts to read must be added here, or its changes go unrecorded
+## (tests/unit/test_mpn_02_writer.gd changes each one and looks).
+func _row_key(card: CardInstance) -> Array:
+	var attached := ""
+	if card.attached_to >= 0: attached = _ref(game.find_instance(card.attached_to))
+	return [_ref(card), card.zone, card.phased_out, card.face_down, card.owner_id, card.controller_id,
+		card.tapped, card.is_creature(), card.cur_power, card.cur_toughness, card.damage, card.is_token,
+		attached, card.data, String(card.get_meta(&"card_printing", "")), card.cur_types,
+		card.cur_subtypes.duplicate(), card.cur_keywords.duplicate(), card.counters.duplicate()]
+
 func _card(card: CardInstance) -> Dictionary:
-	var zone: String = Mtg.Zone.keys()[card.zone].to_lower()
+	var zone: String = _zone_names[card.zone]
 	if card.phased_out: zone = "phased_out"
 	# A face-down exiled card still carries its printed characteristics in
 	# the engine. Even its type or power would disclose hidden information.
@@ -144,13 +205,14 @@ func _card(card: CardInstance) -> Dictionary:
 		row["definition_set"] = card.data.set_code
 		row["printing"] = String(card.get_meta(&"card_printing", ""))
 		row["rules_text"] = card.data.oracle_text
-		var types: Array = []
-		for key in Mtg.CardType:
-			if card.cur_types & Mtg.CardType[key]: types.append(String(key).to_lower())
-		row["types"] = types
-		row["subtypes"] = Array(card.cur_subtypes)
+		row["types"] = _types_of(card.cur_types)
+		# A copy: Array(x) is x itself, and the last state is kept as built
+		# ([method observe]) — the engine's own array would change under it.
+		var subtypes: Array = []
+		subtypes.append_array(card.cur_subtypes)
+		row["subtypes"] = subtypes
 		var keywords: Array = []
-		for key in card.cur_keywords: keywords.append(String(Mtg.Keyword.keys()[key]).to_lower())
+		for key in card.cur_keywords: keywords.append(_keyword_names[key])
 		row["keywords"] = keywords
 	return row
 
@@ -161,18 +223,19 @@ func _target(target: TargetRef) -> Dictionary:
 	return {"object": _ref(game.find_instance(target.instance_id)), "amount": target.amount}
 
 func snapshot() -> Dictionary:
+	_build_names()
 	var cards := _public_cards()
 	_sync_handles(cards)
 	var objects := {}
-	for card: CardInstance in cards: objects[_ref(card)] = _card(card)
+	for card: CardInstance in cards: objects[_ref(card)] = _row_of(card)
 	var players: Array = []
 	for player in game.players:
 		var mana := {}
-		for key in Mtg.ManaColor: mana[key] = player.mana_pool.total_of(Mtg.ManaColor[key])
+		for pair in _mana_keys: mana[pair[0]] = player.mana_pool.total_of(pair[1])
 		players.append({"life": player.life, "poison": player.poison, "hand": player.hand.size(), "library": player.library.size(), "mana": mana})
 	var stack: Array = []
 	for item in game.stack:
-		var row := {"id": _stack_handles[item.id], "kind": String(Mtg.StackKind.keys()[item.kind]).to_lower(),
+		var row := {"id": _stack_handles[item.id], "kind": _stack_kind_names[item.kind],
 			"controller": item.controller, "source": _ref(item.card), "targets": [],
 			"name": "Ability" if item.card == null or _ref(item.card).is_empty() else ("Face-down card" if item.card.face_down else item.card.data.card_name)}
 		# Provisional targets/modes are not announced until the choice is made.
@@ -194,7 +257,7 @@ func snapshot() -> Dictionary:
 		var attacker := _ref(game.find_instance(game.combat.blocks[id]))
 		if blocker != "" and attacker != "": blocks.append([blocker, attacker])
 	return {"turn": game.turn_number, "active": game.active_player,
-		"step": "pregame" if game.turn_number == 0 else String(Mtg.Step.keys()[game.current_step()]).to_lower(),
+		"step": "pregame" if game.turn_number == 0 else _step_names[game.current_step()],
 		"players": players, "objects": objects, "stack": stack,
 		"combat": {"attackers": attackers, "blocks": blocks}}
 
@@ -265,7 +328,11 @@ func observe() -> void:
 		if not state.objects.has(id): removed.append(id)
 	if not changed.is_empty() or _last.is_empty(): patch["objects"] = changed
 	if not removed.is_empty(): patch["removed"] = removed
-	_last = state.duplicate(true)
+	# Kept as built, not copied (the recorder's performance pass, 2026-12-04:
+	# a deep copy of the whole board on every observation): a snapshot is
+	# made of fresh containers, nothing edits it, and what leaves goes out
+	# as a copy ([method _emit]).
+	_last = state
 	if not patch.is_empty(): _emit("state", patch)
 
 func _event(event: GameEvent) -> void:

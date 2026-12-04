@@ -931,6 +931,7 @@ func _start_service() -> void:
 		_notice_text = "Cannot start on this port. Choose a free port."
 		return
 	service = candidate
+	service.record_failed.connect(_on_record_failed)
 	_port.value = service.port
 	_code.text = service.access_code
 	_selected_host = {}
@@ -957,6 +958,7 @@ func _start_lan(open := true) -> void:
 		_notice_text = "Cannot host on this address and port. Check the network or choose another port."
 		return
 	service = candidate
+	service.record_failed.connect(_on_record_failed)
 	_port.value = service.port
 	_code.text = service.invitation()
 	_selected_host = {}
@@ -1198,6 +1200,9 @@ func _refresh() -> void:
 			_duel.tournament_requested.connect(_open_master)
 		_duel.present(room, client.online, client.busy(), service != null,
 			client.status if stopped else "", client.host_final)
+		if _record_problems.has(_room_id) and _duel._built:
+			_duel.flash_host_note(String(_record_problems[_room_id]))
+			_record_problems.erase(_room_id)
 	elif is_instance_valid(_duel):
 		_duel.queue_free()
 		_duel = null
@@ -1961,5 +1966,24 @@ func _send(action: Dictionary) -> bool:
 
 ## The host's answer to an organiser control, inside the expanded panel that
 ## covers every other notice line.
+## Table id -> what stopped this host's recording of it, kept until the
+## host's own duel view of that table can say it ([method _on_record_failed]).
+var _record_problems := {}
+
+
+## THIS HOST'S PUBLIC RECORD OF A TABLE STOPPED (2026-12-04; [signal
+## SgLocalServer.record_failed]). Said where the host player looks: on the
+## bar of their own duel when it is that table — at once, or as soon as its
+## view is up — and in this lobby's notice line in any case, as a local
+## duel's bar says it.
+func _on_record_failed(room_id: String, message: String) -> void:
+	_notice_text = message
+	if is_instance_valid(_duel) and _duel._built and String(_duel._room.get("id", "")) == room_id:
+		_duel.flash_host_note(message)
+	elif room_id == _room_id or room_id == String(client.state.get("room", {}).get("id", "")):
+		_record_problems[room_id] = message
+	_queue_refresh()
+
+
 func _report_to_master(reason: String) -> void:
 	if is_instance_valid(_master_notice): _master_notice.text = reason

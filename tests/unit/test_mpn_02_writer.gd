@@ -426,3 +426,46 @@ func test_an_archive_writes_the_players_names_into_the_sub_battle_comment() -> v
 	assert_eq(parsed.headers["Player.P1"], "Alice")
 	for at in MpnArchive.files(folder): DirAccess.remove_absolute(at)
 	DirAccess.remove_absolute(folder)
+
+
+# ------------------------------------- the kept rows (performance pass) --
+
+## THE KEPT ROW IS NEVER STALE (the recorder's performance pass,
+## 2026-12-04): an unchanged card's row is the row built before, so every
+## field [method MpnRecorder._card] reads must be in its key. Each change
+## below is made by hand, and the row the recorder uses must then be the
+## one a fresh build gives — and the next state patch must carry it.
+func test_a_kept_row_changes_with_every_field_it_shows() -> void:
+	var bear := put_battlefield(0, "Grizzly Bears")
+	var aura := put_battlefield(0, "Holy Strength")
+	var other := put_battlefield(1, "Grizzly Bears")
+	var elves := put_battlefield(1, "Llanowar Elves")
+	_watch()
+	var changes := {
+		"tapped": func() -> void: bear.tapped = true,
+		"damage": func() -> void: bear.damage = 1,
+		"counters": func() -> void: bear.counters["+1/+1"] = 1,
+		"counters again": func() -> void: bear.counters["+1/+1"] = 2,
+		"controller": func() -> void: bear.controller_id = 1,
+		"power": func() -> void: bear.cur_power = 7,
+		"toughness": func() -> void: bear.cur_toughness = 8,
+		"types": func() -> void: bear.cur_types |= Mtg.CardType.ARTIFACT,
+		"subtypes": func() -> void: bear.cur_subtypes.append("Elf"),
+		"keywords": func() -> void: bear.cur_keywords.append(Mtg.Keyword.FLYING),
+		"token": func() -> void: bear.is_token = true,
+		"printing": func() -> void: bear.set_meta(&"card_printing", "alpha"),
+		"definition": func() -> void: bear.data = elves.data,
+		"attached": func() -> void: aura.attached_to = other.id,
+		"face down": func() -> void: bear.face_down = true,
+	}
+	for what: String in changes:
+		var before := trace.size()
+		(changes[what] as Callable).call()
+		recorder.observe()
+		for card in [bear, aura]:
+			assert_eq(recorder._row_of(card), recorder._card(card), "%s: the kept row is the fresh one" % what)
+		var patched := false
+		for i in range(before, trace.size()):
+			if trace[i].kind == "state" and trace[i].data.has("objects"):
+				patched = true
+		assert_true(patched, "%s: a state patch tells it" % what)

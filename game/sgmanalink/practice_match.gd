@@ -63,12 +63,28 @@ func set_bot(pid: int, options: Dictionary) -> bool:
 	return true
 
 
+## THE PUBLIC RECORD STOPPED (2026-12-04): the archive's failure, kept as
+## [member record_error] (the first one) and told by this signal, which the
+## host's server passes to the host's own screen
+## ([signal SgLocalServer.record_failed]). It reached only push_warning
+## before, so the host player never heard of it. Nothing goes on the wire: a
+## guest's Export MPN is simply not offered for a record the host lacks.
+signal record_failed(message: String)
+var record_error := ""
+
+
 ## Called only by the actual LAN host, never by a seat projection or lab.
 func record_public() -> void:
 	if public_archive != null or not MpnArchive.allowed(): return
 	public_archive = MpnArchive.new()
-	public_archive.failed.connect(func(message: String) -> void: push_warning(message))
+	public_archive.failed.connect(_record_failed)
 	public_archive.start(game, MpnArchive.metadata(game, "lan-host"))
+
+
+func _record_failed(message: String) -> void:
+	push_warning(message)
+	if record_error == "": record_error = message
+	record_failed.emit(message)
 
 
 func _notification(what: int) -> void:

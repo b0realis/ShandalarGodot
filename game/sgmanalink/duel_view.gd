@@ -631,6 +631,15 @@ func _submit_pending() -> void:
 	_send({"op": "submit", "targets": targets})
 
 
+## A NOTE FROM THIS COMPUTER'S OWN HOST, not an answer from the table
+## (2026-12-04: the host's public record of this duel stopped): flashed on
+## the Situation Bar as a local duel's recording failure is ([method
+## DuelScreen._report]), without [method show_notice]'s unlocking of a
+## refused action.
+func flash_host_note(message: String) -> void:
+	_report(message)
+
+
 func show_notice(message: String) -> void:
 	_awaiting_ack = false
 	# NOT SENT IS NOT REFUSED (gap review 2026-11-10, R4-3). The lobby
