@@ -286,6 +286,85 @@ FAMILIES: list[tuple[str, str, str]] = [
      "The F2 map's sheet (Ttsprite.spr): the terrain's 13-pixel diamonds in "
      "three looks (frame look x 16 + terrain), then the places' icons "
      "(48 village, 49 town and city, 50 castle; 13 x 20)."),
+    ("The adventure world", "world_map_extras",
+     "The F2 map's other marks (Ttsprite.spr's frames 54-74, past "
+     "world_map_tiles' 54): eight 16 x 16, ten 23 x 23, then 16 x 16, "
+     "15 x 15 and 16 x 16, one row of 23 x 23 cells, each frame at its "
+     "cell's top left (the .json's sizes give each frame's own). NOT READ "
+     "yet."),
+    ("The adventure world", "world_compass",
+     "The world screen's compass (Compnew.spr, Advfac64.pic's palette): "
+     "four frames of 55 x 88. NOT READ yet."),
+    ("The adventure world", "world_vignettes",
+     "Thirty small pictures of 84 x 68 the 1997 adventure loaded with the "
+     "world (Asprite.spr, Advfac64.pic's palette), ten to a row; frames "
+     "19-23 carry 65 as their anchor in the .json, and their last three "
+     "rows are noise in the 1997 file itself. NOT READ yet."),
+    ("The adventure world", "world_minimap_marks",
+     "The small map's marks (Tsprite2.spr, Advfac64.pic's palette): 31 "
+     "frames of 31 x 31, thirteen to a row — six pairs, thirteen more, then "
+     "six. NOT READ yet."),
+    ("The adventure world", "town_medallions",
+     "A town's choices as round pictures (Icons.spr, Advfac64.pic's "
+     "palette): 24 frames of 96 x 72, six to a row — 0 the food stall, 1 "
+     "the forest path (leave), 2 the wise man's door, 3 the tent (buy "
+     "cards), 4 the arch of light (edit the deck); 5-21 scenes the 1997 "
+     "game never showed, 22-23 placeholders. Each stands in a ring of "
+     "town_rings."),
+    ("The adventure world", "town_rings",
+     "The ring round each town medallion and the word bubble under it "
+     "(Iconb.spr, Advfac64.pic's palette): four rows of four in 94 x 56 "
+     "cells — the ring (94 x 56), the bubble's middle (64 x 20) and its left "
+     "and right caps (8 x 20) — in blue, lit, grey and grey lit; each frame "
+     "at its cell's top left, the .json's sizes giving each frame's own."),
+    ("The adventure world", "shop_",
+     "The card shop's pieces. shop_buttons (Buybuttons.spr, Buycards.pic's "
+     "palette): 12 frames in 199 x 273 cells, six to a row, each at its "
+     "cell's top left (the .json's sizes give each frame's own) — the "
+     "card's frame (199 x 273), the title plaque (132 x 35), the price tag "
+     "(89 x 35), Done in three states (89 x 35), then Yes and No in three "
+     "states each (29 x 21). shop_done (Smbuybttn.pic, the same palette, "
+     "index 0 clear): the shop's Done without its word, three states of "
+     "89 x 35, cut at 1 + 90i, 1 of the picture. shop_any_done (Buyany.spr, "
+     "Advfac64.pic's palette): a Done of 97 x 27 with its word, three "
+     "states. NOT READ yet."),
+    ("The adventure world", "list_done",
+     "The card lists' Done without its word (Tradbut1.pic, Advfac64.pic's "
+     "palette, index 0 clear): three states of 97 x 27, cut at 1 + 98i, 1 "
+     "of the picture. NOT READ yet."),
+    ("The adventure world", "hero_stat_plaques",
+     "The 1997 stats screen's sheet (Statbut1.pic, 640 x 480, "
+     "Advfac64.pic's palette, index 0 clear), kept whole. The 1997 game cut "
+     "from it, as x, y, width x height: the five color symbols at 1 + 49i, "
+     "76, 48 x 48; three blank tab plaques in three states at 1 + 85i, 1, "
+     "84 x 24, at 1 + 74i, 26, 73 x 24 and at 1 + 50i, 51, 49 x 24 (it "
+     "lettered Wiz Stats, Journal and Done over them); the scroll bar at 1, "
+     "125, 25 x 161 and its thumb at 27, 125, 15 x 18. The sheet also holds "
+     "wider plaques, the symbols in grey and the World Magics' icons in "
+     "color and in grey. NOT READ yet."),
+    ("The adventure world", "dialog_box",
+     "The 1997 word boxes, four sets of nine 16 x 16 pieces, nine to a row: "
+     "dialog_box the visits' (Dbox.spr, Advfac64.pic's palette), "
+     "dialog_box2 the meeting's with a creature (Dbox2.spr, Prdblk.pic's "
+     "palette). NOT READ yet."),
+    ("The adventure world", "draft_",
+     "Drafts the 1997 game shipped and never loaded, the quest panel's "
+     "sheets before they were redrawn (Advfac64.pic's palette): "
+     "draft_compass (Compass.spr, five of 55 x 87), draft_days (Days.spr, "
+     "the numerals 0-5, 15 x 22), draft_clock (S_Clock.spr, eight of "
+     "67 x 87), draft_moon (S_Moon.spr, sixteen of 67 x 87) and draft_scroll "
+     "(Scroll.spr, two of 237 x 116). NOT READ."),
+    ("The adventure world", "embark_difficulty",
+     "The Embark's four difficulty pictures — the book, the hat, the "
+     "crystal ball, the staff — each in its 123 x 93 frame, one column, "
+     "opaque (Menu2-Norm.pic, Menu2.pic's palette; cut at 21, 8 / 108 / 207 "
+     "/ 307 of the 164 x 413 column); embark_difficulty_lit the paler ones "
+     "the 1997 game showed under the pointer (Menu2-Hi.pic). NOT READ yet."),
+    ("The adventure world", "embark_shields",
+     "The Embark's five color shields — red, white, black, green, blue — "
+     "70 x 75 each, one column, index 0 clear (Menu3-But1.pic, Menu3.pic's "
+     "palette); embark_shields_pressed the washed ones the 1997 game showed "
+     "pointed at or pressed (Menu3but.pic). NOT READ yet."),
     ("The adventure world", "quest_",
      "The quest panel's sheets: the scroll (Questnew.spr), the pendulum "
      "clock (Clocknew.spr, 8 frames), the sun and the moon (Sunmoon.spr, "

@@ -22804,6 +22804,44 @@ unchanged: the version number in the fingerprint already parts 0.70.19
 from 0.70.18, and players of the two are told they need the same version.
 GitHub issues #21 and #22 and MPN 0.2 (2026-12-04) went in the same way.
 
+## 2026-12-04 — every 1997 icon in the skin; the town medallions (0.70.19)
+
+The owner: "inspect if we can incorporate beautiful original icons that were
+in 1997 shandalar (for example town and village visits) … And other icons
+through the game if they are present. Inspect original in detail.", then
+"Yes make the skin builder pick up all icons!", "And lets try to use them
+above our buttons for decor ;)" and "trace where all thise 22 icons re found
+ingame".
+
+- The survey: every icon-like picture 1997 shows, by screen, its file and
+  frame, whether the skin held it, and where ours shows that choice. The gap
+  was the town screen: `Icons.spr` (24 medallion scenes) and `Iconb.spr`
+  (rings and label bubbles) were never converted.
+- The trace (rlerrr's decompilation, a reference scan of the 1997
+  executable, s30): 1.3 draws only frames 0-4, on the village, town and
+  city screen (`DrawTownMenuIconWithTooltip`, its one caller, the fixed
+  5-control table); frames 5-21 (doors, gates, a cave, a chapel, halls, a
+  forest hut, a stream, four colored doorways) and the grey rings are loaded
+  and never drawn; frame 9 is frame 4 again; 22-23 are numbered blanks.
+  Castles, lairs, dungeons and the wise man ask in words.
+- The skin builder (both: `tools/import_original.py` and the in-game one,
+  pixel- and sidecar-identical on the owner's install): 22 new keys
+  (`town_medallions`, `town_rings`, `shop_buttons`, `shop_done`,
+  `list_done`, `shop_any_done`, `embark_difficulty` / `_lit`,
+  `embark_shields` / `_pressed`, `world_compass`, `world_vignettes`,
+  `world_minimap_marks`, `world_map_extras`, `hero_stat_plaques`,
+  `dialog_box`, `dialog_box2`, five `draft_*`); `Gsprite.spr` (a checker
+  shading) left out. The upscaler does them frame by frame. Both skin zips
+  rebuilt locally (667 files, the 43 new ones 2x in the hi-res zip),
+  beside the old ones; not released.
+- The town screen: each choice under its 1997 medallion
+  (`TownMedallion`), at 1997's size (the owner's pick of 1x, 1.25x and
+  1.5x): lit on hover, sunk on press, grey when it cannot be taken (ours,
+  the unused grey row); a click on the picture takes the choice. Without
+  the sheets, the buttons as before.
+- Open: whether the unused scenes (cave, gates, chapel …) dress castles,
+  dungeons and lairs — 1997 gave them none; the owner's call.
+
 ## 2026-12-04 — MPN: the recorder's cost, the LAN host told (0.70.19)
 
 The owner: "Fix this", the two items the MPN pass had left open.

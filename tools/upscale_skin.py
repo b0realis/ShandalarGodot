@@ -104,7 +104,13 @@ WHAT EVERY PICTURE GETS before the model sees it, and why:
     cell's colour, which leaked red floor specks onto castle wall tops
     when tried — and pasted back where it stands on the sheet. The
     cut-outs stay the 1997 shapes doubled, so the floors meet without a
-    hole; an empty frame stays empty and never reaches the model.
+    hole; an empty frame stays empty and never reaches the model;
+  * the icons' sheets (ALONE_SHEETS: the towns' medallions and rings, the
+    shop's and the lists' buttons, the Embark's pictures and shields, the
+    world screen's compass, vignettes and marks, the word boxes, the
+    drafts) frame by frame as well, each frame alone with the plain edge
+    pad: they are separate pictures side by side, and none should take
+    the colours of its neighbour on the sheet.
 
 THE ENGINE is Real-ESRGAN ncnn-vulkan (MIT; models BSD-3, Xintao Wang et
 al.), one program that runs on any Vulkan GPU — NVIDIA, AMD or Intel —
@@ -357,6 +363,20 @@ LEFT_ALONE = ("coin_toss_",)
 ##             middle and right end (PLAQUE_ROW) in the plaque's row; the
 ##             green-marble frame behind the card in effect (0), alone.
 BOARD_SHEETS = (("dungeon_tiles_", "tiles"), ("dungeon_plaques", "plaque"))
+## THE ICONS' SHEETS (2026-12-04; tools/import_original.py ICON_SHEETS
+## and PIC_CELLS, a test holds the two the same): upscaled frame by frame
+## too, each frame ALONE with the plain edge pad. Their frames are pictures
+## of their own — a town's scenes side by side, a ring beside its word
+## bubble, the shop's card frame beside its plaques, the four difficulty
+## pictures one under another — and upscaled as one picture, each frame's
+## edge took the colours of the frame beside it on the sheet.
+ALONE_SHEETS = (
+    "town_medallions", "town_rings", "shop_buttons", "shop_any_done", "world_compass",
+    "world_vignettes", "world_minimap_marks", "world_map_extras", "dialog_box",
+    "dialog_box2", "draft_compass", "draft_days", "draft_clock", "draft_moon",
+    "draft_scroll", "shop_done", "list_done", "embark_difficulty", "embark_difficulty_lit",
+    "embark_shields", "embark_shields_pressed",
+)
 ## The frames laid on the lattice (dungeon_view.gd `back_frame`,
 ## `front_frame`): the floor with its back walls in looks 0-3 (0-3, 4-7,
 ## 24-27, 28-31), the front walls on even and odd rows (12-15, 16-19) and
@@ -527,10 +547,12 @@ def alpha_up(alpha: "Image.Image") -> "Image.Image":
 # ---------------------------------------------------------------- the board's sheets
 
 def board_sheet(key: str) -> str | None:
-    """"tiles", "plaque" or None — how [param key] is cut for the model
-    (BOARD_SHEETS)."""
+    """"tiles", "plaque", "alone" or None — how [param key] is cut for
+    the model (BOARD_SHEETS, ALONE_SHEETS)."""
     if "/" in key:
         return None   # a portrait
+    if key in ALONE_SHEETS:
+        return "alone"
     for place, kind in BOARD_SHEETS:
         if key == place or (place.endswith("_") and key.startswith(place)):
             return kind
@@ -715,7 +737,8 @@ def finish(key: str, info: dict, src: Path, raw: Path) -> "Image.Image":
         sheet = Image.new("RGBA", (w * SCALE, h * SCALE), (0, 0, 0, 0))
         for (x, y), name, part in info["frames"]:
             sheet.paste(_finished(name, part, src, raw).convert("RGBA"), (x * SCALE, y * SCALE))
-        return sheet
+        # An opaque sheet (the Embark's difficulty pictures) stays opaque.
+        return sheet.convert("RGB") if info["mode"] == "RGB" else sheet
     return _finished(flat(key), info, src, raw)
 
 
@@ -947,7 +970,7 @@ def run_engine(exe: Path, src: Path, dst: Path, gpu: str | None) -> None:
 # ---------------------------------------------------------------- the output
 
 def provenance(count: int, reused: int = 0, source: str = "", exact: int = 0,
-               plain: int = 0, board: int = 0) -> str:
+               plain: int = 0, board: int = 0, alone: int = 0) -> str:
     """How the hi-res skin was made — the zip's comment, never a file of
     it, so it holds the same files as the skin it was made from."""
     again = ("\n  reused   %d of them taken as they were from %s\n" % (reused, source)
@@ -958,6 +981,9 @@ def provenance(count: int, reused: int = 0, source: str = "", exact: int = 0,
     if board:
         again += ("  board    %d sheet%s frame by frame, each frame amid what meets it\n"
                   "           on the castle and dungeon board\n" % (board, "" if board == 1 else "s"))
+    if alone:
+        again += ("  frames   %d sheet%s frame by frame, each frame alone\n"
+                  % (alone, "" if alone == 1 else "s"))
     return (
         "A 1997 skin with its pictures at twice the size, made by upscale_skin.py\n"
         "(Shandalar %s).\n\n"
@@ -1032,17 +1058,18 @@ def upscale(skin: Path, zip_out: Path | None, folder_out: Path | None,
                     target.parent.mkdir(parents=True, exist_ok=True)
                     doubled(picture).save(target)
                 big[key] = target
-            board = 0
+            board = alone = 0
             if fresh:
                 # Only now: a run that reuses every picture never needs it.
                 exe = find_engine(engine)
                 print("%d pictures from %s" % (len(fresh), skin))
                 meta = prepare(folder, fresh, work / "in")
-                board = sum(1 for key in fresh if "frames" in meta[key])
-                if board:
-                    print("  %d of them board sheets, %d frames upscaled one by one"
-                          % (board, sum(len(meta[key]["frames"]) for key in fresh
-                                        if "frames" in meta[key])))
+                cut = [key for key in fresh if "frames" in meta[key]]
+                alone = sum(1 for key in cut if board_sheet(key) == "alone")
+                board = len(cut) - alone
+                if cut:
+                    print("  %d of them sheets (%d of the board), %d frames upscaled one by one"
+                          % (len(cut), board, sum(len(meta[key]["frames"]) for key in cut)))
                 run_engine(exe, work / "in", work / "raw", gpu)
                 for key in fresh:
                     target = done / (key + ".png")
@@ -1068,7 +1095,7 @@ def upscale(skin: Path, zip_out: Path | None, folder_out: Path | None,
             for key, path in big.items():
                 files[key + ".png"] = path
             note = provenance(len(keys), len(taken), reuse.name if reuse is not None else "",
-                              exact, len(plain), board)
+                              exact, len(plain), board, alone)
             if folder_out is not None:
                 for name, path in sorted(files.items()):
                     target = folder_out / name

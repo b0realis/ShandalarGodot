@@ -609,6 +609,90 @@ MANIFEST: dict[str, list[str]] = {
     "dungeon_tiles_red":     ["dungeonr.spr"],
     "dungeon_tiles_white":   ["dungeonw.spr"],
     "dungeon_plaques":       ["dungbutt.spr"],
+    # THE ICONS OF THE TOWNS, THE SHOP AND THE ADVENTURE'S OWN SCREENS
+    # (2026-12-04, the owner: *"Yes make the skin builder pick up all
+    # icons!"*): every sheet and button picture 1.3 loads that no row took
+    # before, and the five drafts it never loads. Each is read where 1.3
+    # loads it (the 1.3 decompilation, `adventure_main_menu.c`'s
+    # `LoadOpeningMenuSpriteResources` unless named), every frame in the
+    # file's order, cut by ICON_SHEETS (the sprites) or PIC_CELLS (cells
+    # cut out of a picture) below, each beside a `.json` of its grid:
+    #   - `Icons.spr` (:216): a town's choices as 24 round pictures of
+    #     96 x 72 — 0 the food stall, 1 the forest path (leave), 2 the wise
+    #     man's door, 3 the tent (buy cards), 4 the arch of light (edit the
+    #     deck); 5-21 scenes 1.3 never draws, 22-23 placeholders;
+    #   - `Iconb.spr` (:219-229): the ring each picture stands in and the
+    #     word bubble under it, four rows of four — the ring (94 x 56), the
+    #     bubble's middle (64 x 20) and its left and right caps (8 x 20) —
+    #     in blue, lit, grey and grey lit;
+    #   - the card shop (`RunTownBuyCardsScreen`, visitLocation.c
+    #     1135-1160):
+    #     `Buybuttons.spr`, the card's frame (199 x 273), the title plaque
+    #     (132 x 35), the price tag (89 x 35), Done in three states (89 x 35)
+    #     and Yes and No in three each (29 x 21); `Smbuybttn.pic`, the shop's
+    #     own Done without its word (1997 lettered it, three states at
+    #     1 + 90i, 1, 89 x 35, index 0 clear);
+    #   - the card lists (`RunCardBrowser`, visitLocation.c 3526-3534):
+    #     `Tradbut1.pic`, their Done without its word (three states at
+    #     1 + 98i, 1, 97 x 27, index 0 clear); `Buyany.spr`, a Done of the
+    #     same size with its word, which no 1.3 code loads;
+    #   - the Embark's choices (openingMenu.c): `Menu2-Norm.pic` and
+    #     `Menu2-Hi.pic` (:641-647), the four difficulty pictures — the
+    #     book, the hat, the crystal ball, the staff — each in its frame of
+    #     123 x 93 (at 21, 8 / 108 / 207 / 307 of the 164 x 413 column);
+    #     1.3 shows the second, paler, while the pointer is on a
+    #     choice (`DrawDifficultyMenuEntry`); and `Menu3-But1.pic` and
+    #     `Menu3but.pic` (:835-843), the five colour shields of 70 x 75
+    #     (red, white, black, green, blue, top to bottom), the first at
+    #     rest, the second pointed at or pressed (`DrawColorMenuEntry`);
+    #   - the world screen: `Compnew.spr` (:82), the compass (four frames of
+    #     55 x 88); `Asprite.spr` (:105), thirty vignettes of 84 x 68;
+    #     `Tsprite2.spr` (:165-175), the 31 x 31 marks of the small map —
+    #     six pairs, thirteen more, then six; `Ttsprite.spr` frames 54-74
+    #     (:121-136), the map's marks past its tiles (`world_map_tiles`
+    #     keeps 0-53): eight of 16 x 16, ten of 23 x 23, then three;
+    #   - the stats screen (`RunAdventureStatsMenu`, adventureStats.c
+    #     1554-1582): `Statbut1.pic`,
+    #     kept WHOLE (640 x 480, index 0 clear), because it holds far more
+    #     than 1.3 cuts out of it: 1.3 cut the five colour symbols at
+    #     1 + 49i, 76 (48 x 48), the three blank tab plaques in three states
+    #     at 1 + 85i, 1 (84 x 24), 1 + 74i, 26 (73 x 24) and 1 + 50i, 51
+    #     (49 x 24) — it lettered Wiz Stats, Journal and Done over them —,
+    #     the scroll bar at 1, 125 (25 x 161) and its thumb at 27, 125
+    #     (15 x 18); the sheet also holds wider plaques, the symbols in grey
+    #     and the World Magics' icons in colour and in grey;
+    #   - the word boxes: `Dbox.spr` (:207-214, the visits' boxes) and
+    #     `Dbox2.spr` (world_lair_monster_encounter.c 1554, the meeting's),
+    #     four sets of nine 16 x 16 pieces each;
+    #   - the drafts no 1.3 code loads, the quest panel's sheets before
+    #     they were redrawn: `Compass.spr` (five of 55 x 87), `Days.spr`
+    #     (the numerals 0-5, 15 x 22), `S_Clock.spr` (eight of 67 x 87),
+    #     `S_Moon.spr` (sixteen of 67 x 87) and `Scroll.spr` (two of
+    #     237 x 116).
+    # Not imported: `Gsprite.spr` (:80), one 50 x 38 checker of two colours,
+    # a shading pattern, not an icon.
+    "town_medallions":       ["Icons.spr"],
+    "town_rings":            ["Iconb.spr"],
+    "shop_buttons":          ["Buybuttons.spr"],
+    "shop_done":             ["Smbuybttn.pic"],
+    "list_done":             ["Tradbut1.pic"],
+    "shop_any_done":         ["Buyany.spr"],
+    "embark_difficulty":     ["Menu2-Norm.pic"],
+    "embark_difficulty_lit": ["Menu2-Hi.pic"],
+    "embark_shields":        ["Menu3-But1.pic"],
+    "embark_shields_pressed": ["Menu3but.pic"],
+    "world_compass":         ["Compnew.spr"],
+    "world_vignettes":       ["Asprite.spr"],
+    "world_minimap_marks":   ["Tsprite2.spr"],
+    "world_map_extras":      ["Ttsprite.spr"],
+    "hero_stat_plaques":     ["Statbut1.pic"],
+    "dialog_box":            ["Dbox.spr"],
+    "dialog_box2":           ["Dbox2.spr"],
+    "draft_compass":         ["Compass.spr"],
+    "draft_days":            ["Days.spr"],
+    "draft_clock":           ["S_Clock.spr"],
+    "draft_moon":            ["S_Moon.spr"],
+    "draft_scroll":          ["Scroll.spr"],
     # THE TITLE MENU'S SPRITE, `Begin.spr` (2026-10-08, the owner: *"Lets
     # import every frame there but we will use only icon for now"*): ALL
     # EIGHTEEN frames, one column of 265x24 cells, top to bottom —
@@ -3698,9 +3782,43 @@ DUNGEON_SHEETS: dict[str, tuple[int, int, int, int]] = {
     "dungeon_tiles_white": (60, 64, 64, 12),
     "dungeon_plaques": (4, 201, 281, 4),
 }
+## THE ICONS' SHEETS (2026-12-04; their MANIFEST rows say what each frame
+## is and where 1.3 loads it): every frame of the file in its order, the
+## format's 3 x 1 end marker left out (`Compnew.spr` and `Days.spr` carry
+## one; the rest end without), the cell the largest frame's size, and how
+## many to a row — `town_medallions` six, `town_rings` the file's rows of
+## four (ring, bubble middle, left cap, right cap), the word boxes their
+## sets of nine. A sheet whose frames are of several sizes (`town_rings`,
+## `shop_buttons`, `world_map_extras`) stands each frame at its cell's top
+## left and says each one's own in its sidecar's `sizes`, as
+## `dungeon_plaques` does. Kept apart from WORLD_SHEETS, which
+## WorldArt.LAYOUT mirrors row for row (a test holds it).
+ICON_SHEETS: dict[str, tuple[int, int, int, int]] = {
+    "town_medallions": (24, 96, 72, 6),
+    "town_rings": (16, 94, 56, 4),
+    "shop_buttons": (12, 199, 273, 6),
+    "shop_any_done": (3, 97, 27, 3),
+    "world_compass": (4, 55, 88, 4),
+    "world_vignettes": (30, 84, 68, 10),
+    "world_minimap_marks": (31, 31, 31, 13),
+    "world_map_extras": (21, 23, 23, 21),
+    "dialog_box": (36, 16, 16, 9),
+    "dialog_box2": (36, 16, 16, 9),
+    "draft_compass": (5, 55, 87, 5),
+    "draft_days": (6, 15, 22, 6),
+    "draft_clock": (8, 67, 87, 8),
+    "draft_moon": (16, 67, 87, 8),
+    "draft_scroll": (2, 237, 116, 2),
+}
+## The frame of its file a sheet starts at, where that is not the first:
+## `world_map_extras` is `Ttsprite.spr` past the frames `world_map_tiles`
+## takes (0-53), so neither key's sheet moves.
+SPR_FIRST_FRAME: dict[str, int] = {"world_map_extras": WORLD_SHEETS["world_map_tiles"][0]}
 ## Every sheet cut on a grid and written with a `.json` sidecar of it:
-## the world's and the board's.
-SIDECAR_SHEETS: dict[str, tuple[int, int, int, int]] = {**WORLD_SHEETS, **DUNGEON_SHEETS}
+## the world's, the board's and the icons' (and, from PIC_CELLS below, the
+## cells cut out of a picture).
+SIDECAR_SHEETS: dict[str, tuple[int, int, int, int]] = {
+    **WORLD_SHEETS, **DUNGEON_SHEETS, **ICON_SHEETS}
 for _key, (_cells, _w, _h, _columns) in SIDECAR_SHEETS.items():
     SPR_SHEETS[_key] = (MANIFEST[_key], _cells, _w, _h)
 ## How many cells a sheet puts on one row; a sheet not named here is one
@@ -3718,6 +3836,60 @@ SPR_PALETTES: dict[str, list[str]] = {"begin_menu": ["Menubak.pic"]}
 ## the lairs, towns and castles use 250: painted with it, 133 of their
 ## pixels came out black (the world-screen survey, 2026-10-22).
 SPR_PALETTES.update({key: ["Advfac64.pic", "Advinter.pic"] for key in SIDECAR_SHEETS})
+## The icons that stand on a screen of another palette (2026-12-04,
+## measured on every index each file uses): the card shop's sprites take
+## its ground's, `Buycards.pic` (within 3 steps of 255 of the world's on
+## them: the VGA's 6 bits a channel), the world's where it is missing; the
+## meeting's word boxes the meeting's, `Prdblk.pic` (the five grounds agree
+## on every index `Dbox2.spr` uses; painted with the world's, all 37 of
+## them come out wrong).
+SPR_PALETTES["shop_buttons"] = ["Buycards.pic", "Advfac64.pic", "Advinter.pic"]
+SPR_PALETTES["dialog_box2"] = ["Prdblk.pic", "Prdblu.pic", "Prdgrn.pic", "Prdrd.pic",
+                               "Prdwt.pic"]
+
+# --------------------------------------------- CELLS CUT OUT OF A PICTURE --
+#
+# The button pictures 1.3 cut its sprites out of (`EncodeSpriteFromPage`,
+# which leaves index 0 out), and the Embark's difficulty pictures, which
+# it blitted whole (2026-12-04; the MANIFEST rows say where each is
+# loaded). Each cell is cut where 1.3 cut it — or, for the difficulty
+# pictures, where each framed picture lies in its column, the black
+# between them left out — and laid on a grid like a sprite sheet's, the
+# cell the largest's size, each at its cell's top left, with the same
+# `.json` sidecar (no `tops`: a picture's cells have no anchor). Index 0
+# is clear unless the key is in PIC_OPAQUE.
+## key -> (each cell as [x, y, width, height] in the picture, cells to a
+## row).
+PIC_CELLS: dict[str, tuple[list[list[int]], int]] = {
+    "shop_done": ([[1 + 90 * i, 1, 89, 35] for i in range(3)], 3),
+    "list_done": ([[1 + 98 * i, 1, 97, 27] for i in range(3)], 3),
+    "embark_difficulty": ([[21, y, 123, 93] for y in (8, 108, 207, 307)], 1),
+    "embark_difficulty_lit": ([[21, y, 123, 93] for y in (8, 108, 207, 307)], 1),
+    "embark_shields": ([[0, 75 * i, 70, 75] for i in range(5)], 1),
+    "embark_shields_pressed": ([[0, 75 * i, 70, 75] for i in range(5)], 1),
+}
+for _key, (_rects, _columns) in PIC_CELLS.items():
+    SIDECAR_SHEETS[_key] = (len(_rects), max(r[2] for r in _rects),
+                            max(r[3] for r in _rects), _columns)
+## Their palettes, and those of the stats screen's sheet (kept whole,
+## index 0 clear: PIC_CUT): none of these pictures has one of its own. The
+## shop's Done takes the shop's ground's, as its sprites do; the lists'
+## the world frame's (their ground, `Tradscrn.pic`, has none either; the
+## shop's differs at index 251, which `Tradbut1.pic` uses); the Embark's
+## the screen each stands on, `Menu2.pic` and `Menu3.pic` (the world's
+## paints them in noise); the stats sheet the world frame's (`Statbak.pic`,
+## the stats screen's ground, agrees with it on all 195 indices it uses).
+PIC_PALETTES.update({
+    "shop_done": ["Buycards.pic", "Advfac64.pic", "Advinter.pic"],
+    "list_done": ["Advfac64.pic", "Advinter.pic"],
+    "embark_difficulty": ["Menu2.pic"],
+    "embark_difficulty_lit": ["Menu2.pic"],
+    "embark_shields": ["Menu3.pic"],
+    "embark_shields_pressed": ["Menu3.pic"],
+    "hero_stat_plaques": ["Advfac64.pic", "Advinter.pic"],
+})
+PIC_OPAQUE |= {"embark_difficulty", "embark_difficulty_lit"}
+PIC_CUT |= {"hero_stat_plaques"}
 
 
 def spr_frame_tops(data: bytes) -> list[int]:
@@ -3738,9 +3910,11 @@ def spr_frame_tops(data: bytes) -> list[int]:
 def _raw_spr_sheet(key: str, path: Path, palette: bytes | None
                    ) -> tuple[int, int, bytes, list[list[int]]] | None:
     """One `.spr` -> a row of clipped cells as RGBA and every frame's own
-    `[width, height]` (the cells' frames only), or None."""
+    `[width, height]` (the cells' frames only), or None. The cells are the
+    file's frames from SPR_FIRST_FRAME's (0 unless named) on."""
     cells, cell_w, cell_h = SPR_SHEETS[key][1:]
     columns = SPR_COLUMNS.get(key, cells)
+    first = SPR_FIRST_FRAME.get(key, 0)
     if palette is None:
         print("  %-24s SKIPPED %s (no palette beside it)" % (key, path.name))
         return None
@@ -3749,6 +3923,12 @@ def _raw_spr_sheet(key: str, path: Path, palette: bytes | None
     except (ValueError, IndexError, OSError, struct.error) as err:
         print("  %-24s SKIPPED %s (%s)" % (key, path.name, err))
         return None
+    if first:
+        if len(frames) <= first:
+            print("  %-24s SKIPPED %s (no frame past its first %d)"
+                  % (key, path.name, first))
+            return None
+        frames = frames[first:]
     rows = (cells + columns - 1) // columns
     width = cell_w * columns
     height = cell_h * rows
@@ -3764,6 +3944,68 @@ def _raw_spr_sheet(key: str, path: Path, palette: bytes | None
     # convention, and `paint` without a mask reads it that way).
     sizes = [[frame_w, frame_h] for frame_w, frame_h, _pixels in frames[:cells]]
     return width, height, paint(bytes(indices), palette), sizes
+
+
+def _raw_pic_cells(key: str, path: Path, palette: bytes | None
+                   ) -> tuple[int, int, bytes, bool, list[list[int]]] | None:
+    """One `.pic` -> its PIC_CELLS cells laid on a grid, `(width, height,
+    pixels, alpha, sizes)` — RGBA with index 0 clear, or RGB for a key in
+    PIC_OPAQUE — or None. In the picture's own palette, else the one
+    given. NEVER RAISES, like every raw step."""
+    rects, columns = PIC_CELLS[key]
+    try:
+        width, height, indices, own = decode_pic(path.read_bytes())
+    except (ValueError, IndexError, OSError, struct.error) as err:
+        print("  %-24s SKIPPED %s (%s)" % (key, path.name, err))
+        return None
+    table = own if own is not None else palette
+    if table is None:
+        print("  %-24s SKIPPED %s (no palette in it and none beside it)"
+              % (key, path.name))
+        return None
+    if any(x + w > width or y + h > height for x, y, w, h in rects):
+        print("  %-24s SKIPPED %s (%dx%d, too small for its cells)"
+              % (key, path.name, width, height))
+        return None
+    cell_w = max(r[2] for r in rects)
+    cell_h = max(r[3] for r in rects)
+    rows = (len(rects) + columns - 1) // columns
+    sheet_w, sheet_h = cell_w * columns, cell_h * rows
+    out = bytearray(sheet_w * sheet_h)
+    for slot, (x, y, w, h) in enumerate(rects):
+        left = (slot % columns) * cell_w
+        top = (slot // columns) * cell_h
+        for row in range(h):
+            start = (y + row) * width + x
+            at = (top + row) * sheet_w + left
+            out[at:at + w] = indices[start:start + w]
+    sizes = [[w, h] for _x, _y, w, h in rects]
+    if key in PIC_OPAQUE:
+        rgb = bytearray(len(out) * 3)
+        for i, value in enumerate(out):
+            rgb[i * 3:i * 3 + 3] = table[value * 3:value * 3 + 3]
+        return sheet_w, sheet_h, bytes(rgb), False, sizes
+    return sheet_w, sheet_h, paint(bytes(out), table), True, sizes
+
+
+def write_sidecar(dest: Path, key: str, source: str, sizes: list[list[int]],
+                  tops: list[int] | None = None) -> None:
+    """`<dest>/<key>.json`, the grid of sheet [param key] (SIDECAR_SHEETS):
+    its rows and columns, frames and cell, every frame's anchor for a
+    sprite's (`tops`), the file it came from — and, for a sheet whose
+    frames are not all its cell's size, each one's own `[width, height]`
+    in frame order (`sizes`), so a frame smaller than its cell can be cut
+    at its size (part C, for Dungbutt's four; the world's `Worlds.spr` and
+    `Ttsprite.spr` carry a few smaller frames too, and say so since)."""
+    cells, cell_w, cell_h, columns = SIDECAR_SHEETS[key]
+    layout: dict = {"cols": columns, "rows": (cells + columns - 1) // columns,
+                    "frames": cells, "frame_width": cell_w, "frame_height": cell_h}
+    if tops is not None:
+        layout["tops"] = tops
+    layout["source"] = source
+    if any(size != [cell_w, cell_h] for size in sizes):
+        layout["sizes"] = sizes
+    (dest / (key + ".json")).write_text(json.dumps(layout) + "\n", encoding="utf-8")
 
 
 def import_raw_texture(key: str, source: Path, index: dict[str, Path],
@@ -3782,27 +4024,26 @@ def import_raw_texture(key: str, source: Path, index: dict[str, Path],
         width, height, pixels, sizes = sheet
         write_png(dest / (key + ".png"), width, height, pixels, alpha=True)
         if key in SIDECAR_SHEETS:
-            cells, cell_w, cell_h, columns = SIDECAR_SHEETS[key]
+            first = SPR_FIRST_FRAME.get(key, 0)
             try:
-                tops = spr_frame_tops(source.read_bytes())[:cells]
+                tops = spr_frame_tops(source.read_bytes())
             except OSError:
                 tops = []
-            layout = {
-                "cols": columns, "rows": (cells + columns - 1) // columns,
-                "frames": cells, "frame_width": cell_w, "frame_height": cell_h,
-                "tops": tops, "source": source.name,
-            }
-            # A sheet whose frames are not all its cell's size says each
-            # one's own, `[width, height]` in frame order, so a frame
-            # smaller than its cell can be cut at its size (part C, for
-            # Dungbutt's four; the world's `Worlds.spr` and `Ttsprite.spr`
-            # carry a few smaller frames too, and say so since).
-            if any(size != [cell_w, cell_h] for size in sizes):
-                layout["sizes"] = sizes
-            (dest / (key + ".json")).write_text(json.dumps(layout) + "\n",
-                                                encoding="utf-8")
+            tops = tops[first:first + SIDECAR_SHEETS[key][0]]
+            write_sidecar(dest, key, source.name, sizes, tops)
         print("  %-24s <- %s (decoded %dx%d, palette: %s)"
               % (key, source, width, height, origin))
+        return True
+    if key in PIC_CELLS:
+        palette, origin = _resolve_palette(index, PIC_PALETTES.get(key, PIC_PALETTE))
+        cut = _raw_pic_cells(key, source, palette)
+        if cut is None:
+            return False
+        width, height, pixels, alpha, sizes = cut
+        write_png(dest / (key + ".png"), width, height, pixels, alpha=alpha)
+        write_sidecar(dest, key, source.name, sizes)
+        print("  %-24s <- %s (%d cells, %dx%d, palette: %s)"
+              % (key, source, len(sizes), width, height, origin))
         return True
     if source.suffix.lower() == ".bmp":
         bitmap = _raw_bmp_rgba(key, source)
@@ -4390,12 +4631,20 @@ PORTRAITS_WANTED = 70
 ## consumer, 2026-10-17). (The creatures' thumbnails were here until
 ## 2026-10-27: the hero pane's creature page draws them now; part C's
 ## board sheets, its sounds and the win's tune until 2026-10-28: the
-## board and the end's screens of stage C2 read them.) Only MANIFEST keys:
-## THE CHECKLIST counts the files the game reads as the MANIFEST less
-## these.
+## board and the end's screens of stage C2 read them.) And the icons of
+## 2026-12-04 that no screen wears yet: every one of them but the towns'
+## medallions and rings, which a town's choices stand under. Only MANIFEST
+## keys: THE CHECKLIST counts the files the game reads as the MANIFEST
+## less these.
 NOT_READ = {"set_icon_atq", "set_icon_arn", "set_icon_past", "set_icon_drk",
             "set_icon_4ed", "set_icon_leg", "damage_marker",
-            "deck_tile_olive", "spell_chain_panel"}
+            "deck_tile_olive", "spell_chain_panel",
+            "shop_buttons", "shop_done", "list_done", "shop_any_done",
+            "embark_difficulty", "embark_difficulty_lit", "embark_shields",
+            "embark_shields_pressed", "world_compass", "world_vignettes",
+            "world_minimap_marks", "world_map_extras", "hero_stat_plaques",
+            "dialog_box", "dialog_box2", "draft_compass", "draft_days",
+            "draft_clock", "draft_moon", "draft_scroll"}
 ## The same for the other files this writes, the pictures of PIC_SCREENS and
 ## the movies: the adventure's world-map frame, which waits for the
 ## overworld (PIC_SCREENS — in NOT_READ until 2026-10-27, which made THE

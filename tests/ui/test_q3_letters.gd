@@ -109,7 +109,8 @@ func _press(node: Control) -> void:
 func _beginning(pane: Control, letter: String) -> Array[String]:
 	var out: Array[String] = []
 	for child in pane.find_child("Choices", true, false).get_children():
-		var button := child as Button
+		# A town's choice may stand under its medallion ([TownMedallion]).
+		var button := TownMedallion.button_of(child)
 		if button != null and not button.disabled and VisitPane.first_letter(button.text) == letter:
 			out.append(String(button.name).trim_prefix("Choice_"))
 	return out

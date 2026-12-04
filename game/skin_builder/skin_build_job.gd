@@ -483,6 +483,8 @@ func _texture(key: String, path: String) -> bool:
 	var name := key + ".png"
 	if SkinRecipes.SPR_SHEETS.has(key):
 		return _spr_sheet(key, path)
+	if SkinRecipes.PIC_CELLS.has(key):
+		return _pic_cells(key, path)
 	var read := _read(path, max_art_file)
 	if String(read["error"]) != "":
 		return _skip(name, path, String(read["error"]))
@@ -537,21 +539,101 @@ func _spr_sheet(key: String, path: String) -> bool:
 	var decoded := SkinSprCodec.decode(read["bytes"])
 	if String(decoded["error"]) != "":
 		return _skip(name, path, String(decoded["error"]))
-	var sheet := SkinSprCodec.sheet(decoded["frames"], cells, cell_w, cell_h, columns)
+	# A sheet may start past the file's first frame (SPR_FIRST_FRAME).
+	var first := int(SkinRecipes.SPR_FIRST_FRAME.get(key, 0))
+	var frames: Array = decoded["frames"]
+	if first > 0:
+		if frames.size() <= first:
+			return _skip(name, path, "it holds no frame past its first %d" % first)
+		frames = frames.slice(first)
+	var sheet := SkinSprCodec.sheet(frames, cells, cell_w, cell_h, columns)
 	var rgba := SkinPicCodec.paint(sheet["indices"], SkinPicCodec.pixel_table(palette, 0))
 	if not _put_png(name, int(sheet["width"]), int(sheet["height"]), rgba, true):
 		return false
 	if SkinRecipes.SIDECAR_SHEETS.has(key):
 		var tops := SkinSprCodec.frame_tops(read["bytes"])
+		_put_sidecar(key, path.get_file(), sheet["sizes"], tops.slice(first, first + cells))
+	return true
+
+
+## `<key>.json`, the grid of sheet [param key] ([constant
+## SkinRecipes.SIDECAR_SHEETS]) — the Python tool's `write_sidecar`, key
+## for key in its order: `tops` for a sprite's (null: a picture's cells,
+## which have none), and `sizes` when a frame is not its cell's size.
+func _put_sidecar(key: String, source: String, sizes: Array, tops: Variant = null) -> void:
+	var row: Array = SkinRecipes.SIDECAR_SHEETS[key]
+	var cells := int(row[0])
+	var cell_w := int(row[1])
+	var cell_h := int(row[2])
+	var columns := maxi(int(row[3]), 1)
+	@warning_ignore("integer_division")
+	var layout := {"cols": columns, "rows": (cells + columns - 1) / columns,
+		"frames": cells, "frame_width": cell_w, "frame_height": cell_h}
+	if tops != null:
+		layout["tops"] = tops
+	layout["source"] = source
+	for size: Array in sizes:
+		if size[0] != cell_w or size[1] != cell_h:
+			layout["sizes"] = sizes
+			break
+	_put(key + ".json", (SkinText.json(layout) + "\n").to_utf8_buffer())
+
+
+## Cells cut out of a 1997 picture ([constant SkinRecipes.PIC_CELLS]) and
+## laid on a grid like a sprite sheet's, each at its cell's top left:
+## index 0 clear, or opaque for a key in [constant SkinRecipes.PIC_OPAQUE];
+## in the picture's own palette, else its recipe's. With its `.json`.
+func _pic_cells(key: String, path: String) -> bool:
+	var name := key + ".png"
+	var row: Array = SkinRecipes.PIC_CELLS[key]
+	var rects: Array = row[0]
+	var columns := maxi(int(row[1]), 1)
+	var read := _read(path, max_art_file)
+	if String(read["error"]) != "":
+		return _skip(name, path, String(read["error"]))
+	var decoded := SkinPicCodec.decode(read["bytes"])
+	if String(decoded["error"]) != "":
+		return _skip(name, path, String(decoded["error"]))
+	var own: PackedByteArray = decoded["palette"]
+	var palette := own if not own.is_empty() \
+		else _palette(SkinRecipes.PIC_PALETTES.get(key, SkinRecipes.PIC_PALETTE))
+	if palette.is_empty():
+		return _skip(name, path, "it has no palette and none was found beside it")
+	var width := int(decoded["width"])
+	var height := int(decoded["height"])
+	var cell_w := 0
+	var cell_h := 0
+	for rect: Array in rects:
+		if int(rect[0]) + int(rect[2]) > width or int(rect[1]) + int(rect[3]) > height:
+			return _skip(name, path, "it is %d x %d, too small for its cells" % [width, height])
+		cell_w = maxi(cell_w, int(rect[2]))
+		cell_h = maxi(cell_h, int(rect[3]))
+	@warning_ignore("integer_division")
+	var rows := (rects.size() + columns - 1) / columns
+	var sheet_w := cell_w * columns
+	var indices: PackedByteArray = decoded["indices"]
+	var out := SkinPicCodec.zeros(sheet_w * cell_h * rows)
+	var sizes: Array = []
+	for slot in rects.size():
+		var rect: Array = rects[slot]
+		var x := int(rect[0])
+		var y := int(rect[1])
+		var w := int(rect[2])
+		var h := int(rect[3])
 		@warning_ignore("integer_division")
-		var layout := {"cols": columns, "rows": (cells + columns - 1) / columns,
-			"frames": cells, "frame_width": cell_w, "frame_height": cell_h,
-			"tops": tops.slice(0, cells), "source": path.get_file()}
-		for size: Array in sheet["sizes"]:
-			if size[0] != cell_w or size[1] != cell_h:
-				layout["sizes"] = sheet["sizes"]
-				break
-		_put(key + ".json", (SkinText.json(layout) + "\n").to_utf8_buffer())
+		var top := (slot / columns) * cell_h
+		var left := (slot % columns) * cell_w
+		for line in h:
+			var start := (y + line) * width + x
+			var at := (top + line) * sheet_w + left
+			for i in w:
+				out[at + i] = indices[start + i]
+		sizes.append([w, h])
+	var opaque := SkinRecipes.PIC_OPAQUE.has(key)
+	var table := SkinPicCodec.pixel_table(palette) if opaque else SkinPicCodec.pixel_table(palette, 0)
+	if not _put_png(name, sheet_w, cell_h * rows, SkinPicCodec.paint(out, table), not opaque):
+		return false
+	_put_sidecar(key, path.get_file(), sizes)
 	return true
 
 

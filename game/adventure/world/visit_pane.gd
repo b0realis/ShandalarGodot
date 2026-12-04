@@ -579,10 +579,14 @@ func has_picture() -> bool:
 func _fill_choices() -> void:
 	# Out now, freed after: the button pressed may be the one replaced.
 	PaneStyle.drop_children(_choices)
+	# A village's, town's or city's choices stand under their 1997
+	# medallions when the skin has them ([TownMedallion]; ours, the owner's
+	# word of 2026-12-04).
+	var town := String(place.get("kind", "")) in KINDS
 	for action in place.get("actions", []):
 		var choice := _button(String(action[1]), String(action[0]))
 		choice.disabled = not bool(action[2])
-		_choices.add_child(choice)
+		_choices.add_child(TownMedallion.wrap(choice, String(action[0]), k) if town else choice)
 	_note.text = ""
 
 
@@ -866,7 +870,10 @@ func choose(action: String) -> void:
 			player.food += 10
 			# The button stays (it is the one pressed); it dims when the
 			# purse can buy no more.
-			(_choices.get_node("Choice_food") as Button).disabled = player.gold < price
+			var food := _choices.find_child("Choice_food", true, false) as Button
+			food.disabled = player.gold < price
+			if food.get_parent() is TownMedallion:
+				(food.get_parent() as TownMedallion).refresh()
 			_note.text = "You buy 10 food: %d food, %d gold left." % [player.food, player.gold]
 		_:
 			if action.begins_with("deck_"):
@@ -913,7 +920,7 @@ static func letter_choice(pane: Control, choices: Container, event: InputEvent) 
 	var letter := char(key.keycode)
 	var answering: Array[Button] = []
 	for child in choices.get_children():
-		var button := child as Button
+		var button := TownMedallion.button_of(child)
 		if button != null and button.visible and not button.disabled \
 				and not button.is_queued_for_deletion() and first_letter(button.text) == letter:
 			answering.append(button)
@@ -985,7 +992,8 @@ static func drop_letter(choices: Container, event: InputEvent) -> void:
 	if press == null or not press.pressed or choices == null or not choices.is_inside_tree():
 		return
 	var held := choices.get_viewport().gui_get_focus_owner()
-	if held != null and held.get_parent() == choices:
+	if held != null and (held.get_parent() == choices \
+			or (held.get_parent() is TownMedallion and held.get_parent().get_parent() == choices)):
 		held.release_focus()
 
 

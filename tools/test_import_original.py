@@ -17,6 +17,7 @@ is outside any test — the 70 faces were LOOKED AT on a contact sheet
 """
 
 import datetime
+import hashlib
 import io
 import json
 import os
@@ -83,7 +84,9 @@ def make_pic(width: int, height: int, pixels: bytes,
         out += b"M0" + struct.pack("<H", len(body)) + body
     stream = pack_codes(list(rle_escape(pixels)), max_bits)
     body = struct.pack("<HHB", width, height, max_bits) + stream
-    out += b"X0" + struct.pack("<H", len(body)) + body
+    # The image block's length overflows on a large picture, as it does in
+    # the 1997 files: the reader takes the rest of the file.
+    out += b"X0" + struct.pack("<H", len(body) & 0xFFFF) + body
     return bytes(out)
 
 
@@ -2087,9 +2090,11 @@ class TestTheEncounterPictures(RawStepCase):
             self.assertNotIn(key, imp.MANIFEST)
 
     def test_each_takes_the_palette_1997_showed_it_in(self):
-        # (Part C's three cut sheets join them: TestThePartCPictures.)
+        # (Part C's three cut sheets join them: TestThePartCPictures; and
+        # the stats screen's sheet of 2026-12-04: TestTheIcons.)
         self.assertEqual(imp.PIC_CUT, {"preduel_panels", "preduel_frame", "preduel_frame_tinted",
-                                       "clues_list_buttons", "clue_detail_buttons", "card_banner"})
+                                       "clues_list_buttons", "clue_detail_buttons", "card_banner",
+                                       "hero_stat_plaques"})
         for key in imp.ENCOUNTER_PICTURES:
             if key.startswith("preduel_"):
                 self.assertEqual(imp.PIC_PALETTES[key][0], "Prdblk.pic", key)
@@ -2545,6 +2550,403 @@ class TestTheBoardSheets(TestSprSheet):
             self.assertEqual(side["tops"], [-1, 63, 63, 63])
 
 
+# ----------------------------------------------------------- THE ICONS --
+#
+# A MADE-UP INSTALL OF THE ICONS' FILES (2026-12-04), built the same way,
+# number for number, by `make_icon_install` in
+# tests/support/c1123_skin_fixtures.gd: the frames of every file at the
+# sizes the 1997 files have, their pixels a formula of the file, the frame
+# and the place (index 0 among them), the palettes another formula each. No
+# byte of a 1997 file. ICON_DIGESTS below is what each new key's picture
+# and sidecar come out as; the in-game builder's test holds the same table,
+# so the two builders make the same files.
+
+## (file, every frame's size, whether the format's 3 x 1 end marker follows)
+ICON_SPRITES: list[tuple[str, list[tuple[int, int]], bool]] = [
+    ("Icons.spr", [(96, 72)] * 24, False),
+    ("Iconb.spr", [(94, 56), (64, 20), (8, 20), (8, 20)] * 4, False),
+    ("Buybuttons.spr", [(199, 273), (132, 35)] + [(89, 35)] * 4 + [(29, 21)] * 6, False),
+    ("Buyany.spr", [(97, 27)] * 3, False),
+    ("Compnew.spr", [(55, 88)] * 4, True),
+    ("Asprite.spr", [(84, 68)] * 30, False),
+    ("Tsprite2.spr", [(31, 31)] * 31, False),
+    ("Ttsprite.spr", [(13, 13)] * 48 + [(13, 20)] * 6 + [(16, 16)] * 8 + [(23, 23)] * 10
+     + [(16, 16), (15, 15), (16, 16)], False),
+    ("Dbox.spr", [(16, 16)] * 36, False),
+    ("Dbox2.spr", [(16, 16)] * 36, False),
+    ("Compass.spr", [(55, 87)] * 5, False),
+    ("Days.spr", [(15, 22)] * 6, True),
+    ("S_Clock.spr", [(67, 87)] * 8, False),
+    ("S_Moon.spr", [(67, 87)] * 16, False),
+    ("Scroll.spr", [(237, 116)] * 2, False),
+]
+## (file, width, height): the pictures, none with a palette of its own.
+ICON_PICS: list[tuple[str, int, int]] = [
+    ("Smbuybttn.pic", 496, 38), ("Tradbut1.pic", 296, 30), ("Menu2-Norm.pic", 164, 413),
+    ("Menu2-Hi.pic", 164, 413), ("Menu3-But1.pic", 70, 375), ("Menu3but.pic", 70, 375),
+    ("Statbut1.pic", 40, 30),
+]
+## The pictures that only carry a palette, and which formula each wears.
+ICON_PALETTES: list[tuple[str, int]] = [
+    ("Advfac64.pic", 1), ("Buycards.pic", 2), ("Prdblk.pic", 3), ("Menu2.pic", 4),
+    ("Menu3.pic", 5),
+]
+
+
+def icon_palette(k: int) -> bytes:
+    return bytes(bytearray(
+        b for i in range(256) for b in ((i * (2 * k + 1) + 11 * k) & 255,
+                                        (i * (k + 3) + 50 * k) & 255,
+                                        (255 - i * (k + 1) - 7 * k) & 255)))
+
+
+def icon_spr_pixel(seed: int, frame: int, x: int, y: int) -> int:
+    if (x + 2 * y + frame) % 9 == 0:
+        return 0
+    return (x * 7 + y * 13 + frame * 31 + seed * 17) % 250 + 1
+
+
+def icon_pic_pixel(seed: int, x: int, y: int) -> int:
+    if (x * 3 + y) % 13 == 0:
+        return 0
+    return (x * 5 + y * 11 + seed * 29) % 251 + 1
+
+
+def icon_top(frame: int) -> int:
+    return -1 if frame % 4 == 0 else (frame * 7) % 50
+
+
+def anchored_spr(frames: list[tuple[int, int, bytes, int]]) -> bytes:
+    """A `.spr` of `(width, height, pixels, top)` frames, one run a row."""
+    out = bytearray()
+    for width, height, pixels, top in frames:
+        body = bytearray()
+        for y in range(height):
+            body += bytes([0, 0xFE, width]) + pixels[y * width:(y + 1) * width]
+        out += struct.pack("<IHHhhhh", len(body) + 16, width, height, 0, top, 0, 0) + body
+    return bytes(out) + struct.pack("<I", 0xFFFFFFFF)
+
+
+def make_icon_install(root: Path) -> None:
+    root.mkdir(parents=True, exist_ok=True)
+    for name, k in ICON_PALETTES:
+        (root / name).write_bytes(make_pic(2, 2, bytes([1, 2, 3, 4]), icon_palette(k)))
+    for seed, (name, sizes, end) in enumerate(ICON_SPRITES):
+        frames = [(w, h, bytes(icon_spr_pixel(seed, f, x, y) for y in range(h) for x in range(w)),
+                   icon_top(f)) for f, (w, h) in enumerate(sizes)]
+        if end:
+            frames.append((3, 1, bytes([1, 1, 1]), -1))
+        (root / name).write_bytes(anchored_spr(frames))
+    for n, (name, w, h) in enumerate(ICON_PICS):
+        pixels = bytes(icon_pic_pixel(20 + n, x, y) for y in range(h) for x in range(w))
+        (root / name).write_bytes(make_pic(w, h, pixels))
+
+
+def sheet_digest(dest: Path, key: str) -> str:
+    """SHA-256 of a sheet as the game reads it: its size, its pixels as
+    RGBA (an RGB picture's alpha 255) and its sidecar's bytes."""
+    width, height, channels, pixels = read_png((dest / (key + ".png")).read_bytes())
+    if channels == 3:
+        pixels = b"".join(pixels[i:i + 3] + b"\xff" for i in range(0, len(pixels), 3))
+    side = dest / (key + ".json")
+    data = ("%s %d %d\n" % (key, width, height)).encode() + pixels + b"\n"
+    data += side.read_bytes() if side.exists() else b""
+    return hashlib.sha256(data).hexdigest()
+
+
+## Each new key's sheet off make_icon_install, as both builders make it
+## (tests/unit/test_c1123_skin_build.gd holds the same table).
+ICON_DIGESTS: dict[str, str] = {
+    "town_medallions": "5ad1ccc6d979aeb9aa09e150e7e5438726eb2950d9a524f3af2226a2c59070be",
+    "town_rings": "a76918c71e4159d9b0dc1b32ca673e4100c6572e695bc4b1d071b5952b791388",
+    "shop_buttons": "d50732aa7f6bb2c0d00431e2316cf28bfbc4985cebae3f53b18ef66bff389b83",
+    "shop_any_done": "5238341baf65a426cebc83c8369dd6d046c9ce9e811d1d782bca7942170efd7a",
+    "world_compass": "d6639d624a690ae620d94bf67dcb59ce5a663592b89c85472aeb3c0c65efc5b8",
+    "world_vignettes": "b8b2dc06017bda895e8bf6fc0e4da21d4f5edccd45c457ad9914c2617083dd30",
+    "world_minimap_marks": "838c6acafaf1c17f295dc31410a1ae36887226ed4ffda9c572626c46a37532c9",
+    "world_map_extras": "c6a472830446b0ee2a77105df5b2f527b81cc57945089dc4824a4e2e3b8c3a1f",
+    "dialog_box": "b855c57bc54bc931ccc2a83106f5e901632e61a59a9f43c69968203bb928862a",
+    "dialog_box2": "d48bc8a40a9f2ceb77913e83e9e965c22d5f43b23aec7f5ae1c918d61d60a3b0",
+    "draft_compass": "e0e0e1e66fc21d6d1a4af453205f938106049656a5c7c4bb1d9978a6f9998e75",
+    "draft_days": "107dfee038e285dc023e64bc7d7adb27c91205299d4d772453069dd59642ecba",
+    "draft_clock": "d7cd1ba4276305295dc096322f19df65d494e1ab514e19e2302dd7118bcd1165",
+    "draft_moon": "e3ccf253bdb30cd157ed60e0add61685d70678ff5508aed2b6bc8fc18993746f",
+    "draft_scroll": "122cc468a23eb2a239fef6cf9ae02ed5353231fe67b3ed93936afc21652ca6b1",
+    "shop_done": "987faf8aaad365de2d8f2e6ed80dbfbbf47b9279468b849925ec5cbbadcf42b6",
+    "list_done": "c647cc9b129b33965d902e0bd90fc6ac42ae646df4f6da6b5657d69655446d29",
+    "embark_difficulty": "e030d3c145c4049818b3c4a4c701b55deff5dcf53b08f7bec19c44fa1b1960d4",
+    "embark_difficulty_lit": "9da0f3b2282fc5084e9425bc78e8411d6f2f224cfaee301caaceb5cd81dc8523",
+    "embark_shields": "efc620fbe6fee37270d70debd8c27c9e13d781554ea15425c3aeaca07e3b8ad7",
+    "embark_shields_pressed": "d83a50ed2af6a1e922cce98d216f1590b760ec2673c542dbd8ac6aadfc61fe04",
+    "hero_stat_plaques": "586ac19e7e0447f15b89ee873094ebcbc5a04f79175d282a58d17178ab5f2480",
+}
+
+
+class TestTheIcons(RawStepCase):
+    """THE ICONS OF THE TOWNS, THE SHOP AND THE ADVENTURE'S OWN SCREENS
+    (2026-12-04, the owner: *"Yes make the skin builder pick up all
+    icons!"*): every frame of each file in its order, the end marker left
+    out, in the palette of the screen 1.3 shows it on, each beside its
+    sidecar — and the same files out of the in-game builder."""
+
+    SPRITES = {
+        "town_medallions": "Icons.spr", "town_rings": "Iconb.spr",
+        "shop_buttons": "Buybuttons.spr", "shop_any_done": "Buyany.spr",
+        "world_compass": "Compnew.spr", "world_vignettes": "Asprite.spr",
+        "world_minimap_marks": "Tsprite2.spr", "world_map_extras": "Ttsprite.spr",
+        "dialog_box": "Dbox.spr", "dialog_box2": "Dbox2.spr",
+        "draft_compass": "Compass.spr", "draft_days": "Days.spr",
+        "draft_clock": "S_Clock.spr", "draft_moon": "S_Moon.spr", "draft_scroll": "Scroll.spr",
+    }
+    PICTURES = {
+        "shop_done": "Smbuybttn.pic", "list_done": "Tradbut1.pic",
+        "embark_difficulty": "Menu2-Norm.pic", "embark_difficulty_lit": "Menu2-Hi.pic",
+        "embark_shields": "Menu3-But1.pic", "embark_shields_pressed": "Menu3but.pic",
+        "hero_stat_plaques": "Statbut1.pic",
+    }
+    READ = {"town_medallions", "town_rings"}
+
+    @classmethod
+    def setUpClass(cls):
+        cls._tmp = tempfile.TemporaryDirectory()
+        root = Path(cls._tmp.name) / "MagicTG"
+        make_icon_install(root)
+        cls.dest = Path(cls._tmp.name) / "skin"
+        argv = sys.argv
+        sys.argv = ["import_original.py", "--source", str(root), "--dest", str(cls.dest),
+                    "--no-videos"]
+        log = io.StringIO()
+        try:
+            with redirect_stdout(log):
+                imp.main()
+        finally:
+            sys.argv = argv
+        cls.log = log.getvalue()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._tmp.cleanup()
+
+    def sheet(self, key: str) -> tuple[int, int, int, bytes]:
+        return read_png((self.dest / (key + ".png")).read_bytes())
+
+    def side(self, key: str) -> dict:
+        return json.loads((self.dest / (key + ".json")).read_text(encoding="utf-8"))
+
+    def colour(self, pixels: bytes, width: int, channels: int, x: int, y: int) -> bytes:
+        at = (y * width + x) * channels
+        return bytes(pixels[at:at + channels])
+
+    # ------------------------------------------------------- the tables --
+
+    def test_every_key_is_wired_to_its_file(self):
+        for key, name in {**self.SPRITES, **self.PICTURES}.items():
+            self.assertEqual(imp.MANIFEST[key], [name], key)
+        for key in self.SPRITES:
+            cells, width, height, columns = imp.ICON_SHEETS[key]
+            self.assertEqual(imp.SPR_SHEETS[key], ([self.SPRITES[key]], cells, width, height))
+            self.assertEqual(imp.SPR_COLUMNS[key], columns)
+            self.assertEqual(imp.SIDECAR_SHEETS[key], imp.ICON_SHEETS[key])
+            self.assertNotIn(key, imp.WORLD_SHEETS, "WorldArt.LAYOUT mirrors that one")
+        for key in self.PICTURES:
+            self.assertNotIn(key, imp.SPR_SHEETS, key)
+        self.assertEqual(set(imp.PIC_CELLS), set(self.PICTURES) - {"hero_stat_plaques"})
+        self.assertIn("hero_stat_plaques", imp.PIC_CUT, "kept whole, index 0 clear")
+        self.assertNotIn("hero_stat_plaques", imp.SIDECAR_SHEETS)
+
+    def test_the_grids(self):
+        self.assertEqual(imp.ICON_SHEETS["town_medallions"], (24, 96, 72, 6))
+        self.assertEqual(imp.ICON_SHEETS["town_rings"], (16, 94, 56, 4))
+        self.assertEqual(imp.ICON_SHEETS["world_map_extras"], (21, 23, 23, 21))
+        self.assertEqual(imp.WORLD_SHEETS["world_map_tiles"], (54, 13, 20, 16),
+                         "the map's tiles keep their sheet")
+        self.assertEqual(imp.SPR_FIRST_FRAME, {"world_map_extras": 54})
+        for key, (rects, columns) in imp.PIC_CELLS.items():
+            cells, width, height, cols = imp.SIDECAR_SHEETS[key]
+            self.assertEqual((cells, cols), (len(rects), columns), key)
+            self.assertEqual((width, height), (max(r[2] for r in rects), max(r[3] for r in rects)))
+
+    def test_each_is_painted_in_the_palette_of_its_screen(self):
+        world = ["Advfac64.pic", "Advinter.pic"]
+        for key in self.SPRITES:
+            want = {"shop_buttons": ["Buycards.pic"] + world,
+                    "dialog_box2": ["Prdblk.pic", "Prdblu.pic", "Prdgrn.pic", "Prdrd.pic",
+                                    "Prdwt.pic"]}.get(key, world)
+            self.assertEqual(imp.SPR_PALETTES[key], want, key)
+        self.assertEqual(imp.PIC_PALETTES["shop_done"], ["Buycards.pic"] + world)
+        self.assertEqual(imp.PIC_PALETTES["list_done"], world)
+        self.assertEqual(imp.PIC_PALETTES["hero_stat_plaques"], world)
+        for key in ("embark_difficulty", "embark_difficulty_lit"):
+            self.assertEqual(imp.PIC_PALETTES[key], ["Menu2.pic"])
+            self.assertIn(key, imp.PIC_OPAQUE, "1997 blitted them whole")
+        for key in ("embark_shields", "embark_shields_pressed"):
+            self.assertEqual(imp.PIC_PALETTES[key], ["Menu3.pic"])
+            self.assertNotIn(key, imp.PIC_OPAQUE)
+
+    def test_only_the_towns_medallions_and_rings_are_read(self):
+        for key in list(self.SPRITES) + list(self.PICTURES):
+            if key in self.READ:
+                self.assertNotIn(key, imp.NOT_READ, key)
+            else:
+                self.assertIn(key, imp.NOT_READ, key)
+        for names in imp.MANIFEST.values():
+            self.assertNotIn("gsprite.spr", [n.lower() for n in names],
+                             "a shading pattern, not an icon")
+
+    # ------------------------------------------------------- the build --
+
+    def test_every_key_is_written_with_its_sidecar(self):
+        for key in list(self.SPRITES) + list(self.PICTURES):
+            self.assertTrue((self.dest / (key + ".png")).exists(), key)
+            self.assertEqual((self.dest / (key + ".json")).exists(), key != "hero_stat_plaques", key)
+
+    def test_the_medallions_six_to_a_row_index_0_clear(self):
+        world = icon_palette(1)
+        width, height, channels, pixels = self.sheet("town_medallions")
+        self.assertEqual((width, height, channels), (576, 288, 4))
+        for frame, x, y in ((0, 5, 5), (7, 40, 30), (23, 95, 71)):
+            v = icon_spr_pixel(0, frame, x, y)
+            got = self.colour(pixels, width, 4, (frame % 6) * 96 + x, (frame // 6) * 72 + y)
+            self.assertEqual(got, world[v * 3:v * 3 + 3] + (b"\x00" if v == 0 else b"\xff"),
+                             (frame, x, y))
+        self.assertEqual(self.colour(pixels, width, 4, 96 + 8, 0)[3], 0, "frame 1's (8, 0) is index 0")
+        side = self.side("town_medallions")
+        self.assertEqual(side, {"cols": 6, "rows": 4, "frames": 24, "frame_width": 96,
+                                "frame_height": 72, "tops": [icon_top(f) for f in range(24)],
+                                "source": "Icons.spr"})
+
+    def test_the_rings_keep_the_file_s_rows_and_say_each_frame_s_size(self):
+        world = icon_palette(1)
+        width, height, _c, pixels = self.sheet("town_rings")
+        self.assertEqual((width, height), (376, 224))
+        v = icon_spr_pixel(1, 5, 63, 19)   # frame 5, the lit bubble's middle
+        self.assertEqual(self.colour(pixels, width, 4, 94 + 63, 56 + 19)[:3], world[v * 3:v * 3 + 3])
+        self.assertEqual(self.colour(pixels, width, 4, 94 + 64, 56 + 1)[3], 0, "past its 64 px")
+        self.assertEqual(self.colour(pixels, width, 4, 94 + 1, 56 + 20)[3], 0, "below its 20 px")
+        side = self.side("town_rings")
+        self.assertEqual(side["sizes"], [[94, 56], [64, 20], [8, 20], [8, 20]] * 4)
+        self.assertEqual((side["cols"], side["rows"], side["frame_width"]), (4, 4, 94))
+
+    def test_the_shop_s_sprites_take_its_ground_s_palette(self):
+        shop = icon_palette(2)
+        width, _h, _c, pixels = self.sheet("shop_buttons")
+        self.assertEqual(width, 6 * 199)
+        v = icon_spr_pixel(2, 7, 3, 3)   # frame 7: row 1, column 1
+        self.assertEqual(self.colour(pixels, width, 4, 199 + 3, 273 + 3)[:3], shop[v * 3:v * 3 + 3])
+        self.assertIn("shop_buttons             <- ", self.log)
+        self.assertIn("palette: Buycards.pic", self.log)
+
+    def test_the_end_marker_is_left_out(self):
+        self.assertEqual(self.side("world_compass")["frames"], 4)
+        self.assertEqual(self.sheet("world_compass")[:2], (220, 88))
+        self.assertEqual(self.side("draft_days")["frames"], 6)
+        self.assertEqual(self.side("draft_days")["tops"], [icon_top(f) for f in range(6)])
+
+    def test_the_map_s_extras_are_its_frames_past_the_tiles(self):
+        world = icon_palette(1)
+        width, height, _c, pixels = self.sheet("world_map_extras")
+        self.assertEqual((width, height), (21 * 23, 23))
+        for cell, frame in ((0, 54), (8, 62), (20, 74)):
+            v = icon_spr_pixel(7, frame, 1, 2)
+            self.assertEqual(self.colour(pixels, width, 4, cell * 23 + 1, 2)[:3],
+                             world[v * 3:v * 3 + 3], frame)
+        self.assertEqual(self.colour(pixels, width, 4, 16, 0)[3], 0, "frame 54 is 16 wide")
+        side = self.side("world_map_extras")
+        self.assertEqual(side["tops"], [icon_top(f) for f in range(54, 75)])
+        self.assertEqual(side["sizes"], [[16, 16]] * 8 + [[23, 23]] * 10 + [[16, 16], [15, 15], [16, 16]])
+        tiles = self.side("world_map_tiles")
+        self.assertEqual((tiles["frames"], tiles["frame_width"], tiles["frame_height"]), (54, 13, 20))
+        self.assertEqual(tiles["tops"], [icon_top(f) for f in range(54)], "frames 0-53, as before")
+
+    def test_the_meeting_s_word_boxes_take_the_meeting_s_palette(self):
+        meeting = icon_palette(3)
+        width, _h, _c, pixels = self.sheet("dialog_box2")
+        self.assertEqual(width, 9 * 16)
+        v = icon_spr_pixel(9, 10, 3, 4)   # frame 10: row 1, column 1
+        self.assertEqual(self.colour(pixels, width, 4, 16 + 3, 16 + 4)[:3], meeting[v * 3:v * 3 + 3])
+        v = icon_spr_pixel(8, 10, 3, 4)
+        width, _h, _c, pixels = self.sheet("dialog_box")
+        self.assertEqual(self.colour(pixels, width, 4, 16 + 3, 16 + 4)[:3],
+                         icon_palette(1)[v * 3:v * 3 + 3], "the visits' boxes: the world's")
+
+    def test_the_done_buttons_are_cut_where_1997_cut_them(self):
+        shop = icon_palette(2)
+        width, height, channels, pixels = self.sheet("shop_done")
+        self.assertEqual((width, height, channels), (3 * 89, 35, 4))
+        for cell in range(3):
+            for x, y in ((0, 0), (88, 34), (5, 7)):
+                v = icon_pic_pixel(20, 1 + 90 * cell + x, 1 + y)
+                self.assertEqual(self.colour(pixels, width, 4, cell * 89 + x, y),
+                                 shop[v * 3:v * 3 + 3] + (b"\x00" if v == 0 else b"\xff"),
+                                 (cell, x, y))
+        world = icon_palette(1)
+        width, height, _c, pixels = self.sheet("list_done")
+        self.assertEqual((width, height), (3 * 97, 27))
+        v = icon_pic_pixel(21, 1 + 98 * 2 + 96, 1 + 26)
+        self.assertEqual(self.colour(pixels, width, 4, 2 * 97 + 96, 26)[:3], world[v * 3:v * 3 + 3])
+        self.assertEqual(self.side("list_done"), {"cols": 3, "rows": 1, "frames": 3,
+                                                  "frame_width": 97, "frame_height": 27,
+                                                  "source": "Tradbut1.pic"})
+
+    def test_the_difficulty_pictures_are_opaque_framed_cells(self):
+        menu = icon_palette(4)
+        for n, key in ((2, "embark_difficulty"), (3, "embark_difficulty_lit")):
+            width, height, channels, pixels = self.sheet(key)
+            self.assertEqual((width, height, channels), (123, 4 * 93, 3), key)
+            for cell, top in enumerate((8, 108, 207, 307)):
+                for x, y in ((0, 0), (122, 92), (60, 40)):
+                    v = icon_pic_pixel(20 + n, 21 + x, top + y)
+                    self.assertEqual(self.colour(pixels, width, 3, x, cell * 93 + y),
+                                     menu[v * 3:v * 3 + 3], (key, cell, x, y))
+            self.assertNotIn("tops", self.side(key), "a picture's cells have no anchor")
+
+    def test_the_shields_are_cut_index_0_clear(self):
+        menu = icon_palette(5)
+        width, height, channels, pixels = self.sheet("embark_shields_pressed")
+        self.assertEqual((width, height, channels), (70, 375, 4))
+        for y in (0, 74, 300, 374):
+            for x in (0, 33, 69):
+                v = icon_pic_pixel(25, x, y)
+                self.assertEqual(self.colour(pixels, width, 4, x, y),
+                                 menu[v * 3:v * 3 + 3] + (b"\x00" if v == 0 else b"\xff"), (x, y))
+
+    def test_the_stats_sheet_is_whole(self):
+        world = icon_palette(1)
+        width, height, channels, pixels = self.sheet("hero_stat_plaques")
+        self.assertEqual((width, height, channels), (40, 30, 4))
+        v = icon_pic_pixel(26, 7, 9)
+        self.assertEqual(self.colour(pixels, width, 4, 7, 9), world[v * 3:v * 3 + 3] + b"\xff")
+        self.assertEqual(self.colour(pixels, width, 4, 0, 0)[3], 0, "index 0 clear")
+
+    def test_a_file_too_short_for_its_cells_is_left_out(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "MagicTG"
+            root.mkdir()
+            (root / "Advfac64.pic").write_bytes(make_pic(2, 2, bytes([1, 2, 3, 4]), icon_palette(1)))
+            (root / "Buycards.pic").write_bytes(make_pic(2, 2, bytes([1, 2, 3, 4]), icon_palette(2)))
+            tiles = [(13, 20, bytes([1 + f] * 260), -1) for f in range(54)]
+            (root / "Ttsprite.spr").write_bytes(anchored_spr(tiles))
+            (root / "Smbuybttn.pic").write_bytes(make_pic(200, 38, bytes([7] * (200 * 38))))
+            dest = Path(tmp) / "skin"
+            log = self._run(root, dest)
+            self.assertIn("no frame past its first 54", log)
+            self.assertIn("too small for its cells", log)
+            self.assertTrue((dest / "world_map_tiles.png").exists(), "the tiles are still cut")
+            for name in ("world_map_extras.png", "world_map_extras.json", "shop_done.png",
+                         "shop_done.json"):
+                self.assertFalse((dest / name).exists(), name)
+            missing = log[log.index("missing (the clean fallback"):]
+            self.assertIn("- world_map_extras", missing)
+            self.assertIn("- shop_done", missing)
+
+    def test_the_two_builders_make_the_same_files(self):
+        """The same table as the in-game builder's test: what each key's
+        picture and sidecar come out as."""
+        got = {key: sheet_digest(self.dest, key)
+               for key in list(self.SPRITES) + list(self.PICTURES)}
+        self.assertEqual(got, ICON_DIGESTS)
+
+
 class TestThePartCSounds(unittest.TestCase):
     """THE DUNGEONS' AND THE END'S SOUNDS (2026-10-27, part C), each from
     `Sound/`, the folder 1.3 reads it in."""
@@ -2828,3 +3230,57 @@ class TestAgainstTheOwnersInstall(unittest.TestCase):
         head = imp.read_avi_header(INSTALL / "Mtgend.avi")
         self.assertEqual((head["width"], head["height"], head["frames"], head["codec"]),
                          (576, 340, 278, "IV41"))
+
+    # The icons (2026-12-04): the facts their rows rest on.
+
+    def test_each_icon_file_holds_the_frames_its_row_takes(self):
+        for key, (cells, width, height, _cols) in imp.ICON_SHEETS.items():
+            name = imp.MANIFEST[key][0]
+            frames = imp.decode_spr((INSTALL / name).read_bytes())
+            end = frames[-1][:2] == (3, 1)
+            self.assertEqual(end, name in ("Compnew.spr", "Days.spr"), name + ": its end marker")
+            frames = frames[imp.SPR_FIRST_FRAME.get(key, 0):len(frames) - end]
+            self.assertEqual(len(frames), cells, name)
+            self.assertEqual((max(f[0] for f in frames), max(f[1] for f in frames)),
+                             (width, height), name + ": the cell is the largest frame")
+        tiles = imp.decode_spr((INSTALL / "Ttsprite.spr").read_bytes())
+        self.assertEqual(len(tiles), 75)
+        self.assertEqual({f[:2] for f in tiles[48:54]}, {(13, 20)}, "the map's places end at 53")
+
+    def test_each_picture_s_cells_lie_inside_it_and_the_frames_inside_their_black(self):
+        for key, (rects, _cols) in imp.PIC_CELLS.items():
+            name = imp.MANIFEST[key][0]
+            width, height, indices, own = imp.decode_pic((INSTALL / name).read_bytes())
+            self.assertIsNone(own, name + ": no palette of its own")
+            for x, y, w, h in rects:
+                self.assertLessEqual((x + w, y + h), (width, height), name)
+        for name in ("Menu2-Norm.pic", "Menu2-Hi.pic"):
+            width, _h, indices, _own = imp.decode_pic((INSTALL / name).read_bytes())
+            for x, y, w, h in imp.PIC_CELLS["embark_difficulty"][0]:
+                for row in (y - 1, y + h):
+                    self.assertEqual(set(indices[row * width + x:row * width + x + w]), {0},
+                                     "%s: black above and below the frame at %d" % (name, y))
+                self.assertNotEqual(set(indices[y * width + x:y * width + x + w]), {0})
+                self.assertNotEqual(set(indices[(y + h - 1) * width + x:(y + h) * width + x]), {0})
+
+    def test_the_palettes_the_icons_take(self):
+        def palette(name):
+            return imp.read_pic_palette(INSTALL / name)
+
+        def used(name):
+            data = (INSTALL / name).read_bytes()
+            if name.endswith(".spr"):
+                return set().union(*(set(f[2]) for f in imp.decode_spr(data))) - {0}
+            return set(imp.decode_pic(data)[2]) - {0}
+
+        def apart(a, b, indices):
+            return max(abs(a[i * 3 + c] - b[i * 3 + c]) for i in indices for c in range(3))
+        world, shop = palette("Advfac64.pic"), palette("Buycards.pic")
+        for name in ("Buybuttons.spr", "Smbuybttn.pic"):
+            self.assertLessEqual(apart(world, shop, used(name)), 3, name)
+        meeting = palette("Prdblk.pic")
+        boxes = used("Dbox2.spr")
+        self.assertTrue(all(apart(world, meeting, [i]) > 6 for i in boxes),
+                        "the meeting's boxes: every index wrong in the world's palette")
+        self.assertEqual(apart(world, palette("Statbak.pic"), used("Statbut1.pic")), 0)
+        self.assertGreater(apart(world, shop, used("Tradbut1.pic")), 100, "index 251")

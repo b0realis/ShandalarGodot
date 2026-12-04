@@ -55,6 +55,8 @@ def tables() -> dict:
         "SPR_SHEETS": {k: list(v[1:]) for k, v in imp.SPR_SHEETS.items()},
         "SPR_COLUMNS": dict(imp.SPR_COLUMNS),
         "SIDECAR_SHEETS": sidecars,
+        "SPR_FIRST_FRAME": dict(imp.SPR_FIRST_FRAME),
+        "PIC_CELLS": {k: [[list(r) for r in v[0]], v[1]] for k, v in imp.PIC_CELLS.items()},
         "PIC_SHEETS": {k: [list(v[0]), v[1], v[2], v[3]]
                        for k, v in imp.PIC_SHEETS.items()},
         "DERIVED_SHEETS": {k: [v[0], v[1]] for k, v in imp.DERIVED_SHEETS.items()},

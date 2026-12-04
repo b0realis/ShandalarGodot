@@ -538,6 +538,99 @@ func test_no_two_recipes_write_one_file() -> void:
 	count += SkinRecipes.SIDECAR_SHEETS.size()
 	assert_eq(names.size(), count, "each entry of the zip is written once")
 	for key: String in SkinRecipes.SIDECAR_SHEETS:
-		assert_true(SkinRecipes.SPR_SHEETS.has(key) and SkinRecipes.MANIFEST.has(key), key)
+		assert_true((SkinRecipes.SPR_SHEETS.has(key) or SkinRecipes.PIC_CELLS.has(key))
+			and SkinRecipes.MANIFEST.has(key), key)
+	for key: String in SkinRecipes.PIC_CELLS:
+		assert_true(SkinRecipes.SIDECAR_SHEETS.has(key) and not SkinRecipes.SPR_SHEETS.has(key), key)
 	for key: String in SkinRecipes.DERIVED_SHEETS:
 		assert_true(SkinRecipes.PIC_SHEETS.has(SkinRecipes.DERIVED_SHEETS[key][0]))
+
+
+# ------------------------------------------------------------- 6. the icons --
+
+## What each icon key's picture and sidecar come out as off the icons'
+## made-up install ([method C1123SkinFixtures.make_icon_install]) — the
+## same table as `ICON_DIGESTS` in `tools/test_import_original.py`, which
+## holds the Python tool to it: so the two builders make the same files.
+const ICON_DIGESTS := {
+	"town_medallions": "5ad1ccc6d979aeb9aa09e150e7e5438726eb2950d9a524f3af2226a2c59070be",
+	"town_rings": "a76918c71e4159d9b0dc1b32ca673e4100c6572e695bc4b1d071b5952b791388",
+	"shop_buttons": "d50732aa7f6bb2c0d00431e2316cf28bfbc4985cebae3f53b18ef66bff389b83",
+	"shop_any_done": "5238341baf65a426cebc83c8369dd6d046c9ce9e811d1d782bca7942170efd7a",
+	"world_compass": "d6639d624a690ae620d94bf67dcb59ce5a663592b89c85472aeb3c0c65efc5b8",
+	"world_vignettes": "b8b2dc06017bda895e8bf6fc0e4da21d4f5edccd45c457ad9914c2617083dd30",
+	"world_minimap_marks": "838c6acafaf1c17f295dc31410a1ae36887226ed4ffda9c572626c46a37532c9",
+	"world_map_extras": "c6a472830446b0ee2a77105df5b2f527b81cc57945089dc4824a4e2e3b8c3a1f",
+	"dialog_box": "b855c57bc54bc931ccc2a83106f5e901632e61a59a9f43c69968203bb928862a",
+	"dialog_box2": "d48bc8a40a9f2ceb77913e83e9e965c22d5f43b23aec7f5ae1c918d61d60a3b0",
+	"draft_compass": "e0e0e1e66fc21d6d1a4af453205f938106049656a5c7c4bb1d9978a6f9998e75",
+	"draft_days": "107dfee038e285dc023e64bc7d7adb27c91205299d4d772453069dd59642ecba",
+	"draft_clock": "d7cd1ba4276305295dc096322f19df65d494e1ab514e19e2302dd7118bcd1165",
+	"draft_moon": "e3ccf253bdb30cd157ed60e0add61685d70678ff5508aed2b6bc8fc18993746f",
+	"draft_scroll": "122cc468a23eb2a239fef6cf9ae02ed5353231fe67b3ed93936afc21652ca6b1",
+	"shop_done": "987faf8aaad365de2d8f2e6ed80dbfbbf47b9279468b849925ec5cbbadcf42b6",
+	"list_done": "c647cc9b129b33965d902e0bd90fc6ac42ae646df4f6da6b5657d69655446d29",
+	"embark_difficulty": "e030d3c145c4049818b3c4a4c701b55deff5dcf53b08f7bec19c44fa1b1960d4",
+	"embark_difficulty_lit": "9da0f3b2282fc5084e9425bc78e8411d6f2f224cfaee301caaceb5cd81dc8523",
+	"embark_shields": "efc620fbe6fee37270d70debd8c27c9e13d781554ea15425c3aeaca07e3b8ad7",
+	"embark_shields_pressed": "d83a50ed2af6a1e922cce98d216f1590b760ec2673c542dbd8ac6aadfc61fe04",
+	"hero_stat_plaques": "586ac19e7e0447f15b89ee873094ebcbc5a04f79175d282a58d17178ab5f2480",
+}
+
+
+func test_the_icons_come_out_as_the_python_tool_makes_them() -> void:
+	F.make_icon_install(install)
+	var result := SkinBuildJob.build([install], zip)
+	assert_true(result["ok"], String(result["why"]))
+	assert_eq(result["skipped"], [])
+	var entries := _entries(zip)
+	for key: String in ICON_DIGESTS:
+		assert_true(entries.has("skin/%s.png" % key), key)
+		assert_eq(entries.has("skin/%s.json" % key), key != "hero_stat_plaques", key)
+		assert_eq(F.sheet_digest(entries, key), ICON_DIGESTS[key], key)
+	# Said plainly too, so a failure says more than a digest.
+	var rings: Dictionary = JSON.parse_string((entries["skin/town_rings.json"] as PackedByteArray).get_string_from_utf8())
+	assert_eq([rings["cols"], rings["rows"], rings["frame_width"], rings["frame_height"]], [4.0, 4.0, 94.0, 56.0])
+	assert_eq((rings["sizes"] as Array).slice(0, 4), [[94.0, 56.0], [64.0, 20.0], [8.0, 20.0], [8.0, 20.0]])
+	var extras: Dictionary = JSON.parse_string((entries["skin/world_map_extras.json"] as PackedByteArray).get_string_from_utf8())
+	assert_eq(int(extras["frames"]), 21, "Ttsprite.spr's frames 54-74")
+	assert_eq(int(extras["tops"][1]), F.icon_top(55))
+	var tiles: Dictionary = JSON.parse_string((entries["skin/world_map_tiles.json"] as PackedByteArray).get_string_from_utf8())
+	assert_eq([int(tiles["frames"]), int(tiles["frame_width"]), int(tiles["frame_height"])], [54, 13, 20],
+		"the map's tiles keep frames 0-53")
+	var compass: Dictionary = JSON.parse_string((entries["skin/world_compass.json"] as PackedByteArray).get_string_from_utf8())
+	assert_eq(int(compass["frames"]), 4, "the end marker left out")
+	var difficulty := F.png(entries["skin/embark_difficulty.png"])
+	assert_eq([difficulty["width"], difficulty["height"], difficulty["alpha"]], [123, 372, false])
+	var shields := F.png(entries["skin/embark_shields.png"])
+	assert_eq([shields["width"], shields["height"], shields["alpha"]], [70, 375, true])
+	# The shop's Done, cell 1 at (89, 0): the picture's (91, 1) in the shop's palette.
+	var done := F.png(entries["skin/shop_done.png"])
+	var shop := F.icon_palette(2)
+	var v := F.icon_pic_pixel(20, 91, 1)
+	var done_rgba: PackedByteArray = done["rgba"]
+	assert_eq(done_rgba.slice(89 * 4, 89 * 4 + 4), F.bytes([shop[v * 3], shop[v * 3 + 1], shop[v * 3 + 2],
+		0 if v == 0 else 255]))
+
+
+func test_an_icon_file_too_short_for_its_cells_is_left_out() -> void:
+	F.make_icon_install(install)
+	# Ttsprite.spr with the map's 54 tiles alone, and a shop button picture
+	# narrower than its third cell.
+	var tiles: Array = []
+	for f in 54:
+		tiles.append([13, 20, F.noise(260, f, 250)])
+	F.write_file(install.path_join("Ttsprite.spr"), F.make_spr(tiles))
+	F.write_file(install.path_join("Smbuybttn.pic"), F.make_pic(200, 38, F.noise(200 * 38, 3, 250)))
+	var result := SkinBuildJob.build([install], zip)
+	assert_true(result["ok"])
+	var why := {}
+	for row: Dictionary in result["skipped"]:
+		why[row["name"]] = row["why"]
+	assert_string_contains(String(why.get("world_map_extras.png", "")), "no frame past its first 54")
+	assert_string_contains(String(why.get("shop_done.png", "")), "too small for its cells")
+	var entries := _entries(zip)
+	assert_true(entries.has("skin/world_map_tiles.png"), "the tiles are still cut")
+	assert_false(entries.has("skin/world_map_extras.png"))
+	assert_false(entries.has("skin/shop_done.json"), "no sidecar without its sheet")
+	assert_true((result["missing"] as Array).has("world_map_extras"))

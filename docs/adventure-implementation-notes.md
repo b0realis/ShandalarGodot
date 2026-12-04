@@ -456,7 +456,9 @@ during play! (Extras button absent, and any other conflicting buttons)
   by how it goes); tabs "Wiz Stats" (`Statwin.dll`), "Journal" (walked on
   the map), "Done". Ours (`HeroStats`): one movable pane, tabs Hero /
   Wizards / Journal, the frame's icons and the world's castle sprites
-  (`Statbak.pic`, `statbut1.pic` and the creature sheets are not imported).
+  (`Statbak.pic` and the creature sheets are not imported; `statbut1.pic`
+  is since 2026-12-04, whole, as `hero_stat_plaques`, and nothing draws it
+  yet).
   Our journal events: `duel` (won, creature), `saved`, `freed`, `quest`
   (done), `treasure`, `magic`.
 

@@ -917,6 +917,66 @@ class RunTest(unittest.TestCase):
             self.assertNotIn("board ", archive.comment.decode())
 
 
+    # ------------------------------------------------ the icons' sheets --
+    # 2026-12-04: the icons' sheets are separate pictures side by side;
+    # each frame is shown to the model alone, never beside its neighbour.
+
+    def test_every_icon_sheet_the_importer_cuts_is_upscaled_frame_by_frame(self):
+        import import_original
+        cut = set(import_original.ICON_SHEETS) | set(import_original.PIC_CELLS)
+        self.assertEqual(set(up.ALONE_SHEETS), cut)
+        for key in cut:
+            self.assertEqual(up.board_sheet(key), "alone", key)
+        for key in ("world_map_tiles", "hero_stat_plaques", "world_magics"):
+            self.assertIsNone(up.board_sheet(key), key + ": as before, one picture")
+
+    def test_an_icon_sheet_s_frames_are_each_upscaled_alone(self):
+        sheet = Image.new("RGBA", (24, 10), (0, 0, 0, 0))
+        sheet.paste((200, 30, 30, 255), (0, 0, 12, 10))    # the ring, 12 x 10
+        sheet.paste((30, 30, 200, 255), (12, 0, 16, 4))    # the bubble's cap, 4 x 4
+        sheet.save(self.skin / "town_rings.png")
+        (self.skin / "town_rings.json").write_text(
+            '{"cols": 2, "rows": 1, "frames": 2, "frame_width": 12, "frame_height": 10,'
+            ' "sizes": [[12, 10], [4, 4]]}')
+        (self.engine.parent / "inputs").mkdir()
+        out = self.tmp / up.ZIP_NAME
+        self.assertEqual(self.run_tool(zip_out=out), 0)
+        seen = self.seen()
+        self.assertNotIn("town_rings.png", seen, "never the sheet as one picture")
+        self.assertIn("town_rings__frame00.png", seen)
+        self.assertIn("town_rings__frame01.png", seen)
+        ring = self.shown("town_rings__frame00.png")
+        self.assertEqual(ring.size, (12 + 2 * up.PAD, 10 + 2 * up.PAD))
+        self.assertNotIn((30, 30, 200), colours(ring), "the ring never sees the cap beside it")
+        self.assertEqual(self.shown("town_rings__frame01.png").size, (4 + 2 * up.PAD, 4 + 2 * up.PAD))
+        with zipfile.ZipFile(out) as archive:
+            big = self.picture(archive, "town_rings.png")
+            note = archive.comment.decode()
+            self.assertEqual(archive.read("skin/town_rings.json"),
+                             (self.skin / "town_rings.json").read_bytes())
+        self.assertEqual((big.size, big.mode), ((48, 20), "RGBA"))
+        self.assertEqual(big.getchannel("A").tobytes(), up.alpha_up(sheet.getchannel("A")).tobytes(),
+                         "each frame where it stands, at its own size")
+        self.assertIn("frames   1 sheet frame by frame, each frame alone", note)
+        self.assertNotIn("board ", note)
+
+    def test_an_opaque_icon_sheet_stays_opaque(self):
+        sheet = Image.new("RGB", (6, 8), (20, 20, 20))
+        sheet.paste((220, 200, 40), (0, 0, 6, 4))
+        sheet.save(self.skin / "embark_difficulty.png")
+        (self.skin / "embark_difficulty.json").write_text(
+            '{"cols": 1, "rows": 2, "frames": 2, "frame_width": 6, "frame_height": 4}')
+        out = self.tmp / up.ZIP_NAME
+        self.assertEqual(self.run_tool(zip_out=out), 0)
+        with zipfile.ZipFile(out) as archive:
+            big = self.picture(archive, "embark_difficulty.png")
+        self.assertEqual((big.size, big.mode), ((12, 16), "RGB"))
+        for got, want in zip(big.getpixel((5, 2)), (220, 200, 40)):
+            self.assertAlmostEqual(got, want, delta=3)
+        for got, want in zip(big.getpixel((5, 13)), (20, 20, 20)):
+            self.assertAlmostEqual(got, want, delta=3)
+
+
 class EngineFetchTest(unittest.TestCase):
     """The engine is a program from the internet: it is taken only when
     its checksum is the one written in the tool, and only what the run

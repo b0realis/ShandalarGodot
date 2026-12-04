@@ -509,6 +509,49 @@ Version 0.70.11, Android version code 70011; `docs/releases/0.70.11.md`,
   `DuelScreen._drop_departed_mana_marks`. Tests:
   `tests/**/test_c1127k_lanmark_*.gd`.
 
+## Every icon in the skin (2026-12-04)
+
+The owner: "Yes make the skin builder pick up all icons!" Twenty-two new
+skin keys out of the player's own 1997 install, built the same by both
+builders.
+
+- `tools/import_original.py`: the MANIFEST rows (`town_medallions`,
+  `town_rings`, `shop_buttons`, `shop_done`, `list_done`, `shop_any_done`,
+  `embark_difficulty`, `embark_difficulty_lit`, `embark_shields`,
+  `embark_shields_pressed`, `world_compass`, `world_vignettes`,
+  `world_minimap_marks`, `world_map_extras`, `hero_stat_plaques`,
+  `dialog_box`, `dialog_box2`, `draft_compass`, `draft_days`,
+  `draft_clock`, `draft_moon`, `draft_scroll`); `ICON_SHEETS` (sprite
+  sheets, kept apart from `WORLD_SHEETS`); `SPR_FIRST_FRAME` (a sheet that
+  starts past its file's first frame: `world_map_extras`, Ttsprite.spr
+  54-74); `PIC_CELLS` and `_raw_pic_cells` (cells cut out of a picture,
+  with a sidecar); `write_sidecar` (one sidecar writer for both); their
+  palettes in `SPR_PALETTES` / `PIC_PALETTES`; the unread ones in
+  `NOT_READ`.
+- `game/skin_builder/skin_build_job.gd`: `_pic_cells`, `_put_sidecar`, the
+  frame offset in `_spr_sheet`; `game/skin_builder/skin_recipes.gd`
+  regenerated (`SPR_FIRST_FRAME`, `PIC_CELLS`).
+- `game/skin.gd`: `SIZES` rows for the new keys (the 2x skin wears them at
+  their 1997 size).
+- `game/adventure/world/town_medallion.gd` (`TownMedallion`): a town's
+  choice under its 1997 medallion, from `town_medallions` and `town_rings`
+  (the owner: "lets try to use them above our buttons for decor", at 1997's
+  size): `SCENES` (1997's frames for each choice), `medallion` (the picture
+  in its blue, lit or grey ring, composed once, 1x and 2x skins), `wrap`
+  (the button under it; the button alone without the sheets), `button_of`
+  (`VisitPane.letter_choice` / `drop_letter` look through it). `VisitPane._fill_choices`
+  wraps a village's, town's or city's choices. Tests:
+  `tests/ui/test_town_medallions.gd`.
+- `tools/upscale_skin.py`: `ALONE_SHEETS` — the new sheets upscaled frame
+  by frame, each frame alone; an opaque sheet stays RGB.
+- `tools/skin_catalogue.py`: the new keys' notes; `docs/skin-catalogue.txt`
+  and `.csv` regenerated.
+- Tests: `tools/test_import_original.py` (`TestTheIcons`,
+  `make_icon_install`, `ICON_DIGESTS`; the owner's-install facts),
+  `tests/unit/test_c1123_skin_build.gd` (the same `ICON_DIGESTS`),
+  `tests/support/c1123_skin_fixtures.gd` (`make_icon_install`,
+  `sheet_digest`), `tools/test_upscale_skin.py`.
+
 ## 0.70.19 (2026-12-02) — two bug campaigns, a smoothness round, issues #19, #18, #20, #21 and #22, MPN 0.2
 
 Version 0.70.19, Android version code 70019; `docs/releases/0.70.19.md`,

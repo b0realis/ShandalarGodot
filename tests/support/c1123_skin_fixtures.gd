@@ -431,3 +431,126 @@ static func png(data: PackedByteArray) -> Dictionary:
 	image.convert(Image.FORMAT_RGBA8)
 	return {"width": image.get_width(), "height": image.get_height(), "alpha": alpha,
 		"rgba": image.get_data()}
+
+
+# ------------------------------------------------------------- the icons --
+
+## The icons' made-up install (2026-12-04), number for number the one
+## `make_icon_install` in `tools/test_import_original.py` builds, so the
+## two builders can be held to one table of what comes out: every sprite
+## file with its frames at the 1997 sizes (and the end marker where the
+## 1997 file has one), every picture without a palette of its own, and
+## five pictures that only carry a palette. Pixels, anchors and palettes
+## are formulas; nothing comes from a 1997 file.
+static func icon_sprites() -> Array:
+	return [
+		["Icons.spr", _times([96, 72], 24), false],
+		["Iconb.spr", _rows([[94, 56], [64, 20], [8, 20], [8, 20]], 4), false],
+		["Buybuttons.spr", [[199, 273], [132, 35]] + _times([89, 35], 4) + _times([29, 21], 6), false],
+		["Buyany.spr", _times([97, 27], 3), false],
+		["Compnew.spr", _times([55, 88], 4), true],
+		["Asprite.spr", _times([84, 68], 30), false],
+		["Tsprite2.spr", _times([31, 31], 31), false],
+		["Ttsprite.spr", _times([13, 13], 48) + _times([13, 20], 6) + _times([16, 16], 8)
+			+ _times([23, 23], 10) + [[16, 16], [15, 15], [16, 16]], false],
+		["Dbox.spr", _times([16, 16], 36), false],
+		["Dbox2.spr", _times([16, 16], 36), false],
+		["Compass.spr", _times([55, 87], 5), false],
+		["Days.spr", _times([15, 22], 6), true],
+		["S_Clock.spr", _times([67, 87], 8), false],
+		["S_Moon.spr", _times([67, 87], 16), false],
+		["Scroll.spr", _times([237, 116], 2), false],
+	]
+
+
+const ICON_PICS := [["Smbuybttn.pic", 496, 38], ["Tradbut1.pic", 296, 30],
+	["Menu2-Norm.pic", 164, 413], ["Menu2-Hi.pic", 164, 413], ["Menu3-But1.pic", 70, 375],
+	["Menu3but.pic", 70, 375], ["Statbut1.pic", 40, 30]]
+const ICON_PALETTES := [["Advfac64.pic", 1], ["Buycards.pic", 2], ["Prdblk.pic", 3],
+	["Menu2.pic", 4], ["Menu3.pic", 5]]
+
+
+static func _times(size: Array, count: int) -> Array:
+	var out: Array = []
+	for i in count:
+		out.append(size.duplicate())
+	return out
+
+
+static func _rows(sizes: Array, count: int) -> Array:
+	var out: Array = []
+	for i in count:
+		out.append_array(sizes.duplicate(true))
+	return out
+
+
+static func icon_palette(k: int) -> PackedByteArray:
+	var out := PackedByteArray()
+	for i in 256:
+		out.append((i * (2 * k + 1) + 11 * k) & 255)
+		out.append((i * (k + 3) + 50 * k) & 255)
+		out.append((255 - i * (k + 1) - 7 * k) & 255)
+	return out
+
+
+static func icon_spr_pixel(seed_value: int, frame: int, x: int, y: int) -> int:
+	if (x + 2 * y + frame) % 9 == 0:
+		return 0
+	return (x * 7 + y * 13 + frame * 31 + seed_value * 17) % 250 + 1
+
+
+static func icon_pic_pixel(seed_value: int, x: int, y: int) -> int:
+	if (x * 3 + y) % 13 == 0:
+		return 0
+	return (x * 5 + y * 11 + seed_value * 29) % 251 + 1
+
+
+static func icon_top(frame: int) -> int:
+	return -1 if frame % 4 == 0 else (frame * 7) % 50
+
+
+static func make_icon_install(root: String) -> void:
+	for donor: Array in ICON_PALETTES:
+		write_file(root.path_join(donor[0]), make_pic(2, 2, bytes([1, 2, 3, 4]),
+			icon_palette(int(donor[1]))))
+	var sprites := icon_sprites()
+	for s in sprites.size():
+		var sizes: Array = sprites[s][1]
+		var frames: Array = []
+		for f in sizes.size():
+			var w := int(sizes[f][0])
+			var h := int(sizes[f][1])
+			var pixels := PackedByteArray()
+			pixels.resize(w * h)
+			for y in h:
+				for x in w:
+					pixels[y * w + x] = icon_spr_pixel(s, f, x, y)
+			frames.append([w, h, pixels, icon_top(f)])
+		if bool(sprites[s][2]):
+			frames.append([3, 1, bytes([1, 1, 1]), -1])
+		write_file(root.path_join(sprites[s][0]), make_spr(frames))
+	for n in ICON_PICS.size():
+		var w := int(ICON_PICS[n][1])
+		var h := int(ICON_PICS[n][2])
+		var pixels := PackedByteArray()
+		pixels.resize(w * h)
+		for y in h:
+			for x in w:
+				pixels[y * w + x] = icon_pic_pixel(20 + n, x, y)
+		write_file(root.path_join(ICON_PICS[n][0]), make_pic(w, h, pixels))
+
+
+## SHA-256 of sheet [param key] in a zip's [param entries] as the game
+## reads it — its size, its pixels as RGBA and its sidecar's bytes — the
+## Python test's `sheet_digest`.
+static func sheet_digest(entries: Dictionary, key: String) -> String:
+	var picture := png(entries.get("skin/%s.png" % key, PackedByteArray()))
+	var data := ("%s %d %d\n" % [key, picture["width"], picture["height"]]).to_utf8_buffer()
+	data.append_array(picture["rgba"])
+	data.append_array("\n".to_utf8_buffer())
+	if entries.has("skin/%s.json" % key):
+		data.append_array(entries["skin/%s.json" % key])
+	var hashing := HashingContext.new()
+	hashing.start(HashingContext.HASH_SHA256)
+	hashing.update(data)
+	return hashing.finish().hex_encode()

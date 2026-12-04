@@ -309,6 +309,123 @@ THE ADVENTURE WORLD
     quest_days.png                     402 x 88 px, RGBA
     quest_days.json                    cols 6, rows 1, frames 6, frame_width 67, frame_height 88
 
+  A town's choices as round pictures (Icons.spr, Advfac64.pic's palette): 24
+  frames of 96 x 72, six to a row — 0 the food stall, 1 the forest path
+  (leave), 2 the wise man's door, 3 the tent (buy cards), 4 the arch of light
+  (edit the deck); 5-21 scenes the 1997 game never showed, 22-23 placeholders.
+  Each stands in a ring of town_rings.
+    town_medallions.png                576 x 288 px, RGBA
+    town_medallions.json               cols 6, rows 4, frames 24, frame_width 96, frame_height 72
+
+  The ring round each town medallion and the word bubble under it (Iconb.spr,
+  Advfac64.pic's palette): four rows of four in 94 x 56 cells — the ring (94 x
+  56), the bubble's middle (64 x 20) and its left and right caps (8 x 20) — in
+  blue, lit, grey and grey lit; each frame at its cell's top left, the .json's
+  sizes giving each frame's own.
+    town_rings.png                     376 x 224 px, RGBA
+    town_rings.json                    cols 4, rows 4, frames 16, frame_width 94, frame_height 56
+
+  The card shop's pieces. shop_buttons (Buybuttons.spr, Buycards.pic's
+  palette): 12 frames in 199 x 273 cells, six to a row, each at its cell's top
+  left (the .json's sizes give each frame's own) — the card's frame (199 x
+  273), the title plaque (132 x 35), the price tag (89 x 35), Done in three
+  states (89 x 35), then Yes and No in three states each (29 x 21). shop_done
+  (Smbuybttn.pic, the same palette, index 0 clear): the shop's Done without
+  its word, three states of 89 x 35, cut at 1 + 90i, 1 of the picture.
+  shop_any_done (Buyany.spr, Advfac64.pic's palette): a Done of 97 x 27 with
+  its word, three states. NOT READ yet.
+    shop_buttons.png                   1194 x 546 px, RGBA
+    shop_buttons.json                  cols 6, rows 2, frames 12, frame_width 199, frame_height 273
+    shop_done.png                      267 x 35 px, RGBA
+    shop_done.json                     cols 3, rows 1, frames 3, frame_width 89, frame_height 35
+    shop_any_done.png                  291 x 27 px, RGBA
+    shop_any_done.json                 cols 3, rows 1, frames 3, frame_width 97, frame_height 27
+
+  The card lists' Done without its word (Tradbut1.pic, Advfac64.pic's palette,
+  index 0 clear): three states of 97 x 27, cut at 1 + 98i, 1 of the picture.
+  NOT READ yet.
+    list_done.png                      291 x 27 px, RGBA
+    list_done.json                     cols 3, rows 1, frames 3, frame_width 97, frame_height 27
+
+  The Embark's four difficulty pictures — the book, the hat, the crystal ball,
+  the staff — each in its 123 x 93 frame, one column, opaque (Menu2-Norm.pic,
+  Menu2.pic's palette; cut at 21, 8 / 108 / 207 / 307 of the 164 x 413
+  column); embark_difficulty_lit the paler ones the 1997 game showed under the
+  pointer (Menu2-Hi.pic). NOT READ yet.
+    embark_difficulty.png              123 x 372 px, RGB
+    embark_difficulty.json             cols 1, rows 4, frames 4, frame_width 123, frame_height 93
+    embark_difficulty_lit.png          123 x 372 px, RGB
+    embark_difficulty_lit.json         cols 1, rows 4, frames 4, frame_width 123, frame_height 93
+
+  The Embark's five color shields — red, white, black, green, blue — 70 x 75
+  each, one column, index 0 clear (Menu3-But1.pic, Menu3.pic's palette);
+  embark_shields_pressed the washed ones the 1997 game showed pointed at or
+  pressed (Menu3but.pic). NOT READ yet.
+    embark_shields.png                 70 x 375 px, RGBA
+    embark_shields.json                cols 1, rows 5, frames 5, frame_width 70, frame_height 75
+    embark_shields_pressed.png         70 x 375 px, RGBA
+    embark_shields_pressed.json        cols 1, rows 5, frames 5, frame_width 70, frame_height 75
+
+  The world screen's compass (Compnew.spr, Advfac64.pic's palette): four
+  frames of 55 x 88. NOT READ yet.
+    world_compass.png                  220 x 88 px, RGBA
+    world_compass.json                 cols 4, rows 1, frames 4, frame_width 55, frame_height 88
+
+  Thirty small pictures of 84 x 68 the 1997 adventure loaded with the world
+  (Asprite.spr, Advfac64.pic's palette), ten to a row; frames 19-23 carry 65
+  as their anchor in the .json, and their last three rows are noise in the
+  1997 file itself. NOT READ yet.
+    world_vignettes.png                840 x 204 px, RGBA
+    world_vignettes.json               cols 10, rows 3, frames 30, frame_width 84, frame_height 68
+
+  The small map's marks (Tsprite2.spr, Advfac64.pic's palette): 31 frames of
+  31 x 31, thirteen to a row — six pairs, thirteen more, then six. NOT READ
+  yet.
+    world_minimap_marks.png            403 x 93 px, RGBA
+    world_minimap_marks.json           cols 13, rows 3, frames 31, frame_width 31, frame_height 31
+
+  The F2 map's other marks (Ttsprite.spr's frames 54-74, past world_map_tiles'
+  54): eight 16 x 16, ten 23 x 23, then 16 x 16, 15 x 15 and 16 x 16, one row
+  of 23 x 23 cells, each frame at its cell's top left (the .json's sizes give
+  each frame's own). NOT READ yet.
+    world_map_extras.png               483 x 23 px, RGBA
+    world_map_extras.json              cols 21, rows 1, frames 21, frame_width 23, frame_height 23
+
+  The 1997 stats screen's sheet (Statbut1.pic, 640 x 480, Advfac64.pic's
+  palette, index 0 clear), kept whole. The 1997 game cut from it, as x, y,
+  width x height: the five color symbols at 1 + 49i, 76, 48 x 48; three blank
+  tab plaques in three states at 1 + 85i, 1, 84 x 24, at 1 + 74i, 26, 73 x 24
+  and at 1 + 50i, 51, 49 x 24 (it lettered Wiz Stats, Journal and Done over
+  them); the scroll bar at 1, 125, 25 x 161 and its thumb at 27, 125, 15 x 18.
+  The sheet also holds wider plaques, the symbols in grey and the World
+  Magics' icons in color and in grey. NOT READ yet.
+    hero_stat_plaques.png              640 x 480 px, RGBA
+
+  The 1997 word boxes, four sets of nine 16 x 16 pieces, nine to a row:
+  dialog_box the visits' (Dbox.spr, Advfac64.pic's palette), dialog_box2 the
+  meeting's with a creature (Dbox2.spr, Prdblk.pic's palette). NOT READ yet.
+    dialog_box.png                     144 x 64 px, RGBA
+    dialog_box.json                    cols 9, rows 4, frames 36, frame_width 16, frame_height 16
+    dialog_box2.png                    144 x 64 px, RGBA
+    dialog_box2.json                   cols 9, rows 4, frames 36, frame_width 16, frame_height 16
+
+  Drafts the 1997 game shipped and never loaded, the quest panel's sheets
+  before they were redrawn (Advfac64.pic's palette): draft_compass
+  (Compass.spr, five of 55 x 87), draft_days (Days.spr, the numerals 0-5, 15 x
+  22), draft_clock (S_Clock.spr, eight of 67 x 87), draft_moon (S_Moon.spr,
+  sixteen of 67 x 87) and draft_scroll (Scroll.spr, two of 237 x 116). NOT
+  READ.
+    draft_compass.png                  275 x 87 px, RGBA
+    draft_compass.json                 cols 5, rows 1, frames 5, frame_width 55, frame_height 87
+    draft_days.png                     90 x 22 px, RGBA
+    draft_days.json                    cols 6, rows 1, frames 6, frame_width 15, frame_height 22
+    draft_clock.png                    536 x 87 px, RGBA
+    draft_clock.json                   cols 8, rows 1, frames 8, frame_width 67, frame_height 87
+    draft_moon.png                     536 x 174 px, RGBA
+    draft_moon.json                    cols 8, rows 2, frames 16, frame_width 67, frame_height 87
+    draft_scroll.png                   474 x 116 px, RGBA
+    draft_scroll.json                  cols 2, rows 1, frames 2, frame_width 237, frame_height 116
+
   The creatures walking the world: the sheets the 1997 game loads for its
   creatures from Spr/ (the 640 x 480 set), a BODY per creature (BK_FWZ.SPR ...
   DG_WUG.SPR, 49 of them) and a SHADOW (SFWZ.SPR ... S_DG.SPR, 32, some
@@ -1291,5 +1408,5 @@ MOVIES — movies/*.avi (optional)
 
 ------------------------------------------------------------------------------
 Generated by tools/skin_catalogue.py from the importer's manifest;
-549 named files, plus portraits/ and movies/ in original_skin.zip,
+592 named files, plus portraits/ and movies/ in original_skin.zip,
 and cardart/ in cardart.zip.

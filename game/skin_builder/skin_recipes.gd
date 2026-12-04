@@ -120,6 +120,28 @@ const MANIFEST := {
 	"dungeon_tiles_red": ["dungeonr.spr"],
 	"dungeon_tiles_white": ["dungeonw.spr"],
 	"dungeon_plaques": ["dungbutt.spr"],
+	"town_medallions": ["Icons.spr"],
+	"town_rings": ["Iconb.spr"],
+	"shop_buttons": ["Buybuttons.spr"],
+	"shop_done": ["Smbuybttn.pic"],
+	"list_done": ["Tradbut1.pic"],
+	"shop_any_done": ["Buyany.spr"],
+	"embark_difficulty": ["Menu2-Norm.pic"],
+	"embark_difficulty_lit": ["Menu2-Hi.pic"],
+	"embark_shields": ["Menu3-But1.pic"],
+	"embark_shields_pressed": ["Menu3but.pic"],
+	"world_compass": ["Compnew.spr"],
+	"world_vignettes": ["Asprite.spr"],
+	"world_minimap_marks": ["Tsprite2.spr"],
+	"world_map_extras": ["Ttsprite.spr"],
+	"hero_stat_plaques": ["Statbut1.pic"],
+	"dialog_box": ["Dbox.spr"],
+	"dialog_box2": ["Dbox2.spr"],
+	"draft_compass": ["Compass.spr"],
+	"draft_days": ["Days.spr"],
+	"draft_clock": ["S_Clock.spr"],
+	"draft_moon": ["S_Moon.spr"],
+	"draft_scroll": ["Scroll.spr"],
 	"begin_menu": ["Begin.spr"],
 	"spell_chain_panel": ["Winbk_Spellchain.pic"],
 	"message_panel": ["Winbk_Telluser.pic"],
@@ -457,6 +479,7 @@ const PIC_CUT := [
 	"card_banner",
 	"clue_detail_buttons",
 	"clues_list_buttons",
+	"hero_stat_plaques",
 	"preduel_frame",
 	"preduel_frame_tinted",
 	"preduel_panels"
@@ -473,6 +496,8 @@ const PIC_OPAQUE := [
 	"clues_list",
 	"creature_thumbs",
 	"dungeon_treasure",
+	"embark_difficulty",
+	"embark_difficulty_lit",
 	"end_plaque",
 	"fifth_wizard",
 	"game_over",
@@ -555,7 +580,14 @@ const PIC_PALETTES := {
 	"card_browser": ["Advfac64.pic", "Advinter.pic"],
 	"card_banner": ["Advfac64.pic", "Advinter.pic"],
 	"fifth_wizard": ["5thwiz.pic"],
-	"win_game": ["Wingame.pic"]
+	"win_game": ["Wingame.pic"],
+	"shop_done": ["Buycards.pic", "Advfac64.pic", "Advinter.pic"],
+	"list_done": ["Advfac64.pic", "Advinter.pic"],
+	"embark_difficulty": ["Menu2.pic"],
+	"embark_difficulty_lit": ["Menu2.pic"],
+	"embark_shields": ["Menu3.pic"],
+	"embark_shields_pressed": ["Menu3.pic"],
+	"hero_stat_plaques": ["Advfac64.pic", "Advinter.pic"]
 }
 # </PIC_PALETTES>
 
@@ -685,7 +717,22 @@ const SPR_PALETTES := {
 	"dungeon_tiles_green": ["Advfac64.pic", "Advinter.pic"],
 	"dungeon_tiles_red": ["Advfac64.pic", "Advinter.pic"],
 	"dungeon_tiles_white": ["Advfac64.pic", "Advinter.pic"],
-	"dungeon_plaques": ["Advfac64.pic", "Advinter.pic"]
+	"dungeon_plaques": ["Advfac64.pic", "Advinter.pic"],
+	"town_medallions": ["Advfac64.pic", "Advinter.pic"],
+	"town_rings": ["Advfac64.pic", "Advinter.pic"],
+	"shop_buttons": ["Buycards.pic", "Advfac64.pic", "Advinter.pic"],
+	"shop_any_done": ["Advfac64.pic", "Advinter.pic"],
+	"world_compass": ["Advfac64.pic", "Advinter.pic"],
+	"world_vignettes": ["Advfac64.pic", "Advinter.pic"],
+	"world_minimap_marks": ["Advfac64.pic", "Advinter.pic"],
+	"world_map_extras": ["Advfac64.pic", "Advinter.pic"],
+	"dialog_box": ["Advfac64.pic", "Advinter.pic"],
+	"dialog_box2": ["Prdblk.pic", "Prdblu.pic", "Prdgrn.pic", "Prdrd.pic", "Prdwt.pic"],
+	"draft_compass": ["Advfac64.pic", "Advinter.pic"],
+	"draft_days": ["Advfac64.pic", "Advinter.pic"],
+	"draft_clock": ["Advfac64.pic", "Advinter.pic"],
+	"draft_moon": ["Advfac64.pic", "Advinter.pic"],
+	"draft_scroll": ["Advfac64.pic", "Advinter.pic"]
 }
 # </SPR_PALETTES>
 
@@ -808,7 +855,22 @@ const SPR_SHEETS := {
 	"dungeon_tiles_green": [60, 64, 64],
 	"dungeon_tiles_red": [60, 64, 64],
 	"dungeon_tiles_white": [60, 64, 64],
-	"dungeon_plaques": [4, 201, 281]
+	"dungeon_plaques": [4, 201, 281],
+	"town_medallions": [24, 96, 72],
+	"town_rings": [16, 94, 56],
+	"shop_buttons": [12, 199, 273],
+	"shop_any_done": [3, 97, 27],
+	"world_compass": [4, 55, 88],
+	"world_vignettes": [30, 84, 68],
+	"world_minimap_marks": [31, 31, 31],
+	"world_map_extras": [21, 23, 23],
+	"dialog_box": [36, 16, 16],
+	"dialog_box2": [36, 16, 16],
+	"draft_compass": [5, 55, 87],
+	"draft_days": [6, 15, 22],
+	"draft_clock": [8, 67, 87],
+	"draft_moon": [16, 67, 87],
+	"draft_scroll": [2, 237, 116]
 }
 # </SPR_SHEETS>
 
@@ -930,7 +992,22 @@ const SPR_COLUMNS := {
 	"dungeon_tiles_green": 12,
 	"dungeon_tiles_red": 12,
 	"dungeon_tiles_white": 12,
-	"dungeon_plaques": 4
+	"dungeon_plaques": 4,
+	"town_medallions": 6,
+	"town_rings": 4,
+	"shop_buttons": 6,
+	"shop_any_done": 3,
+	"world_compass": 4,
+	"world_vignettes": 10,
+	"world_minimap_marks": 13,
+	"world_map_extras": 21,
+	"dialog_box": 9,
+	"dialog_box2": 9,
+	"draft_compass": 5,
+	"draft_days": 6,
+	"draft_clock": 8,
+	"draft_moon": 8,
+	"draft_scroll": 2
 }
 # </SPR_COLUMNS>
 
@@ -1051,9 +1128,47 @@ const SIDECAR_SHEETS := {
 	"dungeon_tiles_green": [60, 64, 64, 12],
 	"dungeon_tiles_red": [60, 64, 64, 12],
 	"dungeon_tiles_white": [60, 64, 64, 12],
-	"dungeon_plaques": [4, 201, 281, 4]
+	"dungeon_plaques": [4, 201, 281, 4],
+	"town_medallions": [24, 96, 72, 6],
+	"town_rings": [16, 94, 56, 4],
+	"shop_buttons": [12, 199, 273, 6],
+	"shop_any_done": [3, 97, 27, 3],
+	"world_compass": [4, 55, 88, 4],
+	"world_vignettes": [30, 84, 68, 10],
+	"world_minimap_marks": [31, 31, 31, 13],
+	"world_map_extras": [21, 23, 23, 21],
+	"dialog_box": [36, 16, 16, 9],
+	"dialog_box2": [36, 16, 16, 9],
+	"draft_compass": [5, 55, 87, 5],
+	"draft_days": [6, 15, 22, 6],
+	"draft_clock": [8, 67, 87, 8],
+	"draft_moon": [16, 67, 87, 8],
+	"draft_scroll": [2, 237, 116, 2],
+	"shop_done": [3, 89, 35, 3],
+	"list_done": [3, 97, 27, 3],
+	"embark_difficulty": [4, 123, 93, 1],
+	"embark_difficulty_lit": [4, 123, 93, 1],
+	"embark_shields": [5, 70, 75, 1],
+	"embark_shields_pressed": [5, 70, 75, 1]
 }
 # </SIDECAR_SHEETS>
+
+# <SPR_FIRST_FRAME>
+const SPR_FIRST_FRAME := {
+	"world_map_extras": 54
+}
+# </SPR_FIRST_FRAME>
+
+# <PIC_CELLS>
+const PIC_CELLS := {
+	"shop_done": [[[1, 1, 89, 35], [91, 1, 89, 35], [181, 1, 89, 35]], 3],
+	"list_done": [[[1, 1, 97, 27], [99, 1, 97, 27], [197, 1, 97, 27]], 3],
+	"embark_difficulty": [[[21, 8, 123, 93], [21, 108, 123, 93], [21, 207, 123, 93], [21, 307, 123, 93]], 1],
+	"embark_difficulty_lit": [[[21, 8, 123, 93], [21, 108, 123, 93], [21, 207, 123, 93], [21, 307, 123, 93]], 1],
+	"embark_shields": [[[0, 0, 70, 75], [0, 75, 70, 75], [0, 150, 70, 75], [0, 225, 70, 75], [0, 300, 70, 75]], 1],
+	"embark_shields_pressed": [[[0, 0, 70, 75], [0, 75, 70, 75], [0, 150, 70, 75], [0, 225, 70, 75], [0, 300, 70, 75]], 1]
+}
+# </PIC_CELLS>
 
 # <PIC_SHEETS>
 const PIC_SHEETS := {
@@ -1227,13 +1342,33 @@ const PORTRAITS_WANTED := 70
 const NOT_READ := [
 	"damage_marker",
 	"deck_tile_olive",
+	"dialog_box",
+	"dialog_box2",
+	"draft_clock",
+	"draft_compass",
+	"draft_days",
+	"draft_moon",
+	"draft_scroll",
+	"embark_difficulty",
+	"embark_difficulty_lit",
+	"embark_shields",
+	"embark_shields_pressed",
+	"hero_stat_plaques",
+	"list_done",
 	"set_icon_4ed",
 	"set_icon_arn",
 	"set_icon_atq",
 	"set_icon_drk",
 	"set_icon_leg",
 	"set_icon_past",
-	"spell_chain_panel"
+	"shop_any_done",
+	"shop_buttons",
+	"shop_done",
+	"spell_chain_panel",
+	"world_compass",
+	"world_map_extras",
+	"world_minimap_marks",
+	"world_vignettes"
 ]
 # </NOT_READ>
 
