@@ -220,6 +220,7 @@ func _start_duel() -> void:
 	var config := LairDuels.duel_config(player, duel_setup)
 	visible = false
 	var host_on: Node = get_parent()
+	Ironman.begin_duel(player, {"kind": IronmanDuels.LAIR, "setup": duel_setup}, IronmanDuels.save_of(host_on))
 	# The lair's own menu question: saved as it was entered, and spent (the
 	# playtest of part B, H2-6; the meeting's spoke of meeting the creature).
 	_duel = WorldDuels.host(host_on, config, LairDuels.foe(duel_setup), WorldDuels.MENU_LAIR)
@@ -237,6 +238,7 @@ func duel_host() -> WorldDuels:
 ## THE DUEL OVER ([param report]): settled; a win's cards shown, else on to
 ## the lair's end — nothing lost, nothing won.
 func _after_duel(report: DuelReport) -> void:
+	Ironman.end_duel(player)
 	duel_spoils = LairDuels.settle(player, duel_setup, report, _duel != null and _duel.conceded)
 	visible = true
 	show_cards([])

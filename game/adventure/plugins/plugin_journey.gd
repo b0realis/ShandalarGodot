@@ -61,7 +61,11 @@ static func act(region: DataRegion, screen: WorldScreen, action: String, place: 
 					or (index >= 0 and (index >= region.quest_count() or not region.ready(player, index) or player.tile() != region.destination(player, index)["tile"])):
 				return true
 			var config := duel_config(region, player, index)
-			screen.autosave()
+			if Ironman.on(player):
+				Ironman.begin_duel(player, {"kind": IronmanDuels.REGION, "id": region.id, "quest": index},
+					IronmanDuels.save_of(screen))
+			else:
+				screen.autosave()
 			var host := WorldDuels.host(screen, config, config.player_names[1], region.say("duel.leave_question"))
 			host.ended.connect(func(report: DuelReport) -> void: _result(region, screen, index, report), CONNECT_ONE_SHOT)
 		"leave":
@@ -198,6 +202,7 @@ static func foe_config(player: AdventurePlayer, foe: Dictionary, foe_deck: Strin
 
 static func _result(region: DataRegion, screen: WorldScreen, index: int, report: DuelReport) -> void:
 	var player := screen.player
+	Ironman.end_duel(player)
 	player.clear_duel_gifts()
 	var won := report != null and report.finished and report.result == DuelReport.WIN
 	# The duel's owner changes for good, as every adventure duel's ([method

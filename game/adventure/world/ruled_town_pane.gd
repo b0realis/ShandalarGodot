@@ -173,6 +173,7 @@ func _start_duel() -> void:
 	meeting = RuledTowns.meeting(player, entry)
 	var config := RuledTowns.duel_config(player, meeting)
 	var host_on: Node = screen if screen != null else get_parent()
+	Ironman.begin_duel(player, {"kind": IronmanDuels.RULED, "met": meeting}, IronmanDuels.save_of(host_on))
 	_duel = WorldDuels.host(host_on, config, CreatureBook.name_of(int(meeting["row"])))
 	_duel.ended.connect(_after_duel, CONNECT_ONE_SHOT)
 	_duel.abandoned.connect(_abandoned, CONNECT_ONE_SHOT)
@@ -186,6 +187,7 @@ func duel_host() -> WorldDuels:
 ## THE DUEL OVER ([param report]): settled, then its picture — or, a draw
 ## or a loss with nothing staked, the end at once.
 func _after_duel(report: DuelReport) -> void:
+	Ironman.end_duel(player)
 	outcome = RuledTowns.settle(player, meeting, report, _duel != null and _duel.conceded)
 	result = int(outcome["result"])
 	var lines: Array = (outcome.get("exchange", {}) as Dictionary).get("lines", [])

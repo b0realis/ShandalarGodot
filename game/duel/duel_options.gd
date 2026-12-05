@@ -451,6 +451,30 @@ static func _bar_frame_or_default(frame: String) -> String:
 	return frame if not bar_frame_row(frame).is_empty() else BAR_FRAME_DEFAULT
 
 
+# --------------------------------------------- THE OPENING SHUFFLE, SEEN --
+# `[QoL]`, OFF UNLESS CHOSEN (the owner, 2026-12-05: "The original had a
+# deck mix animation with a card mixing sound at the beginning of match.
+# Maybe we can try to implement it (as a tween or code-made animation)
+# with og sound. And keep it as a pure opt-in option with setting in
+# options."). On, each library lays a row of its card backs out and
+# gathers them back as the duel opens, with `Shuffle.wav` ([ShuffleFan]);
+# off, the duel opens as before, the sound alone. Read as the duel opens.
+
+## The [Settings] key. Ours, so ours in spelling too.
+const SHUFFLE_ANIMATION_KEY := "shuffle_animation"
+
+
+## Whether the opening shuffle is shown ([ShuffleFan]). Off unless the
+## player chose it; a hand-edited value reads as [method Settings.coerce]
+## reads a switch (`yes`, `on`, `1` are on).
+static func shuffle_animation() -> bool:
+	return bool(Settings.get_value(SHUFFLE_ANIMATION_KEY, false))
+
+
+static func set_shuffle_animation(on: bool) -> void:
+	Settings.set_value(SHUFFLE_ANIMATION_KEY, on)
+
+
 ## The layout: `Standard` or `Advanced`.
 ##
 ## SIMPLIFIED: only Standard is built. Advanced removes the permanent

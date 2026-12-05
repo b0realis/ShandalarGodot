@@ -1,0 +1,172 @@
+class_name Ironman
+extends RefCounted
+## IRONMAN — the owner, 2026-12-05: *"Yes build it: 1. Delete save 2. Fallen
+## list 3. Allow export for keepsake and guard import. 4. Only the hardest
+## difficulty at default. 5. Implement a small ironman option toggle button
+## besides the Adventure button"* ([member AdventurePlayer.ironman], chosen
+## at the Embark). [ours] — 1997 was never Ironman: its end left every
+## manual save to be loaded again ([AdventureEndScreen]).
+##
+##  - ONE SAVE, the running one (the autosave), written as the adventure
+##    goes — at every point the world already saves. No slots, no
+##    Quickslot, no quickload ([WorldScreen], [SaveSlotsPane]).
+##  - A DUEL CANNOT BE LEFT TO BE FOUGHT AGAIN: as one begins, the save is
+##    written with the duel marked ([method begin_duel]); the mark goes as
+##    its result is applied ([method end_duel]). A save that opens with
+##    the mark — the game left, closed or crashed during the duel —
+##    settles the duel as LOST ([IronmanDuels]).
+##  - THE ADVENTURE'S LOSS (no card to stake, the Spell of Dominion, the
+##    final battle) DELETES ITS SAVE and puts the hero first in the Hall of
+##    Fame's fallen list ([method fall]).
+##  - NO OLDER COPY OPENS: each save is counted ([member
+##    AdventurePlayer.save_count]) and the Hall of Fame keeps the last count
+##    written ([method HallOfFame.set_ironman_count]); a save with a lower
+##    count — a `.bak`, a copy kept aside, an old export — or of a fallen
+##    adventure is refused ([method refusal]). The file can be copied with
+##    the Hall's own; nothing on a player's own computer can stop that.
+##  - The final battle is "One life" ([member AdventurePlayer.life_rule]).
+
+## Why an Ironman save does not open ([method refusal]).
+const FELL := "%s's adventure was Ironman and has fallen: it is in the Hall of Fame's fallen list, and no save of it opens."
+const STALE := "This is an older copy of %s's Ironman adventure: only its newest save opens."
+## The words said when a duel left unfinished is settled as lost on load.
+const DUEL_LOST := "Ironman: the duel you left was lost."
+
+
+## WHETHER AN IRONMAN DUEL IS UNDER WAY ([method begin_duel], [method
+## end_duel]; the world opened clears it): no shortcut of the duel screen
+## may decide it.
+static var duel_held := false
+
+
+## Whether [param player] plays Ironman.
+static func on(player: AdventurePlayer) -> bool:
+	return player != null and player.ironman
+
+
+## THE SAVE COUNTED, just before an Ironman save is put into words ([method
+## AdventurePlayer.save], [method AdventurePlayer.save_later]).
+static func count(player: AdventurePlayer) -> void:
+	if on(player):
+		player.save_count += 1
+
+
+## AN IRONMAN SAVE WRITTEN — [param data] as written ([method
+## AdventurePlayer.to_dict]): the Hall's register takes its count, so no
+## older copy opens. Only after the file is safely written: a write that
+## failed leaves the register at the save that is there.
+static func written(data: Dictionary, hall_path := "") -> void:
+	var hero: Variant = data.get("hero")
+	var adventure: Variant = data.get("adventure")
+	if not hero is Dictionary or not bool((hero as Dictionary).get("ironman", false)):
+		return
+	var id := String((adventure as Dictionary).get("id", "")) if adventure is Dictionary else ""
+	var counted := int((hero as Dictionary).get("save_count", 0))
+	if id != "" and counted > 0:
+		HallOfFame.set_ironman_count(id, counted, hall_path)
+
+
+## WHY [param player], just read from a save, may not be played — "" when
+## it may: an Ironman adventure fallen, or a copy older than its newest
+## save ([method HallOfFame.ironman_count]).
+static func refusal(player: AdventurePlayer, hall_path := "") -> String:
+	if not on(player):
+		return ""
+	var hero := player.name if player.name != "" else "the hero"
+	if HallOfFame.fallen_id(player.adventure_id, hall_path):
+		return FELL % hero
+	if player.save_count < HallOfFame.ironman_count(player.adventure_id, hall_path):
+		return STALE % hero
+	return ""
+
+
+## A DUEL BEGINS ([param record]: `{kind, …}`, what [IronmanDuels] needs
+## to settle it as lost): marked in the player, and the save written AT
+## ONCE through [param save] (the world's own autosave) — never handed to
+## the worker, so no crash comes between the duel and the mark.
+static func begin_duel(player: AdventurePlayer, record: Dictionary, save: Callable) -> void:
+	if not on(player):
+		return
+	player.duel_under_way = record.duplicate(true)
+	duel_held = true
+	if save.is_valid():
+		save.call()
+
+
+## THE DUEL'S RESULT APPLIED: the mark goes; the holder's own save after
+## the result keeps it gone.
+static func end_duel(player: AdventurePlayer) -> void:
+	duel_held = false
+	if player != null:
+		player.duel_under_way = {}
+
+
+## THE IRONMAN ADVENTURE LOST, for [param cause] (one of [constant
+## HallOfFame.FALLEN_CAUSES]): the saves waiting written first (so none
+## comes back after), the hero first in the fallen list and the adventure
+## marked fallen, then every file of it deleted — the saves, their `.bak`,
+## in every saves folder, and a copy renamed. Once: a second call finds it
+## marked and deletes what is left. Nothing for an adventure not Ironman.
+static func fall(player: AdventurePlayer, cause: String, hall_path := "") -> void:
+	if not on(player):
+		return
+	AdventurePlayer.finish_saves()
+	HallOfFame.mark_fallen(player, cause, hall_path)
+	delete_saves(player.adventure_id)
+
+
+## THE NEWEST IRONMAN SAVE COUNT among a package's [param files] (`{name:
+## bytes}`, [method AdventureTransfer.read_package]); 0 when none of them
+## is an Ironman save.
+static func newest_count(files: Dictionary) -> int:
+	var newest := 0
+	for name in files:
+		if String(name).ends_with(".bak"):
+			continue
+		var bytes: Variant = files[name]
+		if not bytes is PackedByteArray:
+			continue
+		var data: Variant = JSON.parse_string((bytes as PackedByteArray).get_string_from_utf8())
+		var hero: Variant = (data as Dictionary).get("hero") if data is Dictionary else null
+		if hero is Dictionary and bool((hero as Dictionary).get("ironman", false)):
+			newest = maxi(newest, int((hero as Dictionary).get("save_count", 0)))
+	return newest
+
+
+## WHY A PACKAGE OF ADVENTURE [param id] may not be imported — "" when it
+## may: an Ironman adventure fallen here, or a copy older than the newest
+## save this computer has seen of it. On another computer, whose Hall has
+## never heard of it, it goes in: a keepsake moved.
+static func import_refusal(id: String, files: Dictionary, hero := "", hall_path := "") -> String:
+	var counted := newest_count(files)
+	if counted <= 0:
+		return ""
+	var who := hero if hero != "" else "the hero"
+	if HallOfFame.fallen_id(id, hall_path):
+		return FELL % who
+	if counted < HallOfFame.ironman_count(id, hall_path):
+		return STALE % who
+	return ""
+
+
+## EVERY FILE OF ADVENTURE [param id] deleted, in every saves folder,
+## copies kept under another name too. The count of files deleted.
+static func delete_saves(id: String, folders: Array[String] = []) -> int:
+	if not AdventureTransfer.plain_id(id):
+		return 0
+	AdventurePlayer.finish_saves()
+	if folders.is_empty():
+		folders = AdventurePlayer.saves_folders()
+	var gone := 0
+	var paths: Array[String] = []
+	for folder in folders:
+		for name in AdventureTransfer.names_of(id):
+			paths.append(folder.path_join(name))
+	for path in AdventureTransfer.renamed_of(id, folders, {}).values():
+		paths.append(String(path))
+		paths.append(AdventurePlayer.backup_path(String(path)))
+	for path in paths:
+		if FileAccess.file_exists(path) and DirAccess.remove_absolute(path) == OK:
+			gone += 1
+	# (The list of saves drops a file that is gone as it next looks.)
+	return gone

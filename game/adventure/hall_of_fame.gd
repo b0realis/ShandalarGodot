@@ -59,7 +59,15 @@ const BEGUN := "begun"
 const FAILED := "failed"
 const ONE_LIFE_STATES: Array[String] = [BEGUN, FAILED]
 ## What the file says of itself.
-const ABOUT := "The adventures won in Shandalar, best first: the hero, their color, the difficulty (0 Apprentice to 3 Wizard), the years Arzakon is banished (the score), the days on the road, the duels won, and when. one_life: the adventures of one life whose final battle began or was lost, so that no older save of them can fight it again."
+const ABOUT := "The adventures won in Shandalar, best first: the hero, their color, the difficulty (0 Apprentice to 3 Wizard), the years Arzakon is banished (the score), the days on the road, the duels won, and when. one_life: the adventures of one life whose final battle began or was lost, so that no older save of them can fight it again. fallen: the Ironman adventures lost, newest first. ironman: each Ironman adventure's last save count, and fell: true once it is lost, so that no older copy of it opens."
+## THE FALLEN (the owner, 2026-12-05: "Fallen list"): the Ironman
+## adventures lost, newest first, at most [constant MOST] — each `{id, name,
+## portrait, color, difficulty, days, wins, date, seed_text, cause}`.
+## IRONMAN'S REGISTER: `{adventure id: {count, fell}}` — the last save count
+## written ([method set_ironman_count]) and whether the adventure fell
+## ([method mark_fallen]); an Ironman save whose count is lower, or of a
+## fallen adventure, does not open ([Ironman]).
+const FALLEN_CAUSES: Array[String] = ["no ante", "dominion", "final battle", "left"]
 
 
 ## THE LINE OF [param player]'s won adventure ([member AdventurePlayer.final]
@@ -75,7 +83,8 @@ static func entry_of(player: AdventurePlayer) -> Dictionary:
 		"score": int(end.get("score", 0)), "days": int(end.get("days", WorldStatus.days_on_road(player))),
 		"wins": int(end.get("wins", player.duel_record()["won"])),
 		"date": String(end.get("date", "")), "seed_text": player.world_seed_text,
-		"life_rule": player.life_rule, "attempts": int(end.get("attempts", player.final_attempts))}
+		"life_rule": player.life_rule, "attempts": int(end.get("attempts", player.final_attempts)),
+		"ironman": player.ironman}
 
 
 ## THE HALL'S LINES, best first — from [param path] ([member file] when
@@ -125,7 +134,85 @@ static func add(player: AdventurePlayer, path := "") -> int:
 	# The win: the adventure's One-life mark is the Hall's line now.
 	var marks: Dictionary = read["one_life"]
 	marks.erase(String(line["id"]))
-	return place if _write(at, kept, marks) else 0
+	return place if _write(at, kept, marks, read) else 0
+
+
+# ------------------------------------------------------------- Ironman --
+
+## IRONMAN ADVENTURE [param id]'s last save count in the file at [param
+## path] ([member file] when ""), 0 when none is known.
+static func ironman_count(id: String, path := "") -> int:
+	var row: Dictionary = (_read(path if path != "" else file)["ironman"] as Dictionary).get(id, {})
+	return int(row.get("count", 0))
+
+
+## Whether Ironman adventure [param id] has fallen ([method mark_fallen]).
+static func fallen_id(id: String, path := "") -> bool:
+	if id == "":
+		return false
+	var row: Dictionary = (_read(path if path != "" else file)["ironman"] as Dictionary).get(id, {})
+	return bool(row.get("fell", false))
+
+
+## IRONMAN'S REGISTER, read once: `{id: {count, fell}}` (a list of saves
+## asks of each).
+static func ironman_marks(path := "") -> Dictionary:
+	return _read(path if path != "" else file)["ironman"]
+
+
+## Ironman adventure [param id]'s save [param count] written (never lowered).
+## False when the file could not be written.
+static func set_ironman_count(id: String, count: int, path := "") -> bool:
+	if id == "" or count <= 0:
+		return false
+	var at := path if path != "" else file
+	var read := _read(at)
+	if bool(read["damaged"]):
+		_set_aside(at)
+	var register: Dictionary = read["ironman"]
+	var row: Dictionary = register.get(id, {"count": 0, "fell": false})
+	if int(row.get("count", 0)) >= count and not bool(read["damaged"]):
+		return true
+	row["count"] = maxi(int(row.get("count", 0)), count)
+	register[id] = row
+	return _write(at, read["entries"], read["one_life"], read)
+
+
+## IRONMAN ADVENTURE [param player] FALLEN: its line put first in the fallen
+## list (once — a second call for the same adventure writes nothing) and
+## the register marked, so that no copy of it opens again. [param cause] one
+## of [constant FALLEN_CAUSES]. False when the file could not be written.
+static func mark_fallen(player: AdventurePlayer, cause: String, path := "") -> bool:
+	if player == null or player.adventure_id == "":
+		return false
+	var at := path if path != "" else file
+	var read := _read(at)
+	if bool(read["damaged"]):
+		_set_aside(at)
+	var register: Dictionary = read["ironman"]
+	var row: Dictionary = register.get(player.adventure_id, {"count": 0, "fell": false})
+	if bool(row.get("fell", false)) and not bool(read["damaged"]):
+		return true
+	row["fell"] = true
+	row["count"] = maxi(int(row.get("count", 0)), player.save_count)
+	register[player.adventure_id] = row
+	var fallen: Array = read["fallen"]
+	fallen.push_front({"id": player.adventure_id, "name": player.name, "portrait": player.portrait,
+		"color": player.color, "difficulty": player.difficulty,
+		"days": WorldStatus.days_on_road(player), "wins": int(player.duel_record()["won"]),
+		"date": Time.get_datetime_string_from_system(true) + "Z", "seed_text": player.world_seed_text,
+		"cause": cause if cause in FALLEN_CAUSES else ""})
+	if fallen.size() > MOST:
+		fallen.resize(MOST)
+	return _write(at, read["entries"], read["one_life"], read)
+
+
+## THE FALLEN LIST, newest first, from [param path] ([member file] when "").
+static func fallen(path := "") -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for row in _read(path if path != "" else file)["fallen"]:
+		out.append(row)
+	return out
 
 
 ## WHAT IS KNOWN OF ONE-LIFE ADVENTURE [param id]'s final battle in the file
@@ -165,7 +252,7 @@ static func mark_one_life(id: String, state: String, path := "") -> bool:
 		return true
 	else:
 		marks[id] = state
-	return _write(at, read["entries"], marks)
+	return _write(at, read["entries"], marks, read)
 
 
 ## [param list] best first ([method best_first]), a new list.
@@ -208,7 +295,7 @@ static func place_of(list: Array, id: String) -> int:
 ## there that cannot be read as the Hall (not JSON, another format, a
 ## newer version).
 static func _read(path: String) -> Dictionary:
-	var out := {"entries": [] as Array[Dictionary], "one_life": {}, "damaged": false}
+	var out := {"entries": [] as Array[Dictionary], "one_life": {}, "fallen": [], "ironman": {}, "damaged": false}
 	var bytes := _bytes_at(path)
 	if bytes.is_empty():
 		return out
@@ -232,6 +319,40 @@ static func _read(path: String) -> Dictionary:
 			if id is String and String(id) != "" and marks[id] is String \
 					and String(marks[id]) in ONE_LIFE_STATES:
 				(out["one_life"] as Dictionary)[String(id)] = String(marks[id])
+	var fallen: Variant = (data as Dictionary).get("fallen", [])
+	if fallen is Array:
+		for value in fallen:
+			var row := _fallen_line(value)
+			if not row.is_empty() and (out["fallen"] as Array).size() < MOST:
+				(out["fallen"] as Array).append(row)
+	var register: Variant = (data as Dictionary).get("ironman", {})
+	if register is Dictionary:
+		for id in register:
+			var row: Variant = register[id]
+			if id is String and String(id) != "" and row is Dictionary:
+				(out["ironman"] as Dictionary)[String(id)] = {
+					"count": maxi(_number((row as Dictionary).get("count")), 0),
+					"fell": (row as Dictionary).get("fell") is bool and bool((row as Dictionary)["fell"])}
+	return out
+
+
+## A fallen line of the file, each field of its kind; `{}` without a name.
+static func _fallen_line(value: Variant) -> Dictionary:
+	if not value is Dictionary:
+		return {}
+	var saved := value as Dictionary
+	if not saved.get("name") is String or String(saved["name"]) == "":
+		return {}
+	var out := {"name": String(saved["name"])}
+	for key in ["id", "portrait", "color", "date", "seed_text", "cause"]:
+		out[key] = String(saved[key]) if saved.get(key) is String else ""
+	for key in ["days", "wins"]:
+		out[key] = maxi(_number(saved.get(key)), 0)
+	out["difficulty"] = clampi(_number(saved.get("difficulty")), 0, 3)
+	if not out["color"] in AdventurePlayer.COLORS:
+		out["color"] = ""
+	if not out["cause"] in FALLEN_CAUSES:
+		out["cause"] = ""
 	return out
 
 
@@ -250,6 +371,7 @@ static func _line(value: Variant) -> Dictionary:
 		out[key] = maxi(_number(saved.get(key)), 0)
 	out["difficulty"] = clampi(_number(saved.get("difficulty")), 0, 3)
 	out["life_rule"] = AdventurePlayer.life_rule_of(saved.get("life_rule"))
+	out["ironman"] = saved.get("ironman") is bool and bool(saved["ironman"])
 	if not out["color"] in AdventurePlayer.COLORS:
 		out["color"] = ""
 	return out
@@ -283,9 +405,13 @@ static func _bytes_at(path: String) -> PackedByteArray:
 ## THE FILE WRITTEN at [param path]: [param entries] (best first) and the
 ## One-life [param marks], whole or not at all, read back. False when it
 ## could not be (the file then as it was).
-static func _write(path: String, entries: Array, marks: Dictionary) -> bool:
+static func _write(path: String, entries: Array, marks: Dictionary, read := {}) -> bool:
+	# The fallen list and Ironman's register ride along whatever is written
+	# ([param read], the file as it was read): a write of the lines or of
+	# a One-life mark never loses them.
 	var bytes := JSON.stringify({"format": FORMAT, "version": FORMAT_VERSION, "about": ABOUT,
-		"entries": entries, "one_life": marks}, "\t").to_utf8_buffer()
+		"entries": entries, "one_life": marks, "fallen": read.get("fallen", []),
+		"ironman": read.get("ironman", {})}, "\t").to_utf8_buffer()
 	if not _folder_ready(path.get_base_dir()) or Settings.write_atomically(path, bytes) != OK \
 			or _bytes_at(path) != bytes:
 		push_warning("HallOfFame: cannot write %s" % path)

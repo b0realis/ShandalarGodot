@@ -841,7 +841,11 @@ func _new_game() -> void:
 	# WAV_SHUFFLE and then runs the exe's own shuffle animation, every
 	# time a library is shuffled — and the first one is the duel's own
 	# opening. `Shuffle.wav` had been imported and never played.
-	_play_sfx("sfx_shuffle")
+	# WITH THE SHUFFLE SHOWN (Options, off unless chosen; [ShuffleFan]) the
+	# sound waits for the row of card backs: the splash hides the table
+	# until `Go!`, so both come after it ([method _run_shuffle_fan]).
+	if subgame != null or not shuffle_fan_wanted():
+		_play_sfx("sfx_shuffle")
 	if subgame != null:
 		SubgameTable.seat(self)   # a sub-battle's table: its game is dealt already
 		return
@@ -1515,6 +1519,13 @@ func _run_coin_toss(first: int) -> void:
 	await _await_unpaused()   # c12 h4-8: no coin under the Pause window
 	if not is_inside_tree():
 		return
+	# THE SHUFFLE, SEEN (Options, off unless chosen): the libraries lay
+	# their rows of card backs out and gather them, with the sound, on
+	# the table the splash has just uncovered — then the coin.
+	if shuffle_fan_wanted() and subgame == null:
+		await _run_shuffle_fan()
+		if not is_inside_tree():
+			return
 	# NO COIN WHEN THE START IS FORCED (part B, W2; `DuelConfig.first_player`):
 	# 1997 tossed only for a random start (`run_duel_coin_flip_dialogs`), so
 	# a creature's First Strike or the adventurer's first-move gift goes
@@ -1548,6 +1559,32 @@ func _run_coin_toss(first: int) -> void:
 		return
 	_toss_active = false
 	_refresh()   # releases the AI scheduler
+
+
+## Whether the opening shuffle is shown ([ShuffleFan]): the player's
+## choice ([method DuelOptions.shuffle_animation]), and a window to show it
+## in — never headless, where the opening runs without its pictures.
+func shuffle_fan_wanted() -> bool:
+	return DuelOptions.shuffle_animation() and DisplayServer.get_name() != "headless"
+
+
+## THE OPENING SHUFFLE, SEEN ([ShuffleFan]): `Shuffle.wav` and a row of
+## card backs out of each library and back, about a second, over the
+## table and taking no input (the toss's `_toss_active` holds the table).
+## A library not drawn yet lays nothing; the sound plays all the same.
+func _run_shuffle_fan() -> void:
+	_play_sfx("sfx_shuffle")
+	if game == null or _deck_stacks.size() != 2:
+		return
+	var counts: Array = []
+	for pid in 2:
+		counts.append(game.players[pid].library.size() if pid < game.players.size() else 0)
+	var piles := ShuffleFan.piles_of(_deck_stacks, counts)
+	if piles.is_empty():
+		return
+	var fan := ShuffleFan.new()
+	add_child(fan)
+	await fan.run(piles, GameSkin.texture("card_back"))
 
 
 ## THE PRE-DUEL SPLASH. Returns when the player has seen it: `Go!`, five
@@ -15686,7 +15723,7 @@ const DEBUG_WIN_EARLY := "Debug: the duel has not begun yet."
 ## sub-battle on its table AND ended the held duel under it — the
 ## sub-battle's own table takes the key and wins only the sub-battle).
 func _debug_win_seat() -> int:
-	if not debug_win or game == null or config == null or _network_opponent():
+	if not debug_win or Ironman.duel_held or game == null or config == null or _network_opponent():
 		return -1
 	if Subgame.holding(game) != null:
 		return -1
@@ -15718,7 +15755,7 @@ static func _is_debug_win_key(event: InputEvent) -> bool:
 ## the card reader; not before the duel has begun. True when the key was
 ## taken; refused, it is any other key, as without the flag.
 func _debug_win_pressed(event: InputEvent) -> bool:
-	if not debug_win or not _is_debug_win_key(event):
+	if not debug_win or Ironman.duel_held or not _is_debug_win_key(event):
 		return false
 	var seat := _debug_win_seat()
 	if seat < 0 or game.game_over:

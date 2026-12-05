@@ -56,6 +56,8 @@ const HALL := "Hall of Fame"
 const WON_ROW := " · Won: Arzakon banished for %d years"
 const FAILED_ROW := " · Quest failed"
 const ONE_LIFE := " · One life"
+## An Ironman adventure's heading mark ([Ironman]): one save, kept as it goes.
+const IRONMAN := " · Ironman"
 
 ## The saves shown, as [method AdventurePlayer.list_saves] gives them, in the
 ## list's order.
@@ -250,11 +252,20 @@ func refresh() -> void:
 	var found: Array[Dictionary] = scanned["saves"]
 	unreadable = int(scanned["unreadable"])
 	marks = HallOfFame.one_life_marks()
+	# IRONMAN: what is left of a fallen adventure (a crash between its fall
+	# and its deletion, a copy put back) goes, and is not listed.
+	var register := HallOfFame.ironman_marks()
+	var fallen_gone := {}
 	# Adventures by newest save; each one's quickslot, autosave, named slots.
 	var order: Array[String] = []
 	var by_id := {}
 	for save in found:
 		var id := String(save["id"])
+		if bool((register.get(id, {}) as Dictionary).get("fell", false)):
+			if not fallen_gone.has(id):
+				fallen_gone[id] = true
+				Ironman.delete_saves(id)
+			continue
 		if not by_id.has(id):
 			order.append(id)
 			by_id[id] = []
@@ -270,7 +281,8 @@ func refresh() -> void:
 		var heading := _list.add_item("%s — %s, %s · World seed %s%s" % [String(hero["name"]),
 			String(color.get("name", hero["color"])),
 			AdventureSetup.DIFFICULTIES[clampi(int(hero["difficulty"]), 0, 3)], String(hero["seed_text"]),
-			ONE_LIFE if String(hero.get("life_rule", "")) == AdventurePlayer.LIFE_ONE else ""])
+			IRONMAN if bool(hero.get("ironman", false))
+			else ONE_LIFE if String(hero.get("life_rule", "")) == AdventurePlayer.LIFE_ONE else ""])
 		_list.set_item_selectable(heading, false)
 		_list.set_item_custom_fg_color(heading, EmbarkScreen.GOLD)
 		rows.append({})
@@ -926,6 +938,14 @@ func _put_up(screen: WorldScreen) -> void:
 static func open_save(path: String, refusal: Array[String] = [], aside := false) -> WorldScreen:
 	var adventure := AdventurePlayer.load_from(path)
 	if adventure == null:
+		return null
+	# IRONMAN: a fallen adventure, or a copy older than its newest save,
+	# does not open ([Ironman]); what is left of a fallen one goes.
+	var ironman := Ironman.refusal(adventure)
+	if ironman != "":
+		refusal.append(ironman)
+		if HallOfFame.fallen_id(adventure.adventure_id):
+			Ironman.delete_saves(adventure.adventure_id)
 		return null
 	var packs := AdventurePacks.resume(adventure, aside)
 	if String(packs["refusal"]) != "":

@@ -25,6 +25,14 @@ extends RefCounted
 ## `@DIFFICULTYLEVELS` (`Advstrings.txt`), the same four words as the duel
 ## AI's levels. The index is the 1997 one, 0 to 3.
 const DIFFICULTIES: Array[String] = ["Apprentice", "Magician", "Sorcerer", "Wizard"]
+## The hardest difficulty, Wizard: where Ironman is on unless unticked.
+const HARDEST := 3
+
+
+## Whether Ironman is on by default at difficulty [param level] (the
+## owner, 2026-12-05: "Only the hardest difficulty at default").
+static func ironman_default(level: int) -> bool:
+	return level >= HARDEST
 
 ## WHAT EACH LEVEL IS, in plain words (the owner, 2026-10-22: *"it is not
 ## immediately apparent how difficult it is"*) — the four names are titles
@@ -219,6 +227,13 @@ var copy_limit: bool:
 ## allowed" (an autosave at Arzakon's door) or "One life" (the loss closes
 ## the adventure) — the owner's setting of 2026-10-27.
 var life_rule := AdventurePlayer.LIFE_RELOAD
+## IRONMAN ([member AdventurePlayer.ironman]; the owner, 2026-12-05): one
+## save, written as the adventure goes; a duel cannot be left to be fought
+## again; the adventure's loss deletes its save. The final battle is then
+## "One life" whatever [member life_rule] says. Chosen by the Embark's IM
+## button, on by default at the hardest difficulty ([method
+## ironman_default]).
+var ironman := false
 ## THE CARD HOLD ([member AdventurePlayer.card_hold]): "1997 card hold
 ## limit" (the bag's 500) or "Unlimited card hold" — the owner's setting of
 ## 2026-10-28.
@@ -438,7 +453,8 @@ func resolve(pack_versions: Dictionary, rolled := 0) -> Dictionary:
 		"difficulty": clampi(difficulty, 0, DIFFICULTIES.size() - 1),
 		"card_rule": card_rule,
 		"copy_limit": card_rule != AdventurePlayer.RULE_SHIPPED,
-		"life_rule": AdventurePlayer.life_rule_of(life_rule),
+		"life_rule": AdventurePlayer.LIFE_ONE if ironman else AdventurePlayer.life_rule_of(life_rule),
+		"ironman": ironman,
 		"card_hold": AdventurePlayer.card_hold_of(card_hold),
 		"ban_list": ClassicBans.key_of(ban_list),
 		"all_trader_cards": all_trader_cards,
@@ -556,6 +572,7 @@ func remember() -> void:
 	Settings.set_value(KEY_PREFIX + "life_checked_at_phase_end", life_checked_at_phase_end, false)
 	Settings.set_value(KEY_PREFIX + "mulligan_any_hand", mulligan_any_hand, false)
 	Settings.set_value(KEY_PREFIX + "random_quest_spell", random_quest_spell, false)
+	Settings.set_value(KEY_PREFIX + "ironman", ironman, false)
 	Settings.set_value(KEY_PREFIX + "difficulty", difficulty)
 
 
@@ -613,6 +630,9 @@ static func restore(installed: Array[String]) -> AdventureSetup:
 	setup.mulligan_any_hand = mulligan_kept is bool and bool(mulligan_kept)
 	var random_kept: Variant = Settings.get_value(KEY_PREFIX + "random_quest_spell", false)
 	setup.random_quest_spell = random_kept is bool and bool(random_kept)
+	# Ironman remembered; never chosen, the difficulty's own default.
+	var ironman_kept: Variant = Settings.get_value(KEY_PREFIX + "ironman", null)
+	setup.ironman = bool(ironman_kept) if ironman_kept is bool else ironman_default(setup.difficulty)
 	return setup
 
 
@@ -621,7 +641,7 @@ static func restore(installed: Array[String]) -> AdventureSetup:
 const REMEMBERED: Array[String] = ["portrait", "name", "walker", "color",
 	"playmat_color", "playmat_type", "packs", "plugins", "expanded_adventure", "difficulty", "figure_colors", "card_rule", "copy_limit",
 	"life_rule", "card_hold", "ban_list", "all_trader_cards", "sieges", "creatures", "life_start", "ascetic",
-	"life_checked_at_phase_end", "mulligan_any_hand", "random_quest_spell"]
+	"life_checked_at_phase_end", "mulligan_any_hand", "random_quest_spell", "ironman"]
 
 
 ## Forget the remembered hero, so the screen opens on the defaults.

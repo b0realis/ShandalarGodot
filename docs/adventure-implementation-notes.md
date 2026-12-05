@@ -485,7 +485,7 @@ staggered tiles for a castle (`ShowWizardVisitBackdrop` 004ed6b9) or random
 | town, city | the same | `City.pic` | Buy Cards (`Buycards.pic`), Edit deck/Sell cards, Speak to Wise Man (`Wiseman3.pic`) / Begin a Quest / Trade, Buy 10 food for (type + 2) × 5 gold, Leave the village; World Magic offers on `Worlbak1.pic` |
 | a town a wizard rules | status >> 8 | the town's, the ante cards and the guardian's face (`Prdfrmc.pic`) | "This place is ruled by the %s." … win `Celeb.pic`, loss `Losedul2.pic` |
 | wizard's castle (4), beaten (5) | visitLocation.c:4364 | by colour: `0246`, `0364`, `0335`, `0737`, `0028` | "Who dares to challenge the Mighty %s? …" / "The Mighty %s was crushed …" |
-| dungeon (clues known, a card inside) | `RunCastleDungeonBoard` 00443940 | none: the board on `CaveBkgd.pic`, `Dungeon1-3.spr` / `DungeonB/U/G/R/W.spr` | "Exploring the Dungeon… you encounter %s!" |
+| dungeon (clues known, a card inside) | `RunCastleDungeonBoard` 00443940 | none: the board on `CaveBkgd.pic`, `Dungeon1-3.spr` / `DungeonB/U/G/R/W.spr` [ours: the door's pane wears `CaveBkgd.pic` lit up or the stalagmites of `Staceybk.pic`, at random, `DungeonDoorArt`; the board keeps the dark ground] | "Exploring the Dungeon… you encounter %s!" |
 | lair | `RunLairExplorationEvent` 0052fae0 | by colour (`lair_backdrop_paths`): `0333`, **`0873` the sunken ship**, `0281`, `0329`, `0569` | two times in three a colour's treasure; otherwise "You happen upon a %s!" and one of the 14 named events (Ruined Tower … Diamond Mine) |
 | roaming creature | `RunWorldLairMonsterEncounter` | full screen `Prdblk/blu/grn/rd/wt.pic`, `Prdfrma/b.pic`, the face | `@ENCOUNTER_PREDUEL` |
 
@@ -1389,6 +1389,12 @@ marks what is ours.
   mid-battle counts as a loss** — "True ironman … no way to retry": the save
   at the door marks the battle begun and a map beside the Hall of Fame
   keeps it, so no older save can try again — `FinalBattle.on_load`).
+  **Ironman** (2026-12-05, the Embark's IM button, on by default at
+  Wizard; `Ironman`, `IronmanDuels`): the final battle One life, one save
+  written as the world goes, a duel left unfinished lost on load, the
+  adventure's loss deleting every file of it and naming the hero in the
+  Hall of Fame's Fallen, no older copy opening. [ours: 1997's ends left
+  every manual save to load again.]
 - **The Hall of Fame** (`HallOfFame`, `user://hall_of_fame.json`): every
   adventure won, best first (score, then harder difficulty, fewer days, the
   earlier date), one line an adventure, 100 lines; written whole, a damaged

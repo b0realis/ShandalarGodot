@@ -673,7 +673,13 @@ the battlefield", "phases in with Grizzly Bears (c5)"), this seat's
 `hand` with `cost` and `castable`, the `stack`,
 the open prompts (`announcement`, `choice`, `damage_request`,
 `discard_count`), the new `journal` lines — a tenth of the wire's
-view; `view: "full"` is the referee's own line, `"options"` the legal
+view; since 2026-12-05 a card's row also says, where there is
+something to say, `protection_from` (the colour mask in words),
+`granted` (keywords its rules text does not say), `owner` (a seat
+other than its controller's), `regeneration`, `prevention` and
+`shield`, `chosen` and `flags` (can't attack, must be blocked,
+indestructible, doesn't untap…), and a player's row `mana_colors`,
+`poison` and `effects` (the damage effects on that player); `view: "full"` is the referee's own line, `"options"` the legal
 answers alone, `"delta"` what moved since the last answer (the first
 delta is a `baseline`; later ones carry only changed life with
 `life_was`, `hand_added/gone/changed`, `battlefield_added/changed/gone`,
@@ -691,6 +697,29 @@ the card it stands for; a choice's options with their indexes; a damage
 assignment; a discard); the legal answers one line each (lands to play,
 casts with their cost, abilities with `#index` and cost, attackers,
 blockers, the op to send or the one-call tool); and the journal.
+Since 2026-12-05 (a review that read the text as a player would) it
+also carries: `RULES:` — the table's preset, its switches in words, the
+legend rule either way and the turn after which the game ends with no
+winner; who plays first, on the first turn; `SINCE YOUR LAST DECISION:`
+— per player the life that moved and the permanents that arrived, left
+the battlefield, went to the graveyard or were exiled (the journal
+does not say a bounce or an exile); each seat's NAME beside YOU and
+OPPONENT (the journal names players by it), its poison and the effects
+on it; for a permanent what its printed text does not say — a granted
+keyword, haste (then not `sick`), a protection changed by a text
+change (`text changed`), landwalk, rampage, the rules flags, its
+regeneration and prevention shields, a stolen card's `owned by you`,
+`blocked by NAME`, `blocked (its blocker is gone)` (it deals no damage
+without trample), a band, every attacker a blocker blocks, `destroyed
+unless regenerated` in the 1997 regeneration window — and a non-basic
+land, or a land with counters, as a permanent with its text; a
+creature card in hand with its P/T, a hand card's text whole (a board
+card's cut at 200 characters); the stack's target handles and each
+item's text; `DAMAGE WAITING TO BE DEALT:` in the 1997 damage-prevention
+window; the journal's runs of step-only lines folded into one.
+A LAN table's numbers arrive as floats (`20.0`, Godot's JSON); the
+server reads a whole one as an int, so the text, the brief and the
+menu's observation read as a local table's do.
 **The compact text is every referee answer's `content` by default**
 (0.50.13, whatever `view` is — what an MCP client shows its model, so an
 agent reads the table every turn without asking): every answer of
@@ -716,12 +745,12 @@ view without acting and without changing the view the game answers in
 between internal passes: a decision answered without being shown — by
 `until`, by `referee_autoplay`'s pilot, by a step of `referee_cast` —
 hands its lines to the next decision shown. `referee_join {invitation | table, deck, port,
-name, wait, turns, log, packs, keep, view, timeout}` sits at a table a
+name, wait, turns, log, packs, keep, view, text, timeout}` sits at a table a
 person hosts in the game — a human opponent — by the invitation the
 host's screen shows or by the name of an open LAN table; the answer is
 `pending: true` until the table starts and `referee_wait` reads on.
 `referee_host {table, deck, access, name, port, address, wait, turns,
-log, packs, keep, view, timeout}` hosts the table yourself: the answer
+log, packs, keep, view, text, timeout}` hosts the table yourself: the answer
 is `pending: true` with `table` — the name, the `access` rule, the
 host's `address` and `port`, the `invitation`, `discovery` — and a
 `note` saying how the person finds it (an `open` table by its name in
@@ -747,14 +776,42 @@ never decreasing. Without a token the line is unchanged.
 **Cancelling, and the server while a call runs** (2026-10-03). Calls are
 answered one at a time, in the order they came, while the server keeps
 reading: a `ping` is answered at once even behind a fifteen-minute Lab
-run, and `notifications/cancelled {requestId}` stops that call — the
+run, so it can arrive before the answers to requests sent earlier —
+**match answers by `id`**, never by arrival order (a batch is answered
+as one array of its members' answers) — and `notifications/cancelled {requestId}` stops that call — the
 door's child is killed with its whole process group (the Lab's worker
 processes too), a referee wait stops reading — and the cancelled call is
-not answered; a call cancelled before it started is skipped. A game a
+not answered; a call cancelled before it started (queued behind
+another) is skipped. A cancel names a request that is queued or in
+flight: one for an id already answered, or never sent, is ignored, and
+`1` and `1.0` are one id (2026-12-05). A `notifications/cancelled`
+inside a batch acts at once, as a lone one does; a `ping` inside a
+batch is answered with its batch. A game a
 cancelled `referee_act` was waiting on stays open: its last answer was
-sent, so `referee_wait` reads on. A SIGTERM does the same to the call in
-flight before the server ends; closing the input still answers every
-request already sent, so a file of requests may be piped in.
+sent, so `referee_wait` reads on. A `referee_start`, `referee_join` or
+`referee_host` cancelled before its game opened leaves no game behind
+(a kept one stays listed by `referee_resume {}`). A SIGTERM — or Ctrl-C
+(SIGINT) — does the same to the call in
+flight before the server ends, also when it comes after the input was
+closed, and the server ends with 128 plus the signal's number;
+closing the input still answers every
+request already sent, so a file of requests may be piped in. A
+finished game lets go of its boards; past 32 finished games the oldest
+leave `status`.
+
+**A line the server cannot read** (2026-10-12; the nesting limit
+2026-12-05) is answered with one error and the server reads on: a line
+that is not UTF-8, that is not JSON, or that nests more than **256**
+arrays and objects open at once (`MAX_JSON_DEPTH`; a batch's own
+brackets count, brackets inside strings do not) is `-32700` `Parse
+error` with `id: null`. The nesting limit is measured before the line
+is decoded, the same on every Python — the decoder's own limit is not:
+3.12 raised at 100,000 levels, 3.14 and later decode them when the
+stack is large — and its `data` says `nested deeper than 256 levels
+(arrays and objects open at once)`. An empty batch `[]` is `-32600`
+`Invalid Request`, and so is a message that is not a request (with its
+`id` when it has a usable one). A parse error carries no id: a client
+matches its other answers by `id` as above.
 
 **Passing with `until`.** `referee_act {action, until}` sends the
 answer and then passes priority for the seat up to the next point a
@@ -795,7 +852,7 @@ something usable there — a Circle of Protection, whose 1997 form works
 only in that window, a regeneration ability (campaign 2026-10-07).
 
 **One-call actions** (2026-10-04). `referee_cast {game, card, kind,
-index, x, mode, targets, exclude, until, view}` casts a spell (`kind:
+index, x, mode, targets, exclude, until, view, timeout}` casts a spell (`kind:
 "spell"`, the default) or activates an ability (`"ability"`; `index`
 only when the card has several usable now) in one call: `prepare`,
 `autopay`, `submit`. `card` is the handle or the name (among several of

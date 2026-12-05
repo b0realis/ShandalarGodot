@@ -229,7 +229,10 @@ func test_the_world_is_conjured_in_the_bottom_strip() -> void:
 ## randomize every setting in the window".
 func test_randomize_draws_every_choice() -> void:
 	assert_eq(screen.randomize_button.get_parent(), screen.adventure_button.get_parent())
-	assert_eq(screen.randomize_button.get_index(), screen.adventure_button.get_index() - 1, "left of Adventure")
+	# Left of Adventure, the Ironman toggle between them (the owner, 2026-12-05:
+	# "besides the Adventure button (between adventure and randomise)").
+	assert_eq(screen.randomize_button.get_index(), screen.adventure_button.get_index() - 2, "left of Adventure")
+	assert_eq(screen.ironman_button.get_index(), screen.adventure_button.get_index() - 1, "IM between them")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
 	var seen := {"portrait": {}, "player_name": {}, "walker": {}, "color": {}, "playmat_color": {},

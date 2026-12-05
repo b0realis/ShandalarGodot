@@ -734,6 +734,11 @@ func _start_duel() -> void:
 	sound.pause_for_duel()
 	var row := int(_duel_setup.get("row", 0))
 	var config := DungeonDuels.duel_config(player, board.run, _duel_setup)
+	# IRONMAN: the room's duel marked in the save, with the visit as it
+	# stands and the place the world takes the hero out of ([IronmanDuels]).
+	var place: Variant = screen.get(&"board_place") if screen != null else null
+	Ironman.begin_duel(player, {"kind": IronmanDuels.ROOM, "setup": _duel_setup, "run": board.run,
+		"place": place if place is Dictionary else {}}, IronmanDuels.save_of(screen))
 	_duel = WorldDuels.host(_host(), config, CreatureBook.name_of(row), MENU % board.title(),
 		MENU_OVER % board.title())
 	_duel.ended.connect(_after_duel, CONNECT_ONE_SHOT)
@@ -749,6 +754,7 @@ func duel_host() -> WorldDuels:
 func _after_duel(report: DuelReport) -> void:
 	var conceded := _duel != null and _duel.conceded
 	_duel = null
+	Ironman.end_duel(player)
 	var out := DungeonDuels.settle(player, board.run, _duel_setup, report, conceded)
 	var outcome := String(out["outcome"])
 	_settled = outcome

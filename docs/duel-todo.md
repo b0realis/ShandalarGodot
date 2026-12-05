@@ -1668,7 +1668,9 @@ coalesce); `Tap.wav` when a permanent taps to pay for an ABILITY, not
 only for mana (`engine.c:1917` — a Prodigal Sorcerer pinging used to be
 silent until its damage landed); `Shuffle.wav` at the duel's opening
 (`functions.c:9121-9127`, which plays it and then runs the exe's own
-shuffle animation); `Discard.wav` on the hand-size discard
+shuffle animation — ours since 2026-12-05 behind Options → Shuffle
+animation, off unless chosen: `ShuffleFan`); `Discard.wav` on the
+hand-size discard
 (`functions.c:14861`).
 
 **THE MUSIC SURVEY — one duel loop was not the whole of it.** The

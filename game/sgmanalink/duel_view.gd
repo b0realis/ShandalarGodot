@@ -145,7 +145,9 @@ func present(room: Dictionary, online: bool, busy: bool, hosting := false, ended
 	_present_cues()
 	if game.mulligan_open and not game.game_over and not _opening_started:
 		_opening_started = true
-		_play_sfx("sfx_shuffle")
+		# With the shuffle shown, the toss plays the sound with its row.
+		if not shuffle_fan_wanted():
+			_play_sfx("sfx_shuffle")
 		_run_coin_toss(projection.local_seat(int(room.game.presentation.toss)))
 	_update_opening()
 	_presenting = false

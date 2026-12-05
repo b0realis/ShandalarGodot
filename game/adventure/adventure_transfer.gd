@@ -576,6 +576,13 @@ static func install(package: Dictionary, folders: Array[String] = []) -> Diction
 	if not bool(package.get("ok", false)) or not plain_id(id) or files.is_empty():
 		out["message"] = "Nothing was imported."
 		return out
+	# IRONMAN (the owner, 2026-12-05: "Allow export for keepsake and guard
+	# import"): a fallen adventure, or a copy older than its newest save
+	# here, is not put back ([Ironman.import_refusal]).
+	var ironman := Ironman.import_refusal(id, files, out["hero"])
+	if ironman != "":
+		out["message"] = ironman
+		return out
 	if folders.is_empty():
 		folders = AdventurePlayer.saves_folders()
 	var to := folders[0]
@@ -611,6 +618,10 @@ static func install(package: Dictionary, folders: Array[String] = []) -> Diction
 	var known := HallOfFame.one_life_state(id)
 	if mark in HallOfFame.ONE_LIFE_STATES and known != HallOfFame.FAILED and known != mark:
 		HallOfFame.mark_one_life(id, mark)
+	# An Ironman adventure imported is its newest save here from now on.
+	var counted := Ironman.newest_count(files)
+	if counted > 0:
+		HallOfFame.set_ironman_count(id, counted)
 	out["ok"] = true
 	out["message"] = imported_words(out["hero"], int(out["saves"]))
 	return out

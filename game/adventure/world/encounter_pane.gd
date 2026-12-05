@@ -522,6 +522,8 @@ func _start_duel() -> void:
 	_stop_music()
 	visible = false
 	var host_on: Node = screen if screen != null else get_parent()
+	# IRONMAN: the duel marked in the save, written now ([IronmanDuels]).
+	Ironman.begin_duel(player, IronmanDuels.meeting_record(meeting), IronmanDuels.save_of(host_on))
 	_duel = WorldDuels.host(host_on, config, CreatureBook.name_of(int(meeting["row"])))
 	_duel.ended.connect(_after_duel, CONNECT_ONE_SHOT)
 	_duel.abandoned.connect(_abandoned, CONNECT_ONE_SHOT)
@@ -534,6 +536,7 @@ func duel_host() -> WorldDuels:
 
 ## THE DUEL OVER ([param report]): the spoils settled, the pane again.
 func _after_duel(report: DuelReport) -> void:
+	Ironman.end_duel(player)
 	meeting["conceded"] = _duel != null and _duel.conceded
 	spoils = DuelSpoils.settle(player, meeting, report)
 	result = int(spoils["result"])

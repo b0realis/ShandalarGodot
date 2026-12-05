@@ -46,8 +46,15 @@ func _ready() -> void:
 	column.custom_minimum_size = Vector2(560, 0)
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(column)
-	column.add_child(PaneStyle.title("Save the adventure", 24))
-	column.add_child(PaneStyle.label("Ctrl+S replaces only Quickslot. Name a slot below to keep a save.", 15, PaneStyle.DIM))
+	# IRONMAN ([Ironman]): one save, written as the adventure goes — no
+	# slots to name; the pane says so and keeps its door to the Hall.
+	var ironman := Ironman.on(player)
+	column.add_child(PaneStyle.title("Ironman" if ironman else "Save the adventure", 24))
+	var words := PaneStyle.label(IRONMAN_WORDS if ironman
+		else "Ctrl+S replaces only Quickslot. Name a slot below to keep a save.", 15, PaneStyle.DIM)
+	words.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	words.custom_minimum_size.x = 540
+	column.add_child(words)
 	_rows = VBoxContainer.new()
 	_rows.name = "Slots"
 	_rows.add_theme_constant_override("separation", 4)
@@ -71,8 +78,14 @@ func _ready() -> void:
 	refresh()
 
 
+## What the pane says of an Ironman adventure, in place of its slots.
+const IRONMAN_WORDS := "This adventure is Ironman: it keeps one save, written as you go, and no other. A duel you leave or close the game in is lost, and if the adventure is lost its save is deleted and your hero joins the Hall of Fame's fallen."
+
+
 ## Quickslot and the ten named rows as the files now stand.
 func refresh() -> void:
+	if Ironman.on(player):
+		return
 	_slots = SaveSlots.slots_of(player.adventure_id)
 	_slots.push_front(SaveSlots.quickslot_of(player.adventure_id))
 	_show_rows()

@@ -140,6 +140,14 @@ const PANE_SOUNDS: Array[String] = ["sfx_wizards"]
 ## robustness pass, 2026-10-23: a whole adventure was played and lost on
 ## exit with no word of it).
 const UNSAVED := "The adventure could not be saved."
+## The castle or dungeon the hero is inside (`{kind, slot}`, [method
+## _enter_board]): an Ironman room duel keeps it, to take the hero out of
+## it when the duel left unfinished is settled ([IronmanDuels]).
+var board_place := {}
+## IRONMAN'S WORDS ([Ironman]).
+const IRONMAN_ONE_SAVE := "Ironman: this adventure keeps one save, written as you go."
+const IRONMAN_SAVED := "Saved (Ironman: the one save)."
+const IRONMAN_NO_LOAD := "Ironman: no quickload. The adventure goes on from where it is."
 ## Ctrl+L's words ([method quick_load]): the Quickslot taken up, none saved
 ## yet, or one that cannot be read.
 const QUICKLOADED := "QUICKLOADED Adventurer!"
@@ -550,7 +558,12 @@ func _ready() -> void:
 		# or at his question opens there ([method AdventureFinale.after_load]);
 		# else a new adventure's world comes into view block by block, as
 		# 1997's did ([RevealDissolve]).
-		var finale_took := is_inside_tree() and AdventureFinale.after_load(self, player)
+		# IRONMAN: a duel left unfinished is settled as lost first
+		# ([IronmanDuels]) — it may end the adventure.
+		Ironman.duel_held = false
+		if is_inside_tree():
+			IronmanDuels.settle(self, player)
+		var finale_took := is_inside_tree() and not _lost and AdventureFinale.after_load(self, player)
 		if not finale_took and player.monster_timer == 0 and is_inside_tree():
 			_reveal(null)
 	if is_inside_tree():
@@ -967,6 +980,9 @@ func _open_slots() -> SaveSlotsPane:
 ## The adventure saved into slot [param slot] (1–10) by [param slot_name]:
 ## the path written, or "".
 func save_into_slot(slot: int, slot_name: String) -> String:
+	if Ironman.on(player):
+		hud.say(IRONMAN_ONE_SAVE)
+		return ""
 	var path := SaveSlots.save_into(player, slot, slot_name) if player != null else ""
 	hud.say("Saved." if path != "" else UNSAVED)
 	return path
@@ -978,6 +994,11 @@ func quick_save() -> String:
 	if player == null or player.adventure_id == "" or _lost or _leaving \
 			or (modal() and not town_on_top()):
 		return ""
+	# IRONMAN: Ctrl+S writes the one save there is, the running one.
+	if Ironman.on(player):
+		var written := _write_autosave()
+		_show_quicksave_notice(written != "", IRONMAN_SAVED if written != "" else UNSAVED)
+		return written
 	var path := _write_quicksave()
 	_show_quicksave_notice(path != "")
 	return path
@@ -999,6 +1020,9 @@ func _write_quicksave() -> String:
 func quick_load() -> bool:
 	if player == null or player.adventure_id == "" or _lost or _leaving \
 			or (modal() and not town_on_top()):
+		return false
+	if Ironman.on(player):
+		_show_quicksave_notice(false, IRONMAN_NO_LOAD)
 		return false
 	AdventurePlayer.finish_saves()
 	var slot := SaveSlots.quickslot_of(player.adventure_id)
@@ -1113,6 +1137,10 @@ func open_load() -> LoadAdventureScreen:
 		return _load_screen
 	if modal():
 		return null
+	# IRONMAN: the running save written first, so another adventure taken
+	# up from the list leaves this one as it stands — its only save.
+	if Ironman.on(player) and not _lost and not _leaving:
+		_write_autosave()
 	# The saves are listed as they stand: every one handed over is written.
 	AdventurePlayer.finish_saves()
 	_wear(-1)
@@ -1822,6 +1850,7 @@ func _open_ruled_pane(slot: int) -> Control:
 ## _board_done]). With no board ([method _board_ready] false) the place is
 ## only left.
 func _enter_board(place: Dictionary) -> void:
+	board_place = place.duplicate(true)
 	var index := -1
 	match String(place.get("kind", "")):
 		"castle":
@@ -2876,6 +2905,9 @@ func show_news(news: Array, reached := false) -> NewsFlashPane:
 	_news_reached = _news_reached or reached
 	if Sieges.ends(news):
 		_lost = true
+		# Ironman falls as Dominion is cast, not when its news is read: a
+		# window closed over the news must not leave the save standing.
+		Ironman.fall(player, "dominion")
 	return _next_news()
 
 
@@ -2893,7 +2925,7 @@ func _next_news() -> NewsFlashPane:
 		var one: Dictionary = _news_queue.pop_front()
 		if String(one.get("kind", "")) == "dominion":
 			_news_queue.clear()
-			show_end(Array(one.get("lines", [])))
+			show_end(Array(one.get("lines", [])), "dominion")
 			return null
 		var pane := NewsFlashPane.new()
 		pane.player = player
@@ -2947,8 +2979,11 @@ func _check_quest() -> void:
 ## 1997 words: the adventure lost — no save from now on, the world never
 ## runs again —, the end over everything; read, the title, the saves as
 ## they were ([method leave_unsaved]).
-func show_end(lines: Array) -> AdventureEndScreen:
+func show_end(lines: Array, cause := "no ante") -> AdventureEndScreen:
 	_lost = true
+	# IRONMAN: the adventure lost is the hero fallen — the save deleted, the
+	# Hall's fallen list told ([method Ironman.fall]; once, whoever calls).
+	Ironman.fall(player, cause)
 	if walk != null:
 		walk.stop()
 	if _alive(_end):
@@ -3861,7 +3896,7 @@ static func debug_port_refusal(hero: AdventurePlayer) -> String:
 
 
 func _debug_port_pressed(event: InputEvent) -> bool:
-	if not debug_campaign or not _debug_port_key(event): return false
+	if not debug_campaign or Ironman.on(player) or not _debug_port_key(event): return false
 	if player == null or hud == null: return true
 	if _leaving or modal():
 		hud.say("Debug: close the current encounter or window before teleporting.")

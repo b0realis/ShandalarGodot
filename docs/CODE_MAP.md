@@ -509,6 +509,89 @@ Version 0.70.11, Android version code 70011; `docs/releases/0.70.11.md`,
   `DuelScreen._drop_departed_mana_marks`. Tests:
   `tests/**/test_c1127k_lanmark_*.gd`.
 
+## 0.70.21 (2026-12-05) — Ironman, the opening shuffle, the MCP nesting limit and review, the dungeon door
+
+Version 0.70.21, Android version code 70021; `docs/releases/0.70.21.md`.
+
+- IRONMAN (the owner: "Yes build it: 1. Delete save 2. Fallen list 3. Allow
+  export for keepsake and guard import. 4. Only the hardest difficulty at
+  default. 5. … a small ironman option toggle button besides the Adventure
+  button"):
+  - `game/adventure/ironman.gd` (`Ironman`): `on`, `count` / `written`
+    (each save counted; the Hall's register takes the count once the file
+    is written), `refusal` (`FELL`, `STALE`), `begin_duel` / `end_duel` /
+    `duel_held` (the duel marked in a save written at once), `fall` (once:
+    the saves waiting finished, the Fallen line, every file deleted),
+    `delete_saves`, `newest_count` / `import_refusal`.
+  - `game/adventure/ironman_duels.gd` (`IronmanDuels`): the duel left
+    unfinished settled as lost on load — `MEETING` (`DuelSpoils.settle`
+    then `WorldScreen._after_meeting`), `LAIR`, `RULED`, `ROOM`
+    (`DungeonDuels.settle` then `WorldScreen._board_done`), `REGION`,
+    `SITE`; `meeting_record`, `save_of`, `_say` (the HUD names the cards
+    lost).
+  - `AdventurePlayer.ironman`, `duel_under_way`, `save_count` (save format
+    9 kept: absent, off), the save line's `ironman`; `AdventureSetup.ironman`,
+    `HARDEST`, `ironman_default`; `EmbarkScreen.ironman_button` (between
+    Randomize and Adventure), `ironman_icon` (the red figure drawn in code),
+    `choose_ironman`, `_show_ironman` (the final battle row locked to One
+    life); `HallOfFame.mark_fallen`, `fallen`, `fallen_id`,
+    `ironman_count`, `set_ironman_count`, `ironman_marks`, `FALLEN_CAUSES`,
+    `_fallen_line` (and `_write` keeps them on every write);
+    `HallOfFamePane.show_fallen` / `_fill` (the Fallen view);
+    `SaveSlotsPane.IRONMAN_WORDS`; `WorldScreen.board_place`, the Ironman
+    guards in `quick_save` (the one save), `quick_load`, `save_into_slot`,
+    `open_load`, `show_end` (the fall), `show_news` (Dominion);
+    `LoadAdventureScreen.open_save` (refused) and `refresh` (fallen
+    leftovers go); `AdventureTransfer.install` (import guarded);
+    `AdventureFinale._battle_left`; the duel starts and results in
+    `EncounterPane`, `LairPane`, `RuledTownPane`, `DungeonPane`,
+    `PluginJourney`, `SiteJourney`.
+  Tests: `tests/unit/test_ironman.gd`.
+
+- The opening shuffle, seen (the owner: "The original had a deck mix
+  animation with a card mixing sound at the beginning of match ... keep it
+  as a pure opt-in option with setting in options"):
+  `game/duel/shuffle_fan.gd` (`ShuffleFan`: 1997's row of card backs out of
+  each library and back — `cards_for` (a third of the library, at least
+  five, at most a hundred), `STEP` 15% of a card, `piles_of` (each
+  library's front sheet), `build` / `advance` on its own clock, `run`,
+  about a second, frees itself); `DuelOptions.SHUFFLE_ANIMATION_KEY`
+  (`shuffle_animation`, off unless chosen), `shuffle_animation` /
+  `set_shuffle_animation`; `DuelScreen.shuffle_fan_wanted` (never
+  headless), `_run_shuffle_fan` (between the splash and the coin, with
+  `Shuffle.wav`; `_new_game` plays the sound alone when it is off), the
+  same guard in `SgDuelView`; the Options switch `ShuffleAnimation`; the
+  help's "Starting and finishing a duel". Tests:
+  `tests/ui/test_shuffle_fan.gd`.
+- The MCP server's nesting limit: `tools/shandalar_mcp.py`
+  `MAX_JSON_DEPTH` (256), `json_too_deep`, checked in `Server.serve`
+  before decoding. Tests: `tools/test_c2_f_net_mcp.py`.
+- The MCP review (2026-12-05, two read-only reviewers: the server, and
+  what a model reads before it decides), `tools/shandalar_mcp.py`:
+  - the server: `request_key` (one id for `1` and `1.0`),
+    `Server.queued` / `flight_key` / `_enqueue` (a cancel names a queued
+    or running request; a batch's cancels act at once), `draining` /
+    `exit_code` and `main`'s SIGTERM + SIGINT handler (a signal after the
+    input closed stops the call and lets the shutdown finish; `cancel_all`
+    keeps the queue's end), `open_game` (a cancelled open leaves no game),
+    `Game.release` / `Server.drop_finished` / `FINISHED_KEPT` (finished
+    games let go; 32 kept), `Game.close` reaps the referee,
+    `deck_paths` / `SERVER_FOLDERS` (`list_decks` skips `runs/` and
+    `games/`), `tool_referee_resume` keeps `text` for an open game;
+  - the text: `wire_number` / `referee_json` (a LAN table's floats read
+    whole), `Game.text_context` (names, rules, turn limit, the delta)
+    through `render_decision`, `answer_text` and `menu_text`;
+    `compact_view` with `rules_line`, `since_lines`, `journal_lines`,
+    `_attack_words`, `_plain_land`, `_ref_words`, `color_words`,
+    `flag_words`, `player_presentation`, `CARD_FLAGS`, `RULE_WORDS`,
+    `RULES_HINT` 200 (a hand card's text whole); `_permanent` says what
+    the printed text does not; `brief_card` / `brief_view` gain
+    `protection_from`, `granted`, `owner`, shields, `flags`,
+    `mana_colors`, `poison`, `effects`.
+  Tests: `tools/test_mcp_review_2026_12_05.py`.
+- The dungeon door's picture (`DungeonDoorArt`): under "Every icon in
+  the skin" below.
+
 ## 0.70.20 (2026-12-04) — issues #20, #21 and #22, MPN 0.2, every 1997 icon, the Random quest spell
 
 Version 0.70.20, Android version code 70020; `docs/releases/0.70.20.md`.
@@ -594,6 +677,19 @@ builders.
   pane cannot fit). `VisitPane._fill_choices`, `EncounterPane.offer` and
   `DungeonPane.offer` wrap their choices; their `_fit` folds. Tests:
   `tests/ui/test_town_medallions.gd`.
+- `game/adventure/world/dungeon_door_art.gd` (`DungeonDoorArt`, 2026-12-05,
+  the owner: "Can we make B and C randomly chosen and when players click
+  enter the dungeon it goes to normal dungeon background as in A?"): the
+  picture at a dungeon's door, one of two looks drawn at random
+  (`random_look`, never on the adventure's dice): `LIT`, the cave's ground
+  (`visit_dungeon`, CaveBkgd.pic) lit up, or `STALAGMITES`, the corner of
+  `dungeon_treasure` (Staceybk.pic) clear of its black edge and the book
+  (`STALAGMITES_RECT`); made from copies once per skin (`texture`,
+  `clear_cache`), 1x and 2x; a skin without the cave gives the lit ground,
+  one without the ground none. `VisitPane._place_picture` puts it on a
+  dungeon's door unless a plugin gave the door its own picture; the board
+  (`DungeonView`) keeps the dark ground. Tests:
+  `tests/ui/test_dungeon_door_art.gd`.
 - Random quest spell (2026-12-04, the owner: "lets add switch to campaign
   settings on embark screen - keep random quest spell picker on/off (with
   off default)"): `game/adventure/world/quest_card_reel.gd`
@@ -4230,7 +4326,11 @@ The tests each fixer added, by owner:
 - SGManalink and the agent tools:
   - `tools/test_c2_f_net_mcp.py`: MCP lone surrogates, bad stdin lines, a dead
     referee's end reported, the invitation through the environment; the decide
-    door's malformed answers.
+    door's malformed answers; the nesting limit (2026-12-05:
+    `shandalar_mcp.MAX_JSON_DEPTH` 256 and `json_too_deep`, measured before
+    decoding — arrays, objects, strings with escapes, the boundary, every
+    kind of request after a rejection, an injected RecursionError), answers
+    matched by id.
   - `tests/ui/test_c2_f_net_sockets.gd`: a closing host tells its guests (plain
     and TLS); the restarted-host message; the handshake budget, time and
     per-address cap; TLS headers left untaken shed before the socket reads

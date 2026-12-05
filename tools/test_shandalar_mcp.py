@@ -2535,7 +2535,7 @@ class UnitTest(unittest.TestCase):
                 "hand": [{"id": "c1", "name": "Island", "land": True, "rules": "T: add U"}],
                 "players": [{"seat": 0, "deck_name": "A", "life": 20, "hand_count": 1, "library_count": 50, "mana": "{U}",
                              "battlefield": [{"id": "c7", "name": "Serra Angel", "creature": True, "power": 4, "toughness": 4,
-                                              "tapped": True, "rules": "Flying, vigilance", "keywords": [1, 2]}],
+                                              "tapped": True, "rules": "Flying, vigilance", "keywords": [0, 2]}],
                              "graveyard": [{"id": "c8", "name": "Counterspell"}], "exile": []}],
                 "journal": [{"text": "one", "turn": 3}, "two"], "presentation": {"cards": [], "packets": ["x"] * 100}}
         brief = mcp.brief_view(view, 0)
@@ -2740,7 +2740,7 @@ class UnitTest(unittest.TestCase):
         # a rules hint: reminder text dropped, one line, cut short
         self.assertEqual(mcp._rules_hint({"rules": "Flying\nPhasing (This phases in or out before you untap.)"}),
                          "Flying; Phasing")
-        long = mcp._rules_hint({"rules": "x" * 200})
+        long = mcp._rules_hint({"rules": "x" * (mcp.RULES_HINT + 50)})
         self.assertEqual(len(long), mcp.RULES_HINT)
         self.assertTrue(long.endswith("…"))
         angel = dict(self.PHASING_VIEW["players"][1]["phased_out"][1], rules="Flying, vigilance")
@@ -3116,7 +3116,10 @@ class LiveTest(unittest.TestCase):
         game = state["game"]
         text = opened["content"][0]["text"]
         self.assertTrue(text.startswith("game %s | decisions 1 | refusals 0\nTURN " % game), text[:200])
-        for part in ("YOUR HAND (7):", "OPTIONS:", '  keep: {"op":"keep"}', "OPPONENT (seat 1, "):
+        # The seats' names stand beside YOU and OPPONENT (2026-12-05: the
+        # journal names players by them), and the table's rules.
+        for part in ("YOUR HAND (7):", "OPTIONS:", '  keep: {"op":"keep"}', "OPPONENT — Wizard (seat 1, ",
+                     "YOU — Agent (seat 0, ", "RULES: modern_mana_burn — "):
             self.assertIn(part, text)
         self.assertIn("brief", state["decision"])
         lands = casts = target_refusals = 0

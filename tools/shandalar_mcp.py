@@ -153,6 +153,15 @@ KEEP_IDLE = 1800
 # The environment variable a joining referee reads its invitation from
 # (`--join env:SHANDALAR_INVITATION`), so the secret is in no argv.
 INVITATION_ENV = "SHANDALAR_INVITATION"
+# THE DEEPEST A CLIENT'S LINE MAY NEST (2026-12-05): arrays and objects
+# open at once, a batch's own brackets included. A deeper line is a
+# -32700 before it is decoded (`json_too_deep`), on every Python: whether
+# the decoder itself gives up depends on the runtime — 3.12 counts calls
+# and raised a RecursionError at 100,000 levels, 3.14 and later measure
+# the C stack and decode the same line when the stack is large — so the
+# old answer changed with the interpreter and its stack. The deepest
+# request the tools take nests about ten levels.
+MAX_JSON_DEPTH = 256
 
 INSTRUCTIONS = (
     "Shandalar is a Magic: The Gathering engine with computer players. "
@@ -337,6 +346,24 @@ def deck_text(name: str, main: list[dict], side: list[dict]) -> str:
     return "\n".join(lines) + "\n"
 
 
+# --- the wire's numbers ----------------------------------------------------
+
+def wire_number(text: str):
+    """A JSON number with a point or an exponent, as the referee meant it.
+    Godot's JSON writes every number as a float — a LAN table's referee
+    line carries `"life": 20.0`, `"keywords": [0.0, 2.0]` — and the text
+    read `TURN 6.0`, `life 18.0`, `2.0/2.0` while the menu's observation
+    dropped every keyword, which it reads as whole numbers (2026-12-05
+    review). A whole number is read as the int it is; a fraction stays."""
+    value = float(text)
+    return int(value) if value.is_integer() and abs(value) < 2 ** 53 else value
+
+
+def referee_json(line: str):
+    """One line of a referee, numbers read by `wire_number`."""
+    return json.loads(line, parse_float=wire_number)
+
+
 # --- the referee's view, made brief --------------------------------------
 
 def brief_card(card: dict, cast: dict | None, rules: bool) -> dict:
@@ -351,6 +378,23 @@ def brief_card(card: dict, cast: dict | None, rules: bool) -> dict:
     for key in ("blocking", "attached", "damage", "counters", "protection"):
         if card.get(key):
             out[key] = card[key]
+    # THE STATE IN WORDS (2026-12-05 review): `protection` is the engine's
+    # colour mask (8 is red); the keywords, a stolen card's owner, the
+    # shields and the rules flags were not in the brief at all.
+    if card.get("protection"):
+        out["protection_from"] = color_words(card["protection"])
+    granted = [k for k in decision_menu.keyword_words(card) if not _says(str(card.get("rules") or ""), k)]
+    if granted:
+        out["granted"] = granted     # keywords its text does not say
+    if isinstance(card.get("owner"), int) and isinstance(card.get("controller"), int) \
+            and card["owner"] != card["controller"]:
+        out["owner"] = card["owner"]
+    for key in ("regeneration", "prevention", "shield", "chosen"):
+        if card.get(key):
+            out[key] = card[key]
+    flags = flag_words((cast or {}).get("flags"))
+    if flags:
+        out["flags"] = flags
     if rules and not card.get("land") and card.get("rules"):
         out["rules"] = card["rules"]
     if cast:
@@ -466,6 +510,13 @@ def brief_view(view: dict, seat: int) -> dict:
                 row[zone] = names_of(player[zone])
         if player.get("mana"):
             row["mana"] = player["mana"]
+            if player.get("mana_colors"):
+                row["mana_colors"] = player["mana_colors"]
+        public = player_presentation(view, player.get("seat"))
+        if public.get("poison"):
+            row["poison"] = public["poison"]
+        if public.get("damage_effects"):
+            row["effects"] = public["damage_effects"]
         players.append(row)
     out["players"] = players
     out["hand"] = [brief_card(c, cast.get(c.get("id")), True)
@@ -592,7 +643,7 @@ def zone_additions(old: list, new: list) -> list:
 
 
 def render_decision(decision: dict, mode: str, before: dict | None = None,
-                    brief: dict | None = None) -> dict:
+                    brief: dict | None = None, context: dict | None = None) -> dict:
     """One `decision` line for the client: `full` is the referee's own,
     `options` drops the view, `brief` replaces it, `delta` replaces it
     with what changed since `before` (the last brief shown), `compact`
@@ -610,7 +661,7 @@ def render_decision(decision: dict, mode: str, before: dict | None = None,
         out["delta"] = delta_view(before, brief)
     elif mode == "compact":
         out["brief"] = brief
-        out["compact"] = compact_view(decision)
+        out["compact"] = compact_view(decision, context)
     return out
 
 
@@ -627,17 +678,188 @@ def _counters(counters) -> str:
     return str(counters) if counters else ""
 
 
-RULES_HINT = 80
+# The rules text of a card on the board, cut to this many characters (80
+# until 2026-12-05: half the cards' texts did not fit; 200 holds nine in
+# ten). A card in this seat's hand is shown whole: it is the one to play.
+RULES_HINT = 200
 
 
-def _rules_hint(card: dict) -> str:
-    """A card's rules text cut to one short line for the compact view:
-    reminder text in parentheses dropped, lines joined, at most
-    RULES_HINT characters — enough to know a flyer from a ground pounder;
-    the brief view carries the whole text."""
+def _rules_hint(card: dict, whole: bool = False) -> str:
+    """A card's rules text on one line for the compact view: reminder
+    text in parentheses dropped, lines joined, at most RULES_HINT
+    characters unless `whole`; the brief view carries the whole text."""
     text = re.sub(r"\s*\([^()]*\)", "", str(card.get("rules") or ""))
     text = "; ".join(part.strip() for part in text.splitlines() if part.strip())
-    return text if len(text) <= RULES_HINT else text[:RULES_HINT - 1].rstrip() + "…"
+    return text if whole or len(text) <= RULES_HINT else text[:RULES_HINT - 1].rstrip() + "…"
+
+
+# --- what the compact view says beyond the printed card (2026-12-05) -------
+# The review of that day read the text as a player would and found the
+# table's state missing where the card's own text no longer says it:
+# keywords granted, a protection changed by Sleight of Mind, a stolen
+# card's owner, the shields, the rules flags (can't attack, must be
+# blocked), a blocked attacker whose blocker died, a band, the rules the
+# table plays by. Every one is public, and each is said only where the
+# card's printed text does not already say it.
+
+COLOR_BITS = (("white", 1), ("blue", 2), ("black", 4), ("red", 8), ("green", 16))
+BASIC_LANDS = ("Plains", "Island", "Swamp", "Mountain", "Forest", "Wastes")
+# `presentation.cards[].flags` in words, in this order.
+CARD_FLAGS = (("cur_cant_attack", "can't attack"), ("cur_must_be_blocked", "must be blocked"),
+              ("cur_indestructible", "indestructible"), ("must_attack_this_turn", "must attack this turn"),
+              ("cur_must_block", "must block"), ("must_block_this_turn_any", "must block this turn"),
+              ("cur_skips_untap", "doesn't untap"), ("skip_next_untap", "skips its next untap"),
+              ("cur_blocks_shadow", "can block shadow"))
+# The rules switches of `presentation.rules` (engine/rules_options.gd) a
+# player needs to know, in words; the legend rule is said either way.
+RULE_WORDS = (("mana_burn", "mana burn"),
+              ("pool_empties_on_attack", "mana pools empty at each phase's end (1997)"),
+              ("life_checked_at_phase_end", "life is checked at phase ends (1997)"),
+              ("damage_prevention_window", "a damage-prevention step (1997)"),
+              ("free_damage_assignment", "free combat damage division"),
+              ("damage_effects_fixed_order", "a fixed order for damage effects"),
+              ("tapped_artifacts_stop", "tapped artifacts stop working"),
+              ("attackers_revocable", "attackers can be taken back"),
+              ("sacrifice_clauses_wait", "forced sacrifices wait on the chain"))
+# A journal line that only names the step: `Turn 3 — Wizard — Upkeep.`
+JOURNAL_STEP = re.compile(r"^Turn (\S+) — (.+) — ([^—]+)\.$")
+
+
+def color_words(bits) -> list[str]:
+    """The engine's colour mask (W 1, U 2, B 4, R 8, G 16) as words."""
+    if isinstance(bits, bool) or not isinstance(bits, int):
+        return []
+    return [word for word, bit in COLOR_BITS if bits & bit]
+
+
+def flag_words(flags) -> list[str]:
+    """A card's `presentation.cards[].flags` as the words a player reads."""
+    if not isinstance(flags, dict):
+        return []
+    out = [words for key, words in CARD_FLAGS if flags.get(key)]
+    extra = flags.get("cur_extra_blocks")
+    if isinstance(extra, int) and extra > 0:
+        out.append(f"can block {extra} more")
+    return out
+
+
+def player_presentation(view: dict, seat) -> dict:
+    """`presentation.players[seat]` — the public effects on a player."""
+    rows = (view.get("presentation") or {}).get("players") or []
+    if isinstance(seat, int) and 0 <= seat < len(rows) and isinstance(rows[seat], dict):
+        return rows[seat]
+    return {}
+
+
+def _says(rules: str, phrase: str) -> bool:
+    return phrase.lower() in rules.lower()
+
+
+def _ref_words(ref, cards: dict, seat: int) -> str:
+    """A target reference `{kind, id}` as words."""
+    if not isinstance(ref, dict):
+        return "?"
+    if ref.get("kind") == "player":
+        return "you" if ref.get("id") == seat else "the opponent"
+    ident = ref.get("id")
+    return _named(cards.get(ident), ident) if ref.get("kind") == "card" else f"{ref.get('kind')} {ident}"
+
+
+def _attack_words(ident, presentation: dict, cards: dict) -> str:
+    """`attacking`, its band and whether it is blocked — by whom, or by a
+    blocker since gone (the attacker stays blocked, CR 509.1h)."""
+    words = "attacking"
+    for band in presentation.get("bands") or []:
+        if isinstance(band, list) and ident in band and len(band) > 1:
+            words += " in a band with " + ", ".join(_named(cards.get(m), m) for m in band if m != ident)
+    blockers = [pair[0] for pair in presentation.get("blocks") or []
+                if isinstance(pair, list) and len(pair) == 2 and pair[1] == ident]
+    if blockers:
+        words += ", blocked by " + ", ".join(_named(cards.get(b), b) for b in blockers)
+    elif ident in (presentation.get("blocked") or []):
+        words += ", blocked (its blocker is gone)"
+    return words
+
+
+def _plain_land(card: dict, rows: dict) -> bool:
+    """A basic land with nothing to say of it beyond its name: the lands
+    line. Any other land is drawn as a permanent, with its text."""
+    name = str(card.get("name") or "")
+    flags = (rows.get(card.get("id")) or {}).get("flags")
+    return ((name in BASIC_LANDS or name.startswith("Snow-Covered ")) and not card.get("counters")
+            and not card.get("text_effects") and not card.get("chosen") and not card.get("attached")
+            and card.get("owner") == card.get("controller") and not flag_words(flags))
+
+
+def journal_lines(journal: list) -> list[str]:
+    """The journal with each run of step-only lines of one turn folded into
+    one (`Turn 3 — Wizard — Upkeep, Draw, Main 1.`): half the lines were
+    those."""
+    out: list[str] = []
+    run: list = []
+
+    def flush() -> None:
+        if run:
+            out.append(f"Turn {run[0]} — {run[1]} — " + ", ".join(run[2]) + ".")
+            run.clear()
+
+    for entry in journal:
+        text = entry.get("text", "") if isinstance(entry, dict) else str(entry)
+        found = JOURNAL_STEP.match(text)
+        if found and run and run[0] == found.group(1) and run[1] == found.group(2):
+            run[2].append(found.group(3))
+            continue
+        flush()
+        if found:
+            run.extend([found.group(1), found.group(2), [found.group(3)]])
+            continue
+        out.append(text)
+    flush()
+    return out
+
+
+def rules_line(view: dict, context: dict) -> str | None:
+    """`RULES:` — the table's preset, its switches in words and the turn
+    limit; None when the view says none of it."""
+    switches = (view.get("presentation") or {}).get("rules")
+    parts = []
+    if isinstance(switches, dict):
+        parts = [words for key, words in RULE_WORDS if switches.get(key)]
+        parts.append("modern legend rule" if switches.get("modern_legend_rule") else "1997 legend rule")
+    preset = context.get("rules")
+    turns = context.get("turns")
+    if not parts and not preset and not turns:
+        return None
+    text = "RULES: " + (f"{preset} — " if preset else "") + "; ".join(parts)
+    if isinstance(turns, int) and turns > 0:
+        text += f" | the game ends with no winner after turn {turns}"
+    return text.rstrip(" —;")
+
+
+def since_lines(delta: dict | None, seat: int) -> list[str]:
+    """`SINCE YOUR LAST DECISION:` — per player the life that moved and the
+    permanents that came and went, from the delta of the briefs (the
+    journal does not say when a card is bounced or exiled)."""
+    if not isinstance(delta, dict) or delta.get("baseline"):
+        return []
+    out = []
+    for row in delta.get("players") or []:
+        if not isinstance(row, dict):
+            continue
+        bits = []
+        if "life" in row:
+            bits.append(f"life {row.get('life_was')} -> {row.get('life')}")
+        if row.get("battlefield_added"):
+            bits.append("arrived: " + ", ".join(_named(c) for c in row["battlefield_added"] if isinstance(c, dict)))
+        if row.get("battlefield_gone"):
+            bits.append("left the battlefield: " + ", ".join(str(c) for c in row["battlefield_gone"]))
+        for zone, words in (("graveyard_added", "to the graveyard"), ("exile_added", "exiled")):
+            if row.get(zone):
+                bits.append(f"{words}: " + ", ".join(str(c) for c in row[zone]))
+        if bits:
+            who = "you" if row.get("seat") == seat else "the opponent"
+            out.append(f"  {who}: " + "; ".join(bits))
+    return ["SINCE YOUR LAST DECISION:"] + out if out else []
 
 
 def _named(card: dict | None, ident=None) -> str:
@@ -651,29 +873,72 @@ def _named(card: dict | None, ident=None) -> str:
 def _permanent(card: dict, cards: dict, seat: int, rows: dict, holds: dict, view: dict,
                controller=None, phased: bool = False) -> str:
     """One permanent: name, handle, P/T, then its state in brackets —
-    tapped, summoning sick, attacking, blocking, damage, counters, what
-    it is attached to, and for a phased-out card how it comes back."""
+    tapped, summoning sick (not with haste), attacking (blocked by whom,
+    in which band), blocking (every attacker), damage, doomed, counters,
+    what it is attached to, a stolen card's owner, what it has that its
+    text does not say (keywords, protection, landwalk, rampage, the rules
+    flags), its shields, a changed text, a choice made for it, and for a
+    phased-out card how it comes back."""
     text = _named(card)
     if card.get("creature"):
         text += f" {card.get('power', 0)}/{card.get('toughness', 0)}"
+    presentation = view.get("presentation") or {}
+    ident = card.get("id")
+    row_flags = (rows.get(ident) or {}).get("flags")
+    row_flags = row_flags if isinstance(row_flags, dict) else {}
+    rules = str(card.get("rules") or "")
+    keywords = decision_menu.keyword_words(card)
     flags = []
     if card.get("masked"):
         flags.append("face-down")
     if card.get("tapped"):
         flags.append("tapped")
-    if card.get("sick") and card.get("creature"):
+    if card.get("sick") and card.get("creature") and "haste" not in keywords \
+            and not row_flags.get("cur_attacks_as_if_hasty"):
         flags.append("sick")
     if card.get("attacking"):
-        flags.append("attacking")
-    if card.get("blocking"):
+        flags.append(_attack_words(ident, presentation, cards))
+    blocked = [pair[1] for pair in presentation.get("blocks") or []
+               if isinstance(pair, list) and len(pair) == 2 and pair[0] == ident]
+    if blocked:
+        named = [_named(cards.get(a), a) for a in blocked if a]
+        flags.append("blocking " + (", ".join(named) if named else "(its attacker is gone)"))
+    elif card.get("blocking"):
         flags.append(f"blocking {_named(cards.get(card['blocking']), card['blocking'])}")
     if card.get("damage"):
         flags.append(f"damage {card['damage']}")
+    if ident in (presentation.get("doomed") or []):
+        flags.append("destroyed unless regenerated")
     counters = _counters(card.get("counters"))
     if counters:
         flags.append(counters)
     if card.get("attached"):
         flags.append(f"on {_named(cards.get(card['attached']), card['attached'])}")
+    owner = card.get("owner")
+    if isinstance(owner, int) and isinstance(controller, int) and owner != controller:
+        flags.append("owned by you" if owner == seat else "owned by the opponent")
+    granted = [k for k in keywords if not _says(rules, k)]
+    if granted:
+        flags.append("has " + ", ".join(granted))
+    changed = bool(card.get("text_effects"))
+    if changed:
+        flags.append("text changed")
+    shielded = [c for c in color_words(card.get("protection")) if changed or not _says(rules, f"protection from {c}")]
+    if shielded:
+        flags.append("protection from " + ", ".join(shielded))
+    for land in card.get("landwalk") or []:
+        if not _says(rules, f"{land}walk"):
+            flags.append(f"{str(land).lower()}walk")
+    if card.get("rampage") and not _says(rules, "rampage"):
+        flags.append(f"rampage {card['rampage']}")
+    flags.extend(words for words in flag_words(row_flags) if not _says(rules, words))
+    if card.get("regeneration"):
+        flags.append("regeneration shield" + (f" x{card['regeneration']}" if card["regeneration"] != 1 else ""))
+    if card.get("prevention"):
+        flags.append(f"prevents the next {card['prevention']} damage"
+                     + (f" ({card['shield']})" if card.get("shield") else ""))
+    if card.get("chosen"):
+        flags.append(f"chosen: {card['chosen']}")
     if phased:
         flags.append("PHASED OUT, " + phase_return(card, view, seat, controller, cards, holds, rows))
     hint = _rules_hint(card)
@@ -712,41 +977,67 @@ def target_refs(view: dict) -> dict:
     return out
 
 
-def compact_view(decision: dict) -> str:
-    """The decision as a short, deterministic text: the clock, each
-    player's life, hand, library and graveyard, both boards with their
-    flags (phased-out cards and attachments included), this seat's hand
-    with costs and castable marks, the stack, the open prompt with every
-    token and option, the legal answers as one line each, and the new
-    journal lines. Everything a turn needs, a twentieth of the wire's
-    view; `brief` beside it carries the same as JSON."""
+def compact_view(decision: dict, context: dict | None = None) -> str:
+    """The decision as a short, deterministic text: the clock and who
+    plays first; the table's rules and turn limit; what moved since the
+    last decision shown; each player's name, life, poison, hand, library
+    and graveyard and the effects on them; both boards with their flags
+    (phased-out cards and attachments included); this seat's hand with
+    costs, P/T, castable marks and the whole text; the stack with its
+    targets' handles; damage waiting to be dealt; the open prompt with
+    every token and option; the legal answers as one line each; and the
+    new journal lines. `context` is the game's (`Game.text_context`):
+    the seats' `names`, the `rules` preset, the `turns` limit and the
+    `delta` since the last decision shown. Everything a turn needs, a
+    twentieth of the wire's view; `brief` beside it carries the JSON."""
+    context = context or {}
     view = decision.get("view") or {}
     options = decision.get("options") or {}
     seat = int(decision.get("seat", 0) or 0)
     mode = str(decision.get("mode") or options.get("mode") or view.get("mode") or "")
     cards = view_cards(view)
-    rows = {r.get("id"): r for r in (view.get("presentation") or {}).get("cards", []) if isinstance(r, dict)}
+    presentation = view.get("presentation") or {}
+    rows = {r.get("id"): r for r in presentation.get("cards", []) or [] if isinstance(r, dict)}
     holds = phase_holds(view)
+    names = context.get("names") or {}
     whose = "your" if view.get("active") == seat else "the opponent's"
     lines = [f"TURN {view.get('turn', decision.get('turn'))} {view.get('step', decision.get('step'))} — "
              f"{whose} turn | you are seat {seat} | decision #{decision.get('n')}: {mode}"]
+    first = view.get("first")
+    # Said once the order is settled: while it is the open choice, `first`
+    # names the toss's winner, who is choosing it.
+    if first in (0, 1) and int(view.get("turn") or 0) <= 1 and "order" not in options:
+        lines[0] += " | " + ("you play first" if first == seat else "the opponent plays first")
     if view.get("winner", -1) not in (-1, None):
         lines.append(f"WINNER: seat {view['winner']}")
+    rules = rules_line(view, context)
+    if rules:
+        lines.append(rules)
+    lines.extend(since_lines(context.get("delta"), seat))
     players = sorted([p for p in view.get("players", []) or [] if isinstance(p, dict)],
                      key=lambda p: (p.get("seat") != seat, p.get("seat", 0)))
     for player in players:
         who = "YOU" if player.get("seat") == seat else "OPPONENT"
-        head = (f"{who} (seat {player.get('seat')}, {player.get('deck_name') or 'deck'}): "
+        name = names.get(player.get("seat"))
+        head = (f"{who}{f' — {name}' if name else ''} (seat {player.get('seat')}, "
+                f"{player.get('deck_name') or 'deck'}): "
                 f"life {player.get('life')} | hand {player.get('hand_count')} | "
                 f"library {player.get('library_count')} | graveyard {len(player.get('graveyard') or [])}")
+        public = player_presentation(view, player.get("seat"))
+        if public.get("poison"):
+            head += f" | poison {public['poison']}"
         pool = player.get("mana_colors") or []
         if player.get("mana"):
             shown = " ".join(f"{c}{n}" for c, n in zip("WUBRGC", pool) if n) if pool else str(player["mana"])
             head += f" | mana pool {shown}"
         lines.append(head)
-        lands = [c for c in player.get("battlefield", []) or [] if isinstance(c, dict) and c.get("land")
-                 and not c.get("creature") and not c.get("attached")]
-        others = [c for c in player.get("battlefield", []) or [] if isinstance(c, dict) and c not in lands]
+        if public.get("damage_effects"):
+            lines.append("  effects: " + "; ".join(str(e) for e in public["damage_effects"]))
+        lands, others = [], []
+        for card in player.get("battlefield", []) or []:
+            if isinstance(card, dict):
+                (lands if card.get("land") and not card.get("creature") and _plain_land(card, rows)
+                 else others).append(card)
         if lands:
             lines.append("  lands: " + ", ".join(_named(c) + (" (tapped)" if c.get("tapped") else "") for c in lands))
         for card in others:
@@ -771,33 +1062,55 @@ def compact_view(decision: dict) -> str:
         text = "  " + _named(card)
         if card.get("land"):
             text += " — land" + (", playable now" if card.get("playable") else "")
+            hint = "" if _plain_land(card, rows) else _rules_hint(card, whole=True)
         else:
             cost = _spell_cost(row)
             if cost:
                 text += f" {cost}"
+            if card.get("creature"):
+                text += f" {card.get('power', 0)}/{card.get('toughness', 0)}"
             if row.get("castable"):
                 text += " — CASTABLE"
-            hint = _rules_hint(card)
-            if hint:
-                text += f" | {hint}"
+            hint = _rules_hint(card, whole=True)
+        if hint:
+            text += f" | {hint}"
         lines.append(text)
     stack = [s for s in view.get("stack", []) or [] if isinstance(s, dict)]
+    chain = [c for c in presentation.get("chain", []) or [] if isinstance(c, dict)]
     if stack:
         lines.append("STACK (top first):")
-        for i, item in enumerate(reversed(stack), 1):
+        for i, at in enumerate(range(len(stack) - 1, -1, -1), 1):
+            item = stack[at]
+            link = chain[at] if len(chain) == len(stack) else {}
             owner = "yours" if item.get("controller") == seat else "opponent's"
             text = f"  {i}. {item.get('name', '?')} ({owner}) — {item.get('details', '')}"
             if item.get("x"):
                 text += f", X={item['x']}"
             if item.get("targets"):
                 text += " -> " + "; ".join(str(t) for t in item["targets"])
+                handles = [_ref_words(r, {}, seat) if r.get("kind") == "player" else str(r.get("id"))
+                           for r in link.get("refs") or [] if isinstance(r, dict)]
+                if handles:
+                    text += " [" + ", ".join(handles) + "]"
+            hint = _rules_hint(link.get("face") or {})
+            if hint:
+                text += f" | {hint}"
             lines.append(text)
+    packets = [p for p in presentation.get("packets", []) or [] if isinstance(p, dict)]
+    if packets:
+        lines.append("DAMAGE WAITING TO BE DEALT:")
+        for packet in packets:
+            source = packet.get("source")
+            lines.append(f"  {packet.get('amount')} from "
+                         + (_named(cards.get(source), source) if source else "a source not in view")
+                         + f" to {_ref_words(packet.get('target'), cards, seat)}"
+                         + (" (combat)" if packet.get("combat") else ""))
     lines.extend(_prompt_lines(view, options, cards, rows))
     lines.extend(_option_lines(mode, options, view, cards, rows))
-    journal = [e.get("text", "") if isinstance(e, dict) else str(e) for e in view.get("journal", []) or []]
+    journal = list(view.get("journal", []) or [])
     if journal:
         lines.append(f"JOURNAL ({len(journal)} new):")
-        lines.extend("  " + line for line in journal)
+        lines.extend("  " + line for line in journal_lines(journal))
     return "\n".join(lines)
 
 
@@ -967,7 +1280,8 @@ def json_note(view: str | None, menu: bool = False) -> str:
             "brief, delta, full, options, compact. `text: \"json\"` on referee_start puts the JSON here instead.)")
 
 
-def menu_text(state: dict, decision: dict | None, journal: list | None, me: int | None = None) -> str:
+def menu_text(state: dict, decision: dict | None, journal: list | None, me: int | None = None,
+              context: dict | None = None) -> str:
     """A menu tool's answer as the compact view's text: the header (the
     pick, the pass, the refusals), the board as `compact_view` draws it —
     the journal the menu's Driver kept, the wire's OPTIONS replaced by the
@@ -983,7 +1297,7 @@ def menu_text(state: dict, decision: dict | None, journal: list | None, me: int 
     if decision is not None and not state.get("result"):
         shown = dict(decision)
         shown["view"] = dict(decision.get("view") or {}, journal=list(journal or []))
-        board = compact_view(shown).splitlines()
+        board = compact_view(shown, context).splitlines()
         if "OPTIONS:" in board:
             start = board.index("OPTIONS:")
             end = next((i for i in range(start + 1, len(board)) if board[i].startswith("JOURNAL (")), len(board))
@@ -2023,7 +2337,7 @@ class Game:
                 self.pending = None
                 return self._state(refused, render=render)
             try:
-                record = json.loads(line)
+                record = referee_json(line)
             except ValueError:
                 print(f"shandalar_mcp: game {self.ident}: not JSON: {line.rstrip()[:120]}",
                       file=sys.stderr)
@@ -2129,7 +2443,8 @@ class Game:
             # (the same decision shown again keeps the delta it was shown with)
             self.delta_base = self.last_brief
             self.shown_record = self.pending
-        out = render_decision(self.pending, self.view, self.delta_base, brief)
+        out = render_decision(self.pending, self.view, self.delta_base, brief,
+                              self.text_context(self.pending, brief))
         self.last_brief = brief
         return out
 
@@ -2139,7 +2454,31 @@ class Game:
         assert self.pending is not None
         brief = brief_view(self.pending.get("view", {}), int(self.pending.get("seat", 0)))
         base = self.delta_base if self.pending is self.shown_record else self.last_brief
-        return render_decision(self.pending, mode, base, brief)
+        return render_decision(self.pending, mode, base, brief, self.text_context(self.pending, brief, base))
+
+    def text_context(self, decision: dict | None, brief: dict | None = None, base=False) -> dict:
+        """What the compact text knows of the game beyond the decision
+        (2026-12-05 review): each seat's `names` (the journal says
+        "Agent (Guest 1) casts..." and the text said only YOU), the
+        `rules` preset and the `turns` limit from hello, and the `delta`
+        from the last decision shown (`base`, the delta's own by default)
+        to this one."""
+        hello = getattr(self, "hello", None) or {}
+        out: dict = {}
+        names = {s.get("seat"): s.get("name") for s in hello.get("seats") or []
+                 if isinstance(s, dict) and isinstance(s.get("seat"), int) and s.get("name")}
+        if names:
+            out["names"] = names
+        if hello.get("rules"):
+            out["rules"] = hello["rules"]
+        if isinstance(hello.get("turns"), int):
+            out["turns"] = hello["turns"]
+        before = getattr(self, "delta_base", None) if base is False else base
+        if decision is not None and before is not None:
+            if brief is None:
+                brief = brief_view(decision.get("view", {}), int(decision.get("seat", 0)))
+            out["delta"] = delta_view(before, brief)
+        return out
 
     def stderr_tail(self, lines: int = 12) -> list[str]:
         try:
@@ -2160,6 +2499,27 @@ class Game:
             self.stderr_file.close()
         except OSError:
             pass
+        # A kept referee that ended is reaped, not left a zombie of this
+        # server (2026-12-05 review); a finished game's has a moment to go.
+        if self.proc is not None:
+            try:
+                self.proc.wait(timeout=1 if (self.result is not None or self.error is not None) else 0.01)
+            except (subprocess.TimeoutExpired, OSError):
+                pass
+
+    def release(self) -> None:
+        """A finished game lets go of what only a live one needs: the
+        boards kept for the next delta, the passed journal, the menu's
+        probe cache (2026-12-05 review: every game of a long session held
+        them). The last decision and the result stay for `status`."""
+        self.last_brief = None
+        self.delta_base = None
+        self.shown_record = None
+        self.passed_journal = []
+        driver = self.memory.get("decide") if isinstance(self.memory, dict) else None
+        probes = getattr(driver, "_probes", None)
+        if isinstance(probes, dict):
+            probes.clear()
 
     def detach(self) -> None:
         """Let a kept referee go on without this server: the socket is
@@ -2323,6 +2683,21 @@ class Server:
         self.cancelled_ids: set = set()
         self.children: set = set()
         self.stopping = False
+        # THE IDS WAITING IN THE QUEUE (2026-12-05 review): a cancel names
+        # a request by `request_key`; it skips one still queued, stops the
+        # one in flight, and is forgotten otherwise (an answer already
+        # sent, an id never seen) — `cancelled_ids` no longer grows with
+        # every late cancel. `flight_key` is the call in flight's key.
+        self.queued: dict = {}
+        self.flight_key: str | None = None
+        # THE INPUT IS CLOSED AND `serve` IS WINDING DOWN (2026-12-05
+        # review): a SIGTERM or Ctrl-C then cancels the call and leaves the
+        # shutdown to finish, instead of raising through it — the Lab's
+        # child outlived a server signalled after its input closed. The
+        # code `serve` returns is the signal's (128 + its number).
+        self.draining = False
+        self.exit_code = 0
+        self.work: queue.Queue | None = None
         # PROGRESS (2026-10-03): the `_meta.progressToken` of the call in
         # flight, and where its `notifications/progress` go (the sink
         # `serve` writes to; None when a test calls a tool directly).
@@ -3259,14 +3634,33 @@ class Server:
                 found.append((folder, self.spoken(folder)))
         return found
 
+    # The workspace's own folders hold runs and games, never decks: a walk
+    # does not go into them (2026-12-05 review: twenty thousand run files
+    # cost every `list_decks` page over a tenth of a second).
+    SERVER_FOLDERS = ("runs", "games")
+
+    def deck_paths(self, folder: Path) -> list[Path]:
+        """Every deck file under `folder`, sorted: the suffix is read before
+        the disk is asked, and the workspace's run and game folders are
+        passed over."""
+        out = []
+        workspace = folder.resolve() == self.workspace
+        for root, dirs, files in os.walk(folder):
+            if workspace and Path(root).resolve() == self.workspace:
+                dirs[:] = [d for d in dirs if d not in self.SERVER_FOLDERS]
+            for name in files:
+                if name.lower().endswith((".deck", ".dec", ".dck")):
+                    path = Path(root) / name
+                    if path.is_file():
+                        out.append(path)
+        return sorted(out)
+
     def tool_list_decks(self, args: dict) -> dict:
         decks = []
         seen = set()
         search = args.get("search", "").casefold()
         for folder, label in self.deck_folders(args):
-            for path in sorted(folder.rglob("*")):
-                if not path.is_file() or path.suffix.lower() not in (".deck", ".dec", ".dck"):
-                    continue
+            for path in self.deck_paths(folder):
                 resolved = path.resolve()
                 if resolved in seen:
                     continue
@@ -3664,7 +4058,17 @@ class Server:
     def open_game(self, argv: list[str], view: str, timeout: float, keep: bool = False,
                   until_table: bool = False, text: str = "compact", secrets: dict | None = None) -> dict:
         game = self.new_game(argv, view, keep, text, secrets)
-        state = game.advance(timeout, until_table=until_table)
+        try:
+            state = game.advance(timeout, until_table=until_table)
+        except Cancelled:
+            # A cancelled call is not answered, so the client never learns
+            # this game's id (2026-12-05 review: its referee ran on, out of
+            # reach, until the server ended). A kept game outlives the
+            # server by design and `referee_resume {}` lists it.
+            if not game.kept:
+                game.close(grace=1)
+                self.games.pop(game.ident, None)
+            raise
         if game.error is not None and game.hello is None:
             game.close(grace=2)
             del self.games[game.ident]
@@ -3681,6 +4085,18 @@ class Server:
             game.close(grace=5)
             if game.kept:
                 self.forget_kept(game.ident)
+            game.release()
+            self.drop_finished()
+
+    # A long session keeps this many finished games for `status` and a last
+    # `referee_stop`/`referee_view`; older ones leave the list.
+    FINISHED_KEPT = 32
+
+    def drop_finished(self) -> None:
+        finished = [ident for ident, game in self.games.items()
+                    if game.closed and (game.result is not None or game.error is not None)]
+        for ident in finished[:-self.FINISHED_KEPT]:
+            del self.games[ident]
 
     # ----- kept games: the records under workspace/games ------------------
 
@@ -3739,7 +4155,7 @@ class Server:
         lines = [line for line in lines if line.strip()][-Server.TRANSCRIPT_LINES:]
         for line in reversed(lines):
             try:
-                parsed = json.loads(line)
+                parsed = referee_json(line)
             except ValueError:
                 continue
             if isinstance(parsed, dict) and parsed.get("type") == "result":
@@ -3764,6 +4180,10 @@ class Server:
             return {"kept": [self.kept_summary(r) for r in self.kept_records() if r.get("game") not in self.games],
                     "games": [g.summary() for g in self.games.values()]}
         if ident in self.games:
+            # `text` is remembered for the game here too (2026-12-05
+            # review: a game open in this server ignored it).
+            if args.get("text"):
+                self.games[ident].text = self.text_of(args, self.games[ident].text)
             return self.tool_referee_wait(args)
         record = self.kept_record(ident)
         if record is None:
@@ -3912,10 +4332,12 @@ class Server:
         the game in a line, and where the JSON is."""
         decision = state.get("decision")
         drawn = None
-        if isinstance(decision, dict) and not decision.get("compact") and "view" not in decision:
-            raw = game.pending
+        if isinstance(decision, dict) and not decision.get("compact"):
+            # The `full` view's decision is the referee's own line; any
+            # other is drawn from it. Either way with the game's context.
+            raw = decision if "view" in decision else game.pending
             if raw is not None and raw.get("n") == decision.get("n") and raw.get("seat") == decision.get("seat"):
-                drawn = compact_view(raw)
+                drawn = compact_view(raw, game.text_context(raw))
         note = json_note(view) if isinstance(decision, dict) else "(The full JSON, the result's, is in structuredContent.)"
         return compact_answer(state, drawn, self.my_seat(game)) + "\n" + note
 
@@ -4422,7 +4844,8 @@ class Server:
         self.settle(game)
         if game.text == "json":
             return state
-        return Answer(state, menu_text(state, decision, driver.journal, self.my_seat(game)))
+        return Answer(state, menu_text(state, decision, driver.journal, self.my_seat(game),
+                                       game.text_context(decision) if decision is not None else None))
 
     def tool_referee_menu(self, args: dict):
         game = self.game_of(args)
@@ -4652,13 +5075,23 @@ class Server:
         ONE BAD LINE IS ONE PARSE ERROR (2026-10-12): the input is read as
         bytes and each line decoded on its own, so a line that is not
         UTF-8 is a -32700 instead of a UnicodeDecodeError that ended the
-        server (and every pipe game with it); so is JSON nested past
-        Python's recursion limit (a RecursionError, which is no
-        ValueError). A text `source` (a test's) is read as it is."""
+        server (and every pipe game with it). A text `source` (a test's)
+        is read as it is.
+
+        NESTING HAS ONE LIMIT ON EVERY PYTHON (2026-12-05): a line with
+        more than `MAX_JSON_DEPTH` arrays and objects open at once is a
+        -32700 whose `data` names the limit, measured before the line is
+        decoded — never built, never queued. Before, the answer was the
+        decoder's: a RecursionError (-32700) on 3.12, but on 3.14 and
+        later, whose C recursion guard measures the stack, the same line
+        decoded and went on as a batch (-32600). A RecursionError from the
+        decoder is still a -32700. Either way the line has no id to
+        answer, so the error's `id` is null, and the reader reads on."""
         source = source or getattr(sys.stdin, "buffer", sys.stdin)
         sink = sink or sys.stdout
         self.sink = sink
         work: queue.Queue = queue.Queue()
+        self.work = work
         worker = threading.Thread(target=self._work, args=(work, sink), name="mcp-worker", daemon=True)
         worker.start()
         try:
@@ -4673,6 +5106,11 @@ class Server:
                     line = raw.strip()
                     if not line:
                         continue
+                    if json_too_deep(line):
+                        self.emit(sink, error_response(
+                            None, -32700, "Parse error",
+                            f"nested deeper than {MAX_JSON_DEPTH} levels (arrays and objects open at once)"))
+                        continue
                     try:
                         message = json.loads(line)
                     except (ValueError, RecursionError):
@@ -4683,18 +5121,34 @@ class Server:
                         continue
                     if isinstance(message, dict) and self._urgent(message, sink):
                         continue
-                    work.put(message)
+                    self._enqueue(work, message)
+                    if isinstance(message, list):
+                        # A batch's cancels act now, as a lone one does; a
+                        # ping in a batch is answered with its batch.
+                        for member in message:
+                            if isinstance(member, dict) and member.get("method") == "notifications/cancelled":
+                                self._urgent(member, sink)
                 except Exception as exc:  # noqa: BLE001 — one line never ends the server
                     print(f"shandalar_mcp: a line could not be answered: {type(exc).__name__}: {exc}",
                           file=sys.stderr)
         finally:
+            self.draining = True
             if self.stopping:
                 self.cancel_all(work)
             work.put(None)
             while worker.is_alive():
                 worker.join(0.25)
             self.shutdown()
-        return 0
+        return self.exit_code
+
+    def _enqueue(self, work: queue.Queue, message) -> None:
+        """Queue a message for the worker, counting the ids it carries."""
+        with self.flight_lock:
+            for row in message if isinstance(message, list) else [message]:
+                key = request_key(row.get("id")) if isinstance(row, dict) and "id" in row else None
+                if key is not None:
+                    self.queued[key] = self.queued.get(key, 0) + 1
+        work.put(message)
 
     def _urgent(self, message: dict, sink) -> bool:
         """What the reader thread answers itself rather than queueing:
@@ -4709,12 +5163,13 @@ class Server:
         if method == "notifications/cancelled" and "id" not in message:
             params = message.get("params")
             target = params.get("requestId") if isinstance(params, dict) else None
-            if target is not None and not isinstance(target, (bool, dict, list)):
+            key = request_key(target)
+            if key is not None:
                 with self.flight_lock:
-                    if self.flight_id is not None and self.flight_id == target:
+                    if self.flight_key is not None and self.flight_key == key:
                         self.flight_cancel.set()
-                    else:
-                        self.cancelled_ids.add(json.dumps(target))
+                    elif self.queued.get(key):
+                        self.cancelled_ids.add(key)
             return True
         return False
 
@@ -4761,12 +5216,20 @@ class Server:
         cancelled while it waited is skipped, one cancelled while it ran is
         not answered."""
         ident = message.get("id") if isinstance(message, dict) else None
-        key = json.dumps(ident) if ident is not None and not isinstance(ident, (dict, list)) else None
+        key = request_key(ident) if isinstance(message, dict) and "id" in message else None
         with self.flight_lock:
+            if key is not None:
+                left = self.queued.get(key, 0) - 1
+                if left > 0:
+                    self.queued[key] = left
+                else:
+                    self.queued.pop(key, None)
             if key is not None and key in self.cancelled_ids:
-                self.cancelled_ids.discard(key)
+                if not self.queued.get(key):
+                    self.cancelled_ids.discard(key)
                 return None
             self.flight_id = ident if key is not None else None
+            self.flight_key = key
             self.flight_cancel = threading.Event()
             self.flight_progress = progress_token(message)
             cancel = self.flight_cancel
@@ -4775,6 +5238,7 @@ class Server:
         finally:
             with self.flight_lock:
                 self.flight_id = None
+                self.flight_key = None
                 self.flight_progress = None
         return None if cancel.is_set() else answer
 
@@ -4789,10 +5253,30 @@ class Server:
                 work.get_nowait()
             except queue.Empty:
                 break
+        if work is not None:
+            with self.flight_lock:
+                self.queued.clear()
+                self.cancelled_ids.clear()
+            if self.draining:
+                # The input had ended and its end was queued for the
+                # worker: emptying the queue took it too, and the worker
+                # waited on for ever. It goes back.
+                work.put(None)
 
     def emit(self, sink, message) -> None:
         with self.write_lock:
             emit(sink, message)
+
+
+def request_key(ident) -> str | None:
+    """One key for a request id however it is spelled (2026-12-05 review):
+    the JSON numbers `1` and `1.0` are one id, a string is itself; null, a
+    boolean, an object or an array is no id."""
+    if ident is None or isinstance(ident, (bool, dict, list)):
+        return None
+    if isinstance(ident, float) and ident.is_integer():
+        ident = int(ident)
+    return json.dumps(ident)
 
 
 def progress_token(message) -> str | int | None:
@@ -4813,6 +5297,47 @@ def tool_result(payload: dict, is_error: bool, text: str | None = None) -> dict:
     if text is None:
         text = payload.text if isinstance(payload, Answer) else json.dumps(payload, ensure_ascii=False, default=str)
     return {"content": [{"type": "text", "text": text}], "structuredContent": dict(payload), "isError": is_error}
+
+
+# The characters that matter to `json_too_deep`: the brackets, and the
+# quote and backslash that say whether a bracket is inside a string.
+_JSON_NESTING = re.compile(r'[\[\]{}"\\]')
+
+
+def json_too_deep(text: str, limit: int = MAX_JSON_DEPTH) -> bool:
+    """True when `text` holds more than `limit` arrays and objects open at
+    once. One pass and no recursion, before any decoding: a bracket inside
+    a string does not count (a backslash escapes the character after it,
+    so `"\\""` stays one string and `"\\\\"` ends one). A line with no more
+    than `limit` opening brackets in all cannot be deeper, and is passed
+    without a scan. Malformed text is the decoder's to refuse; this only
+    measures depth, and never undercounts it: a closing bracket with
+    nothing open is ignored."""
+    if text.count("[") + text.count("{") <= limit:
+        return False
+    depth = 0
+    in_string = False
+    escaped_at = -1
+    for found in _JSON_NESTING.finditer(text):
+        at = found.start()
+        if at == escaped_at:
+            continue
+        char = text[at]
+        if in_string:
+            if char == "\\":
+                escaped_at = at + 1
+            elif char == '"':
+                in_string = False
+        elif char == '"':
+            in_string = True
+        elif char == "[" or char == "{":
+            depth += 1
+            if depth > limit:
+                return True
+        elif char == "]" or char == "}":
+            if depth > 0:
+                depth -= 1
+    return False
 
 
 def error_response(ident, code: int, message: str, data=None) -> dict:
@@ -4888,15 +5413,26 @@ def main(argv: list[str] | None = None) -> int:
     # process at once, without its `finally`: the door child of a call in
     # flight then played on alone — a Lab run for the rest of its games.
     # Now the call is cancelled, its child stopped, and pipe games end.
+    # Ctrl-C (SIGINT) is the same request (2026-12-05 review: it waited for
+    # the whole Lab run and ended in a traceback). After the input has
+    # closed, `serve` is already winding down: the signal cancels the call
+    # and lets its shutdown finish — raising there skipped it, and a Lab
+    # child outlived the server — and the server ends with the signal's code.
     def terminate(signum, _frame):
         if server.stopping:
             return
-        server.cancel_all()
+        server.cancel_all(server.work)
+        if server.draining:
+            server.exit_code = 128 + signum
+            return
         raise SystemExit(128 + signum)
 
-    if hasattr(signal, "SIGTERM"):
+    for name in ("SIGTERM", "SIGINT"):
+        number = getattr(signal, name, None)
+        if number is None:
+            continue
         try:
-            signal.signal(signal.SIGTERM, terminate)
+            signal.signal(number, terminate)
         except ValueError:
             pass   # not the main thread (an embedding host): keep the default
     return server.serve()

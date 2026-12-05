@@ -450,7 +450,7 @@ func _picture() -> Control:
 	_most = clampf(minf((room.x - 120.0) / PICTURE.x, (room.y - rest) / PICTURE.y), LEAST, MOST)
 	_art = TextureRect.new()
 	_art.name = "Art"
-	_art.texture = AdventureExpansions.picture(String(place.get("picture", "")))
+	_art.texture = _place_picture()
 	_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -569,6 +569,20 @@ func _fit_height() -> void:
 	reset_size()
 	if grow_vertical == Control.GROW_DIRECTION_BOTH:
 		position.y += (before - size.y) / 2.0
+
+
+## The place's picture ([method AdventureExpansions.picture]). A dungeon's
+## door wears one of [DungeonDoorArt]'s looks, drawn at random, instead of
+## the skin's bare cave ground (the owner, 2026-12-05); a plugin's own
+## picture there stays as it is, and the board keeps the dark ground.
+func _place_picture() -> Texture2D:
+	var key := String(place.get("picture", ""))
+	var art := AdventureExpansions.picture(key)
+	if key == DungeonDoorArt.GROUND_KEY and art != null and art == GameSkin.texture(key):
+		var door := DungeonDoorArt.texture(DungeonDoorArt.random_look())
+		if door != null:
+			return door
+	return art
 
 
 func picture_key() -> String:

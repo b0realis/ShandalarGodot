@@ -13,7 +13,16 @@ WHAT THIS HOLDS:
     escaped — and every later request is still answered. An answer that
     cannot be written at all is a -32603 for its id, never a dead worker.
   * ONE BAD LINE IS ONE PARSE ERROR (r4-2): invalid UTF-8 and JSON nested
-    past Python's recursion limit are answered -32700; the server reads on.
+    too deep are answered -32700; the server reads on.
+  * NESTING HAS ONE LIMIT ON EVERY PYTHON (2026-12-05): a line with more
+    than `MAX_JSON_DEPTH` (256) arrays and objects open at once is a -32700
+    naming the limit, measured before decoding — 3.12's decoder raised a
+    RecursionError at 100,000 levels, 3.14's and 3.15's decode them when
+    the stack is large, so the answer had changed with the runtime. A
+    bracket inside a string does not count; a line at the limit is
+    answered; a RecursionError from the decoder is still a -32700.
+    Answers are matched by id (a batch's inside its array), never by the
+    order they arrive in.
   * A DEAD REFEREE SAYS SO (r4-3): when a pipe game's referee dies with a
     decision pending, wait/act/stop report its end — the exit code and the
     stderr tail — instead of the stale decision or "is over".
@@ -60,6 +69,21 @@ def by_id(lines: list) -> dict:
         for one in message if isinstance(message, list) else [message]:
             found[json.dumps(one.get("id"))] = one
     return found
+
+
+def unaddressed(lines: list) -> list:
+    """The errors with no id (a line that could not be read), a batch's
+    included, in no promised order."""
+    out = []
+    for message in lines:
+        for one in message if isinstance(message, list) else [message]:
+            if one.get("id") is None and "error" in one:
+                out.append(one["error"])
+    return out
+
+
+def is_depth_error(error: dict) -> bool:
+    return error.get("code") == -32700 and str(mcp.MAX_JSON_DEPTH) in str(error.get("data", ""))
 
 
 class Base(unittest.TestCase):
@@ -158,18 +182,192 @@ class ParseErrorTest(Base):
         self.assertEqual(by_id(lines)["2"]["result"], {})
 
     def test_deep_nesting_is_a_parse_error_and_the_server_reads_on(self):
+        # The real process, on whatever Python runs the suite: 100,000
+        # levels — valid JSON, which 3.14 and later decode when the stack is
+        # large — are the nesting limit's -32700, and the ping is answered.
         nested = b"[" * 100000 + b"]" * 100000
         done = self.run_server(nested + b"\n" + b'{"jsonrpc":"2.0","id":2,"method":"ping"}\n')
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertNotIn(b"Traceback", done.stderr)
         lines = answers(done.stdout)
-        self.assertEqual(lines[0]["error"]["code"], -32700)
+        self.assertEqual(len(lines), 2, lines)
+        errors = unaddressed(lines)
+        self.assertEqual(len(errors), 1, lines)
+        self.assertTrue(is_depth_error(errors[0]), errors)
         self.assertEqual(by_id(lines)["2"]["result"], {})
 
     def test_in_process_too(self):
         lines = self.serve_bytes(b"\xc3\x28\n" + b"[" * 50000 + b"\n" + b'{"jsonrpc":"2.0","id":9,"method":"ping"}\n')
-        self.assertEqual([m.get("error", {}).get("code") for m in lines[:2]], [-32700, -32700])
+        errors = unaddressed(lines)
+        self.assertEqual(sorted(e["code"] for e in errors), [-32700, -32700])
+        self.assertEqual(sum(1 for e in errors if e.get("data") == "the line is not UTF-8"), 1)
+        self.assertEqual(sum(1 for e in errors if is_depth_error(e)), 1)
         self.assertEqual(by_id(lines)["9"]["result"], {})
+
+
+
+# --- the nesting limit (2026-12-05) ------------------------------------------
+
+LIMIT = mcp.MAX_JSON_DEPTH
+
+
+def arrays(depth: int) -> str:
+    return "[" * depth + "]" * depth
+
+
+def objects(depth: int) -> str:
+    return '{"a":' * depth + "1" + "}" * depth
+
+
+class NestingScanTest(unittest.TestCase):
+    """`json_too_deep` alone: arrays and objects, the boundary, strings."""
+
+    def deep(self, text: str) -> bool:
+        return mcp.json_too_deep(text)
+
+    def test_the_limit_is_256_levels(self):
+        self.assertEqual(LIMIT, 256)
+
+    def test_arrays_at_and_past_the_limit(self):
+        self.assertFalse(self.deep(arrays(LIMIT)))
+        self.assertTrue(self.deep(arrays(LIMIT + 1)))
+        json.loads(arrays(LIMIT))      # the boundary is valid JSON Python decodes
+
+    def test_objects_at_and_past_the_limit(self):
+        self.assertFalse(self.deep(objects(LIMIT)))
+        self.assertTrue(self.deep(objects(LIMIT + 1)))
+        json.loads(objects(LIMIT))
+
+    def test_arrays_and_objects_count_together(self):
+        mixed = '[{"a":' * (LIMIT // 2) + "1" + "}]" * (LIMIT // 2)
+        self.assertFalse(self.deep(mixed))
+        self.assertTrue(self.deep("[" + mixed + "]"))
+        json.loads(mixed)
+
+    def test_many_shallow_brackets_are_not_deep(self):
+        wide = "[" + ",".join(["[]"] * 5000) + "," + ",".join(["{}"] * 5000) + "]"
+        self.assertFalse(self.deep(wide))
+        self.assertFalse(self.deep(arrays(LIMIT) + "," + arrays(LIMIT)))
+
+    def test_brackets_inside_strings_do_not_count(self):
+        for text in ('["' + "[" * 1000 + '"]',
+                     '{"k":"' + "{" * 1000 + '"}',
+                     '["a\\"' + "[" * 1000 + '"]',            # an escaped quote does not end the string
+                     '["\\\\\\"' + "{[" * 600 + '"]',          # \\ then \" — still inside
+                     '["\\u005b' + "[" * 1000 + '"]'):
+            with self.subTest(text=text[:12]):
+                json.loads(text)
+                self.assertFalse(self.deep(text))
+
+    def test_an_escaped_backslash_ends_the_string_and_the_brackets_after_it_count(self):
+        # "a\\" is a whole string: the brackets after it are structure.
+        self.assertFalse(self.deep('["a\\\\",' + arrays(LIMIT - 1) + "]"))
+        self.assertTrue(self.deep('["a\\\\",' + arrays(LIMIT) + "]"))
+        json.loads('["a\\\\",' + arrays(LIMIT - 1) + "]")
+
+    def test_a_stray_closing_bracket_never_hides_depth(self):
+        self.assertTrue(self.deep("]" * 50 + arrays(LIMIT + 1)))
+        self.assertTrue(self.deep("[" * (LIMIT + 1)))      # unclosed is deep too
+
+
+class NestingLimitTest(Base):
+    """The server's loop: the limit's -32700, then every kind of request."""
+
+    def request(self, ident, method: str, params: str | None = None) -> bytes:
+        text = '{"jsonrpc":"2.0","id":%s,"method":"%s"' % (json.dumps(ident), method)
+        if params is not None:
+            text += ',"params":' + params
+        return (text + "}\n").encode("utf-8")
+
+    def test_a_request_nested_to_the_limit_is_answered(self):
+        # The request (1) and its params (1) hold the rest: 256 in all.
+        at_limit = '{"x":' + arrays(LIMIT - 2) + "}"
+        lines = self.serve_bytes(self.request(1, "tools/list", at_limit) + self.request(2, "ping", at_limit))
+        got = by_id(lines)
+        self.assertIn("tools", got["1"]["result"])
+        self.assertEqual(got["2"]["result"], {})
+        self.assertEqual(unaddressed(lines), [])
+
+    def test_one_level_more_is_the_limits_parse_error(self):
+        past = '{"x":' + arrays(LIMIT - 1) + "}"
+        lines = self.serve_bytes(self.request(1, "tools/list", past) + self.request(2, "ping"))
+        errors = unaddressed(lines)
+        self.assertEqual(len(errors), 1, lines)
+        self.assertTrue(is_depth_error(errors[0]), errors)
+        self.assertEqual(errors[0]["message"], "Parse error")
+        got = by_id(lines)
+        self.assertNotIn("1", got, "a line that was not read has no id to answer")
+        self.assertEqual(got["2"]["result"], {})
+
+    def test_after_a_rejection_every_kind_of_request_is_answered(self):
+        data = (arrays(LIMIT + 1).encode() + b"\n"
+                + objects(LIMIT + 1).encode() + b"\n"
+                + self.request(3, "tools/list")
+                + b'{"jsonrpc":"2.0","method":"notifications/initialized"}\n'
+                + self.request(4, "ping")
+                + b'[{"jsonrpc":"2.0","id":5,"method":"ping"},{"jsonrpc":"2.0","id":6,"method":"tools/list"}]\n'
+                + b'{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":7}}\n'
+                + self.request(7, "tools/list")
+                + self.request("eight", "resources/list"))
+        lines = self.serve_bytes(data)
+        errors = unaddressed(lines)
+        self.assertEqual(len(errors), 2, lines)
+        self.assertTrue(all(is_depth_error(e) for e in errors), errors)
+        got = by_id(lines)
+        # A cancel for a request not yet sent names nothing and is forgotten:
+        # 7, sent after it, is answered.
+        self.assertEqual(set(got) - {"null"}, {"3", "4", "5", "6", "7", '"eight"'})
+        self.assertIn("tools", got["3"]["result"])
+        self.assertEqual(got["4"]["result"], {})
+        batch = [m for m in lines if isinstance(m, list)]
+        self.assertEqual(len(batch), 1, "the batch is answered as one array")
+        self.assertEqual({one["id"] for one in batch[0]}, {5, 6})
+        self.assertIn("resources", got['"eight"']["result"])
+
+    def test_a_deep_batch_is_rejected_whole(self):
+        deep_member = '{"jsonrpc":"2.0","id":1,"method":"ping","params":{"x":' + arrays(LIMIT) + "}}"
+        lines = self.serve_bytes(("[" + deep_member + "]\n").encode() + self.request(2, "ping"))
+        errors = unaddressed(lines)
+        self.assertEqual(len(errors), 1, lines)
+        self.assertTrue(is_depth_error(errors[0]))
+        self.assertEqual(set(by_id(lines)) - {"null"}, {"2"})
+
+    def test_an_injected_recursion_error_is_still_a_parse_error(self):
+        # A decoder that gives up on its own (3.12's, or any other) is the
+        # same one bad line: -32700, no id, and the server reads on.
+        real = json.loads
+
+        def loads(text, *args, **kwargs):
+            if isinstance(text, str) and '"boom"' in text:
+                raise RecursionError("injected")
+            return real(text, *args, **kwargs)
+
+        with mock.patch.object(mcp.json, "loads", side_effect=loads):
+            lines = self.serve_bytes(self.request("boom", "ping") + self.request(2, "ping")
+                                     + self.request(3, "tools/list")
+                                     + b'[{"jsonrpc":"2.0","id":4,"method":"ping"}]\n')
+        errors = unaddressed(lines)
+        self.assertEqual(errors, [{"code": -32700, "message": "Parse error"}])
+        got = by_id(lines)
+        self.assertEqual(got["2"]["result"], {})
+        self.assertIn("tools", got["3"]["result"])
+        self.assertEqual(got["4"]["result"], {})
+        self.assertNotIn(json.dumps("boom"), got)
+
+    def test_the_real_process_at_the_boundary(self):
+        at_limit = '{"x":' + arrays(LIMIT - 2) + "}"
+        past = '{"x":' + arrays(LIMIT - 1) + "}"
+        done = self.run_server(self.request(1, "ping", past) + self.request(2, "ping", at_limit)
+                               + self.request(3, "tools/list"))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertNotIn(b"Traceback", done.stderr)
+        lines = answers(done.stdout)
+        errors = unaddressed(lines)
+        self.assertEqual(len(errors), 1, lines)
+        self.assertTrue(is_depth_error(errors[0]))
+        got = by_id(lines)
+        self.assertEqual(got["2"]["result"], {})
+        self.assertIn("tools", got["3"]["result"])
 
 
 # --- r4-3 -------------------------------------------------------------------

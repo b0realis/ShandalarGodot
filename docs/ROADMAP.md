@@ -23009,6 +23009,147 @@ message (an older build of the same version: download it again). The
 README: the campaign packs, Get Card Packs... and Build from a 1997
 install... are no longer "on current main" (published since 0.70.11).
 
+## 2026-12-05 — the picture at a dungeon's door (0.70.21)
+
+The owner, of the dungeon door's pane (an "empty black stone"): "Is this
+the correct graphic?" It was 1997's own: `visit_dungeon` is CaveBkgd.pic,
+the ground the dungeon board is drawn on, and 1997 showed no picture at a
+dungeon's door at all (it went straight to the board); the install's
+unused `Dungeon.pic` is a developer's tile sheet. After real-size mockups
+the owner: "Can we make B and C randomly chosen and when players click
+enter the dungeon it goes to normal dungeon background as in A?" Ours:
+`DungeonDoorArt` gives the door one of two looks of 1997's pictures,
+drawn at random each time it opens and never on the adventure's dice:
+the ground lit up, or the stalagmites of Staceybk.pic (the cave a
+dungeon's card is found in) cut clear of its open book. The board keeps
+the dark ground; a plugin's own door picture stays; 1x and 2x skins
+alike; a skin without the pictures shows the door as before. Checked:
+the medallions and the door with the 0.70.20 2x skin (scale 2, the same
+layout as 1x). In 0.70.21.
+
+## 2026-12-05 — the MCP server's nesting limit (0.70.21)
+
+Reported against 67fd0fdc (0.70.20): `test_c2_f_net_mcp.py`'s
+`test_deep_nesting_is_a_parse_error_and_the_server_reads_on` failed on
+Python 3.14 and 3.15 with `KeyError: 'error'`. The line it sends, 100,000
+opening brackets and as many closing, is valid JSON: 3.12's decoder
+raised a RecursionError (the server's -32700), but 3.14 and later measure
+the C stack instead of counting calls, so with a large stack they decoded
+it and the server answered a batch's -32600 — after the ping, which the
+reader answers at once. Reproduced here on 3.14.4 and 3.15.2 under a
+64 MB stack (`ulimit -s`); at 8 MB they still overflowed and passed.
+Ours: `MAX_JSON_DEPTH` = 256 arrays and objects open at once, measured by
+`json_too_deep` (one pass, no recursion, brackets inside strings not
+counted) before the line is decoded: past it the line is -32700 `Parse
+error` with `data` naming the limit and `id: null`, and the server reads
+on; the decoder's own RecursionError stays a -32700. The tests match
+answers by id (a batch's inside its array) and keep the real subprocess
+run. Checked: the three MCP test modules on 3.12.13, 3.14.4 and 3.15.2,
+and `test_c2_f_net_mcp.py` under 8 MB, 64 MB and unlimited stacks on
+each. AGENTS.md states the limit and the match-by-id rule.
+
+## 2026-12-05 — the opening shuffle, seen (opt-in) (0.70.21)
+
+The owner: "The original had a deck mix animation with a card mixing
+sound at the beginning of match. Maybe we can try to implement it (as a
+tween or code-made animation) with og sound. And keep it as a pure
+opt-in option with setting in options." What 1997 did (rlerrr's matching
+decompilation, the duel's library window on its shuffle message;
+described, not copied): `Shuffle.wav`, then a row of card backs laid out
+of the library to the right, each 15% of a card further on — a third of
+the library's cards, at least five, at most a hundred — and taken back
+from the right end, with no timer. Ours: `ShuffleFan`, the same row out
+of both libraries at once on a clock of about a second, between the
+splash's `Go!` and the coin (the splash hid the table where the sound
+played), taking no input. Options → Shuffle animation, off unless
+chosen (`shuffle_animation`); off, the duel opens as before, the sound
+alone. A LAN table shows it too. Never headless. Checked in a window:
+two rows of eleven, out and back before the coin.
+
+## 2026-12-05 — the MCP review: the server, and what a model reads (0.70.21)
+
+The owner: "go over our MCP and check for problems an possible
+optimisations and implement any fixes and optimisations. Also check that
+the potential AI model playing has good state information on the table
+before making a decision." Two read-only reviewers, one per question.
+
+The server (nine findings, two reproduced with the fake door): a SIGTERM
+after the client had closed its input raised through `serve`'s shutdown
+and the Lab's child played on — now the call is cancelled and the
+shutdown finishes (and the signal's code, 143; Ctrl-C does the same,
+130, where it had waited for the whole run and ended in a traceback; the
+first fix emptied the queue of its end marker and hung, caught by the
+new test); a `referee_start`/`join`/`host` cancelled while opening left a
+referee running out of the client's reach — closed now; finished games
+kept every board and the menu's probe cache for the server's life —
+released, 32 kept; a kept referee became a zombie — reaped; a late cancel
+grew `cancelled_ids` for ever, `1` and `1.0` were one id running and two
+queued, a batch's cancel waited behind its batch — a cancel now names a
+queued or running request by one key; `referee_resume {game, text}` on an
+open game ignored `text`; `list_decks` walked the workspace's runs and
+games on every page; AGENTS.md's argument lists lacked `text` and
+`timeout`. Refused: treating an explicit `null` as an unset argument —
+`test_play_guide_rejects_invalid_chapters` pins that a null is refused.
+The per-decision path measured fast (a real 32 KB decision: parse
+0.18 ms, brief 0.02 ms, compact 0.04 ms).
+
+What a model reads (fifteen findings; the wire view already carried
+nearly all of it): a LAN table's numbers came as floats (`life 18.0`,
+`2.0/2.0`) and the menu's observation dropped every keyword — read whole
+now; a creature in hand had no P/T; an attacker whose blocker had died
+read as unblocked; a blocker named only its first attacker; bands,
+granted keywords, haste (shown `sick`), a protection changed by Sleight
+of Mind, a stolen card's owner, shields, the rules flags, a non-basic
+land's text and storage counters were missing; card texts were cut at
+80 characters (half of them); the seats' names, the rules preset and
+switches, the turn limit, poison and the effects on a player were not
+in the text; stack targets had no handles; the journal was half step
+lines; nothing said what had left the battlefield since the last
+decision. All said now (AGENTS.md lists them; the play guide says to
+read the brackets). Left for a protocol bump (LAN 34): tokens are not
+marked on the wire, costs shown are printed costs (Gloom, Helm of
+Awakening), and the journal has no line for a bounce, an exile or a
+counter.
+
+Checked: the five MCP test modules on Python 3.12.13, 3.14.4 and 3.15.2;
+the live half (`SHANDALAR_MCP_LIVE=1`) against the real engine.
+
+## 2026-12-05 — Ironman (0.70.21)
+
+The owner, after a look at how it could be done: "Yes build it: 1. Delete
+save 2. Fallen list 3. Allow export for keepsake and guard import. 4. Only
+the hardest difficulty at default. 5. Implement a small ironman option
+toggle button besides the Adventure button (between adventure and
+randomise)", then for its face "small red ironman logo … the narrowest
+option" — ours, a red figure drawn in code (the supplied picture is the
+IRONMAN triathlon's trademark and does not ship). 1997 was never Ironman:
+its ends (no card to stake, the Spell of Dominion; the final battle a 1997
+slip) left every manual save to load again, and a hero never died of
+hunger. Ours (`Ironman`, `IronmanDuels`): one save per adventure, written
+as the world already writes it (Ctrl+S writes it too; no slots, no
+Quickslot, no Ctrl+L); a duel's start writes the save at once with the
+duel marked, and a save that opens still marked — left for the main menu,
+closed, crashed — settles it as lost by its kind's own loss (a meeting, a
+lair, a ruled town, a dungeon or castle room, a plugin's duel); the final
+battle One life; the adventure's loss deletes every file of it and puts
+the hero first in the Hall of Fame's Fallen (shown by the Hall's own
+button); each save counted, the Hall keeping the last count, so a `.bak`,
+a copy put back or an old export does not open, nor a fallen one — and an
+import on a computer that never knew the adventure goes in, a keepsake.
+On by default at Wizard only. Checked end to end in the real game: a creature's duel begun, the
+game quit mid-duel, the save opened — the duel lost, the stake gone, said
+on the world's line, the copy from before refused. Save format 9 kept.
+
+## 2026-12-05 — Version 0.70.21
+
+Version 0.70.21 (Android version code 70021). Its notes are
+`docs/releases/0.70.21.md`. The owner: "Bump version". It holds what came
+after the published 0.70.20: Ironman, the opening shuffle (opt-in), the
+picture at a dungeon's door, the MCP server's nesting limit and the MCP
+review. LAN stays protocol 33 and saves stay v9.
+`SgCompatibility.RULES_REVISION` is unchanged: the version number in the
+fingerprint already parts 0.70.21 from 0.70.20.
+
 ## Standing quality gates
 
 - `./run_tests.sh` green on every commit; new code ships with tests.

@@ -40,6 +40,18 @@ const EMPTY := "No adventure has been won yet. Free Shandalar from the five wiza
 const DAMAGED := "The Hall of Fame could not be read: its file is damaged, or was written by a newer version of the game. It is kept untouched until the Hall is next written, and then set aside beside the new one."
 const DONE := "Done"
 const ONE_LIFE := "One life"
+const IRONMAN := "Ironman"
+## THE FALLEN (the owner, 2026-12-05: "Fallen list"): the Ironman
+## adventures lost, newest first ([method HallOfFame.fallen]), shown in the
+## same pane by its own button.
+const FALLEN_TITLE := "The Fallen"
+const FALLEN_ABOUT := "Every Ironman adventure lost, newest first: its one save is gone, and the hero stands here."
+const FALLEN_EMPTY := "No Ironman hero has fallen."
+const FALLEN_BUTTON := "The Fallen"
+const HALL_BUTTON := "Hall of Fame"
+## What ended a fallen adventure ([constant HallOfFame.FALLEN_CAUSES]).
+const CAUSES := {"no ante": "No card to stake", "dominion": "Dominion", "final battle": "Final battle",
+	"left": "Left the final battle", "": "Fell"}
 ## The columns: header words and widths (the face has no header).
 const COLUMNS := [["", 34.0], ["", 34.0], ["Hero", 210.0], ["Color", 64.0], ["Level", 150.0],
 	["Banished for", 120.0], ["Days", 64.0], ["Wins", 56.0], ["Won on", 104.0]]
@@ -60,6 +72,12 @@ var choices: Array = [["done", DONE]]
 ## when none were given.
 var entries: Array[Dictionary] = []
 var _given := false
+## Whether the fallen list is shown in place of the Hall's lines.
+var showing_fallen := false
+var _title: Label
+var _about: Label
+var _list: VBoxContainer
+var _fallen_button: Button
 var _rows: VBoxContainer
 var _scroll: ScrollContainer
 var _choices: HBoxContainer
@@ -99,44 +117,29 @@ func _ready() -> void:
 	column.add_theme_constant_override("separation", 8)
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(column)
-	var title := PaneStyle.title(TITLE, 28)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	column.add_child(title)
-	var about := PaneStyle.label(ABOUT, 14, PaneStyle.DIM)
-	about.name = "About"
-	about.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	column.add_child(about)
-	if entries.is_empty():
-		var unread := not _given and HallOfFame.damaged()
-		var none := PaneStyle.wrapped(DAMAGED if unread else EMPTY, 17, _width() * 0.7)
-		none.name = "Empty"
-		none.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		none.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		column.add_child(none)
-	else:
-		column.add_child(_line(_header(), false, "Header"))
-		_scroll = ScrollContainer.new()
-		_scroll.name = "Lines"
-		_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-		_scroll.add_theme_stylebox_override("panel", PaneStyle.well(4.0))
-		_rows = VBoxContainer.new()
-		_rows.name = "Rows"
-		_rows.add_theme_constant_override("separation", 2)
-		_rows.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_scroll.add_child(_rows)
-		column.add_child(_scroll)
-		for i in entries.size():
-			var row := _line(_cells(i + 1, entries[i]), String(entries[i].get("id", "")) == lit and lit != "",
-				"Line_%d" % (i + 1))
-			_rows.add_child(row)
-			if String(entries[i].get("id", "")) == lit and lit != "":
-				_lit_row = row
-		_fit_scroll()
+	_title = PaneStyle.title(TITLE, 28)
+	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	column.add_child(_title)
+	_about = PaneStyle.label(ABOUT, 14, PaneStyle.DIM)
+	_about.name = "About"
+	_about.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	column.add_child(_about)
+	_list = VBoxContainer.new()
+	_list.name = "List"
+	_list.add_theme_constant_override("separation", 8)
+	_list.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_child(_list)
+	_fill()
 	_choices = HBoxContainer.new()
 	_choices.name = "Choices"
 	_choices.alignment = BoxContainer.ALIGNMENT_CENTER
 	_choices.add_theme_constant_override("separation", int(12 * k))
 	_choices.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# The fallen list's door, while it has a line (the pane's own choice).
+	if not _given and not HallOfFame.fallen().is_empty():
+		_fallen_button = PaneStyle.button(FALLEN_BUTTON, "Choice_fallen", k)
+		_fallen_button.pressed.connect(func() -> void: show_fallen(not showing_fallen))
+		_choices.add_child(_fallen_button)
 	for choice in choices:
 		var button := PaneStyle.button(String(choice[1]), "Choice_" + String(choice[0]), k)
 		button.pressed.connect(func() -> void: chosen.emit(String(choice[0])))
@@ -198,11 +201,65 @@ func _show_lit() -> void:
 func _header() -> Array[Control]:
 	var out: Array[Control] = []
 	for column in COLUMNS:
-		out.append(PaneStyle.label(String(column[0]), 14, PaneStyle.DIM))
+		var words := String(column[0])
+		if showing_fallen:
+			words = {"Banished for": "Cause", "Won on": "Fell on"}.get(words, words)
+		out.append(PaneStyle.label(words, 14, PaneStyle.DIM))
 	return out
 
 
-## Line [param place]'s cells for [param entry].
+## THE FALLEN SHOWN ([param on]) in place of the Hall's lines, or the
+## Hall again.
+func show_fallen(on: bool) -> void:
+	showing_fallen = on
+	_lit_row = null
+	_fill()
+	if _fallen_button != null:
+		_fallen_button.text = HALL_BUTTON if on else FALLEN_BUTTON
+
+
+## THE LIST as it is chosen: the Hall's lines, or the fallen ([member
+## showing_fallen]); the title and the words over it with it.
+func _fill() -> void:
+	for child in _list.get_children():
+		_list.remove_child(child)
+		child.queue_free()
+	_scroll = null
+	_rows = null
+	_title.text = FALLEN_TITLE if showing_fallen else TITLE
+	_about.text = FALLEN_ABOUT if showing_fallen else ABOUT
+	var shown: Array[Dictionary] = HallOfFame.fallen() if showing_fallen else entries
+	if shown.is_empty():
+		var unread := not showing_fallen and not _given and HallOfFame.damaged()
+		var none := PaneStyle.wrapped(FALLEN_EMPTY if showing_fallen else DAMAGED if unread else EMPTY, 17,
+			_width() * 0.7)
+		none.name = "Empty"
+		none.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		none.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		_list.add_child(none)
+		return
+	_list.add_child(_line(_header(), false, "Header"))
+	_scroll = ScrollContainer.new()
+	_scroll.name = "Lines"
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.add_theme_stylebox_override("panel", PaneStyle.well(4.0))
+	_rows = VBoxContainer.new()
+	_rows.name = "Rows"
+	_rows.add_theme_constant_override("separation", 2)
+	_rows.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_scroll.add_child(_rows)
+	_list.add_child(_scroll)
+	for i in shown.size():
+		var mine := not showing_fallen and String(shown[i].get("id", "")) == lit and lit != ""
+		var row := _line(_cells(i + 1, shown[i]), mine, "Line_%d" % (i + 1))
+		_rows.add_child(row)
+		if mine:
+			_lit_row = row
+	_fit_scroll()
+
+
+## Line [param place]'s cells for [param entry] (a fallen line's cause in
+## the score's place, its date the day it fell).
 func _cells(place: int, entry: Dictionary) -> Array[Control]:
 	var out: Array[Control] = []
 	var number := PaneStyle.label(str(place), 16, PaneStyle.GOLD)
@@ -223,10 +280,16 @@ func _cells(place: int, entry: Dictionary) -> Array[Control]:
 	var color := AdventureSetup.color_row(String(entry.get("color", "")))
 	out.append(PaneStyle.label(String(color.get("name", "")), 15, PaneStyle.INK))
 	var level := String(AdventureSetup.DIFFICULTIES[clampi(int(entry.get("difficulty", 0)), 0, 3)])
-	if String(entry.get("life_rule", "")) == AdventurePlayer.LIFE_ONE:
+	if showing_fallen or bool(entry.get("ironman", false)):
+		level += " · " + IRONMAN
+	elif String(entry.get("life_rule", "")) == AdventurePlayer.LIFE_ONE:
 		level += " · " + ONE_LIFE
 	out.append(PaneStyle.label(level, 15, PaneStyle.INK))
-	out.append(PaneStyle.label("%d years" % int(entry.get("score", 0)), 16, PaneStyle.GOLD))
+	if showing_fallen:
+		out.append(PaneStyle.label(String(CAUSES.get(String(entry.get("cause", "")), CAUSES[""])), 15,
+			PaneStyle.GOLD))
+	else:
+		out.append(PaneStyle.label("%d years" % int(entry.get("score", 0)), 16, PaneStyle.GOLD))
 	out.append(PaneStyle.label(str(int(entry.get("days", 0))), 15, PaneStyle.INK))
 	out.append(PaneStyle.label(str(int(entry.get("wins", 0))), 15, PaneStyle.INK))
 	out.append(PaneStyle.label(AdventurePlayer.local_time(String(entry.get("date", ""))).left(10), 14,

@@ -264,6 +264,15 @@ The MCP door's `referee_*` tools put a seat at a table the engine referees;
   ones carry only changed life (`life_was`), hand, battlefield, graveyard,
   stack and the journal lines since the last answer. Ask `full` whenever a
   delta leaves a question open.
+- **Read the table's own lines before the cards.** The compact text opens with
+  `RULES:` (mana burn, the 1997 timings, the legend rule, the turn after which
+  the game ends with no winner) and `SINCE YOUR LAST DECISION:` (life that
+  moved, what arrived, what left the battlefield or was exiled). The brackets
+  after a permanent say what its printed text no longer tells you: a granted
+  keyword or haste, a protection changed by a text change, `owned by you` on
+  a creature the opponent took, `blocked (its blocker is gone)` — that
+  attacker deals no damage without trample — and its shields. Trust the
+  brackets over the printed text.
 - **A kept game outlives the client.** `referee_start`/`referee_join` with
   `keep: true` leaves the referee listening after this client goes; a new
   client lists it through `referee_resume {}` and takes it up with

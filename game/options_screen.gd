@@ -174,6 +174,22 @@ func _ready() -> void:
 
 	_add_coin_toss_section(content)
 
+	# `[QoL]` THE OPENING SHUFFLE, SEEN (the owner, 2026-12-05: "keep it as
+	# a pure opt-in option with setting in options") — off unless chosen;
+	# the next duel reads it ([ShuffleFan]).
+	var shuffle := CheckButton.new()
+	shuffle.name = "ShuffleAnimation"
+	shuffle.text = "Shuffle animation"
+	shuffle.tooltip_text = "As a duel opens, each library lays a row of " \
+		+ "its card backs out and gathers them back, with the 1997 " \
+		+ "shuffle sound, as the 1997 game did. About a second. Off: the " \
+		+ "sound alone."
+	shuffle.button_pressed = DuelOptions.shuffle_animation()
+	shuffle.toggled.connect(func(on: bool) -> void:
+		DuelOptions.set_shuffle_animation(on))
+	UiChrome.shadowed_button(shuffle)
+	content.add_child(shuffle)
+
 	_add_rules_section(content)
 
 	content.add_child(UiChrome.body_label("AI pace in duels (seconds/action):"))

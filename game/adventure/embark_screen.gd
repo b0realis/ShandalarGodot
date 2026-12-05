@@ -368,6 +368,19 @@ var _note: Label
 var adventure_button: Button
 var leave_button: Button
 var randomize_button: Button
+## IRONMAN'S TOGGLE, between Randomize and Adventure (the owner, 2026-12-05:
+## "a small ironman option toggle button besides the Adventure button";
+## then "Lets go with small red ironman logo anyway - it is the narrowest
+## option"): a square stone button wearing a small red figure, drawn here
+## ([method ironman_icon]) — ours, a plain pictogram, not a trademark's
+## mark; bright while on, faint while off. [method choose_ironman].
+var ironman_button: Button
+const IRONMAN_RED := Color8(212, 24, 24)
+const IRONMAN_SIZE := Vector2(46, 46)
+const IRONMAN_ICON := 30
+static var _ironman_icon: ImageTexture
+const IRONMAN_TIP_ON := "Ironman is ON: one save, written as you go — no save slots, no Quickslot. Leave or close the game during a duel and that duel is lost. Lose the adventure and its save is deleted, and your hero goes to the Hall of Fame's fallen list. The final battle is One life. Click to turn it off."
+const IRONMAN_TIP_OFF := "Ironman is off: save where you like, load any save. Click to play Ironman: one save, a duel cannot be fought again, and losing the adventure deletes its save. On by default at Wizard."
 
 
 func _ready() -> void:
@@ -1024,9 +1037,13 @@ func choose_life_rule(rule: String) -> void:
 func _show_life_rule() -> void:
 	if _life_rule == null:
 		return
-	_life_rule.select(maxi(AdventurePlayer.LIFE_RULES.find(setup.life_rule), 0))
-	_life_rule.tooltip_text = String(LIFE_TIPS.get(setup.life_rule, ""))
-	_explain_line("LifeRule", String(LIFE_LINES.get(setup.life_rule, "")), _life_rule.tooltip_text)
+	# Ironman plays the final battle under One life, whatever was chosen.
+	var shown := AdventurePlayer.LIFE_ONE if setup.ironman else setup.life_rule
+	_life_rule.select(maxi(AdventurePlayer.LIFE_RULES.find(shown), 0))
+	_life_rule.disabled = setup.ironman
+	_life_rule.tooltip_text = String(LIFE_TIPS.get(shown, "")) + \
+		(" Ironman plays it so." if setup.ironman else "")
+	_explain_line("LifeRule", String(LIFE_LINES.get(shown, "")), _life_rule.tooltip_text)
 	_show_settings_summary()
 
 
@@ -1461,7 +1478,7 @@ func _fence_settings() -> void:
 static func settings_line(chosen: AdventureSetup) -> String:
 	var parts: Array[String] = [String(SIEGE_SHORT[AdventurePlayer.sieges_of(chosen.sieges)]),
 		String(CREATURE_SHORT[AdventurePlayer.creatures_of(chosen.creatures)]),
-		String(LIFE_SHORT[AdventurePlayer.life_rule_of(chosen.life_rule)])]
+		String(LIFE_SHORT[(AdventurePlayer.LIFE_ONE if chosen.ironman else AdventurePlayer.life_rule_of(chosen.life_rule))])]
 	if RULE_SHORT.has(chosen.card_rule):
 		parts.append(String(RULE_SHORT[chosen.card_rule]))
 	if chosen.life_start == AdventurePlayer.START_BASE:
@@ -1485,7 +1502,7 @@ static func settings_line(chosen: AdventureSetup) -> String:
 ## tooltip).
 static func settings_words(chosen: AdventureSetup) -> String:
 	var lines: Array[String] = [
-		"Final battle: %s" % LIFE_NAMES[AdventurePlayer.life_rule_of(chosen.life_rule)],
+		"Final battle: %s" % LIFE_NAMES[(AdventurePlayer.LIFE_ONE if chosen.ironman else AdventurePlayer.life_rule_of(chosen.life_rule))],
 		"Card rule: %s" % RULE_NAMES.get(chosen.card_rule, ""),
 		"Ban list: %s%s" % [BAN_NAMES[ClassicBans.key_of(chosen.ban_list)],
 			"" if chosen.card_rule == AdventurePlayer.RULE_CLASSIC else " (read only by the Classic MTG rules)"],
@@ -1548,6 +1565,21 @@ func _build_buttons() -> Control:
 	randomize_button.tooltip_text = "Draw every choice on this screen at random, then change any of them before you set out."
 	randomize_button.pressed.connect(randomize_all)
 	row.add_child(randomize_button)
+	ironman_button = UiChrome.menu_button("", IRONMAN_SIZE)
+	ironman_button.name = "Ironman"
+	ironman_button.toggle_mode = true
+	ironman_button.icon = ironman_icon()
+	ironman_button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ironman_button.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
+	# The figure bright while on, faint while off: the face says the state.
+	for state in ["icon_pressed_color", "icon_hover_pressed_color", "icon_focus_color"]:
+		ironman_button.add_theme_color_override(state, Color.WHITE)
+	for state in ["icon_normal_color", "icon_hover_color"]:
+		ironman_button.add_theme_color_override(state, Color(1, 1, 1, 0.38))
+	ironman_button.add_theme_color_override("icon_disabled_color", Color(1, 1, 1, 0.2))
+	ironman_button.toggled.connect(choose_ironman)
+	row.add_child(ironman_button)
+	_show_ironman()
 	adventure_button = UiChrome.menu_button("Adventure", Vector2(220, 46), 24, 0.6)
 	adventure_button.name = "Adventure"
 	adventure_button.tooltip_text = "Make the world and set out."
@@ -1648,7 +1680,52 @@ func choose_color(key: String) -> void:
 
 func choose_difficulty(level: int) -> void:
 	setup.difficulty = level
+	# Each difficulty brings Ironman's default with it (on at Wizard); the
+	# IM button changes it after.
+	setup.ironman = AdventureSetup.ironman_default(level)
 	_show_difficulty()
+	_show_ironman()
+
+
+## THE IRONMAN FIGURE, [constant IRONMAN_ICON] pixels square: a round head
+## over a body whose legs a straight cut parts, in [constant IRONMAN_RED] —
+## drawn four times as large and shrunk, so its edges are smooth. Made once.
+static func ironman_icon() -> ImageTexture:
+	if _ironman_icon != null:
+		return _ironman_icon
+	var big := IRONMAN_ICON * 4
+	var img := Image.create(big, big, false, Image.FORMAT_RGBA8)
+	var head := Vector2(0.5, 0.2) * big
+	var radius := 0.15 * big
+	var body := Rect2(Vector2(0.25, 0.39) * big, Vector2(0.5, 0.56) * big)
+	var round := 0.1 * big
+	var cut := Rect2(Vector2(0.455, 0.7) * big, Vector2(0.09, 0.26) * big)
+	for y in big:
+		for x in big:
+			var p := Vector2(x + 0.5, y + 0.5)
+			var inside := p.distance_to(head) <= radius
+			if not inside and body.has_point(p) and not cut.has_point(p):
+				# The body's corners rounded.
+				var corner := p.clamp(body.position + Vector2(round, round), body.end - Vector2(round, round))
+				inside = p.distance_to(corner) <= round
+			if inside:
+				img.set_pixel(x, y, IRONMAN_RED)
+	img.resize(IRONMAN_ICON, IRONMAN_ICON, Image.INTERPOLATE_LANCZOS)
+	_ironman_icon = ImageTexture.create_from_image(img)
+	return _ironman_icon
+
+
+## Ironman chosen ([param on]) or not ([member AdventureSetup.ironman]).
+func choose_ironman(on: bool) -> void:
+	setup.ironman = on
+	_show_ironman()
+
+
+func _show_ironman() -> void:
+	if ironman_button != null:
+		ironman_button.set_pressed_no_signal(setup.ironman)
+		ironman_button.tooltip_text = IRONMAN_TIP_ON if setup.ironman else IRONMAN_TIP_OFF
+	_show_life_rule()
 
 
 ## A pack's box ticked or unticked. Unticked, the plugins that need it go
@@ -1807,6 +1884,7 @@ func randomize_all(rng: RandomNumberGenerator = null) -> void:
 		rng.randi_range(0, _playmat_color.item_count - 1)))
 	setup.playmat_type = _playmat_type.get_item_text(rng.randi_range(0, _playmat_type.item_count - 1))
 	setup.difficulty = rng.randi_range(0, AdventureSetup.DIFFICULTIES.size() - 1)
+	setup.ironman = AdventureSetup.ironman_default(setup.difficulty)
 	setup.figure_colors = HeroColors.random(rng)
 	var time := "%02d%02d%02d" % [rng.randi_range(0, 23), rng.randi_range(0, 59), rng.randi_range(0, 59)]
 	setup.seed_text = "240000" if time == "000000" else time
@@ -1838,6 +1916,7 @@ func _show_all() -> void:
 	_show_color()
 	_show_playmat()
 	_show_difficulty()
+	_show_ironman()
 	_show_pack_mode()
 	_show_plugins_button()
 
@@ -2029,10 +2108,11 @@ func show_generating() -> void:
 	hold.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(hold)
 	var strip_height := maxf(_bar.size.y, 46.0)
-	for item in [leave_button, _seed_row, randomize_button, adventure_button]:
+	for item in [leave_button, _seed_row, randomize_button, ironman_button, adventure_button]:
 		(item as Control).visible = false
 	leave_button.disabled = true
 	randomize_button.disabled = true
+	ironman_button.disabled = true
 	adventure_button.disabled = true
 	_wait = HBoxContainer.new()
 	_wait.name = "Conjuration"
@@ -2076,10 +2156,11 @@ func _stop_generating() -> void:
 	var hold := get_node_or_null(^"HoldStill")
 	if hold != null:
 		hold.queue_free()
-	for item in [leave_button, _seed_row, randomize_button, adventure_button]:
+	for item in [leave_button, _seed_row, randomize_button, ironman_button, adventure_button]:
 		(item as Control).visible = true
 	leave_button.disabled = false
 	randomize_button.disabled = false
+	ironman_button.disabled = false
 	adventure_button.disabled = false
 	_leaving = false
 

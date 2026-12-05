@@ -137,7 +137,11 @@ static func _duel(sites: DataSites, screen: Node, site_key: String, action: Stri
 		return
 	var deck_name := String(foe.get("deck_name", ""))
 	var config: DuelConfig = PluginJourney.foe_config(player, foe, deck_name if deck_name != "" else String(sites.site(site_key).get("name", site_key)))
-	screen.autosave()
+	if Ironman.on(player):
+		Ironman.begin_duel(player, {"kind": IronmanDuels.SITE, "id": sites.id, "site": site_key, "action": action,
+			"cost": cost}, IronmanDuels.save_of(screen))
+	else:
+		screen.autosave()
 	_refresh_hud(screen)
 	var host := WorldDuels.host(screen, config, String(foe.get("name", "")), sites.say("site.duel_leave_question"))
 	host.ended.connect(func(report: DuelReport) -> void: _duel_over(sites, screen, site_key, action, cost, report), CONNECT_ONE_SHOT)
@@ -148,6 +152,7 @@ static func _duel(sites: DataSites, screen: Node, site_key: String, action: Stri
 ## saved, its music back, and the result's pane shown.
 static func _duel_over(sites: DataSites, screen: Node, site_key: String, action: String, cost: int, report: DuelReport) -> void:
 	var player: AdventurePlayer = screen.player
+	Ironman.end_duel(player)
 	player.clear_duel_gifts()
 	var won := report != null and report.finished and report.result == DuelReport.WIN
 	# The duel's owner changes for good, as every adventure duel's ([method

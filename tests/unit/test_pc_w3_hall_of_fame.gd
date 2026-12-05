@@ -49,7 +49,7 @@ func test_a_won_adventures_line() -> void:
 	var line := HallOfFame.entry_of(_won("a-1", 4160, 3, 40))
 	assert_eq(line, {"id": "a-1", "name": "Hero a-1", "portrait": "keleena", "color": "blue",
 		"difficulty": 3, "score": 4160, "days": 40, "wins": 42, "date": "2026-10-27T20:00:00Z",
-		"seed_text": "2468", "life_rule": AdventurePlayer.LIFE_RELOAD, "attempts": 1})
+		"seed_text": "2468", "life_rule": AdventurePlayer.LIFE_RELOAD, "attempts": 1, "ironman": false})
 
 
 func test_the_hall_is_written_and_read_best_first() -> void:

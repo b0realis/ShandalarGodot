@@ -303,6 +303,24 @@ const LIFE_RELOAD := "reload allowed"
 const LIFE_ONE := "one life"
 const LIFE_RULES: Array[String] = [LIFE_RELOAD, LIFE_ONE]
 var life_rule := LIFE_RELOAD
+## IRONMAN (the owner, 2026-12-05; chosen at the Embark, [member
+## AdventureSetup.ironman]; [Ironman]): ONE SAVE, the running one, written
+## as the adventure goes — no slots, no Quickslot, no quickload; A DUEL
+## CANNOT BE LEFT TO BE FOUGHT AGAIN — leaving or closing the game during
+## one, or a crash, counts as its loss when the save is next opened
+## ([member duel_under_way]); THE ADVENTURE'S LOSS DELETES ITS SAVE and
+## writes a line in the Hall of Fame's fallen list. The final battle is
+## "One life". A save from before: off.
+var ironman := false
+## THE DUEL UNDER WAY of an Ironman adventure: `{kind, ...}` saved as a
+## duel begins ([method Ironman.begin_duel]) and cleared as its result is
+## applied — a save that opens with it set settles the duel as lost
+## ([method Ironman.on_load]). `{}` when none.
+var duel_under_way := {}
+## AN IRONMAN SAVE'S COUNT, one up at every save: the Hall of Fame keeps the
+## adventure's last ([method HallOfFame.ironman_count]), and a copy older
+## than it does not open ([method Ironman.stale]).
+var save_count := 0
 ## The card hold ([constant CARD_HOLDS]; [method bag_room]).
 var card_hold := HOLD_1997
 ## THE BAN LIST the Classic MTG rules read ([constant RULE_CLASSIC];
@@ -610,6 +628,9 @@ static func begin(record: Dictionary, made: ShandalarWorld) -> AdventurePlayer:
 	player.difficulty = int(record.get("difficulty", 0))
 	player.card_rule = card_rule_of(record.get("card_rule"), record.get("copy_limit", true))
 	player.life_rule = life_rule_of(record.get("life_rule"))
+	player.ironman = _flag(record.get("ironman"))
+	if player.ironman:
+		player.life_rule = LIFE_ONE
 	player.card_hold = card_hold_of(record.get("card_hold"))
 	player.ban_list = ClassicBans.key_of(record.get("ban_list"))
 	player.all_trader_cards = _flag(record.get("all_trader_cards"))
@@ -1067,6 +1088,7 @@ func to_dict(include_regions := true) -> Dictionary:
 			"figure_colors": figure_colors, "color": color,
 			"difficulty": difficulty, "difficulty_name": difficulty_name(),
 			"card_rule": card_rule, "copy_limit": card_rule != RULE_SHIPPED, "life_rule": life_rule,
+			"ironman": ironman, "duel_under_way": duel_under_way, "save_count": save_count,
 			"card_hold": card_hold, "ban_list": ban_list, "all_trader_cards": all_trader_cards,
 			"sieges": sieges,
 			"creatures": creatures, "life_start": life_start, "ascetic": ascetic,
@@ -1228,6 +1250,13 @@ static func _read_hero(player: AdventurePlayer, hero: Dictionary) -> void:
 	# third rule: the on/off copy limit it kept.
 	player.card_rule = card_rule_of(hero.get("card_rule"), hero.get("copy_limit", true))
 	player.life_rule = life_rule_of(hero.get("life_rule"))
+	# Ironman (2026-12-05): absent, off.
+	player.ironman = _flag(hero.get("ironman"))
+	if player.ironman:
+		player.life_rule = LIFE_ONE
+	var under_way: Variant = hero.get("duel_under_way")
+	player.duel_under_way = (under_way as Dictionary).duplicate(true) if under_way is Dictionary else {}
+	player.save_count = maxi(_number(hero.get("save_count")), 0)
 	# A save from before the Embark's card hold and ban list (2026-10-28):
 	# the 1997 limit it played by, and the default list.
 	player.card_hold = card_hold_of(hero.get("card_hold"))
@@ -2043,6 +2072,7 @@ func save(path := "") -> String:
 		return ""
 	var before := saved
 	saved = Time.get_datetime_string_from_system(true) + "Z"
+	Ironman.count(self)
 	var data := to_dict()
 	if SaveSlots.slot_of(kind_of(path)) <= 0:
 		(data["adventure"] as Dictionary)["slot_name"] = ""
@@ -2053,6 +2083,7 @@ func save(path := "") -> String:
 		push_warning("AdventurePlayer: cannot write %s" % path)
 		return ""
 	_remember(path, bytes, data)
+	Ironman.written(data)
 	return path
 
 
@@ -2148,6 +2179,7 @@ func save_later(path := "", then := Callable()) -> void:
 	job.before = saved
 	saved = Time.get_datetime_string_from_system(true) + "Z"
 	job.stamp = saved
+	Ironman.count(self)
 	var data := to_dict()
 	if SaveSlots.slot_of(kind_of(path)) <= 0:
 		(data["adventure"] as Dictionary)["slot_name"] = ""
@@ -2223,6 +2255,7 @@ static func _unhook_saves() -> void:
 static func _save_finished(job: SaveJob) -> void:
 	if job.ok:
 		_remember(job.path, job.bytes, job.data)
+		Ironman.written(job.data)
 	else:
 		var hero: Variant = job.player.get_ref() if job.player != null else null
 		if hero is AdventurePlayer and (hero as AdventurePlayer).saved == job.stamp:
@@ -2303,7 +2336,7 @@ const LIST_CACHE_MOST := 4000
 const LIST_CACHE_BYTES := 4 << 20
 ## The fields of a save's line ([method _summary]).
 const LINE_FIELDS: Array[String] = ["slot_name", "days", "gold", "id", "name", "color", "difficulty",
-	"saved", "seed_text", "ended", "score", "life_rule", "at_door"]
+	"saved", "seed_text", "ended", "score", "life_rule", "at_door", "ironman"]
 ## Whether this run has read [constant LIST_CACHE], and whether [member
 ## _read] knows what that file does not.
 static var _list_cache_read := false
@@ -2378,7 +2411,8 @@ static func _cached_line(value: Variant) -> Variant:
 		"difficulty": clampi(_number(row["difficulty"]), 0, 3), "saved": _text(row["saved"]),
 		"seed_text": _text(row["seed_text"]), "ended": how,
 		"score": _number(row["score"]) if how == ENDED_WON else 0,
-		"life_rule": life_rule_of(row["life_rule"]), "at_door": row["at_door"] is bool and bool(row["at_door"])}
+		"life_rule": life_rule_of(row["life_rule"]), "at_door": row["at_door"] is bool and bool(row["at_door"]),
+		"ironman": row["ironman"] is bool and bool(row["ironman"])}
 
 
 ## THE LINES THIS RUN KNOWS written to [constant LIST_CACHE] — whole or not
@@ -2559,7 +2593,8 @@ static func _summary(data: Dictionary) -> Dictionary:
 		"seed_text": AdventureRegions.seed_text(data),
 		"ended": how, "score": int(final_saved.get("score", 0)) if how == ENDED_WON else 0,
 		"life_rule": life_rule_of(hero.get("life_rule")),
-		"at_door": door_mark(end.get("at_door"), how, wizards.size())}
+		"at_door": door_mark(end.get("at_door"), how, wizards.size()),
+		"ironman": _flag(hero.get("ironman"))}
 
 
 ## The days on the road of a save's line: the whole journey's clock, as

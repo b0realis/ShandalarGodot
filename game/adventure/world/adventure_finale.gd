@@ -351,7 +351,7 @@ static func after_load(world: WorldScreen, player: AdventurePlayer) -> bool:
 		AdventurePlayer.ENDED_FAILED:
 			# A save that could not be written said on the end (h3-3): the
 			# world's line beside the panel lies under it.
-			world.show_end(failed_parts(false) + ([] if saved else [WorldScreen.UNSAVED]))
+			world.show_end(failed_parts(false) + ([] if saved else [WorldScreen.UNSAVED]), "final battle")
 			return true
 		AdventurePlayer.ENDED_WON:
 			# Taken up again, a won adventure asks End or Return again (the
@@ -774,6 +774,7 @@ func _after_builder() -> void:
 ## then the duel over the world, its doors' words the battle's own.
 func _begin_battle() -> void:
 	_page.visible = false
+	Ironman.duel_held = Ironman.on(player)   # no shortcut decides it
 	if FinalBattle.door(player):
 		door_saved = _save()
 	var config := FinalBattle.duel_config(player)
@@ -810,7 +811,7 @@ func battle_over(report: DuelReport, conceded := false) -> void:
 	if unsaved:
 		parts.append(WorldScreen.UNSAVED)
 	_finish(FAILED, false)
-	world.show_end(parts)
+	world.show_end(parts, "final battle")
 
 
 ## THE BATTLE LEFT FOR THE MAIN MENU ([signal WorldDuels.abandoned]; the
@@ -824,6 +825,8 @@ func _battle_left() -> void:
 		FinalBattle.settle(player, null, true)
 		player.final["left"] = true
 		world.autosave()
+		# IRONMAN: the battle left is the adventure lost.
+		Ironman.fall(player, "left")
 	duel = null
 	_finish(LEFT, false)
 
