@@ -1289,8 +1289,22 @@ func _notification(what: int) -> void:
 	# the last save stands, from before the hero went in.
 	# A creature's duel that is over is no longer "mid-meeting": its result
 	# stands, and is saved with the meeting's end ([method _close_out_meeting]).
-	if what == NOTIFICATION_WM_CLOSE_REQUEST and player != null \
-			and (_close_out_meeting() or _close_out_lair() or _close_out_board()):
+	var closed := what == NOTIFICATION_WM_CLOSE_REQUEST and player != null \
+			and (_close_out_meeting() or _close_out_lair() or _close_out_board())
+	# Any duel held over the world that is already over — a plugin's, the
+	# final battle on its End of Duel window, whatever the places above do
+	# not close — is finished then: its result stands, saved as it is
+	# applied (the final battle's own save; under Ironman [method
+	# Ironman.end_duel]). After the places' own close-outs, which finish
+	# theirs their own way (a dungeon's room keeps its visit only when its
+	# close-out finishes it). As the app is paused too: the system may end
+	# it there. The bug passes of 2026-12-06: Ironman's first, then every
+	# adventure's — a won One-life battle closed there was settled as lost
+	# on the next load.
+	if what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED] and player != null \
+			and not _leaving:
+		_finish_held_duels()
+	if closed:
 		# Saved as the meeting, the lair or the visit ended — and once more
 		# as the window's close saves a world at rest, when it now is.
 		if not _leaving and not building() and not meeting() and not _duel_held and not _lost \
@@ -2243,6 +2257,7 @@ func _left_trade() -> void:
 	var way := _trade.way if trading() else ""
 	var slot := _trade.slot if trading() else -1
 	var said := _trade.said if trading() else ""
+	var taken := _trade.taken if trading() else false
 	if trading():
 		_trade.queue_free()
 	_trade = null
@@ -2254,7 +2269,7 @@ func _left_trade() -> void:
 	elif _alive(_visit):
 		_visit.visible = true
 		if _visit is LairPane:
-			(_visit as LairPane).traded()
+			(_visit as LairPane).traded(taken, said)
 		elif way == CardTrade.REWARD and said != "":
 			# The quest's reward taken: what came of it, under the keeper's
 			# words.
@@ -2403,6 +2418,13 @@ var _board_left := Callable()
 ## THE WINDOW CLOSED OVER A LAIR'S DUEL THAT IS OVER (or its cards' page
 ## after): settled, the lair left and the world saved, now ([method
 ## LairPane.close_out]). True when it was.
+## Every duel held over the world whose game is over finished ([method
+## WorldDuels.finish_over]): its result applied by its holder.
+func _finish_held_duels() -> void:
+	for held in find_children("*", "WorldDuels", true, false):
+		(held as WorldDuels).finish_over()
+
+
 func _close_out_lair() -> bool:
 	if not _alive(_visit) or not _visit is LairPane or _lost or _leaving:
 		return false

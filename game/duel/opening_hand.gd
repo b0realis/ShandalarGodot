@@ -117,6 +117,9 @@ const MULLIGAN := {
 	"also_declined": "%s decided not to take a mulligan",
 	"take": "Take mulligan",
 	"start": "Start the duel",
+	# [ours] A seat that may take none (an adventurer's "No mulligans"
+	# handicap, `MtgGame.mulligans_barred`).
+	"barred": "No mulligans: your handicap keeps the hand you were dealt",
 }
 
 ## `[QoL]` — the size of the hand a redraw deals, said after the 1997
@@ -264,6 +267,15 @@ func run(game: MtgGame, winner: int, is_human: Callable,
 		announced.emit(play_or_draw_line(game, winner, plays_first, _private_hotseat))
 	if _window != null:
 		_window.set_lead(lead_line(game, first_player, _viewer, _private_hotseat))
+
+	# The player's seat that may take no mulligan says so under the lead,
+	# where no redraw's news writes over it; the head band's count moves on
+	# (its words left empty, once said is enough), so the window then waits
+	# on their `Start the duel`.
+	if _window != null and _viewer >= 0 and _viewer < game.mulligans_barred.size() \
+			and game.mulligans_barred[_viewer]:
+		_window.set_lead(lead_line(game, first_player, _viewer, _private_hotseat) + "\n" + MULLIGAN["barred"])
+		_window.set_status("")
 
 	# 2-3. THE HANDS, the toss winner's first. Each seat looks at its own
 	# hand and keeps or redraws until it keeps; a redraw deals one fewer

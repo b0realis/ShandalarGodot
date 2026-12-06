@@ -296,6 +296,82 @@ func test_a_rooms_duel_left_takes_the_hero_out() -> void:
 	assert_eq(world.boards[0][2], 6)
 
 
+# The bug pass of 2026-12-06: a duel decided before the game ended is
+# finished with its result, never lost.
+
+func test_a_result_applied_is_saved_at_once_and_finished_on_load() -> void:
+	var player := _player()
+	var world := StubWorld.new()
+	world.player = player
+	add_child_autofree(world)
+	var meeting := {"slot": 2, "row": 1, "color": 2, "hero_ante": ["Lightning Bolt"] as Array[String],
+		"hero_ante_at": [0] as Array[int]}
+	Ironman.begin_duel(player, IronmanDuels.meeting_record(meeting), IronmanDuels.save_of(world))
+	# The duel won, its spoils applied (a card more), then the result kept.
+	player.cards.append({"card": "Serra Angel", "decks": []})
+	Ironman.end_duel(player, str(WorldCreatures.WON), IronmanDuels.save_of(world))
+	assert_eq(world.saved, 2, "saved at the duel's start and as its result was applied")
+	assert_eq(player.duel_under_way, {}, "the mark gone in play")
+	# The game ended on the result's pages: the save is opened again.
+	var read := AdventurePlayer.load_from(_path(player))
+	assert_eq(String(read.duel_under_way.get("outcome")), str(WorldCreatures.WON))
+	world.player = read
+	assert_true(IronmanDuels.settle(world, read))
+	var names: Array = read.cards.map(func(c: Dictionary) -> String: return String(c["card"]))
+	assert_true("Lightning Bolt" in names, "nothing lost")
+	assert_true("Serra Angel" in names, "the spoils kept")
+	assert_eq(world.met, [[WorldCreatures.WON, 2]], "the meeting ended as it went")
+	assert_eq(read.duel_record()["lost"], 0, "no loss counted")
+
+
+func test_a_room_won_leaves_by_the_door_and_a_wizard_beaten_is_beaten() -> void:
+	for outcome in [DungeonDuels.CLEARED, DungeonDuels.THROWN_OUT]:
+		var player := _player()
+		var world := StubWorld.new()
+		world.player = player
+		add_child_autofree(world)
+		var setup := {"index": 6, "castle": false, "final": false, "row": 1, "color": 2, "rules": 0}
+		Ironman.begin_duel(player, {"kind": IronmanDuels.ROOM, "setup": setup, "run": {"index": 6},
+			"place": {"kind": "dungeon", "slot": 6}}, IronmanDuels.save_of(world))
+		Ironman.end_duel(player, outcome, IronmanDuels.save_of(world))
+		var read := AdventurePlayer.load_from(_path(player))
+		world.player = read
+		assert_true(IronmanDuels.settle(world, read))
+		assert_eq(world.boards[0][0], {"beaten": false, "booted": false}, outcome)
+
+
+func test_a_bad_record_is_the_plain_loss_not_a_crash() -> void:
+	var player := _player()
+	var world := StubWorld.new()
+	world.player = player
+	add_child_autofree(world)
+	player.duel_under_way = {"kind": IronmanDuels.ROOM, "setup": "junk", "run": 5}
+	assert_true(IronmanDuels.settle(world, player))
+	assert_eq(player.duel_under_way, {})
+	assert_eq(world.boards.size(), 0, "no board settled from a broken record")
+
+
+func test_a_lost_meeting_is_counted_once() -> void:
+	var player := _player()
+	var world := StubWorld.new()
+	world.player = player
+	add_child_autofree(world)
+	var meeting := {"slot": 2, "row": 1, "color": 2, "hero_ante": ["Lightning Bolt"] as Array[String],
+		"hero_ante_at": [0] as Array[int]}
+	Ironman.begin_duel(player, IronmanDuels.meeting_record(meeting), IronmanDuels.save_of(world))
+	var read := AdventurePlayer.load_from(_path(player))
+	world.player = read
+	IronmanDuels.settle(world, read)
+	assert_eq(read.duel_record()["lost"], 1, "one duel lost, not two")
+
+
+func test_a_package_with_only_a_backup_is_measured_by_it() -> void:
+	var bak := JSON.stringify({"hero": {"ironman": true, "save_count": 10}}).to_utf8_buffer()
+	var main := JSON.stringify({"hero": {"ironman": true, "save_count": 12}}).to_utf8_buffer()
+	assert_eq(Ironman.newest_count({"a.autosave.json.bak": bak}), 10, "the backup is what would open")
+	assert_eq(Ironman.newest_count({"a.autosave.json": main, "a.autosave.json.bak": bak}), 12)
+
+
 func test_a_plain_adventures_duel_is_not_marked() -> void:
 	var player := _player(false)
 	var world := StubWorld.new()
@@ -386,3 +462,34 @@ func test_the_hall_shows_the_fallen() -> void:
 	assert_has(words, "Iron Hero")
 	assert_has(words, "No card to stake")
 	assert_has(words, "Wizard · Ironman")
+
+
+# ----------------------------------------- the bug campaign of 2026-12-06 --
+
+func test_an_island_duel_lost_with_its_plugin_gone_is_counted() -> void:
+	var player := _player()
+	var world := StubWorld.new()
+	world.player = player
+	add_child_autofree(world)
+	Ironman.begin_duel(player, {"kind": IronmanDuels.REGION, "id": "no_such_plugin"}, IronmanDuels.save_of(world))
+	var read := AdventurePlayer.load_from(_path(player))
+	world.player = read
+	IronmanDuels.settle(world, read)
+	assert_eq(read.duel_record()["lost"], 1, "counted, its plugin gone")
+
+
+func test_a_won_adventure_does_not_fall() -> void:
+	var player := _player()
+	player.autosave()
+	player.ended = AdventurePlayer.ENDED_WON
+	Ironman.fall(player, "no ante")
+	assert_true(FileAccess.file_exists(_path(player)), "the won adventure's save kept")
+	assert_eq(HallOfFame.fallen(), [], "its hero not among the Fallen")
+
+
+func test_a_duel_left_for_the_menu_is_no_longer_held() -> void:
+	Ironman.duel_held = true
+	var host := WorldDuels.new()
+	add_child_autofree(host)
+	host._to_menu()
+	assert_false(Ironman.duel_held)

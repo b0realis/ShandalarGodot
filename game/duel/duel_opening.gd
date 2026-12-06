@@ -126,6 +126,7 @@ static func stake(game: MtgGame, config: DuelConfig) -> void:
 ## the cards in play. Nothing for a config that asks for none of them.
 static func arrange(game: MtgGame, config: DuelConfig) -> void:
 	game.mulligan_rule = config.mulligan_rule
+	game.mulligans_barred = config.mulligans_barred.duplicate()
 	var in_play := [DuelConfig.seat_names(config.start_in_play, 0),
 		DuelConfig.seat_names(config.start_in_play, 1)]
 	if config.mirror_seat0 or not (in_play[0] as Array).is_empty() \

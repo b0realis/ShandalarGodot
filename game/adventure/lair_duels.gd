@@ -320,6 +320,9 @@ static func life(player: AdventurePlayer, setup: Dictionary) -> int:
 ## Spectre's name; the hero's playmat on their half ([method
 ## CreatureMeeting.hero_playmat]).
 static func duel_config(player: AdventurePlayer, setup: Dictionary) -> DuelConfig:
+	# The hero's deck within their handicaps, as before every duel ([method
+	# Handicaps.settle]; a lair's skips the stake's rescue: it stakes nothing).
+	Handicaps.settle(player)
 	var config := CreatureMeeting.duel_config(player, meeting_of(player, setup))
 	config.ante_cards = [[], []]
 	config.ante_extras = [[], (setup.get("rares", []) as Array).duplicate()]

@@ -24,6 +24,14 @@ extends RefCounted
 ##  - [constant REGION] / [constant SITE] a plugin's duel: the gifts spent,
 ##    the plugin's own loss applied when the plugin is there.
 ## The final battle has its own ("One life", [method FinalBattle.on_load]).
+##
+## A DUEL ALREADY DECIDED (the bug pass of 2026-12-06): the place's result
+## is written into the mark as it is applied ([method Ironman.end_duel]),
+## so a game that ends before the place's own save opens with the mark's
+## [code]outcome[/code] — the spoils already in the save — and the place is
+## finished with it ([method _finish]): a meeting's end with its result, a
+## room's board left (the castle's wizard beaten first when he was), a lair
+## and a ruled town at rest. Only a duel left undecided is lost.
 
 const MEETING := "meeting"
 const LAIR := "lair"
@@ -56,8 +64,20 @@ static func settle(screen: Node, player: AdventurePlayer) -> bool:
 		return false
 	var record := player.duel_under_way.duplicate(true)
 	player.duel_under_way = {}
-	player.log_event("duel", Ironman.DUEL_LOST, {"won": false, "ironman": true})
-	match String(record.get("kind", "")):
+	if record.has("outcome"):
+		return _finish(screen, player, record)
+	# A record whose parts are not what they should be (a save edited by
+	# hand) is no reason to fail here: the plain loss.
+	for part in ["setup", "met", "run", "place"]:
+		if record.has(part) and not record[part] is Dictionary:
+			record = {"kind": ""}
+			break
+	var kind := String(record.get("kind", ""))
+	# The loss in the journal once: a meeting's, a room's and a region's own
+	# settling logs the duel lost, so this line is a note there.
+	player.log_event("duel" if kind in [LAIR, RULED, SITE, ""] else "ironman", Ironman.DUEL_LOST,
+		{"won": false, "ironman": true})
+	match kind:
 		MEETING:
 			var meeting := {"row": int(record.get("row", 0)), "color": int(record.get("color", 1)),
 				"hero_ante": record.get("hero_ante", []), "hero_ante_at": record.get("hero_ante_at", []),
@@ -94,6 +114,10 @@ static func settle(screen: Node, player: AdventurePlayer) -> bool:
 			var region: Variant = AdventureExpansions.provider(String(record.get("id", "")))
 			if region != null and region.has_method(&"say"):
 				player.log_event("duel", String(region.call(&"say", "duel.lost_log", {"foe": "", "region": ""})), {"won": false})
+			else:
+				# Its plugin gone: the loss counted all the same (the bug
+				# campaign of 2026-12-06).
+				player.log_event("duel", Ironman.DUEL_LOST, {"won": false, "ironman": true})
 			WorldCreatures.clear_crowd(player, -1)
 		SITE:
 			player.clear_duel_gifts()
@@ -105,6 +129,49 @@ static func settle(screen: Node, player: AdventurePlayer) -> bool:
 		_:
 			player.clear_duel_gifts()
 	_say(screen, [])
+	if screen.has_method(&"autosave"):
+		screen.call(&"autosave")
+	return true
+
+
+## THE DUEL DECIDED BEFORE THE GAME ENDED ([param record]'s `outcome`): the
+## place finished with its result — nothing settled again, the spoils in
+## the save already.
+static func _finish(screen: Node, player: AdventurePlayer, record: Dictionary) -> bool:
+	var outcome := String(record.get("outcome", ""))
+	var hud: Variant = screen.get(&"hud")
+	if hud is Object and (hud as Object).has_method(&"say"):
+		(hud as Object).call(&"say", Ironman.DUEL_KEPT)
+	match String(record.get("kind", "")):
+		MEETING:
+			if screen.has_method(&"_after_meeting"):
+				screen.call(&"_after_meeting", int(outcome), int(record.get("slot", -1)))
+				return true
+		RULED:
+			if int(outcome) == WorldEncounters.GAME_OVER and screen.has_method(&"show_end"):
+				screen.call(&"show_end", Array(CreatureMeeting.NO_ANTE))
+				return true
+			player.monster_timer |= 0x1F
+		ROOM:
+			var setup: Dictionary = record.get("setup", {}) if record.get("setup") is Dictionary else {}
+			var place: Dictionary = record.get("place", {}) if record.get("place") is Dictionary else {}
+			var castle := bool(setup.get("castle", false))
+			var index := int(setup.get("index", -1))
+			var result := {"beaten": false, "booted": false}
+			match outcome:
+				DungeonDuels.GAME_OVER:
+					result = {"game_over": true}
+				DungeonDuels.THROWN_OUT, DungeonDuels.LEFT:
+					result["booted"] = castle and not bool(setup.get("final", false))
+				DungeonDuels.BEATEN:
+					# The wizard beaten: his castle taken now (his picks are gone
+					# with the game), then out by the door.
+					if castle and index >= 0:
+						CastleWin.beat(player, index)
+					result["beaten"] = true
+			if screen.has_method(&"_board_done"):
+				screen.call(&"_board_done", result, place, index)
+				return true
 	if screen.has_method(&"autosave"):
 		screen.call(&"autosave")
 	return true

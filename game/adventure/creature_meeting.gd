@@ -872,11 +872,16 @@ static func hero_playmat(config: DuelConfig, player: AdventurePlayer) -> void:
 ## AdventurePlayer.mulligan_any_hand]): the opening is Magic Battle's — any
 ## hand may be thrown back, one card fewer each time — in place of the 1997
 ## mulligan each adventure duel sets before calling this. Unticked, 1997's.
+##
+## The "No mulligans" handicap ([method Handicaps.no_mulligans]; the owner,
+## 2026-12-06): the hero's seat takes none, under either rule.
 static func campaign_rules(config: DuelConfig, player: AdventurePlayer) -> void:
 	if player != null and player.life_checked_at_phase_end:
 		config.rule_forks["life_checked_at_phase_end"] = true
 	if player != null and player.mulligan_any_hand:
 		config.mulligan_rule = ""
+	if Handicaps.no_mulligans(player):
+		config.mulligans_barred[0] = true
 
 
 ## THE DECK IN USE MADE UP TO THE DIFFICULTY'S LEAST ([constant DECK_LEAST],
@@ -889,9 +894,11 @@ static func padded_deck(player: AdventurePlayer, cards: Array) -> Array:
 	var least: int = DECK_LEAST[clampi(player.difficulty, 0, 3)]
 	if out.size() >= least:
 		return out
+	# Under a deck color, the basic lands it allows ([method Handicaps.basics]).
+	var basics := Handicaps.basics(player.handicaps)
 	var dice := MsvcRandom.new(player.dice)
 	while out.size() < least:
-		out.append(CreatureDeck.BASICS[dice.below(5)])
+		out.append(basics[dice.below(basics.size())])
 	player.dice = dice.state
 	return out
 

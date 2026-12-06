@@ -383,6 +383,10 @@ func _set_row(index: int) -> void:
 		_list.set_item_text(index, text)
 	var faint := bool(_fill["dims"]) and CardShop.copies_left(player, card_name, _facts.get(card_name, {}),
 		_fill["in_deck"], int(_fill["limit"])) <= 0
+	# A card the hero's handicaps keep out of the deck dims too: it may
+	# still be traded, to keep or to sell ([Handicaps]).
+	if not faint and not player.handicaps.is_empty():
+		faint = Handicaps.refusal(player.handicaps, card_name) != ""
 	# An ItemList row's own colour is Color() until one is set.
 	_list.set_item_custom_fg_color(index, PaneStyle.FAINT if faint else Color())
 	if card_name == chosen and not _list.is_selected(index):
@@ -504,6 +508,14 @@ func trade_chosen() -> void:
 		# The pane goes at once: what came of it ("… joins your cards", or
 		# lost to a full bag) is said by the town's pane after it (the bug
 		# pass of part B, q3-4: said here, it was never seen).
+		said = String(result["said"])
+		done.emit()
+		return
+	if bool(result["traded"]) and way == CardTrade.BAZAAR and Handicaps.bazaar_once(player):
+		# The hero's handicap: one card at a Nomad's Bazaar — the trade made,
+		# the pane goes, and the lair offers only Leave ([method
+		# LairPane.traded]).
+		taken = true
 		said = String(result["said"])
 		done.emit()
 		return

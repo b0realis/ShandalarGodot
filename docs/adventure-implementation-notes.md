@@ -1395,9 +1395,27 @@ marks what is ours.
   adventure's loss deleting every file of it and naming the hero in the
   Hall of Fame's Fallen, no older copy opening. [ours: 1997's ends left
   every manual save to load again.]
+  **Handicaps** (2026-12-06, the Embark's Handicap button beside
+  Campaign Settings; `Handicaps`, `HandicapWindow`; the owner:
+  "player side only!"): rules the player sets on themself — one card at a
+  Nomad's Bazaar, no Power Nine, no Hypnotic Specter, no Dark Ritual, a
+  list of their own (any card but a land, of the base cards and the
+  installed packs), one color or colorless only, at most 60 cards, one
+  copy of each card, Peasant (commons and uncommons) or Pauper (commons),
+  no ante cards, no mulligans. They bind the hero's deck, the hero's own
+  opening hand (`DuelConfig.mulligans_barred`, every adventure duel through
+  `CreatureMeeting.campaign_rules`) and the hero's own Bazaar trade only:
+  the world's decks and offers are untouched, every card may still be
+  owned; the first deck is dealt within them (made up with the basic lands
+  they allow when they leave too few cards), the deck builder refuses and
+  asks, a won card they bar waits in the bag, the deck in use is settled
+  before every duel (`DeckRescue`), the trader dims what they bar. A
+  challenge code (`ChallengeCode`) shares the world seed, color,
+  difficulty, Ironman and handicaps in one line; the Hall of Fame counts
+  the handicaps of each win. [ours: 1997 had none.]
 - **The Hall of Fame** (`HallOfFame`, `user://hall_of_fame.json`): every
-  adventure won, best first (score, then harder difficulty, fewer days, the
-  earlier date), one line an adventure, 100 lines; written whole, a damaged
+  adventure won, best first (score, then more handicaps, harder difficulty,
+  fewer days, the earlier date), one line an adventure, 100 lines; written whole, a damaged
   file kept aside. Its screen opens inside Save / Load and after the win
   (the owner), in stage C2.
 - **After the win**: no sieges; creatures and lairs of every color come

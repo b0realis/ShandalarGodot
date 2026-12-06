@@ -368,6 +368,10 @@ func refresh() -> void:
 	# to, always in view.
 	if _keeps != null and player != null:
 		_keeps.text = keeps_text()
+		# The hero's handicaps, in full on the line's tooltip.
+		_keeps.tooltip_text = HANDICAPS_TIP % Handicaps.words(player.handicaps) \
+			if not player.handicaps.is_empty() else ""
+		_keeps.mouse_filter = Control.MOUSE_FILTER_PASS if _keeps.tooltip_text != "" else Control.MOUSE_FILTER_IGNORE
 		# Warm from the 450 the spoils warn at ([constant
 		# AdventurePlayer.BAG_WARN]): the bag is nearly full.
 		_keeps.add_theme_color_override("font_color", WELL_WARNING if bag_nearly_full() else WELL_INK)
@@ -398,9 +402,15 @@ func bag_nearly_full() -> bool:
 	return player.bag_limited() and player.cards.size() >= AdventurePlayer.BAG_WARN
 
 
-## The worth strip's foot line: [method hold_line] and [method rule_line].
+## The worth strip's foot line: [method hold_line] and [method rule_line] —
+## and "Handicaps" when the hero has any ([Handicaps]; their words on the
+## line's tooltip).
 func keeps_text() -> String:
-	return "%s · %s" % [hold_line(), rule_line()]
+	var line := "%s · %s" % [hold_line(), rule_line()]
+	return line + " · Handicaps" if not player.handicaps.is_empty() else line
+
+
+const HANDICAPS_TIP := "Your handicaps (chosen at the Embark) decide what this deck may hold:\n%s"
 
 
 ## THE COPY RULE the decks are judged by ([method _copy_rule]): the 1997
@@ -914,6 +924,10 @@ func _sealed_refusal(card_name: String) -> String:
 	if deck.copies_of(card_name) >= held:
 		return "You own only one %s" % card_name if held == 1 \
 			else "You own only %d %s" % [held, card_name]
+	# The hero's handicaps ([Handicaps]): a card they keep out, a second
+	# copy under One copy of each card, a 61st card.
+	if player != null and not looking:
+		return Handicaps.add_refusal(player.handicaps, card_name, deck.counts)
 	return ""
 
 
@@ -954,6 +968,8 @@ func _save_deck(then := Callable()) -> void:
 func _exit() -> void:
 	if _refused_leave():
 		return
+	if _ask_handicaps(_exit):
+		return
 	if _ask_extra_cards(_exit_now):
 		return
 	_exit_now()
@@ -966,6 +982,8 @@ func _exit_now() -> void:
 
 func _quit_game() -> void:
 	if _refused_leave():
+		return
+	if _ask_handicaps(_quit_game):
 		return
 	if _ask_extra_cards(_quit_now):
 		return
@@ -1013,6 +1031,94 @@ func slot_model(slot: int) -> DeckModel:
 	return _slots[slot] as DeckModel if slot >= 0 and slot < _slots.size() else null
 
 
+## THE HERO'S HANDICAPS ON THE WAY OUT ([Handicaps]; the owner,
+## 2026-12-06): a deck on show they find wrong — a card they bar (one put
+## back by Undo or Restore), a second copy, a 61st card — is asked about
+## first, as the Extra Cards box asks: Remove Barred Cards takes those
+## copies out and [param then] goes on, Edit Deck stays. True when the box
+## was put up (with a window already up, the status line says it). A
+## builder that only looks is never asked.
+func _ask_handicaps(then: Callable) -> bool:
+	if looking or player == null or player.handicaps.is_empty():
+		return false
+	var problems := Handicaps.deck_problems(player.handicaps, deck.counts)
+	if problems.is_empty():
+		return false
+	if _dialog_busy():
+		_say("Your handicaps bar cards in this deck: close the open window first, then close again.", true)
+		return true
+	var dialog := OriginalDialog.create(HANDICAPS_TITLE, Vector2(560, 200.0 + 22.0 * mini(problems.size(), 8)))
+	dialog.name = "HandicapsBox"
+	dialog.body().add_child(OriginalDialog.label(HANDICAPS_SAID, 14))
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(500, mini(problems.size(), 8) * 22)
+	var column := VBoxContainer.new()
+	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for line in problems:
+		var said := OriginalDialog.label(line, 13)
+		said.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		said.custom_minimum_size.x = 480
+		column.add_child(said)
+	scroll.add_child(column)
+	dialog.body().add_child(scroll)
+	# The copies Remove takes out, named (under At most 60 cards they are
+	# the deck's last in its order, barred or not).
+	var going := {}
+	for card_name in Handicaps.trimmed(player.handicaps, _deck_copies())["out"]:
+		going[card_name] = int(going.get(card_name, 0)) + 1
+	var named: Array[String] = []
+	for card_name in going:
+		named.append(card_name if int(going[card_name]) == 1 else "%d × %s" % [going[card_name], card_name])
+	var out_line := OriginalDialog.label(HANDICAPS_GOING % ", ".join(named), 13)
+	out_line.name = "HandicapsGoing"
+	out_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	out_line.custom_minimum_size.x = 500
+	dialog.body().add_child(out_line)
+	var remove := dialog.add_button(HANDICAPS_REMOVE)
+	remove.name = "RemoveBarred"
+	remove.pressed.connect(func() -> void:
+		dialog.dismiss()
+		remove_barred()
+		if then.is_valid():
+			then.call())
+	dialog.add_button("Edit Deck").pressed.connect(dialog.dismiss)
+	_show_dialog(dialog)
+	return true
+
+
+const HANDICAPS_TITLE := "Your handicaps"
+const HANDICAPS_SAID := "Your handicaps do not allow this deck as it is:"
+const HANDICAPS_REMOVE := "Remove These Cards"
+const HANDICAPS_GOING := "Remove These Cards takes out: %s."
+
+
+## THE COPIES THE HANDICAPS KEEP OUT taken out of the deck on show ([method
+## Handicaps.trimmed]: a barred card, a copy past the first under One copy,
+## the cards past the 60th — the deck's own order kept); one step of Undo.
+## The count taken out.
+func remove_barred() -> int:
+	var out: Array = Handicaps.trimmed(player.handicaps, _deck_copies())["out"]
+	if out.is_empty():
+		return 0
+	var before := deck.duplicate_model()
+	for card_name in out:
+		deck.remove(String(card_name))
+	_remember(before, HANDICAPS_REMOVE)
+	_dirty = true
+	refresh()
+	_say("Removed %d card%s for your handicaps" % [out.size(), "" if out.size() == 1 else "s"])
+	return out.size()
+
+
+## The deck on show a name a copy, in its order.
+func _deck_copies() -> Array:
+	var names: Array = []
+	for card_name in deck.names():
+		for k in deck.copies_of(card_name):
+			names.append(card_name)
+	return names
+
+
 ## True when the deck on show has too many copies of a card and the Extra
 ## Cards box was put up ([param then] runs once they are removed); a builder
 ## that only looks has nothing to change and is never asked. The window's
@@ -1030,6 +1136,8 @@ func _ask_extra_cards(then: Callable) -> bool:
 ## dialog at a time — so the status line says what to do.
 func _on_window_close_request() -> void:
 	if _refused_leave():
+		return
+	if _ask_handicaps(_on_window_close_request):
 		return
 	if looking or deck.over_duplicate_limit(_with_tome(), _copy_rule()).is_empty():
 		_end_process()

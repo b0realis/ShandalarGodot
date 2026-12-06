@@ -187,9 +187,10 @@ func duel_host() -> WorldDuels:
 ## THE DUEL OVER ([param report]): settled, then its picture — or, a draw
 ## or a loss with nothing staked, the end at once.
 func _after_duel(report: DuelReport) -> void:
-	Ironman.end_duel(player)
 	outcome = RuledTowns.settle(player, meeting, report, _duel != null and _duel.conceded)
 	result = int(outcome["result"])
+	# IRONMAN: the result kept in the save at once ([method Ironman.end_duel]).
+	Ironman.end_duel(player, str(result), IronmanDuels.save_of(screen if screen != null else get_parent()))
 	var lines: Array = (outcome.get("exchange", {}) as Dictionary).get("lines", [])
 	if not lines.is_empty():
 		_exchanged(lines)

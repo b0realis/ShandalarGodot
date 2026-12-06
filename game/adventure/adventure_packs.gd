@@ -19,6 +19,9 @@ static var _revision := -1
 ## rarity of its 147 reprints.
 static var _owner := {}
 static var _printed := {}
+## The lowest rarity each card was printed at in any pack's catalogue, its
+## reprints counted ([method lowest_rarity]).
+static var _lowest := {}
 static var _carriers := {}
 static var _fifth := {}
 static var _own := {}
@@ -318,6 +321,27 @@ static func printed_rarity(card_name: String) -> String:
 	_read_catalogues()
 	return String(_printed.get(card_name, ""))
 
+## THE LOWEST RARITY [param card_name] was printed at in any pack's
+## catalogue — every printing a pack holds, its reprints too (Counterspell,
+## uncommon in the base sets, common in Ice Age) — installed, switched on or
+## not, so a handicap's verdict ([method Handicaps.rarest]) never turns
+## with the Options. "" for a card no pack prints.
+static func lowest_rarity(card_name: String) -> String:
+	_read_catalogues()
+	return String(_lowest.get(card_name, ""))
+
+
+static func _rarity_rank(rarity: String) -> int:
+	match rarity:
+		"common":
+			return 0
+		"uncommon":
+			return 1
+		"":
+			return 3
+	return 2
+
+
 ## The pack that introduced [param card_name] ([method printed_rarity]), "".
 static func owner_of(card_name: String) -> String:
 	_read_catalogues()
@@ -514,6 +538,8 @@ static func _read_catalogues() -> void:
 		for row in contract.records():
 			var card := String(row.get("name", ""))
 			if not words.has(card): words[card] = String(row.get("rarity", ""))
+			var rarity := String(row.get("rarity", "")).to_lower()
+			if _rarity_rank(rarity) < _rarity_rank(String(_lowest.get(card, ""))): _lowest[card] = rarity
 		var own: Array = contract.names() if id == FallenEmpiresPack.ID else contract.new_names()
 		var carried: Dictionary = {}
 		if id == PortalPack.ID: carried = PortalPack.SHARED

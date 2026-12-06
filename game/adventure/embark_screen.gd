@@ -239,6 +239,7 @@ const MULLIGAN_TIP := "Ticked, every duel of this adventure opens as a Magic Bat
 const MULLIGAN_ON_LINE := "Any opening hand may be redrawn, one card fewer each time."
 const MULLIGAN_OFF_LINE := "One free redraw if either hand has no land or all land, as in 1997."
 const MULLIGAN_SUMMARY := "Mulligan any hand: an opening hand may be redrawn, one card fewer each time."
+const MULLIGAN_BARRED_SUMMARY := "Mulligan any hand: the creatures may redraw any opening hand; you keep yours (your handicap: no mulligans)."
 const MULLIGAN_SHORT := "Mulligan any hand"
 ## RANDOM QUEST SPELL [ours, the owner's word of 2026-12-04: *"keep random
 ## quest spell picker on/off (with off default)"*]: a box ([member
@@ -334,6 +335,16 @@ var _settings_summary: Label
 ## column.
 var _summary_row: Control
 var _ironman_tag: Label
+## THE HANDICAP BUTTON (the owner, 2026-12-06: "another button below
+## campaign setting called "Handicap" - player side only!") — beside
+## Campaign Settings on its row, the column holding no row more without
+## the skin —, its line of what is chosen under the settings' line, and its
+## window ([HandicapWindow], made with the screen, hidden).
+var handicap_button: Button
+var _handicap_line: Label
+var _handicaps: HandicapWindow
+const HANDICAP_BUTTON := "Handicap..."
+const HANDICAP_TIP := "Rules you set on yourself for this adventure: they bind only your deck, your opening hand and your own trade at a Nomad's Bazaar, never the wizards' and creatures' decks. A challenge code there shares them with your world seed."
 var _lines := {}
 var _as_1997: Button
 var _done: Button
@@ -382,6 +393,8 @@ var randomize_button: Button
 ## mark; bright while on, faint while off. [method choose_ironman].
 var ironman_button: Button
 const IRONMAN_RED := Color8(212, 24, 24)
+## The figure while Ironman is off.
+const IRONMAN_FAINT := Color(1, 1, 1, 0.38)
 const IRONMAN_SIZE := Vector2(46, 46)
 const IRONMAN_ICON := 30
 static var _ironman_icon: ImageTexture
@@ -511,8 +524,19 @@ func _build() -> void:
 		panel.custom_minimum_size.x = widest
 
 	page.add_child(_build_buttons())
-	# The Campaign Settings' window, over everything, shown by its button.
+	# The Campaign Settings' window, over everything, shown by its button;
+	# the Handicap window beside it, hidden too.
 	add_child(_build_settings())
+	_handicaps = HandicapWindow.create(setup, [])
+	_handicaps.changed.connect(_show_handicaps)
+	# A challenge code used: its seed, color, difficulty and Ironman shown too.
+	_handicaps.challenge_taken.connect(func() -> void:
+		_show_all()
+		_show_handicaps())
+	_handicaps.closed.connect(func() -> void:
+		if handicap_button != null and handicap_button.is_inside_tree():
+			handicap_button.grab_focus())
+	add_child(_handicaps)
 
 
 func _build_hero() -> Control:
@@ -711,11 +735,22 @@ func _build_magic() -> Control:
 	# ascetic hero — behind one button, the Embark's own, and under it a
 	# line of what is chosen (the whole in its tooltip).
 	box.add_child(HSeparator.new())
-	settings_button = UiChrome.menu_button(SETTINGS_BUTTON, Vector2(260, 40), 20)
+	# The Handicap button beside it, on the same row (the column has no room
+	# for a row more without the 1997 skin's lettering — its fall-back face
+	# is taller), its own line under the settings' line.
+	var buttons := HBoxContainer.new()
+	buttons.name = "SettingsButtons"
+	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
+	buttons.add_theme_constant_override("separation", 10)
+	settings_button = UiChrome.menu_button(SETTINGS_BUTTON, Vector2(206, 40), 17)
 	settings_button.name = "CampaignSettings"
-	settings_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	settings_button.pressed.connect(open_settings)
-	box.add_child(settings_button)
+	buttons.add_child(settings_button)
+	handicap_button = UiChrome.menu_button(HANDICAP_BUTTON, Vector2(124, 40), 17)
+	handicap_button.name = "Handicap"
+	handicap_button.pressed.connect(open_handicaps)
+	buttons.add_child(handicap_button)
+	box.add_child(buttons)
 	_settings_summary = _text("", 14)
 	_settings_summary.name = "CampaignSummary"
 	_settings_summary.add_theme_color_override("font_color", DIM)
@@ -736,6 +771,14 @@ func _build_magic() -> Control:
 	_summary_row.add_child(_settings_summary)
 	_summary_row.resized.connect(_fit_summary)
 	box.add_child(_summary_row)
+	_handicap_line = _text("", 14)
+	_handicap_line.name = "HandicapSummary"
+	_handicap_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_handicap_line.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_handicap_line.clip_text = true
+	_handicap_line.mouse_filter = Control.MOUSE_FILTER_PASS
+	box.add_child(_handicap_line)
+	_show_handicaps()
 	return box
 
 
@@ -1623,10 +1666,10 @@ func _build_buttons() -> Control:
 	ironman_button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	ironman_button.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
 	# The figure bright while on, faint while off: the face says the state.
-	for state in ["icon_pressed_color", "icon_hover_pressed_color", "icon_focus_color"]:
+	for state in ["icon_pressed_color", "icon_hover_pressed_color"]:
 		ironman_button.add_theme_color_override(state, Color.WHITE)
 	for state in ["icon_normal_color", "icon_hover_color"]:
-		ironman_button.add_theme_color_override(state, Color(1, 1, 1, 0.38))
+		ironman_button.add_theme_color_override(state, IRONMAN_FAINT)
 	ironman_button.add_theme_color_override("icon_disabled_color", Color(1, 1, 1, 0.2))
 	ironman_button.toggled.connect(choose_ironman)
 	row.add_child(ironman_button)
@@ -1766,6 +1809,46 @@ static func ironman_icon() -> ImageTexture:
 	return _ironman_icon
 
 
+## THE HANDICAP WINDOW OPENS ([HandicapWindow]) on this screen's choices:
+## the cards of the installed packs may be barred.
+func open_handicaps() -> void:
+	if _leaving or _handicaps == null:
+		return
+	_handicaps.setup = setup
+	_handicaps.packs = _installed_packs()
+	_handicaps.open()
+
+
+## Done (or Escape): the cards' page back to the handicaps, the window shut,
+## the keyboard back on the button.
+func close_handicaps() -> void:
+	if not handicaps_shown():
+		return
+	_handicaps.close()
+
+
+## Whether the Handicap window is up.
+func handicaps_shown() -> bool:
+	return _handicaps != null and _handicaps.shown()
+
+
+## The line under the Handicap button: what is chosen in short ([method
+## Handicaps.summary]), dim with none; every handicap in words on the line's
+## and the button's tooltip.
+func _show_handicaps() -> void:
+	if _handicap_line == null:
+		return
+	var chosen := setup.handicaps
+	_handicap_line.text = Handicaps.summary(chosen)
+	_handicap_line.add_theme_color_override("font_color", DIM if chosen.is_empty() else GOLD)
+	var words := "%s\n\n%s" % [HANDICAP_TIP, Handicaps.words(chosen)]
+	_handicap_line.tooltip_text = words
+	if handicap_button != null:
+		handicap_button.tooltip_text = words
+	if _difficulty_note != null:
+		_show_difficulty()
+
+
 ## Ironman chosen ([param on]) or not ([member AdventureSetup.ironman]).
 func choose_ironman(on: bool) -> void:
 	setup.ironman = on
@@ -1776,6 +1859,9 @@ func _show_ironman() -> void:
 	if ironman_button != null:
 		ironman_button.set_pressed_no_signal(setup.ironman)
 		ironman_button.tooltip_text = IRONMAN_TIP_ON if setup.ironman else IRONMAN_TIP_OFF
+		# Focused, the button keeps its state's face (a focus colour would
+		# light the figure of a button that is off; the ring says the focus).
+		ironman_button.add_theme_color_override("icon_focus_color", Color.WHITE if setup.ironman else IRONMAN_FAINT)
 	_show_life_rule()
 	_show_settings_summary()
 
@@ -2047,6 +2133,11 @@ func _show_playmat() -> void:
 	_playmat_preview.add_child(ground)
 
 
+const IRONMAN_SUMMARY := "Ironman: one save; a duel left is lost; the final battle is One life; the adventure lost, its save is deleted."
+const DECK_COLOR_NOTE := "A %d-card first deck in %s and artifacts (your handicap)."
+const DECK_COLORLESS_NOTE := "A %d-card first deck of artifacts and basic lands (your handicap)."
+
+
 func _show_difficulty() -> void:
 	for i in _difficulty_buttons.size():
 		_difficulty_buttons[i].set_pressed_no_signal(i == setup.difficulty)
@@ -2060,6 +2151,11 @@ func _show_difficulty() -> void:
 		start["deck_cards"],
 		"your color" if colors == 1 else ("all five colors" if colors == 5
 			else "your color and %d more" % (colors - 1))]
+	# A deck color among the handicaps deals the first deck in it.
+	var hue := Handicaps.deck_color(setup.handicaps)
+	if hue != "":
+		_difficulty_note.text = _difficulty_note.text.get_slice("\n", 0) + "\n" + (DECK_COLORLESS_NOTE % start["deck_cards"]
+			if hue == Handicaps.COLORLESS else DECK_COLOR_NOTE % [start["deck_cards"], hue])
 
 
 # ------------------------------------------------------------ leaving --
@@ -2349,8 +2445,13 @@ func summary(record: Dictionary) -> String:
 			lands.append(String(row["name"]))
 	if not lands.is_empty():
 		lines.append("Adventure plugins: %s." % ", ".join(lands))
-	if AdventurePlayer.life_rule_of(record.get("life_rule")) == AdventurePlayer.LIFE_ONE:
+	if record.get("ironman") is bool and bool(record.get("ironman")):
+		lines.append(IRONMAN_SUMMARY)
+	elif AdventurePlayer.life_rule_of(record.get("life_rule")) == AdventurePlayer.LIFE_ONE:
 		lines.append(ONE_LIFE_SUMMARY)
+	var handicaps := Handicaps.cleaned(record.get("handicaps"))
+	if not handicaps.is_empty():
+		lines.append("Handicaps: %s." % Handicaps.summary(handicaps))
 	lines.append(String(HOLD_SUMMARY[AdventurePlayer.card_hold_of(record.get("card_hold"))]))
 	lines.append(String(SIEGE_SUMMARY[AdventurePlayer.sieges_of(record.get("sieges"))]))
 	lines.append(String(CREATURE_SUMMARY[AdventurePlayer.creatures_of(record.get("creatures"))]))
@@ -2358,7 +2459,9 @@ func summary(record: Dictionary) -> String:
 	if record.get("life_checked_at_phase_end") is bool and bool(record.get("life_checked_at_phase_end")):
 		lines.append(NEGATIVE_LIFE_SUMMARY)
 	if record.get("mulligan_any_hand") is bool and bool(record.get("mulligan_any_hand")):
-		lines.append(MULLIGAN_SUMMARY)
+		# Under the No mulligans handicap the hero redraws none: said so.
+		lines.append(MULLIGAN_SUMMARY if not Handicaps.on(handicaps, Handicaps.NO_MULLIGANS)
+			else MULLIGAN_BARRED_SUMMARY)
 	if record.get("ascetic") is bool and bool(record.get("ascetic")):
 		lines.append(ASCETIC_SUMMARY)
 	if record.get("random_quest_spell") is bool and bool(record.get("random_quest_spell")):
@@ -2392,6 +2495,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if plugins_shown():
 		# Escape (a pad's B) is the plugins' window's OK.
 		close_plugins()
+		return
+	if handicaps_shown():
+		# Escape is the Handicap window's Done (the cards' page first).
+		close_handicaps()
 		return
 	if settings_shown():
 		# Escape is the Campaign Settings' Done.

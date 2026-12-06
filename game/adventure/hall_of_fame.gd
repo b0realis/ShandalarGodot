@@ -21,8 +21,17 @@ extends RefCounted
 ## win. ONE LINE AN ADVENTURE: an adventure won again (a save from before
 ## the win, taken up and won once more) keeps its better line.
 ##
-## BEST FIRST ([method best_first]): the higher score; on a tie the harder
-## difficulty, then the fewer days, then the earlier win, then the name.
+## BEST FIRST ([method best_first]): the higher score; on a tie the more
+## handicaps, then the harder difficulty, then the fewer days, then the
+## earlier win, then the name.
+##
+## THE HANDICAPS ACKNOWLEDGED (the owner, 2026-12-06: "A Hall of Fame that
+## also acknowledges handicap!"): a line keeps the hero's handicaps in
+## short (`handicaps`, [method Handicaps.summary]) and how many
+## (`handicap_count`, [method Handicaps.count]); the Hall shows the count in
+## a column of its own, the handicaps on its tooltip, and ranks the more
+## handicaps first among equal years. A fallen Ironman hero's line keeps
+## them too.
 ## At most [constant MOST] lines are kept, the lowest let go.
 ##
 ## THE ONE-LIFE BATTLES, kept in the same file beside the lines (the
@@ -59,7 +68,7 @@ const BEGUN := "begun"
 const FAILED := "failed"
 const ONE_LIFE_STATES: Array[String] = [BEGUN, FAILED]
 ## What the file says of itself.
-const ABOUT := "The adventures won in Shandalar, best first: the hero, their color, the difficulty (0 Apprentice to 3 Wizard), the years Arzakon is banished (the score), the days on the road, the duels won, and when. one_life: the adventures of one life whose final battle began or was lost, so that no older save of them can fight it again. fallen: the Ironman adventures lost, newest first. ironman: each Ironman adventure's last save count, and fell: true once it is lost, so that no older copy of it opens."
+const ABOUT := "The adventures won in Shandalar, best first: the hero, their color, the difficulty (0 Apprentice to 3 Wizard), the years Arzakon is banished (the score), the days on the road, the duels won, and when. one_life: the adventures of one life whose final battle began or was lost, so that no older save of them can fight it again. fallen: the Ironman adventures lost, newest first. handicaps and handicap_count (on a line, a fallen one too): the hero's handicaps in short, empty for none, and how many. ironman: each Ironman adventure's last save count, and fell: true once it is lost, so that no older copy of it opens."
 ## THE FALLEN (the owner, 2026-12-05: "Fallen list"): the Ironman
 ## adventures lost, newest first, at most [constant MOST] — each `{id, name,
 ## portrait, color, difficulty, days, wins, date, seed_text, cause}`.
@@ -84,7 +93,15 @@ static func entry_of(player: AdventurePlayer) -> Dictionary:
 		"wins": int(end.get("wins", player.duel_record()["won"])),
 		"date": String(end.get("date", "")), "seed_text": player.world_seed_text,
 		"life_rule": player.life_rule, "attempts": int(end.get("attempts", player.final_attempts)),
-		"ironman": player.ironman}
+		"ironman": player.ironman,
+		# The hero's handicaps in short ([method Handicaps.summary]); "" none.
+		"handicaps": _handicaps_of(player), "handicap_count": Handicaps.count(player.handicaps)}
+
+
+## [param player]'s handicaps in short for a line, "" for none.
+static func _handicaps_of(player: AdventurePlayer) -> String:
+	var held := Handicaps.counted(player.handicaps)
+	return Handicaps.summary(held).left(HANDICAPS_MOST) if not held.is_empty() else ""
 
 
 ## THE HALL'S LINES, best first — from [param path] ([member file] when
@@ -201,7 +218,8 @@ static func mark_fallen(player: AdventurePlayer, cause: String, path := "") -> b
 		"color": player.color, "difficulty": player.difficulty,
 		"days": WorldStatus.days_on_road(player), "wins": int(player.duel_record()["won"]),
 		"date": Time.get_datetime_string_from_system(true) + "Z", "seed_text": player.world_seed_text,
-		"cause": cause if cause in FALLEN_CAUSES else ""})
+		"cause": cause if cause in FALLEN_CAUSES else "",
+		"handicaps": _handicaps_of(player), "handicap_count": Handicaps.count(player.handicaps)})
 	if fallen.size() > MOST:
 		fallen.resize(MOST)
 	return _write(at, read["entries"], read["one_life"], read)
@@ -265,10 +283,13 @@ static func sorted(list: Array) -> Array[Dictionary]:
 
 
 ## Whether line [param a] stands before line [param b]: the higher score,
-## then the harder difficulty, the fewer days, the earlier date, the name.
+## then the more handicaps, the harder difficulty, the fewer days, the
+## earlier date, the name.
 static func best_first(a: Dictionary, b: Dictionary) -> bool:
 	if int(a["score"]) != int(b["score"]):
 		return int(a["score"]) > int(b["score"])
+	if int(a.get("handicap_count", 0)) != int(b.get("handicap_count", 0)):
+		return int(a.get("handicap_count", 0)) > int(b.get("handicap_count", 0))
 	if int(a["difficulty"]) != int(b["difficulty"]):
 		return int(a["difficulty"]) > int(b["difficulty"])
 	if int(a["days"]) != int(b["days"]):
@@ -353,11 +374,18 @@ static func _fallen_line(value: Variant) -> Dictionary:
 		out["color"] = ""
 	if not out["cause"] in FALLEN_CAUSES:
 		out["cause"] = ""
+	_read_handicaps(saved, out)
 	return out
 
 
 ## A line of the file, each field of its kind (its default otherwise);
 ## `{}` when it has no name or no score.
+## The longest handicaps' words a line keeps.
+const HANDICAPS_MOST := 200
+## The most handicaps a line counts.
+const HANDICAPS_COUNTED := 99
+
+
 static func _line(value: Variant) -> Dictionary:
 	if not value is Dictionary:
 		return {}
@@ -372,9 +400,26 @@ static func _line(value: Variant) -> Dictionary:
 	out["difficulty"] = clampi(_number(saved.get("difficulty")), 0, 3)
 	out["life_rule"] = AdventurePlayer.life_rule_of(saved.get("life_rule"))
 	out["ironman"] = saved.get("ironman") is bool and bool(saved["ironman"])
+	_read_handicaps(saved, out)
 	if not out["color"] in AdventurePlayer.COLORS:
 		out["color"] = ""
 	return out
+
+
+## A line's handicaps read from [param saved] into [param out]: the words
+## (at most [constant HANDICAPS_MOST]) and the count (none without words; a
+## line with words and no count counts its parts).
+static func _read_handicaps(saved: Dictionary, out: Dictionary) -> void:
+	var handicaps: Variant = saved.get("handicaps")
+	out["handicaps"] = String(handicaps).left(HANDICAPS_MOST) if handicaps is String else ""
+	var many := clampi(_number(saved.get("handicap_count")), 0, HANDICAPS_COUNTED)
+	if String(out["handicaps"]) == "":
+		many = 0
+	elif not saved.has("handicap_count"):
+		# A line written before the count was kept: its words' parts. A count
+		# kept as 0 stands (the second bug campaign of 2026-12-06).
+		many = String(out["handicaps"]).split(" · ").size()
+	out["handicap_count"] = many
 
 
 static func _is_number(value: Variant) -> bool:

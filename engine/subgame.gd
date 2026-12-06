@@ -152,6 +152,9 @@ static func begin(game: MtgGame, p_controller: int, agents: Array = [],
 	for fork in RulesOptions.FORKS:
 		made.rules.set_fork(fork["key"], game.rules.get_fork(fork["key"]))
 	made.mulligan_rule = game.mulligan_rule
+	# A seat that may take no mulligan takes none in the sub-game either (an
+	# adventurer's "No mulligans" handicap; the bug campaign of 2026-12-06).
+	made.mulligans_barred = game.mulligans_barred.duplicate()
 	made.ante_enabled = false
 	for pid in 2:
 		var agent: DecisionAgent = agents[pid] if pid < agents.size() \

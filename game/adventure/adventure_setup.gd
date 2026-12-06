@@ -268,6 +268,10 @@ var mulligan_any_hand := false
 ## owner's setting of 2026-12-04; off for a new adventure (the picker), on
 ## under As 1997 (1997 chose the card itself, unasked).
 var random_quest_spell := false
+## HANDICAPS ([member AdventurePlayer.handicaps], [Handicaps]; the owner,
+## 2026-12-06): the rules the player sets on themself, `{key: value}`, none
+## for a new adventure; chosen in the Embark's Handicap window.
+var handicaps := {}
 var seed_text := ""
 ## The walking figure's colours, `{part: key}` ([HeroColors]); a part not
 ## named keeps its 1997 colour.
@@ -349,7 +353,7 @@ static func starting_resources(level: int) -> Dictionary:
 		"gold": (5 - d) * 50,
 		"food": 50,
 		"amulets": 4 - d,
-		"deck_cards": [36, 40, 46, 46][d],
+		"deck_cards": StarterDeck.DEALT[d],
 		"deck_colors": [1, 2, 3, 5][d],
 	}
 
@@ -465,6 +469,7 @@ func resolve(pack_versions: Dictionary, rolled := 0) -> Dictionary:
 		"life_checked_at_phase_end": life_checked_at_phase_end,
 		"mulligan_any_hand": mulligan_any_hand,
 		"random_quest_spell": random_quest_spell,
+		"handicaps": Handicaps.cleaned(handicaps),
 		"playmat": {"color": playmat_color_shown(), "type": style},
 		"packs": chosen_packs,
 		"adventures": AdventurePlayer.ticked_rows(lands),
@@ -573,6 +578,7 @@ func remember() -> void:
 	Settings.set_value(KEY_PREFIX + "mulligan_any_hand", mulligan_any_hand, false)
 	Settings.set_value(KEY_PREFIX + "random_quest_spell", random_quest_spell, false)
 	Settings.set_value(KEY_PREFIX + "ironman", ironman, false)
+	Settings.set_value(KEY_PREFIX + "handicaps", JSON.stringify(Handicaps.cleaned(handicaps)), false)
 	Settings.set_value(KEY_PREFIX + "difficulty", difficulty)
 
 
@@ -633,6 +639,11 @@ static func restore(installed: Array[String]) -> AdventureSetup:
 	# Ironman remembered; never chosen, the difficulty's own default.
 	var ironman_kept: Variant = Settings.get_value(KEY_PREFIX + "ironman", null)
 	setup.ironman = bool(ironman_kept) if ironman_kept is bool else ironman_default(setup.difficulty)
+	# The handicaps remembered, read as any outside word is ([method
+	# Handicaps.cleaned]).
+	var handicaps_kept: Variant = Settings.get_value(KEY_PREFIX + "handicaps", "")
+	setup.handicaps = Handicaps.cleaned(JSON.parse_string(String(handicaps_kept))
+		if handicaps_kept is String and String(handicaps_kept) != "" else null)
 	return setup
 
 
@@ -641,7 +652,7 @@ static func restore(installed: Array[String]) -> AdventureSetup:
 const REMEMBERED: Array[String] = ["portrait", "name", "walker", "color",
 	"playmat_color", "playmat_type", "packs", "plugins", "expanded_adventure", "difficulty", "figure_colors", "card_rule", "copy_limit",
 	"life_rule", "card_hold", "ban_list", "all_trader_cards", "sieges", "creatures", "life_start", "ascetic",
-	"life_checked_at_phase_end", "mulligan_any_hand", "random_quest_spell", "ironman"]
+	"life_checked_at_phase_end", "mulligan_any_hand", "random_quest_spell", "ironman", "handicaps"]
 
 
 ## Forget the remembered hero, so the screen opens on the defaults.

@@ -98,6 +98,11 @@ var mirror_seat0 := false
 ## all land, or with any hand once seat 1's no-land / all-land hand went
 ## back (issue #21); seat 1 redraws by the creature's own rule.
 var mulligan_rule := ""
+## A SEAT THAT TAKES NO MULLIGAN, per seat: the hero under the "No
+## mulligans" handicap ([method CreatureMeeting.campaign_rules], [constant
+## Handicaps.NO_MULLIGANS]) keeps the hand dealt, whatever [member
+## mulligan_rule] offers. [ours]
+var mulligans_barred: Array[bool] = [false, false]
 ## 1997'S TOSS WINNER AT THE COMPUTER'S SEAT chooses play or draw at random,
 ## 50/50 (`dlgproc_duel_coin_flip`, `internal_rand(2)`): "and will play
 ## first." / "and has chosen to draw first." False keeps ours — the
@@ -199,7 +204,7 @@ static func seat_names(list: Array, pid: int) -> Array:
 ## or named stakes?
 func adventure_opening() -> bool:
 	return plays_named_ante() or first_player >= 0 or mirror_seat0 \
-		or mulligan_rule != "" or ai_random_play_or_draw \
+		or mulligan_rule != "" or ai_random_play_or_draw or mulligans_barred.has(true) \
 		or seat_names(start_in_play, 0).size() + seat_names(start_in_play, 1).size() > 0
 # --- end part B (W2) ---
 

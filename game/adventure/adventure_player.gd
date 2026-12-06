@@ -377,6 +377,12 @@ var mulligan_any_hand := false
 ## ([method WorldScreen.give_random_quest_card]); off, the hero picks it
 ## ([QuestCardPane]). An adventure from before the choice: off.
 var random_quest_spell := false
+## HANDICAPS ([Handicaps]; the owner, 2026-12-06: "player side only!"): the
+## rules the player set on themself at the Embark, `{key: value}`, none
+## when empty — what the hero's deck may hold, and the Nomad's Bazaar's one
+## trade. In the save as `hero.handicaps` (absent: none; the format
+## unchanged), read through [method Handicaps.cleaned].
+var handicaps := {}
 
 
 # --------------------------------------------------------------- where --
@@ -641,6 +647,7 @@ static func begin(record: Dictionary, made: ShandalarWorld) -> AdventurePlayer:
 	player.life_checked_at_phase_end = _flag(record.get("life_checked_at_phase_end"))
 	player.mulligan_any_hand = _flag(record.get("mulligan_any_hand"))
 	player.random_quest_spell = _flag(record.get("random_quest_spell"))
+	player.handicaps = Handicaps.cleaned(record.get("handicaps"))
 	player.playmat = (record.get("playmat", {}) as Dictionary).duplicate(true)
 	player.packs = (record.get("packs", []) as Array).duplicate(true)
 	player.adventures = _cleaned_adventures(record.get("adventures"))
@@ -663,8 +670,9 @@ static func begin(record: Dictionary, made: ShandalarWorld) -> AdventurePlayer:
 		player.amulets[drawn] = int(player.amulets[drawn]) + 1
 	# The first deck (ours after the amulets; 1997 dealt it first), every
 	# card in Deck 1 as `InitializeNewGameState` marks them.
+	# Under handicaps, dealt within them ([method StarterDeck.deal]).
 	for card_name in StarterDeck.deal(player.color, player.difficulty, rolls,
-			player.card_rule == RULE_CLASSIC, player.ban_list):
+			player.card_rule == RULE_CLASSIC, player.ban_list, player.handicaps):
 		player.cards.append({"card": card_name, "decks": [0]})
 	player.dice = rolls.state
 	var own := AdventureSetup.color_number(player.color)
@@ -1094,7 +1102,7 @@ func to_dict(include_regions := true) -> Dictionary:
 			"creatures": creatures, "life_start": life_start, "ascetic": ascetic,
 			"life_checked_at_phase_end": life_checked_at_phase_end,
 			"mulligan_any_hand": mulligan_any_hand,
-			"random_quest_spell": random_quest_spell,
+			"random_quest_spell": random_quest_spell, "handicaps": handicaps,
 			"playmat": playmat, "packs": packs, "adventures": adventures},
 		"where": {"x": position.x, "y": position.y, "tile": [tile().x, tile().y],
 			"facing": facing, "entered": [entered_tile.x, entered_tile.y]},
@@ -1275,6 +1283,8 @@ static func _read_hero(player: AdventurePlayer, hero: Dictionary) -> void:
 	player.mulligan_any_hand = _flag(hero.get("mulligan_any_hand"))
 	# A save from before Random quest spell (2026-12-04): off, the picker.
 	player.random_quest_spell = _flag(hero.get("random_quest_spell"))
+	# A save from before the handicaps (2026-12-06): none.
+	player.handicaps = Handicaps.cleaned(hero.get("handicaps"))
 	player.playmat = _whole(_object(hero.get("playmat")))
 	player.packs = _whole(_list(hero.get("packs")))
 	player.adventures = _cleaned_adventures(hero.get("adventures"))

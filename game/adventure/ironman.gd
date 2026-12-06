@@ -31,6 +31,8 @@ const FELL := "%s's adventure was Ironman and has fallen: it is in the Hall of F
 const STALE := "This is an older copy of %s's Ironman adventure: only its newest save opens."
 ## The words said when a duel left unfinished is settled as lost on load.
 const DUEL_LOST := "Ironman: the duel you left was lost."
+## Said when a duel already decided as the game ended is finished on load.
+const DUEL_KEPT := "Ironman: the game ended after your duel; its result stands."
 
 
 ## WHETHER AN IRONMAN DUEL IS UNDER WAY ([method begin_duel], [method
@@ -94,11 +96,21 @@ static func begin_duel(player: AdventurePlayer, record: Dictionary, save: Callab
 
 
 ## THE DUEL'S RESULT APPLIED: the mark goes; the holder's own save after
-## the result keeps it gone.
-static func end_duel(player: AdventurePlayer) -> void:
+## the result keeps it gone. Given its [param outcome] (the place's own
+## word for it, after the place applied it) and [param save], the save is
+## written AT ONCE with the outcome in the mark, before the mark goes: a
+## game that ends before the place's own save — the result's pages, the
+## rest of a dungeon's board, a castle's picks, a crash — is taken up with
+## the duel AS IT WENT ([method IronmanDuels.settle] finishes the place with
+## that result), never as a loss (the bug pass of 2026-12-06).
+static func end_duel(player: AdventurePlayer, outcome := "", save := Callable()) -> void:
 	duel_held = false
-	if player != null:
-		player.duel_under_way = {}
+	if player == null:
+		return
+	if on(player) and outcome != "" and save.is_valid() and not player.duel_under_way.is_empty():
+		player.duel_under_way["outcome"] = outcome
+		save.call()
+	player.duel_under_way = {}
 
 
 ## THE IRONMAN ADVENTURE LOST, for [param cause] (one of [constant
@@ -108,7 +120,10 @@ static func end_duel(player: AdventurePlayer) -> void:
 ## in every saves folder, and a copy renamed. Once: a second call finds it
 ## marked and deletes what is left. Nothing for an adventure not Ironman.
 static func fall(player: AdventurePlayer, cause: String, hall_path := "") -> void:
-	if not on(player):
+	# An adventure already won does not fall (the bug campaign of 2026-12-06:
+	# no card to stake while roaming after Return to Shandalar deleted the
+	# won adventure's one save and named its hero among the Fallen).
+	if not on(player) or player.ended == AdventurePlayer.ENDED_WON:
 		return
 	AdventurePlayer.finish_saves()
 	HallOfFame.mark_fallen(player, cause, hall_path)
@@ -121,7 +136,9 @@ static func fall(player: AdventurePlayer, cause: String, hall_path := "") -> voi
 static func newest_count(files: Dictionary) -> int:
 	var newest := 0
 	for name in files:
-		if String(name).ends_with(".bak"):
+		# A `.bak` is what opens when its own save is not in the package (the
+		# bug pass of 2026-12-06): then it counts.
+		if String(name).ends_with(".bak") and files.has(String(name).trim_suffix(".bak")):
 			continue
 		var bytes: Variant = files[name]
 		if not bytes is PackedByteArray:
@@ -149,6 +166,10 @@ static func import_refusal(id: String, files: Dictionary, hero := "", hall_path 
 	return ""
 
 
+## How many times [method delete_saves] looks again for renamed copies.
+const RENAMED_LOOKS := 64
+
+
 ## EVERY FILE OF ADVENTURE [param id] deleted, in every saves folder,
 ## copies kept under another name too. The count of files deleted.
 static func delete_saves(id: String, folders: Array[String] = []) -> int:
@@ -162,11 +183,23 @@ static func delete_saves(id: String, folders: Array[String] = []) -> int:
 	for folder in folders:
 		for name in AdventureTransfer.names_of(id):
 			paths.append(folder.path_join(name))
-	for path in AdventureTransfer.renamed_of(id, folders, {}).values():
-		paths.append(String(path))
-		paths.append(AdventurePlayer.backup_path(String(path)))
 	for path in paths:
 		if FileAccess.file_exists(path) and DirAccess.remove_absolute(path) == OK:
 			gone += 1
+	# Copies kept under other names: one of a kind is found a look, so look
+	# again until none is left (the bug pass of 2026-12-06: a second copy
+	# was missed).
+	for look in RENAMED_LOOKS:
+		var found := AdventureTransfer.renamed_of(id, folders, {}).values()
+		if found.is_empty():
+			break
+		var removed := 0
+		for path in found:
+			for each in [String(path), AdventurePlayer.backup_path(String(path))]:
+				if FileAccess.file_exists(each) and DirAccess.remove_absolute(each) == OK:
+					gone += 1
+					removed += 1
+		if removed == 0:
+			break
 	# (The list of saves drops a file that is gone as it next looks.)
 	return gone

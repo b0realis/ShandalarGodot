@@ -554,3 +554,22 @@ func test_the_small_map_draws_from_the_page_s_revision() -> void:
 	Sieges._explore_tile(world, Vector2i(60, 60) if not world.is_explored(60, 60) else Vector2i(3, 60))
 	map._follow()
 	assert_ne(map._drawn, drawn, "a tile seen from elsewhere: the land is drawn again")
+
+
+## The second bug campaign of 2026-12-06: under Ironman the win already
+## stands in the one save, so a choice left open as the game closes is made
+## (no card picked) and the meeting ends whole.
+func test_an_ironman_win_whose_choice_waits_is_closed_out_whole() -> void:
+	var pane := EncounterPane.new()
+	var hero := AdventurePlayer.new()
+	hero.ironman = true
+	pane.player = hero
+	pane.result = EncounterPane.WON
+	pane.spoils = {"result": EncounterPane.WON, "pick_any": true, "picked": ""}
+	var heard: Array = []
+	pane.finished.connect(func(result: int) -> void: heard.append(result))
+	assert_true(pane.close_out(), "closed out: the pick forgone")
+	assert_eq(heard, [EncounterPane.WON])
+	assert_false(bool(pane.spoils["pick_any"]))
+	if is_instance_valid(pane):
+		pane.free()

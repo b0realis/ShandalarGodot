@@ -23185,6 +23185,226 @@ which was not released. LAN stays protocol 33 and saves stay v9;
 `SgCompatibility.RULES_REVISION` is unchanged (the version number in the
 fingerprint parts 0.70.22 from 0.70.21).
 
+## 2026-12-06 — Handicaps (0.70.23)
+
+The owner: "One big ask of players is self-imposed rules to extend the
+appeal of the game and if we can formalize them in campaign setting. We
+would have another button below campaign setting called "Handicap" -
+player side only! (This player side should be explained) … 1. Limit
+Nomad's Bazaar to one card … 2. No power nine cards in game! 3. Exclude
+specific cards from game button (player then selects cards from the
+installed packs and base cards, lands excluded). 4. Exclude "hypnotic
+specter" card 5. Exclude Dark Ritual 6. One colour deck for the player.
+And color picker. Player can own all cards but can only play a deck if it
+is one color … 7. Only colourless deck … 8. Max 60 card decks! 9. Only one
+copy of card permitted in deck. 10. Pauper campaign … Do we have campaign
+setting modular so we can do this elegantly? Go and implement with
+quality and elegantly."
+
+The Campaign Settings were not modular (each setting its own field in
+`AdventureSetup` and `AdventurePlayer`, its own builder in
+`EmbarkScreen`), so the handicaps are one value of their own: a
+dictionary of what is chosen, cleaned on every read (`Handicaps`), one
+field in the setup, the record, the hero and the save (format 9 kept), and
+one class that every place asks. A new handicap is a key, its check and
+its row. Player side only, stated at the head of the window: a handicap
+binds what the hero's deck may hold, and the hero's own trade at a
+Nomad's Bazaar — never the world's decks or what the world offers; every
+card may still be owned, a barred one waiting in the bag (the owner's
+"Player can own all cards but can only play a deck if …", taken for every
+deck rule). Ours: the one color takes gold cards with it, artifacts and
+colorless cards, and lands that make it or no colored mana (City of Brass,
+Strip Mine; a dual land with it); colorless only takes any land; one copy
+leaves basic lands aside; Pauper is a card printed as a common in any set
+the game knows (Hurr Jackal, common in Arabian Nights); the player's list
+lists the base cards and the installed packs' catalogues, no land.
+
+Kept by: the first deck, dealt within them (a deck color deals every
+share in it; colorless deals artifacts and random basic lands); the deck
+builder (a card refused as it is added; a deck on show that breaks them —
+after Undo or Restore — asked about on the way out: Remove Barred Cards or
+Edit Deck); a ruled town's prize kept in the bag when barred; the deck in
+use settled before every duel (`DeckRescue.rescue`, whose fill and
+stakes keep them too); the basic lands that fill a short deck; the trader
+dimming what they bar; the Nomad's Bazaar closing after its one trade. The
+Embark's line under the button says what is chosen; the Hall of Fame marks
+a hero who won under them. Not taken: hiding barred cards from the shops
+and rewards (they are the world's, and seventeen ways in would each need
+their own care; "player side only"). Checked: the rules, the first decks
+of every difficulty under one color, colorless and Pauper with one copy,
+the save and the remembered choice (`test_handicaps.gd`); the window,
+the cards' page, the builder, the Bazaar (`test_handicap_ui.gd`);
+screenshots of the Embark, the window and the cards' page.
+
+## 2026-12-06 — Ironman and Handicaps: a bug pass, an optimization pass (0.70.23)
+
+The owner: "After all work do one bug find nd bug fix campaign over
+ironman and handicaps. And then any suggestions for handicaps and then
+one optimization pass over ironman and handicaps." Three read-only hunters
+(Ironman; the handicaps' rules; the screens and the words), every finding
+checked in the code before it was fixed; the local gate (20,919 tests)
+had shown the one layout failure the third hunter foresaw.
+
+Ironman: a duel already decided was settled as LOST when the game ended
+before the place's own save — a dungeon room won and the board walked on,
+a castle's wizard beaten during his picks, a meeting's or a ruled town's
+result pages, Quit in the duel's pause menu, the window closed on a
+plugin's duel or the final battle's End of Duel window (the last deleting
+a won adventure). Now the place's result is written into the mark as it
+is applied (`Ironman.end_duel(player, outcome, save)`) and the save made
+at once; a save that opens with an outcome finishes the place with it
+(`IronmanDuels._finish`: a meeting's end with its result, a room's board
+left — the castle taken first when its wizard fell —, a lair and a ruled
+town at rest); Quit is the window's close (`DuelScreen`), and the world's
+close finishes any held duel already over (`WorldScreen._finish_held_duels`).
+Also: a package holding only a `.bak` is measured by it on import; the
+fall deletes every renamed copy; a hand-broken record settles as the plain
+loss; a lost meeting, room or region duel is counted once in Duels lost;
+`duel_held` is cleared as the final battle ends. Left as it is: a duel
+start whose save cannot be written (a read-only file) can be fought again
+— nothing on a player's own computer can stop a copied file either.
+
+Handicaps: the rescue filled a deck under At most 60 cards with basic lands
+first and could end the adventure with a card to stake in the bag (cards
+to stake first now, a basic land giving up its place); Gem Bazaar and
+Reflecting Pool count as any color; a card of a pack switched off is
+neither counted nor moved by the settling, and is judged by its name
+alone; a lair's duel settles the deck too; a room barring the one color
+pads with its own basic lands rather than none; a community card of a real
+card's name no longer makes it common; a town's prize kept in the bag says
+so; the player's list refuses its 1,001st card instead of dropping one. A
+world's own card in a duel (a creature's Try this deck, a gift in play) is
+the world's, not the deck's: said in the Help, a question for the owner.
+
+The screens and words: without the 1997 skin the Embark's middle column
+was 33 px too tall, so Handicap... stands beside Campaign Settings on one
+row, its line under the settings' line; the Handicap window keeps the keys
+and a pad's D-pad inside (its ring, as the settings' window), Done puts the
+keys back on the button, Escape closes it before the settings' window,
+Escape in the name box clears it first, Enter goes to the list, the list
+waits a moment after typing and lists every card (a card of a pack not
+installed too, "(not installed)"), None and Allow all ask before they clear
+a list; the builder's box names the copies Remove These Cards takes out;
+the Embark's note says the first deck under a deck color, its arrival
+summary says Ironman and the handicaps; a focused Ironman button off stays
+faint; the Hall's level is kept to its column; the Help says what a
+difficulty and Randomize do to Ironman.
+
+Optimization, measured on the desk (a local probe):
+the handicaps' word on a card is kept for the value in play and the
+registry's revision (`Handicaps._verdicts`): every card again in 0.37 ms
+instead of 4.7 (a list of 1,000 barred: 0.36 instead of 19.6); the cards
+to bar are kept for the packs (`pickable`: 0.01 ms instead of 27 the second
+time); the settling of a 500-card hero 0.47 ms instead of 1.9. Ironman's
+cost was measured and kept: its register in the Hall adds about 1.4 ms to
+a save (3.3 against 1.9 ms), and a duel's result adds one save at once —
+the price of never losing a won duel.
+
+## 2026-12-06 — Handicaps, the second list; challenge codes; the Hall's handicaps (0.70.23)
+
+The owner, from the suggestions: "First expand handicap: (commons and
+uncommons only game, No ante cards, No mulligans, A Hall of Fame that also
+acknowledges handicap!, A shareable challenge code (seed plus handicaps).
+Then check if multiple handicaps work well together."
+
+Built: Peasant (commons and uncommons; Pauper, the stricter, wins when
+both are given, so the window offers one Rarity list: Every rarity,
+Peasant, Pauper); No ante cards (every card that plays for ante, read off
+its text as the engine reads it); No mulligans — the one rule of the duel
+rather than the deck: the hero's seat takes none in any adventure duel,
+under 1997's mulligan or Mulligan any hand, and the opening window says so.
+The window grew two columns (the cards kept out; the deck and the duels)
+so its eleven rows fit the screen without the skin. A challenge code holds
+the world seed, the hero's color, the difficulty (the world is made from
+all three), Ironman and the handicaps — a few bytes, a two-byte check,
+Crockford's base 32, read case-blind and refused whole when anything is
+wrong; the hero, the Campaign Settings and the packs stay each player's
+own. The Hall of Fame keeps each win's handicaps and how many, shows the
+count in a column of its own (the names on its tooltip), and ranks the more
+handicaps first among equal years — the years themselves stay 1997's; the
+record after the win names them; a fallen Ironman hero keeps them too.
+
+Together: every deck rule was dealt at once — each deck color, each rarity,
+one copy and the 60, with every named card barred, for each hero color
+and difficulty (1,680 first decks): every deck within all of them, each
+settling to itself. The thinnest was Colorless only with Pauper and One
+copy: 8 spells (base cards only). So the first deck is now made up with
+the basic lands the handicaps allow to its full size, and the window
+counts the cards they leave ("12 of the 851 cards that are not lands"),
+saying when they leave few, and that a deck of nothing but lands has no
+card to stake. Pauper and Peasant are one choice; One color and Colorless
+only are one choice; No mulligans wins over Mulligan any hand; One copy
+wins over the card rule; a code's list keeps no land.
+
+## 2026-12-06 — The bug campaign over the second list (0.70.23)
+
+The owner: "Then do one bug find and bug fix campaign." Three read-only
+hunters (the challenge code and the window; the rules and the duels; the
+Hall, the win and the words), every finding read through in the code
+before it was fixed, each with a test.
+
+The rules: the twelve Astral cards, "common" in their data but special to
+the game, passed Pauper and Peasant (a Pauper hero could be dealt Aswan
+Jaguar as the rare) — the Astral set is skipped; whether a reprint made a
+card common turned with the packs switched on in Options (Counterspell,
+common in Ice Age) — every pack's catalogue is read now, installed or
+not; a Shahrazad sub-game forgot No mulligans; the first deck was made up
+1–3 cards short of the size 1997 dealt (`StarterDeck.DEALT`); the opening
+window's no-mulligan line was written over by the creature's redraw — it
+stands under the lead now. The window: it did not grow when a line folded
+to two (None and Done slid off its stone); every tick on the cards' page
+judged every card again for the hidden page; Tab skipped Copy and Use. The
+code: a code naming a handicap this version does not know was taken
+without it (refused now, as a newer game's); a damaged list was read
+through `decompress` (now `decompress_dynamic`, empty on a bad stream); an
+empty seed field gave two worlds (filled from the clock before copying).
+The Hall: a handicap that bars nothing the others allow (No Power Nine
+under Pauper, a list of unknown cards) no longer counts. Ironman and the
+end: a won One-life final battle closed on its End of Duel window (or
+Quit in the pause menu) was settled as lost on the next load — the close
+finishes a held duel already over for every adventure now, not only under
+Ironman; a won Ironman adventure no longer falls if the hero, roaming
+after Return to Shandalar, has no card to stake; an island duel lost with
+its plugin gone is counted. The arrival summary no longer promises a
+mulligan the handicap bars.
+
+## 2026-12-06 — The second bug campaign (0.70.23)
+
+The owner: "Yes do one more bug find pass and bug fix campaign!" Three
+read-only hunters with new angles — one handicapped adventure traced end to
+end (every way a card enters the deck in use, every duel start, saves,
+imports, plugin starts: no place found where the handicaps are lost); the
+close and Ironman flows changed today; hostile input and the screens.
+
+Fixed: finishing a duel already over as the window closes ran before the
+places' own close-outs, so a dungeon room won or drawn on its End of Duel
+window lost the visit (the board's own close-out keeps it only when it
+finishes the duel itself) — the held duels are finished after the
+close-outs now, and as the app is paused too (a phone's Home, a headset
+taken off: the system may end it there); under Ironman a won meeting whose
+cards-or-clue choice or card pick was still open as the game closed was
+kept half applied — the close makes the choice (the cards, no card picked)
+and ends the meeting whole; an Ironman duel left for the menu is no longer
+held. The Hall's count of 0 was raised again on reading back, and the
+win's line named handicaps it did not count — the line and the Hall name
+only the handicaps counted (`Handicaps.counted`). The first deck under
+handicaps without a deck color was made up with any basic land (an Island
+in a mono-white Pauper deck) — the hero's own color's land now. The
+Handicap window: Left from the name box left the window, the list's
+question could be stacked and left the keys nowhere ("Allow the 1 cards"
+too), Escape in the code box only ended typing; the opening window said
+the no-mulligan line twice.
+
+## 2026-12-06 — Version 0.70.23
+
+Version 0.70.23 (Android version code 70023). Its notes are
+`docs/releases/0.70.23.md`. The owner: "Then bump version. Then commit
+and push!" It holds the Handicaps (both lists), the challenge codes, the
+Hall's handicaps, and the Ironman and Handicaps bug and optimization
+passes. LAN stays protocol 33, saves v9; `SgCompatibility.RULES_REVISION`
+is unchanged (the version number in the fingerprint parts 0.70.23 from
+0.70.22).
+
 ## Standing quality gates
 
 - `./run_tests.sh` green on every commit; new code ships with tests.

@@ -536,10 +536,11 @@ func duel_host() -> WorldDuels:
 
 ## THE DUEL OVER ([param report]): the spoils settled, the pane again.
 func _after_duel(report: DuelReport) -> void:
-	Ironman.end_duel(player)
 	meeting["conceded"] = _duel != null and _duel.conceded
 	spoils = DuelSpoils.settle(player, meeting, report)
 	result = int(spoils["result"])
+	# IRONMAN: the result kept in the save at once ([method Ironman.end_duel]).
+	Ironman.end_duel(player, str(result), IronmanDuels.save_of(screen if screen != null else get_parent()))
 	visible = true
 	match result:
 		WON:
@@ -900,7 +901,16 @@ func close_out() -> bool:
 	if _done or spoils.is_empty() or result == GAME_OVER:
 		return false
 	if result == WON and choice_waits():
-		return false
+		if not Ironman.on(player):
+			return false
+		# IRONMAN: the win already stands in the one save ([method
+		# Ironman.end_duel]); the choice left open is made as the game
+		# closes — the cards, and no card picked — so that the win is kept
+		# whole, never half of it (the second bug campaign of 2026-12-06).
+		if bool(spoils.get("asks", false)) and String(spoils.get("took", "")) == "":
+			DuelSpoils.choose(player, meeting, spoils, true)
+		spoils["pick_any"] = false
+		spoils["pick_duplicate"] = false
 	_end()
 	return true
 

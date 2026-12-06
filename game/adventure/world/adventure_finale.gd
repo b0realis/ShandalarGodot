@@ -200,6 +200,7 @@ const MENU_RELOAD_UNSAVED := "Return to the main menu? The Final Battle is left 
 const MENU_OVER_FINAL := "Return to the main menu? The Final Battle is over and its result stands: what it brought comes first."
 ## The record after the win: its title and the years told.
 const RECORD_TITLE := "The record of %s"
+const HANDICAPS_LINE := "Won under %d handicap%s: %s."
 const YEARS_LINE := "Arzakon is banished for %d years: %d for your battles, %d for the %d lives he lost."
 const RECORD_DONE := "Done"
 ## The portal walked onto, open.
@@ -798,6 +799,7 @@ func battle_over(report: DuelReport, conceded := false) -> void:
 	if step != BATTLE or _over:
 		return
 	_hold(true)
+	Ironman.duel_held = false
 	var gave_up := conceded or (is_instance_valid(duel) and duel.conceded)
 	duel = null
 	settled = FinalBattle.settle(player, report, gave_up)
@@ -925,6 +927,15 @@ func _show_stats() -> void:
 	years.name = "Years"
 	years.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(years)
+	# The handicaps the adventure was won under, acknowledged (the owner,
+	# 2026-12-06), as the Hall keeps them.
+	if Handicaps.count(player.handicaps) > 0:
+		var under := PaneStyle.label(handicaps_line(), 15, PaneStyle.GOLD)
+		under.name = "HandicapsWon"
+		under.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		under.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		under.custom_minimum_size.x = 560
+		column.add_child(under)
 	var stats := HeroStats.new()
 	stats.player = player
 	# The journal's "On the map" is not offered: the world's map waits
@@ -949,6 +960,13 @@ func years_line() -> String:
 	var lost := maxi(int(start[1]) - int(end[1]), 0)
 	return YEARS_LINE % [int(settled.get("score", 0)), int(settled.get("shown", 0)),
 		int(settled.get("years", 0)), lost]
+
+
+## The handicaps the hero won under, in a line: "Won under 3 handicaps: One
+## color: red · Pauper · No mulligans."
+func handicaps_line() -> String:
+	var many := Handicaps.count(player.handicaps)
+	return HANDICAPS_LINE % [many, "" if many == 1 else "s", Handicaps.summary(Handicaps.counted(player.handicaps))]
 
 
 func _after_stats() -> void:

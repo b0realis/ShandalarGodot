@@ -509,6 +509,121 @@ Version 0.70.11, Android version code 70011; `docs/releases/0.70.11.md`,
   `DuelScreen._drop_departed_mana_marks`. Tests:
   `tests/**/test_c1127k_lanmark_*.gd`.
 
+## 0.70.23 (2026-12-06) — Handicaps, challenge codes, the Hall's handicaps
+
+Version 0.70.23, Android version code 70023; `docs/releases/0.70.23.md`.
+
+- HANDICAPS (2026-12-06, the owner: "self-imposed rules … another button
+  below campaign setting called "Handicap" - player side only!"):
+  - `game/adventure/handicaps.gd` (`Handicaps`): the keys (`BAZAAR_ONE`,
+    `NO_POWER_NINE`, `NO_HYPNOTIC_SPECTER`, `NO_DARK_RITUAL`, `EXCLUDED`,
+    `COLORS` with `COLORLESS`, `MOST_60`, `ONE_COPY`, `PAUPER`),
+    `BARRED_BY`, `NAMES` / `SHORT`, `PLAYER_SIDE`; `cleaned` (every read),
+    `refusal` (`barred_why`, `color_refusal` with `land_colors`,
+    `is_common`), `add_refusal`, `trimmed`, `deck_problems`, `settle`
+    (the deck in use into the bag), `may_join`, `basics`, `bazaar_once`,
+    `pickable` (the cards a player may bar: base cards and the installed
+    packs' catalogues, no land), `summary` / `words` / `color_words`.
+  - `game/adventure/handicap_window.gd` (`HandicapWindow`): the Embark's
+    window (`ROWS`, `FLAG_ROWS`, `COLOR_CHOICES`), `choose`,
+    `choose_color`, `bar`, `clear`, `allow_all`, `show_choices`, `open` /
+    `close` / `shown`; the cards' page `open_cards` / `close_cards` /
+    `picking` / `listed` (a `Tree` of ticks).
+  - `AdventureSetup.handicaps` (record, remembered as JSON),
+    `AdventurePlayer.handicaps` (save `hero.handicaps`, format 9 kept);
+    `StarterDeck.deal(…, handicaps)` (a deck color deals every share in
+    it; `_of` / `_share` take `Handicaps.COLORLESS`); `DeckRescue.rescue`
+    (`_settled`, `SETTLED`; stakes and the fill within them);
+    `RuledTowns._into_deck` and the prize (`may_join`);
+    `CreatureMeeting.padded_deck` and `DungeonDuels.hero_deck`
+    (`basics`); `AdventureBuilder._sealed_refusal`, `_ask_handicaps`,
+    `remove_barred`, `HANDICAPS_*`, `keeps_text` (" · Handicaps");
+    `CardTradePane._set_row` (dims), `trade_chosen` (the Bazaar once);
+    `LairPane.traded(taken, said)`; `WorldScreen._left_trade`;
+    `EmbarkScreen.handicap_button`, `_handicap_line`, `open_handicaps`,
+    `close_handicaps`, `handicaps_shown`, `_show_handicaps`;
+    `HallOfFame.entry_of` / `_line` (`handicaps`, `HANDICAPS_MOST`),
+    `HallOfFamePane.HANDICAPS`; the Help's "Handicaps".
+  Tests: `tests/unit/test_handicaps.gd`, `tests/ui/test_handicap_ui.gd`.
+- The bug pass and the optimization pass over Ironman and Handicaps
+  (2026-12-06): `Ironman.end_duel(player, outcome, save)` (the result in
+  the mark, saved at once), `DUEL_KEPT`, `RENAMED_LOOKS`; `IronmanDuels._finish`
+  (a decided duel finished on load), the record's parts checked, the loss
+  logged once (`"ironman"` notes); the panes' `_after_duel` (encounter,
+  lair, ruled town, dungeon) end the duel after their settle;
+  `WorldScreen._finish_held_duels` (the close, under Ironman);
+  `DuelScreen` Pause → Quit propagates the window's close; `AdventureFinale`
+  clears `Ironman.duel_held`; `Ironman.newest_count` (a lone `.bak`);
+  `DeckRescue._free_a_place` and the fill's order; `Handicaps._verdicts` /
+  `_judged` (the verdicts kept), `_pickable` (the cards to bar kept),
+  `land_colors` (a chosen color), `is_common` (no community set),
+  `settle` (unknown cards); `LairDuels.duel_config` (settle);
+  `DungeonDuels.hero_deck` (the room's basic lands as fall-back);
+  `RuledTowns._into_deck` (bool; `KEPT_OUT` said); `HandicapWindow`
+  (`closed`, `_fence`, `_input`, `_to_list`, `_ask_first`, `TYPING_PAUSE`,
+  `NOT_INSTALLED`, `LIST_FULL`); `EmbarkScreen` (`SettingsButtons` row,
+  `IRONMAN_FAINT`, `DECK_COLOR_NOTE`, `IRONMAN_SUMMARY`);
+  `AdventureBuilder` (`HANDICAPS_GOING`, `_deck_copies`);
+  `HallOfFamePane` (the level clipped).
+- THE SECOND LIST (2026-12-06, the owner, from the suggestions: "commons
+  and uncommons only game, No ante cards, No mulligans, A Hall of Fame that
+  also acknowledges handicap!, A shareable challenge code (seed plus
+  handicaps)"):
+  - `Handicaps.PEASANT` (Pauper wins in `cleaned`), `rarity`, `rarest` /
+    `_rank` (`COMMON`, `UNCOMMON`, `RARER`; cache `_rarest`), `is_uncommon`,
+    `NOT_UNCOMMON`; `NO_ANTE_CARDS` (`MtgGame.is_ante_card`,
+    `PLAYS_FOR_ANTE`); `NO_MULLIGANS` (`no_mulligans`, `NO_MULLIGAN_LINE`);
+    `SAID_ORDER`; `count` (the Hall); `allowed_count` (the window's cards
+    left); `cleaned` keeps no basic land on the list.
+  - The mulligan bar: `DuelConfig.mulligans_barred` (in
+    `adventure_opening`), `MtgGame.mulligans_barred` (`may_mulligan`),
+    `DuelOpening.arrange`, `OpeningHand.MULLIGAN["barred"]` (said in the
+    head band), set by `CreatureMeeting.campaign_rules` for the hero's seat
+    in every adventure duel.
+  - `StarterDeck._made_whole`: under handicaps a short deal is made up with
+    the basic lands they allow, to the difficulty's size.
+  - `game/adventure/challenge_code.gd` (`ChallengeCode`): `of`, `encode`,
+    `read` (`NOT_A_CODE`, `NEWER`), `take`, `said`; `FLAG_BITS` (append
+    only), `DECK_COLORS`, Crockford base 32 (`_written`, `_bytes_of`), the
+    check (`_check`), the list plain or deflated.
+  - `HandicapWindow`: two columns (`LEFT_ROWS`, `RIGHT_ROWS`, `_column`,
+    `_list`, `_choice`), `choose_rarity` (`RARITY_CHOICES`), the rows
+    `NoAnteCards` / `NoMulligans`, `AllowedCount` (`_show_allowed`,
+    `ALLOWED_*`, `FEW`), the code's row (`CodeBox`, `CopyCode`, `UseCode`,
+    `copy_code`, `use_code`, `challenge_taken`); `EmbarkScreen` shows a
+    code taken (`_show_all`).
+  - `HallOfFame`: `handicap_count` on won and fallen lines,
+    `_handicaps_of`, `_read_handicaps` (`HANDICAPS_COUNTED`), `best_first`
+    (the more handicaps among equal years); `HallOfFamePane` (the
+    "Handicaps" column, `handicaps_cell`, `HANDICAPS_TIP`); `AdventureFinale`
+    (`HandicapsWon`, `handicaps_line`).
+  Tests: `tests/unit/test_handicaps_more.gd` (with every deck rule dealt
+  together), `tests/ui/test_handicap_ui.gd`.
+- The bug campaign over the second list (2026-12-06): `HandicapWindow`
+  (`show_choices` grows the window and skips the count and the code while
+  the cards' page is up; `copy_code` fills an empty seed; Tab through the
+  code's row); `ChallengeCode` (an unknown flag bit is `NEWER`;
+  `decompress_dynamic`; the letters joined once); `Handicaps.count` counts
+  only a handicap that bars a card the others allow (`_barred_by`,
+  `_bites`); `Handicaps.rarest` reads every pack's catalogue
+  (`AdventurePacks.lowest_rarity`, `_lowest`, `_rarity_rank`) and skips
+  the Astral set (`ASTRAL`); `StarterDeck.DEALT` (the size made up to; the
+  Embark's note reads it); `Subgame.begin` copies `mulligans_barred`;
+  `OpeningHand` keeps the barred line under the lead;
+  `EmbarkScreen.MULLIGAN_BARRED_SUMMARY`; `WorldScreen` finishes a held
+  duel already over on close for every adventure (a won One-life battle);
+  `Ironman.fall` spares a won adventure; `IronmanDuels.settle` counts an
+  island duel lost with its plugin gone.
+- The second bug campaign (2026-12-06): `WorldScreen._notification` (held
+  duels finished after the close-outs, and on `NOTIFICATION_APPLICATION_PAUSED`);
+  `EncounterPane.close_out` (Ironman: the open choice made, the meeting
+  ended whole); `WorldDuels._to_menu` (`Ironman.duel_held` cleared);
+  `Handicaps.counted` (the Hall's and the win's names), `HallOfFame._read_handicaps`
+  (a kept 0 stands); `StarterDeck._made_whole(…, color)` (the hero's own
+  land); `HandicapWindow` (`_dismiss_ask`, `_asking_up`, `_asker`, the
+  question fenced and asked once, Escape in the code box, a passed-over box
+  keeps the keys); `OpeningHand` (the barred line once).
+
 ## 0.70.22 (2026-12-06) — Ironman named on the Embark screen
 
 Version 0.70.22, Android version code 70022; `docs/releases/0.70.22.md`.

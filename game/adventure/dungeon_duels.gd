@@ -432,9 +432,17 @@ static func hero_deck(player: AdventurePlayer, duel: Dictionary) -> Array:
 		if not bars(card_name, rules, color):
 			out.append(card_name)
 	var allowed: Array[String] = []
+	var kept := Handicaps.basics(player.handicaps)
 	for basic in CreatureDeck.BASICS:
-		if not bars(basic, rules, color):
+		# The room's rules, and the hero's handicaps ([method Handicaps.basics])
+		# — unless together they allow none (a room barring the one color):
+		# then the room's alone, lest the deck run out of cards.
+		if not bars(basic, rules, color) and basic in kept:
 			allowed.append(basic)
+	if allowed.is_empty():
+		for basic in CreatureDeck.BASICS:
+			if not bars(basic, rules, color):
+				allowed.append(basic)
 	var least: int = CreatureMeeting.DECK_LEAST[clampi(player.difficulty, 0, 3)]
 	if out.size() < least and not allowed.is_empty():
 		var dice := MsvcRandom.new(player.dice)

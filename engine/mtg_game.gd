@@ -1403,7 +1403,7 @@ func may_mulligan(pid: int) -> bool:
 		return false
 	if pid < 0 or pid >= players.size() or mulligan_kept[pid]:
 		return false
-	if players[pid].hand.is_empty():
+	if players[pid].hand.is_empty() or (pid < mulligans_barred.size() and mulligans_barred[pid]):
 		return false
 	if mulligan_rule == MULLIGAN_1997:
 		return _may_mulligan_1997(pid)
@@ -1441,6 +1441,13 @@ const MULLIGAN_1997_HERO := 0
 ## [method deal_opening_hands]; nothing but an adventure duel sets it, so
 ## every other duel keeps exactly the opening it had.
 var mulligan_rule := ""
+
+## A SEAT THAT MAY TAKE NO MULLIGAN at all ([member
+## DuelConfig.mulligans_barred]: an adventurer's "No mulligans" handicap) —
+## [method may_mulligan] is false for it whatever [member mulligan_rule]
+## says, so under 1997's rule the creature's answer to the adventurer's
+## redraw never comes either. Set before [method deal_opening_hands].
+var mulligans_barred: Array[bool] = [false, false]
 
 
 ## The 1997 door for [param pid] (see [constant MULLIGAN_1997]): once, and

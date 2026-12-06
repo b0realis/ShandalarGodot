@@ -542,3 +542,66 @@ func test_the_monument_tells_the_years() -> void:
 		"its own pointer")
 	assert_eq(AdventureFinale.place_at(hero, at + Vector2i(1, 0)), {})
 	pane.queue_free()
+
+
+## The bug campaign of 2026-12-06: a won One-life battle closed on its End
+## of Duel window (the window's X, Quit in the pause menu) was settled as
+## lost on the next load; the close now finishes it first, as under Ironman.
+func test_a_won_one_life_battle_closed_on_its_end_window_stands() -> void:
+	await _open_world(AdventurePlayer.LIFE_ONE)
+	var finale := await _to_battle()
+	var host := finale.duel
+	if host == null or host.duel == null or host.duel.game == null:
+		pending("no duel under the finale headless")
+		return
+	host.duel.game.winner = 0
+	host.duel.game.game_over = true
+	host.duel.duel_finished.emit(0)
+	screen._notification(NOTIFICATION_WM_CLOSE_REQUEST)
+	await _frames()
+	var hero := screen.player
+	assert_eq(hero.ended, AdventurePlayer.ENDED_WON, "the win stands")
+	var saved := AdventurePlayer.load_from(hero.save_path(AdventurePlayer.AUTOSAVE))
+	assert_eq(saved.ended, AdventurePlayer.ENDED_WON, "saved as won")
+	assert_eq(HallOfFame.entries().size(), 1, "in the Hall")
+	assert_eq(HallOfFame.one_life_state(hero.adventure_id), "", "no battle left begun to fail on load")
+
+
+## The app paused on the End of Duel window (a phone's Home, a headset taken
+## off) — the system may end it there: the won battle is finished first.
+func test_a_won_battle_paused_on_its_end_window_stands() -> void:
+	await _open_world(AdventurePlayer.LIFE_ONE)
+	var finale := await _to_battle()
+	var host := finale.duel
+	if host == null or host.duel == null or host.duel.game == null:
+		pending("no duel under the finale headless")
+		return
+	host.duel.game.winner = 0
+	host.duel.game.game_over = true
+	host.duel.duel_finished.emit(0)
+	screen._notification(NOTIFICATION_APPLICATION_PAUSED)
+	await _frames()
+	assert_eq(screen.player.ended, AdventurePlayer.ENDED_WON, "the win stands")
+	assert_eq(HallOfFame.entries().size(), 1)
+
+
+## The record after a win under handicaps names them, and the pane still fits
+## the screen.
+func test_the_record_names_the_handicaps_and_fits() -> void:
+	screen.player.handicaps = {Handicaps.PAUPER: true, Handicaps.NO_POWER_NINE: true, Handicaps.NO_MULLIGANS: true,
+		Handicaps.COLORS: "blue", Handicaps.ONE_COPY: true, Handicaps.MOST_60: true,
+		Handicaps.EXCLUDED: ["Unsummon"]}
+	var finale := await _to_battle()
+	finale.duel._finish(_report(DuelReport.WIN, 200, 0))
+	await _frames()
+	_finale().go_on()
+	await _frames(3)
+	var record := finale.find_child("Record", true, false) as Control
+	var line := record.find_child("HandicapsWon", true, false) as Label
+	assert_not_null(line)
+	assert_eq(line.text, "Won under 6 handicaps: One color: blue · At most 60 · One of each · Pauper · No mulligans · 1 card barred.",
+		"No Power Nine under Pauper bars nothing more: not counted, not named")
+	assert_true(Rect2(Vector2.ZERO, Vector2(1280, 800)).encloses(record.get_global_rect()),
+		"the record on the screen: %s" % record.get_global_rect())
+	var hall := HallOfFame.entries()
+	assert_eq(hall[0]["handicap_count"], 6)

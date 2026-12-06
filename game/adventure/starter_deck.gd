@@ -37,7 +37,11 @@ extends RefCounted
 ## the cards that fit, where 1997 drew any card and threw back the ones that
 ## did not: the same odds, not the same cards. Under the Classic MTG rules
 ## the last creature's extra copy is not added past the rules' allowance
-## [ours].
+## [ours]. UNDER HANDICAPS ([Handicaps], [ours]) no card comes that they
+## keep out of the deck, and under a deck color every share is dealt in it
+## — one color's basic lands, spells and creatures; colorless: random basic
+## lands, artifacts and artifact creatures — so the first deck is whole and
+## within them.
 ##
 ## AS PLAYED, NOT CHANGED: 1.3's Apprentice has a second quota, 13 lands,
 ## 7 spells, 15 creatures, behind a test that can never be true (`(mask <
@@ -75,16 +79,34 @@ static var _read_at := -1
 ## under the adventure's ban list [param bans] ([method
 ## DeckModel.classic_allowance]: four, one of a restricted card, none of a
 ## banned one; [ClassicBans]) [ours].
-static func deal(color: String, difficulty: int, dice: MsvcRandom, classic := false, bans := "") -> Array[String]:
+static func deal(color: String, difficulty: int, dice: MsvcRandom, classic := false, bans := "",
+		handicaps := {}) -> Array[String]:
 	var dealt: Array[String] = []
 	_keeps = Callable()
-	if classic:
+	var refused := {}
+	if classic or not handicaps.is_empty():
 		_keeps = func(card: Dictionary) -> bool:
-			var most := DeckModel.classic_allowance(String(card["name"]), false, bans)
-			return most < 0 or dealt.count(String(card["name"])) < most
+			var card_name := String(card["name"])
+			if classic:
+				var most := DeckModel.classic_allowance(card_name, false, bans)
+				if most >= 0 and dealt.count(card_name) >= most:
+					return false
+			if handicaps.is_empty():
+				return true
+			if not refused.has(card_name):
+				refused[card_name] = Handicaps.refusal(handicaps, card_name) != ""
+			if bool(refused[card_name]):
+				return false
+			if Handicaps.on(handicaps, Handicaps.ONE_COPY) and dealt.has(card_name):
+				return false
+			return not (Handicaps.on(handicaps, Handicaps.MOST_60) and dealt.size() >= Handicaps.DECK_MOST)
+	var forced := Handicaps.deck_color(handicaps)
 	var used: Array[String] = [color]
 	for share in QUOTAS[clampi(difficulty, 0, 3)]:
 		var hue := color
+		if forced != "":
+			_share(dealt, forced, int(share[1]), int(share[2]), int(share[3]), bool(share[4]), difficulty, dice)
+			continue
 		match String(share[0]):
 			"other":
 				hue = AdventurePlayer.COLORS[0]
@@ -97,16 +119,47 @@ static func deal(color: String, difficulty: int, dice: MsvcRandom, classic := fa
 				hue = ""
 		_share(dealt, hue, int(share[1]), int(share[2]), int(share[3]), bool(share[4]), difficulty, dice)
 	_keeps = Callable()
+	_made_whole(dealt, difficulty, dice, handicaps, color)
 	return dealt
 
 
-## One call of `AddRandomStarterDeckCards`: [param hue] "" for any colour.
+## The size 1997 dealt at each difficulty, the rares and the last creature's
+## extra copy in (and the Embark's note, [method
+## AdventureSetup.starting_resources]).
+const DEALT: Array[int] = [36, 40, 46, 46]
+
+
+## [ours] THE FIRST DECK KEPT WHOLE UNDER HANDICAPS (the check of 2026-12-06
+## that handicaps work together: Colorless only, Pauper and One copy leave
+## few cards to deal): the cards a share could not find are made up with
+## the basic lands the handicaps allow ([method Handicaps.basics]), on the
+## dice, to [constant DEALT] (60 at most under that handicap) — with no
+## deck color, the hero's own [param color]'s basic land, as 1997 dealt
+## (the second bug campaign: a mono-white Pauper deck was made up with an
+## Island). No handicaps: the deal as it always was.
+static func _made_whole(dealt: Array[String], difficulty: int, dice: MsvcRandom, handicaps: Dictionary,
+		color := "") -> void:
+	if handicaps.is_empty():
+		return
+	var whole: int = DEALT[clampi(difficulty, 0, 3)]
+	if Handicaps.on(handicaps, Handicaps.MOST_60):
+		whole = mini(whole, Handicaps.DECK_MOST)
+	var basics := Handicaps.basics(handicaps)
+	if Handicaps.deck_color(handicaps) == "" and BASICS.has(color) \
+			and Handicaps.refusal(handicaps, String(BASICS[color])) == "":
+		basics.assign([String(BASICS[color])])
+	while dealt.size() < whole:
+		dealt.append(basics[dice.below(basics.size())])
+
+
+## One call of `AddRandomStarterDeckCards`: [param hue] "" for any colour,
+## [constant Handicaps.COLORLESS] for none (artifacts, random basic lands).
 static func _share(dealt: Array[String], hue: String, lands: int, spells: int, creatures: int,
 		rare: bool, difficulty: int, dice: MsvcRandom) -> void:
 	for i in lands:
-		dealt.append(BASICS[hue] if hue != "" else BASICS.values()[dice.below(5)])
+		dealt.append(BASICS[hue] if BASICS.has(hue) else BASICS.values()[dice.below(5)])
 	for i in spells:
-		var artifact := dice.below(2) == 1
+		var artifact := dice.below(2) == 1 or hue == Handicaps.COLORLESS
 		var most := 2 if i % 2 == 0 else 1
 		var spell := func(card: Dictionary, of_artifacts: bool) -> bool:
 			if difficulty == 0 and bool(card["walker"]):
@@ -130,7 +183,7 @@ static func _share(dealt: Array[String], hue: String, lands: int, spells: int, c
 		var creature := func(card: Dictionary) -> bool:
 			return String(card["kind"]) == "creature" and not bool(card["walker"]) \
 				and int(card["rarity"]) <= most and _of(card, hue) \
-				and (hue == "" or String(card["color"]) != "")
+				and (hue == "" or hue == Handicaps.COLORLESS or String(card["color"]) != "")
 		var picked := _pick(dice, func(card: Dictionary) -> bool:
 			return creature.call(card) and copies_left(dealt, String(card["name"])) >= 1)
 		# 1997 lets the copies go after a thousand draws found none new.
@@ -172,6 +225,8 @@ static func copies_left(dealt: Array[String], card_name: String) -> int:
 ## Whether [param card] goes with colour [param hue] ("" any): of it, or
 ## colourless (`is_card_color_compatible_with_mask`).
 static func _of(card: Dictionary, hue: String) -> bool:
+	if hue == Handicaps.COLORLESS:
+		return String(card["color"]) == ""
 	if hue == "":
 		return String(card["color"]) != "gold"
 	return String(card["color"]) == hue or String(card["color"]) == ""

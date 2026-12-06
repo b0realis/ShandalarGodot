@@ -35,12 +35,16 @@ extends PanelContainer
 signal chosen(what: String)
 
 const TITLE := "Hall of Fame"
-const ABOUT := "Every adventure won, best first: the most years, then the harder level, then the fewer days."
+const ABOUT := "Every adventure won, best first: the most years, then the more handicaps, then the harder level, then the fewer days."
 const EMPTY := "No adventure has been won yet. Free Shandalar from the five wizards and banish Arzakon, and your name will stand here."
 const DAMAGED := "The Hall of Fame could not be read: its file is damaged, or was written by a newer version of the game. It is kept untouched until the Hall is next written, and then set aside beside the new one."
 const DONE := "Done"
 const ONE_LIFE := "One life"
 const IRONMAN := "Ironman"
+## A line's handicaps ([method HallOfFame.entry_of]): how many, in a column
+## of their own, and which on its tooltip.
+const HANDICAPS_TIP := "Won under %d handicap%s: %s"
+const FELL_HANDICAPS_TIP := "Fell under %d handicap%s: %s"
 ## THE FALLEN (the owner, 2026-12-05: "Fallen list"): the Ironman
 ## adventures lost, newest first ([method HallOfFame.fallen]), shown in the
 ## same pane by its own button.
@@ -54,7 +58,7 @@ const CAUSES := {"no ante": "No card to stake", "dominion": "Dominion", "final b
 	"left": "Left the final battle", "": "Fell"}
 ## The columns: header words and widths (the face has no header).
 const COLUMNS := [["", 34.0], ["", 34.0], ["Hero", 210.0], ["Color", 64.0], ["Level", 150.0],
-	["Banished for", 120.0], ["Days", 64.0], ["Wins", 56.0], ["Won on", 104.0]]
+	["Banished for", 120.0], ["Days", 64.0], ["Wins", 56.0], ["Won on", 104.0], ["Handicaps", 84.0]]
 ## A face's size on a line.
 const FACE := Vector2(26, 32)
 ## The room kept free above and below the pane, in all.
@@ -284,7 +288,13 @@ func _cells(place: int, entry: Dictionary) -> Array[Control]:
 		level += " · " + IRONMAN
 	elif String(entry.get("life_rule", "")) == AdventurePlayer.LIFE_ONE:
 		level += " · " + ONE_LIFE
-	out.append(PaneStyle.label(level, 15, PaneStyle.INK))
+	var level_label := PaneStyle.label(level, 15, PaneStyle.INK)
+	# Kept to its column, whole on the tooltip.
+	level_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	level_label.clip_text = true
+	level_label.tooltip_text = level
+	level_label.mouse_filter = Control.MOUSE_FILTER_PASS
+	out.append(level_label)
 	if showing_fallen:
 		out.append(PaneStyle.label(String(CAUSES.get(String(entry.get("cause", "")), CAUSES[""])), 15,
 			PaneStyle.GOLD))
@@ -294,7 +304,23 @@ func _cells(place: int, entry: Dictionary) -> Array[Control]:
 	out.append(PaneStyle.label(str(int(entry.get("wins", 0))), 15, PaneStyle.INK))
 	out.append(PaneStyle.label(AdventurePlayer.local_time(String(entry.get("date", ""))).left(10), 14,
 		PaneStyle.DIM))
+	out.append(handicaps_cell(entry, showing_fallen))
 	return out
+
+
+## A LINE'S HANDICAPS ([Handicaps]; the owner, 2026-12-06: "A Hall of Fame
+## that also acknowledges handicap!"): how many, in gold, the handicaps
+## themselves on the tooltip; empty for none.
+static func handicaps_cell(entry: Dictionary, fell := false) -> Label:
+	var many := int(entry.get("handicap_count", 0))
+	var cell := PaneStyle.label(str(many) if many > 0 else "", 16, PaneStyle.GOLD)
+	cell.name = "Handicaps"
+	cell.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if many > 0:
+		cell.tooltip_text = (FELL_HANDICAPS_TIP if fell else HANDICAPS_TIP) % [many, "" if many == 1 else "s",
+			String(entry.get("handicaps", ""))]
+		cell.mouse_filter = Control.MOUSE_FILTER_PASS
+	return cell
 
 
 ## A line of [param cells] in the columns' widths; [param shine] lights it.

@@ -10426,6 +10426,10 @@ func _on_pause_chosen(action: int) -> void:
 				return
 			get_tree().change_scene_to_file("res://game/main.tscn")
 		DuelPause.Action.QUIT:
+			# Quit is the window's close (the bug pass of 2026-12-06): every
+			# holder hears it first — an adventure's duel already over is
+			# finished and its result saved, as the window's X does.
+			get_tree().root.propagate_notification(NOTIFICATION_WM_CLOSE_REQUEST)
 			get_tree().quit()
 
 

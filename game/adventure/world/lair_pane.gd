@@ -238,8 +238,9 @@ func duel_host() -> WorldDuels:
 ## THE DUEL OVER ([param report]): settled; a win's cards shown, else on to
 ## the lair's end — nothing lost, nothing won.
 func _after_duel(report: DuelReport) -> void:
-	Ironman.end_duel(player)
 	duel_spoils = LairDuels.settle(player, duel_setup, report, _duel != null and _duel.conceded)
+	# IRONMAN: the result kept in the save at once ([method Ironman.end_duel]).
+	Ironman.end_duel(player, "settled", IronmanDuels.save_of(get_parent()))
 	visible = true
 	show_cards([])
 	var lines: Array = (duel_spoils.get("exchange", {}) as Dictionary).get("lines", [])
@@ -352,8 +353,15 @@ func deck_seen() -> void:
 	offer([["leave", "Leave", true]])
 
 
-## A trade with the nomads or the miners is over: the lair again.
-func traded() -> void:
+## A trade with the nomads or the miners is over: the lair again — after
+## the Nomad's Bazaar's one card under the hero's handicap ([param
+## taken], what came of it [param said]; [method Handicaps.bazaar_once]),
+## only Leave.
+func traded(taken := false, said := "") -> void:
+	if taken and int(event.get("event", 0)) == LairEvent.BAZAAR and Handicaps.bazaar_once(player):
+		say([said, Handicaps.BAZAAR_DONE] if said != "" else [Handicaps.BAZAAR_DONE])
+		offer([["leave", "Leave", true]])
+		return
 	if int(event.get("event", 0)) == LairEvent.MINE:
 		offer([["mine", "Trade with the miners", player.amulet_count() > 0], ["leave", "Leave", true]])
 

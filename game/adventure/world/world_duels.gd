@@ -37,8 +37,10 @@ extends Control
 ##    stage C3, h1-2).
 ##  - A DUEL OVER AS IT IS DEALT (headless, the hero at life 0) is heard
 ##    after the frame, once the holder has connected [signal ended].
-##  - Pause → Quit ends the program, as from every duel; the world screen
-##    does not save then either (its window-close guard).
+##  - Pause → Quit closes the game as the window's close does (the bug
+##    pass of 2026-12-06): a duel already over is finished and its result
+##    saved; one still being played is left as the menu leaves it, the
+##    world screen's last save standing.
 ##
 ## The world's own music (`ShellMusic`, the soundscape) is the holder's to
 ## bring back when its panes are done ([method world_music]): after a
@@ -312,6 +314,8 @@ func _to_menu() -> void:
 		_finish(duel.report())
 		return
 	_over = true
+	# An Ironman duel left is no longer held.
+	Ironman.duel_held = false
 	abandoned.emit()
 	if screen != null and screen.has_method("leave_unsaved"):
 		# The world screen's own way out, without its save (ruling 4).
