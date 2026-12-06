@@ -2439,13 +2439,15 @@ static func reflect_of(inst: CardInstance) -> Dictionary:
 	return {}
 
 
-static var _fixed_rx: RegEx = null
+## Built as the script loads, never on a first ask (2026-12-06): the Deck
+## Lab's worker threads ask together, and one thread assigning a static
+## while another reads it crashes (`card_combos.gd`'s ALL_RECIPES note).
+## Reads alone are safe.
+static var _fixed_rx: RegEx = RegEx.create_from_string("(\\d+) damage to you\\b")
 
 
 ## "... and 3 damage to you" / "deals 3 damage to you": the 3.
 static func _fixed_back(tail: String) -> int:
-	if _fixed_rx == null:
-		_fixed_rx = RegEx.create_from_string("(\\d+) damage to you\\b")
 	var found := _fixed_rx.search(tail)
 	return found.get_string(1).to_int() if found != null else 0
 
@@ -2588,13 +2590,12 @@ static func attack_toll_of(inst: CardInstance) -> Dictionary:
 	return {}
 
 
-static var _lost_rx: RegEx = null
+## Built as the script loads ([member _fixed_rx]'s note).
+static var _lost_rx: RegEx = RegEx.create_from_string("\\byou lose (\\d+) life\\b")
 
 
 ## "you lose 2 life": the 2.
 static func _lost_life(line: String) -> int:
-	if _lost_rx == null:
-		_lost_rx = RegEx.create_from_string("\\byou lose (\\d+) life\\b")
 	var found := _lost_rx.search(line)
 	return found.get_string(1).to_int() if found != null else 0
 

@@ -518,6 +518,13 @@ Version 0.70.24, Android version code 70024; `docs/releases/0.70.24.md`.
   besieged town holds the hero's link; `HelpPages`' sieges page says only
   a linked town costs a life. Tests: `tests/unit/test_b_w7_sieges.gd`
   (`test_a_siege_says_when_the_hero_has_a_link_there`).
+- The Deck Lab's rare crash (a cache filled by eight threads):
+  `card_combos.gd` `ALL_RECIPES` (a constant; `recipes()` returns it);
+  `combat_reads.gd` `_fixed_rx`, `_lost_rx` and `own_goal.gd`
+  `_arrival_burn`, `_upkeep_wrath` built as the scripts load. Tests:
+  `tests/unit/test_c13_G3_thread_caches.gd`
+  (`test_eight_threads_read_the_combo_catalogue_and_the_ai_regexes_at_once`,
+  `test_no_ai_static_is_filled_outside_a_lock`, `UNDER_A_CALLER_S_LOCK`).
 
 ## 0.70.23 (2026-12-06) — Handicaps, challenge codes, the Hall's handicaps
 

@@ -180,11 +180,18 @@ const PACK_10_RECIPES := [
 
 ## Every catalogued loop: [constant RECIPES] and [constant PACK_10_RECIPES].
 static func recipes() -> Array:
-	if _all_recipes.is_empty():
-		_all_recipes = RECIPES + PACK_10_RECIPES
-	return _all_recipes
+	return ALL_RECIPES
 
-static var _all_recipes: Array = []
+## THE CATALOGUE WHOLE, one constant, read-only (2026-12-06). It was a
+## static Array filled on the first ask, and the first ask came from the
+## Deck Lab's worker threads at once: eight duels' first main phases
+## ([method assembled_focus]). One thread assigning the Array while others
+## copied it left them an Array with no data — Godot's `Parameter "_fp" is
+## null` (`Array::_ref`) three times, then signal 11 at the loop over it:
+## the rare crash of the MCP live lab test (CI 2026-12-02 and 2026-12-06
+## twice, the desk once), made again by eight threads asking an emptied
+## cache together. A constant is never written, so reads alone are safe.
+const ALL_RECIPES := RECIPES + PACK_10_RECIPES
 
 
 # ================================================================ the catalogue --

@@ -23428,6 +23428,30 @@ mana-link line, first pushed inside 0.70.23 (72cc3cbb) and moved out to
 a version of its own. LAN stays protocol 33, saves v9;
 `SgCompatibility.RULES_REVISION` is unchanged.
 
+## 2026-12-06 — The Deck Lab's rare crash found: a cache filled by eight threads (0.70.24)
+
+The owner: "inspect deeper". The rare SIGSEGV of the live MCP lab test
+(`engine/ai/card_combos.gd:248`, `assembled_focus`, after three
+`Parameter "_fp" is null`) — CI 2026-12-02, the desk gate and CI twice on
+2026-12-06. The error is Godot's `Array::_ref` (`core/variant/array.cpp`):
+an Array copied while another thread assigned it, left with no data.
+`CardCombos.recipes()` assigned a static Array on its first ask, and the
+Deck Lab's eight duels make their first main-phase asks together. Made
+again on the desk: eight threads asking an emptied cache at once gave the
+same three errors and the segmentation fault within one run. Fixed: the
+catalogue is one constant (`CardCombos.ALL_RECIPES`, read-only); the same
+first-ask assignments found by a scan of every static the AI writes —
+`CombatReads._fixed_rx` / `_lost_rx`, `OwnGoal._arrival_burn` /
+`_upkeep_wrath` (one thread could find the first set and the second still
+null) — are built as their scripts load. After it: 4,000 rounds of eight
+threads, no error; the AI suites and the live lab test 372/372.
+`tests/unit/test_c13_G3_thread_caches.gd` reads them from eight threads
+and scans `engine/ai/` so that no static is filled outside a lock again
+(the two functions that run inside their caller's lock named, with why;
+plain numbers left out). The old open "thread-pool crash (`deck_study.gd:62`)"
+of 0.40.x came before the lock pass of 2026-10-03 and is likely of the
+same family; nothing left of it to confirm.
+
 ## Standing quality gates
 
 - `./run_tests.sh` green on every commit; new code ships with tests.

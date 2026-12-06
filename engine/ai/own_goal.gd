@@ -93,8 +93,14 @@ const TEMPEST_SPELLS := preload("res://engine/ai/tempest_spells.gd")
 const MASK_READS := preload("res://engine/ai/mask_reads.gd")
 const MODE_READS := preload("res://engine/ai/mode_reads.gd")
 
-static var _arrival_burn: RegEx = null
-static var _upkeep_wrath: RegEx = null
+## Built as the script loads, never on a first ask (2026-12-06): the Deck
+## Lab's worker threads ask together — one could find the first set and
+## the second still null, and one assigning a static while another reads
+## it crashes (`card_combos.gd`'s ALL_RECIPES note).
+static var _arrival_burn: RegEx = RegEx.create_from_string(
+	"When this creature enters, it deals (\\d+) damage to each (other )?creature")
+static var _upkeep_wrath: RegEx = RegEx.create_from_string(
+	"At the beginning of your upkeep, [^\\n]*destroy all creatures")
 
 
 ## Why [param inst], a card in the pilot's hand, is not cast in this
@@ -229,11 +235,6 @@ static func _arrival_sweep_refusal(g: MtgGame, pilot, inst: CardInstance) -> Str
 	var text: String = inst.data.oracle_text
 	if not text.contains("creature"):
 		return ""
-	if _arrival_burn == null:
-		_arrival_burn = RegEx.create_from_string(
-			"When this creature enters, it deals (\\d+) damage to each (other )?creature")
-		_upkeep_wrath = RegEx.create_from_string(
-			"At the beginning of your upkeep, [^\\n]*destroy all creatures")
 	var damage := -1
 	var found := _arrival_burn.search(text)
 	if found != null:
