@@ -23428,7 +23428,7 @@ mana-link line, first pushed inside 0.70.23 (72cc3cbb) and moved out to
 a version of its own. LAN stays protocol 33, saves v9;
 `SgCompatibility.RULES_REVISION` is unchanged.
 
-## 2026-12-06 — The Deck Lab's rare crash found: a cache filled by eight threads (0.70.24)
+## 2026-12-06 — The Deck Lab's rare crash found: a cache filled by eight threads (0.70.25)
 
 The owner: "inspect deeper". The rare SIGSEGV of the live MCP lab test
 (`engine/ai/card_combos.gd:248`, `assembled_focus`, after three
@@ -23451,6 +23451,37 @@ and scans `engine/ai/` so that no static is filled outside a lock again
 plain numbers left out). The old open "thread-pool crash (`deck_study.gd:62`)"
 of 0.40.x came before the lock pass of 2026-10-03 and is likely of the
 same family; nothing left of it to confirm.
+
+## 2026-12-06 — Ironman asks again what a win still asked (0.70.25)
+
+The owner: "Ironman - yes reopen fix!" — after the examination of the
+crash window. Under Ironman a meeting's win was saved at once (the
+victory, the journal, the quest's creature, the ante pile, the owner
+changes), but with a clue to offer everything else waited in memory for
+the answer — the cards drawn or the clue, the amulet, the reward, the
+colour learning — and a card of your choice waited for its pick. A crash,
+a power cut, or a phone's or a headset's system ending the paused game
+(Home pauses; the meeting was not closed out there) lost all of it; a
+castle's wizard beaten lost his three picks even on a normal close (the
+board's close-out does not end it there). Now the mark keeps what still
+waits (`open`, with the win) and is written again as each is answered
+(`Ironman.keep_result`); the load reopens the meeting at its win's pages
+(`WorldScreen.reopen_meeting`) or the wizard's picks over the world
+(`WorldScreen.reopen_castle_win`), the finale's load held until they are
+taken. The spoils read back typed (`DuelSpoils.read_open`); a record
+edited by hand reads as none and the win is finished as it stands. Not
+Ironman: unchanged (the meeting's start save stands, ruling 4).
+
+The Hall of Fame: the owner, on the handicap count ranking only among
+equal years — "hall ranking - as is".
+
+## 2026-12-06 — Version 0.70.25
+
+Version 0.70.25 (Android version code 70025). Its notes are
+`docs/releases/0.70.25.md`. The owner: "Then bump, commit and push!" It
+holds the Deck Lab's crash fix and Ironman's reopened wins. LAN stays
+protocol 33, saves v9 (the mark's `open` is new and optional: an older
+game ignores it); `SgCompatibility.RULES_REVISION` is unchanged.
 
 ## Standing quality gates
 

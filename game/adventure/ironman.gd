@@ -102,14 +102,35 @@ static func begin_duel(player: AdventurePlayer, record: Dictionary, save: Callab
 ## game that ends before the place's own save — the result's pages, the
 ## rest of a dungeon's board, a castle's picks, a crash — is taken up with
 ## the duel AS IT WENT ([method IronmanDuels.settle] finishes the place with
-## that result), never as a loss (the bug pass of 2026-12-06).
-static func end_duel(player: AdventurePlayer, outcome := "", save := Callable()) -> void:
+## that result), never as a loss (the bug pass of 2026-12-06). [param open]:
+## what of the result still waits for the player (a meeting's win: the cards
+## or the clue, a card to pick — [method EncounterPane.open_now]), kept in
+## the mark as `open` so the load asks it again ([method
+## IronmanDuels._finish]; the owner, 2026-12-06: "Ironman - yes reopen
+## fix!").
+static func end_duel(player: AdventurePlayer, outcome := "", save := Callable(), open := {}) -> void:
 	duel_held = false
 	if player == null:
 		return
 	if on(player) and outcome != "" and save.is_valid() and not player.duel_under_way.is_empty():
 		player.duel_under_way["outcome"] = outcome
+		if not open.is_empty():
+			player.duel_under_way["open"] = open.duplicate(true)
 		save.call()
+	player.duel_under_way = {}
+
+
+## A RESULT CHANGED AFTER ITS DUEL — a meeting's question answered, a card
+## picked: written at once with [param record] (the mark: the place's kind,
+## its `outcome`, and `open` while something still waits) as the mark, which
+## then goes again. A game that ends before the place's own save is taken up
+## with the result as it now stands — what was chosen kept, what still waits
+## asked again. Nothing for an adventure not Ironman.
+static func keep_result(player: AdventurePlayer, record: Dictionary, save: Callable) -> void:
+	if player == null or not on(player) or not save.is_valid():
+		return
+	player.duel_under_way = record.duplicate(true)
+	save.call()
 	player.duel_under_way = {}
 
 

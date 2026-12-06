@@ -509,6 +509,29 @@ Version 0.70.11, Android version code 70011; `docs/releases/0.70.11.md`,
   `DuelScreen._drop_departed_mana_marks`. Tests:
   `tests/**/test_c1127k_lanmark_*.gd`.
 
+## 0.70.25 (2026-12-06) — Ironman asks again; the Deck Lab's rare crash
+
+Version 0.70.25, Android version code 70025; `docs/releases/0.70.25.md`.
+
+- Ironman's open win reopened (the owner: "Ironman - yes reopen fix!"):
+  `Ironman.end_duel(…, open)` keeps what a win still waits for in the
+  mark (`open`), `Ironman.keep_result` writes the mark again as each is
+  answered; `DuelSpoils.choice_waits`, `open_record`, `read_open` (the
+  spoils typed again from the save's JSON; `{}` for a record not as it
+  should be); `EncounterPane.open_now`, `_keep_ironman`, `resumed` /
+  `_resume` (the pane at its win's pages); `WorldEncounters.reopen`;
+  `WorldScreen.reopen_meeting`, `reopen_castle_win` (the picks over the
+  world as `_board`, out by `_board_done`), the finale's load held while
+  either is open; `IronmanDuels._finish` reopens them. Tests:
+  `tests/unit/test_ironman_reopen.gd`, `tests/ui/test_ironman_reopen_ui.gd`.
+- The Deck Lab's rare crash (a cache filled by eight threads):
+  `card_combos.gd` `ALL_RECIPES` (a constant; `recipes()` returns it);
+  `combat_reads.gd` `_fixed_rx`, `_lost_rx` and `own_goal.gd`
+  `_arrival_burn`, `_upkeep_wrath` built as the scripts load. Tests:
+  `tests/unit/test_c13_G3_thread_caches.gd`
+  (`test_eight_threads_read_the_combo_catalogue_and_the_ai_regexes_at_once`,
+  `test_no_ai_static_is_filled_outside_a_lock`, `UNDER_A_CALLER_S_LOCK`).
+
 ## 0.70.24 (2026-12-06) — a siege names the hero's mana link
 
 Version 0.70.24, Android version code 70024; `docs/releases/0.70.24.md`.
@@ -518,13 +541,6 @@ Version 0.70.24, Android version code 70024; `docs/releases/0.70.24.md`.
   besieged town holds the hero's link; `HelpPages`' sieges page says only
   a linked town costs a life. Tests: `tests/unit/test_b_w7_sieges.gd`
   (`test_a_siege_says_when_the_hero_has_a_link_there`).
-- The Deck Lab's rare crash (a cache filled by eight threads):
-  `card_combos.gd` `ALL_RECIPES` (a constant; `recipes()` returns it);
-  `combat_reads.gd` `_fixed_rx`, `_lost_rx` and `own_goal.gd`
-  `_arrival_burn`, `_upkeep_wrath` built as the scripts load. Tests:
-  `tests/unit/test_c13_G3_thread_caches.gd`
-  (`test_eight_threads_read_the_combo_catalogue_and_the_ai_regexes_at_once`,
-  `test_no_ai_static_is_filled_outside_a_lock`, `UNDER_A_CALLER_S_LOCK`).
 
 ## 0.70.23 (2026-12-06) — Handicaps, challenge codes, the Hall's handicaps
 

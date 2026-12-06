@@ -32,6 +32,15 @@ extends RefCounted
 ## finished with it ([method _finish]): a meeting's end with its result, a
 ## room's board left (the castle's wizard beaten first when he was), a lair
 ## and a ruled town at rest. Only a duel left undecided is lost.
+## WHAT STILL WAITED IS ASKED AGAIN (the owner, 2026-12-06: "Ironman - yes
+## reopen fix!"): a meeting's win whose cards-or-clue question or card pick
+## was open — the mark's `open`, written with the win and again as each is
+## answered ([method Ironman.keep_result]) — reopens at its win's pages
+## ([method WorldScreen.reopen_meeting]); a castle's wizard beaten offers
+## his three picks again ([method WorldScreen.reopen_castle_win]). A crash, a
+## phone's system ending the paused game, or a castle closed at its picks
+## no longer loses the cards drawn, the clue, the amulet, the reward or the
+## picks.
 
 const MEETING := "meeting"
 const LAIR := "lair"
@@ -144,6 +153,12 @@ static func _finish(screen: Node, player: AdventurePlayer, record: Dictionary) -
 		(hud as Object).call(&"say", Ironman.DUEL_KEPT)
 	match String(record.get("kind", "")):
 		MEETING:
+			# A win whose question or pick still waited: asked again, the
+			# meeting's pane at its win's pages ([method
+			# WorldScreen.reopen_meeting]); else finished as it stands.
+			if record.get("open") is Dictionary and screen.has_method(&"reopen_meeting") \
+					and bool(screen.call(&"reopen_meeting", record)):
+				return true
 			if screen.has_method(&"_after_meeting"):
 				screen.call(&"_after_meeting", int(outcome), int(record.get("slot", -1)))
 				return true
@@ -164,11 +179,16 @@ static func _finish(screen: Node, player: AdventurePlayer, record: Dictionary) -
 				DungeonDuels.THROWN_OUT, DungeonDuels.LEFT:
 					result["booted"] = castle and not bool(setup.get("final", false))
 				DungeonDuels.BEATEN:
-					# The wizard beaten: his castle taken now (his picks are gone
-					# with the game), then out by the door.
-					if castle and index >= 0:
-						CastleWin.beat(player, index)
+					# The wizard beaten: his castle taken now, then his three
+					# picks offered again ([method WorldScreen.reopen_castle_win];
+					# the owner, 2026-12-06: "Ironman - yes reopen fix!" — they
+					# were lost with the game), then out by the door.
 					result["beaten"] = true
+					if castle and index >= 0:
+						var won := CastleWin.beat(player, index)
+						if screen.has_method(&"reopen_castle_win") \
+								and bool(screen.call(&"reopen_castle_win", won, result, place, index)):
+							return true
 			if screen.has_method(&"_board_done"):
 				screen.call(&"_board_done", result, place, index)
 				return true

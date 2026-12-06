@@ -681,6 +681,80 @@ static func _ante_alone(player: AdventurePlayer, spoils: Dictionary) -> void:
 	(spoils["words"] as Array[String]).append(WON_ANTE)
 
 
+## WHETHER A WIN'S SPOILS STILL WAIT FOR THE PLAYER: the cards or the clue
+## ([method choose]), or a card to pick ([method pick_any], [method
+## pick_duplicate]).
+static func choice_waits(spoils: Dictionary) -> bool:
+	if bool(spoils.get("asks", false)) and String(spoils.get("took", "")) == "":
+		return true
+	return (bool(spoils.get("pick_any", false)) or bool(spoils.get("pick_duplicate", false))) \
+		and String(spoils.get("picked", "")) == ""
+
+
+## AN OPEN WIN KEPT IN THE IRONMAN SAVE ([method Ironman.end_duel], [method
+## Ironman.keep_result]; the owner, 2026-12-06: "Ironman - yes reopen
+## fix!"): the record as the save writes it, and read back ([method
+## read_open]) with its lists typed and its numbers whole again — a save is
+## JSON, which keeps neither. A record that is not what it should be (a save
+## edited by hand) reads as `{}`: the win is then finished as it stands.
+const _OPEN_NAMES := ["cards", "clue", "kept", "bag_lost", "rewards", "lost", "words"]
+const _OPEN_COUNTS := ["rarities", "heights", "picks"]
+const _OPEN_NUMBERS := ["result", "row", "color", "hint", "bag", "bits", "lives_start", "lives_end", "strength"]
+const _OPEN_FLAGS := ["quest", "conceded", "asks", "reward_lost", "pick_any", "pick_duplicate", "teleported",
+	"learned", "special"]
+const _OPEN_WORDS := ["name", "journal", "took", "amulet", "title", "reward_card", "picked"]
+const _OPEN_RECORDS := ["plaque", "exchange"]
+
+
+static func open_record(spoils: Dictionary) -> Dictionary:
+	return spoils.duplicate(true)
+
+
+static func read_open(saved: Variant) -> Dictionary:
+	if not saved is Dictionary:
+		return {}
+	var from: Dictionary = saved
+	var out := {}
+	for key in _OPEN_NAMES:
+		var value: Variant = from.get(key, [])
+		if not value is Array:
+			return {}
+		var list: Array[String] = []
+		for item in value:
+			if not item is String:
+				return {}
+			list.append(item)
+		out[key] = list
+	for key in _OPEN_COUNTS:
+		var value: Variant = from.get(key, [])
+		if not value is Array:
+			return {}
+		var list: Array[int] = []
+		for item in value:
+			if not (item is int or item is float):
+				return {}
+			list.append(int(item))
+		out[key] = list
+	for key in _OPEN_NUMBERS:
+		var value: Variant = from.get(key, 0)
+		if not (value is int or value is float):
+			return {}
+		out[key] = int(value)
+	for key in _OPEN_FLAGS:
+		out[key] = from.get(key, false) == true
+	for key in _OPEN_WORDS:
+		var value: Variant = from.get(key, "")
+		out[key] = value if value is String else ""
+	for key in _OPEN_RECORDS:
+		var value: Variant = from.get(key, {})
+		out[key] = (value as Dictionary).duplicate(true) if value is Dictionary else {}
+	var cards: Array = out["cards"]
+	if (out["rarities"] as Array).size() != cards.size() or (out["heights"] as Array).size() != cards.size() \
+			or (out["picks"] as Array).size() > cards.size():
+		return {}
+	return out
+
+
 ## THE HINT'S QUESTION ANSWERED ([param take_cards]: "Take the cards." or
 ## "Take the dungeon clue."), then the rest of the spoils — the amulet, the
 ## reward, the colour learning. Nothing when no question waits.

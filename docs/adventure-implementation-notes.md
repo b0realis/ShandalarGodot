@@ -1395,7 +1395,12 @@ marks what is ours.
   written as the world goes, a duel left unfinished lost on load, the
   adventure's loss deleting every file of it and naming the hero in the
   Hall of Fame's Fallen, no older copy opening. [ours: 1997's ends left
-  every manual save to load again.]
+  every manual save to load again.] A duel decided keeps its result
+  (`Ironman.end_duel`'s outcome in the save); what a win still asks — a
+  meeting's cards or clue, a card to pick (the mark's `open`, written
+  again as each is answered, `Ironman.keep_result`), a castle wizard's
+  three picks — is asked again on load (`WorldScreen.reopen_meeting`,
+  `reopen_castle_win`; 2026-12-06).
   **Handicaps** (2026-12-06, the Embark's Handicap button beside
   Campaign Settings; `Handicaps`, `HandicapWindow`; the owner:
   "player side only!"): rules the player sets on themself — one card at a

@@ -123,6 +123,10 @@ var _map_after := false
 var _riddle_right := false
 var _lost_shown := 0
 var _seen := {}
+## [Ours] A WIN TAKEN UP AGAIN (Ironman, [method WorldEncounters.reopen]):
+## set before the pane enters the tree, with [member spoils] and [member
+## result]; the pane opens at the win's pages, not at the meeting.
+var resumed := false
 var _drag := {}
 var _relayout_queued := false
 
@@ -200,6 +204,9 @@ func _begin() -> void:
 	# What it is, alone: its face's banner names it (the owner, 2026-10-30:
 	# "Yes, header = kind").
 	_title.text = CreatureBook.kind_word(row)
+	if resumed and result == WON and not spoils.is_empty():
+		_resume()
+		return
 	if bool(meeting.get("no_ante", false)):
 		_game_over()
 		return
@@ -325,6 +332,7 @@ func choose(action: String) -> void:
 		"cards":
 			if action == "cards" or action == "clue":
 				DuelSpoils.choose(player, meeting, spoils, action == "cards")
+				_keep_ironman()
 				if action == "clue":
 					_clue_told()
 					return
@@ -539,8 +547,10 @@ func _after_duel(report: DuelReport) -> void:
 	meeting["conceded"] = _duel != null and _duel.conceded
 	spoils = DuelSpoils.settle(player, meeting, report)
 	result = int(spoils["result"])
-	# IRONMAN: the result kept in the save at once ([method Ironman.end_duel]).
-	Ironman.end_duel(player, str(result), IronmanDuels.save_of(screen if screen != null else get_parent()))
+	# IRONMAN: the result kept in the save at once ([method Ironman.end_duel]),
+	# with what of it still waits for the player ([method open_now]).
+	Ironman.end_duel(player, str(result), IronmanDuels.save_of(screen if screen != null else get_parent()),
+		open_now())
 	visible = true
 	match result:
 		WON:
@@ -822,6 +832,7 @@ func _pick_any() -> void:
 		every[String(row["name"])] = 1
 	_open_list(DuelSpoils.PICK_CARD, MUST_PICK, _offered(every), func(card_name: String) -> void:
 			DuelSpoils.pick_any(player, spoils, card_name)
+			_keep_ironman()
 			_next_result(),
 		func() -> void: _pick_any())
 
@@ -832,6 +843,7 @@ func _pick_lost() -> void:
 	step = "bag_full"
 	spoils["pick_any"] = false
 	spoils["pick_duplicate"] = false
+	_keep_ironman()
 	say([BAG_FULL, PICK_LOST] as Array[String])
 	offer([["go", GO_ON, true]], _bag_line())
 
@@ -846,9 +858,11 @@ func _pick_duplicate() -> void:
 	_open_list(DuelSpoils.PICK_CARD, "A copy of one of your own cards.", _offered(CardListPane.counted(owned)),
 		func(card_name: String) -> void:
 			DuelSpoils.pick_duplicate(player, spoils, card_name)
+			_keep_ironman()
 			_next_result(),
 		func() -> void:
 			spoils["pick_duplicate"] = false
+			_keep_ironman()
 			_next_result())
 
 
@@ -918,10 +932,50 @@ func close_out() -> bool:
 ## Whether a won duel's spoils still wait for the player's choice: the
 ## cards or the clue ([method DuelSpoils.choose]), a card to pick.
 func choice_waits() -> bool:
-	if bool(spoils.get("asks", false)) and String(spoils.get("took", "")) == "":
-		return true
-	return (bool(spoils.get("pick_any", false)) or bool(spoils.get("pick_duplicate", false))) \
-		and String(spoils.get("picked", "")) == ""
+	return DuelSpoils.choice_waits(spoils)
+
+
+## [Ours] WHAT OF A WIN STILL WAITS, for the Ironman save ([method
+## Ironman.end_duel], [method _keep_ironman]): `{spoils}` — the spoils as
+## they stand ([method DuelSpoils.open_record]) — while the cards or the
+## clue, or a card to pick, wait for the player; `{}` when nothing does.
+## Taken up again, the meeting opens at its win's pages with them ([method
+## WorldEncounters.reopen]; the owner, 2026-12-06: "Ironman - yes reopen
+## fix!"). Before, a game that ended there — a crash, a phone's system
+## ending the paused game — kept the win and lost all that waited: the
+## cards drawn or the clue, the amulet, the reward, a card to pick.
+func open_now() -> Dictionary:
+	if result != WON or not choice_waits():
+		return {}
+	return {"spoils": DuelSpoils.open_record(spoils)}
+
+
+## [Ours] IRONMAN: the win written again as it changes — the question
+## answered, a card picked —, the mark naming what still waits ([method
+## Ironman.keep_result]): taken up after a crash, what was chosen stands
+## and what waits is asked again ([method IronmanDuels._finish]).
+func _keep_ironman() -> void:
+	if result != WON or player == null or not Ironman.on(player):
+		return
+	var record := IronmanDuels.meeting_record(meeting)
+	record["outcome"] = str(result)
+	var open := open_now()
+	if not open.is_empty():
+		record["open"] = open
+	Ironman.keep_result(player, record, IronmanDuels.save_of(screen if screen != null else get_parent()))
+
+
+## [Ours] THE WIN TAKEN UP AGAIN ([member resumed]): the duel and all it gave
+## so far stand in the save; its pages from the cards on — the question, or
+## the pick, still to answer; a question answered is not asked again.
+func _resume() -> void:
+	step = "resumed"
+	_seen["exchanged"] = true
+	if String(spoils.get("took", "")) != "":
+		_seen["cards"] = true
+		_seen["clue"] = true
+	_play_music("music_win_duel")
+	_next_result()
 
 
 ## Whether the meeting is over.

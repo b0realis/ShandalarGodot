@@ -563,7 +563,11 @@ func _ready() -> void:
 		Ironman.duel_held = false
 		if is_inside_tree():
 			IronmanDuels.settle(self, player)
-		var finale_took := is_inside_tree() and not _lost and AdventureFinale.after_load(self, player)
+		# An Ironman win taken up again — its question, pick or a castle's
+		# picks reopened ([method reopen_meeting], [method reopen_castle_win])
+		# — comes before the finale: the fifth wizard's picks end in it.
+		var finale_took := is_inside_tree() and not _lost and not meeting() and not on_board() \
+				and AdventureFinale.after_load(self, player)
 		if not finale_took and player.monster_timer == 0 and is_inside_tree():
 			_reveal(null)
 	if is_inside_tree():
@@ -2359,6 +2363,60 @@ func meet_creature(slot: int) -> Control:
 	pane.connect(&"finished", _meeting_done, CLOSING)
 	_hold()
 	return pane
+
+
+## [Ours] AN IRONMAN WIN TAKEN UP AGAIN ([method IronmanDuels._finish]; the
+## owner, 2026-12-06: "Ironman - yes reopen fix!"): the meeting's pane at
+## its win's pages, the question or the pick still to answer ([method
+## WorldEncounters.reopen]); its end is the meeting's ([method
+## _after_meeting]: the slot spent, the game saved). False when nothing
+## waits after all — the caller finishes the win as it stands.
+func reopen_meeting(record: Dictionary) -> bool:
+	if player == null or meeting():
+		return false
+	var pane := WorldEncounters.reopen(self, record)
+	if pane == null:
+		return false
+	var slot := int(record.get("slot", -1))
+	if walk != null:
+		walk.stop()
+	soundscape.rest(true)
+	_meeting = pane
+	_meeting_done = _after_meeting.bind(slot)
+	_meeting_slot = slot
+	pane.connect(&"finished", _meeting_done, CLOSING)
+	_hold()
+	return true
+
+
+## [Ours] A CASTLE'S WIZARD BEATEN UNDER IRONMAN, TAKEN UP AGAIN ([method
+## IronmanDuels._finish]: his win applied, [param record] [method
+## CastleWin.beat]'s): his three picks offered over the world ([CastleWinPane]),
+## which holds it as his board did; done, out of the castle as the board's
+## end goes ([method _board_done] with [param result], [param place] and
+## [param index]) — the fifth wizard's finale after it. Before, the picks were
+## lost: the save holds the win, and the picks came after it. Nothing is
+## saved while they are open, so a game ended again offers them again.
+func reopen_castle_win(record: Dictionary, result: Dictionary, place: Dictionary, index: int) -> bool:
+	if player == null or record.is_empty() or bool(record.get("already", false)) or on_board():
+		return false
+	if walk != null:
+		walk.stop()
+	soundscape.rest(true)
+	var pane := CastleWinPane.make(player, record)
+	pane.k = WorldHud.BIG if hud.big else 1.0
+	add_child(pane)
+	PaneStyle.centre(pane)
+	pane.card_read.connect(read_card)
+	var done := result.duplicate(true)
+	done["castle_win"] = record
+	done["all_five"] = bool(record.get("all_five", false))
+	_board = pane
+	pane.finished.connect(func(picked: Array[String]) -> void:
+		done["picked"] = picked
+		_board_done(done, place, index), CLOSING)
+	_hold()
+	return true
 
 
 ## The meeting's pane for slot [param slot] ([method WorldEncounters.open]);

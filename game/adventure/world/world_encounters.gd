@@ -70,3 +70,40 @@ static func open(screen: Node, slot: int) -> Control:
 	if screen.has_method("read_card"):
 		pane.card_read.connect(func(card_name: String) -> void: screen.call("read_card", card_name))
 	return pane
+
+
+## [Ours] AN IRONMAN WIN TAKEN UP AGAIN over [param screen] (the owner,
+## 2026-12-06: "Ironman - yes reopen fix!"): [param record] the save's mark
+## ([method IronmanDuels.meeting_record], its `outcome` the win and its
+## `open` what still waits — [method EncounterPane.open_now]); the pane
+## opens at the win's pages, its question or pick to answer. Null when
+## nothing waits or the record is not what it should be (a save edited by
+## hand): the win is then finished as it stands.
+static func reopen(screen: Node, record: Dictionary) -> Control:
+	var player: AdventurePlayer = screen.get("player") if screen != null else null
+	if player == null or int(record.get("outcome", -1)) != WON or not record.get("open") is Dictionary:
+		return null
+	var spoils := DuelSpoils.read_open((record["open"] as Dictionary).get("spoils"))
+	if spoils.is_empty() or not DuelSpoils.choice_waits(spoils) or int(spoils["result"]) != WON:
+		return null
+	var row := int(record.get("row", 0))
+	if CreatureBook.name_of(row) == "":
+		return null
+	var meeting := {"row": row, "color": clampi(int(record.get("color", 1)), 1, 5),
+		"slot": int(record.get("slot", -1)), "special": record.get("special", false) == true,
+		"strength": int(record.get("strength", CreatureBook.strength(row)))}
+	var pane := EncounterPane.new()
+	pane.player = player
+	pane.screen = screen
+	pane.meeting = meeting
+	pane.spoils = spoils
+	pane.result = WON
+	pane.resumed = true
+	var hud: Variant = screen.get("hud")
+	if hud is WorldHud and (hud as WorldHud).big:
+		pane.k = WorldHud.BIG
+	screen.add_child(pane)
+	PaneStyle.centre(pane)
+	if screen.has_method("read_card"):
+		pane.card_read.connect(func(card_name: String) -> void: screen.call("read_card", card_name))
+	return pane
