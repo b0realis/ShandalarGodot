@@ -623,6 +623,9 @@ Version 0.70.23, Android version code 70023; `docs/releases/0.70.23.md`.
   land); `HandicapWindow` (`_dismiss_ask`, `_asking_up`, `_asker`, the
   question fenced and asked once, Escape in the code box, a passed-over box
   keeps the keys); `OpeningHand` (the barred line once).
+- A siege names the hero's link (2026-12-06): `Sieges.siege_lines` adds
+  `Sieges.LINK_THERE` ("You have a mana link there.") when the besieged
+  town holds the hero's link.
 
 ## 0.70.22 (2026-12-06) — Ironman named on the Embark screen
 

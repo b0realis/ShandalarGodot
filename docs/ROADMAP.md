@@ -23405,6 +23405,21 @@ passes. LAN stays protocol 33, saves v9; `SgCompatibility.RULES_REVISION`
 is unchanged (the version number in the fingerprint parts 0.70.23 from
 0.70.22).
 
+## 2026-12-06 — A siege names the hero's link (0.70.23)
+
+A player's report: "every time one of the mages conquers a town you lose a
+manalink and get -1 to your starting life total - even if you did not have
+a manalink there". Measured (60 new worlds, ten sieges each, As 1997): a
+world has 34 towns and cities a siege may take, ten of them linked as the
+world is made (the hero's first links, 1997's own); 30% of the towns that
+fell were linked, and the starting life fell on exactly those, never on
+another — ours and 1997 alike. The ten first links stand in towns the hero
+never chose, so a siege's stake went unseen until the fall's "Your mana
+tap here is lost." The owner's pick ("A go."): a siege begun on a linked
+town says "You have a mana link there." (`Sieges.LINK_THERE`, a
+retaliation's too). The help's sieges page says only a linked town costs a
+life, and where the first ten stand. Folded into 0.70.23, no version bump.
+
 ## Standing quality gates
 
 - `./run_tests.sh` green on every commit; new code ships with tests.

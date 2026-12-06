@@ -35,7 +35,12 @@ extends RefCounted
 ## its town and chases a hero who comes within 24 — met, it is dueled like
 ## any creature, never refused). The town's tile is explored, the sieges
 ## counted, the NEWS FLASH: "Black Wizard sends a Witch to attack Kraag
-## Temple!" ([NewsFlashPane]). No wizard with a castle left: no siege.
+## Temple!" ([NewsFlashPane]) — and, when the hero has a mana link there,
+## "You have a mana link there." ([constant LINK_THERE]; ours, the owner's
+## pick of 2026-12-06 on a player's report that every town lost cost a
+## link: the ten links a new hero starts with stand in towns the hero never
+## chose, so a siege's stake went unseen until the fall). No wizard with a
+## castle left: no siege.
 ##
 ## A SIEGE RESOLVED — at its time on the clock, or at once when the hero
 ## meets the besieger and does not beat it ([method resolve]; a draw takes
@@ -161,6 +166,9 @@ const HE_NEEDS := "He needs %d more mana taps to cast the Spell of Dominion!"
 const SHE_CASTS := "She casts the spell of Dominion"
 const HE_CASTS := "He casts the spell of Dominion"
 const TAP_LOST := "Your mana tap here is lost."
+## [Ours] The siege's news when the besieged town holds the hero's mana
+## link: what its fall would cost ([method siege_lines]).
+const LINK_THERE := "You have a mana link there."
 ## `@QUESTFAILED` 1, 2/3 and 5: the Spell of Dominion cast.
 const FAILED := "Your Righteous Quest has Failed"
 const DOMINION := "The Evil Planeswalker Arzakon\nand his Minion the\nEvil %s\nhave attained Dominion over the plane of Shandalar"
@@ -339,12 +347,16 @@ static func nearest_castle(world: ShandalarWorld, slot: int, castles: Dictionary
 
 ## The news of a siege begun (`@NEWSFLASH` 1, or 2/3 for a retaliation by
 ## the wizard's gender — the same words): the wizard, the creature with its
-## article, the town.
+## article, the town; then [constant LINK_THERE] when the hero has a mana
+## link there [ours].
 static func siege_lines(player: AdventurePlayer, wizard: int, row: int, town: int,
 		retaliation := false) -> Array[String]:
 	var named: String = WorldNames.WIZARDS[clampi(wizard, 1, 5) - 1]
 	var words := RETALIATION if retaliation else SENDS
-	return [words % [named, CreatureBook.called(row), WorldNames.site_name(player.world, town)]] as Array[String]
+	var lines: Array[String] = [words % [named, CreatureBook.called(row), WorldNames.site_name(player.world, town)]]
+	if TownStatus.linked(player.world, town):
+		lines.append(LINK_THERE)
+	return lines
 
 
 # ---------------------------------------------------- a siege resolved --

@@ -166,6 +166,26 @@ func test_a_retaliation_scores_only_the_angry_wizard() -> void:
 	assert_eq(Sieges.start(none, RED), [] as Array[Dictionary], "his castle gone: no siege [ours]")
 
 
+## [Ours, the owner's pick of 2026-12-06] A siege's news says when the hero
+## has a mana link in the town besieged — what its fall would cost; a town
+## without one keeps the 1997 line alone.
+func test_a_siege_says_when_the_hero_has_a_link_there() -> void:
+	var player := _player([CASTLE_BLACK, NEAR_BLACK])
+	TownStatus.put(player.world, 1, TownStatus.LINKED)
+	player.siege_timer = 64
+	var news := Sieges.start(player)
+	assert_eq(news[0]["lines"], ["Black Wizard sends a Witch to attack %s!" % WorldNames.site_name(player.world, 1),
+		Sieges.LINK_THERE] as Array[String])
+	assert_eq(Sieges.LINK_THERE, "You have a mana link there.")
+	var plain := _player([CASTLE_BLACK, NEAR_BLACK])
+	plain.siege_timer = 64
+	assert_eq((Sieges.start(plain)[0]["lines"] as Array).size(), 1, "no link there: the 1997 line alone")
+	var angry := _player([CASTLE_BLACK, NEAR_BLACK])
+	TownStatus.put(angry.world, 1, TownStatus.LINKED)
+	var retaliation := Sieges.start(angry, BLACK)
+	assert_eq(retaliation[0]["lines"][1], Sieges.LINK_THERE, "a retaliation's too")
+
+
 # -------------------------------------------------------- the town falls --
 
 ## A siege of town [param town] by wizard [param wizard]'s creature.

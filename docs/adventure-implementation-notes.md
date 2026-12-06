@@ -825,8 +825,9 @@ Rulings (2026-10-23):
   `DuelReport`; `HeadlessDuel` for tests.
 - **What the duels unlock**: the four lair duels (`LairDuels`), ruled towns
   and freeing them (`RuledTowns`, `RuledTownPane`), creature quests
-  (`Quests`), the sieges (`Sieges`: the clock, the news flash, the town
-  falling, the lost link, the taps, Dominion), the end
+  (`Quests`), the sieges (`Sieges`: the clock, the news flash — ours: it
+  says "You have a mana link there." when the town holds the hero's link,
+  2026-12-06 —, the town falling, the lost link, the taps, Dominion), the end
   (`AdventureEndScreen`: Dominion, or no card to stake — back to the title,
   the saves untouched, as played).
 
