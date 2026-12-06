@@ -509,6 +509,16 @@ Version 0.70.11, Android version code 70011; `docs/releases/0.70.11.md`,
   `DuelScreen._drop_departed_mana_marks`. Tests:
   `tests/**/test_c1127k_lanmark_*.gd`.
 
+## 0.70.24 (2026-12-06) — a siege names the hero's mana link
+
+Version 0.70.24, Android version code 70024; `docs/releases/0.70.24.md`.
+
+- A siege names the hero's link (a player's report): `Sieges.siege_lines`
+  adds `Sieges.LINK_THERE` ("You have a mana link there.") when the
+  besieged town holds the hero's link; `HelpPages`' sieges page says only
+  a linked town costs a life. Tests: `tests/unit/test_b_w7_sieges.gd`
+  (`test_a_siege_says_when_the_hero_has_a_link_there`).
+
 ## 0.70.23 (2026-12-06) — Handicaps, challenge codes, the Hall's handicaps
 
 Version 0.70.23, Android version code 70023; `docs/releases/0.70.23.md`.
@@ -623,9 +633,6 @@ Version 0.70.23, Android version code 70023; `docs/releases/0.70.23.md`.
   land); `HandicapWindow` (`_dismiss_ask`, `_asking_up`, `_asker`, the
   question fenced and asked once, Escape in the code box, a passed-over box
   keeps the keys); `OpeningHand` (the barred line once).
-- A siege names the hero's link (2026-12-06): `Sieges.siege_lines` adds
-  `Sieges.LINK_THERE` ("You have a mana link there.") when the besieged
-  town holds the hero's link.
 
 ## 0.70.22 (2026-12-06) — Ironman named on the Embark screen
 

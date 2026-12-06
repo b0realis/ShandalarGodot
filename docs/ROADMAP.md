@@ -23405,7 +23405,7 @@ passes. LAN stays protocol 33, saves v9; `SgCompatibility.RULES_REVISION`
 is unchanged (the version number in the fingerprint parts 0.70.23 from
 0.70.22).
 
-## 2026-12-06 — A siege names the hero's link (0.70.23)
+## 2026-12-06 — A siege names the hero's link (0.70.24)
 
 A player's report: "every time one of the mages conquers a town you lose a
 manalink and get -1 to your starting life total - even if you did not have
@@ -23418,7 +23418,15 @@ never chose, so a siege's stake went unseen until the fall's "Your mana
 tap here is lost." The owner's pick ("A go."): a siege begun on a linked
 town says "You have a mana link there." (`Sieges.LINK_THERE`, a
 retaliation's too). The help's sieges page says only a linked town costs a
-life, and where the first ten stand. Folded into 0.70.23, no version bump.
+life, and where the first ten stand.
+
+## 2026-12-06 — Version 0.70.24
+
+Version 0.70.24 (Android version code 70024). Its notes are
+`docs/releases/0.70.24.md`. The owner: "Bump". It holds the siege's
+mana-link line, first pushed inside 0.70.23 (72cc3cbb) and moved out to
+a version of its own. LAN stays protocol 33, saves v9;
+`SgCompatibility.RULES_REVISION` is unchanged.
 
 ## Standing quality gates
 
