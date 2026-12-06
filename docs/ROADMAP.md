@@ -23150,6 +23150,41 @@ review. LAN stays protocol 33 and saves stay v9.
 `SgCompatibility.RULES_REVISION` is unchanged: the version number in the
 fingerprint already parts 0.70.21 from 0.70.20.
 
+## 2026-12-06 — Ironman named on the Embark screen (0.70.22)
+
+The owner: "Does the new ironman button have hover over help and
+explanation text - and does the text show ironman ON ironman OFF upon
+toggle?" It had its two tooltips (on, off) and the Help's paragraph, but
+no words on the screen: only the button's look changed. The owner's
+"Yes go" to the proposal: while Ironman is chosen, the line under
+Campaign Settings begins with "Ironman" in red (`IRONMAN_INK`, a red that
+reads on the dark), centred with the line; the line is laid out in a plain
+row of its own (`_fit_summary`), so a long line is cut with "…" and never
+widens the column; the line's tooltip, the button's and the red word's,
+opens with "Ironman: on" or "off". The Help's paragraph says so. Checked:
+before and after shots at real size from the running game; the Embark,
+Campaign Settings and Ironman tests with and without the skin.
+
+Then the owner: "Now we have ironman and also single life in campaign
+settings? If user selects single life in campaign nothing changes for
+ironman correct?" (correct: under Ironman the Final battle row shows One
+life, greyed), and "This should be explained in game guide and Ironman
+should be described in game guide Github page". The Help's Embark page
+gains "Ironman or One life?" (One life makes only the final battle final,
+the saves kept and marked failed; Ironman the whole adventure, One life
+within it), and its Final battle paragraph says Ironman holds the row.
+The getting-started guide (`pages/index.html`, step 6 Play, `#ironman`)
+describes Ironman and the difference, from version 0.70.21.
+
+## 2026-12-06 — Version 0.70.22
+
+Version 0.70.22 (Android version code 70022). Its notes are
+`docs/releases/0.70.22.md`. The owner: "Bump, commit push". It holds the
+red Ironman word on the Embark screen, after the 0.70.21 bump (fe1f2082),
+which was not released. LAN stays protocol 33 and saves stay v9;
+`SgCompatibility.RULES_REVISION` is unchanged (the version number in the
+fingerprint parts 0.70.22 from 0.70.21).
+
 ## Standing quality gates
 
 - `./run_tests.sh` green on every commit; new code ships with tests.

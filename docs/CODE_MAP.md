@@ -509,6 +509,19 @@ Version 0.70.11, Android version code 70011; `docs/releases/0.70.11.md`,
   `DuelScreen._drop_departed_mana_marks`. Tests:
   `tests/**/test_c1127k_lanmark_*.gd`.
 
+## 0.70.22 (2026-12-06) — Ironman named on the Embark screen
+
+Version 0.70.22, Android version code 70022; `docs/releases/0.70.22.md`.
+
+- `game/adventure/embark_screen.gd`: `IRONMAN_WORD`, `IRONMAN_INK`,
+  `_ironman_tag` (the red "Ironman" heading the line under Campaign
+  Settings while Ironman is chosen), `_summary_row` (a plain Control, so
+  the line never widens the column), `_fit_summary` (the word and the line
+  centred together, a long line cut with "…"); `settings_words` opens with
+  "Ironman: on/off"; `_show_ironman` refreshes the line. Tests:
+  `tests/unit/test_ironman.gd`
+  (`test_the_line_under_campaign_settings_says_ironman`).
+
 ## 0.70.21 (2026-12-05) — Ironman, the opening shuffle, the MCP nesting limit and review, the dungeon door
 
 Version 0.70.21, Android version code 70021; `docs/releases/0.70.21.md`.

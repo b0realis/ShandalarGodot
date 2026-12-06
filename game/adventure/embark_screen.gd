@@ -328,6 +328,12 @@ var _settings: Control
 var _settings_dialog: OriginalDialog
 var settings_button: Button
 var _settings_summary: Label
+## THE LINE'S ROW: the red "Ironman" word ([member _ironman_tag], while
+## Ironman is chosen) and the line after it, centred as one ([method
+## _fit_summary]). A plain Control, so the line's length never widens the
+## column.
+var _summary_row: Control
+var _ironman_tag: Label
 var _lines := {}
 var _as_1997: Button
 var _done: Button
@@ -380,6 +386,10 @@ const IRONMAN_SIZE := Vector2(46, 46)
 const IRONMAN_ICON := 30
 static var _ironman_icon: ImageTexture
 const IRONMAN_TIP_ON := "Ironman is ON: one save, written as you go — no save slots, no Quickslot. Leave or close the game during a duel and that duel is lost. Lose the adventure and its save is deleted, and your hero goes to the Hall of Fame's fallen list. The final battle is One life. Click to turn it off."
+## The word "Ironman" at the head of the line under Campaign Settings while it
+## is chosen (the owner, 2026-12-06: "Yes go"), a red that reads on the dark.
+const IRONMAN_WORD := "Ironman"
+const IRONMAN_INK := Color8(236, 70, 56)
 const IRONMAN_TIP_OFF := "Ironman is off: save where you like, load any save. Click to play Ironman: one save, a duel cannot be fought again, and losing the adventure deletes its save. On by default at Wizard."
 
 
@@ -713,7 +723,19 @@ func _build_magic() -> Control:
 	_settings_summary.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_settings_summary.clip_text = true
 	_settings_summary.mouse_filter = Control.MOUSE_FILTER_PASS
-	box.add_child(_settings_summary)
+	_ironman_tag = _text(IRONMAN_WORD, 14)
+	_ironman_tag.name = "IronmanTag"
+	_ironman_tag.add_theme_color_override("font_color", IRONMAN_INK)
+	_ironman_tag.mouse_filter = Control.MOUSE_FILTER_PASS
+	_ironman_tag.visible = false
+	_summary_row = Control.new()
+	_summary_row.name = "CampaignSummaryRow"
+	_summary_row.mouse_filter = Control.MOUSE_FILTER_PASS
+	_summary_row.custom_minimum_size.y = _settings_summary.get_minimum_size().y
+	_summary_row.add_child(_ironman_tag)
+	_summary_row.add_child(_settings_summary)
+	_summary_row.resized.connect(_fit_summary)
+	box.add_child(_summary_row)
 	return box
 
 
@@ -1502,6 +1524,7 @@ static func settings_line(chosen: AdventureSetup) -> String:
 ## tooltip).
 static func settings_words(chosen: AdventureSetup) -> String:
 	var lines: Array[String] = [
+		"Ironman: %s" % ("on" if chosen.ironman else "off"),
 		"Final battle: %s" % LIFE_NAMES[(AdventurePlayer.LIFE_ONE if chosen.ironman else AdventurePlayer.life_rule_of(chosen.life_rule))],
 		"Card rule: %s" % RULE_NAMES.get(chosen.card_rule, ""),
 		"Ban list: %s%s" % [BAN_NAMES[ClassicBans.key_of(chosen.ban_list)],
@@ -1521,11 +1544,39 @@ static func settings_words(chosen: AdventureSetup) -> String:
 func _show_settings_summary() -> void:
 	if _settings_summary == null:
 		return
-	_settings_summary.text = settings_line(setup)
+	_settings_summary.text = (" · " if setup.ironman else "") + settings_line(setup)
 	var words := "%s\n\n%s" % [SETTINGS_TIP, settings_words(setup)]
 	_settings_summary.tooltip_text = words
 	if settings_button != null:
 		settings_button.tooltip_text = words
+	if _ironman_tag != null:
+		_ironman_tag.visible = setup.ironman
+		_ironman_tag.tooltip_text = words
+	_fit_summary()
+
+
+## THE LINE UNDER CAMPAIGN SETTINGS LAID OUT in its row: the red word (while
+## Ironman is chosen) and the line as wide as its words, centred together;
+## a line too long for the row is cut short with "…".
+func _fit_summary() -> void:
+	if _summary_row == null or _settings_summary == null:
+		return
+	var height := _settings_summary.get_minimum_size().y
+	if _summary_row.custom_minimum_size.y != height:
+		_summary_row.custom_minimum_size.y = height
+	var room := _summary_row.size.x
+	var tag := _ironman_tag.get_minimum_size().x if _ironman_tag != null and _ironman_tag.visible else 0.0
+	var font := _settings_summary.get_theme_font(&"font")
+	var size := _settings_summary.get_theme_font_size(&"font_size")
+	var want := ceilf(font.get_string_size(_settings_summary.text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x) + 2.0 \
+		if font != null else room
+	var line := minf(want, maxf(room - tag, 0.0))
+	var left := floorf(maxf(room - tag - line, 0.0) / 2.0)
+	if _ironman_tag != null and _ironman_tag.visible:
+		_ironman_tag.position = Vector2(left, 0)
+		_ironman_tag.size = Vector2(tag, height)
+	_settings_summary.position = Vector2(left + tag, 0)
+	_settings_summary.size = Vector2(line, height)
 
 
 func _build_buttons() -> Control:
@@ -1726,6 +1777,7 @@ func _show_ironman() -> void:
 		ironman_button.set_pressed_no_signal(setup.ironman)
 		ironman_button.tooltip_text = IRONMAN_TIP_ON if setup.ironman else IRONMAN_TIP_OFF
 	_show_life_rule()
+	_show_settings_summary()
 
 
 ## A pack's box ticked or unticked. Unticked, the plugins that need it go

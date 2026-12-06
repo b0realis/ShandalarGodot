@@ -333,6 +333,42 @@ func test_the_embark_button_follows_the_difficulty_and_locks_one_life() -> void:
 	AdventureSetup.forget()
 
 
+# The owner, 2026-12-06: "Yes go" — the line under Campaign Settings opens
+# with a red "Ironman" while it is chosen, and its tooltip says on or off.
+func test_the_line_under_campaign_settings_says_ironman() -> void:
+	AdventureSetup.forget()
+	var screen: EmbarkScreen = load("res://game/adventure/embark_screen.tscn").instantiate()
+	add_child_autofree(screen)
+	await get_tree().process_frame
+	var tag := screen.find_child("IronmanTag", true, false) as Label
+	var line := screen.find_child("CampaignSummary", true, false) as Label
+	var row := screen.find_child("CampaignSummaryRow", true, false) as Control
+	assert_not_null(tag)
+	screen.choose_difficulty(0)
+	await get_tree().process_frame
+	assert_false(tag.visible, "off: no word")
+	assert_eq(line.text, EmbarkScreen.settings_line(screen.setup), "off: the line as before")
+	assert_string_contains(line.tooltip_text, "Ironman: off")
+	screen.choose_ironman(true)
+	await get_tree().process_frame
+	assert_true(tag.visible, "on: the word")
+	assert_eq(tag.text, EmbarkScreen.IRONMAN_WORD)
+	assert_eq(tag.get_theme_color(&"font_color"), EmbarkScreen.IRONMAN_INK, "in red")
+	assert_string_contains(line.text, "One life", "the final battle One life")
+	assert_string_contains(line.tooltip_text, "Ironman: on")
+	assert_eq(tag.tooltip_text, line.tooltip_text, "the word shows the same tooltip")
+	assert_true(line.size.x > 0.0, "the line laid out")
+	assert_almost_eq(tag.position.x + tag.size.x, line.position.x, 0.5, "the word, then the line")
+	assert_almost_eq(tag.position.x, row.size.x - (line.position.x + line.size.x), 1.0, "centred together")
+	assert_true(Rect2(Vector2.ZERO, row.size).encloses(Rect2(line.position, line.size)), "the line in its row")
+	assert_eq(row.get_combined_minimum_size().x, 0.0, "the line never widens the column")
+	screen.ironman_button.button_pressed = false
+	await get_tree().process_frame
+	assert_false(tag.visible, "the button turns the word off")
+	assert_string_contains(line.tooltip_text, "Ironman: off")
+	AdventureSetup.forget()
+
+
 func test_the_hall_shows_the_fallen() -> void:
 	var player := _player()
 	player.autosave()
