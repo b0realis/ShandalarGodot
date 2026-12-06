@@ -248,8 +248,13 @@ func test_a_stop_while_the_zip_is_written_leaves_no_zip() -> void:
 	while build.step() and build.phase != "writing":
 		pass
 	assert_eq(build.phase, "writing")
+	# Three pictures written, one a step (a budget of 0 µs): a build's own
+	# steps run ~6 ms each, and a fast machine wrote and closed the whole
+	# zip in three of them (CI, 2026-12-06), so the stop came after it.
 	for n in 3:
-		build.step()
+		build.writer.step(0)
+	assert_eq(build.writer.state, "writing", "still writing, whatever the machine's speed")
+	assert_eq(build.writer.done, 3)
 	build.stop()
 	assert_eq(build.state, "stopped")
 	assert_eq(_files_under(_host.folder()), [], "neither the part nor the zip")
