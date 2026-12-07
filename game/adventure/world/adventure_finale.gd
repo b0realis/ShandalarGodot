@@ -929,7 +929,7 @@ func _show_stats() -> void:
 	column.add_child(years)
 	# The handicaps the adventure was won under, acknowledged (the owner,
 	# 2026-12-06), as the Hall keeps them.
-	if Handicaps.count(player.handicaps) > 0:
+	if Handicaps.count(player.handicaps, Handicaps.classic_of(player)) > 0:
 		var under := PaneStyle.label(handicaps_line(), 15, PaneStyle.GOLD)
 		under.name = "HandicapsWon"
 		under.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -965,8 +965,8 @@ func years_line() -> String:
 ## The handicaps the hero won under, in a line: "Won under 3 handicaps: One
 ## color: red · Pauper · No mulligans."
 func handicaps_line() -> String:
-	var many := Handicaps.count(player.handicaps)
-	return HANDICAPS_LINE % [many, "" if many == 1 else "s", Handicaps.summary(Handicaps.counted(player.handicaps))]
+	var many := Handicaps.count(player.handicaps, Handicaps.classic_of(player))
+	return HANDICAPS_LINE % [many, "" if many == 1 else "s", Handicaps.summary(Handicaps.counted(player.handicaps, Handicaps.classic_of(player)))]
 
 
 func _after_stats() -> void:

@@ -784,7 +784,7 @@ SHORTCUT
 set -euo pipefail
 cd "$(dirname "$0")"
 [ -t 2 ] && export DECK_LAB_TTY=1 || export DECK_LAB_TTY=0
-exec ./Shandalar.x86_64 --headless --no-header -- --deck-lab "$@"
+exec ./Shandalar.x86_64 --headless --no-header ${SHANDALAR_LOG_FILE:+--log-file "$SHANDALAR_LOG_FILE"} -- --deck-lab "$@"
 LAB
 	chmod +x "$STAGE/deck_lab.sh"
 	# THE AUTODECK CLI beside it (2026-09-25), by the game's `--auto-deck`.
@@ -801,7 +801,7 @@ LAB
 set -euo pipefail
 cd "$(dirname "$0")"
 [ -t 2 ] && export DECK_LAB_TTY=1 || export DECK_LAB_TTY=0
-exec ./Shandalar.x86_64 --headless --no-header -- --auto-deck "$@"
+exec ./Shandalar.x86_64 --headless --no-header ${SHANDALAR_LOG_FILE:+--log-file "$SHANDALAR_LOG_FILE"} -- --auto-deck "$@"
 AUTO
 	chmod +x "$STAGE/auto_deck.sh"
 	# THE LAB QUERY beside them (2026-09-27), by the game's `--lab-query`:
@@ -820,7 +820,7 @@ AUTO
 set -euo pipefail
 cd "$(dirname "$0")"
 export DECK_LAB_TTY=0
-exec ./Shandalar.x86_64 --headless --no-header -- --lab-query "$@"
+exec ./Shandalar.x86_64 --headless --no-header ${SHANDALAR_LOG_FILE:+--log-file "$SHANDALAR_LOG_FILE"} -- --lab-query "$@"
 QUERY
 	chmod +x "$STAGE/lab_query.sh"
 	# THE REFEREE (2026-09-27), by the game's `--referee`: one duel played
@@ -838,7 +838,7 @@ QUERY
 set -euo pipefail
 cd "$(dirname "$0")"
 export DECK_LAB_TTY=0
-exec ./Shandalar.x86_64 --headless --no-header -- --referee "$@"
+exec ./Shandalar.x86_64 --headless --no-header ${SHANDALAR_LOG_FILE:+--log-file "$SHANDALAR_LOG_FILE"} -- --referee "$@"
 REFEREE
 	chmod +x "$STAGE/referee.sh"
 	# AND THE ONE DOOR (2026-09-27): the repo's shandalar.sh with the

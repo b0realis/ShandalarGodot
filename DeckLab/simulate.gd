@@ -1900,6 +1900,7 @@ func _fan_out(procs: int, unit: String, started_at: int) -> bool:
 	if exe == "":
 		return false
 	var root := ProjectSettings.globalize_path("res://")
+	sweep_stale_fans(OS.get_user_data_dir())
 	var dir := OS.get_user_data_dir().path_join("deck_lab_fan_%d" % Time.get_ticks_usec())
 	if DirAccess.make_dir_recursive_absolute(dir) != OK:
 		return false
@@ -1939,8 +1940,15 @@ func _fan_out(procs: int, unit: String, started_at: int) -> bool:
 func _launch(exe: String, root: String, slice: Dictionary) -> bool:
 	if int(slice["pid"]) > 0 and OS.is_process_running(int(slice["pid"])):
 		OS.kill(int(slice["pid"]))
+	# EACH CHILD LOGS BESIDE ITS HEARTBEAT (campaign 2026-12-07): without
+	# `--log-file` every worker wrote the player's own user://logs/godot.log,
+	# and eight of them rotated the player's last game log away. The log goes
+	# with the folder ([method _clean_fan], [method _stale_fan_files]); a
+	# relaunch removes the old one, so Godot never rotates it under a name
+	# the sweep does not know.
+	var log_path := String(slice["beat"]).get_basename() + ".log"
 	for stale in [String(slice["out"]), String(slice["out"]) + SLICE_PART,
-			String(slice["beat"])]:
+			String(slice["beat"]), log_path]:
 		if FileAccess.file_exists(stale):
 			DirAccess.remove_absolute(stale)
 	# `--no-header` on every child: without it each one greets the
@@ -1955,7 +1963,7 @@ func _launch(exe: String, root: String, slice: Dictionary) -> bool:
 	# the game, never wrote a slice, and the parent polled until the
 	# run was killed). There the way in is the game's own
 	# `--deck-lab`, which `MainScreen._ready` intercepts.
-	var child_args := PackedStringArray(["--headless", "--no-header"])
+	var child_args := PackedStringArray(["--headless", "--no-header", "--log-file", log_path])
 	if OS.has_feature("template"):
 		child_args.append_array(PackedStringArray(["--", "--deck-lab",
 			WORKER_FLAG, String(slice["in"]), String(slice["out"]), String(slice["beat"])]))
@@ -2187,6 +2195,92 @@ func _clean_fan(dir: String, pids: Array) -> void:
 		for file_name in d.get_files():
 			d.remove(file_name)
 	DirAccess.remove_absolute(dir)
+
+
+## THE LEAVINGS OF A RUN THAT WAS KILLED (2026-12-07). A fanned-out run
+## removes its folder when it ends ([method _clean_fan]); one killed before
+## that — the MCP server's cancel and timeout stop the whole process group
+## with SIGKILL, and so does the out-of-memory killer — left the folder and
+## its slices in the player's profile for good, one more each time. So a
+## run about to fan out first sweeps [param base] (the user folder) of the
+## folders whose run is gone, and ONLY those: a folder named exactly as
+## [method _fan_out] names one, holding nothing but the Lab's own files
+## (slices, answers, heartbeats — no subfolder, nothing else), whose every
+## slice names its parent's pid (the payload's `parent`) and no such
+## process runs, and in which nothing changed for [param min_age] seconds.
+## Anything else is left as it is. Where a pid cannot be asked (Windows)
+## nothing is swept. Returns how many folders went.
+static func sweep_stale_fans(base: String, min_age := FAN_STALE_SECONDS) -> int:
+	var top := DirAccess.open(base)
+	if top == null:
+		return 0
+	var named := RegEx.create_from_string("^deck_lab_fan_[0-9]+$")
+	var swept := 0
+	for folder in top.get_directories():
+		if named.search(folder) == null:
+			continue
+		var path := base.path_join(folder)
+		var files := _stale_fan_files(path, min_age)
+		if files.is_empty():
+			continue
+		for file_name in files:
+			DirAccess.remove_absolute(path.path_join(file_name))
+		if DirAccess.remove_absolute(path) == OK:
+			swept += 1
+	return swept
+
+
+## Nothing changed in a dead run's folder for this long before it is swept
+## — a second guard beside the parent's pid.
+const FAN_STALE_SECONDS := 600
+
+## How much of a slice is read for its parent's pid: the payload's keys are
+## written sorted (`duel`, `offset`, `packs`, `parent`, ...), so the pid
+## sits ahead of the piles and the tasks, which may be megabytes.
+const FAN_HEAD_BYTES := 65536
+
+
+## The files of [param path] when it is a dead run's fan-out folder
+## ([method sweep_stale_fans]'s every rule), or none.
+static func _stale_fan_files(path: String, min_age: int) -> PackedStringArray:
+	var none := PackedStringArray()
+	var d := DirAccess.open(path)
+	if d == null:
+		return none
+	d.include_hidden = true
+	if not d.get_directories().is_empty():
+		return none
+	var own := RegEx.create_from_string("^(slice_[0-9]+\\.json|done_[0-9]+\\.json(\\.part)?|beat_[0-9]+\\.(txt|log))$")
+	var slice := RegEx.create_from_string("^slice_[0-9]+\\.json$")
+	var files := d.get_files()
+	var now := int(Time.get_unix_time_from_system())
+	var slices := 0
+	for file_name in files:
+		if own.search(file_name) == null:
+			return none
+		var file_path := path.path_join(file_name)
+		if now - int(FileAccess.get_modified_time(file_path)) < min_age:
+			return none
+		if slice.search(file_name) != null:
+			var parent := _slice_parent(file_path)
+			if parent <= 0 or _parent_alive(parent):
+				return none
+			slices += 1
+	return files if slices > 0 else none
+
+
+## The parent's pid a slice file records, or 0 when it is not a slice the
+## Lab wrote ([method _worker_payload], stringified with its keys sorted).
+static func _slice_parent(path: String) -> int:
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return 0
+	var head := f.get_buffer(mini(f.get_length(), FAN_HEAD_BYTES)).get_string_from_ascii()
+	f.close()
+	if not head.begins_with("{\"duel\":"):
+		return 0
+	var found := RegEx.create_from_string("\"parent\":([0-9]+)[,}]").search(head)
+	return found.get_string(1).to_int() if found != null else 0
 
 
 ## How often a child says how far it has got — the same quarter-second

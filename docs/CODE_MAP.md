@@ -509,6 +509,66 @@ Version 0.70.11, Android version code 70011; `docs/releases/0.70.11.md`,
   `DuelScreen._drop_departed_mana_marks`. Tests:
   `tests/**/test_c1127k_lanmark_*.gd`.
 
+## 0.70.26 (2026-12-07) — the bug campaign over everything new since v0.70.20
+
+Version 0.70.26, Android version code 70026; `docs/releases/0.70.26.md`.
+Record: `docs/campaign-2026-12-07.md`.
+
+- Ironman: `EncounterPane.close_out` refuses while a won meeting's choice
+  waits (the mark keeps `open`; the load asks again). Each holder's
+  `menu_question` says the Ironman loss (`WorldDuels.MENU_IRONMAN`,
+  `MENU_IRONMAN_LAIR`, `DungeonPane.MENU_IRONMAN`, `PluginText`
+  `IRONMAN_DUEL_QUESTION` / `IRONMAN_BATTLE_QUESTION`) and its Quit
+  version (`WorldDuels.quit_words`, `DuelScreen.quit_question`). A riddle
+  is a mark of its own (`RIDDLE_LOST`, `RIDDLE_KEPT`). A held duel's
+  report goes into the mark as it ends (`Ironman.decide`,
+  `IronmanDuels.report_record` / `report_from` / `_decided`), applied once
+  on load; the site and island results moved to
+  `SiteJourney.settle_duel`, `PluginJourney.settle_result`. Tests:
+  `tests/unit/test_c1207_ironman_decided.gd`,
+  `tests/ui/test_c1207_ironman_close.gd`.
+- The duel: `DuelScreen._shuffle_before_toss` (the row, held under the
+  Pause window as the toss is, `_fan_overlay`; the coin after the pause),
+  used by `SgDuelView` too (a LAN table's row and sound); a test plays the
+  shuffle sound; Pause → Quit under an Ironman duel asks first
+  (`_quit_asks_first`, `_quit_game`, `_ask_to_leave(…, to_quit)`).
+  `PaneWarmer` makes the dungeon door's two looks on a worker
+  (`DungeonDoorArt.image_of`, `keep`, `kept`). Tests:
+  `tests/ui/test_c1207_duel_opening.gd`, `tests/ui/test_c1207_duel_door.gd`.
+- Handicaps: `Handicaps.count` / `counted` take the Classic ban list
+  (`classic_of`) and judge each handicap against those still kept;
+  `RuledTowns._kept_out` (`CLASSIC_KEPT_OUT`); `AdventureBuilder
+  ._group_move_candidates` (spells first) and `DeckBuilderScreen
+  ._move_in_note` (`MOVE_KEPT_OUT`); `HandicapWindow` asks before Use
+  replaces a list (`USE_ASK`, `USE_SWAP_ASK`); `ChallengeCode
+  .handicaps_of`, a chat's dashes and spaces read as separators. Tests:
+  `tests/unit/test_c1207_handicaps_count.gd`,
+  `tests/ui/test_c1207_handicaps_ui.gd`.
+- The ante warning (the owner: "Make the ante warning B !"):
+  `DeckRescue.stakes`, `stake_warning` (`STAKES_FEW`, `STAKES_LOW`,
+  `STAKES_NONE`); `WorldScreen._stakes_due`, `_stake_words` (in
+  `_sync_rest`); `AdventureBuilder` says it as it opens and after a sale.
+  Tests: `tests/unit/test_c1207_lead_stakes.gd`,
+  `tests/ui/test_c1207_lead_stakes_ui.gd`.
+- Threads: `combat_reads.gd` `_evasion_rx`, `_weapon_rx`, `_global_rx`
+  built as the script loads; `ManaCost.color_mask` publishes its memo
+  once. `test_c13_G3_thread_caches.gd` scans engine/** and cards/** by
+  lock depth (`test_no_static_is_written_outside_a_lock`,
+  `test_the_scan_flags_a_write_made_after_the_lock_is_let_go`,
+  `SAFE_STATICS`). Tests: `tests/unit/test_c1207_threads_color_mask.gd`.
+- The MCP server (`tools/shandalar_mcp.py`): SIGHUP as SIGTERM, a handler
+  that only sets a flag, a dead client cancelled; at most 4 open pipe
+  games, one idle 30 minutes closed; `referee_stop` settles; lost
+  keywords said (`loses …`, `lost`); a line of at most 4 MiB, a batch of
+  at most 64; a call without an id dropped; every engine logs under the
+  workspace (`SHANDALAR_LOG_FILE` → `--log-file` in `DeckLab/*.sh`,
+  `build_release.sh`, `tools/package_release.py`). The Lab sweeps a dead
+  run's `deck_lab_fan_*` folder (`sweep_stale_fans`, `_stale_fan_files`)
+  and each worker logs beside its heartbeat. Tests:
+  `tools/test_mcp_c1207.py` (campaign 2026-12-07: signals, dead client,
+  pipe-game cap/idle, wire limits, lost keywords, engine logs),
+  `tests/unit/test_c1207_mcp_lab_fan_sweep.gd`.
+
 ## 0.70.25 (2026-12-06) — Ironman asks again; the Deck Lab's rare crash
 
 Version 0.70.25, Android version code 70025; `docs/releases/0.70.25.md`.
@@ -530,7 +590,9 @@ Version 0.70.25, Android version code 70025; `docs/releases/0.70.25.md`.
   `_arrival_burn`, `_upkeep_wrath` built as the scripts load. Tests:
   `tests/unit/test_c13_G3_thread_caches.gd`
   (`test_eight_threads_read_the_combo_catalogue_and_the_ai_regexes_at_once`,
-  `test_no_ai_static_is_filled_outside_a_lock`, `UNDER_A_CALLER_S_LOCK`).
+  `test_no_ai_static_is_filled_outside_a_lock`, `UNDER_A_CALLER_S_LOCK`;
+  the scan widened and three more regexes built at load in the campaign
+  of 2026-12-07, above).
 
 ## 0.70.24 (2026-12-06) — a siege names the hero's mana link
 

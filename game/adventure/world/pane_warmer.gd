@@ -28,6 +28,14 @@ extends Node
 ## creatures' faces, the map's ground, the hall's floor, the wizards'
 ## sound) are [SkinWarmer]'s ([method WorldScreen._warm_the_panes]).
 ##
+## THE DUNGEON DOOR'S TWO LOOKS too ([DungeonDoorArt]; campaign 2026-12-07,
+## duel F4): the first door of a session read the cave's two pictures and
+## lit its ground on the thread that draws, about 12 ms for the lighting
+## alone with the 2x skin. Made here, last, when the skin has the cave's
+## ground — the two pictures and the two looks, what the first door would
+## hold anyway: about 3 MB of textures with the 1997 skin, 12 with the 2x
+## skin, held even if no door is opened.
+##
 ## Nothing is lost if it is cut short: what it did not reach is made on
 ## demand, as before. A picture whose place changed meanwhile (a skin that
 ## arrived) is not kept, nor its parts. Where no worker may decode
@@ -117,6 +125,7 @@ static func warm(parent: Node, bled: Array[String], trims: Array[Array], sprites
 		if not entry.is_empty():
 			entry["place"] = one[1]
 			entries.append(entry)
+	entries.append_array(_door_entries())
 	if entries.is_empty():
 		return null
 	var warmer := PaneWarmer.new()
@@ -140,6 +149,24 @@ static func finish_all() -> void:
 ## How many warmers are at work.
 static func working() -> int:
 	return _live.size()
+
+
+## The dungeon door's looks not made yet ([DungeonDoorArt]; campaign
+## 2026-12-07, duel F4): an entry for the cave's ground and one for the
+## cave with the book, when the skin has the ground — no door picture is
+## made without it.
+static func _door_entries() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if _entry("door", DungeonDoorArt.GROUND_KEY).is_empty():
+		return out
+	for key in [DungeonDoorArt.GROUND_KEY, DungeonDoorArt.CAVE_KEY]:
+		var source := _kept_texture(key)
+		if source != null and DungeonDoorArt.kept(DungeonDoorArt.look_of(key), source):
+			continue
+		var entry := _entry("door", key)
+		if not entry.is_empty():
+			out.append(entry)
+	return out
 
 
 ## The skin's texture for [param key] when it is kept already (or missing:
@@ -203,6 +230,9 @@ static func make(entry: Dictionary) -> void:
 				if small == null:
 					small = GameSkin.shrunk(img, scale)
 			entry["made"] = WorldMap.sprite_image(small.duplicate() as Image, img, scale, entry["place"])
+		"door":
+			entry["made"] = DungeonDoorArt.image_of(DungeonDoorArt.look_of(key), img.duplicate() as Image,
+				scale, entry["drawn"])
 
 
 ## [param entry], made, kept where the panes look first. Main thread.
@@ -223,6 +253,8 @@ static func keep(entry: Dictionary) -> void:
 				HeroStats.keep_trim(String(one[0]), one[1])
 		"sprite":
 			WorldMap.keep_sprite(source, entry["place"], entry["made"])
+		"door":
+			DungeonDoorArt.keep(DungeonDoorArt.look_of(key), source, entry["made"])
 
 
 ## True once everything is made and kept (or dropped).

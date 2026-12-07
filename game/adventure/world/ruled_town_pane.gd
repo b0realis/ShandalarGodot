@@ -174,7 +174,9 @@ func _start_duel() -> void:
 	var config := RuledTowns.duel_config(player, meeting)
 	var host_on: Node = screen if screen != null else get_parent()
 	Ironman.begin_duel(player, {"kind": IronmanDuels.RULED, "met": meeting}, IronmanDuels.save_of(host_on))
-	_duel = WorldDuels.host(host_on, config, CreatureBook.name_of(int(meeting["row"])))
+	# Under Ironman the menu's question says the duel left is lost.
+	_duel = WorldDuels.host(host_on, config, CreatureBook.name_of(int(meeting["row"])),
+		WorldDuels.MENU_IRONMAN if Ironman.on(player) else "")
 	_duel.ended.connect(_after_duel, CONNECT_ONE_SHOT)
 	_duel.abandoned.connect(_abandoned, CONNECT_ONE_SHOT)
 

@@ -14,6 +14,14 @@ const PLACEHOLDERS: Array[String] = ["pledges", "quests_total", "target", "town"
 	"count", "total", "required", "percent", "left", "color", "cards", "hero", "region",
 	"price", "uses_left", "gold", "card", "dungeon", "food", "amulets", "day", "life_bonus"]
 
+## [Ours] A plugin duel's "Return to main menu" question UNDER IRONMAN
+## (campaign 2026-12-07, ironman 2): the duel left is settled as lost when
+## the adventure is taken up ([IronmanDuels]), so the plugin's own words
+## (`duel.leave_question`, `site.duel_leave_question`), which promise the
+## save before it, give way to these — an island's battle, a place's duel.
+const IRONMAN_BATTLE_QUESTION := "Return to the main menu? Under Ironman, leaving the battle counts as a loss."
+const IRONMAN_DUEL_QUESTION := "Return to the main menu? Under Ironman, leaving the duel counts as a loss."
+
 ## The keys the interpreter speaks with, and what it says without them.
 const DEFAULTS := {
 	"region.subtitle": "",

@@ -23483,6 +23483,66 @@ holds the Deck Lab's crash fix and Ironman's reopened wins. LAN stays
 protocol 33, saves v9 (the mark's `open` is new and optional: an older
 game ignores it); `SgCompatibility.RULES_REVISION` is unchanged.
 
+## 2026-12-07 — The bug campaign over everything new since v0.70.20 (0.70.26)
+
+The owner: "Do one bug find and fix campaign over all new features since
+last release!" Five read-only hunters (Ironman; Handicaps and challenge
+codes; the shuffle, the door's picture, the siege line and the words;
+threads; the MCP server) over 0.70.21–0.70.25, then five fixers with
+files of their own. 22 findings: 1 S1, 4 S2, 17 S3, all fixed, and one
+note (pasted codes) fixed with them. Record:
+`docs/campaign-2026-12-07.md`.
+
+The S1: 0.70.25's crash fix was not whole — three more regexes of the
+computer's combat reading (`_evasion_rx`, `_weapon_rx`, `_global_rx`) were
+built on the first ask outside any lock, and eight Lab threads crashed on
+them as before (signal 11, reproduced). Built as the script loads now; the
+scan that should have caught them took any function that had locked
+anywhere, even after it let go — it counts the lock held at the write now,
+and reads engine/** and cards/**, not engine/ai alone. Beside it, a card's
+color mask was memoised in place on the shared cost (a Lab card could be
+born colorless): published once now.
+
+Ironman: closing the game at a won meeting's question answered it (it is
+asked again now, as after a crash); every place's Return to main menu
+still promised the adventure went back, where the load counts the duel
+lost (honest words for each, and Pause → Quit asks first under Ironman);
+a riddle answered wrong was undone by closing; a duel won and left on its
+End of Duel window was settled as lost after a crash (its report is in
+the mark as the duel ends, applied once on load). Handicaps: a card barred
+twice counted as no handicap; No ante cards counted under the Classic
+rules, which ban every ante card (and a freed town's banned prize went
+straight into the deck); Move by color into deck filled At most 60 with
+lands first; Use replaced the player's list unasked; a code pasted with a
+chat's dashes or spaces was refused. The duel: a pause during the shuffle
+row let the coin toss play behind the window; a LAN table and Test hands
+lost the shuffle's sound; the first dungeon door built its lit picture on
+the main thread (~14 ms at 2x; on a worker now). The MCP server: SIGHUP
+and a dead client left a Lab run playing; open games were unbounded and
+`referee_stop` freed none; a lost keyword read as kept; no bound on a line
+or a batch; an id-less call ran; its engines rotated the player's own log
+away and a killed Lab run left its folder in the profile.
+
+The owner's pick, from the hunt's notes ("Make the ante warning B !"):
+under handicaps the world and the deck builder say when they leave three
+stakes or fewer (`DeckRescue.stake_warning`, `STAKES_LOW`, `STAKES_NONE`;
+`WorldScreen._stake_words` as the world comes back from any pane and as it
+opens; Edit deck as it opens and after a sale), said only where the
+handicaps are what leave the hero short; a plain adventure is told nothing,
+as in 1997.
+
+Left: five Lab folders from September in the owner's own profile (no
+recorded parent, so the sweep leaves them — the owner's to delete).
+
+## 2026-12-07 — Version 0.70.26
+
+Version 0.70.26 (Android version code 70026). Its notes are
+`docs/releases/0.70.26.md`. The owner: "Bump v also". It holds the bug
+campaign over everything new since v0.70.20 and the ante warning picked
+from it. LAN stays protocol 33, saves v9 (the mark's `decided` and the
+riddle's mark are new and optional); `SgCompatibility.RULES_REVISION` is
+unchanged.
+
 ## Standing quality gates
 
 - `./run_tests.sh` green on every commit; new code ships with tests.

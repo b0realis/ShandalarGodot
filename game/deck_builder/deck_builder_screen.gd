@@ -3639,9 +3639,15 @@ func _move_in_by_color(colors: Array) -> void:
 	_dirty = true
 	_audio.play(DeckAudio.CUE_ADD)
 	refresh()
-	_say("Moved %d card%s into the deck%s" % [moved, "" if moved == 1 else "s",
-		" — it holds no more" if refusal == DeckModel.TOO_MANY_CARDS else ""],
-		refusal == DeckModel.TOO_MANY_CARDS)
+	var note := " — it holds no more" if refusal == DeckModel.TOO_MANY_CARDS else _move_in_note()
+	_say("Moved %d card%s into the deck%s" % [moved, "" if moved == 1 else "s", note], note != "")
+
+
+## What else `Move by color into deck` says after its count when the deck
+## did not fill up: nothing here; the adventure's builder names the
+## handicaps that kept copies out ([AdventureBuilder]).
+func _move_in_note() -> String:
+	return ""
 
 
 func _move_out_by_color(colors: Array) -> void:

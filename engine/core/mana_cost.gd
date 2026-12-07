@@ -146,13 +146,20 @@ func mana_value() -> int:
 var _color_mask: int = -1
 
 ## Bitmask of this cost's colors — defines the card's color per CR 105.2.
+## The mask is built in a local and published whole (threads hunt
+## 2026-12-07): the cost is the shared [CardData]'s, and the Deck Lab's
+## threads read it at once — a memo filled in place (0, then OR-ed) gave
+## other threads 0 or part of the colors, and two threads OR-ing at once
+## could leave it short for good. A thread that finds -1 builds its own.
 func color_mask() -> int:
-	if _color_mask < 0:
-		_color_mask = 0
+	var mask := _color_mask
+	if mask < 0:
+		mask = 0
 		for c in colored:
 			if c != Mtg.ManaColor.C:
-				_color_mask |= c
-	return _color_mask
+				mask |= c
+		_color_mask = mask
+	return mask
 
 
 func _to_string() -> String:

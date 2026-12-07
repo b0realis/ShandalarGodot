@@ -43,6 +43,13 @@ esac
 shandalar_find_godot
 shandalar_find_timeout
 
+# THE ENGINE'S LOG WHERE THE CALLER SAYS (2026-12-07): SHANDALAR_LOG_FILE,
+# when set, is Godot's `--log-file` (deck_lab.sh's block and its reason).
+log_file=()
+if [ -n "${SHANDALAR_LOG_FILE:-}" ]; then
+	log_file=(--log-file "$SHANDALAR_LOG_FILE")
+fi
+
 # WHETHER THERE IS A HUMAN LOOKING, which GDScript cannot ask on its own.
 # stderr is the channel the banner and the progress bar use, so stderr is
 # the stream to test: `auto_deck_cli.sh ... > run.log` keeps the artwork
@@ -66,11 +73,11 @@ if [ ! -f "$CACHE" ] \
 	if [ -t 2 ]; then
 		echo "auto_deck_cli: importing project resources (first run after an edit)..." >&2
 	fi
-	"$SHANDALAR_TIMEOUT" -k 5 600 "$GODOT" --headless --import . >/dev/null 2>&1 </dev/null || true
+	"$SHANDALAR_TIMEOUT" -k 5 600 "$GODOT" --headless ${log_file[@]+"${log_file[@]}"} --import . >/dev/null 2>&1 </dev/null || true
 fi
 
 # `--no-header` keeps Godot's own version line out of the output: stdout
 # belongs to the tool, and a script reading this run should not have to
 # skip two lines of engine banner first.
-exec "$GODOT" --headless --no-header --path . \
+exec "$GODOT" --headless --no-header ${log_file[@]+"${log_file[@]}"} --path . \
 	--script res://DeckLab/auto_deck_cli.gd -- "$@"

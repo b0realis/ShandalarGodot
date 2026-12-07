@@ -2078,8 +2078,11 @@ class WindowsDoorTest(unittest.TestCase):
                 popen.return_value.returncode = 0
                 done = self.server.run(verb, args, timeout=17)
                 self.assertEqual(done.returncode, 0)
+                # The engine's Godot log goes under the workspace (2026-12-07).
+                log = str(self.home / "workspace" / "logs" / f"{verb}.log")
                 self.assertEqual(popen.call_args.args[0],
-                                 [str(self.door), "--headless", "--no-header", "--", *flags, *args])
+                                 [str(self.door), "--headless", "--no-header", "--log-file", log, "--",
+                                  *flags, *args])
                 self.assertFalse(popen.call_args.kwargs.get("shell", False))
                 self.assertEqual(popen.call_args.kwargs["cwd"], str(self.home))
                 self.assertLessEqual(popen.return_value.communicate.call_args.kwargs["timeout"], 17)
@@ -2088,7 +2091,8 @@ class WindowsDoorTest(unittest.TestCase):
         with mock.patch.object(mcp, "Game") as game:
             self.server.new_game(["--deck-a", "a & b.deck"], "brief")
             self.assertEqual(game.call_args.args[1],
-                             [str(self.door), "--headless", "--no-header", "--",
+                             [str(self.door), "--headless", "--no-header",
+                              "--log-file", str(self.home / "workspace" / "logs" / "referee.log"), "--",
                               "--referee", "--deck-a", "a & b.deck"])
 
     def test_release_version_is_metadata_not_the_godot_version(self):
@@ -2135,8 +2139,12 @@ class WindowsDoorTest(unittest.TestCase):
     def test_native_pipe_covers_tools_and_a_live_referee_session(self):
         # Simulate the packaged PE's argument boundary, not a Windows runtime.
         adapter = '''args = sys.argv[1:]
-assert args[:3] == ["--headless", "--no-header", "--"], args
-args = args[3:]
+assert args[:2] == ["--headless", "--no-header"], args
+args = args[2:]
+if args[:1] == ["--log-file"]:
+    args = args[2:]
+assert args[:1] == ["--"], args
+args = args[1:]
 flag = args.pop(0)
 verb = {"--deck-lab": "lab", "--auto-deck": "autodeck", "--referee": "referee"}.get(flag)
 if flag == "--lab-query":
@@ -2168,7 +2176,11 @@ args = [verb, *args]'''
         self.assertEqual(stderr, "")
         calls = [json.loads(line) for line in (self.home / "calls.log").read_text().splitlines()]
         self.assertTrue(calls)
-        self.assertTrue(all(args[:3] == ["--headless", "--no-header", "--"] for args in calls))
+        # Every engine start logs under the workspace, never in the player's
+        # profile (2026-12-07).
+        logs = str(self.home / "workspace")
+        self.assertTrue(all(args[:3] == ["--headless", "--no-header", "--log-file"] and args[3].startswith(logs)
+                            and args[4] == "--" for args in calls), calls)
 
 
 class ShutdownTest(unittest.TestCase):

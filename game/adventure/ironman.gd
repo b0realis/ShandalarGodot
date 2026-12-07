@@ -33,6 +33,10 @@ const STALE := "This is an older copy of %s's Ironman adventure: only its newest
 const DUEL_LOST := "Ironman: the duel you left was lost."
 ## Said when a duel already decided as the game ended is finished on load.
 const DUEL_KEPT := "Ironman: the game ended after your duel; its result stands."
+## The same for a creature's riddle (campaign 2026-12-07, ironman 3): left
+## unanswered, it counts as answered wrong; answered, the answer stands.
+const RIDDLE_LOST := "Ironman: the riddle you left counts as answered wrong."
+const RIDDLE_KEPT := "Ironman: the game ended after your riddle; your answer stands."
 
 
 ## WHETHER AN IRONMAN DUEL IS UNDER WAY ([method begin_duel], [method
@@ -113,11 +117,35 @@ static func end_duel(player: AdventurePlayer, outcome := "", save := Callable(),
 	if player == null:
 		return
 	if on(player) and outcome != "" and save.is_valid() and not player.duel_under_way.is_empty():
+		# Applied now: what [method decide] kept for a game ending before
+		# goes, never to be applied again.
+		player.duel_under_way.erase("decided")
 		player.duel_under_way["outcome"] = outcome
 		if not open.is_empty():
 			player.duel_under_way["open"] = open.duplicate(true)
 		save.call()
 	player.duel_under_way = {}
+
+
+## THE DUEL DECIDED, ITS END OF DUEL WINDOW UP (campaign 2026-12-07,
+## ironman 4; the owner: "a duel already decided keeps its result"):
+## [param report] (the duel's [DuelReport], [method
+## IronmanDuels.report_record]) written into the mark as `decided`, and the
+## save written AT ONCE through [param save]. Nothing of the result is
+## applied here: the holder applies it as the window closes ([method
+## end_duel] drops `decided` as it writes the `outcome`); a game that ends
+## before that — a crash, a kill, a power cut — is taken up with the result
+## applied then, once ([method IronmanDuels.settle]), not settled as a loss.
+## Nothing without a mark (an adventure not Ironman; the final battle, whose
+## "One life" is its own), over a result already applied, or twice. True
+## when it was written.
+static func decide(player: AdventurePlayer, report: Dictionary, save: Callable) -> bool:
+	if not on(player) or report.is_empty() or not save.is_valid() or player.duel_under_way.is_empty() \
+			or player.duel_under_way.has("outcome") or player.duel_under_way.has("decided"):
+		return false
+	player.duel_under_way["decided"] = report.duplicate(true)
+	save.call()
+	return true
 
 
 ## A RESULT CHANGED AFTER ITS DUEL — a meeting's question answered, a card

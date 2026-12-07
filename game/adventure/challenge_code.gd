@@ -28,9 +28,11 @@ extends RefCounted
 ##   last 2 a check: the first two bytes of the SHA-256 of all before —
 ## then [constant PREFIX] and Crockford's base 32 in groups of four, so a
 ## code reads aloud and survives a chat: "SHC-0G4M-…". Read back ([method
-## read]) case-blind, the dashes and spaces skipped, O read as 0 and I or L
-## as 1; anything that does not check out is no code at all — a pasted code
-## is a stranger's words, read as any outside file is.
+## read]) case-blind, the dashes and spaces skipped (a chat's or a web
+## page's no-break spaces, long dashes and invisible spaces with them,
+## [constant SEPARATORS]), O read as 0 and I or L as 1; anything that does
+## not check out is no code at all — a pasted code is a stranger's words,
+## read as any outside file is.
 ##
 ## A NEW HANDICAP takes the next bit at the END of [constant FLAG_BITS]: a
 ## code made before it still reads the same.
@@ -51,6 +53,14 @@ const LONGEST := 120000
 ## The most bytes a list's words may unpack to (a thousand names of
 ## [constant Handicaps.NAME_MOST] characters, each up to four bytes).
 const LIST_BYTES_MOST := Handicaps.EXCLUDED_MOST * (Handicaps.NAME_MOST * 4 + 1)
+
+## The marks a chat or a web page puts between the groups in place of a
+## plain dash or space (the bug campaign of 2026-12-07): the no-break,
+## narrow, figure and thin spaces, the hyphens, dashes and the minus sign,
+## the soft hyphen and the invisible zero-width ones — read as a space.
+const SEPARATORS: Array[String] = ["\u00A0", "\u202F", "\u2007", "\u2009", "\u2010", "\u2011",
+	"\u2012", "\u2013", "\u2014", "\u2015", "\u2212", "\u00AD", "\u200B", "\u200C", "\u200D",
+	"\u2060", "\uFEFF"]
 
 ## Why a code was not taken ([method read]'s `why`).
 const NOT_A_CODE := "That is not a challenge code: check that it was copied whole."
@@ -159,14 +169,20 @@ static func read(code: String) -> Dictionary:
 
 
 ## [param taken] ([method read]'s, a code that checked out) put on [param
-## setup]: the seed, the color, the difficulty, Ironman and the handicaps.
-## The player's list keeps only cards that are not lands, as the window's
-## own picker does.
+## setup]: the seed, the color, the difficulty, Ironman and the handicaps
+## ([method handicaps_of]).
 static func take(setup: AdventureSetup, taken: Dictionary) -> void:
 	setup.seed_text = String(taken["seed_text"])
 	setup.color = String(taken["color"])
 	setup.difficulty = int(taken["difficulty"])
 	setup.ironman = bool(taken["ironman"])
+	setup.handicaps = handicaps_of(taken)
+
+
+## The handicaps [method take] puts on the setup from [param taken]: the
+## player's list keeps only cards that are not lands, as the window's own
+## picker does.
+static func handicaps_of(taken: Dictionary) -> Dictionary:
 	var chosen := (taken["handicaps"] as Dictionary).duplicate(true)
 	if chosen.has(Handicaps.EXCLUDED):
 		var kept: Array[String] = []
@@ -175,7 +191,7 @@ static func take(setup: AdventureSetup, taken: Dictionary) -> void:
 				continue
 			kept.append(card_name)
 		chosen[Handicaps.EXCLUDED] = kept
-	setup.handicaps = Handicaps.cleaned(chosen)
+	return Handicaps.cleaned(chosen)
 
 
 ## A code taken, in words: "World seed 143507, red, Wizard, Ironman; One
@@ -217,7 +233,10 @@ static func _bytes_of(code: String) -> PackedByteArray:
 	var out := PackedByteArray()
 	if code.length() > LONGEST:
 		return out
-	var text := code.strip_edges().to_upper()
+	var text := code
+	for mark in SEPARATORS:
+		text = text.replace(mark, " ")
+	text = text.strip_edges().to_upper()
 	if text.begins_with(PREFIX):
 		text = text.substr(PREFIX.length())
 	var buffer := 0

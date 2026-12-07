@@ -320,8 +320,8 @@ class StateTextTest(unittest.TestCase):
                 card("c3", "White Knight", creature=True, power=2, toughness=2, protection=8,
                      rules="First strike; Protection from black", text_effects=[{"kind": "color_word"}]),
                 card("c4", "Bog Rat", creature=True, power=1, toughness=1, landwalk=["Swamp"], keywords=[0]),
-                card("c5", "War Mammoth", creature=True, power=3, toughness=3, rules="Trample", regeneration=2,
-                     prevention=2, shield="Healing Salve")]
+                card("c5", "War Mammoth", creature=True, power=3, toughness=3, rules="Trample", keywords=[4],
+                     regeneration=2, prevention=2, shield="Healing Salve")]
         theirs = [card("c9", "Serra Angel", creature=True, power=4, toughness=4, owner=0, controller=1,
                        rules="Flying, vigilance", keywords=[0, 2])]
         presentation = {"cards": [{"id": "c2", "flags": {"cur_cant_attack": True, "cur_attacks_as_if_hasty": True}}],

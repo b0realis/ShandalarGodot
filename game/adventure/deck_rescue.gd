@@ -34,6 +34,20 @@ const SWITCHED := "Deck %d holds no spell to stake in a duel: you duel with Deck
 const FILLED := "No deck held a spell to stake in a duel: your cards were put into Deck %d."
 const SETTLED := "Your handicaps keep %s out of your deck: %s now in your bag."
 
+## THE WARNING BEFORE THE LAST STAKE [ours] (the owner, 2026-12-07: "Make
+## the ante warning B !"). Under handicaps only a card they allow is a stake
+## ([method stakeable]), so a hero who lost the last of those ends the
+## adventure at the next duel (1997's end above) however many barred cards
+## the bag holds — and nothing said so before. Now the world and the deck
+## builder say it ([method stake_warning]) while the handicaps leave
+## [constant STAKES_FEW] stakes or fewer: the count, and with none, that the
+## next duel ends the quest. Said only where the handicaps are what leave
+## the hero short (the hero owns more cards a duel could stake without
+## them); a plain adventure is told nothing, as in 1997.
+const STAKES_FEW := 3
+const STAKES_LOW := "Your handicaps leave you only %s to stake in a duel: buy cards they allow in a town."
+const STAKES_NONE := "Your handicaps leave you no card to stake: the next duel ends your quest. Buy a card they allow in a town first."
+
 
 ## Whether [param entry] (one of [member AdventurePlayer.cards]) is a card
 ## a duel may stake: no basic land, and known to the game now.
@@ -67,6 +81,35 @@ static func owns_a_stake(player: AdventurePlayer) -> bool:
 		if stakeable(entry, player.handicaps):
 			return true
 	return false
+
+
+## How many of the hero's cards a duel may stake under [param handicaps],
+## counted up to [param most] + 1 (more than that reads as [param most] + 1:
+## enough).
+static func stakes(player: AdventurePlayer, handicaps := {}, most := STAKES_FEW) -> int:
+	var found := 0
+	if player == null:
+		return found
+	for entry in player.cards:
+		if stakeable(entry, handicaps):
+			found += 1
+			if found > most:
+				break
+	return found
+
+
+## The world's and the builder's warning ([constant STAKES_LOW],
+## [constant STAKES_NONE]), or "" while the handicaps leave the hero more
+## than [constant STAKES_FEW] stakes, or are not what leaves them few.
+static func stake_warning(player: AdventurePlayer) -> String:
+	if player == null or player.handicaps.is_empty():
+		return ""
+	var left := stakes(player, player.handicaps)
+	if left > STAKES_FEW or stakes(player, {}, left) <= left:
+		return ""
+	if left == 0:
+		return STAKES_NONE
+	return STAKES_LOW % ("1 card" if left == 1 else "%d cards" % left)
 
 
 ## Whether [method rescue] would change something: the deck in use holds

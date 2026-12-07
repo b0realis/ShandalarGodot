@@ -646,19 +646,19 @@ copy in the workspace. The packager's public allowlist excludes local decks
 and the mutable ratings ledger.
 
 **Playing is a session.** `referee_start {deck_a, deck_b, seat_a,
-seat_b, seed, turns, packs, rules, log, keep, view, text}` opens the
+seat_b, seed, turns, packs, rules, log, keep, view, text, timeout}` opens the
 referee's pipe (`rules`, the table's preset — `modern`,
 `modern_mana_burn`, the default, or `fifth` — goes to the referee's
 `--rules` and comes back as `hello.rules`; `referee_host` takes it too) and
 answers `{game: "g1", hello, decision}`; `referee_act {game, action,
-until}` writes one answer and returns the next `decision` (or the
+until, view, timeout}` writes one answer and returns the next `decision` (or the
 `result`); nothing is played between calls, so a client may think as
 long as it likes. `action` is one of the decision's `options` as the wire takes
 it (the `seat` is filled in) or the string `default` — the built-in
 pilot's answer (keep, play a land, cast the first castable spell,
 attack with everything, block nothing; after a refusal on the same
 decision the quiet answer, the third refusal concedes).
-`referee_autoplay {game, decisions}` lets the pilot answer N decisions
+`referee_autoplay {game, decisions, view, timeout}` lets the pilot answer N decisions
 or run to the `result`. A `refused` entry in an answer means the
 referee could not apply the action and the same decision is back. The
 decision's board is rendered `brief` by default — `turn`, `step`,
@@ -675,7 +675,10 @@ the open prompts (`announcement`, `choice`, `damage_request`,
 `discard_count`), the new `journal` lines — a tenth of the wire's
 view; since 2026-12-05 a card's row also says, where there is
 something to say, `protection_from` (the colour mask in words),
-`granted` (keywords its rules text does not say), `owner` (a seat
+`granted` (keywords its rules text does not say), `lost` (since
+2026-12-07, on the battlefield: a keyword, protection or landwalk its
+text's own keyword lines print and it no longer has — Earthbind's
+flyer, a Humbled creature), `owner` (a seat
 other than its controller's), `regeneration`, `prevention` and
 `shield`, `chosen` and `flags` (can't attack, must be blocked,
 indestructible, doesn't untap…), and a player's row `mana_colors`,
@@ -706,7 +709,10 @@ the battlefield, went to the graveyard or were exiled (the journal
 does not say a bounce or an exile); each seat's NAME beside YOU and
 OPPONENT (the journal names players by it), its poison and the effects
 on it; for a permanent what its printed text does not say — a granted
-keyword, haste (then not `sick`), a protection changed by a text
+keyword, a printed keyword, protection or landwalk it has lost (`loses
+flying`; 2026-12-07 — a keyword is read off the text's keyword lines,
+never out of a sentence such as "can block creatures with flying"), haste
+(then not `sick`), a protection changed by a text
 change (`text changed`), landwalk, rampage, the rules flags, its
 regeneration and prevention shields, a stolen card's `owned by you`,
 `blocked by NAME`, `blocked (its blocker is gone)` (it deals no damage
@@ -750,7 +756,7 @@ person hosts in the game — a human opponent — by the invitation the
 host's screen shows or by the name of an open LAN table; the answer is
 `pending: true` until the table starts and `referee_wait` reads on.
 `referee_host {table, deck, access, name, port, address, wait, turns,
-log, packs, keep, view, text, timeout}` hosts the table yourself: the answer
+rules, log, packs, keep, view, text, timeout}` hosts the table yourself: the answer
 is `pending: true` with `table` — the name, the `access` rule, the
 host's `address` and `port`, the `invitation`, `discovery` — and a
 `note` saying how the person finds it (an `open` table by its name in
@@ -761,6 +767,16 @@ is empty every `pending` answer carries `table` again, and `status`
 lists the game with `hosted`.
 A `result` closes the game; `referee_stop` closes the pipe (`reason:
 eof`); the server's own end closes every game it opened — unless kept.
+**End a game you leave with `referee_stop`** (2026-12-07): every open
+game is an engine of its own (about 700 MB), so at most **4** games
+that are not kept are open at once — a fifth `referee_start`,
+`referee_join` or `referee_host` is refused with `kind: "game"`, the
+open ids in `games` and `limit` — and one that no call has touched for
+30 minutes is closed (`error.kind: "idle"`, the kept games' own idle
+time). A LAN referee duel the server hosts (`referee_host`) is
+recorded in the game's own history (`user://records`) like any LAN game
+the player hosts; a `referee_start` or `referee_join` duel is not here
+(the person hosting a joined table records it on their side).
 After an action has been sent, a timeout also returns `pending: true`:
 the previous decision is consumed, not offered again. Call `referee_wait`
 until the next decision or result arrives; do not resend the action.
@@ -791,13 +807,18 @@ cancelled `referee_act` was waiting on stays open: its last answer was
 sent, so `referee_wait` reads on. A `referee_start`, `referee_join` or
 `referee_host` cancelled before its game opened leaves no game behind
 (a kept one stays listed by `referee_resume {}`). A SIGTERM — or Ctrl-C
-(SIGINT) — does the same to the call in
+(SIGINT) or SIGHUP (a closed terminal; 2026-12-07) — does the same to the call in
 flight before the server ends, also when it comes after the input was
-closed, and the server ends with 128 plus the signal's number;
+closed or while the server waits idle, and the server ends with 128 plus the signal's number;
 closing the input still answers every
-request already sent, so a file of requests may be piped in. A
-finished game lets go of its boards; past 32 finished games the oldest
-leave `status`.
+request already sent, so a file of requests may be piped in — unless
+the client is gone (its end of the server's stdout closed, as when it
+crashed or was killed; POSIX): then the call in flight is cancelled
+and the rest dropped (2026-12-07). A `tools/call`, `resources/read`
+or `initialize` sent without an `id` could be neither answered nor
+cancelled: it is dropped with a line on stderr (2026-12-07). A
+finished game — or one `referee_stop` ended (2026-12-07) — lets go of
+its boards; past 32 such games the oldest leave `status`.
 
 **A line the server cannot read** (2026-10-12; the nesting limit
 2026-12-05) is answered with one error and the server reads on: a line
@@ -808,7 +829,10 @@ error` with `id: null`. The nesting limit is measured before the line
 is decoded, the same on every Python — the decoder's own limit is not:
 3.12 raised at 100,000 levels, 3.14 and later decode them when the
 stack is large — and its `data` says `nested deeper than 256 levels
-(arrays and objects open at once)`. An empty batch `[]` is `-32600`
+(arrays and objects open at once)`. A line longer than **4 MiB**
+(`MAX_LINE_BYTES`, 2026-12-07) is `-32700` too, its `data` naming the
+limit, and the server reads on from the next line; a batch of more
+than **64** messages (`MAX_BATCH`) is `-32600`, none of it run. An empty batch `[]` is `-32600`
 `Invalid Request`, and so is a message that is not a request (with its
 `id` when it has a usable one). A parse error carries no id: a client
 matches its other answers by `id` as above.
@@ -886,7 +910,7 @@ refusal that comes later leaves the announcement open
 (`referee_act {"op":"cancel"}` withdraws it). A successful cast answers
 `cast.result: "cast"` with the targets as laid, and `until` passes on
 from there.
-`referee_play_land {game, card, until, view}` plays a land by handle or
+`referee_play_land {game, card, until, view, timeout}` plays a land by handle or
 name (unset: the first offered). `referee_act` takes the same as
 `{"op":"cast",...}` / `{"op":"activate",...}`, fills an op's missing
 keys with the wire's defaults (`prepare` kind spell, index 0, x 0,
@@ -931,7 +955,7 @@ outlives the server. A new server — a client restarted — lists what is
 kept with `referee_resume {}` (`kept[]` with each game's `argv`,
 `view`, `started`, `lines`, and its `result` when the transcript ended
 alone or a `note`; `games[]` the ones open here) and takes one up with
-`referee_resume {game, view, timeout}`: the referee replays `hello`,
+`referee_resume {game, view, text, timeout}`: the referee replays `hello`,
 its counters (`decisions`, `refusals`) and the awaited decision with
 the whole journal, and `referee_act` goes on from there (`resumed:
 true` the first time). A kept referee that waited 30 minutes with
@@ -947,7 +971,12 @@ each game opens, so two servers running at once on one workspace never
 share one either.
 
 **The rules the server keeps**: stdout is the protocol's (each game's
-stderr goes to `workspace/games/GAME.stderr`); a path a tool writes —
+stderr goes to `workspace/games/GAME.stderr`); each engine the server
+starts writes its Godot log under the workspace — `workspace/logs/VERB.log`
+(`referee.log` for the games), written afresh by each start — so the player's own
+`user://logs` is not rotated away (2026-12-07; the door's scripts pass
+the file named by `SHANDALAR_LOG_FILE` to Godot's `--log-file`, a
+release's console executable gets the switch itself); a path a tool writes —
 `out`, `log`, `file`, a conversion's output — lies in the workspace
 (`--workspace`, default `workspace/` beside the door, ignored by git; a
 bare name is put there; `--elo-file` may also name the Lab's

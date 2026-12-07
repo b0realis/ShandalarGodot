@@ -70,6 +70,19 @@ const LEAVE_UNSTAKED := "Concede the duel to the %s? It counts as a loss: you st
 ## [Ours] A lair's menu question (the lead's ruling C: saved and spent as it
 ## was entered, [method WorldScreen.enter_lair]).
 const MENU_LAIR := "Return to the main menu? The duel is left unfinished and nothing is saved: the adventure goes back to where it was saved as you entered the lair, and the lair is spent."
+## [Ours] THE MENU'S QUESTION UNDER IRONMAN (campaign 2026-12-07, ironman
+## 2): a duel left unfinished is settled as lost when the adventure is taken
+## up ([IronmanDuels]), so the words above, which promise the save before
+## it, would not be true. A meeting's and a ruled town's (the hero stakes a
+## card), and a lair's; the holder passes them ([method host]) — a room's,
+## a plugin's and the final battle's have their own.
+const MENU_IRONMAN := "Return to the main menu? Under Ironman, leaving the duel counts as a loss: your ante is lost."
+const MENU_IRONMAN_LAIR := "Return to the main menu? Under Ironman, leaving the duel counts as a loss, and the lair is spent."
+## [Ours] PAUSE → QUIT asks the menu's question under Ironman while the duel
+## is played (`DuelScreen.quit_question`, campaign 2026-12-07): the same
+## words, opened as a quit ([method quit_words]).
+const MENU_ASKS := "Return to the main menu?"
+const QUIT_ASKS := "Quit the game?"
 ## [Ours] The doors' title and questions once the duel is over (its result
 ## stands, [method concede], [method _to_menu]).
 const OVER_TITLE := "The duel is over"
@@ -131,8 +144,9 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var staked := hero_stakes()
 	_leave_words = (LEAVE if staked else LEAVE_UNSTAKED) % foe
-	duel = DuelScreen.held(config, LEAVE_TITLE, _leave_words, menu_words if menu_words != "" else MENU % foe,
-		LEAVE_LABEL)
+	var menu := menu_words if menu_words != "" else MENU % foe
+	duel = DuelScreen.held(config, LEAVE_TITLE, _leave_words, menu, LEAVE_LABEL)
+	duel.quit_question = quit_words(menu)
 	duel.duel_closed.connect(_closed)
 	duel.duel_finished.connect(_questions_over)
 	duel.leave_confirmed.connect(concede)
@@ -189,6 +203,17 @@ static func warm_for(on: Node, player: AdventurePlayer, color := 0) -> DuelWarmu
 	return DuelWarmup.warm(on, colors, player.playmat, ["sfx_dsummon"] as Array[String], color > 0)
 
 
+## The Quit door's words for the menu's question [param menu] (Pause →
+## Quit asks it under Ironman while the duel is played; `DuelScreen
+## .quit_question`): the same words, "Return to the main menu?" made
+## "Quit the game?" — "" for words that do not open so (a plugin's own),
+## and the menu's are asked as they are.
+static func quit_words(menu: String) -> String:
+	if not menu.begins_with(MENU_ASKS):
+		return ""
+	return QUIT_ASKS + menu.substr(MENU_ASKS.length())
+
+
 ## Whether the hero stakes a card in this duel ([member DuelConfig.ante_cards]
 ## or [member DuelConfig.ante_extras] of seat 0): a meeting's, a ruled
 ## town's; a lair's none.
@@ -210,6 +235,36 @@ func _questions_over(_winner: int) -> void:
 	duel.leave_title = OVER_TITLE
 	duel.leave_question = LEAVE_OVER
 	duel.menu_question = menu_over_words if menu_over_words != "" else MENU_OVER
+	duel.quit_question = ""
+	# Over as it is dealt, the stakes are read just after: kept then.
+	if _dealing:
+		_keep_decided.call_deferred()
+	else:
+		_keep_decided()
+
+
+## [Ours] IRONMAN: THE DUEL DECIDED IS KEPT AS IT ENDS (campaign 2026-12-07,
+## ironman 4; the owner: "a duel already decided keeps its result"): its
+## report — the stakes as dealt with it, as [method _finish] hands it over
+## — written into the save's mark at once ([method Ironman.decide]), while
+## the End of Duel window stays up and nothing of the result is applied.
+## The holder applies it as the window closes, as ever; a game that ends
+## before — a crash, a kill — is taken up with it applied then ([method
+## IronmanDuels.settle]). Before, nothing of a win was written until the
+## window closed, and such a game settled the won duel as lost. Nothing
+## for an adventure not Ironman, nor for a duel with no mark (the final
+## battle's "One life").
+func _keep_decided() -> void:
+	if _over or not is_instance_valid(duel) or duel.game == null or not duel.game.game_over \
+			or screen == null or not is_instance_valid(screen):
+		return
+	var hero: Variant = screen.get(&"player")
+	if not hero is AdventurePlayer or not Ironman.on(hero):
+		return
+	var report := duel.report()
+	if not _stakes.is_empty():
+		report.stakes = _stakes.duplicate(true)
+	Ironman.decide(hero, IronmanDuels.report_record(report), IronmanDuels.save_of(screen))
 
 
 ## Whether the duel is still up.

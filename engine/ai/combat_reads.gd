@@ -1213,7 +1213,11 @@ static func _prints_an_untap(data: CardData, statics := true) -> bool:
 # ------------------------------------- the evasion bought with the body --
 
 static var _evasions: Dictionary = {}
-static var _evasion_rx: RegEx = null
+## Built as the script loads ([member _fixed_rx]'s note): it was made on a
+## first ask after the lock above was let go, and eight Lab threads asking
+## at once crashed (signal 11), hung or read null (threads hunt 2026-12-07).
+static var _evasion_rx: RegEx = RegEx.create_from_string(
+	"(sacrifice|exile|return) (this creature|it|that creature|the creature)[^.;]* at the (beginning of the )?next end step")
 
 
 ## Does an ability's own line ([param text]) buy a creature of ours a way
@@ -1233,9 +1237,6 @@ static func evasion_line(text: String) -> bool:
 	_makers_lock.unlock()
 	if known != null:
 		return known
-	if _evasion_rx == null:
-		_evasion_rx = RegEx.create_from_string(
-			"(sacrifice|exile|return) (this creature|it|that creature|the creature)[^.;]* at the (beginning of the )?next end step")
 	var line := text.to_lower()
 	var found: bool = (line.contains("can't be blocked") or line.contains("landwalk") \
 			or line.contains("can block this creature")) \
@@ -1377,7 +1378,9 @@ static func landwalk_pick(g: MtgGame, pilot, prompt: String, options: Array) -> 
 const MOVE_MARGIN := 2.0
 
 static var _weapons: Dictionary = {}
-static var _weapon_rx: RegEx = null
+## Built as the script loads ([member _evasion_rx]'s note).
+static var _weapon_rx: RegEx = RegEx.create_from_string(
+	"target creature( you control)? gets ([+-]\\d+)/([+-]\\d+) for as long as [^.]*remains tapped")
 
 
 ## The +N/+M an ability's own line ([param text]) gives a creature "for as
@@ -1390,9 +1393,6 @@ static func weapon_line(text: String) -> Array:
 	_makers_lock.unlock()
 	if known != null:
 		return known
-	if _weapon_rx == null:
-		_weapon_rx = RegEx.create_from_string(
-			"target creature( you control)? gets ([+-]\\d+)/([+-]\\d+) for as long as [^.]*remains tapped")
 	var found: Array = []
 	var hit := _weapon_rx.search(text.to_lower())
 	if hit != null:
@@ -1440,7 +1440,9 @@ static func weapon_index(inst: CardInstance) -> int:
 
 
 static var _globals: Dictionary = {}
-static var _global_rx: RegEx = null
+## Built as the script loads ([member _evasion_rx]'s note).
+static var _global_rx: RegEx = RegEx.create_from_string(
+	"\\ball creatures get ([+-]\\d+)/([+-]\\d+) for as long as [^.]*remains tapped")
 
 
 ## The +N/+M an ability's own line ([param text]) gives ALL creatures "for
@@ -1454,9 +1456,6 @@ static func global_weapon_line(text: String) -> Array:
 	_makers_lock.unlock()
 	if known != null:
 		return known
-	if _global_rx == null:
-		_global_rx = RegEx.create_from_string(
-			"\\ball creatures get ([+-]\\d+)/([+-]\\d+) for as long as [^.]*remains tapped")
 	var found: Array = []
 	var hit := _global_rx.search(text.to_lower())
 	if hit != null:

@@ -1086,6 +1086,17 @@ func _run_coin_toss(first: int) -> void:
 	_toss_active = true
 	await _run_intro()
 	if not is_inside_tree(): return
+	# THE SHUFFLE, SEEN, AT A LAN TABLE TOO (campaign 2026-12-07, duel F2):
+	# with Shuffle animation on, [method present] leaves the sound to the
+	# row, which only the local duel ran — the table opened silent. The
+	# local duel's row and sound, and the coin waits for a Pause window
+	# opened over it; over a duel already under way, the sound alone.
+	if shuffle_fan_wanted() and not game.game_over:
+		if game.mulligan_open:
+			await _shuffle_before_toss()
+			if not is_inside_tree(): return
+		else:
+			_play_sfx("sfx_shuffle")
 	# A restored snapshot or an opponent conceding may finish the opening
 	# while this player reads. Never replay it over an active/finished duel.
 	if game.mulligan_open and not game.game_over and DisplayServer.get_name() != "headless":

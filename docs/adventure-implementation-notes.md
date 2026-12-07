@@ -1400,7 +1400,12 @@ marks what is ours.
   meeting's cards or clue, a card to pick (the mark's `open`, written
   again as each is answered, `Ironman.keep_result`), a castle wizard's
   three picks — is asked again on load (`WorldScreen.reopen_meeting`,
-  `reopen_castle_win`; 2026-12-06).
+  `reopen_castle_win`; 2026-12-06), closing the game at such a question
+  too. A held duel's report goes into the mark as the duel ends
+  (`Ironman.decide`), so one left on its End of Duel window keeps its
+  result; a riddle left unanswered counts as answered wrong; each place's
+  Return to main menu (and the duel's Quit) says the loss (the campaign of
+  2026-12-07).
   **Handicaps** (2026-12-06, the Embark's Handicap button beside
   Campaign Settings; `Handicaps`, `HandicapWindow`; the owner:
   "player side only!"): rules the player sets on themself — one card at a
@@ -1418,7 +1423,11 @@ marks what is ours.
   before every duel (`DeckRescue`), the trader dims what they bar. A
   challenge code (`ChallengeCode`) shares the world seed, color,
   difficulty, Ironman and handicaps in one line; the Hall of Fame counts
-  the handicaps of each win. [ours: 1997 had none.]
+  the handicaps of each win. Only a card they allow is a stake, so the
+  world and the deck builder say when they leave three or fewer, and with
+  none that the next duel ends the quest (`DeckRescue.stake_warning`;
+  2026-12-07, the owner's "Make the ante warning B !"). [ours: 1997 had
+  none.]
 - **The Hall of Fame** (`HallOfFame`, `user://hall_of_fame.json`): every
   adventure won, best first (score, then more handicaps, harder difficulty,
   fewer days, the earlier date), one line an adventure, 100 lines; written whole, a damaged

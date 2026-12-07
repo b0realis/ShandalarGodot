@@ -556,9 +556,12 @@ func test_the_small_map_draws_from_the_page_s_revision() -> void:
 	assert_ne(map._drawn, drawn, "a tile seen from elsewhere: the land is drawn again")
 
 
-## The second bug campaign of 2026-12-06: under Ironman the win already
-## stands in the one save, so a choice left open as the game closes is made
-## (no card picked) and the meeting ends whole.
+## The second bug campaign of 2026-12-06 made the choice left open as the
+## game closed under Ironman (the cards, no card picked) and ended the
+## meeting. Since 0.70.25 the save keeps what waits (`open`) and the load
+## asks it again, so the bug campaign of 2026-12-07 (ironman 1) turned this
+## rule round on purpose: the close leaves an Ironman win's choice open, as
+## a crash does — nothing chosen for the player, the meeting not ended.
 func test_an_ironman_win_whose_choice_waits_is_closed_out_whole() -> void:
 	var pane := EncounterPane.new()
 	var hero := AdventurePlayer.new()
@@ -568,8 +571,11 @@ func test_an_ironman_win_whose_choice_waits_is_closed_out_whole() -> void:
 	pane.spoils = {"result": EncounterPane.WON, "pick_any": true, "picked": ""}
 	var heard: Array = []
 	pane.finished.connect(func(result: int) -> void: heard.append(result))
-	assert_true(pane.close_out(), "closed out: the pick forgone")
-	assert_eq(heard, [EncounterPane.WON])
-	assert_false(bool(pane.spoils["pick_any"]))
+	assert_false(pane.close_out(), "not closed out: the pick waits, to be asked again on load")
+	assert_eq(heard, [], "the meeting not ended")
+	assert_true(bool(pane.spoils["pick_any"]), "nothing chosen for the player")
+	pane.spoils = {"result": EncounterPane.WON, "asks": true, "took": ""}
+	assert_false(pane.close_out(), "the cards-or-clue question neither")
+	assert_eq(String(pane.spoils["took"]), "")
 	if is_instance_valid(pane):
 		pane.free()

@@ -97,6 +97,7 @@ import math
 import os
 import queue
 import re
+import select
 import signal
 import socket
 import subprocess
@@ -162,6 +163,31 @@ INVITATION_ENV = "SHANDALAR_INVITATION"
 # old answer changed with the interpreter and its stack. The deepest
 # request the tools take nests about ten levels.
 MAX_JSON_DEPTH = 256
+# THE LONGEST LINE AND THE LARGEST BATCH A CLIENT MAY SEND (2026-12-07): a
+# line of any length was read whole, and a batch of any size answered as
+# one line — a 95 kB batch of play-guide reads made a 93 MB answer and
+# 580 MB of server memory. A longer line is a -32700 and the reader skips
+# to its end; a larger batch is a -32600. The largest request the tools
+# take is a few kilobytes (MCP 2025-06-18 has no batches at all).
+MAX_LINE_BYTES = 4 * 1024 * 1024
+MAX_BATCH = 64
+# THE PIPE GAMES OPEN AT ONCE (2026-12-07): each is a referee — an engine of
+# about 700 MB — that waits on its pipe for ever. Past this many a new one
+# is refused, naming the open ones; one no call has touched for KEEP_IDLE
+# seconds (the kept games' own idle time) is closed.
+MAX_PIPE_GAMES = 4
+# The methods that are requests in MCP: sent without an `id` they cannot be
+# answered nor cancelled (`notifications/cancelled` names an id), so they
+# are dropped with a line on stderr (2026-12-07; a Lab run began, and held
+# every later request behind it).
+REQUESTS_ONLY = ("initialize", "tools/call", "resources/read")
+# Where an engine the server starts writes its Godot log (2026-12-07): the
+# door's scripts hand it to Godot's `--log-file`. Without it every start
+# rotated the player's own `user://logs`, five MCP calls pushing out the
+# log of their last game session.
+LOG_ENV = "SHANDALAR_LOG_FILE"
+# The door's verbs that start an engine (`-V` and `convert` start none).
+ENGINE_VERBS = ("lab", "autodeck", "packs", "cards", "check", "query", "referee")
 
 INSTRUCTIONS = (
     "Shandalar is a Magic: The Gathering engine with computer players. "
@@ -198,7 +224,9 @@ INSTRUCTIONS = (
     "a table yourself and tells you how the person finds it (the table's name "
     "in their Game Browser, or an invitation to paste); joined and hosted games "
     "are kept by default — they survive this server's restart and "
-    "`referee_resume` takes them up again. `contract` is the whole contract page; `manual` a "
+    "`referee_resume` takes them up again. End a game you leave with `referee_stop`: each "
+    f"open game holds an engine, at most {MAX_PIPE_GAMES} unkept games are open at once, and one "
+    "no call touches for 30 minutes is closed. `contract` is the whole contract page; `manual` a "
     "tool's own help. "
     "Read `play_guide` for MTG rules, fair-information play, combat and deck "
     "building; optionally request one chapter (1-16) instead of the full guide."
@@ -241,6 +269,12 @@ class UnknownTool(LookupError):
 
 class UnknownResource(LookupError):
     """`resources/read` named a URI the server does not serve."""
+
+
+class Interrupted(BaseException):
+    """A signal that ends the server, raised out of the read the reader
+    thread waits in (`Server.on_signal`) — and only there. A BaseException,
+    so no `except Exception` on the way swallows it."""
 
 
 class Cancelled(Exception):
@@ -366,7 +400,9 @@ def referee_json(line: str):
 
 # --- the referee's view, made brief --------------------------------------
 
-def brief_card(card: dict, cast: dict | None, rules: bool) -> dict:
+def brief_card(card: dict, cast: dict | None, rules: bool, board: bool = False) -> dict:
+    """One card of the brief. `board`: a permanent on the battlefield,
+    whose printed keywords it has lost are said (`lost`)."""
     out: dict = {"id": card.get("id", ""), "name": card.get("name", "")}
     if card.get("land"):
         out["land"] = True
@@ -386,6 +422,9 @@ def brief_card(card: dict, cast: dict | None, rules: bool) -> dict:
     granted = [k for k in decision_menu.keyword_words(card) if not _says(str(card.get("rules") or ""), k)]
     if granted:
         out["granted"] = granted     # keywords its text does not say
+    lost = lost_words(card) if board else []
+    if lost:
+        out["lost"] = lost           # keywords its text says and it has no more
     if isinstance(card.get("owner"), int) and isinstance(card.get("controller"), int) \
             and card["owner"] != card["controller"]:
         out["owner"] = card["owner"]
@@ -478,8 +517,8 @@ def brief_view(view: dict, seat: int) -> dict:
                  "actor": view.get("actor"), "seat": seat}
     players = []
 
-    def board_card(card: dict) -> dict:
-        row = brief_card(card, cast.get(card.get("id")), True)
+    def board_card(card: dict, board: bool = True) -> dict:
+        row = brief_card(card, cast.get(card.get("id")), True, board)
         host = cards.get(card.get("attached") or "")
         if host is not None:
             # An Aura or Equipment: the host's handle (`attached`, the
@@ -499,7 +538,7 @@ def brief_view(view: dict, seat: int) -> dict:
         phased = []
         for card in player.get("phased_out", []) or []:
             if isinstance(card, dict):
-                gone = board_card(card)
+                gone = board_card(card, False)
                 gone["phased_out"] = True
                 gone["returns"] = phase_return(card, view, seat, player.get("seat"), cards, holds, cast)
                 phased.append(gone)
@@ -755,6 +794,64 @@ def _says(rules: str, phrase: str) -> bool:
     return phrase.lower() in rules.lower()
 
 
+# A part of a printed keyword line that is no keyword of the wire's list
+# but still a keyword: "Flying, protection from black", "Trample; rampage 2".
+_KEYWORD_PART = re.compile(r"protection from .+|[a-z]+walk|rampage \d+|bands with other .+")
+_LAND_WALK = re.compile(r"(plains|island|swamp|mountain|forest)walk")
+
+
+def printed_keywords(rules: str) -> dict:
+    """What a card's printed text says on its own KEYWORD LINES — the
+    lines that are nothing but keywords ("Flying", "First strike;
+    banding", "Flying, protection from black"), the reminder text in
+    brackets set aside — as {keywords, protection (colours), landwalk}.
+    A keyword inside a sentence ("can block creatures with flying",
+    "gains flying until end of turn") is no printed keyword."""
+    out: dict = {"keywords": [], "protection": [], "landwalk": []}
+    for line in str(rules or "").splitlines():
+        bare = re.sub(r"\([^)]*\)", "", line).strip().rstrip(".").strip().lower()
+        parts = [part.strip() for part in re.split(r"[,;]", bare) if part.strip()]
+        found: dict = {"keywords": [], "protection": [], "landwalk": []}
+        for part in parts:
+            if part in decision_menu.KEYWORDS:
+                found["keywords"].append(part)
+            elif part.startswith("protection from "):
+                found["protection"] += [c for c, _bit in COLOR_BITS if re.search(rf"\b{c}\b", part)]
+            elif _LAND_WALK.fullmatch(part):
+                found["landwalk"].append(part)
+            elif not _KEYWORD_PART.fullmatch(part):
+                break   # a sentence: not a keyword line
+        else:
+            for key, words in found.items():
+                out[key] += [w for w in words if w not in out[key]]
+    return out
+
+
+def lost_words(card: dict) -> list[str]:
+    """THE KEYWORDS A PERMANENT HAS LOST (2026-12-07): a printed keyword,
+    protection or landwalk (its text's keyword lines) that the live
+    `keywords`, `protection` and `landwalk` no longer carry — Earthbind's
+    "loses flying", Humble, Mist Dragon. The text said only what was
+    GRANTED, so a flyer that lost flying read exactly like one that had
+    it. Nothing for a face-down card or a changed text (said as `text
+    changed`), nor for a key the view does not carry."""
+    rules = card.get("rules")
+    if not isinstance(rules, str) or not rules or card.get("masked") or card.get("text_effects"):
+        return []
+    printed = printed_keywords(rules)
+    out: list[str] = []
+    if isinstance(card.get("keywords"), list):
+        live = set(decision_menu.keyword_words(card))
+        out += [k for k in printed["keywords"] if k not in live]
+    if printed["protection"] and "protection" in card:
+        shields = set(color_words(card.get("protection") or 0))
+        out += [f"protection from {c}" for c in printed["protection"] if c not in shields]
+    if printed["landwalk"] and isinstance(card.get("landwalk"), list):
+        walks = {f"{str(land).lower()}walk" for land in card["landwalk"]}
+        out += [w for w in printed["landwalk"] if w not in walks]
+    return out
+
+
 def _ref_words(ref, cards: dict, seat: int) -> str:
     """A target reference `{kind, id}` as words."""
     if not isinstance(ref, dict):
@@ -920,6 +1017,9 @@ def _permanent(card: dict, cards: dict, seat: int, rows: dict, holds: dict, view
     granted = [k for k in keywords if not _says(rules, k)]
     if granted:
         flags.append("has " + ", ".join(granted))
+    lost = [] if phased else lost_words(card)
+    if lost:
+        flags.append("loses " + ", ".join(lost))
     changed = bool(card.get("text_effects"))
     if changed:
         flags.append("text changed")
@@ -2193,7 +2293,7 @@ def detached_popen(argv: list[str], cwd: Path, stdout, stderr, env: dict) -> sub
 class Game:
     def __init__(self, ident: str, argv: list[str], view: str, cwd: Path, stderr_path: Path,
                  keep: dict | None = None, resume: bool = False, cancelled=None,
-                 secrets: dict | None = None):
+                 secrets: dict | None = None, log: Path | None = None):
         self.ident = ident
         # The server's "is the call in flight cancelled?" — read while a
         # line is waited for, so a cancelled wait stops within a beat.
@@ -2201,6 +2301,9 @@ class Game:
         self.argv = argv
         self.view = view
         self.started = time.time()
+        # When a call last touched the game (monotonic): a pipe game left
+        # alone for KEEP_IDLE seconds is closed (`Server.close_idle`).
+        self.touched = time.monotonic()
         self.hello: dict | None = None
         # A hosted table's own line: how a person finds it (the name, the
         # access rule, the invitation), said once before hello.
@@ -2242,6 +2345,8 @@ class Game:
         # command line (an invitation: `ps` shows every argv), and which
         # no record or summary carries (2026-10-12).
         env.update(secrets or {})
+        if log is not None:
+            env[LOG_ENV] = str(log)
         self.proc: subprocess.Popen | None = None
         if keep is None:
             self.stderr_file = stderr_path.open("w", encoding="utf-8")
@@ -2677,7 +2782,7 @@ class Server:
         # cancelled fifteen-minute Lab run held every later request behind
         # it until it finished on its own.
         self.write_lock = threading.Lock()
-        self.flight_lock = threading.RLock()   # re-entered by the SIGTERM handler
+        self.flight_lock = threading.RLock()
         self.flight_id = None
         self.flight_cancel = threading.Event()
         self.cancelled_ids: set = set()
@@ -2698,6 +2803,19 @@ class Server:
         self.draining = False
         self.exit_code = 0
         self.work: queue.Queue | None = None
+        # A SIGNAL ONLY SETS A FLAG (2026-12-07): `signalled` holds its
+        # number and the reader thread does the cancelling (`serve`). The
+        # handler emptied the queue itself, and a signal landing while the
+        # reader held the queue's lock (a `put`) would have waited on that
+        # lock for ever. `reading`: the reader waits in a read, the one
+        # place the handler may raise to wake it.
+        self.signalled: int | None = None
+        self.reading = False
+        # A pipe game no call touched for `pipe_idle` seconds is closed;
+        # the worker looks every `idle_sweep` seconds (2026-12-07).
+        self.pipe_idle: float = KEEP_IDLE
+        self.idle_sweep: float = 30.0
+        self.last_sweep = time.monotonic()
         # PROGRESS (2026-10-03): the `_meta.progressToken` of the call in
         # flight, and where its `notifications/progress` go (the sink
         # `serve` writes to; None when a test calls a tool directly).
@@ -2706,9 +2824,11 @@ class Server:
 
     # ----- the door ---------------------------------------------------------
 
-    def command(self, verb: str, args: list[str]) -> list[str]:
+    def command(self, verb: str, args: list[str], log: Path | None = None) -> list[str]:
         """One route for batch tools AND the persistent referee. Launch the
-        Windows console executable directly: no Bash, cmd.exe or .bat quoting."""
+        Windows console executable directly: no Bash, cmd.exe or .bat quoting.
+        `log`: the engine's Godot log file — the executable's own
+        `--log-file` there; the shell door reads it from LOG_ENV."""
         if not self.native:
             return [str(self.door), verb, *args]
         routes = {"lab": ["--deck-lab"], "autodeck": ["--auto-deck"],
@@ -2718,7 +2838,33 @@ class Server:
             message = ("Deck conversion requires the source checkout's deck converter."
                        if verb == "convert" else f"No native release command '{verb}'.")
             raise refusal("shandalar", "option", message, flag=verb)
-        return [str(self.door), "--headless", "--no-header", "--", *routes[verb], *args]
+        logged = ["--log-file", str(log)] if log is not None else []
+        return [str(self.door), "--headless", "--no-header", *logged, "--", *routes[verb], *args]
+
+    def engine_log(self, path: Path) -> Path | None:
+        """THE ENGINE'S LOG GOES TO THE WORKSPACE (2026-12-07): the Godot log
+        file of an engine this server starts — `logs/VERB.log`, the games'
+        `logs/referee.log`; each start writes its file afresh — or None
+        when its folder cannot be made (the engine then logs where it
+        always did). Every start used to write the player's own
+        `user://logs/godot.log` and rotate the older ones away: five calls
+        pushed out the log of their last game session."""
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            return None
+        return path
+
+    def _door_line(self, verb: str, args: list[str]) -> tuple[dict, list[str]]:
+        """The environment and the command line of one door verb: no
+        banner, no colour, and the engine's log in the workspace."""
+        env = dict(os.environ)
+        env["SHANDALAR_NO_BANNER"] = "1"
+        env["NO_COLOR"] = "1"
+        log = (self.engine_log(self.workspace / "logs" / f"{verb}.log") if verb in ENGINE_VERBS else None)
+        if log is not None:
+            env[LOG_ENV] = str(log)
+        return env, self.command(verb, args, log)
 
     def is_cancelled(self) -> bool:
         return self.stopping or self.flight_cancel.is_set()
@@ -2732,10 +2878,7 @@ class Server:
         (the Lab's `--progress json` lines) instead of only at the end."""
         if on_stderr is not None:
             return self._run_streaming(verb, args, timeout, on_stderr)
-        env = dict(os.environ)
-        env["SHANDALAR_NO_BANNER"] = "1"
-        env["NO_COLOR"] = "1"
-        argv = self.command(verb, args)
+        env, argv = self._door_line(verb, args)
         try:
             proc = subprocess.Popen(argv, cwd=str(self.root), stdin=subprocess.DEVNULL,
                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
@@ -2767,10 +2910,7 @@ class Server:
     def _run_streaming(self, verb: str, args: list[str], timeout: float, on_stderr) -> subprocess.CompletedProcess:
         """`run` with stderr read line by line on a thread of its own (and
         stdout on another, so neither pipe can fill and stall the child)."""
-        env = dict(os.environ)
-        env["SHANDALAR_NO_BANNER"] = "1"
-        env["NO_COLOR"] = "1"
-        argv = self.command(verb, args)
+        env, argv = self._door_line(verb, args)
         try:
             proc = subprocess.Popen(argv, cwd=str(self.root), stdin=subprocess.DEVNULL,
                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
@@ -3504,7 +3644,13 @@ class Server:
                 raise refusal(name, "option", f"{name} needs `{key}`", flag=key)
         for key, value in arguments.items():
             validate_argument(value, known[key], name, key)
-        return tool["handler"](arguments)
+        self.touch(arguments.get("game"))
+        try:
+            return tool["handler"](arguments)
+        finally:
+            # A call that waited long on its game does not leave it looking
+            # idle the moment it ends.
+            self.touch(arguments.get("game"))
 
     # ----- the small tools ------------------------------------------------
 
@@ -4027,14 +4173,32 @@ class Server:
             self.next_game = number
             return ident
 
+    def open_pipe_games(self) -> list[str]:
+        """The ids of the pipe games whose referee still runs here."""
+        return [ident for ident, game in self.games.items()
+                if not game.kept and not game.closed and game.transport.alive]
+
     def new_game(self, argv: list[str], view: str, keep: bool = False, text: str = "compact",
                  secrets: dict | None = None) -> Game:
+        if not keep:
+            self.close_idle(force=True)
+            open_ids = self.open_pipe_games()
+            if len(open_ids) >= MAX_PIPE_GAMES:
+                raise refusal("referee", "game",
+                              f"{len(open_ids)} games are open already ({', '.join(open_ids)}), the most "
+                              f"this server keeps open at once — each holds an engine of its own. End one "
+                              f"you have left with referee_stop, then start again.",
+                              games=open_ids, limit=MAX_PIPE_GAMES)
         ident = self.claim_game()
         folder = self.workspace / "games"
         stderr = folder / f"{ident}.stderr"
+        # One referee log for every game (Godot's `--log-file` starts it
+        # afresh each time): a game's own lines are its transcript and its
+        # stderr file, and a log a game would grow the workspace for ever.
+        log = self.engine_log(self.workspace / "logs" / "referee.log")
         if not keep:
-            game = Game(ident, self.command("referee", argv), view, self.root, stderr,
-                        cancelled=self.is_cancelled, secrets=secrets)
+            game = Game(ident, self.command("referee", argv, log), view, self.root, stderr,
+                        cancelled=self.is_cancelled, secrets=secrets, log=log)
             game.text = text
             self.games[ident] = game
             return game
@@ -4046,10 +4210,10 @@ class Server:
                 stale.unlink()
             except OSError:
                 pass
-        full = self.command("referee", argv + ["--listen", record["keep"], "--idle", str(KEEP_IDLE)])
+        full = self.command("referee", argv + ["--listen", record["keep"], "--idle", str(KEEP_IDLE)], log)
         record["command"] = full
         game = Game(ident, full, view, self.root, stderr, keep=record, cancelled=self.is_cancelled,
-                    secrets=secrets)
+                    secrets=secrets, log=log)
         game.text = text
         (folder / f"{ident}.json").write_text(json.dumps(record, indent=1), encoding="utf-8")
         self.games[ident] = game
@@ -4097,6 +4261,38 @@ class Server:
                     if game.closed and (game.result is not None or game.error is not None)]
         for ident in finished[:-self.FINISHED_KEPT]:
             del self.games[ident]
+
+    def touch(self, ident) -> None:
+        """A call named this game: its idle clock starts again."""
+        game = self.games.get(str(ident)) if ident is not None else None
+        if game is not None:
+            game.touched = time.monotonic()
+
+    def close_idle(self, force: bool = False) -> None:
+        """AN ABANDONED PIPE GAME ENDS (2026-12-07). A pipe game — its
+        referee an engine of ~700 MB waiting on the pipe for ever — that no
+        call has touched for `pipe_idle` seconds (the kept games' own idle
+        time) is closed, with an `idle` error saying so; a kept game
+        concedes on its own clock. Run by the worker between calls, at most
+        every `idle_sweep` seconds unless `force`d (a new game wants its
+        place)."""
+        now = time.monotonic()
+        if not force and now - self.last_sweep < self.idle_sweep:
+            return
+        self.last_sweep = now
+        for game in list(self.games.values()):
+            if game.kept or game.closed or now - getattr(game, "touched", now) < self.pipe_idle:
+                continue
+            game.close(grace=2)
+            if game.result is None and game.error is None:
+                minutes = max(1, round(self.pipe_idle / 60))
+                game.error = {"tool": "referee", "exit": None, "kind": "idle",
+                              "message": f"game {game.ident} was closed: no call touched it for {minutes} "
+                                         "minutes (an open game holds an engine)"}
+                game.pending = None
+            print(f"shandalar_mcp: game {game.ident} closed after {self.pipe_idle:g} s without a call",
+                  file=sys.stderr)
+            self.settle(game)
 
     # ----- kept games: the records under workspace/games ------------------
 
@@ -4963,7 +5159,12 @@ class Server:
         game.close(grace=10)
         if game.kept and game.result is not None:
             self.forget_kept(game.ident)
-        return self.present(game, game.summary())
+        answer = self.present(game, game.summary())
+        # A STOPPED GAME LETS GO TOO (2026-12-07): its boards and probes are
+        # released and past FINISHED_KEPT stopped games the oldest leave
+        # `status` — only a game that reached its result did so before.
+        self.settle(game)
+        return answer
 
     def shutdown(self) -> None:
         """Games on a pipe end with the server; kept games are let go —
@@ -5015,6 +5216,10 @@ class Server:
         ident = message.get("id")
         params = message.get("params") or {}
         notification = "id" not in message
+        if notification and method in REQUESTS_ONLY:
+            print(f"shandalar_mcp: a {method} without an id was dropped — a request needs an id "
+                  "to be answered and to be cancelled", file=sys.stderr)
+            return None
         try:
             if method == "initialize":
                 asked = params.get("protocolVersion") if isinstance(params, dict) else None
@@ -5086,7 +5291,20 @@ class Server:
         later, whose C recursion guard measures the stack, the same line
         decoded and went on as a batch (-32600). A RecursionError from the
         decoder is still a -32700. Either way the line has no id to
-        answer, so the error's `id` is null, and the reader reads on."""
+        answer, so the error's `id` is null, and the reader reads on.
+
+        A LINE AND A BATCH HAVE A SIZE (2026-12-07): a line longer than
+        `MAX_LINE_BYTES` is a -32700 whose `data` names the limit, and the
+        reader skips to its end; a batch of more than `MAX_BATCH` messages
+        is a -32600, none of it run.
+
+        THE END (2026-12-07): a SIGTERM, SIGINT or SIGHUP only sets
+        `signalled` (`on_signal`); this thread then cancels the call in
+        flight, drops what is queued and ends the games. At end of input
+        a client that is GONE — its end of our stdout closed, as when it
+        crashed or was killed — has its calls cancelled the same way
+        instead of answered into nothing (each queued call started an
+        engine of its own); one that still reads is answered in full."""
         source = source or getattr(sys.stdin, "buffer", sys.stdin)
         sink = sink or sys.stdout
         self.sink = sink
@@ -5095,8 +5313,12 @@ class Server:
         worker = threading.Thread(target=self._work, args=(work, sink), name="mcp-worker", daemon=True)
         worker.start()
         try:
-            for raw in source:
+            for raw in self._lines(source):
                 try:
+                    if raw is LINE_TOO_LONG:
+                        self.emit(sink, error_response(
+                            None, -32700, "Parse error", f"the line is longer than {MAX_LINE_BYTES} bytes"))
+                        continue
                     if isinstance(raw, (bytes, bytearray)):
                         try:
                             raw = bytes(raw).decode("utf-8")
@@ -5119,6 +5341,10 @@ class Server:
                     if isinstance(message, list) and not message:
                         self.emit(sink, error_response(None, -32600, "Invalid Request"))
                         continue
+                    if isinstance(message, list) and len(message) > MAX_BATCH:
+                        self.emit(sink, error_response(None, -32600, "Invalid Request",
+                                                       f"a batch holds at most {MAX_BATCH} messages"))
+                        continue
                     if isinstance(message, dict) and self._urgent(message, sink):
                         continue
                     self._enqueue(work, message)
@@ -5131,15 +5357,79 @@ class Server:
                 except Exception as exc:  # noqa: BLE001 — one line never ends the server
                     print(f"shandalar_mcp: a line could not be answered: {type(exc).__name__}: {exc}",
                           file=sys.stderr)
+        except Interrupted:
+            pass   # a signal woke the read: the end below
         finally:
             self.draining = True
-            if self.stopping:
-                self.cancel_all(work)
+            self._stop_if_asked(work, sink)
             work.put(None)
             while worker.is_alive():
+                self._stop_if_asked(work, sink)
                 worker.join(0.25)
             self.shutdown()
+        if self.signalled is not None:
+            return 128 + self.signalled
         return self.exit_code
+
+    def _stop_if_asked(self, work: queue.Queue, sink) -> None:
+        """While the server winds down: a signal received, or a client
+        whose end of the output is gone, cancels the call in flight and
+        drops the queue — once."""
+        if self.stopping:
+            return
+        if self.signalled is None:
+            if not client_gone(sink):
+                return
+            print("shandalar_mcp: the client is gone (its end of the output closed): "
+                  "the calls left are cancelled", file=sys.stderr)
+        self.cancel_all(work)
+
+    def _lines(self, source):
+        """The client's lines one at a time, each read with a limit:
+        `LINE_TOO_LONG` stands for one longer than `MAX_LINE_BYTES`, whose
+        rest is read and dropped. Between lines a signal received ends the
+        reading; while a read waits, the signal handler raises
+        `Interrupted` out of it (`reading` says the reader is there)."""
+        readline = getattr(source, "readline", None)
+        lines = None if callable(readline) else iter(source)
+        while True:
+            self.reading = True
+            try:
+                if self.signalled is not None:
+                    return
+                if lines is not None:
+                    raw = next(lines, None)
+                    if raw is None:
+                        return
+                else:
+                    raw = readline(MAX_LINE_BYTES + 1)
+                    if not raw:
+                        return
+                    end = b"\n" if isinstance(raw, (bytes, bytearray)) else "\n"
+                    if len(raw) > MAX_LINE_BYTES and not raw.endswith(end):
+                        while True:
+                            rest = readline(MAX_LINE_BYTES)
+                            if not rest or rest.endswith(end):
+                                break
+                        raw = LINE_TOO_LONG
+            finally:
+                self.reading = False
+            yield raw
+
+    def on_signal(self, signum, _frame) -> None:
+        """SIGTERM, SIGINT (Ctrl-C) and SIGHUP (the terminal closed). ONLY A
+        FLAG (2026-12-07): the number is kept and the reader thread does
+        the rest — cancels the call in flight, drops the queue, ends the
+        games, and the server ends with 128 plus the number. The handler
+        runs on the reader thread between two of its steps, and it used to
+        empty the queue itself: landing while the reader held the queue's
+        lock, it would have waited on that lock for ever. It raises only
+        out of the read the reader waits in, which holds no lock of ours.
+        A second signal changes nothing."""
+        if self.signalled is None:
+            self.signalled = signum
+        if self.reading and not self.draining:
+            raise Interrupted(signum)
 
     def _enqueue(self, work: queue.Queue, message) -> None:
         """Queue a message for the worker, counting the ids it carries."""
@@ -5175,9 +5465,20 @@ class Server:
 
     def _work(self, work: queue.Queue, sink) -> None:
         while True:
-            message = work.get()
+            # Between calls — and every `idle_sweep` seconds while none
+            # comes — a pipe game left alone too long is closed.
+            try:
+                message = work.get(timeout=self.idle_sweep)
+            except queue.Empty:
+                message = False
             if message is None:
                 return
+            try:
+                self.close_idle()
+            except Exception as exc:  # noqa: BLE001 — a sweep never ends the worker
+                print(f"shandalar_mcp: closing an idle game: {type(exc).__name__}: {exc}", file=sys.stderr)
+            if message is False:
+                continue
             # EACH REQUEST ON ITS OWN (2026-10-12): an answer that cannot
             # be written is a -32603 for its id; the worker reads on.
             # Before, one exception here ended the thread, and every later
@@ -5368,6 +5669,31 @@ def emit(sink, message) -> None:
     sink.flush()
 
 
+# What `Server._lines` hands on for a line longer than MAX_LINE_BYTES.
+LINE_TOO_LONG = object()
+
+
+def client_gone(sink) -> bool:
+    """True when the reading end of `sink` — the client's end of our
+    stdout — is closed (POSIX `poll`: POLLERR or POLLHUP on a pipe or a
+    socket whose reader went away). False wherever it cannot be asked:
+    Windows, a sink with no file descriptor (a test's), an error."""
+    if os.name == "nt" or not hasattr(select, "poll"):
+        return False
+    try:
+        number = sink.fileno()
+    except (AttributeError, OSError, ValueError):
+        return False
+    try:
+        poller = select.poll()
+        poller.register(number, select.POLLOUT)
+        events = poller.poll(0)
+    except (OSError, ValueError):
+        return False
+    gone = select.POLLERR | select.POLLHUP | getattr(select, "POLLNVAL", 0)
+    return any(mask & gone for _fd, mask in events)
+
+
 def find_door(spoken: str | None) -> Path:
     if spoken:
         door = Path(spoken)
@@ -5414,26 +5740,20 @@ def main(argv: list[str] | None = None) -> int:
     # flight then played on alone — a Lab run for the rest of its games.
     # Now the call is cancelled, its child stopped, and pipe games end.
     # Ctrl-C (SIGINT) is the same request (2026-12-05 review: it waited for
-    # the whole Lab run and ended in a traceback). After the input has
-    # closed, `serve` is already winding down: the signal cancels the call
-    # and lets its shutdown finish — raising there skipped it, and a Lab
-    # child outlived the server — and the server ends with the signal's code.
-    def terminate(signum, _frame):
-        if server.stopping:
-            return
-        server.cancel_all(server.work)
-        if server.draining:
-            server.exit_code = 128 + signum
-            return
-        raise SystemExit(128 + signum)
-
-    for name in ("SIGTERM", "SIGINT"):
+    # the whole Lab run and ended in a traceback), and so is SIGHUP
+    # (2026-12-07): a closed terminal sends it to the client's process
+    # group, the server with it, and its default ended the server at once
+    # while the Lab's child — a session of its own — played on. The
+    # handler only sets a flag (`Server.on_signal`); `serve` does the rest,
+    # also after the input has closed, and the server ends with 128 plus
+    # the signal's number. POSIX only for SIGHUP: Windows has none.
+    for name in ("SIGTERM", "SIGINT", "SIGHUP"):
         number = getattr(signal, name, None)
         if number is None:
             continue
         try:
-            signal.signal(number, terminate)
-        except ValueError:
+            signal.signal(number, server.on_signal)
+        except (ValueError, OSError):
             pass   # not the main thread (an embedding host): keep the default
     return server.serve()
 

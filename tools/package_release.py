@@ -758,10 +758,14 @@ def package(folder: Path, out: Path, platform: str, skin: Path, revision: str,
             # own list, `-- --help` (0.60.16, main.gd launch_help).
             game_help = f'case "${{1:-}}" in -h | --help) exec "{binary}" --headless --no-header -- --help ;; esac\n'
             extra["run.sh"] = (prefix + game_help + f'exec "{binary}" "$@"\n').encode()
-            extra["deck_lab.sh"] = (prefix + f'exec "{binary}" --headless --no-header -- --deck-lab "$@"\n').encode()
-            extra["auto_deck.sh"] = (prefix + f'exec "{binary}" --headless --no-header -- --auto-deck "$@"\n').encode()
-            extra["lab_query.sh"] = (prefix + f'exec "{binary}" --headless --no-header -- --lab-query "$@"\n').encode()
-            extra["referee.sh"] = (prefix + f'exec "{binary}" --headless --no-header -- --referee "$@"\n').encode()
+            # The engine's log where the caller says (campaign 2026-12-07):
+            # SHANDALAR_LOG_FILE, when set, becomes Godot's --log-file (the
+            # MCP server points it into its workspace, so its tool calls do
+            # not rotate the player's own godot.log away); unset, nothing.
+            extra["deck_lab.sh"] = (prefix + f'exec "{binary}" --headless --no-header ${{SHANDALAR_LOG_FILE:+--log-file "$SHANDALAR_LOG_FILE"}} -- --deck-lab "$@"\n').encode()
+            extra["auto_deck.sh"] = (prefix + f'exec "{binary}" --headless --no-header ${{SHANDALAR_LOG_FILE:+--log-file "$SHANDALAR_LOG_FILE"}} -- --auto-deck "$@"\n').encode()
+            extra["lab_query.sh"] = (prefix + f'exec "{binary}" --headless --no-header ${{SHANDALAR_LOG_FILE:+--log-file "$SHANDALAR_LOG_FILE"}} -- --lab-query "$@"\n').encode()
+            extra["referee.sh"] = (prefix + f'exec "{binary}" --headless --no-header ${{SHANDALAR_LOG_FILE:+--log-file "$SHANDALAR_LOG_FILE"}} -- --referee "$@"\n').encode()
             extra["shandalar.sh"] = (prefix + DISPATCHER.replace("@VERSION@", version)).encode()
             if platform == "raspberry-pi5-arm64":
                 extra["run.sh"] = (prefix + game_help +

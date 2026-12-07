@@ -99,6 +99,9 @@ var _intro_overlay: Control
 ## The Q/Esc **Pause** window while it is up ([DuelPause]).
 var _pause_menu: DuelPause = null
 var _toss_overlay: Control = null
+## The opening shuffle's row while it runs ([method _run_shuffle_fan]):
+## the Pause window holds it as it holds the toss ([method _hold_opening]).
+var _fan_overlay: Control = null
 ## The duel's whole sound layer — the cue map, the voice pool and the one
 ## tune (see [DuelAudio]). Volume and mute live on the [GameAudio] buses,
 ## not on this node, so the Options sliders reach a duel already in
@@ -692,10 +695,17 @@ signal leave_confirmed
 ## the title. "" keeps that door going straight to the title, as in a duel
 ## that is the session.
 var menu_question := ""
+## Pause → `Quit` asks this in the same window when the holder gives it
+## (campaign 2026-12-07: an Ironman duel under way, [method
+## _quit_asks_first]); "" asks [member menu_question] there instead.
+var quit_question := ""
 signal menu_confirmed
 ## Which door the open question is for: Pause → `Return to main menu`
 ## (true) or `Exit duel` and the splash's button (false).
 var _leave_to_menu := false
+## The open question is Pause → `Quit`'s, under Ironman (campaign
+## 2026-12-07, ironman 2; [method _quit_asks_first]): a yes quits.
+var _leave_to_quit := false
 # --- end review 2026-10-21 ui-1 ---
 
 # --- part B (W2, 2026-10-23): a duel held over another screen ---
@@ -843,8 +853,10 @@ func _new_game() -> void:
 	# opening. `Shuffle.wav` had been imported and never played.
 	# WITH THE SHUFFLE SHOWN (Options, off unless chosen; [ShuffleFan]) the
 	# sound waits for the row of card backs: the splash hides the table
-	# until `Go!`, so both come after it ([method _run_shuffle_fan]).
-	if subgame != null or not shuffle_fan_wanted():
+	# until `Go!`, so both come after it ([method _run_shuffle_fan]). A
+	# TEST (Test hands) has no opening and so no row: it begins with the
+	# sound either way (campaign 2026-12-07, duel F3 — it began silent).
+	if subgame != null or config.is_test() or not shuffle_fan_wanted():
 		_play_sfx("sfx_shuffle")
 	if subgame != null:
 		SubgameTable.seat(self)   # a sub-battle's table: its game is dealt already
@@ -1522,10 +1534,9 @@ func _run_coin_toss(first: int) -> void:
 	# THE SHUFFLE, SEEN (Options, off unless chosen): the libraries lay
 	# their rows of card backs out and gather them, with the sound, on
 	# the table the splash has just uncovered — then the coin.
-	if shuffle_fan_wanted() and subgame == null:
-		await _run_shuffle_fan()
-		if not is_inside_tree():
-			return
+	await _shuffle_before_toss()
+	if not is_inside_tree():
+		return
 	# NO COIN WHEN THE START IS FORCED (part B, W2; `DuelConfig.first_player`):
 	# 1997 tossed only for a random start (`run_duel_coin_flip_dialogs`), so
 	# a creature's First Strike or the adventurer's first-move gift goes
@@ -1584,7 +1595,28 @@ func _run_shuffle_fan() -> void:
 		return
 	var fan := ShuffleFan.new()
 	add_child(fan)
+	# Held by the Pause window like the toss (campaign 2026-12-07, duel F1);
+	# from its first frame when the window is up already.
+	_fan_overlay = fan
+	if is_paused():
+		fan.process_mode = Node.PROCESS_MODE_DISABLED
 	await fan.run(piles, GameSkin.texture("card_back"))
+	_fan_overlay = null
+
+
+## THE SHUFFLE, SEEN, BEFORE THE COIN ([method _run_shuffle_fan]; Options,
+## off unless chosen; never for a sub-battle), and then the coin waits for a
+## Pause window opened over the row: the row ran out under the window and
+## the toss played behind it — the c12 h4-8 bug again (campaign 2026-12-07,
+## duel F1). Returns at once when the row is not wanted. A LAN table's
+## opening runs it too ([SgDuelView]).
+func _shuffle_before_toss() -> void:
+	if not shuffle_fan_wanted() or subgame != null:
+		return
+	await _run_shuffle_fan()
+	if not is_inside_tree():
+		return
+	await _await_unpaused()
 
 
 ## THE PRE-DUEL SPLASH. Returns when the player has seen it: `Go!`, five
@@ -10336,6 +10368,10 @@ func _hold_opening(hold: bool) -> void:
 	if _toss_overlay != null and is_instance_valid(_toss_overlay):
 		_toss_overlay.process_mode = Node.PROCESS_MODE_DISABLED if hold \
 			else Node.PROCESS_MODE_INHERIT
+	# The shuffle's row stands still too (campaign 2026-12-07, duel F1).
+	if _fan_overlay != null and is_instance_valid(_fan_overlay):
+		_fan_overlay.process_mode = Node.PROCESS_MODE_DISABLED if hold \
+			else Node.PROCESS_MODE_INHERIT
 
 
 ## Wait out an open Pause window (or the screen leaving the tree) before
@@ -10426,11 +10462,31 @@ func _on_pause_chosen(action: int) -> void:
 				return
 			get_tree().change_scene_to_file("res://game/main.tscn")
 		DuelPause.Action.QUIT:
-			# Quit is the window's close (the bug pass of 2026-12-06): every
-			# holder hears it first — an adventure's duel already over is
-			# finished and its result saved, as the window's X does.
-			get_tree().root.propagate_notification(NOTIFICATION_WM_CLOSE_REQUEST)
-			get_tree().quit()
+			# UNDER IRONMAN A DUEL STILL BEING PLAYED ASKS FIRST (campaign
+			# 2026-12-07, ironman 2): quit, it is left unfinished, and the
+			# adventure settles it as lost when it is taken up again — one
+			# click lost it. The holder's `Return to main menu` question, in
+			# its window; a yes quits as below.
+			if _quit_asks_first():
+				_close_pause()
+				_ask_to_leave(true, true)
+				return
+			_quit_game()
+
+
+## Whether Pause → `Quit` asks [member menu_question] first: an Ironman
+## duel under way ([member Ironman.duel_held]), not over yet, whose holder
+## asks (campaign 2026-12-07, ironman 2). Anything else quits at once.
+func _quit_asks_first() -> bool:
+	return Ironman.duel_held and menu_question != "" and game != null and not game.game_over
+
+
+## Pause → `Quit`: the window's close (the bug pass of 2026-12-06) — every
+## holder hears it first: an adventure's duel already over is finished and
+## its result saved, as the window's X does — then the program ends.
+func _quit_game() -> void:
+	get_tree().root.propagate_notification(NOTIFICATION_WM_CLOSE_REQUEST)
+	get_tree().quit()
 
 
 # --- Test hands (2026-10-19): the test's two ways on ---
@@ -10595,12 +10651,15 @@ func _confirm_concede() -> void:
 ## so the reflex Return is the harmless answer, as on the Pause window.
 ## [param to_menu] asks [member menu_question] for Pause → `Return to main
 ## menu` instead; a question already up for the other door gives way to it.
-func _ask_to_leave(to_menu := false) -> void:
+## [param to_quit] (with [param to_menu]): Pause → `Quit` under Ironman
+## ([method _quit_asks_first]) — the same question, and a yes quits.
+func _ask_to_leave(to_menu := false, to_quit := false) -> void:
 	if leave_question_open():
-		if _leave_to_menu == to_menu:
+		if _leave_to_menu == to_menu and _leave_to_quit == to_quit:
 			return
 		_cancel_leave()
 	_leave_to_menu = to_menu
+	_leave_to_quit = to_quit
 	# THE SPLASH'S FIVE SECONDS STOP whichever door asked (hunt of
 	# 2026-10-21): only the splash's own button stopped them, so Pause →
 	# `Exit duel` or `Return to main menu` over the splash asked, and at
@@ -10610,7 +10669,10 @@ func _ask_to_leave(to_menu := false) -> void:
 	var dialog := OriginalDialog.create(leave_title, Vector2(400, 180),
 		"panel_dark_stone")
 	dialog.z_index = LEAVE_Z
-	var ask := OriginalDialog.label(menu_question if to_menu else leave_question, 15)
+	var words := menu_question if to_menu else leave_question
+	if to_quit and quit_question != "":
+		words = quit_question
+	var ask := OriginalDialog.label(words, 15)
 	ask.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	dialog.body().add_child(ask)
 	dialog.add_button(TerritoryMenu.CONCEDE_CONFIRM).pressed.connect(_confirm_leave)
@@ -10678,7 +10740,9 @@ func _confirm_leave() -> void:
 	if not leave_question_open():
 		return
 	_cancel_leave()
-	if _leave_to_menu:
+	if _leave_to_quit:
+		_quit_game()   # campaign 2026-12-07, ironman 2
+	elif _leave_to_menu:
 		menu_confirmed.emit()
 	else:
 		leave_confirmed.emit()

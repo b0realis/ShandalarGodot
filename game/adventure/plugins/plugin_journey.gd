@@ -66,7 +66,8 @@ static func act(region: DataRegion, screen: WorldScreen, action: String, place: 
 					IronmanDuels.save_of(screen))
 			else:
 				screen.autosave()
-			var host := WorldDuels.host(screen, config, config.player_names[1], region.say("duel.leave_question"))
+			var host := WorldDuels.host(screen, config, config.player_names[1],
+				PluginText.IRONMAN_BATTLE_QUESTION if Ironman.on(player) else region.say("duel.leave_question"))
 			host.ended.connect(func(report: DuelReport) -> void: _result(region, screen, index, report), CONNECT_ONE_SHOT)
 		"leave":
 			screen._visit_tile = Vector2i(-1, -1)
@@ -203,6 +204,36 @@ static func foe_config(player: AdventurePlayer, foe: Dictionary, foe_deck: Strin
 static func _result(region: DataRegion, screen: WorldScreen, index: int, report: DuelReport) -> void:
 	var player := screen.player
 	Ironman.end_duel(player)
+	var settled := settle_result(region, player, index, report)
+	var won := bool(settled["won"])
+	var words := String(settled["words"])
+	var exchanged: Dictionary = settled["exchanged"]
+	var finale: Dictionary = region.data().get("quests", {}).get("finale", {})
+	screen.autosave()
+	screen._show_hero()
+	WorldDuels.world_music(screen)
+	# The place's tune, at rest under the duel ([method WorldDuels.place_tune_off]),
+	# heard again: the hero stands in the town again.
+	if screen.soundscape != null:
+		screen.soundscape.rest(false)
+	var marker: Dictionary = region.data().get("places", {}).get("markers", {}).get(String(finale.get("at", "castle")), {})
+	var picture := String(marker.get("picture", "visit_city")) if index < 0 \
+		else String(region.data().get("quests", {}).get("pictures", {}).get("result", "visit_city"))
+	show_place(screen, {"expansion": region.id, "kind": "region_result", "slot": int(region.quests()[index]["giver"]) if index >= 0 else -1,
+		"quest": index, "name": region.say("duel.title", {"region": region.title()}),
+		"subtitle": region.say("duel.victory" if won else "duel.ended"), "picture": picture,
+		"lines": [words] + (exchanged["lines"] as Array) + (exchanged["won_lines"] as Array)
+			+ (exchanged["lost_lines"] as Array),
+		"actions": region.reward_actions(player) + [[region.id + "_back", region.say("duel.continue"), true]]})
+
+
+## THE DUEL'S RESULT APPLIED to [param player]'s adventure, nothing shown:
+## its gifts spent, its owner changes for good, a quest won finished or the
+## finale won, the result logged, the crowd gone. `{won, words, exchanged}`
+## — the result's words and [method DuelSpoils.settle_exchanges]'s — for the
+## screen to show. Also for an Ironman duel decided as the game ended
+## ([method IronmanDuels.settle]).
+static func settle_result(region: DataRegion, player: AdventurePlayer, index: int, report: DuelReport) -> Dictionary:
 	player.clear_duel_gifts()
 	var won := report != null and report.finished and report.result == DuelReport.WIN
 	# The duel's owner changes for good, as every adventure duel's ([method
@@ -224,19 +255,4 @@ static func _result(region: DataRegion, screen: WorldScreen, index: int, report:
 		var foe := String(region.foe_for(index).get("name", ""))
 		player.log_event("duel", region.say("duel.won_log" if won else "duel.lost_log", {"foe": foe, "region": region.title()}), {"won": won})
 	WorldCreatures.clear_crowd(player, -1)
-	screen.autosave()
-	screen._show_hero()
-	WorldDuels.world_music(screen)
-	# The place's tune, at rest under the duel ([method WorldDuels.place_tune_off]),
-	# heard again: the hero stands in the town again.
-	if screen.soundscape != null:
-		screen.soundscape.rest(false)
-	var marker: Dictionary = region.data().get("places", {}).get("markers", {}).get(String(finale.get("at", "castle")), {})
-	var picture := String(marker.get("picture", "visit_city")) if index < 0 \
-		else String(region.data().get("quests", {}).get("pictures", {}).get("result", "visit_city"))
-	show_place(screen, {"expansion": region.id, "kind": "region_result", "slot": int(region.quests()[index]["giver"]) if index >= 0 else -1,
-		"quest": index, "name": region.say("duel.title", {"region": region.title()}),
-		"subtitle": region.say("duel.victory" if won else "duel.ended"), "picture": picture,
-		"lines": [words] + (exchanged["lines"] as Array) + (exchanged["won_lines"] as Array)
-			+ (exchanged["lost_lines"] as Array),
-		"actions": region.reward_actions(player) + [[region.id + "_back", region.say("duel.continue"), true]]})
+	return {"won": won, "words": words, "exchanged": exchanged}

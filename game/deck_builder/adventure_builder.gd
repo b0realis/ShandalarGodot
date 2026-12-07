@@ -163,6 +163,9 @@ var _worth_lines: Array[Label] = []
 var _worth_card := ""
 ## The strip's foot line: the card hold and the copy rule ([method keeps_text]).
 var _keeps: Label
+## While `Move by color into deck` runs, the handicaps that kept a copy out,
+## by name, in the order met (null otherwise; [method _move_in_note]).
+var _move_kept_out: Variant = null
 
 
 func _ready() -> void:
@@ -176,10 +179,17 @@ func _ready() -> void:
 		_status_label.mouse_filter = Control.MOUSE_FILTER_PASS
 	else:
 		_say("Your cards: %d · in this deck %d" % [player.cards.size(), deck.total()])
+		var beyond := false
 		for slot in SLOTS:
 			if beyond_total(slot) > 0:
 				_say(BEYOND % [slot + 1, beyond_total(slot)], true)
+				beyond = true
 				break
+		# The handicaps' last stakes (the owner, 2026-12-07: "Make the ante
+		# warning B !"; [method DeckRescue.stake_warning]).
+		var warn := DeckRescue.stake_warning(player)
+		if warn != "" and not beyond:
+			_say(warn, true)
 
 
 ## THE HERO'S DECKS AND CARDS GO IN BEFORE THE FIRST FILL (the fix pass of
@@ -411,6 +421,9 @@ func keeps_text() -> String:
 
 
 const HANDICAPS_TIP := "Your handicaps (chosen at the Embark) decide what this deck may hold:\n%s"
+## After `Move by color into deck`'s count ([method _move_in_note]): "s" or
+## "", and the handicaps that kept copies out.
+const MOVE_KEPT_OUT := " — your handicap%s kept the rest out (%s)"
 
 
 ## THE COPY RULE the decks are judged by ([method _copy_rule]): the 1997
@@ -545,10 +558,12 @@ func sell(card_name: String, count := 1) -> int:
 	_price_sell(card_name)
 	_show_worth(card_name)
 	_audio.play(DeckAudio.CUE_SELL)
-	if sold == 1:
-		_say("Sold %s for %d gold." % [card_name, gold])
-	else:
-		_say("Sold %d %s for %d gold." % [sold, card_name, gold])
+	var said := "Sold %s for %d gold." % [card_name, gold] if sold == 1 \
+		else "Sold %d %s for %d gold." % [sold, card_name, gold]
+	# The handicaps' last stakes (the owner, 2026-12-07; [method
+	# DeckRescue.stake_warning]): a sale can take one of them.
+	var warn := DeckRescue.stake_warning(player)
+	_say(said if warn == "" else "%s %s" % [said, warn], warn != "")
 	return gold
 
 
@@ -864,13 +879,38 @@ func _move_out_by_color(colors: Array) -> void:
 
 func _move_in_by_color(colors: Array) -> void:
 	if not _refuse_change():
+		_move_kept_out = []
 		super._move_in_by_color(colors)
+		_move_kept_out = null
+
+
+## The handicaps that kept copies out of `Move by color into deck`, after
+## its count: " — your handicap kept the rest out (At most 60 cards)" (the
+## bug campaign of 2026-12-07: the 60 filled and nothing said).
+func _move_in_note() -> String:
+	if not _move_kept_out is Array or (_move_kept_out as Array).is_empty():
+		return ""
+	var named := PackedStringArray(_move_kept_out as Array)
+	return MOVE_KEPT_OUT % ["" if named.size() == 1 else "s", ", ".join(named)]
 
 
 ## The hero's basic lands are cards the hero owns: a colour brings its own
 ## in, as 1997's adventure builder did.
 func _group_move_brings_lands() -> bool:
 	return true
+
+
+## `Move by color into deck`'s cards, the spells first and the basic lands
+## after them, each in the Inventory's order: under At most 60 cards the
+## room goes to the spells and the lands fill what is left (the bug
+## campaign of 2026-12-07: 56 Forests and 4 spells).
+func _group_move_candidates(colors: Array) -> Array:
+	var spells: Array = []
+	var lands: Array = []
+	for entry in super._group_move_candidates(colors):
+		(lands if DeckFormat.is_basic(String(entry[0])) else spells).append(entry)
+	spells.append_array(lands)
+	return spells
 
 
 ## The card's own menu here: looking only, `View large` alone; in a town,
@@ -927,7 +967,12 @@ func _sealed_refusal(card_name: String) -> String:
 	# The hero's handicaps ([Handicaps]): a card they keep out, a second
 	# copy under One copy of each card, a 61st card.
 	if player != null and not looking:
-		return Handicaps.add_refusal(player.handicaps, card_name, deck.counts)
+		var said := Handicaps.add_refusal(player.handicaps, card_name, deck.counts)
+		# Met by a move: the handicap's name, each refusal's words before
+		# its colon ("At most 60 cards: your deck holds 60.").
+		if said != "" and _move_kept_out is Array and not (_move_kept_out as Array).has(said.get_slice(":", 0)):
+			(_move_kept_out as Array).append(said.get_slice(":", 0))
+		return said
 	return ""
 
 

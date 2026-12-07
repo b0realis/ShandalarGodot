@@ -143,7 +143,8 @@ static func _duel(sites: DataSites, screen: Node, site_key: String, action: Stri
 	else:
 		screen.autosave()
 	_refresh_hud(screen)
-	var host := WorldDuels.host(screen, config, String(foe.get("name", "")), sites.say("site.duel_leave_question"))
+	var host := WorldDuels.host(screen, config, String(foe.get("name", "")),
+		PluginText.IRONMAN_DUEL_QUESTION if Ironman.on(player) else sites.say("site.duel_leave_question"))
 	host.ended.connect(func(report: DuelReport) -> void: _duel_over(sites, screen, site_key, action, cost, report), CONNECT_ONE_SHOT)
 
 
@@ -153,17 +154,7 @@ static func _duel(sites: DataSites, screen: Node, site_key: String, action: Stri
 static func _duel_over(sites: DataSites, screen: Node, site_key: String, action: String, cost: int, report: DuelReport) -> void:
 	var player: AdventurePlayer = screen.player
 	Ironman.end_duel(player)
-	player.clear_duel_gifts()
-	var won := report != null and report.finished and report.result == DuelReport.WIN
-	# The duel's owner changes for good, as every adventure duel's ([method
-	# DuelSpoils.settle_exchanges]: none without an ante, the rule the same).
-	var exchanged := DuelSpoils.settle_exchanges(player, report, {}, report.result if report != null else DuelReport.LOSS,
-		String(sites.foe(String(sites.action_of(site_key, action).get("foe", ""))).get("name", "")))
-	var after := sites.duel_end(player, site_key, action, won, cost)
-	if after.get("lines") is Array:
-		for said in ["lines", "won_lines", "lost_lines"]:
-			(after["lines"] as Array).append_array(exchanged[said])
-	WorldCreatures.clear_crowd(player, -1)
+	var after := settle_duel(sites, player, site_key, action, cost, report)
 	screen.autosave()
 	_refresh_hud(screen)
 	WorldDuels.world_music(screen)
@@ -171,6 +162,31 @@ static func _duel_over(sites: DataSites, screen: Node, site_key: String, action:
 	if soundscape is Object and (soundscape as Object).has_method(&"rest"):
 		(soundscape as Object).call(&"rest", false)
 	screen.open_place(after)
+
+
+## THE DUEL'S RESULT APPLIED to [param player]'s adventure, nothing shown:
+## its gifts spent as after any duel, its owner changes for good, the
+## branch's effects applied and the result logged ([method
+## DataSites.duel_end]), the crowd gone. The result's pane ([method
+## DataSites.result_place]) is returned for the screen to show. Also for an
+## Ironman duel decided as the game ended ([method IronmanDuels.settle]):
+## [param sites] null — its plugin gone — applies what needs none.
+static func settle_duel(sites: DataSites, player: AdventurePlayer, site_key: String, action: String, cost: int,
+		report: DuelReport) -> Dictionary:
+	player.clear_duel_gifts()
+	var won := report != null and report.finished and report.result == DuelReport.WIN
+	# The duel's owner changes for good, as every adventure duel's ([method
+	# DuelSpoils.settle_exchanges]: none without an ante, the rule the same).
+	var foe := String(sites.foe(String(sites.action_of(site_key, action).get("foe", ""))).get("name", "")) \
+		if sites != null else ""
+	var exchanged := DuelSpoils.settle_exchanges(player, report, {}, report.result if report != null else DuelReport.LOSS,
+		foe)
+	var after := sites.duel_end(player, site_key, action, won, cost) if sites != null else {}
+	if after.get("lines") is Array:
+		for said in ["lines", "won_lines", "lost_lines"]:
+			(after["lines"] as Array).append_array(exchanged[said])
+	WorldCreatures.clear_crowd(player, -1)
+	return after
 
 
 ## The gold shown again after a price is paid, and the map with a dungeon

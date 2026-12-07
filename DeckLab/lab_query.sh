@@ -33,6 +33,13 @@ export DECK_LAB_TTY=0
 shandalar_find_godot
 shandalar_find_timeout
 
+# THE ENGINE'S LOG WHERE THE CALLER SAYS (2026-12-07): SHANDALAR_LOG_FILE,
+# when set, is Godot's `--log-file` (deck_lab.sh's block and its reason).
+log_file=()
+if [ -n "${SHANDALAR_LOG_FILE:-}" ]; then
+	log_file=(--log-file "$SHANDALAR_LOG_FILE")
+fi
+
 # THE IMPORT WARM-UP, ONLY WHEN IT IS NEEDED — deck_lab.sh's block and
 # its reason: the global script-class cache is what `class_name` is
 # looked up in, and it is otherwise the editor's job to rebuild.
@@ -42,10 +49,10 @@ if [ ! -f "$CACHE" ] \
 	if [ -t 2 ]; then
 		echo "lab_query: importing project resources (first run after an edit)..." >&2
 	fi
-	"$SHANDALAR_TIMEOUT" -k 5 600 "$GODOT" --headless --import . >/dev/null 2>&1 </dev/null || true
+	"$SHANDALAR_TIMEOUT" -k 5 600 "$GODOT" --headless ${log_file[@]+"${log_file[@]}"} --import . >/dev/null 2>&1 </dev/null || true
 fi
 
 # `--no-header` keeps Godot's own version line out of the output: stdout
 # is the answer and nothing else.
-exec "$GODOT" --headless --no-header --path . \
+exec "$GODOT" --headless --no-header ${log_file[@]+"${log_file[@]}"} --path . \
 	--script res://DeckLab/lab_query.gd -- "$@"

@@ -896,10 +896,18 @@ func _world_waits() -> bool:
 func _sync_rest() -> void:
 	if hud == null or _shield == null:
 		return
+	var noted := ""
 	if player != null and player.deck_note != "":
 		# What [DeckRescue] did to the deck in use, said once.
-		hud.say(player.deck_note)
+		noted = player.deck_note
 		player.deck_note = ""
+	if _stakes_due and player != null and not modal():
+		# The handicaps' last stakes ([method _stake_words]), looked at as
+		# the world comes back and once as it opens.
+		_stakes_due = false
+		noted = ("%s %s" % [noted, _stake_words()]).strip_edges()
+	if noted != "":
+		hud.say(noted)
 	if (_town_aside == "hero" and not hud.hero_shown()) or (_town_aside == "map" and not _map.visible):
 		# What was opened over the town closed, however it was closed.
 		_town_back()
@@ -907,6 +915,7 @@ func _sync_rest() -> void:
 	var held := modal()
 	if hud.resting and not held and _town_aside == "":
 		_shield_until = Time.get_ticks_msec() + AFTER_PANE_MS
+		_stakes_due = true
 	hud.rest(held)
 	# The hero's pane over a town takes its clicks: the shield down, the
 	# town still and deaf under it ([method hero_in_town]).
@@ -2767,6 +2776,28 @@ func show_deck(sell_site := -1, looking := false) -> AdventureBuilder:
 
 func building() -> bool:
 	return _alive(_builder)
+
+
+## THE HANDICAPS' LAST STAKES (the owner, 2026-12-07: "Make the ante
+## warning B !"; [method DeckRescue.stake_warning]): whether the world is to
+## look again — as it comes back from any pane (a duel, a shop, a trade, the
+## builder) and once as it opens. The count is said when it changes; with
+## no stake left it is said every time.
+var _stakes_due := true
+## The warning last said ("" for none since).
+var _stakes_said := ""
+
+
+## The words to say now about the stakes the handicaps leave, or "".
+func _stake_words() -> String:
+	var warn := DeckRescue.stake_warning(player)
+	if warn == "":
+		_stakes_said = ""
+		return ""
+	if warn == _stakes_said and warn != DeckRescue.STAKES_NONE:
+		return ""
+	_stakes_said = warn
+	return warn
 
 
 ## The builder is done: the world again, its music, the deck's count — and

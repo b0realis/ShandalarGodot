@@ -112,6 +112,9 @@ const NOT_INSTALLED := "(not installed)"
 const LIST_FULL := "Your list holds %d cards, the most it may."
 const WIPE_ASK := "Allow the %s on your list again?"
 const NONE_ASK := "Turn every handicap off, and allow the %s on your list again?"
+## Use, when the code would take the player's list away ([method use_code]).
+const USE_ASK := "Use this code, and allow the %s on your list again?"
+const USE_SWAP_ASK := "Use this code, and put its list in place of the %s on your list?"
 
 var setup: AdventureSetup
 ## The pack ids whose cards may be barred: the Embark's installed packs.
@@ -454,20 +457,32 @@ func copy_code() -> void:
 ## THE CODE [param code] USED: read ([method ChallengeCode.read]) — a code
 ## that checks out puts its seed, color, difficulty, Ironman and handicaps
 ## on [member setup] and says so; any other words say why, and change
-## nothing. True when taken.
+## nothing. A code that would take the cards on the player's list away
+## (its own list another) asks first, as None and Allow all ask (the bug
+## campaign of 2026-12-07): Yes takes it. True when taken.
 func use_code(code: String) -> bool:
 	var taken := ChallengeCode.read(code)
 	if taken.has("why"):
 		_code_said = String(taken["why"])
 		_say("ChallengeCode", _code_said)
 		return false
+	var theirs := Handicaps.excluded(ChallengeCode.handicaps_of(taken))
+	var own := Handicaps.excluded(setup.handicaps)
+	if not own.is_empty() and own != theirs:
+		_ask_first(USE_ASK if theirs.is_empty() else USE_SWAP_ASK, _take_code.bind(taken))
+		return false
+	_take_code(taken)
+	return true
+
+
+## [param taken] (a code that checked out) put on [member setup], and said.
+func _take_code(taken: Dictionary) -> void:
 	ChallengeCode.take(setup, taken)
 	show_choices()
 	_code_said = CODE_TAKEN % ChallengeCode.said(taken)
 	_say("ChallengeCode", _code_said)
 	changed.emit()
 	challenge_taken.emit()
-	return true
 
 
 ## THE ROWS AS [member setup] HOLDS THEM: each box, the colors' list, every

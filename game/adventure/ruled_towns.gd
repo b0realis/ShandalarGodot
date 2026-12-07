@@ -155,6 +155,9 @@ const LOST_CARD := "Lost this card"
 const WON_CARD := "Won this card"
 ## `@LOGSTRINGS` 2.
 const FREED_LOG := "Freed %s"
+## [Ours] Said as a prize the Classic MTG rules ban waits in the bag
+## ([method _kept_out]).
+const CLASSIC_KEPT_OUT := "%s is banned by the Classic MTG rules: it waits in your bag."
 
 ## THE LAST ENTRY into a ruled town, for the duel chosen from its pane
 ## ([method open] is handed only the town): `{player, slot, entry}` — the
@@ -437,7 +440,7 @@ static func settle(player: AdventurePlayer, met: Dictionary, report: DuelReport,
 				won.append_array(exchange["ante_extra"])
 				for card_name in won:
 					if not _into_deck(player, card_name):
-						(out["words"] as Array[String]).append(Handicaps.KEPT_OUT % card_name)
+						(out["words"] as Array[String]).append(_kept_out(player, card_name))
 				var bagged: Array[String] = []
 				bagged.append_array(exchange["stakes_bag_lost"])
 				bagged.append_array(exchange["ante_extra_bag_lost"])
@@ -456,15 +459,17 @@ static func settle(player: AdventurePlayer, met: Dictionary, report: DuelReport,
 					# The hero's already (a Darkpact): the prize once — into the deck.
 					out["kept"] = true
 					if not _into_deck(player, prize):
-						(out["words"] as Array[String]).append(Handicaps.KEPT_OUT % prize)
+						(out["words"] as Array[String]).append(_kept_out(player, prize))
 				else:
 					out["kept"] = player.add_card(prize)
 					# Into the deck in use, as 1997's adder put it — unless the
-					# hero's handicaps keep it out: then in the bag.
-					if bool(out["kept"]) and Handicaps.may_join(player, prize):
+					# hero's handicaps or the Classic MTG rules keep it out: then
+					# in the bag.
+					var why := _kept_out(player, prize) if bool(out["kept"]) else ""
+					if bool(out["kept"]) and why == "":
 						(player.cards[-1] as Dictionary)["decks"] = [player.current_deck]
 					elif bool(out["kept"]):
-						(out["words"] as Array[String]).append(Handicaps.KEPT_OUT % prize)
+						(out["words"] as Array[String]).append(why)
 			player.log_event("freed", FREED_LOG % town, {"town": slot})
 			(out["words"] as Array[String]).append(FREED % town)
 			# The link a siege took comes back under Steady, Rare and None
@@ -486,10 +491,10 @@ static func settle(player: AdventurePlayer, met: Dictionary, report: DuelReport,
 
 
 ## The last copy of [param card_name] in no deck put into the deck in use
-## — unless the hero's handicaps keep it out ([method Handicaps.may_join]):
-## then it waits in the bag.
+## — unless the hero's handicaps or card rule keep it out ([method
+## _kept_out]): then it waits in the bag.
 static func _into_deck(player: AdventurePlayer, card_name: String) -> bool:
-	if not Handicaps.may_join(player, card_name):
+	if _kept_out(player, card_name) != "":
 		return false
 	for i in range(player.cards.size() - 1, -1, -1):
 		var entry := player.cards[i] as Dictionary
@@ -497,6 +502,22 @@ static func _into_deck(player: AdventurePlayer, card_name: String) -> bool:
 			entry["decks"] = [player.current_deck]
 			return true
 	return true
+
+
+## WHY [param card_name], won, may not go into the deck in use, in words —
+## "" when it may: the hero's handicaps ([method Handicaps.may_join],
+## [constant Handicaps.KEPT_OUT]), then under the Classic MTG card rule a
+## card its ban list bans ([method DeckModel.classic_allowance] none) — the
+## one way such a card reached a Classic deck (the bug campaign of
+## 2026-12-07; the deck builder's Extra Cards box asks of the copies past
+## the rule's allowance as before).
+static func _kept_out(player: AdventurePlayer, card_name: String) -> String:
+	if not Handicaps.may_join(player, card_name):
+		return Handicaps.KEPT_OUT % card_name
+	var bans := Handicaps.classic_of(player)
+	if bans != "" and DeckModel.classic_allowance(card_name, false, bans) == 0:
+		return CLASSIC_KEPT_OUT % card_name
+	return ""
 
 
 # ----------------------------------------------------------- the world --

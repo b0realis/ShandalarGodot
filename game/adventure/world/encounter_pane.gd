@@ -368,6 +368,14 @@ func _choose_at_meeting(action: String) -> void:
 				offer(CreatureMeeting.options(player, meeting), "No riddle comes to the creature's mind.")
 				return
 			step = "riddle"
+			# IRONMAN (campaign 2026-12-07, ironman 3): the riddle staked as a
+			# duel is — marked in the save, written now; the game left at the
+			# question is taken up with it answered wrong ([method
+			# IronmanDuels.settle]). Before, a close undid a wrong answer and
+			# the same riddle came back, its answer known.
+			var riddled := IronmanDuels.meeting_record(meeting)
+			riddled["riddle"] = true
+			Ironman.begin_duel(player, riddled, IronmanDuels.save_of(screen if screen != null else get_parent()))
 			var lines: Array[String] = CreatureMeeting.words(player, meeting)
 			lines.append(String(asked["question"]))
 			say(lines)
@@ -399,6 +407,9 @@ func answer(index: int) -> void:
 	var lost := CreatureMeeting.riddle_answered(player, meeting, _riddle_right)
 	meeting["lost"] = lost
 	result = NO_DUEL
+	# IRONMAN: the answer kept in the save at once, right or wrong ([method
+	# Ironman.end_duel]); taken up, the meeting ends as it would have.
+	Ironman.end_duel(player, str(NO_DUEL), IronmanDuels.save_of(screen if screen != null else get_parent()))
 	step = "verdict"
 	stage.clear()
 	stage.creature_face(int(meeting["row"]))
@@ -532,7 +543,9 @@ func _start_duel() -> void:
 	var host_on: Node = screen if screen != null else get_parent()
 	# IRONMAN: the duel marked in the save, written now ([IronmanDuels]).
 	Ironman.begin_duel(player, IronmanDuels.meeting_record(meeting), IronmanDuels.save_of(host_on))
-	_duel = WorldDuels.host(host_on, config, CreatureBook.name_of(int(meeting["row"])))
+	# Under Ironman the menu's question says the duel left is lost.
+	_duel = WorldDuels.host(host_on, config, CreatureBook.name_of(int(meeting["row"])),
+		WorldDuels.MENU_IRONMAN if Ironman.on(player) else "")
 	_duel.ended.connect(_after_duel, CONNECT_ONE_SHOT)
 	_duel.abandoned.connect(_abandoned, CONNECT_ONE_SHOT)
 
@@ -911,20 +924,17 @@ func _end() -> void:
 ## ended as their last "go on" ends it. Not before the duel is settled,
 ## and not while a win's choice waits ([method choice_waits]): that win is
 ## not saved at all, as before — never half of it. True when it ended here.
+## IRONMAN (campaign 2026-12-07, ironman 1): not either — the win stands in
+## the one save already, with what waits marked `open` ([method
+## Ironman.end_duel], [method _keep_ironman]), and the load asks it again
+## ([method IronmanDuels._finish]) as after a crash. Before, the close made
+## the choice for the player — the cards, no clue, no card picked — though
+## a crash at the same moment asked again.
 func close_out() -> bool:
 	if _done or spoils.is_empty() or result == GAME_OVER:
 		return false
 	if result == WON and choice_waits():
-		if not Ironman.on(player):
-			return false
-		# IRONMAN: the win already stands in the one save ([method
-		# Ironman.end_duel]); the choice left open is made as the game
-		# closes — the cards, and no card picked — so that the win is kept
-		# whole, never half of it (the second bug campaign of 2026-12-06).
-		if bool(spoils.get("asks", false)) and String(spoils.get("took", "")) == "":
-			DuelSpoils.choose(player, meeting, spoils, true)
-		spoils["pick_any"] = false
-		spoils["pick_duplicate"] = false
+		return false
 	_end()
 	return true
 

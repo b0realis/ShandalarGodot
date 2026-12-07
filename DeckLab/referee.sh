@@ -32,6 +32,17 @@ export DECK_LAB_TTY=0
 shandalar_find_godot
 shandalar_find_timeout
 
+# THE ENGINE'S LOG WHERE THE CALLER SAYS (2026-12-07): SHANDALAR_LOG_FILE,
+# when set, is Godot's `--log-file` — the MCP server points it into its
+# workspace, so a tool call no longer writes the player's own
+# user://logs/godot.log and rotates their game's log away. Unset, Godot
+# logs where it always did. (`${a[@]+...}`: bash 3.2 calls an empty
+# array unbound under `set -u`.)
+log_file=()
+if [ -n "${SHANDALAR_LOG_FILE:-}" ]; then
+	log_file=(--log-file "$SHANDALAR_LOG_FILE")
+fi
+
 # THE IMPORT WARM-UP, ONLY WHEN IT IS NEEDED — deck_lab.sh's block and
 # its reason: the global script-class cache is what `class_name` is
 # looked up in, and it is otherwise the editor's job to rebuild.
@@ -41,7 +52,7 @@ if [ ! -f "$CACHE" ] \
 	if [ -t 2 ]; then
 		echo "referee: importing project resources (first run after an edit)..." >&2
 	fi
-	"$SHANDALAR_TIMEOUT" -k 5 600 "$GODOT" --headless --import . >/dev/null 2>&1 </dev/null || true
+	"$SHANDALAR_TIMEOUT" -k 5 600 "$GODOT" --headless ${log_file[@]+"${log_file[@]}"} --import . >/dev/null 2>&1 </dev/null || true
 fi
 
 # THROUGH THE GAME'S OWN DOOR, not `--script`: the lobby classes the
@@ -50,4 +61,4 @@ fi
 # note in tools/lan_smoke.gd). game/main.gd routes `--referee` to
 # DeckLab/referee.gd before the screen is built, exactly as a release
 # does. `--no-header` keeps Godot's own version line off the pipe.
-exec "$GODOT" --headless --no-header --path . -- --referee "$@"
+exec "$GODOT" --headless --no-header ${log_file[@]+"${log_file[@]}"} --path . -- --referee "$@"

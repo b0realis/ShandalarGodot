@@ -582,7 +582,9 @@ class PackageReleaseTest(unittest.TestCase):
                                ("lab_query.sh", "--lab-query"), ("referee.sh", "--referee")):
             with self.subTest(launcher=launcher):
                 self.assertIn(f'cat > "$STAGE/{launcher}"', source)
-                self.assertIn(f'exec ./Shandalar.x86_64 --headless --no-header -- {flag} "$@"', source)
+                self.assertIn('exec ./Shandalar.x86_64 --headless --no-header '
+                              '${SHANDALAR_LOG_FILE:+--log-file "$SHANDALAR_LOG_FILE"} '
+                              f'-- {flag} "$@"', source)
                 self.assertIn(f'chmod +x "$STAGE/{launcher}"', source)
 
     def test_the_one_door_dispatches_the_same_verbs_in_both_builds(self):

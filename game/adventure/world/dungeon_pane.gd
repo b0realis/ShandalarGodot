@@ -133,6 +133,12 @@ const STAYS := "%s stays in the dungeon."
 const DRAWN := "A draw: %s still waits."
 ## [Ours] A room duel's "Return to main menu" question: nothing saved inside.
 const MENU := "Return to the main menu? The duel is left unfinished and nothing is saved: the adventure goes back to where it was saved, at the door of %s."
+## [Ours] The same question under Ironman (campaign 2026-12-07, ironman 2):
+## the duel left is settled as lost when the adventure is taken up — the
+## room lost, the hero out ([IronmanDuels]) — and, out of a castle whose
+## wizard may retaliate, his siege ([constant LEAVE_SIEGE], [method
+## menu_words]).
+const MENU_IRONMAN := "Return to the main menu? Under Ironman, leaving the duel counts as a loss: your ante is lost and you are thrown out of %s."
 ## [Ours] The same question once the duel is over (part C stage C3, h1-2):
 ## its result is shown, the visit ends as by the exit — saved on the way
 ## out, as every way out is ([method WorldScreen._board_done]) — and the
@@ -739,10 +745,31 @@ func _start_duel() -> void:
 	var place: Variant = screen.get(&"board_place") if screen != null else null
 	Ironman.begin_duel(player, {"kind": IronmanDuels.ROOM, "setup": _duel_setup, "run": board.run,
 		"place": place if place is Dictionary else {}}, IronmanDuels.save_of(screen))
-	_duel = WorldDuels.host(_host(), config, CreatureBook.name_of(row), MENU % board.title(),
+	_duel = WorldDuels.host(_host(), config, CreatureBook.name_of(row), menu_words(),
 		MENU_OVER % board.title())
 	_duel.ended.connect(_after_duel, CONNECT_ONE_SHOT)
 	_duel.abandoned.connect(_abandoned, CONNECT_ONE_SHOT)
+
+
+## The room duel's "Return to main menu" question: [constant MENU] — under
+## Ironman [constant MENU_IRONMAN], with the wizard's siege where leaving
+## his castle starts one ([method DungeonDoors.leave]; the same test as
+## [method ask_leave]'s).
+func menu_words() -> String:
+	if not Ironman.on(player):
+		return MENU % board.title()
+	var words := MENU_IRONMAN % board.title()
+	if _siege_on_leaving():
+		words += " " + LEAVE_SIEGE % WorldNames.WIZARDS[clampi(board.index, 0, 4)]
+	return words
+
+
+## Whether leaving this castle now starts its wizard's siege: Wizard
+## difficulty, the wizard not beaten, a world where sieges begin.
+func _siege_on_leaving() -> bool:
+	return board.castle and player.difficulty == DungeonDoors.RETALIATING \
+			and not AdventurePlayer.COLORS[clampi(board.index, 0, 4)] in player.defeated_wizards \
+			and not Sieges.calm(player)
 
 
 ## The duel host while the duel is up (a test plays it through).

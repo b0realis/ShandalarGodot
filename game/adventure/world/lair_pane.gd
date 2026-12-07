@@ -223,7 +223,10 @@ func _start_duel() -> void:
 	Ironman.begin_duel(player, {"kind": IronmanDuels.LAIR, "setup": duel_setup}, IronmanDuels.save_of(host_on))
 	# The lair's own menu question: saved as it was entered, and spent (the
 	# playtest of part B, H2-6; the meeting's spoke of meeting the creature).
-	_duel = WorldDuels.host(host_on, config, LairDuels.foe(duel_setup), WorldDuels.MENU_LAIR)
+	# Under Ironman, its words that the duel left is lost (campaign
+	# 2026-12-07, ironman 2).
+	_duel = WorldDuels.host(host_on, config, LairDuels.foe(duel_setup),
+		WorldDuels.MENU_IRONMAN_LAIR if Ironman.on(player) else WorldDuels.MENU_LAIR)
 	_duel.ended.connect(_after_duel, CONNECT_ONE_SHOT)
 	_duel.abandoned.connect(func() -> void:
 		duel_step = "over"

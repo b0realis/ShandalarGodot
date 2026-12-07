@@ -263,9 +263,12 @@ static func rarity(handicaps: Dictionary) -> String:
 ## bars cards counts only when it bars one the others allow (the bug
 ## campaign of 2026-12-06: No Power Nine under Pauper, No Dark Ritual under
 ## One color: red, a list of cards the game does not know — free ticks
-## that would stand a hero higher in the Hall).
-static func count(handicaps: Dictionary) -> int:
-	var held := counted(handicaps)
+## that would stand a hero higher in the Hall) — and, for a hero under the
+## Classic MTG card rule ([param classic], [method classic_of]), one its ban
+## list does not ban already (the bug campaign of 2026-12-07: No ante cards
+## under any Classic list).
+static func count(handicaps: Dictionary, classic := "") -> int:
+	var held := counted(handicaps, classic)
 	var n := 0
 	for key in FLAGS:
 		if on(held, key):
@@ -279,16 +282,29 @@ static func count(handicaps: Dictionary) -> int:
 
 ## [param handicaps] with only the handicaps [method count] counts — the
 ## Hall's words and the win's line name these, so the number and the names
-## agree (the second bug campaign of 2026-12-06).
-static func counted(handicaps: Dictionary) -> Dictionary:
+## agree (the second bug campaign of 2026-12-06). Each is judged against
+## the handicaps still kept, the player's own list first, then the flags
+## (the bug campaign of 2026-12-07: No Hypnotic Specter with Hypnotic
+## Specter on the list too — each covered by the other, both went; one rule
+## twice now counts once, the flag's name kept).
+static func counted(handicaps: Dictionary, classic := "") -> Dictionary:
 	var out := handicaps.duplicate(true)
-	for key in FLAGS:
-		if on(handicaps, key) and not _bites(handicaps, key, _barred_by(key)):
-			out.erase(key)
 	var own := excluded(handicaps)
-	if not own.is_empty() and not _bites(handicaps, EXCLUDED, own):
+	if not own.is_empty() and not _bites(out, EXCLUDED, own, classic):
 		out.erase(EXCLUDED)
+	for key in FLAGS:
+		if on(out, key) and not _bites(out, key, _barred_by(key), classic):
+			out.erase(key)
 	return out
+
+
+## The ban list of [param player]'s Classic MTG card rule ([constant
+## AdventurePlayer.RULE_CLASSIC]; [ClassicBans]) for [method count] — ""
+## under another card rule, which bans nothing.
+static func classic_of(player: AdventurePlayer) -> String:
+	if player == null or player.card_rule != AdventurePlayer.RULE_CLASSIC:
+		return ""
+	return ClassicBans.key_of(player.ban_list)
 
 
 ## The cards handicap [param key] bars by name or text ([] for a rule of
@@ -306,14 +322,17 @@ static func _barred_by(key: String) -> Array:
 
 
 ## Whether handicap [param key] keeps out a card of [param names] that the
-## other handicaps would let in (a rule that bars no card by name: always).
-static func _bites(handicaps: Dictionary, key: String, names: Array) -> bool:
+## other handicaps would let in (a rule that bars no card by name: always)
+## — and that the Classic MTG rules' ban list [param classic] ("" none)
+## would let in too.
+static func _bites(handicaps: Dictionary, key: String, names: Array, classic := "") -> bool:
 	if not BARRED_BY.has(key) and key != NO_ANTE_CARDS and key != EXCLUDED:
 		return true
 	var rest := handicaps.duplicate()
 	rest.erase(key)
 	for card_name in names:
-		if CardRegistry.has_card(String(card_name)) and _judged(rest, String(card_name)) == "":
+		if CardRegistry.has_card(String(card_name)) and _judged(rest, String(card_name)) == "" \
+				and (classic == "" or DeckModel.classic_allowance(String(card_name), false, classic) != 0):
 			return true
 	return false
 

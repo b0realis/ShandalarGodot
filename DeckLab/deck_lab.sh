@@ -50,6 +50,17 @@ esac
 shandalar_find_godot
 shandalar_find_timeout
 
+# THE ENGINE'S LOG WHERE THE CALLER SAYS (2026-12-07): SHANDALAR_LOG_FILE,
+# when set, is Godot's `--log-file` — the MCP server points it into its
+# workspace, so a tool call no longer writes the player's own
+# user://logs/godot.log and rotates their game's log away. Unset, Godot
+# logs where it always did. (`${a[@]+...}`: bash 3.2 calls an empty
+# array unbound under `set -u`.)
+log_file=()
+if [ -n "${SHANDALAR_LOG_FILE:-}" ]; then
+	log_file=(--log-file "$SHANDALAR_LOG_FILE")
+fi
+
 # WHETHER THERE IS A HUMAN LOOKING, which GDScript cannot ask on its own.
 # stderr is the channel the banner and the progress bar use, so stderr is
 # the stream to test: `deck_lab.sh ... > run.log` keeps the artwork on
@@ -74,11 +85,11 @@ if [ ! -f "$CACHE" ] \
 	if [ -t 2 ]; then
 		echo "deck_lab: importing project resources (first run after an edit)..." >&2
 	fi
-	"$SHANDALAR_TIMEOUT" -k 5 600 "$GODOT" --headless --import . >/dev/null 2>&1 </dev/null || true
+	"$SHANDALAR_TIMEOUT" -k 5 600 "$GODOT" --headless ${log_file[@]+"${log_file[@]}"} --import . >/dev/null 2>&1 </dev/null || true
 fi
 
 # `--no-header` keeps Godot's own version line out of the report: stdout
 # belongs to the tool, and a machine reading this run should not have to
 # skip two lines of engine banner first.
-exec "$GODOT" --headless --no-header --path . \
+exec "$GODOT" --headless --no-header ${log_file[@]+"${log_file[@]}"} --path . \
 	--script res://DeckLab/simulate.gd -- "$@"

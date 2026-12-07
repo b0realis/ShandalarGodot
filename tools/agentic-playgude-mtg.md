@@ -269,15 +269,22 @@ The MCP door's `referee_*` tools put a seat at a table the engine referees;
   the game ends with no winner) and `SINCE YOUR LAST DECISION:` (life that
   moved, what arrived, what left the battlefield or was exiled). The brackets
   after a permanent say what its printed text no longer tells you: a granted
-  keyword or haste, a protection changed by a text change, `owned by you` on
-  a creature the opponent took, `blocked (its blocker is gone)` — that
+  keyword or haste, a printed keyword it has lost (`loses flying` — Earthbind,
+  Humble), a protection changed by a text change, `owned by you` on a
+  creature the opponent took, `blocked (its blocker is gone)` — that
   attacker deals no damage without trample — and its shields. Trust the
-  brackets over the printed text.
+  brackets over the printed text for keywords, protection and landwalk. An
+  ability that is not a keyword (a tap ability, a trigger) and was taken
+  away is not in the brackets: when an effect such as Humble is in play,
+  read its text and the journal before you count on the printed text.
 - **A kept game outlives the client.** `referee_start`/`referee_join` with
   `keep: true` leaves the referee listening after this client goes; a new
   client lists it through `referee_resume {}` and takes it up with
   `referee_resume {game}`, replaying the awaited decision and its journal.
   A kept referee that waits 30 minutes alone concedes the seat (`idle`).
+- **End a game you leave with `referee_stop`.** Each open game holds an
+  engine; at most 4 games that are not kept are open at once, and one no
+  call touches for 30 minutes is closed.
 - **Join a table by name.** `referee_join {table: "Kitchen", deck: ...}`
   finds an open LAN table through discovery; an `invitation` is still the
   precise door when two tables share a name.

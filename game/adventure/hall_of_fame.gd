@@ -95,12 +95,14 @@ static func entry_of(player: AdventurePlayer) -> Dictionary:
 		"life_rule": player.life_rule, "attempts": int(end.get("attempts", player.final_attempts)),
 		"ironman": player.ironman,
 		# The hero's handicaps in short ([method Handicaps.summary]); "" none.
-		"handicaps": _handicaps_of(player), "handicap_count": Handicaps.count(player.handicaps)}
+		"handicaps": _handicaps_of(player),
+		"handicap_count": Handicaps.count(player.handicaps, Handicaps.classic_of(player))}
 
 
-## [param player]'s handicaps in short for a line, "" for none.
+## [param player]'s handicaps in short for a line, "" for none — those
+## counted under the hero's card rule ([method Handicaps.classic_of]).
 static func _handicaps_of(player: AdventurePlayer) -> String:
-	var held := Handicaps.counted(player.handicaps)
+	var held := Handicaps.counted(player.handicaps, Handicaps.classic_of(player))
 	return Handicaps.summary(held).left(HANDICAPS_MOST) if not held.is_empty() else ""
 
 
@@ -219,7 +221,8 @@ static func mark_fallen(player: AdventurePlayer, cause: String, path := "") -> b
 		"days": WorldStatus.days_on_road(player), "wins": int(player.duel_record()["won"]),
 		"date": Time.get_datetime_string_from_system(true) + "Z", "seed_text": player.world_seed_text,
 		"cause": cause if cause in FALLEN_CAUSES else "",
-		"handicaps": _handicaps_of(player), "handicap_count": Handicaps.count(player.handicaps)})
+		"handicaps": _handicaps_of(player),
+		"handicap_count": Handicaps.count(player.handicaps, Handicaps.classic_of(player))})
 	if fallen.size() > MOST:
 		fallen.resize(MOST)
 	return _write(at, read["entries"], read["one_life"], read)

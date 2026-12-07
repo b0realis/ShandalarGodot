@@ -756,7 +756,10 @@ the world is saved again.
   under a duel, so leaving for the main menu (the question is
   `site.duel_leave_question`) or closing the window resumes the adventure
   as it was saved just before the deal: the stake gone, the press counted,
-  no result. Never a free second try, never a prize had twice.
+  no result. Never a free second try, never a prize had twice. Under
+  Ironman the engine's own words replace `site.duel_leave_question` and
+  `duel.leave_question` ("Return to the main menu? Under Ironman, leaving
+  the duel counts as a loss.") and the duel is settled as lost on load.
 - *A place's duel casts the adventure's dice once.* The hero's deck goes
   through `CreatureMeeting.padded_deck`, as before every creature meeting
   and every island duel, and that pads on the adventure's own dice. It is

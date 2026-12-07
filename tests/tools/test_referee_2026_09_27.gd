@@ -1256,7 +1256,7 @@ func test_the_doors_and_the_docs_know_the_referee() -> void:
 	assert_false(launcher.contains("--script res://DeckLab/referee.gd"), "the referee has no --script door (the lobby classes name autoloads)")
 	var release := FileAccess.get_file_as_string("res://build_release.sh")
 	assert_true(release.contains('cat > "$STAGE/referee.sh"'))
-	assert_true(release.contains('exec ./Shandalar.x86_64 --headless --no-header -- --referee "$@"'))
+	assert_true(release.contains('exec ./Shandalar.x86_64 --headless --no-header ${SHANDALAR_LOG_FILE:+--log-file "$SHANDALAR_LOG_FILE"} -- --referee "$@"'))
 	assert_true(release.contains('referee) exec ./referee.sh "$@" ;;'))
 	var package := FileAccess.get_file_as_string("res://tools/package_release.py")
 	assert_true(package.contains('extra["referee.sh"]'))
