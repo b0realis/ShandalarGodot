@@ -93,11 +93,17 @@ static func begin(player: AdventurePlayer, lair: Dictionary) -> Dictionary:
 	var color := clampi(int(lair.get("color", 1)), 0, 5)
 	var out := {"slot": int(lair.get("slot", -1)), "color": color, "reward": "", "oasis": -1}
 	out["lair_rare"] = _lair_rare(player, dice, color)
+	var dear_names := _dear_names(player)
 	var dear: Array[int] = []
 	for i in player.cards.size():
 		var card_name := String((player.cards[i] as Dictionary).get("card", ""))
-		if CardRegistry.has_card(card_name) \
-				and CardShop.shop_rarity(AdventurePacks.facts(player, card_name)) >= 2:
+		var is_dear: Variant = dear_names.get(card_name)
+		if is_dear == null:
+			is_dear = CardRegistry.has_card(card_name) \
+				and CardShop.shop_rarity(AdventurePacks.facts(player, card_name)) >= 2
+			dear_names[card_name] = is_dear
+			dear_reads += 1
+		if is_dear:
 			dear.append(i)
 	if not dear.is_empty():
 		out["oasis"] = dear[dice.below(dear.size())]
@@ -122,6 +128,33 @@ static func begin(player: AdventurePlayer, lair: Dictionary) -> Dictionary:
 	player.dice = dice.state
 	player.log_event("lair", "Discovered %s" % with_article(NAMES[event]))
 	return out
+
+
+## THE OASIS'S CARDS, NAME BY NAME (the smoothness campaign of 2026-12-07,
+## smoothadv 5): whether a card the hero holds is one the Oasis may take —
+## uncommon or rare at its campaign's rarity ([method AdventurePacks.facts],
+## [method CardShop.shop_rarity]) — kept by name, so a lair walks the bag
+## with one look a card: [method begin] read every card's facts, 16-20 ms
+## at every lair with 3,000 distinct cards. Kept while the card pool
+## ([member CardRegistry.revision]) and the campaign's packs (Fifth
+## Edition's rarity, [method AdventurePacks.fifth_printing]) stand, and
+## until [method forget] (the skin's tables read again).
+static var _dear := {}
+static var _dear_key := ""
+## How many names were read through the card facts (the tests).
+static var dear_reads := 0
+
+
+## The names kept for [param player]'s campaign as the pool stands now.
+static func _dear_names(player: AdventurePlayer) -> Dictionary:
+	var packs := PackedStringArray()
+	for row: Variant in player.packs:
+		packs.append(String((row as Dictionary).get("id", "")) if row is Dictionary else "")
+	var key := "%d|%s" % [CardRegistry.revision, ",".join(packs)]
+	if key != _dear_key:
+		_dear = {}
+		_dear_key = key
+	return _dear
 
 
 ## Whether [param event] (`begin`'s) is a treasure, found at once.
@@ -357,7 +390,10 @@ static func _cards() -> Array[Dictionary]:
 	return _treasures
 
 
-## Forget the cards (the card pool changed, a test).
+## Forget the cards (the card pool changed, a test), and the names the
+## Oasis may take.
 static func forget() -> void:
 	_treasures.clear()
 	_read_at = -1
+	_dear = {}
+	_dear_key = ""

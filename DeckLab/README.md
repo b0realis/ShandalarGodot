@@ -27,7 +27,7 @@ gauntlet of styles, on every CPU core the machine has.
 
 ```
 DeckLab/deck_lab.sh --deck-a my_brew.deck --deck-b black_red_raiders.deck --games 10000
-DeckLab/deck_lab.sh --deck-a my_brew.deck --gauntlet decks/ --games 10000 --jobs 8
+DeckLab/deck_lab.sh --deck-a my_brew.deck --gauntlet decks/ --games 10000
 DeckLab/deck_lab.sh --help
 ```
 
@@ -334,7 +334,7 @@ same tournament at `--procs 1` and `--procs 3`).
 | `--gauntlet LIST\|DIR\|FILE.txt` | comma list of .deck files, a directory of them, or a text file naming one per line (deck A excluded from all three, by file name, whichever flag was typed first; `--deck-b` is the way to ask for the mirror) → gauntlet mode, one opponent or forty | — |
 | `--games N` | games **per matchup** | 1000 |
 | `--seed N` | base RNG seed — same seed + decks = identical results at ANY `--jobs` | 1 |
-| `--jobs N` | worker threads per process (0 = default) | min(4, cores) |
+| `--jobs N` | worker threads per process (0 = default; over 4 is slower, noted on stderr) | min(4, cores) |
 | `--procs N` | separate worker **processes**, each a whole engine holding the card pool (~235 MB) and about 8× the speed of threads; `1` turns the fan-out off, `0` decides from the size of the run. A worker that dies is replaced by a fresh one for the same slice (three in all); a slice no worker can finish stops the run, naming the game the last heartbeat was on (see [Performance](#performance)) | 8 once a run is big enough |
 | `--profile-a NAME` / `--profile-b NAME` | pilot skill: `apprentice`, `magician`, `sorcerer`, `wizard` | wizard |
 | `--profile-a NAME:knob=value,...` | the same preset with knobs overridden — `wizard:pays_sacrifices=off`, `wizard:minds_pain=off,counter_threshold=4`. Booleans read on/off (true/false, 1/0), numbers as the knob's own type; an unknown knob, or a value the knob cannot take (`counter_threshold=abc`, `chump_threshold=1.5` for a whole-number knob, `mistake_chance=2` for one of the two probabilities, `mistake_chance` and `aggression`, which take 0 to 1), is refused at parse time; `--sweep` and `--null` refuse the same values. How one AI capability is measured against its own null: the candidate on seat A, the knob off on seat B, same seeds | — |

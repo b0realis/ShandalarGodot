@@ -180,12 +180,15 @@ static func ironman_marks(path := "") -> Dictionary:
 
 
 ## Ironman adventure [param id]'s save [param count] written (never lowered).
-## False when the file could not be written.
-static func set_ironman_count(id: String, count: int, path := "") -> bool:
+## False when the file could not be written. [param waits] false on the
+## save's worker ([method AdventurePlayer.save_later], [method
+## Ironman.written]): the file read there without waiting for the saves,
+## the worker's own save among them.
+static func set_ironman_count(id: String, count: int, path := "", waits := true) -> bool:
 	if id == "" or count <= 0:
 		return false
 	var at := path if path != "" else file
-	var read := _read(at)
+	var read := _read(at, waits)
 	if bool(read["damaged"]):
 		_set_aside(at)
 	var register: Dictionary = read["ironman"]
@@ -317,10 +320,10 @@ static func place_of(list: Array, id: String) -> int:
 ## its lines best first ([method _line]), its One-life marks (each one of
 ## [constant ONE_LIFE_STATES] by a word of an id), and whether a file is
 ## there that cannot be read as the Hall (not JSON, another format, a
-## newer version).
-static func _read(path: String) -> Dictionary:
+## newer version). [param waits]: [method _bytes_at]'s.
+static func _read(path: String, waits := true) -> Dictionary:
 	var out := {"entries": [] as Array[Dictionary], "one_life": {}, "fallen": [], "ironman": {}, "damaged": false}
-	var bytes := _bytes_at(path)
+	var bytes := _bytes_at(path, waits)
 	if bytes.is_empty():
 		return out
 	var json := JSON.new()
@@ -437,7 +440,16 @@ static func _number(value: Variant) -> int:
 	return 0
 
 
-static func _bytes_at(path: String) -> PackedByteArray:
+## The bytes of the file at [param path], empty for none. THE SAVES HANDED
+## TO THE WORKER WRITTEN FIRST ([param waits], on the main thread): an
+## Ironman save writes the register there, right after itself ([method
+## AdventurePlayer.save_later]; the smoothness campaign of 2026-12-07), so
+## the Hall is read — and written, every write reading it first — after it,
+## never under it: a load's refusal, the Load list's marks, the Hall's
+## pane, an import's guard see the newest count. Not on the worker itself.
+static func _bytes_at(path: String, waits := true) -> PackedByteArray:
+	if waits and OS.get_thread_caller_id() == OS.get_main_thread_id() and AdventurePlayer.saves_pending():
+		AdventurePlayer.finish_saves()
 	if not FileAccess.file_exists(path):
 		return PackedByteArray()
 	var opened := FileAccess.open(path, FileAccess.READ)
@@ -460,8 +472,10 @@ static func _write(path: String, entries: Array, marks: Dictionary, read := {}) 
 	var bytes := JSON.stringify({"format": FORMAT, "version": FORMAT_VERSION, "about": ABOUT,
 		"entries": entries, "one_life": marks, "fallen": read.get("fallen", []),
 		"ironman": read.get("ironman", {})}, "\t").to_utf8_buffer()
+	# Read back as written: never waiting for the saves (the worker's own
+	# write, [method set_ironman_count], comes here too).
 	if not _folder_ready(path.get_base_dir()) or Settings.write_atomically(path, bytes) != OK \
-			or _bytes_at(path) != bytes:
+			or _bytes_at(path, false) != bytes:
 		push_warning("HallOfFame: cannot write %s" % path)
 		return false
 	return true

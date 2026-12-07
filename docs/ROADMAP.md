@@ -23543,6 +23543,42 @@ from it. LAN stays protocol 33, saves v9 (the mark's `decided` and the
 riddle's mark are new and optional); `SgCompatibility.RULES_REVISION` is
 unchanged.
 
+## 2026-12-07 — Smoothness of play over the whole game (0.70.26)
+
+The owner: "And later one smoothness of play and robustness campaigns" and,
+after 0.70.26, "Go with campaigns." Four read-only hunters (the adventure;
+the duel, the player's side; the screens around play; the computer, the
+Lab and the MCP server) measured frames, waits and clicks, weighted to
+what is new since v0.70.20; six fixers with files of their own. 26
+findings: 1 S2, 25 S3; all fixed but one left for the owner. Record:
+`docs/campaign-2026-12-07.md`, "Round two".
+
+The S2: Ironman's at-once saves (a duel's start, the killing blow, End of
+Duel, each answer of a won meeting) wrote the whole adventure on the
+drawing thread, 23 ms each for a 3,000-card hero and 55 ms at the
+journal's cap; they go to the save worker now, the duel's mark on disk
+before the duel's first frame, every read, leave and close waiting for the
+worker. Two came from 0.70.26's own ante warning: on the world it replaced
+a notice said in the same moment (now both show), and in Edit deck it
+showed one line of three and was gone after 4 s (now whole on the worth
+strip — a new line the owner sees in before/after captures). The window's
+close during an Ironman duel asks the Quit question now (desktop), as
+Pause → Exit game does. The rest: the world's warm-up lists, a task's
+save, a lair's card facts, the Load screen's Ironman save; the duel's
+opening and Pause window under keys and a pad, the shuffle row cut short
+by a press; Edit deck's sort, the handicap window's lists and ticks, the
+first Shandalar click, a Paste button, the Embark keeping its handicaps;
+the cast plan's cache key; MCP idle, kept lookups, ids over the limits,
+the Lab's `--jobs` note. Found while capturing the warning: a town's
+Edit deck at 1280×800 cut Done to "Don" (the row kept room for the dice
+and pool buttons the adventure hides); fixed, the bag-full swap too. Two Ironman tests now keep their own Hall file
+(they wrote the test profile's, which `test_pc_w3_hall_of_fame` could
+read after them), and that test reads the profile's Hall before and
+after instead.
+
+Left: barred cards' look in Edit deck (the owner's pick); a persistent
+MCP query engine (a feature).
+
 ## Standing quality gates
 
 - `./run_tests.sh` green on every commit; new code ships with tests.

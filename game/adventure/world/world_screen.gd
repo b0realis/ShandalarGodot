@@ -669,11 +669,15 @@ func _warm_the_panes() -> void:
 func _cards_to_warm() -> Array[String]:
 	var in_use: Array[String] = []
 	var others: Array[String] = []
+	# The names listed looked up, not searched for (smoothadv 3: 20-30 ms
+	# with 3,000 names in an Array's walk).
+	var listed := {}
 	for entry in player.cards:
 		var card_name := String(entry.get("card", ""))
 		if (entry.get("decks", []) as Array).has(player.current_deck):
 			in_use.append(card_name)
-		elif not others.has(card_name):
+		elif not listed.has(card_name):
+			listed[card_name] = true
 			others.append(card_name)
 	others.sort_custom(func(a: String, b: String) -> bool: return a.naturalnocasecmp_to(b) < 0)
 	in_use.append_array(others)
@@ -689,9 +693,11 @@ func _make_hud() -> void:
 	hud.map_pressed.connect(toggle_map)
 	hud.city_list_pressed.connect(func() -> void: show_city_list())
 	hud.journal_map_pressed.connect(walk_journal)
+	# The task the guides point at, written by the worker (smoothadv 4: a
+	# whole save on the click, 5-20 ms with a big bag).
 	hud.task_selected.connect(func() -> void:
 		_show_hero()
-		autosave())
+		autosave_later())
 	hud.hero_pressed.connect(toggle_hero)
 	hud.deck_pressed.connect(func() -> void: open_spellbook())
 	hud.save_pressed.connect(save_now)
@@ -897,6 +903,7 @@ func _sync_rest() -> void:
 	if hud == null or _shield == null:
 		return
 	var noted := ""
+	var staked := false
 	if player != null and player.deck_note != "":
 		# What [DeckRescue] did to the deck in use, said once.
 		noted = player.deck_note
@@ -905,8 +912,14 @@ func _sync_rest() -> void:
 		# The handicaps' last stakes ([method _stake_words]), looked at as
 		# the world comes back and once as it opens.
 		_stakes_due = false
-		noted = ("%s %s" % [noted, _stake_words()]).strip_edges()
-	if noted != "":
+		var stakes := _stake_words()
+		staked = stakes != ""
+		noted = ("%s %s" % [noted, stakes]).strip_edges()
+	if staked:
+		# After what was said in the same moment, never in its place
+		# (smoothadv 2: Ironman's loss line on load, the deck's count).
+		hud.say_after(noted)
+	elif noted != "":
 		hud.say(noted)
 	if (_town_aside == "hero" and not hud.hero_shown()) or (_town_aside == "map" and not _map.visible):
 		# What was opened over the town closed, however it was closed.
@@ -1150,12 +1163,16 @@ func open_load() -> LoadAdventureScreen:
 		return _load_screen
 	if modal():
 		return null
-	# IRONMAN: the running save written first, so another adventure taken
-	# up from the list leaves this one as it stands — its only save.
-	if Ironman.on(player) and not _lost and not _leaving:
-		_write_autosave()
 	# The saves are listed as they stand: every one handed over is written.
 	AdventurePlayer.finish_saves()
+	# IRONMAN: the running save written too, so another adventure taken up
+	# from the list leaves this one as it stands — its only save. Off the
+	# frame (smoothadv 1: 22-59 ms on the click with a big hero): the worker
+	# writes it, and the Load screen lists the saves once it is written
+	# ([method LoadAdventureScreen.refresh]); whatever reads a save or the
+	# Hall meanwhile waits for it ([method AdventurePlayer.finish_saves]).
+	if Ironman.on(player) and not _lost and not _leaving:
+		player.autosave_later()
 	_wear(-1)
 	_dragging = false
 	_load_screen = load("res://game/adventure/load_adventure_screen.tscn").instantiate()

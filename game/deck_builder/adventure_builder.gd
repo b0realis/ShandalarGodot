@@ -163,6 +163,10 @@ var _worth_lines: Array[Label] = []
 var _worth_card := ""
 ## The strip's foot line: the card hold and the copy rule ([method keeps_text]).
 var _keeps: Label
+## The handicaps' warning, whole, on the strip while it holds ([method
+## _show_stakes]), and the warning last said there ("" for none).
+var _stakes_line: Label
+var _stakes_said := ""
 ## While `Move by color into deck` runs, the handicaps that kept a copy out,
 ## by name, in the order met (null otherwise; [method _move_in_note]).
 var _move_kept_out: Variant = null
@@ -186,8 +190,10 @@ func _ready() -> void:
 				beyond = true
 				break
 		# The handicaps' last stakes (the owner, 2026-12-07: "Make the ante
-		# warning B !"; [method DeckRescue.stake_warning]).
+		# warning B !"; [method DeckRescue.stake_warning]), whole on the worth
+		# strip while they hold ([method _show_stakes]).
 		var warn := DeckRescue.stake_warning(player)
+		_show_stakes(warn)
 		if warn != "" and not beyond:
 			_say(warn, true)
 
@@ -262,6 +268,10 @@ func _before_first_fill() -> void:
 		add_child(_sell_rest)
 		_command_row.add_child(_sell_button)
 		_command_row.move_child(_sell_button, _command_row.get_node("DoneButton").get_index())
+	# Laid out again with the dice and the pool hidden: the row takes their
+	# room ([method DeckBuilderScreen._layout]), and Done stays in the window
+	# beside the town's Sell.
+	_layout()
 
 
 # --------------------------------------------------- the hero's cards --
@@ -371,6 +381,8 @@ func _build_gold() -> void:
 
 func refresh() -> void:
 	super.refresh()
+	# Stats has just said the deck's count: a hundred cards widen it.
+	_fit_the_row()
 	if _gold != null and player != null:
 		_gold.text = GOLD_TITLE % player.gold
 		_header_slab.tooltip_text = "%s\nGold: %d\n\nDeck Info — name this deck" % [deck.deck_name, player.gold]
@@ -561,8 +573,12 @@ func sell(card_name: String, count := 1) -> int:
 	var said := "Sold %s for %d gold." % [card_name, gold] if sold == 1 \
 		else "Sold %d %s for %d gold." % [sold, card_name, gold]
 	# The handicaps' last stakes (the owner, 2026-12-07; [method
-	# DeckRescue.stake_warning]): a sale can take one of them.
+	# DeckRescue.stake_warning]): a sale can take one of them. The sale's
+	# words first, the warning after them — and the warning whole on the
+	# worth strip (the smoothness campaign of 2026-12-07, smoothshell F1),
+	# so the well's one line at 1280 × 800 tells of the sale.
 	var warn := DeckRescue.stake_warning(player)
+	_show_stakes(warn)
 	_say(said if warn == "" else "%s %s" % [said, warn], warn != "")
 	return gold
 
@@ -742,7 +758,8 @@ func _run_command(label: String) -> void:
 ## ([method keeps_text]): the card hold and the copy rule — under the deck's
 ## numbers they pushed the well's own lines out of the left column at
 ## 1280 × 800 (seen in the running game, 2026-10-28), and the strip has
-## the room.
+## the room. Above the foot line, while the handicaps leave few stakes, their
+## warning whole ([method _show_stakes]).
 ## The sideboard's own area stays built, hidden, so the screen's common
 ## code finds it.
 func _build_sideboard_area() -> void:
@@ -764,6 +781,24 @@ func _build_sideboard_area() -> void:
 	room.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	room.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_worth.add_child(room)
+	# The handicaps' warning ([method _show_stakes]): in the strip's free
+	# room, centred on it, so the lines above and the foot line stay where
+	# they were; the well's warm red, no seat behind the letters.
+	_stakes_line = _well_label(15, false)
+	_stakes_line.name = "StakesLine"
+	_stakes_line.remove_theme_color_override("font_shadow_color")
+	_stakes_line.add_theme_constant_override("shadow_offset_x", 0)
+	_stakes_line.add_theme_constant_override("shadow_offset_y", 0)
+	_stakes_line.add_theme_color_override("font_color", WELL_WARNING)
+	_stakes_line.clip_text = true
+	_stakes_line.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_stakes_line.mouse_filter = Control.MOUSE_FILTER_PASS
+	_stakes_line.anchor_right = 1.0
+	_stakes_line.anchor_top = 0.5
+	_stakes_line.anchor_bottom = 0.5
+	_stakes_line.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_stakes_line.hide()
+	room.add_child(_stakes_line)
 	_keeps = _well_label(15, false)
 	_keeps.name = "KeepsLine"
 	_keeps.clip_text = true
@@ -774,11 +809,41 @@ func _build_sideboard_area() -> void:
 
 func _layout() -> void:
 	super._layout()
+	_fit_the_row()
 	if _worth != null:
 		var strip := _sideboard_rect()
 		_worth.position = strip.position + Vector2(WORTH_INSET, WORTH_INSET / 2.0)
 		_worth.size = Vector2(maxf(0.0, strip.size.x - 2.0 * WORTH_INSET),
 			maxf(0.0, strip.size.y - WORTH_INSET))
+
+
+## THE ROW ENDS WITH ITS STRIP (the smoothness campaign of 2026-12-07: in a
+## town at 1280 × 800 Done ran past the window's edge and read "Don"). The
+## row has the hidden dice's and pool's room ([method
+## DeckBuilderScreen._layout]); what it still lacks of the strip's width the
+## button before Done gives up — a town's Sell, whose words end in "…" and
+## stand whole on its tip, or a bag-full swap's Leave — never under its own
+## words nor [constant ROW_GIVE_LEAST]. The skinless fallback font is the
+## wider ("* Deck1 *" 86 px of its 76) and a deck of a hundred cards widens
+## Stats; whenever all fit the button has its full width.
+const ROW_GIVE_LEAST := 96.0
+
+
+func _fit_the_row() -> void:
+	if _command_row == null:
+		return
+	var done := _command_row.get_node_or_null(^"DoneButton") as Control
+	if done == null or done.get_index() == 0:
+		return
+	var giver := _command_row.get_child(done.get_index() - 1) as Control
+	if giver == null or not giver.visible or _slot_buttons.has(giver):
+		return
+	var wide: float = giver.get_meta(&"row_wide", giver.custom_minimum_size.x)
+	giver.set_meta(&"row_wide", wide)
+	var room := _sideboard_rect().end.x - _command_row.position.x
+	var others := _command_row.get_combined_minimum_size().x - giver.get_combined_minimum_size().x
+	giver.custom_minimum_size.x = clampf(room - others, minf(ROW_GIVE_LEAST, wide), wide)
+	_command_row.size.x = room
 
 
 ## The strip told of [param card_name]; "" (or a card the registry lacks)
@@ -819,6 +884,49 @@ func worth_lines(card_name: String) -> Array[String]:
 		words += " · to sell %d" % maxi(owned - held, 0)
 	lines.append(words)
 	return lines
+
+
+## THE HANDICAPS' WARNING, WHOLE AND KEPT (the smoothness campaign of
+## 2026-12-07, smoothshell F1). Said in the status well as the builder opens
+## and after a sale (the owner's pick B), it was cut to the well's one line
+## at 1280 × 800 — "Your handicaps leave you no card to stake: the…" — and
+## gone four seconds later; the well cannot hold its three lines there (120
+## px for the Stats, the complaint and the well under the Showcase). The
+## worth strip, a line as wide as the deck, holds [param warn] whole in its
+## free room until the next look finds it no longer holds; "" takes it away.
+## The well still says it at those moments, its whole line on the well's
+## tooltip ([method _tip_the_well]).
+func _show_stakes(warn: String) -> void:
+	_stakes_said = warn
+	if _stakes_line == null:
+		return
+	_stakes_line.text = warn
+	_stakes_line.tooltip_text = warn
+	_stakes_line.visible = warn != ""
+
+
+## The well's line, and its tooltip: the whole line while it carries the
+## handicaps' warning (the well shows one or two of its lines).
+func _say(text: String, warning := false) -> void:
+	super._say(text, warning)
+	_tip_the_well()
+
+
+func _process(delta: float) -> void:
+	super._process(delta)
+	if _status_label != null and _status_timer <= 0.0 and _status_label.tooltip_text != "" and not looking:
+		_tip_the_well()
+
+
+## The well's tooltip as its line stands ([method _say], and the line at
+## rest after its few seconds): the whole line when it holds the warning,
+## none otherwise; out here [constant LOOK_WHY], as it was.
+func _tip_the_well() -> void:
+	if looking or _status_label == null:
+		return
+	var whole := _stakes_said != "" and _status_label.text.contains(_stakes_said)
+	_status_label.tooltip_text = _status_label.text if whole else ""
+	_status_label.mouse_filter = Control.MOUSE_FILTER_PASS if whole else Control.MOUSE_FILTER_IGNORE
 
 
 # ------------------------------------------------- looking only (F1) --

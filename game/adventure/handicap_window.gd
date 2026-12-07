@@ -21,12 +21,26 @@ extends Control
 ## packs but the lands ([method Handicaps.pickable]), a tick each — ticked,
 ## barred — a name box to find one, Barred only to see the list, Allow all,
 ## and Done back to the handicaps. [ours]
+##
+## ITS ROWS ARE MADE ONCE (the smoothness campaign of 2026-12-07, F3: the
+## list of 3,537 cards was made again as the page opened, at the first letter
+## in the name box and as it was cleared — 70-110 ms each, the most of it
+## laying out every row's words): a few each frame while the handicaps are up
+## ([method _process], [method _make_rows]), the rest as the page opens, and
+## kept ([member _items]). The name box and Barred only take the rows they
+## leave out of the list and put the others back in order ([method
+## _fill_cards]); a row out of the list is freed with the window. The same
+## frames read every card's rarity ahead of a first Pauper or Peasant
+## ([method Handicaps.rarest], 84 ms the first time).
 
 signal changed
 ## A challenge code was used — the seed, the hero's color, the difficulty
 ## and Ironman changed with the handicaps — or an empty seed was filled to
 ## copy one: the Embark shows them again.
 signal challenge_taken
+## A challenge code was used (only that; [signal challenge_taken] follows):
+## its Ironman is the player's choice.
+signal code_taken
 ## The window closed (Done, Escape): the Embark puts the keys back on its
 ## button.
 signal closed
@@ -83,6 +97,8 @@ const RARITY_LINES := {"": "Cards of every rarity.",
 const CODE_LINE := "Your world seed, color, difficulty, Ironman and handicaps in one code: copy it to share, or paste a friend's and press Use. Your hero, Campaign Settings and packs stay your own."
 const CODE_COPIED := "Copied. A friend pastes it here and presses Use."
 const CODE_TAKEN := "Challenge taken: %s"
+## Paste with no text on the clipboard ([method paste_code]).
+const NOTHING_TO_PASTE := "Nothing to paste: the clipboard holds no text."
 ## The cards the handicaps leave ([method Handicaps.allowed_count]), and the
 ## word when they leave few.
 const ALLOWED_LINE := "Your handicaps leave %d of the %d cards that are not lands for your deck."
@@ -108,6 +124,11 @@ const BARRED_ONLY := "Barred only"
 const LIST_MOST := 8000
 ## The pause after a key in the name box before the list is filled again.
 const TYPING_PAUSE := 0.15
+## How long a frame may spend making the cards' rows and reading rarities
+## ahead ([method _process]), and how many rows are made between two looks
+## at the clock (their words laid out together).
+const STEP_BUDGET_USEC := 3000
+const ROWS_A_BATCH := 40
 const NOT_INSTALLED := "(not installed)"
 const LIST_FULL := "Your list holds %d cards, the most it may."
 const WIPE_ASK := "Allow the %s on your list again?"
@@ -129,7 +150,11 @@ var _rarity: OptionButton
 var _allowed: Label
 var _code: LineEdit
 var _copy: Button
+var _paste: Button
 var _use: Button
+## Tests: what Paste reads in place of the system's clipboard (a Callable
+## answering a String); unset, the clipboard.
+var clipboard_reader := Callable()
 ## The challenge row's line says something of its own (copied, taken, not a
 ## code) until the choices next change.
 var _code_said := ""
@@ -141,6 +166,13 @@ var _barred_only: CheckBox
 var _tree: Tree
 var _count: Label
 var _rows_cache: Array[Dictionary] = []
+## The cards' rows made, by name: in the list or out of it, never made
+## again ([method _make_rows]).
+var _items := {}
+## How far through [member _rows_cache] the rows are made, and the rarities
+## read ahead ([method _process]).
+var _made_up_to := 0
+var _rarities_up_to := 0
 var _typing: Timer
 var _asking: OriginalDialog
 ## The button whose question [member _asking] is (the keys go back to it).
@@ -167,6 +199,8 @@ func _ready() -> void:
 	_build_handicaps()
 	_build_cards()
 	show_choices()
+	# The rows are made ahead only while the handicaps are up ([method open]).
+	set_process(false)
 
 
 # ------------------------------------------------------- the handicaps --
@@ -233,17 +267,17 @@ func _build_handicaps() -> void:
 		ring.append(_choice(base))
 	ring.append_array([_code, _none, _done])
 	_fence(ring)
-	# The code's row: Left and Right walk the box and its two buttons.
-	var across: Array[Control] = [_code, _copy, _use]
+	# The code's row: Left and Right walk the box and its three buttons.
+	var across: Array[Control] = [_code, _copy, _paste, _use]
 	for i in across.size():
 		var here := across[i]
 		here.focus_neighbor_left = here.get_path_to(across[(i - 1 + across.size()) % across.size()])
 		here.focus_neighbor_right = here.get_path_to(across[(i + 1) % across.size()])
-	for button in [_copy, _use]:
+	for button in [_copy, _paste, _use]:
 		(button as Control).focus_neighbor_top = (button as Control).get_path_to(_choice(ROWS[-1]))
 		(button as Control).focus_neighbor_bottom = (button as Control).get_path_to(_none)
-	# Tab walks the box, Copy, Use, then None (and back).
-	var tabs: Array[Control] = [_code, _copy, _use, _none]
+	# Tab walks the box, Copy, Paste, Use, then None (and back).
+	var tabs: Array[Control] = [_code, _copy, _paste, _use, _none]
 	for i in tabs.size() - 1:
 		tabs[i].focus_next = tabs[i].get_path_to(tabs[i + 1])
 		tabs[i + 1].focus_previous = tabs[i + 1].get_path_to(tabs[i])
@@ -291,7 +325,7 @@ func _choice(base: String) -> Control:
 
 
 ## THE CHALLENGE CODE'S ROW: the code in a box (the choices' own, or a
-## friend's pasted), Copy and Use, and its line.
+## friend's pasted), Copy, Paste and Use, and its line.
 func _build_code_row() -> Control:
 	var line := HBoxContainer.new()
 	line.add_theme_constant_override("separation", 10)
@@ -309,6 +343,12 @@ func _build_code_row() -> Control:
 	_copy.name = "CopyCode"
 	_copy.pressed.connect(copy_code)
 	line.add_child(_copy)
+	# Paste, for a handheld's on-screen keyboard, which has no Paste key
+	# (the smoothness campaign of 2026-12-07, F8).
+	_paste = OriginalDialog.button("Paste", Vector2(100, 28))
+	_paste.name = "PasteCode"
+	_paste.pressed.connect(paste_code)
+	line.add_child(_paste)
 	_use = OriginalDialog.button("Use", Vector2(100, 28))
 	_use.name = "UseCode"
 	_use.pressed.connect(func() -> void: use_code(_code.text))
@@ -454,6 +494,29 @@ func copy_code() -> void:
 	_say("ChallengeCode", _code_said)
 
 
+## A FRIEND'S CODE PASTED from the clipboard into the code's box — for a
+## handheld's on-screen keyboard, which has no Paste key (the smoothness
+## campaign of 2026-12-07, F8) — and the keys on Use. The clipboard is
+## anyone's (a chat, a page): its text is cut to what the box holds
+## ([constant ChallengeCode.LONGEST]) and read as a field reads a paste — no
+## control characters, no blanks around it; Use then reads it as any code
+## typed ([method use_code]). No text there: the box keeps what it holds,
+## and the line says so.
+func paste_code() -> void:
+	var clip := String(clipboard_reader.call()) if clipboard_reader.is_valid() else DisplayServer.clipboard_get()
+	var text := clip.left(ChallengeCode.LONGEST * 2).strip_escapes().strip_edges().left(ChallengeCode.LONGEST)
+	if text == "":
+		_code_said = NOTHING_TO_PASTE
+		_say("ChallengeCode", _code_said)
+		return
+	var shown := _paste.has_focus(true)
+	_code.text = text
+	_code_said = ""
+	_say("ChallengeCode", CODE_LINE)
+	# The next step's button, its ring shown as the press's was.
+	_use.grab_focus(not shown)
+
+
 ## THE CODE [param code] USED: read ([method ChallengeCode.read]) — a code
 ## that checks out puts its seed, color, difficulty, Ironman and handicaps
 ## on [member setup] and says so; any other words say why, and change
@@ -482,6 +545,7 @@ func _take_code(taken: Dictionary) -> void:
 	_code_said = CODE_TAKEN % ChallengeCode.said(taken)
 	_say("ChallengeCode", _code_said)
 	changed.emit()
+	code_taken.emit()
 	challenge_taken.emit()
 
 
@@ -573,6 +637,12 @@ func open() -> void:
 	_dialog.fit_height()
 	_dialog.keep_on_screen()
 	_choice(ROWS[0]).grab_focus()
+	# The cards' rows made, and the rarities read, a few each frame from the
+	# next ([method _process]).
+	_rows_cache = _card_rows()
+	_made_up_to = 0
+	_rarities_up_to = 0
+	set_process(true)
 
 
 ## Done (or Escape): the cards' page goes back to the handicaps, the
@@ -769,20 +839,15 @@ func _build_cards() -> void:
 	back.pressed.connect(close_cards)
 	add_child(_cards_dialog)
 	_fence([_find, _barred_only, _tree, allow, back])
+	# One root for good: the rows are taken out of it and put back.
+	_tree.create_item()
 
 
 ## THE CARDS' PAGE OPENS in place of the handicaps: the list filled, the
 ## keyboard in the name box.
 func open_cards() -> void:
-	_rows_cache = Handicaps.pickable(packs)
-	# A card on the list whose pack is not installed now: listed still, so
-	# it can be allowed again.
-	var known := {}
-	for row in _rows_cache:
-		known[String(row["name"])] = true
-	for card_name in Handicaps.excluded(setup.handicaps):
-		if not known.has(card_name):
-			_rows_cache.append({"name": card_name, "where": NOT_INSTALLED})
+	_rows_cache = _card_rows()
+	_made_up_to = 0
 	_dialog.visible = false
 	_cards_dialog.visible = true
 	_fill_cards()
@@ -823,25 +888,126 @@ func listed() -> Array[String]:
 	return out
 
 
+## THE ROWS THE LIST SHOWS NOW ([method listed]), in its order, each ticked
+## when barred: every row taken out of the list, then those it lists put
+## back — the rows made once ([method _make_rows]), none made again.
 func _fill_cards() -> void:
 	if _tree == null:
 		return
-	_tree.clear()
-	var root := _tree.create_item()
+	_make_rows()
+	var root := _tree.get_root()
 	var barred := Handicaps.excluded(setup.handicaps)
-	var where := {}
-	for row in _rows_cache:
-		where[String(row["name"])] = String(row["where"])
+	var ticked := {}
+	for card_name in barred:
+		ticked[card_name] = true
+	# None chosen after, as a list made afresh had none.
+	var chosen := _tree.get_selected()
+	if chosen != null:
+		chosen.deselect(0)
+	var child := root.get_first_child()
+	while child != null:
+		var next := child.get_next()
+		root.remove_child(child)
+		child = next
 	for card_name in listed():
-		var item := _tree.create_item(root)
+		var item: TreeItem = _items.get(card_name)
+		if item == null:
+			continue
+		item.set_checked(0, ticked.has(card_name))
+		root.add_child(item)
+	_count.text = "%d card%s barred by you" % [barred.size(), "" if barred.size() == 1 else "s"]
+
+
+## The cards the page lists: every card a player may bar ([method
+## Handicaps.pickable]) — and a card on the list whose pack is not installed
+## now, listed still, so it can be allowed again.
+func _card_rows() -> Array[Dictionary]:
+	var rows := Handicaps.pickable(packs)
+	var known := {}
+	for row in rows:
+		known[String(row["name"])] = true
+	for card_name in Handicaps.excluded(setup.handicaps):
+		if not known.has(card_name):
+			rows.append({"name": card_name, "where": NOT_INSTALLED})
+	return rows
+
+
+## THE ROWS OF [member _rows_cache] MADE that are not yet ([member _items]),
+## from [member _made_up_to] on — every one, or with [param until] (a
+## [method Time.get_ticks_usec]) a batch at a time until then, each batch's
+## words laid out at once so the page's opening does not ([method
+## Tree.get_item_area_rect] measures them). A row made is put at the end of
+## the list ([method _fill_cards] orders them). True when every row is made.
+func _make_rows(until := -1) -> bool:
+	var root := _tree.get_root()
+	var made: TreeItem = null
+	var batch := 0
+	while _made_up_to < _rows_cache.size():
+		var row := _rows_cache[_made_up_to]
+		_made_up_to += 1
+		var card_name := String(row["name"])
+		var where := String(row["where"])
+		var item: TreeItem = _items.get(card_name)
+		if item != null:
+			# The same card from another place now (the packs changed).
+			if item.get_text(1) != where:
+				item.set_text(1, where)
+			continue
+		item = _tree.create_item(root)
 		item.set_cell_mode(0, TreeItem.CELL_MODE_CHECK)
 		item.set_text(0, card_name)
-		item.set_checked(0, barred.has(card_name))
 		item.set_editable(0, true)
 		item.set_metadata(0, card_name)
-		item.set_text(1, String(where.get(card_name, "")))
+		item.set_text(1, where)
 		item.set_custom_color(1, OriginalDialog.CHOICE * Color(1, 1, 1, 0.7))
-	_count.text = "%d card%s barred by you" % [barred.size(), "" if barred.size() == 1 else "s"]
+		_items[card_name] = item
+		made = item
+		batch += 1
+		if until >= 0 and batch >= ROWS_A_BATCH:
+			_tree.get_item_area_rect(made, 0)
+			batch = 0
+			if Time.get_ticks_usec() >= until:
+				return _made_up_to >= _rows_cache.size()
+	if until >= 0 and made != null and batch > 0:
+		_tree.get_item_area_rect(made, 0)
+	return true
+
+
+## Whether every row of the cards' page is made (a test).
+func cards_made() -> bool:
+	return _made_up_to >= _rows_cache.size() and not _rows_cache.is_empty()
+
+
+## THE FRAMES WHILE THE HANDICAPS ARE UP: the cards' rows made ([method
+## _make_rows]), then every card's rarity read ([method Handicaps.rarest]) —
+## a few milliseconds a frame ([constant STEP_BUDGET_USEC]) — so neither the
+## page's opening nor a first Pauper or Peasant waits for them. Off once
+## done, and while the window is shut.
+func _process(_delta: float) -> void:
+	if not visible:
+		set_process(false)
+		return
+	var until := Time.get_ticks_usec() + STEP_BUDGET_USEC
+	if not _make_rows(until):
+		return
+	while _rarities_up_to < _rows_cache.size():
+		var card_name := String(_rows_cache[_rarities_up_to]["name"])
+		_rarities_up_to += 1
+		if CardRegistry.has_card(card_name):
+			Handicaps.rarest(card_name)
+		if _rarities_up_to % ROWS_A_BATCH == 0 and Time.get_ticks_usec() >= until:
+			return
+	set_process(false)
+
+
+## The rows out of the list are not the tree's to free: freed with the
+## window.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		for item: Variant in _items.values():
+			if is_instance_valid(item) and (item as TreeItem).get_parent() == null:
+				(item as TreeItem).free()
+		_items.clear()
 
 
 func _on_ticked() -> void:

@@ -242,7 +242,8 @@ func duel_host() -> WorldDuels:
 ## the lair's end — nothing lost, nothing won.
 func _after_duel(report: DuelReport) -> void:
 	duel_spoils = LairDuels.settle(player, duel_setup, report, _duel != null and _duel.conceded)
-	# IRONMAN: the result kept in the save at once ([method Ironman.end_duel]).
+	# IRONMAN: the result kept in the save now ([method Ironman.end_duel], on
+	# the save's worker).
 	Ironman.end_duel(player, "settled", IronmanDuels.save_of(get_parent()))
 	visible = true
 	show_cards([])

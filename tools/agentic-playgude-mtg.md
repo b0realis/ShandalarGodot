@@ -248,6 +248,9 @@ The MCP door's `referee_*` tools put a seat at a table the engine referees;
   targets from the opponent's board, not from hope.
 - **`attack_bands` only at declare-attackers.** A band is declared with the
   attack; at any other decision the field is refused.
+- **Look cards up together.** `cards` takes every name at once, and a call
+  starts the engine (seconds); an answer already given comes back at once
+  while the packs and the game's settings stay as they were.
 - **Pass with `until`, and treat every stop as a place to act.** A sequence of
   passes through `referee_act {action: "pass", until: ...}` (`play`, `main`,
   `turn`, `end`, `respond`) is answered as a real player would play it: the referee halts
@@ -1646,7 +1649,8 @@ DeckLab/deck_lab.sh --help
 ```
 
 For experiments, use `--no-elo` and a new output location as documented by the
-tool. Do not overwrite older results or pollute a persistent rating ledger with
+tool. More than four `--jobs` (the MCP `jobs`) in one process is slower, not
+faster; `--procs` is where the speed is. Do not overwrite older results or pollute a persistent rating ledger with
 repeated development trials. Choose rules, card packs, pilot profiles, mulligan
 settings and sideboarding to match the intended use; headless defaults need
 not match a GUI duel. Deck Lab measures its configured pilots, not every possible

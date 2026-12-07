@@ -464,7 +464,7 @@ ENVIRONMENT
 
 EXAMPLES
   DeckLab/deck_lab.sh --deck-a white_knights.deck --deck-b big_green.deck --games 10000
-  DeckLab/deck_lab.sh --deck-a my_brew.deck --gauntlet decks/ --games 10000 --jobs 8
+  DeckLab/deck_lab.sh --deck-a my_brew.deck --gauntlet decks/ --games 10000
   DeckLab/deck_lab.sh --deck-a my_brew.deck --gauntlet decks/ --group originals --games 1000
   DeckLab/deck_lab.sh --matrix decks/ --games 2000
   DeckLab/deck_lab.sh --deck-a a.deck --deck-b b.deck --profile-b apprentice --no-elo
@@ -852,6 +852,12 @@ func _main(argv: PackedStringArray) -> int:
 	# `matchups.csv` is byte-identical at every job count, which is what
 	# made it safe to move.
 	var jobs: int = opts.jobs if opts.jobs > 0 else mini(4, OS.get_processor_count())
+	# SAID WHERE IT IS ASKED (smoothness campaign 2026-12-07): an explicit
+	# --jobs over 4 plays as asked — the games are the same at any count —
+	# with a note on stderr ([method jobs_note]).
+	var slower := jobs_note(int(opts.jobs))
+	if slower != "":
+		printerr(slower)
 	# A `--gauntlet` of one deck is a gauntlet (2026-09-26): the mode
 	# names what was asked, not how many pairs it came to, so a
 	# `--gauntlet decks/` folder holding one deck writes the gauntlet's
@@ -2866,6 +2872,24 @@ static func enable_packs(ids: Array) -> String:
 	if not missing.is_empty():
 		return "could not enable %s" % ", ".join(PackedStringArray(missing))
 	return ""
+
+
+## The threads past which one process plays slower, not faster ([method jobs_note]).
+const JOBS_PLATEAU := 4
+
+
+## The note for `--jobs` [param asked] ("" at [constant JOBS_PLATEAU] or
+## fewer, and for 0, the default). Measured 2026-12-07: a 240-game matrix
+## (five decks, `--procs 1`) took 111 s on one thread, 64 s on four and
+## 196 s on eight — every plain GDScript call costing ~25 times as much on
+## each of eight threads — and wrote the same matchups.csv each time. Not
+## clamped: the line is played as it was asked.
+static func jobs_note(asked: int) -> String:
+	if asked <= JOBS_PLATEAU:
+		return ""
+	return ("deck_lab: --jobs %d: more than %d threads in one process plays slower, not faster "
+		+ "(a 240-game run took 64 s on 4 threads and 196 s on 8); the results are the same at any "
+		+ "count — --procs N is where the speed is") % [asked, JOBS_PLATEAU]
 
 
 ## The packs actually on for this process — `--packs` or the game's own

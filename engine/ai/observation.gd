@@ -69,13 +69,51 @@ static func _card(card: CardInstance, known: bool) -> Dictionary:
 
 static func _values(object: Object) -> Dictionary:
 	var out: Dictionary = {}
-	for property in object.get_property_list():
-		if not (int(property["usage"]) & PROPERTY_USAGE_SCRIPT_VARIABLE): continue
-		var value: Variant = object.get(property["name"])
+	for property_name in _script_variables(object):
+		var value: Variant = object.get(property_name)
 		if _is_value(value):
-			out[String(property["name"])] = value.duplicate(true) \
+			out[String(property_name)] = value.duplicate(true) \
 				if value is Array or value is Dictionary else value
 	return out
+
+
+## [param object]'s script variables by name, in [method Object.get_property_list]'s
+## order — listed once per script (smoothness campaign 2026-12-07): the
+## list was asked of every visible card, 0.18 ms each for a card's 183
+## properties, and a Sorcerer's or Wizard's cast plan keyed its cache with
+## 15–41 ms of it ([method key]). The same names in the same order, so the
+## key's text is what it was. An object without a script is listed afresh.
+static func _script_variables(object: Object) -> Array:
+	var script: Script = object.get_script()
+	if script == null:
+		return _listed(object)
+	var id := script.get_instance_id()
+	# The whole lookup under the lock (UndoLog.record_object's pattern):
+	# the Deck Lab plays its games on several threads, and a Dictionary is
+	# not safe to read while another thread writes it.
+	_names_lock.lock()
+	var names: Variant = _names_by_script.get(id)
+	if names == null:
+		names = _listed(object)
+		names.make_read_only()   # shared by every thread that reads it
+		_names_by_script[id] = names
+	_names_lock.unlock()
+	return names
+
+
+static func _listed(object: Object) -> Array:
+	var names: Array = []
+	for property in object.get_property_list():
+		if int(property["usage"]) & PROPERTY_USAGE_SCRIPT_VARIABLE:
+			names.append(property["name"])
+	return names
+
+
+## Script instance id -> its variable names ([method _script_variables]).
+## Names only, never an object (CONTRIBUTING.md: no static holds a card).
+static var _names_by_script: Dictionary = {}
+## Guards [member _names_by_script], reads included.
+static var _names_lock := Mutex.new()
 
 
 static func _is_value(value: Variant) -> bool:

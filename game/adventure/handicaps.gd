@@ -145,9 +145,26 @@ static var _rarest_at := -1
 ## dictionary: a value is replaced, never changed in place — [method
 ## cleaned]) and the registry's revision (the optimization pass of
 ## 2026-12-06: a trader's long list asked again on every row and slice).
+## The answers themselves are kept by what a verdict reads ([method
+## _verdict_key], [member _tables]): a dictionary that differs only in At
+## most 60 cards, One copy, No mulligans or the Bazaar's one card — or comes
+## back to handicaps judged before — finds them judged (the smoothness
+## campaign of 2026-12-07, F4: every tick in the Handicap window made a new
+## dictionary and judged all 3,537 cards again, 15-25 ms). These statics are
+## the main thread's: the adventure's screens and panes ask them; no Deck Lab
+## duel reaches a handicap.
 static var _verdicts := {}
 static var _verdicts_of: Variant = null
 static var _verdicts_at := -1
+## The verdict tables by [method _verdict_key], for the registry's revision
+## [member _tables_at]; the oldest let go past [constant TABLES_MOST].
+static var _tables := {}
+static var _tables_at := -1
+const TABLES_MOST := 6
+## [method allowed_count]'s answers by its key (the verdicts' key, the packs,
+## the registry's revision).
+static var _counts := {}
+const COUNTS_MOST := 16
 ## [method pickable]'s rows, for the packs and the registry they were made
 ## for.
 static var _pickable: Array[Dictionary] = []
@@ -347,7 +364,7 @@ static func refusal(handicaps: Dictionary, card_name: String) -> String:
 	if handicaps.is_empty():
 		return ""
 	if not is_same(handicaps, _verdicts_of) or _verdicts_at != CardRegistry.revision:
-		_verdicts = {}
+		_verdicts = _table(_verdict_key(handicaps))
 		_verdicts_of = handicaps
 		_verdicts_at = CardRegistry.revision
 	if _verdicts.has(card_name):
@@ -355,6 +372,32 @@ static func refusal(handicaps: Dictionary, card_name: String) -> String:
 	var said := _judged(handicaps, card_name)
 	_verdicts[card_name] = said
 	return said
+
+
+## WHAT A VERDICT READS of [param handicaps] ([method _judged]): the flags that
+## bar cards by name or text, the rarity, the deck's color and the player's
+## own list — never At most 60 cards, One copy, No mulligans nor the Bazaar's
+## one card, which bar no card by itself. A new handicap that bars cards adds
+## its part here.
+static func _verdict_key(handicaps: Dictionary) -> Array:
+	# The list copied: a key must not change under the table it finds.
+	var own: Variant = handicaps.get(EXCLUDED, [])
+	return [on(handicaps, NO_POWER_NINE), on(handicaps, NO_HYPNOTIC_SPECTER), on(handicaps, NO_DARK_RITUAL),
+		on(handicaps, NO_ANTE_CARDS), rarity(handicaps), deck_color(handicaps),
+		(own as Array).duplicate() if own is Array else []]
+
+
+## The verdict table for [param key] ([method _verdict_key]), made empty the
+## first time; every table let go when the registry changed.
+static func _table(key: Array) -> Dictionary:
+	if _tables_at != CardRegistry.revision:
+		_tables = {}
+		_tables_at = CardRegistry.revision
+	if not _tables.has(key):
+		if _tables.size() >= TABLES_MOST:
+			_tables.erase(_tables.keys()[0])
+		_tables[key] = {}
+	return _tables[key]
 
 
 ## [method refusal] worked out.
@@ -648,7 +691,15 @@ static func pickable(packs: Array) -> Array[Dictionary]:
 ## all)` — the window's word on handicaps chosen together (Colorless only,
 ## Pauper and One copy leave few). Only the cards the game knows now are
 ## counted: a pack's card not yet read has no color or rarity to judge.
+## Kept by what the verdicts read ([method _verdict_key]), the packs and the
+## registry's revision: a tick that changes no verdict counts nothing again
+## (the smoothness campaign of 2026-12-07, F4).
 static func allowed_count(handicaps: Dictionary, packs: Array) -> Vector2i:
+	var sorted_packs := packs.duplicate()
+	sorted_packs.sort()
+	var key := [_verdict_key(handicaps), sorted_packs, CardRegistry.revision]
+	if _counts.has(key):
+		return _counts[key]
 	var all := 0
 	var allowed := 0
 	for row in pickable(packs):
@@ -658,6 +709,9 @@ static func allowed_count(handicaps: Dictionary, packs: Array) -> Vector2i:
 		all += 1
 		if refusal(handicaps, card_name) == "":
 			allowed += 1
+	if _counts.size() >= COUNTS_MOST:
+		_counts.clear()
+	_counts[key] = Vector2i(allowed, all)
 	return Vector2i(allowed, all)
 
 

@@ -639,6 +639,8 @@ const DAMAGE_TARGET_PROMPT := "Select damage card."
 func _on_done() -> void:
 	if _toss_active:
 		return   # the table is not in play yet (see _run_coin_toss)
+	if _question_holds_duel():
+		return   # the duel stands still while it asks (smoothness 2026-12-07, duel 3)
 	if mode == Mode.TARGETING:
 		_finish_target_slot()   # "that's all the targets I want"
 	elif mode == Mode.ATTACKERS or mode == Mode.BLOCKERS:
@@ -797,6 +799,7 @@ func _ready() -> void:
 	_new_game()
 	# After the deal, when the seats are known ([method _debug_win_seat]).
 	_build_debug_win_line()
+	_sync_window_close()   # smoothness 2026-12-07, duel 6
 
 
 # ================================================================ game glue --
@@ -1112,6 +1115,9 @@ func _sees_private_log(seat: int) -> bool:
 ## the set with a SUNKEN bevel: the duel's verdict is carved in, not
 ## raised. The Situation Bar carries the same words behind it.
 func _on_game_over(winner_id: int) -> void:
+	# The window's close is the game's own again (smoothness 2026-12-07,
+	# duel 6): a duel over is finished and saved by the close, as before.
+	_claim_window_close(false)
 	# f-minihelp: the duel's end is what the player sees next — a mini help
 	# still up (the other seat conceded at an SGManalink table) closes.
 	if mini_help_open():
@@ -1445,6 +1451,12 @@ func _play_sfx(key: String) -> void:
 		_audio.play(key)
 
 
+## Stop the sound [param key] where it plays (a row of the shuffle hurried).
+func _stop_sfx(key: String) -> void:
+	if _audio != null:
+		_audio.stop(key)
+
+
 ## The duel's tune. The original has exactly ONE — `Dueltune.wav`, which
 ## `Shandalar.exe`'s resource list names as `x:sound\dueltune.wav` beside
 ## the twenty `LocMus` location tracks the ADVENTURE and the deck builder
@@ -1581,7 +1593,8 @@ func shuffle_fan_wanted() -> bool:
 
 ## THE OPENING SHUFFLE, SEEN ([ShuffleFan]): `Shuffle.wav` and a row of
 ## card backs out of each library and back, about a second, over the
-## table and taking no input (the toss's `_toss_active` holds the table).
+## table, which takes no input (the toss's `_toss_active` holds it); a
+## press ends the row, and its sound (duel 5, [method ShuffleFan.hurry]).
 ## A library not drawn yet lays nothing; the sound plays all the same.
 func _run_shuffle_fan() -> void:
 	_play_sfx("sfx_shuffle")
@@ -1594,6 +1607,9 @@ func _run_shuffle_fan() -> void:
 	if piles.is_empty():
 		return
 	var fan := ShuffleFan.new()
+	# A press ends the row, and its sound with it, as the coin's does
+	# (smoothness 2026-12-07, duel 5).
+	fan.hurried.connect(_stop_sfx.bind("sfx_shuffle"))
 	add_child(fan)
 	# Held by the Pause window like the toss (campaign 2026-12-07, duel F1);
 	# from its first frame when the window is up already.
@@ -2026,7 +2042,7 @@ func _phase_status_message() -> String:
 # ============================================================= interactions --
 
 func _on_card_clicked(inst: CardInstance) -> void:
-	if game.game_over or _toss_active:
+	if game.game_over or _toss_active or _question_holds_duel():   # smoothness 2026-12-07, duel 3
 		return
 	if inst.zone == Mtg.Zone.HAND and not _may_see_hand(inst.controller_id):
 		return
@@ -3667,7 +3683,7 @@ func _payment_pool_state() -> Array:
 ## Auto-cast [param inst] — the second click of a left double-click on a
 ## card in hand.
 func _auto_cast(inst: CardInstance) -> void:
-	if game == null or game.game_over or _toss_active:
+	if game == null or game.game_over or _toss_active or _question_holds_duel():   # duel 3
 		return
 	if inst.zone != Mtg.Zone.HAND or not _is_human(inst.owner_id):
 		return
@@ -4213,6 +4229,7 @@ func _clear_pending(cast := false) -> void:
 ## freed screen for the rest of the session (2026-09-02). The screen puts
 ## the system cursor back on its way out, whichever way it leaves.
 func _exit_tree() -> void:
+	_claim_window_close(false)   # smoothness 2026-12-07, duel 6: as it was found
 	Subgame.drop(game)   # a sub-battle left unfinished goes with the screen
 	if _public_archive != null:
 		_public_archive.close()
@@ -5894,6 +5911,13 @@ func _on_pass() -> void:
 	# here: Done closes a target slot there ([method _on_done]), the reason
 	# the bar stays clickable over the graveyard view.
 	if _modal_open():
+		return
+	# NOR UNDER THE QUESTION whether to give the duel up (smoothness campaign
+	# 2026-12-07, duel 3): the duel stands still while it asks ([method
+	# _question_holds_duel]), but a Done reached under it — the keys walked
+	# out of the question onto the bar, or a click — passed priority, and
+	# the computer played on from the pass once the question closed.
+	if _question_holds_duel():
 		return
 	if mode == Mode.NORMAL and _is_human(game.priority_player):
 		if config.private_hotseat():
@@ -7686,7 +7710,8 @@ static func paused_message(step: int) -> String:
 ## Order a run to one icon — the manual's *"click on the icon for that
 ## phase"*. [param bar] is a [enum PhaseStops.Bar].
 func _order_run_to(half: int, bar: int, slot: int) -> void:
-	if mode != Mode.NORMAL or game.game_over or _toss_active or _modal_open():
+	if mode != Mode.NORMAL or game.game_over or _toss_active or _modal_open() \
+			or _question_holds_duel():   # smoothness 2026-12-07, duel 3
 		return
 	_run_to = [half, bar, slot]
 	_begin_advance(Advance.RUN_TO)
@@ -7704,7 +7729,8 @@ func _order_done_advance() -> void:
 ## for: our Done button passes priority exactly once, Run to aims at a
 ## named destination, and this simply leaves the phase it is standing in.
 func _order_next_phase() -> void:
-	if mode != Mode.NORMAL or game.game_over or _toss_active or _modal_open():
+	if mode != Mode.NORMAL or game.game_over or _toss_active or _modal_open() \
+			or _question_holds_duel():   # smoothness 2026-12-07, duel 3
 		return
 	_run_to = []
 	_begin_advance(Advance.NEXT_PHASE)
@@ -7803,7 +7829,7 @@ func _auto_skip_applies() -> bool:
 
 ## The Skip button: the order described at [constant SKIP_OFFER].
 func _order_skip_combat() -> void:
-	if not _skip_offer_applies():
+	if not _skip_offer_applies() or _question_holds_duel():   # duel 3
 		return
 	_begin_advance(Advance.SKIP_COMBAT)
 
@@ -8776,6 +8802,7 @@ func _refresh() -> void:
 	var perf_start := PerfLog.now()
 	_settle_hotseat_priority()
 	_sync_hotseat()
+	_sync_window_close()   # smoothness 2026-12-07, duel 6
 	_note_chain_held()   # campaign 2026-12-02, duel F1
 	_show_waiting_reveals()
 	_drop_departed_mana_marks()
@@ -9527,7 +9554,7 @@ func _on_territory_input(event: InputEvent, pid: int) -> void:
 	# Not under a centre popup (the X dialog has no scrim, and `Go to:`
 	# used to pass priority with a half-built cast hanging), and not
 	# under the coin toss, where Concede ended a duel that had not begun.
-	if _toss_active or _modal_open():
+	if _toss_active or _modal_open() or _question_holds_duel():   # duel 3
 		return
 	var mb := event as InputEventMouseButton
 	if mb.button_index == MOUSE_BUTTON_RIGHT:
@@ -10280,9 +10307,10 @@ func _close_reveal_window() -> void:
 #   3. nothing pending               -> Esc opens the Pause window.
 #
 # `Q` carries no 1997 duty at all, so it opens and closes unconditionally.
-# Neither key does anything under the coin toss and the opening hand,
-# which [method _unhandled_key_input] has refused every key since
-# 2026-09-02.
+# Under the splash, the coin toss and the opening hand the table refuses
+# every other key ([method _on_control], since 2026-09-02), but both of
+# these keep their Pause duty there (Q since 2026-10-12, b6-2; Esc, with
+# nothing to cancel, since the smoothness campaign of 2026-12-07, duel 4).
 
 ## Is the Pause window up? Public, because it is what "the duel is standing
 ## still" MEANS: [method _modal_open] counts it, so the automatic pass, the
@@ -10306,6 +10334,7 @@ func _open_pause() -> void:
 	# were unreachable through the whole opening hand.
 	if is_paused() or game == null:
 		return
+	_pause_focus = _focus_now()   # smoothness 2026-12-07, duel 4
 	var menu := DuelPause.new()
 	menu.z_index = 270          # over the splash's 260 and the toss's 250
 	# IN THE TREE FIRST, then built — `build` grabs focus for `Return to
@@ -10329,6 +10358,7 @@ func _open_pause() -> void:
 func _close_pause() -> void:
 	if child_order_changed.is_connected(_keep_pause_on_top):   # fx-code
 		child_order_changed.disconnect(_keep_pause_on_top)
+	var closing: Node = _pause_menu if is_instance_valid(_pause_menu) else null
 	if _pause_menu != null and is_instance_valid(_pause_menu):
 		_pause_menu.queue_free()
 	# Cleared BEFORE the refresh, and before the free actually happens:
@@ -10338,6 +10368,67 @@ func _close_pause() -> void:
 	_pause_menu = null
 	_hold_opening(false)   # the bug campaign c12, h4-8
 	_refresh()
+	_give_focus_back(_pause_focus, closing)   # smoothness 2026-12-07, duel 4
+	_pause_focus = []
+
+
+# --- smoothness campaign 2026-12-07, duel 4: the keys come back ---
+## WHAT HELD THE KEYS BEFORE THE WINDOW OPENED, and gets them back as it
+## closes. The Pause window takes the focus for `Return to game` and the
+## held duel's question for `Cancel`; closed, they gave it back to nothing,
+## so over the splash or the opening window Return and Space pressed no
+## `Go!`, no `Play first` — the player had to click, or wait out the
+## splash's five seconds. `[control, hidden]` (the ring hidden when the
+## mouse gave it, and so given back), or empty.
+var _pause_focus: Array = []
+var _leave_focus: Array = []
+
+
+## The control holding the keys now, as [member _pause_focus] keeps it.
+func _focus_now() -> Array:
+	if not is_inside_tree():
+		return []
+	var owner := get_viewport().gui_get_focus_owner()
+	if owner == null:
+		return []
+	return [weakref(owner), not owner.has_focus(true)]
+
+
+## Give the keys back to [param was] ([method _focus_now]) as [param
+## closing] goes — unless something outside it has taken them since, or the
+## old holder is gone, hidden or no longer takes the focus.
+func _give_focus_back(was: Array, closing: Node) -> void:
+	if was.size() != 2 or not is_inside_tree():
+		return
+	var owner := get_viewport().gui_get_focus_owner()
+	if owner != null and not (is_instance_valid(closing) and closing.is_ancestor_of(owner)):
+		return
+	var control := (was[0] as WeakRef).get_ref() as Control
+	if control == null or not control.is_inside_tree() or not control.is_visible_in_tree() \
+			or control.is_queued_for_deletion() or control.focus_mode == Control.FOCUS_NONE \
+			or (is_instance_valid(closing) and closing.is_ancestor_of(control)):
+		return
+	control.grab_focus(bool(was[1]))
+
+
+## THE KEYS STAY IN THE QUESTION (duel 3): its buttons point at each other
+## — the arrows and Tab go from one to the other and nowhere else — as the
+## choice lines' do ([method OriginalDialog.walk_lines]). Left from `Yes,
+## I'm sure` went to the Situation Bar's Done, and Return there passed
+## priority while the player was being asked whether to quit.
+static func _fence_buttons(ring: Array) -> void:
+	var count := ring.size()
+	for i in count:
+		var here: Control = ring[i]
+		var left: Control = ring[(i - 1 + count) % count]
+		var right: Control = ring[(i + 1) % count]
+		here.focus_neighbor_left = here.get_path_to(left)
+		here.focus_neighbor_right = here.get_path_to(right)
+		here.focus_neighbor_top = here.get_path_to(here)
+		here.focus_neighbor_bottom = here.get_path_to(here)
+		here.focus_previous = here.get_path_to(left)
+		here.focus_next = here.get_path_to(right)
+# --- end smoothness campaign 2026-12-07, duel 4 ---
 
 
 # --- the bug campaign c12, h4-8: Pause holds the splash and the coin ---
@@ -10357,6 +10448,15 @@ var _intro_counting := false
 ## Neither the coin nor the opening window starts while the window is up
 ## ([method _await_unpaused]). [method _close_pause] lets them all go on.
 func _hold_opening(hold: bool) -> void:
+	# A HELD DUEL'S QUESTION HOLDS IT TOO (smoothness campaign 2026-12-07,
+	# duel 2): Pause → `Exit game` (or `Return to main menu`, `Exit duel`)
+	# closes the window to ask, and the row, the coin and the opening window
+	# went on under the question — the opening window came up beneath it and
+	# took the focus, so a reflex Return meant for `Cancel` chose `Play
+	# first`, and a click on the question during the movie skipped the
+	# movie. The opening goes on only when neither is up.
+	if not hold and (is_paused() or leave_question_open()):
+		return
 	if _intro_overlay != null and is_instance_valid(_intro_overlay):
 		if hold:
 			_intro_counting = _intro_overlay.is_processing()
@@ -10374,10 +10474,10 @@ func _hold_opening(hold: bool) -> void:
 			else Node.PROCESS_MODE_INHERIT
 
 
-## Wait out an open Pause window (or the screen leaving the tree) before
-## the opening's next stage begins.
+## Wait out an open Pause window, or a held duel's question (duel 2 above),
+## or the screen leaving the tree, before the opening's next stage begins.
 func _await_unpaused() -> void:
-	while is_paused() and is_inside_tree():
+	while (is_paused() or leave_question_open()) and is_inside_tree():
 		await get_tree().process_frame
 # --- end the bug campaign c12, h4-8 ---
 
@@ -10483,10 +10583,79 @@ func _quit_asks_first() -> bool:
 
 ## Pause → `Quit`: the window's close (the bug pass of 2026-12-06) — every
 ## holder hears it first: an adventure's duel already over is finished and
-## its result saved, as the window's X does — then the program ends.
+## its result saved, as the window's X does — then the program ends. The
+## close it sends is not asked about again (duel 6 below).
 func _quit_game() -> void:
+	_let_window_close()
 	get_tree().root.propagate_notification(NOTIFICATION_WM_CLOSE_REQUEST)
+	_end_process()
+
+
+## Ends the process; a seam, so a test can count the quit instead.
+func _end_process() -> void:
 	get_tree().quit()
+
+
+# --- smoothness campaign 2026-12-07, duel 6: the window's close asks too ---
+## THE WINDOW'S CLOSE DURING AN IRONMAN DUEL STILL BEING PLAYED ASKS what
+## Pause → `Exit game` asks ([method _quit_asks_first]). The title bar's X,
+## Alt+F4 or Cmd+Q quit at once, and the next load settled the duel as
+## lost — the one click the 2026-12-07 fix took away from the Pause window.
+## On a desktop only: while such a duel is played this screen turns the
+## tree's `auto_accept_quit` off and answers the close itself with the same
+## question in the same window; a yes quits as before. On the duel's end,
+## or with the screen gone, the policy is handed back exactly as it was
+## found — and never taken when it was already off (the deck builder and
+## the draft session hold it so). Android's back and home and a killed
+## process are as they were; nothing changes outside a held Ironman duel.
+## True while THIS screen holds the window's close.
+var _holds_window_close := false
+
+
+## Take the window's close ([param claim]) or hand it back.
+func _claim_window_close(claim: bool) -> void:
+	if claim and not _holds_window_close and is_inside_tree() and get_tree().auto_accept_quit:
+		get_tree().auto_accept_quit = false
+		_holds_window_close = true
+	elif not claim and _holds_window_close:
+		_holds_window_close = false
+		if is_inside_tree():
+			get_tree().auto_accept_quit = true
+
+
+## Hold the window's close exactly while it should ask: an Ironman duel
+## played at a desktop's main table ([method _quit_asks_first]).
+func _sync_window_close() -> void:
+	_claim_window_close(_quit_asks_first() and subgame == null and OS.has_feature("pc"))
+
+
+## Let the window go: this table's hold and its main table's.
+func _let_window_close() -> void:
+	_claim_window_close(false)
+	if _subgame_owner != null and is_instance_valid(_subgame_owner):
+		_subgame_owner._claim_window_close(false)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and _holds_window_close:
+		_on_window_close_request()
+
+
+## The close asked, as Pause → `Exit game` asks — over a sub-battle by its
+## table, which has the keys. A duel no longer asking (over since the hold
+## was taken) lets the window go, as before.
+func _on_window_close_request() -> void:
+	if not _quit_asks_first() or not is_inside_tree():
+		_let_window_close()
+		_end_process()
+		return
+	var asker: DuelScreen = SubgameTable.table_of(self)
+	if asker == null:
+		asker = self
+	if asker.is_paused():
+		asker._close_pause()
+	asker._ask_to_leave(true, true)
+# --- end smoothness campaign 2026-12-07, duel 6 ---
 
 
 # --- Test hands (2026-10-19): the test's two ways on ---
@@ -10615,10 +10784,11 @@ func _ask_to_concede() -> void:
 	_concede_dialog = TerritoryMenu.concede_window()
 	if subgame != null:
 		SubgameTable.dress_concede(_concede_dialog)
-	_concede_dialog.add_button(TerritoryMenu.CONCEDE_CONFIRM) \
-		.pressed.connect(_confirm_concede)
+	var yes := _concede_dialog.add_button(TerritoryMenu.CONCEDE_CONFIRM)
+	yes.pressed.connect(_confirm_concede)
 	var cancel := _concede_dialog.add_button("Cancel")
 	cancel.pressed.connect(_cancel_concede)
+	_fence_buttons([yes, cancel])   # smoothness 2026-12-07, duel 3
 	_concede_dialog.closed.connect(func() -> void:
 		_concede_dialog = null
 		_resume_after_question())   # the bug campaign c12, h4-1
@@ -10666,7 +10836,11 @@ func _ask_to_leave(to_menu := false, to_quit := false) -> void:
 	# zero its `Go!` answered the question no and tossed the coin.
 	if _intro_overlay != null and is_instance_valid(_intro_overlay):
 		_intro_overlay.set_process(false)
-	var dialog := OriginalDialog.create(leave_title, Vector2(400, 180),
+	_leave_focus = _focus_now()   # smoothness 2026-12-07, duel 4
+	# THE QUIT DOOR'S OWN TITLE (smoothness 2026-12-07, duel 2): the Pause
+	# window's word for it, not the holder's `Concede` over "Quit the game?".
+	var title: String = DuelPause.ENTRIES[DuelPause.Action.QUIT] if to_quit else leave_title
+	var dialog := OriginalDialog.create(title, Vector2(400, 180),
 		"panel_dark_stone")
 	dialog.z_index = LEAVE_Z
 	var words := menu_question if to_menu else leave_question
@@ -10675,14 +10849,20 @@ func _ask_to_leave(to_menu := false, to_quit := false) -> void:
 	var ask := OriginalDialog.label(words, 15)
 	ask.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	dialog.body().add_child(ask)
-	dialog.add_button(TerritoryMenu.CONCEDE_CONFIRM).pressed.connect(_confirm_leave)
+	var yes := dialog.add_button(TerritoryMenu.CONCEDE_CONFIRM)
+	yes.pressed.connect(_confirm_leave)
 	var cancel := dialog.add_button("Cancel")
 	cancel.pressed.connect(_cancel_leave)
+	_fence_buttons([yes, cancel])   # duel 3: the keys stay in the question
 	dialog.closed.connect(func() -> void:
 		_leave_dialog = null
 		_resume_after_question())   # the bug campaign c12, h4-1
 	_leave_dialog = dialog
 	add_child(dialog)
+	# The opening stands still while it asks (duel 2, [method _hold_opening]),
+	# and the splash's countdown it stopped above stays stopped after it.
+	_hold_opening(true)
+	_intro_counting = false
 	if is_inside_tree():
 		cancel.grab_focus()
 
@@ -10730,9 +10910,15 @@ func _resume_after_question() -> void:
 ## the player is where they were. A second press in the same frame finds it
 ## already gone (the Concede question's r2-6 rule).
 func _cancel_leave() -> void:
+	var closing: Node = _leave_dialog if is_instance_valid(_leave_dialog) else null
 	if _leave_dialog != null and is_instance_valid(_leave_dialog):
 		_leave_dialog.dismiss()
 	_leave_dialog = null
+	# The opening goes on unless the Pause window holds it (duel 2), and the
+	# keys go back to what had them (duel 4).
+	_hold_opening(false)
+	_give_focus_back(_leave_focus, closing)
+	_leave_focus = []
 
 
 ## `Yes, I'm sure`: the holder's to act on.
@@ -15608,16 +15794,22 @@ func _on_control(event: InputEvent) -> void:
 				and Controls.pressed(event, "duel_cancel"):
 			_cancel_leave()
 			return
-		if Controls.pressed(event, "duel_pause") \
-				or (is_paused() and Controls.pressed(event, "duel_cancel")):
+		# ...and Esc (the pad's B) with nothing to cancel opens the Pause
+		# window here as over the table (smoothness 2026-12-07, duel 4): it
+		# did nothing for the whole opening, up to ~12 s.
+		if Controls.pressed(event, "duel_pause") or Controls.pressed(event, "duel_cancel"):
 			_toggle_pause()
 		# THE TOSS CAN BE HURRIED (campaign 2026-11-26): the bar's two
 		# confirm keys end the movie or the spin, and again the verdict
-		# ([method CoinToss.hurry]). Nothing else of the table answers.
+		# ([method CoinToss.hurry]) — and the shuffle's row before it
+		# (duel 5, [method ShuffleFan.hurry]). Nothing else of the table
+		# answers.
 		elif not is_paused() and not leave_question_open() \
-				and _toss_overlay is CoinToss and is_instance_valid(_toss_overlay) \
 				and (Controls.pressed(event, "duel_space") or Controls.pressed(event, "duel_done")):
-			(_toss_overlay as CoinToss).hurry()
+			if _toss_overlay is CoinToss and is_instance_valid(_toss_overlay):
+				(_toss_overlay as CoinToss).hurry()
+			elif is_instance_valid(_fan_overlay) and _fan_overlay is ShuffleFan:
+				(_fan_overlay as ShuffleFan).hurry()
 		return
 	# THE PAUSE WINDOW owns both its keys while it is up, and nothing
 	# else reaches the table under it (§ the Pause block above).

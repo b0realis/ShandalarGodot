@@ -60,8 +60,12 @@ static func count(player: AdventurePlayer) -> void:
 ## AN IRONMAN SAVE WRITTEN — [param data] as written ([method
 ## AdventurePlayer.to_dict]): the Hall's register takes its count, so no
 ## older copy opens. Only after the file is safely written: a write that
-## failed leaves the register at the save that is there.
-static func written(data: Dictionary, hall_path := "") -> void:
+## failed leaves the register at the save that is there. A save handed to
+## the worker writes it there, right after the save ([method
+## AdventurePlayer.save_later]): [param waits] false, for the worker never
+## waits for the saves, itself among them ([method
+## HallOfFame.set_ironman_count]).
+static func written(data: Dictionary, hall_path := "", waits := true) -> void:
 	var hero: Variant = data.get("hero")
 	var adventure: Variant = data.get("adventure")
 	if not hero is Dictionary or not bool((hero as Dictionary).get("ironman", false)):
@@ -69,7 +73,7 @@ static func written(data: Dictionary, hall_path := "") -> void:
 	var id := String((adventure as Dictionary).get("id", "")) if adventure is Dictionary else ""
 	var counted := int((hero as Dictionary).get("save_count", 0))
 	if id != "" and counted > 0:
-		HallOfFame.set_ironman_count(id, counted, hall_path)
+		HallOfFame.set_ironman_count(id, counted, hall_path, waits)
 
 
 ## WHY [param player], just read from a save, may not be played — "" when
@@ -87,9 +91,14 @@ static func refusal(player: AdventurePlayer, hall_path := "") -> String:
 
 
 ## A DUEL BEGINS ([param record]: `{kind, …}`, what [IronmanDuels] needs
-## to settle it as lost): marked in the player, and the save written AT
-## ONCE through [param save] (the world's own autosave) — never handed to
-## the worker, so no crash comes between the duel and the mark.
+## to settle it as lost): marked in the player, and the save written
+## through [param save] (the world's own, [method IronmanDuels.save_of]) ON
+## DISK BEFORE THE DUEL CAN BE PLAYED, so no crash comes between the duel
+## and the mark: handed to the save's worker, it is written while the duel
+## screen is built, and its host waits for it before the duel's first frame
+## ([method WorldDuels._ready]; a riddle's before its answer is taken,
+## [method EncounterPane.answer]) — the smoothness campaign of 2026-12-07:
+## written on the thread that draws, it cost the Duel click a whole save.
 static func begin_duel(player: AdventurePlayer, record: Dictionary, save: Callable) -> void:
 	if not on(player):
 		return
@@ -102,7 +111,10 @@ static func begin_duel(player: AdventurePlayer, record: Dictionary, save: Callab
 ## THE DUEL'S RESULT APPLIED: the mark goes; the holder's own save after
 ## the result keeps it gone. Given its [param outcome] (the place's own
 ## word for it, after the place applied it) and [param save], the save is
-## written AT ONCE with the outcome in the mark, before the mark goes: a
+## written now with the outcome in the mark, before the mark goes (handed
+## to the save's worker, [method IronmanDuels.save_of]: a crash inside its
+## few milliseconds leaves the save before it, taken up as that one says —
+## [method decide]'s report applied once, [method IronmanDuels.settle]): a
 ## game that ends before the place's own save — the result's pages, the
 ## rest of a dungeon's board, a castle's picks, a crash — is taken up with
 ## the duel AS IT WENT ([method IronmanDuels.settle] finishes the place with
@@ -131,14 +143,16 @@ static func end_duel(player: AdventurePlayer, outcome := "", save := Callable(),
 ## ironman 4; the owner: "a duel already decided keeps its result"):
 ## [param report] (the duel's [DuelReport], [method
 ## IronmanDuels.report_record]) written into the mark as `decided`, and the
-## save written AT ONCE through [param save]. Nothing of the result is
+## save written now through [param save] (handed to the save's worker: a
+## crash inside its few milliseconds leaves the begin mark, the duel then
+## settled as before this report was kept). Nothing of the result is
 ## applied here: the holder applies it as the window closes ([method
 ## end_duel] drops `decided` as it writes the `outcome`); a game that ends
 ## before that — a crash, a kill, a power cut — is taken up with the result
 ## applied then, once ([method IronmanDuels.settle]), not settled as a loss.
 ## Nothing without a mark (an adventure not Ironman; the final battle, whose
 ## "One life" is its own), over a result already applied, or twice. True
-## when it was written.
+## when it was written (handed over).
 static func decide(player: AdventurePlayer, report: Dictionary, save: Callable) -> bool:
 	if not on(player) or report.is_empty() or not save.is_valid() or player.duel_under_way.is_empty() \
 			or player.duel_under_way.has("outcome") or player.duel_under_way.has("decided"):
@@ -149,11 +163,13 @@ static func decide(player: AdventurePlayer, report: Dictionary, save: Callable) 
 
 
 ## A RESULT CHANGED AFTER ITS DUEL — a meeting's question answered, a card
-## picked: written at once with [param record] (the mark: the place's kind,
+## picked: written now with [param record] (the mark: the place's kind,
 ## its `outcome`, and `open` while something still waits) as the mark, which
 ## then goes again. A game that ends before the place's own save is taken up
 ## with the result as it now stands — what was chosen kept, what still waits
-## asked again. Nothing for an adventure not Ironman.
+## asked again (handed to the save's worker: a crash inside its few
+## milliseconds asks the question again). Nothing for an adventure not
+## Ironman.
 static func keep_result(player: AdventurePlayer, record: Dictionary, save: Callable) -> void:
 	if player == null or not on(player) or not save.is_valid():
 		return

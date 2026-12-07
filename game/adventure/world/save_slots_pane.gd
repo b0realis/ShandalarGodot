@@ -35,6 +35,7 @@ var _rows: VBoxContainer
 var _note: Label
 var _edit: LineEdit
 var _hall: HallOfFamePane
+var _hall_button: Button
 
 
 func _ready() -> void:
@@ -69,6 +70,7 @@ func _ready() -> void:
 	buttons.add_theme_constant_override("separation", int(12 * k))
 	buttons.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var hall := PaneStyle.button("Hall of Fame", "SaveHall", k)
+	_hall_button = hall
 	hall.pressed.connect(func() -> void: open_hall())
 	buttons.add_child(hall)
 	var close := PaneStyle.button("Done", "SaveDone", k)
@@ -192,6 +194,9 @@ func open_hall() -> HallOfFamePane:
 		editing = 0
 		_show_rows()
 	_hall = HallOfFamePane.open(host, k)
+	# Its keys its own, the focus back on the Hall button as it goes
+	# (smoothshell F6).
+	_hall.fence_keys(_hall_button)
 	# The slots step aside while the Hall is up, and come back with it gone.
 	visible = false
 	_hall.chosen.connect(func(_what: String) -> void:

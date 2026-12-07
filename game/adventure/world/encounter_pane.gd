@@ -369,8 +369,9 @@ func _choose_at_meeting(action: String) -> void:
 				return
 			step = "riddle"
 			# IRONMAN (campaign 2026-12-07, ironman 3): the riddle staked as a
-			# duel is — marked in the save, written now; the game left at the
-			# question is taken up with it answered wrong ([method
+			# duel is — marked in the save, written now (on the save's worker,
+			# on disk before the answer is taken: [method answer]); the game
+			# left at the question is taken up with it answered wrong ([method
 			# IronmanDuels.settle]). Before, a close undid a wrong answer and
 			# the same riddle came back, its answer known.
 			var riddled := IronmanDuels.meeting_record(meeting)
@@ -403,12 +404,18 @@ func answer(index: int) -> void:
 	var asked: Dictionary = meeting.get("riddle", {})
 	if step != "riddle" or asked.is_empty():
 		return
+	# IRONMAN: the riddle's mark, handed to the save's worker as it was
+	# asked, on disk before its answer is taken (the smoothness campaign of
+	# 2026-12-07).
+	if Ironman.on(player):
+		AdventurePlayer.finish_saves()
 	_riddle_right = CardRiddle.correct(asked, index)
 	var lost := CreatureMeeting.riddle_answered(player, meeting, _riddle_right)
 	meeting["lost"] = lost
 	result = NO_DUEL
-	# IRONMAN: the answer kept in the save at once, right or wrong ([method
-	# Ironman.end_duel]); taken up, the meeting ends as it would have.
+	# IRONMAN: the answer kept in the save now, right or wrong ([method
+	# Ironman.end_duel], on the save's worker); taken up, the meeting ends
+	# as it would have.
 	Ironman.end_duel(player, str(NO_DUEL), IronmanDuels.save_of(screen if screen != null else get_parent()))
 	step = "verdict"
 	stage.clear()
@@ -541,7 +548,9 @@ func _start_duel() -> void:
 	_stop_music()
 	visible = false
 	var host_on: Node = screen if screen != null else get_parent()
-	# IRONMAN: the duel marked in the save, written now ([IronmanDuels]).
+	# IRONMAN: the duel marked in the save, written now ([IronmanDuels]; on
+	# the save's worker while the duel is built, on disk before its first
+	# frame, [method WorldDuels._ready]).
 	Ironman.begin_duel(player, IronmanDuels.meeting_record(meeting), IronmanDuels.save_of(host_on))
 	# Under Ironman the menu's question says the duel left is lost.
 	_duel = WorldDuels.host(host_on, config, CreatureBook.name_of(int(meeting["row"])),
@@ -560,8 +569,9 @@ func _after_duel(report: DuelReport) -> void:
 	meeting["conceded"] = _duel != null and _duel.conceded
 	spoils = DuelSpoils.settle(player, meeting, report)
 	result = int(spoils["result"])
-	# IRONMAN: the result kept in the save at once ([method Ironman.end_duel]),
-	# with what of it still waits for the player ([method open_now]).
+	# IRONMAN: the result kept in the save now ([method Ironman.end_duel], on
+	# the save's worker), with what of it still waits for the player ([method
+	# open_now]).
 	Ironman.end_duel(player, str(result), IronmanDuels.save_of(screen if screen != null else get_parent()),
 		open_now())
 	visible = true

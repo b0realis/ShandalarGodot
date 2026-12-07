@@ -783,8 +783,9 @@ func _after_duel(report: DuelReport) -> void:
 	_duel = null
 	var out := DungeonDuels.settle(player, board.run, _duel_setup, report, conceded)
 	var outcome := String(out["outcome"])
-	# IRONMAN: the room's result kept in the save at once ([method
-	# Ironman.end_duel]; nothing else is saved on the board).
+	# IRONMAN: the room's result kept in the save now ([method
+	# Ironman.end_duel], on the save's worker; nothing else is saved on the
+	# board).
 	Ironman.end_duel(player, outcome, IronmanDuels.save_of(screen))
 	_settled = outcome
 	board.room_done(player, outcome)

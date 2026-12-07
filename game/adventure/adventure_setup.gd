@@ -582,6 +582,17 @@ func remember() -> void:
 	Settings.set_value(KEY_PREFIX + "difficulty", difficulty)
 
 
+## THE HANDICAPS KEPT AS THE EMBARK IS LEFT without setting out (the
+## smoothness campaign of 2026-12-07, F9: a list of thirty barred cards was
+## lost to Leave): the key [method remember] writes for them — the player's
+## list with them — and, with [param with_ironman], Ironman's; no other
+## choice ([method remember] keeps those as the hero sets out).
+func remember_handicaps(with_ironman: bool) -> void:
+	if with_ironman:
+		Settings.set_value(KEY_PREFIX + "ironman", ironman, false)
+	Settings.set_value(KEY_PREFIX + "handicaps", JSON.stringify(Handicaps.cleaned(handicaps)))
+
+
 ## The choices remembered by [method remember], each checked: a colour,
 ## figure, style or difficulty that is not one, or a pack not in
 ## [param installed], falls back rather than reaching a world.

@@ -314,17 +314,25 @@ class WireTest(Home):
                                   ping(4, 3 * limit))       # the last one long, with no newline at all
         self.assertEqual(len(answers), 4, answers)
         self.assertEqual(answers[0]["error"]["code"], -32700)
-        self.assertIsNone(answers[0]["id"])
+        # The id its start carries is answered (smoothness campaign 1207s,
+        # tools/test_c1207s_mcp_smooth.py): a client matching by id waits
+        # for no answer that never comes.
+        self.assertEqual(answers[0]["id"], 1)
         self.assertIn(f"longer than {limit} bytes", answers[0]["error"]["data"])
         self.assertEqual([a.get("id") for a in answers[1:3]], [2, 3])
         self.assertEqual(answers[3]["error"]["code"], -32700)
+        self.assertEqual(answers[3]["id"], 4)
 
     def test_a_batch_past_the_cap_is_refused_whole(self):
         batch = [{"jsonrpc": "2.0", "id": i, "method": "ping"} for i in range(mcp.MAX_BATCH + 1)]
         answers = serve_lines(self.server(), json.dumps(batch).encode() + b"\n",
                               json.dumps(batch[:mcp.MAX_BATCH]).encode() + b"\n")
-        self.assertEqual(answers[0]["error"]["code"], -32600)
-        self.assertIn(f"at most {mcp.MAX_BATCH}", answers[0]["error"]["data"])
+        # Every member's id is answered with the refusal, in one array
+        # (smoothness campaign 1207s); none of it is run.
+        self.assertEqual([a["id"] for a in answers[0]], list(range(mcp.MAX_BATCH + 1)))
+        for answer in answers[0]:
+            self.assertEqual(answer["error"]["code"], -32600)
+            self.assertIn(f"at most {mcp.MAX_BATCH}", answer["error"]["data"])
         self.assertEqual(len(answers[1]), mcp.MAX_BATCH, "a batch at the cap is answered")
 
     def test_a_request_without_an_id_is_dropped_not_run(self):

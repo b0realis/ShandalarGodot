@@ -350,6 +350,72 @@ func _line(cells: Array[Control], shine: bool, line_name: String) -> Control:
 	return holder
 
 
+## THE KEYS KEPT IN THE PANE (the smoothness campaign of 2026-12-07,
+## smoothshell F6): over the Load list the focus stayed on the button that
+## opened the Hall, under its veil — the arrows walked the list beneath and
+## Enter took up an adventure while the Hall was on screen — and the Hall's
+## close left nothing focused. Now the Hall's choices take the keys while it
+## is up, lit as a letter lights one ([method VisitPane.light]: the gold
+## rim): its Done (else its last choice) has them as it opens, the arrows,
+## a pad's D-pad and Tab go round its own choices, Enter or a pad's A takes
+## the one lit; and as the pane goes the focus goes back where it was — or
+## to [param back_to] when nothing held it — shown as it was shown (a
+## click's focus shows no ring). Its opener calls it once the pane is in
+## the tree.
+func fence_keys(back_to: Control = null) -> void:
+	var ring: Array[Button] = []
+	for child in _choices.get_children():
+		if child is Button and not (child as Button).disabled:
+			ring.append(child)
+	if ring.is_empty():
+		return
+	var count := ring.size()
+	for i in count:
+		var here := ring[i]
+		var left := ring[(i - 1 + count) % count]
+		var right := ring[(i + 1) % count]
+		here.focus_mode = Control.FOCUS_ALL
+		var rim := StyleBoxFlat.new()
+		rim.draw_center = false
+		rim.border_color = PaneStyle.GOLD
+		rim.set_border_width_all(VisitPane.LETTER_RIM)
+		rim.set_corner_radius_all(6)
+		here.add_theme_stylebox_override("focus", rim)
+		here.add_theme_color_override("font_focus_color", PaneStyle.LIT)
+		here.focus_neighbor_left = here.get_path_to(left)
+		here.focus_neighbor_right = here.get_path_to(right)
+		here.focus_neighbor_top = here.get_path_to(here)
+		here.focus_neighbor_bottom = here.get_path_to(here)
+		here.focus_previous = here.get_path_to(left)
+		here.focus_next = here.get_path_to(right)
+	var viewport := get_viewport()
+	var before: Control = viewport.gui_get_focus_owner() if viewport != null else null
+	var hidden := before == null or not before.has_focus(true)
+	var holders: Array[WeakRef] = []
+	for holder: Control in [before, back_to]:
+		if holder != null and not is_ancestor_of(holder):
+			holders.append(weakref(holder))
+	var first := ring[count - 1]
+	for button in ring:
+		if button.name == "Choice_done":
+			first = button
+	first.grab_focus(hidden)
+	tree_exited.connect(_give_focus_back.bind(viewport, holders, hidden), CONNECT_ONE_SHOT)
+
+
+## The pane gone: the focus back to the first of [param holders] still on
+## the screen, unless something has taken it since.
+static func _give_focus_back(viewport: Viewport, holders: Array[WeakRef], hidden: bool) -> void:
+	if not is_instance_valid(viewport) or viewport.gui_get_focus_owner() != null:
+		return
+	for was in holders:
+		var control := was.get_ref() as Control
+		if control != null and control.is_inside_tree() and control.is_visible_in_tree() \
+				and control.focus_mode != Control.FOCUS_NONE:
+			control.grab_focus(hidden)
+			return
+
+
 ## The lines shown, for tests: each line's cells' words (the face's "").
 func lines() -> Array[PackedStringArray]:
 	var out: Array[PackedStringArray] = []

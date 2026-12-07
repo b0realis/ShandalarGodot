@@ -74,6 +74,11 @@ var _faces: Array[Dictionary] = []
 ## face's own suggestion or nothing, false once the player types a name.
 var _name_follows := true
 var _leaving := false
+## Whether the player set Ironman on this visit — its button, or a challenge
+## code — rather than a difficulty bringing its default ([method
+## choose_difficulty], Randomize): kept when the screen is left ([method
+## leave]); a default that came with a level is not kept without the level.
+var _ironman_chosen := false
 ## The thread making the world behind the veil ([method _make_world_aside]).
 var _worker: Thread
 ## Whether packs to switch on are built behind the hourglass, on a thread
@@ -533,6 +538,7 @@ func _build() -> void:
 	_handicaps.challenge_taken.connect(func() -> void:
 		_show_all()
 		_show_handicaps())
+	_handicaps.code_taken.connect(func() -> void: _ironman_chosen = true)
 	_handicaps.closed.connect(func() -> void:
 		if handicap_button != null and handicap_button.is_inside_tree():
 			handicap_button.grab_focus())
@@ -1777,6 +1783,7 @@ func choose_difficulty(level: int) -> void:
 	# Each difficulty brings Ironman's default with it (on at Wizard); the
 	# IM button changes it after.
 	setup.ironman = AdventureSetup.ironman_default(level)
+	_ironman_chosen = false
 	_show_difficulty()
 	_show_ironman()
 
@@ -1852,6 +1859,7 @@ func _show_handicaps() -> void:
 ## Ironman chosen ([param on]) or not ([member AdventureSetup.ironman]).
 func choose_ironman(on: bool) -> void:
 	setup.ironman = on
+	_ironman_chosen = true
 	_show_ironman()
 
 
@@ -2023,6 +2031,7 @@ func randomize_all(rng: RandomNumberGenerator = null) -> void:
 	setup.playmat_type = _playmat_type.get_item_text(rng.randi_range(0, _playmat_type.item_count - 1))
 	setup.difficulty = rng.randi_range(0, AdventureSetup.DIFFICULTIES.size() - 1)
 	setup.ironman = AdventureSetup.ironman_default(setup.difficulty)
+	_ironman_chosen = false
 	setup.figure_colors = HeroColors.random(rng)
 	var time := "%02d%02d%02d" % [rng.randi_range(0, 23), rng.randi_range(0, 59), rng.randi_range(0, 59)]
 	setup.seed_text = "240000" if time == "000000" else time
@@ -2482,6 +2491,10 @@ func leave() -> void:
 	if _leaving:
 		return
 	_leaving = true
+	# The handicaps (the player's list with them) and the Ironman the player
+	# set are kept for the next visit (the smoothness campaign of 2026-12-07,
+	# F9); every other choice is kept as the hero sets out, as before.
+	setup.remember_handicaps(_ironman_chosen)
 	if is_inside_tree() and get_tree().current_scene == self:
 		get_tree().change_scene_to_file("res://game/main.tscn")
 

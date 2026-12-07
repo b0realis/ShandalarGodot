@@ -152,6 +152,8 @@ var packs_aside := DisplayServer.get_name() != "headless"
 var _row: HBoxContainer
 var _wait: HBoxContainer
 var _hold: Control
+## The list is read once the saves on the worker are written ([method _ready]).
+var _list_waits := false
 ## What the wait says: the title's own words for the same wait (`main.gd`,
 ## `WAITING_TEXT`).
 const WAITING := "Loading cards…"
@@ -241,11 +243,20 @@ func _ready() -> void:
 	resume_button.pressed.connect(resume)
 	row.add_child(resume_button)
 	page.add_child(row)
-	refresh()
+	if AdventurePlayer.saves_pending():
+		# A save still on the worker (the running Ironman save, [method
+		# WorldScreen.open_load]; smoothadv 1): the list is read once it is
+		# written, a frame or two from now ([method _process]), rather than
+		# the frame waiting for it here.
+		_list_waits = true
+		_sync_buttons(-1)
+	else:
+		refresh()
 
 
 ## Read the saves again and list them, adventure by adventure.
 func refresh() -> void:
+	_list_waits = false
 	AdventurePlayer.settle_saves()
 	SaveSlots.migrate(AdventurePlayer.saves_folder)
 	var scanned := AdventurePlayer.scan_saves()
@@ -359,6 +370,9 @@ func open_hall() -> HallOfFamePane:
 	if is_instance_valid(_hall) and not _hall.is_queued_for_deletion():
 		return _hall
 	_hall = HallOfFamePane.open(self)
+	# Its keys its own, the focus back on the Hall button as it goes
+	# (smoothshell F6: Enter took up an adventure under it).
+	_hall.fence_keys(hall_button)
 	_hall.chosen.connect(func(_what: String) -> void:
 		if is_instance_valid(_hall):
 			_hall.queue_free(), CONNECT_DEFERRED)
@@ -696,9 +710,11 @@ func _highlight_adventure(id: String) -> void:
 	_sync_buttons(index)
 
 
-## Whether a pane over the list, the wait, or the way out holds the list.
+## Whether a pane over the list, the wait, or the way out holds the list —
+## or the list is not read yet ([member _list_waits]): Export, Import and
+## Delete wait for it.
 func _busy() -> bool:
-	return _leaving or hall_shown() or delete_shown() or replace_shown()
+	return _leaving or hall_shown() or delete_shown() or replace_shown() or _list_waits
 
 
 ## THE BROWSER'S BOX for Import, opened — or opened afresh when a box
@@ -714,6 +730,8 @@ func _pick_on_page() -> void:
 
 
 func _process(_delta: float) -> void:
+	if _list_waits and not AdventurePlayer.saves_pending():
+		refresh()
 	if _page_picking:
 		_read_page_pick()
 
@@ -765,7 +783,7 @@ func _read_page_pick() -> void:
 ## and a file half read in closed and removed.
 func _page_pick_over() -> void:
 	_page_picking = false
-	set_process(false)
+	set_process(_list_waits)
 	web_page.call("window.shandalarAdventurePick = null;")
 	if _page_file != null:
 		_page_file.close()

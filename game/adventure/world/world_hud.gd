@@ -258,6 +258,8 @@ var _arrows := {}
 var _drag := {}
 ## The notice's fade, stopped when a new notice comes.
 var _notice_fade: Tween
+## When the notice showing was said ([method Time.get_ticks_msec]).
+var _notice_at := -1
 ## The hero line's colour, set when it changes; the hero pane's last look.
 var _inked := ""
 var _hero_seen := ""
@@ -1177,6 +1179,7 @@ func hero_lines() -> Array[String]:
 
 ## A short notice beside the panel, gone after [constant NOTICE_SECONDS].
 func say(text: String) -> void:
+	_notice_at = Time.get_ticks_msec()
 	_notice.text = text
 	_notice.visible = true
 	_notice.modulate.a = 1.0
@@ -1207,6 +1210,23 @@ func say(text: String) -> void:
 
 func notice() -> String:
 	return _notice.text if _notice != null and _notice.visible else ""
+
+
+## [param text] SAID AFTER THE NOTICE SAID IN THE SAME MOMENT (the
+## smoothness campaign of 2026-12-07, smoothadv 2): a notice still showing
+## in full — said less than [constant NOTICE_SECONDS] ago — keeps its words,
+## and [param text] follows on a line of its own; the handicaps' stake
+## warning used to replace Ironman's "the duel you left was lost. Lost: …"
+## on load, or "Deck 1: 40 cards" as the spellbook closed. Words showing
+## that end with [param text] already are said again as they stand, never
+## twice over. Else [param text] is said alone ([method say]).
+func say_after(text: String) -> void:
+	var earlier := notice()
+	if earlier != "" and earlier != text and _notice_at >= 0 \
+			and Time.get_ticks_msec() - _notice_at < int(NOTICE_SECONDS * 1000.0):
+		say(earlier if earlier.ends_with("\n" + text) else earlier + "\n" + text)
+		return
+	say(text)
 
 
 func _open(panel: PanelContainer, shown: bool, beside: Control) -> void:

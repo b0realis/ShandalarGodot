@@ -2132,10 +2132,17 @@ class SaveJob extends RefCounted:
 	var before := ""
 	var player: WeakRef
 	var then := Callable()
+	## The Hall's file, for an Ironman save ([method Ironman.written]); ""
+	## for a save not Ironman.
+	var hall := ""
 
 	## [method AdventurePlayer.save]'s writing, byte for byte: the text, the
 	## save there before kept as the `.bak` when it is one this game reads,
-	## the file written whole or not at all, and read back.
+	## the file written whole or not at all, and read back — and an Ironman
+	## save's count then written into the Hall's register, as [method
+	## AdventurePlayer.save] writes it (the smoothness campaign of
+	## 2026-12-07: on the frame that heard the save finished, the whole Hall
+	## was read and written again, 5–14 ms with a full Hall).
 	func run() -> void:
 		bytes = JSON.stringify(data, "\t").to_utf8_buffer()
 		var old := AdventurePlayer._file_bytes(path)
@@ -2144,6 +2151,8 @@ class SaveJob extends RefCounted:
 			if same or not AdventurePlayer._data_of(old).is_empty():
 				Settings.write_atomically(backup, old)
 		ok = Settings.write_atomically(path, bytes) == OK and AdventurePlayer._file_bytes(path) == bytes
+		if ok and hall != "":
+			Ironman.written(data, hall, false)
 
 
 ## Whether [method save_later] writes on a worker here: where threads run
@@ -2166,6 +2175,9 @@ static func saves_off_frame() -> bool:
 ## [method save] and [method finish_saves] wait for all of them first, so a
 ## later save never lands under an earlier one, and whoever reads a save,
 ## leaves the screen or ends the game calls [method finish_saves] before.
+## An Ironman save's count goes into the Hall's register on the worker too,
+## right after the save ([member SaveJob.hall]); whatever reads or writes
+## the Hall waits for the saves first ([method HallOfFame._bytes_at]).
 ## [param then] hears the path written, or "" when it could not be (said as
 ## [method save] says it) — after the frame it was asked in, or inside
 ## [method finish_saves]. Where no worker writes ([method saves_off_frame])
@@ -2194,6 +2206,8 @@ func save_later(path := "", then := Callable()) -> void:
 	if SaveSlots.slot_of(kind_of(path)) <= 0:
 		(data["adventure"] as Dictionary)["slot_name"] = ""
 	job.data = data.duplicate(true)
+	if Ironman.on(self):
+		job.hall = HallOfFame.file
 	var remembered: Dictionary = _read.get(path, {})
 	if not (remembered.get("entry", {}) as Dictionary).is_empty():
 		job.known = (remembered.get("stamp", []) as Array).duplicate()
@@ -2264,8 +2278,8 @@ static func _unhook_saves() -> void:
 ## adventure's `saved` put back when no later save has moved it on.
 static func _save_finished(job: SaveJob) -> void:
 	if job.ok:
+		# (An Ironman save's count is in the Hall already: [method SaveJob.run].)
 		_remember(job.path, job.bytes, job.data)
-		Ironman.written(job.data)
 	else:
 		var hero: Variant = job.player.get_ref() if job.player != null else null
 		if hero is AdventurePlayer and (hero as AdventurePlayer).saved == job.stamp:
@@ -2492,6 +2506,11 @@ static func save_at(path: String) -> Dictionary:
 ## By default every folder of [method saves_folders] is read — on Android
 ## the one the saves came from too, while a save is left in it.
 static func scan_saves(folder := "") -> Dictionary:
+	# The saves handed to the worker written first: a save whose file is not
+	# there yet (an adventure's first) is listed too, not only read
+	# ([method _bytes_at]).
+	if not _later.is_empty() and OS.get_thread_caller_id() == OS.get_main_thread_id():
+		finish_saves()
 	# Not one conditional: its `[folder]` is an untyped Array there, which
 	# this typed one refuses at run time (the 0.60.19 bug pass, h9-7).
 	var folders: Array[String] = [folder]

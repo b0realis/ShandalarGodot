@@ -102,6 +102,7 @@ func build(config: DuelConfig) -> void:
 		_labels = TEST_ENTRIES
 		_actions = TEST_ACTIONS
 	var first: Button = null
+	var buttons: Array[Button] = []
 	for i in _labels.size():
 		var rect: Rect2 = BUTTON_RECTS[i]
 		var button := UiChrome.menu_button(_labels[i], rect.size, 14)
@@ -109,8 +110,10 @@ func build(config: DuelConfig) -> void:
 		button.size = rect.size
 		button.pressed.connect(_press.bind(i))
 		board.add_child(button)
+		buttons.append(button)
 		if i == Action.RESUME:
 			first = button
+	_fence(buttons)
 	# THE REFLEX PRESS IS THE HARMLESS ONE. `Return to game` holds focus,
 	# so a player who opens this and hits Return goes back to the duel
 	# rather than out of it. Focus is tree-wide, so this only works with
@@ -118,6 +121,36 @@ func build(config: DuelConfig) -> void:
 	# [DuelIntro]'s `Go!` needs.
 	if first != null and is_inside_tree():
 		first.grab_focus()
+
+
+## Each entry's neighbours on the board, by place in [constant
+## BUTTON_RECTS]: above, below, and beside it (the one on its row, or
+## itself alone on the top row) — wrapping at the edges ([method _fence]).
+const FOCUS_UP: Array[int] = [3, 0, 0, 1, 2]
+const FOCUS_DOWN: Array[int] = [1, 3, 4, 0, 0]
+const FOCUS_ACROSS: Array[int] = [0, 2, 1, 4, 3]
+
+
+## THE KEYS STAY IN THE WINDOW (smoothness campaign 2026-12-07, duel 3).
+## Godot hands the focus to the nearest control in an arrow's direction,
+## wherever it is, so Down past the last row or Up from `Return to game`
+## walked the focus ring out onto the table under the dim — the life
+## total, the Situation Bar's Done, the cards (Tab walked those). Each
+## entry now names its neighbours: the arrows move round the board and
+## wrap at its edges, and Tab and Shift+Tab go round the five in order.
+## [param buttons] in [constant BUTTON_RECTS] order.
+static func _fence(buttons: Array[Button]) -> void:
+	var count := buttons.size()
+	if count != FOCUS_UP.size():
+		return
+	for i in count:
+		var here := buttons[i]
+		here.focus_neighbor_top = here.get_path_to(buttons[FOCUS_UP[i]])
+		here.focus_neighbor_bottom = here.get_path_to(buttons[FOCUS_DOWN[i]])
+		here.focus_neighbor_left = here.get_path_to(buttons[FOCUS_ACROSS[i]])
+		here.focus_neighbor_right = here.get_path_to(buttons[FOCUS_ACROSS[i]])
+		here.focus_next = here.get_path_to(buttons[(i + 1) % count])
+		here.focus_previous = here.get_path_to(buttons[(i - 1 + count) % count])
 
 
 ## THE DUEL'S UI SCALE, handed in by the screen ([method

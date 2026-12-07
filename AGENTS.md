@@ -141,7 +141,7 @@ Plays decks against decks headless and measures. Modes by switch:
 ```
 
 Deck paths resolve as given, then `decks/NAME`, then `res://decks/NAME`.
-`--games N` per matchup, `--seed N`, `--jobs N` threads, `--procs N`
+`--games N` per matchup, `--seed N`, `--jobs N` threads (over 4 is slower in one process; the Lab notes it on stderr — `--procs N` is where the speed is), `--procs N`
 worker processes, `--packs 1,3|all|none`, `--profile-a/-b NAME[:knob=v]`,
 `--best-of 3 --sideboard on`, `--rules modern_mana_burn|modern|fifth` (default
 `modern_mana_burn`, the player's table, since 0.50.16), `--format
@@ -600,7 +600,9 @@ python3 tools/shandalar_mcp.py [--door PATH] [--workspace DIR]
 `engine/deck_list.gd` reads and **checked by the engine as it is
 written** — the answer is `check_deck`'s), `convert_deck`; `autodeck`,
 `lab` (structured arguments for every switch, `--no-elo` unless `rated`,
-`--quiet` always, `dry_run` for the plan; or a whole `argv`; a line
+`--quiet` always, `dry_run` for the plan; or a whole `argv`; `jobs`
+over 4 is slower in one process, not faster — `procs` is where the
+speed is, and the Lab notes it on stderr (2026-12-07); a line
 that names no `out` runs into `workspace/runs/lab-STAMP`, so its answer
 carries `run`, `results` and `next` like any other),
 `lab_resume`, `read_run`, `lab_next` (runs `run.json`'s `next.argv`);
@@ -618,7 +620,12 @@ argument a tool does not take is refused with `suggestions`, like a
 flag. `cards` looks in every pack the server finds (`--packs all`)
 unless its `packs` says otherwise (2026-10-04: a Pack 8 card answered
 `known: false` in a profile whose game setting left the pack off; a
-found pack that cannot be enabled falls back to the game's setting). Resources: `shandalar://contract` (this page),
+found pack that cannot be enabled falls back to the game's setting).
+**Pass every name you need in one `cards` call**: a call starts the
+engine (5–9 s). The `packs` and `cards` answers are kept for the
+server's life and given again byte for byte — at once — while no card
+pack zip, the game's settings file or, in a checkout, the code has
+changed since (2026-12-07); a refusal is never kept. Resources: `shandalar://contract` (this page),
 `shandalar://play-guide` (the full guide), and
 `shandalar://manual/VERB`.
 
@@ -773,7 +780,10 @@ that are not kept are open at once — a fifth `referee_start`,
 `referee_join` or `referee_host` is refused with `kind: "game"`, the
 open ids in `games` and `limit` — and one that no call has touched for
 30 minutes is closed (`error.kind: "idle"`, the kept games' own idle
-time). A LAN referee duel the server hosts (`referee_host`) is
+time). Idle is the time the server sat waiting for the client: the
+time it spends on the client's own calls (a long `lab` run) does not
+count, and a call that names the game keeps it open even while it waits
+behind another (2026-12-07). A LAN referee duel the server hosts (`referee_host`) is
 recorded in the game's own history (`user://records`) like any LAN game
 the player hosts; a `referee_start` or `referee_join` duel is not here
 (the person hosting a joined table records it on their side).
@@ -832,10 +842,15 @@ stack is large — and its `data` says `nested deeper than 256 levels
 (arrays and objects open at once)`. A line longer than **4 MiB**
 (`MAX_LINE_BYTES`, 2026-12-07) is `-32700` too, its `data` naming the
 limit, and the server reads on from the next line; a batch of more
-than **64** messages (`MAX_BATCH`) is `-32600`, none of it run. An empty batch `[]` is `-32600`
+than **64** messages (`MAX_BATCH`) is `-32600`, none of it run. Neither
+is run, and each answers the ids it carries (2026-12-07): the long
+line's `id` when its first 64 KiB hold it whole at the top level (a
+number or a string; `id: null` otherwise), and the batch with one array
+of the `-32600`, one for each member's id (one `id: null` answer when
+no member has one). An empty batch `[]` is `-32600`
 `Invalid Request`, and so is a message that is not a request (with its
-`id` when it has a usable one). A parse error carries no id: a client
-matches its other answers by `id` as above.
+`id` when it has a usable one). Any other parse error carries no id: a
+client matches its other answers by `id` as above.
 
 **Passing with `until`.** `referee_act {action, until}` sends the
 answer and then passes priority for the seat up to the next point a

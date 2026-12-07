@@ -675,7 +675,11 @@ func _layout() -> void:
 	_command_row.size = Vector2(side_rect.size.x, COMMAND_BAR_H)
 	# [QoL] The dice medallion: the row's left end, on the row's own centre
 	# line, and the row starts after it — see [method _build_command_bar].
-	if _dice_button != null:
+	# A HIDDEN MEDALLION TAKES NO ROOM (the smoothness campaign of
+	# 2026-12-07): the adventure's builder hides both, and the row stood 68
+	# px right of its strip for them — with a town's Sell on it, Done ran
+	# past the window's edge at 1280 x 800 and read "Don".
+	if _dice_button != null and _dice_button.visible:
 		var dice := float(FilterBar.DICE_SIZE)
 		_dice_button.position = Vector2(_command_row.position.x,
 			_command_row.position.y - (dice - COMMAND_BAR_H) / 2.0)
@@ -683,7 +687,7 @@ func _layout() -> void:
 		_command_row.position.x += dice + 4.0
 		_command_row.size.x = maxf(0.0, _command_row.size.x - dice - 4.0)
 	# [QoL] The pool medallion, right of the dice, the same way.
-	if _pool_button != null:
+	if _pool_button != null and _pool_button.visible:
 		var disc := float(FilterBar.DICE_SIZE)
 		_pool_button.position = Vector2(_command_row.position.x,
 			_command_row.position.y - (disc - COMMAND_BAR_H) / 2.0)
@@ -3003,12 +3007,50 @@ func _sealed_refusal(card_name: String) -> String:
 ## printed one error per dealt pack card (reproduced 2026-09-17,
 ## `tests/ui/test_draft_pack_fingerprints_2026_09_17.gd`). The shelf simply
 ## has fewer cards on it until the pack returns.
+##
+## THE SAME ARRAY WHILE THE NAMES STAND (the smoothness campaign of
+## 2026-12-07, smoothshell F2): [method DeckFilter.apply] keeps its sort for
+## the same Array only, and under a pool every add, remove, sale and letter
+## typed redraws the Inventory ([method refresh]) — a new Array each time
+## sorted a hero's 3,000 cards again, 32-40 ms each. It is kept while the
+## pool and the registry load are the same and the pool holds no name the
+## Array was not built with; a name come (a pick, a deal) builds it anew. A
+## name gone (the adventure's sale of the last copy) leaves the Array as it
+## is: its card stays in it with no copy, and every reader asks the copies
+## ([method SealedPool.copies_of]) — the Inventory lists only cards with a
+## copy in hand. Callers only read it.
+var _sealed_cards: Array = []
+var _sealed_cards_pool: SealedPool = null
+var _sealed_cards_names: Dictionary = {}
+var _sealed_cards_registry := -1
+
+
 func _sealed_library() -> Array:
+	if is_same(sealed, _sealed_cards_pool) and _sealed_cards_registry == CardRegistry.revision \
+			and _sealed_names_kept():
+		return _sealed_cards
 	var out: Array = []
 	for card_name in sealed.names():
 		if CardRegistry.has_card(card_name):
 			out.append(CardRegistry.get_card(card_name))
+	_sealed_cards = out
+	_sealed_cards_pool = sealed
+	_sealed_cards_names.clear()
+	for card_name in sealed.counts:
+		_sealed_cards_names[card_name] = true
+	_sealed_cards_registry = CardRegistry.revision
 	return out
+
+
+## Whether every name [member sealed] holds was there when [member
+## _sealed_cards] was built.
+func _sealed_names_kept() -> bool:
+	if sealed.counts.size() > _sealed_cards_names.size():
+		return false
+	for card_name in sealed.counts:
+		if not _sealed_cards_names.has(card_name):
+			return false
+	return true
 
 
 ## Copies on the Inventory's list, all entries together.

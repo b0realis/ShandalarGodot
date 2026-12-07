@@ -63,10 +63,21 @@ const REGION := "region"
 const SITE := "site"
 
 
-## THE SAVE OF [param node]'s world written at once ([method
-## WorldScreen.autosave]), for [method Ironman.begin_duel]; none without one.
+## THE SAVE OF [param node]'s world for Ironman's moments ([method
+## Ironman.begin_duel], [method Ironman.decide], [method Ironman.end_duel],
+## [method Ironman.keep_result]): handed to the save's worker as the world's
+## other moments are ([method WorldScreen.autosave_later]; the smoothness
+## campaign of 2026-12-07: each was a whole save on the thread that draws,
+## 14–55 ms a click with a long campaign's hero) — this moment's adventure,
+## the same file and bytes, in order, written at once where no worker
+## writes. A holder with no worker saves at once ([method
+## WorldScreen.autosave]); none without either.
 static func save_of(node: Node) -> Callable:
-	return Callable(node, &"autosave") if node != null and node.has_method(&"autosave") else Callable()
+	if node == null:
+		return Callable()
+	if node.has_method(&"autosave_later"):
+		return Callable(node, &"autosave_later")
+	return Callable(node, &"autosave") if node.has_method(&"autosave") else Callable()
 
 
 ## A MEETING'S DUEL BEGINS: what settles it lost ([param meeting], the

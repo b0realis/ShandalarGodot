@@ -18,10 +18,13 @@ extends Control
 ## windows. Ours: the same row out of every library at once, laid out and
 ## gathered on a clock of about the sound's length (`Shuffle.wav`, 0.9 s),
 ## each card sliding from the pile to its place and back; over the table,
-## taking no input, and gone when it is done ([signal finished]).
+## answering only a press, which ends it ([method hurry]), and gone when
+## it is done ([signal finished]).
 
 ## The row is laid out and gathered back; this node frees itself.
 signal finished
+## A press ended the row early ([method hurry]); its sound may stop with it.
+signal hurried
 
 ## Each card this much of a card's width right of the one before [1997].
 const STEP := 0.15
@@ -123,6 +126,38 @@ func build(piles: Array[Dictionary], back: Texture2D) -> void:
 
 func _process(delta: float) -> void:
 	advance(delta)
+
+
+# --- smoothness campaign 2026-12-07, duel 5: the row can be hurried ---
+## ONE PRESS ENDS THE ROW (the toss's "one press, one part", [method
+## CoinToss.hurry]). The row was the only wait of the opening that no press
+## shortened: Space, Return, a click or a tap during it were lost, and its
+## 1.04 s stood between the splash and the coin in every duel. A press now
+## gathers every card at once — on the next frame, so the press is spent
+## here and never reaches the coin that follows ([signal finished]) — and
+## the coin still plays. Untouched, the row is what it was. Never while
+## the row is held (the Pause window or a held duel's question: this node
+## disabled, [method DuelScreen._hold_opening]). The duel screen sends its
+## confirm keys here; a click or a touch arrives by [method _input]. True
+## when the press ended the row.
+func hurry() -> bool:
+	if _done or _clock >= length() or _rows.is_empty() \
+			or not is_inside_tree() or not can_process():
+		return false
+	_clock = length()
+	hurried.emit()
+	return true
+
+
+## A click or a tap anywhere ends the row ([method hurry]); the click goes
+## on to whatever it was on, as one does during the coin's spin.
+func _input(event: InputEvent) -> void:
+	var click: bool = event is InputEventMouseButton and event.pressed \
+		and event.button_index == MOUSE_BUTTON_LEFT
+	var tap: bool = event is InputEventScreenTouch and event.pressed
+	if click or tap:
+		hurry()
+# --- end smoothness campaign 2026-12-07, duel 5 ---
 
 
 ## Move the clock on by [param seconds] and place every card for it.

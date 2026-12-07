@@ -27,9 +27,24 @@ extends RefCounted
 
 static var _pending: Array[String] = []
 
+## The Embark's scene, and the registry its first opening reads.
+const EMBARK := "res://game/adventure/embark_screen.tscn"
+const PLUGINS := "res://game/adventure/plugins/adventure_plugins.gd"
+
 
 ## Ask the loader for each path not already cached, once.
+##
+## The Embark among them: the adventure plugins are read aside too
+## ([method AdventurePlugins.read_aside]) — its first opening read, hashed
+## and checked every plugin on the thread that draws, 86 ms of a 150 ms
+## click on the desk (the smoothness campaign of 2026-12-07, F7). The
+## registry is named by path: this class is the Lifecycle autoload's, and
+## must not pull the adventure into every tool's compile.
 static func request(paths: Array[String], allow_threads := true) -> void:
+	if allow_threads and paths.has(EMBARK):
+		var plugins: Script = load(PLUGINS)
+		if plugins != null:
+			plugins.call(&"read_aside")
 	# Keep Web resource reads on the browser's main thread, including the
 	# threaded template (see CardRegistry.load_in_background). Screens
 	# use their ordinary foreground load when opened, with nothing to join.

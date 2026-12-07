@@ -1404,8 +1404,11 @@ marks what is ours.
   too. A held duel's report goes into the mark as the duel ends
   (`Ironman.decide`), so one left on its End of Duel window keeps its
   result; a riddle left unanswered counts as answered wrong; each place's
-  Return to main menu (and the duel's Quit) says the loss (the campaign of
-  2026-12-07).
+  Return to main menu (and the duel's Quit, and on a computer the
+  window's close during a duel) says the loss (the campaigns of
+  2026-12-07). These saves are written on the save worker (the duel's
+  mark on disk before its first frame; every read, leave and close waits
+  for the worker; the smoothness campaign of 2026-12-07).
   **Handicaps** (2026-12-06, the Embark's Handicap button beside
   Campaign Settings; `Handicaps`, `HandicapWindow`; the owner:
   "player side only!"): rules the player sets on themself — one card at a
@@ -1426,8 +1429,10 @@ marks what is ours.
   the handicaps of each win. Only a card they allow is a stake, so the
   world and the deck builder say when they leave three or fewer, and with
   none that the next duel ends the quest (`DeckRescue.stake_warning`;
-  2026-12-07, the owner's "Make the ante warning B !"). [ours: 1997 had
-  none.]
+  2026-12-07, the owner's "Make the ante warning B !"; the world shows it
+  under a notice said in the same moment, Edit deck keeps it whole on the
+  worth strip). The Embark keeps the handicaps, and the Ironman set, when
+  it is left without setting out. [ours: 1997 had none.]
 - **The Hall of Fame** (`HallOfFame`, `user://hall_of_fame.json`): every
   adventure won, best first (score, then more handicaps, harder difficulty,
   fewer days, the earlier date), one line an adventure, 100 lines; written whole, a damaged

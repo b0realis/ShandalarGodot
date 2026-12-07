@@ -18,7 +18,8 @@ extends Node
 ##     frame 11-18 ms with every pack on: the bug pass after the campaign,
 ##     r1-1), then [method GameSkin.card_art] (the order of
 ##     [method MiniCard.table_art]) — skipping those already kept, at most
-##     [constant MOST].
+##     [constant MOST]; a little each frame, from the asking frame on
+##     ([member find_usec], [Finder]).
 ##  2. One low-priority worker task decodes them in turn
 ##     ([method CardPacks.decode_art], [method GameSkin.decode_card_art]);
 ##     the main thread goes on.
@@ -65,6 +66,14 @@ const MOST := 96
 ## Pictures handed to the caches a frame: a texture made is 0.35-0.46 ms
 ## (measured on 563 × 451 crops; the decode it saves is 3.3-4.4 ms).
 const KEPT_PER_FRAME := 4
+## THE FILES LOOKED FOR A LITTLE EACH FRAME (the smoothness campaign of
+## 2026-12-07, smoothadv 3): the most microseconds one frame spends finding
+## pictures' files ([Finder]) — the asking frame, then each frame after
+## until the job is whole; then it is decoded as before. Looked for at once,
+## a long adventure's bag held one frame 20-25 ms with the card art (350-400
+## names walked to find [constant MOST]) and 180 ms without any (every one
+## of 2,900 names walked, each a dozen file checks). A var for the tests.
+static var find_usec := 2000
 
 
 ## The work shared with the worker thread. The worker writes only
@@ -109,7 +118,55 @@ class Job extends RefCounted:
 			lock.unlock()
 
 
+## The files of a warm's names, found in order a few at a time ([method
+## warm]): [constant MOST] at most, each once — for a warm [member
+## Job.ahead], the skin's alone (see the class doc). Main thread: it reads
+## the registry, the packs and the skin's caches.
+class Finder extends RefCounted:
+	var names: Array[String] = []
+	## How many of [member names] have been looked at.
+	var at := 0
+	var seen := {}
+	var job := CardArtWarmer.Job.new()
+
+	func _init(card_names: Array[String], ahead := false) -> void:
+		# A copy: the asker's list may change in the frames it is read over.
+		names = card_names.duplicate()
+		job.ahead = ahead
+
+	## Names looked up until the job is whole or [param usec] microseconds
+	## are spent (−1: until it is whole); true when it is whole.
+	func step(usec := -1) -> bool:
+		var packs := CardPrintings.service()
+		var began := Time.get_ticks_usec()
+		while at < names.size() and job.paths.size() < CardArtWarmer.MOST:
+			var card_name := names[at]
+			at += 1
+			if seen.has(card_name) or not CardRegistry.has_card(card_name):
+				continue
+			seen[card_name] = true
+			var set_code := CardRegistry.get_card(card_name).set_code
+			var path: String = packs.art_path(card_name, set_code) if packs != null else ""
+			if path != "":
+				if packs != null and not packs.art_kept(path) and not job.ahead:
+					job.paths.append(path)
+					job.skin_names.append("")
+			elif not GameSkin.card_art_known(card_name):
+				path = GameSkin.card_art_path(card_name)
+				if path != "":
+					job.paths.append(path)
+					job.skin_names.append(card_name)
+			if usec >= 0 and Time.get_ticks_usec() - began >= usec:
+				break
+		if at < names.size() and job.paths.size() < CardArtWarmer.MOST:
+			return false
+		job.images.resize(job.paths.size())
+		return true
+
+
 var _job: Job
+## The files still being looked for ([method warm]); null once found.
+var _finder: Finder
 var _task := -1
 var _kept := 0
 var _revision := -1
@@ -119,11 +176,22 @@ var _revision := -1
 ## the deck in use before the rest) — [param ahead], into the budget of the
 ## pictures warmed ahead of being shown (see the class doc); [param parent]
 ## only says the asker is in a tree. Null when every picture is kept
-## already, or there is nothing to decode them from.
+## already, or there is nothing to decode them from — as far as the asking
+## frame's look found ([member find_usec]); a warmer still looking frees
+## itself when it finds nothing to decode.
 static func warm(parent: Node, card_names: Array[String], ahead := false) -> CardArtWarmer:
 	if not runs_here():
 		return null
-	return _start(parent, _job_for(card_names, ahead))
+	var finder := Finder.new(card_names, ahead)
+	if finder.step(find_usec):
+		return _start(parent, finder.job)
+	# The rest looked for in the frames after ([member find_usec]), then
+	# decoded ([method _process]).
+	if parent == null or not parent.is_inside_tree():
+		return null
+	var warmer := _made(parent)
+	warmer._finder = finder
+	return warmer
 
 
 ## True where a worker thread may decode: an engine with threads, not the
@@ -139,49 +207,44 @@ static func runs_here() -> bool:
 static func _start(parent: Node, job: Job) -> CardArtWarmer:
 	if job.paths.is_empty() or parent == null or not parent.is_inside_tree():
 		return null
-	var warmer := CardArtWarmer.new()
-	warmer.name = "CardArtWarmer"
-	warmer._job = job
-	warmer._revision = CardRegistry.revision
-	parent.get_tree().root.add_child.call_deferred(warmer)
-	warmer._task = SkinWarmer.track(job, WorkerThreadPool.add_task(job.run, false, "Card art warm-up"))
+	var warmer := _made(parent)
+	warmer._begin(job)
 	return warmer
 
 
+## A warmer under the tree's root, joined at the end of the frame.
+static func _made(parent: Node) -> CardArtWarmer:
+	var warmer := CardArtWarmer.new()
+	warmer.name = "CardArtWarmer"
+	warmer._revision = CardRegistry.revision
+	parent.get_tree().root.add_child.call_deferred(warmer)
+	return warmer
+
+
+## [param job] handed to a worker thread to decode.
+func _begin(job: Job) -> void:
+	_job = job
+	_task = SkinWarmer.track(job, WorkerThreadPool.add_task(job.run, false, "Card art warm-up"))
+
+
 ## The files still to decode for [param card_names], each once — for a
-## warm [param ahead], the skin's alone (see the class doc).
+## warm [param ahead], the skin's alone (see the class doc) — found all at
+## once ([Finder]).
 static func _job_for(card_names: Array[String], ahead := false) -> Job:
-	var job := Job.new()
-	job.ahead = ahead
-	var packs := CardPrintings.service()
-	var seen := {}
-	for card_name in card_names:
-		if job.paths.size() >= MOST:
-			break
-		if seen.has(card_name) or not CardRegistry.has_card(card_name):
-			continue
-		seen[card_name] = true
-		var set_code := CardRegistry.get_card(card_name).set_code
-		var path: String = packs.art_path(card_name, set_code) if packs != null else ""
-		if path != "":
-			if packs != null and not packs.art_kept(path) and not ahead:
-				job.paths.append(path)
-				job.skin_names.append("")
-		elif not GameSkin.card_art_known(card_name):
-			path = GameSkin.card_art_path(card_name)
-			if path != "":
-				job.paths.append(path)
-				job.skin_names.append(card_name)
-	job.images.resize(job.paths.size())
-	return job
+	var finder := Finder.new(card_names, ahead)
+	finder.step()
+	return finder.job
 
 
 ## True once every picture is decoded and kept (or dropped).
 func finished() -> bool:
-	return _job == null
+	return _job == null and _finder == null
 
 
 func _process(_delta: float) -> void:
+	if _finder != null:
+		_find()
+		return
 	if _job == null:
 		# Finished before it joined the root: it goes now that it is in.
 		if not is_queued_for_deletion():
@@ -213,10 +276,29 @@ func _process(_delta: float) -> void:
 		_finish()
 
 
+## This frame's look for the files ([member find_usec]); once they are
+## found, the worker begins on them — or, with none to decode, the warmer
+## goes. A registry rebuilt meanwhile drops the warm, as it drops pictures
+## decoded (their paths may no longer be the ones asked for).
+func _find() -> void:
+	if CardRegistry.revision != _revision:
+		_finish()
+		return
+	if not _finder.step(find_usec):
+		return
+	var job := _finder.job
+	_finder = null
+	if job.paths.is_empty():
+		_finish()
+		return
+	_begin(job)
+
+
 ## Stops the worker (it ends after the picture in hand), waits for it when
 ## it has started ([method SkinWarmer.release]), and frees the node.
 func _finish() -> void:
 	_stop_worker()
+	_finder = null
 	_job = null
 	# Not before it has joined the root (it joins at the end of the frame it
 	# was made in): [method _process] frees it then.

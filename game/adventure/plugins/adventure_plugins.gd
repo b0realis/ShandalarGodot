@@ -35,8 +35,9 @@ extends RefCounted
 ## A refused plugin is still a row of [method all], with its problems, so
 ## the Embark's list can say why.
 ##
-## Scanned once, on first use; [method scan] again rescans (the Embark's
-## list). [member revision] counts the scans.
+## Scanned once, on first use — read ahead on a worker as the title comes up
+## ([method read_aside]); [method scan] again rescans (the Embark's list).
+## [member revision] counts the scans.
 
 ## The plugin API this game reads. A plugin asking for a newer one is refused.
 ## API 2 (2026-11-21) brings the sites plugins ([constant KIND_SITES]):
@@ -122,8 +123,11 @@ static func folders() -> Array[String]:
 
 
 ## Search the plugin folders again and rebuild the registry. Pictures and
-## tunes decoded before are let go.
+## tunes decoded before are let go. A reading aside still out ([method
+## read_aside]) is let go: this reads afresh.
 static func scan() -> void:
+	_let_aside_go()
+	_as_read = {}
 	_rows.clear()
 	_plugins.clear()
 	_textures.clear()
@@ -158,9 +162,26 @@ static func candidates(folder: String) -> Array[String]:
 	return out
 
 
+## Scanned once, on first use: from the reading aside when there is one (it
+## waited for when under way, let go when not yet begun), and that reading
+## asked whether the folders still hold what it read ([method
+## _check_as_read]).
 static func _ensure() -> void:
-	if not _scanned:
-		scan()
+	if _scanned:
+		if not _as_read.is_empty():
+			_check_as_read()
+		return
+	if _aside != null:
+		_aside.lock.lock()
+		var started := _aside.started
+		_aside.lock.unlock()
+		# Under way, or being filed: finished now rather than read twice.
+		if started or _filing_on:
+			_take_aside()
+			_check_as_read()
+			return
+		_let_aside_go()
+	scan()
 
 
 ## Every plugin found, valid or not, in the order found: rows `{id, name,
@@ -524,6 +545,264 @@ static func stream(id: String, rel: String) -> AudioStream:
 	return out
 
 
+# ------------------------------------------ the first scan, read aside --
+
+## THE FIRST SCAN READ ASIDE (the smoothness campaign of 2026-12-07, F7: the
+## first Shandalar click of a session stood ~150 ms, 86 of them the first
+## [method all] reading, hashing and checking every plugin on the thread that
+## draws). As the title asks for the Embark's warm-up ([method
+## ScreenWarmup.request]), [method read_aside] has one worker read each
+## plugin of the folders ([method PluginPackage.read]) and take each file's
+## SHA-256 — most of a scan's time, and nothing shared: the paths are listed
+## first, on the main thread. The main thread then files what was read
+## ([method _add]: the checks in their stages, as a scan makes them), a
+## plugin or more a frame, once the reading is done and the card pool stands
+## ([method _poll_aside]; the content's check reads card names). A first use that
+## comes before waits for a reading under way, or lets one not yet begun go
+## and scans as before — never both ([method _ensure]). The first use after a
+## reading filed asks whether the folders still hold what was read ([method
+## _check_as_read]) and scans again when they do not, so the registry is the
+## one a scan at its first use makes. Nothing is read aside where no worker
+## may run ([method SkinWarmer.runs_here]: headless, the web, no threads).
+
+## Tests: 1 reads aside headless too, 0 never, -1 by the rule.
+static var aside_forced := -1
+## The reading under way, or done and not yet filed. Main thread only.
+static var _aside: ScanJob = null
+## What the reading filed was read from (`folders`, `listed`, `stamps`), for
+## the first use to ask; {} once asked. Main thread only.
+static var _as_read := {}
+
+
+## One reading aside: the folders and their plugins listed on the main
+## thread; the worker reads each and writes only into [member reads] and
+## [member done], under the lock ([SkinWarmer]'s rule: `lock`, `stop`,
+## `started`). The main thread reads them once the task is done.
+class ScanJob extends RefCounted:
+	var folders: Array[String] = []
+	## Each folder's plugins as [method AdventurePlugins.candidates] lists them.
+	var listed: Array = []
+	## By path: `{read, hashes, stamp}`.
+	var reads := {}
+	var done := 0
+	var stop := false
+	var started := false
+	var lock := Mutex.new()
+	var task := -1
+
+	func run() -> void:
+		lock.lock()
+		started = true
+		lock.unlock()
+		for paths: Variant in listed:
+			for path: String in paths:
+				lock.lock()
+				var halt := stop
+				lock.unlock()
+				if halt:
+					return
+				var read := PluginPackage.read(path)
+				var hashes := {}
+				var files: Dictionary = read["files"]
+				for rel: String in files:
+					hashes[rel] = PluginPackage.sha256(files[rel])
+				var entry := {"read": read, "hashes": hashes,
+					"stamp": AdventurePlugins.stamp(path, String(read["kind"]), files.keys())}
+				lock.lock()
+				reads[path] = entry
+				done += 1
+				lock.unlock()
+
+
+## THE PLUGINS READ ASIDE, once, while nothing is scanned yet — where a
+## worker may run ([member aside_forced]; [method SkinWarmer.runs_here]).
+## Main thread.
+static func read_aside() -> void:
+	if _scanned or _aside != null:
+		return
+	if not (aside_forced == 1 if aside_forced >= 0 else SkinWarmer.runs_here()):
+		return
+	var job := ScanJob.new()
+	job.folders = folders()
+	for folder in job.folders:
+		job.listed.append(candidates(folder))
+	job.task = SkinWarmer.track(job, WorkerThreadPool.add_task(job.run, false, "Adventure plugins read"))
+	_aside = job
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree != null and not tree.process_frame.is_connected(_poll_aside):
+		tree.process_frame.connect(_poll_aside)
+
+
+## Whether a reading aside is out, not yet filed.
+static func aside_pending() -> bool:
+	return _aside != null
+
+
+## Any reading aside let go and what it read forgotten (a test; nothing
+## filed).
+static func settle_aside() -> void:
+	_let_aside_go()
+	_as_read = {}
+
+
+## How long a frame may spend filing what was read (a plugin or more a
+## frame; the first filed is never cut).
+const FILE_BUDGET_USEC := 3000
+## While a reading done is filed ([member _filing_on]): its plugins' paths
+## in order and how many are filed ([method _file_some]). Main thread only.
+static var _filing_on := false
+static var _filing: Array[String] = []
+static var _filed := 0
+
+
+## Each frame while a reading is out: once it is done and the card pool
+## stands (never a wait for either), filed a plugin or more a frame from the
+## next ([method _file_some]) — the first filing of a session is tens of
+## milliseconds (a plugin's first card lookups), not one frame's work.
+static func _poll_aside() -> void:
+	if _aside == null:
+		_unhook_aside()
+		return
+	if not _filing_on:
+		if WorkerThreadPool.is_task_completed(_aside.task) and CardRegistry.poll():
+			_begin_filing()
+		return
+	_file_some(Time.get_ticks_usec() + FILE_BUDGET_USEC)
+
+
+## The reading out taken at once (waited for to its end when under way) and
+## filed whole: a use that cannot wait for the frames.
+static func _take_aside() -> void:
+	if not _filing_on:
+		_begin_filing()
+	_file_some()
+
+
+## The reading's task claimed (waited for, done), the registry emptied as a
+## scan empties it, and its plugins listed for filing. [member _scanned]
+## stays false until the last is filed: a use meanwhile files the rest.
+static func _begin_filing() -> void:
+	SkinWarmer.claim(_aside.task)
+	_rows.clear()
+	_plugins.clear()
+	_textures.clear()
+	_streams.clear()
+	var paths: Array[String] = []
+	for listed: Variant in _aside.listed:
+		for path: String in listed:
+			paths.append(path)
+	_filing = paths
+	_filed = 0
+	_filing_on = true
+
+
+## What was read filed in order, as [method scan] files it ([method _add]):
+## all of it, or with [param until] (a [method Time.get_ticks_usec]) until
+## then, the first never cut; done, the registry stands.
+static func _file_some(until := -1) -> void:
+	while _filed < _filing.size():
+		var path := _filing[_filed]
+		_filed += 1
+		_add(path, _aside.reads.get(path, {}))
+		if until >= 0 and _filed < _filing.size() and Time.get_ticks_usec() >= until:
+			return
+	var job := _aside
+	_aside = null
+	_filing_on = false
+	_filing = [] as Array[String]
+	_unhook_aside()
+	var stamps := {}
+	for path: String in job.reads:
+		stamps[path] = String(job.reads[path].get("stamp", ""))
+	_scanned = true
+	revision += 1
+	AdventureExpansions.refresh()
+	_as_read = {"folders": job.folders, "listed": job.listed, "stamps": stamps,
+		"rels": _rels_of(job)}
+
+
+## The files each plugin of [param job] held, by path (for [method stamp]).
+static func _rels_of(job: ScanJob) -> Dictionary:
+	var out := {}
+	for path: String in job.reads:
+		var read: Dictionary = job.reads[path]["read"]
+		out[path] = [String(read["kind"]), (read["files"] as Dictionary).keys()]
+	return out
+
+
+## The reading out let go: told to stop, waited for only when under way
+## ([method SkinWarmer.release]); one being filed (its task claimed) is
+## dropped, the registry left unscanned — the next use scans.
+static func _let_aside_go() -> void:
+	if _aside == null:
+		return
+	if not _filing_on:
+		SkinWarmer.release(_aside, _aside.task)
+	_aside = null
+	_filing_on = false
+	_filing = [] as Array[String]
+	_unhook_aside()
+
+
+static func _unhook_aside() -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree != null and tree.process_frame.is_connected(_poll_aside):
+		tree.process_frame.disconnect(_poll_aside)
+
+
+## THE FIRST USE AFTER A READING FILED: the folders asked whether they hold
+## what was read — the same folders, the same plugins in each, each
+## plugin's time ([method stamp]) — and scanned again when not. Asked once,
+## on the main thread.
+static func _check_as_read() -> void:
+	if _as_read.is_empty() or OS.get_thread_caller_id() != OS.get_main_thread_id():
+		return
+	var was := _as_read
+	_as_read = {}
+	if not _still_as_read(was):
+		scan()
+
+
+static func _still_as_read(was: Dictionary) -> bool:
+	var now: Array = folders()
+	var listed: Array = was["listed"]
+	if now != (was["folders"] as Array) or listed.size() != now.size():
+		return false
+	for i in now.size():
+		var found: Array = candidates(String(now[i]))
+		if found != (listed[i] as Array):
+			return false
+	var rels: Dictionary = was["rels"]
+	var stamps: Dictionary = was["stamps"]
+	for path: String in stamps:
+		var held: Array = rels.get(path, ["", []])
+		if stamp(path, String(held[0]), held[1]) != String(stamps[path]):
+			return false
+	return true
+
+
+## A plugin's time as a reading saw it: a zip's own; a folder's, each of its
+## files' and each folder they lie in ([param rels], `/`-separated) — a file
+## added, changed or taken away moves one of them. Touches nothing shared.
+static func stamp(path: String, kind: String, rels: Array) -> String:
+	var parts := PackedStringArray([_time_of(path)])
+	if kind == "folder":
+		var folders_seen := {}
+		for rel: Variant in rels:
+			parts.append(_time_of(path.path_join(String(rel))))
+			var under := String(rel).get_base_dir()
+			if under != "" and not folders_seen.has(under):
+				folders_seen[under] = true
+				parts.append(_time_of(path.path_join(under)))
+	return ",".join(parts)
+
+
+static func _time_of(path: String) -> String:
+	if not FileAccess.file_exists(path) and not DirAccess.dir_exists_absolute(path):
+		return "-"
+	return str(FileAccess.get_modified_time(path))
+
+
 ## The bytes of [param rel] of valid plugin [param id], read again and held
 ## to the hash the scan took: empty when they are not the same bytes.
 static func _bytes(id: String, rel: String) -> PackedByteArray:
@@ -552,9 +831,12 @@ static func _row(path: String, kind: String) -> Dictionary:
 
 
 ## One plugin of a folder read, checked and filed (or its path listed as
-## shadowed by the copy found first).
-static func _add(path: String) -> void:
-	var read := PluginPackage.read(path)
+## shadowed by the copy found first). [param pre] is what a reading aside
+## made of it ([method read_aside]: `read`, [method PluginPackage.read]'s,
+## and `hashes`, each file's SHA-256), {} to read it here.
+static func _add(path: String, pre := {}) -> void:
+	var read: Dictionary = pre["read"] if pre.has("read") else PluginPackage.read(path)
+	var known: Dictionary = pre.get("hashes", {})
 	var row := _row(path, String(read["kind"]))
 	var problems: Array[String] = row["problems"]
 	var files: Dictionary = read["files"]
@@ -584,7 +866,7 @@ static func _add(path: String) -> void:
 	problems.append_array(manifest_problems(parsed))
 	if not problems.is_empty():
 		return
-	problems.append_array(integrity_problems(manifest, files))
+	problems.append_array(integrity_problems(manifest, files, known))
 	if not problems.is_empty():
 		return
 	var content: Dictionary = content_reader.call(manifest, files) if content_reader.is_valid() \
@@ -595,7 +877,7 @@ static func _add(path: String) -> void:
 		return
 	var hashes := {}
 	for rel: String in files:
-		hashes[rel] = PluginPackage.sha256(files[rel])
+		hashes[rel] = String(known[rel]) if known.has(rel) else PluginPackage.sha256(files[rel])
 	var plugin: Dictionary = _plugins[id]
 	plugin["hashes"] = hashes
 	plugin["data"] = content.get("data", {})
@@ -863,8 +1145,10 @@ static func _region_problems(value: Variant) -> Array[String]:
 
 ## WHAT IS WRONG WITH THE MANIFEST'S `files` LIST (when it has one) for the
 ## [param files] read: every file listed there, with its SHA-256, and every
-## file but the manifest listed. Integrity, not authorship.
-static func integrity_problems(manifest: Dictionary, files: Dictionary) -> Array[String]:
+## file but the manifest listed. Integrity, not authorship. [param hashes]:
+## the files' SHA-256 already taken (`{rel: hex}`, a reading aside's), the
+## others taken here.
+static func integrity_problems(manifest: Dictionary, files: Dictionary, hashes := {}) -> Array[String]:
 	var out: Array[String] = []
 	if not manifest.has("files"):
 		return out
@@ -874,7 +1158,7 @@ static func integrity_problems(manifest: Dictionary, files: Dictionary) -> Array
 	for rel: String in rels:
 		if not files.has(rel):
 			out.append("%s: listed in plugin.json's files but not in the plugin." % rel)
-		elif PluginPackage.sha256(files[rel]) != String(listed[rel]):
+		elif (String(hashes[rel]) if hashes.has(rel) else PluginPackage.sha256(files[rel])) != String(listed[rel]):
 			out.append("%s: its SHA-256 is not the one plugin.json's files list gives (the file changed after export)." % rel)
 	var present: Array = files.keys()
 	present.sort()

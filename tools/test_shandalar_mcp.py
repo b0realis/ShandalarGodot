@@ -988,13 +988,18 @@ class FakeDoorTest(unittest.TestCase):
         self.assertFalse(none["cards"][0]["known"])
         self.assertEqual(self.calls()[-1], ["cards", "--packs", "none", "Teferi's Imp"])
         self.assertTrue(self.client.payload("cards", {"names": ["Teferi's Imp"], "packs": "8"})["cards"][0]["known"])
-        # a found pack that cannot be enabled: the game's own setting answers
+        # a found pack that cannot be enabled: the game's own setting answers.
+        # Its zip changed (beside the game here), so the answer kept for the
+        # same names is not given again (smoothness campaign 1207s).
         broken = self.home / "packs_broken"
         broken.write_text("x", encoding="utf-8")
+        changed = self.home / "Pack-8-Mirage-Block.zip"
+        changed.write_bytes(b"not a pack")
         try:
             fallback = self.client.payload("cards", {"names": ["Teferi's Imp"]})
         finally:
             broken.unlink()
+            changed.unlink()
         self.assertFalse(fallback["cards"][0]["known"])
         self.assertEqual(self.calls()[-2:], [["cards", "--packs", "all", "Teferi's Imp"], ["cards", "Teferi's Imp"]])
 

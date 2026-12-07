@@ -163,6 +163,24 @@ func _ready() -> void:
 		_stakes = DuelReport.stakes_of(duel.game)
 		if not staked:
 			duel.game.state_changed.connect(_ante_moved)
+	# IRONMAN: the duel's mark ([method Ironman.begin_duel]), handed to the
+	# save's worker as the duel was asked for, is on disk before the duel's
+	# first frame — written while the duel screen was built (the smoothness
+	# campaign of 2026-12-07: written on the thread that draws, it cost the
+	# Duel click a whole save).
+	if Ironman.duel_held:
+		AdventurePlayer.finish_saves()
+
+
+## THE WINDOW CLOSED OR THE APP PAUSED OVER THE DUEL [ours]: the saves
+## handed to the worker — the duel's result, applied as the world finishes
+## a duel that is over ([method WorldScreen._finish_held_duels], [method
+## Ironman.end_duel]) — written before the system may end the game. (The
+## world screen hears it first, as this host's parent.)
+func _notification(what: int) -> void:
+	if (what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED) \
+			and AdventurePlayer.saves_pending():
+		AdventurePlayer.finish_saves()
 
 
 ## THE CONCEDE QUESTION FOLLOWS THE HERO'S ANTE PILE where the hero staked
@@ -246,8 +264,9 @@ func _questions_over(_winner: int) -> void:
 ## [Ours] IRONMAN: THE DUEL DECIDED IS KEPT AS IT ENDS (campaign 2026-12-07,
 ## ironman 4; the owner: "a duel already decided keeps its result"): its
 ## report — the stakes as dealt with it, as [method _finish] hands it over
-## — written into the save's mark at once ([method Ironman.decide]), while
-## the End of Duel window stays up and nothing of the result is applied.
+## — written into the save's mark now ([method Ironman.decide], on the
+## save's worker), while the End of Duel window stays up and nothing of the
+## result is applied.
 ## The holder applies it as the window closes, as ever; a game that ends
 ## before — a crash, a kill — is taken up with it applied then ([method
 ## IronmanDuels.settle]). Before, nothing of a win was written until the

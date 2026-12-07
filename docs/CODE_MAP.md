@@ -509,6 +509,85 @@ Version 0.70.11, Android version code 70011; `docs/releases/0.70.11.md`,
   `DuelScreen._drop_departed_mana_marks`. Tests:
   `tests/**/test_c1127k_lanmark_*.gd`.
 
+## Smoothness campaign 2026-12-07 (on 0.70.26) — the whole game, weighted to what is new since v0.70.20
+
+Record: `docs/campaign-2026-12-07.md` ("Round two: smoothness of play").
+
+- Ironman's saves on the save worker: `IronmanDuels.save_of` hands the
+  world's `autosave_later` (a holder without one still `autosave`);
+  `WorldDuels._ready` ends with `AdventurePlayer.finish_saves()` while
+  `Ironman.duel_held` (the duel's mark on disk before its first frame) and
+  finishes saves on the window's close and an app pause
+  (`WorldDuels._notification`); `EncounterPane.answer` waits for the
+  riddle's mark first. The Hall's Ironman count is written on the worker
+  after its save (`HallOfFame.set_ironman_count` from the job; every Hall
+  read or write on the main thread finishes pending saves first);
+  `AdventurePlayer.scan_saves` waits for them too. Supersedes "saved at
+  once" in the 2026-12-06 notes below. Tests:
+  `tests/unit/test_c1207s_ironsave_hall.gd`,
+  `tests/ui/test_c1207s_ironsave_world.gd`.
+- The world: `WorldHud.say_after` (the stake warning under a notice said
+  in the last 3.5 s, `WorldScreen._sync_rest`); `WorldScreen
+  ._cards_to_warm` by a Dictionary; `CardArtWarmer.Finder` looks up art
+  paths a few a frame (`find_usec`); a task chosen saves on the worker;
+  `LairEvent`'s "dear" answers cached by name (`dear_reads`; reset on
+  `CardRegistry.revision`, the campaign's packs, `forget`); under Ironman
+  `WorldScreen.open_load` hands its save to the worker and
+  `LoadAdventureScreen` lists once `saves_pending()` is false (`_busy`).
+  `HallOfFamePane.fence_keys(back_to)` (the Load list's and the save
+  slots' Hall keep the keys and give them back). Tests:
+  `tests/ui/test_c1207s_world_notices.gd`, `test_c1207s_world_saves.gd`,
+  `test_c1207s_world_warm.gd`, `test_c1207s_world_hall_keys.gd`,
+  `tests/unit/test_c1207s_world_lair.gd`.
+- The duel: a held duel's question holds the opening as the Pause window
+  does (the row, the coin, the splash's count, the opening window); the
+  Ironman Quit door's question is titled "Exit game"; the Pause entries
+  and the question's buttons keep the focus inside them and the table
+  refuses presses under the question; Esc and the pad's B open the Pause
+  window during the opening, and the focus goes back to what had it as
+  the Pause window or the question closes; `ShuffleFan.hurry()` /
+  `hurried` (one press ends the row and its sound); the window's close
+  during an Ironman duel still being played asks the Quit question
+  (desktop; `auto_accept_quit` held and given back as found;
+  `DuelScreen._end_process`). Tests: `tests/ui/test_c1207s_duel_opening.gd`,
+  `test_c1207s_duel_focus.gd`, `test_c1207s_duel_close.gd`.
+- The deck builder: `DeckBuilderScreen._sealed_library` keeps one Array
+  while the pool's names stand (`_sealed_names_kept`), so the filter keeps
+  its sort; the stake warning whole on the worth strip's `StakesLine`
+  (`AdventureBuilder._show_stakes`; the well's tooltip `_tip_the_well`);
+  the command row takes no room for hidden buttons (`DeckBuilderScreen
+  ._layout`), and the button before Done gives up only what the row
+  lacks (`AdventureBuilder._fit_the_row`), so Done stays whole in a
+  town's Edit deck and the bag-full swap at 1280×800.
+  Tests: `tests/ui/test_c1207s_builder_sealed_library.gd`,
+  `test_c1207s_builder_stakes_line.gd`, `test_c1207s_builder_command_row.gd`.
+- The Embark: `HandicapWindow`'s Bar cards rows made once (in steps while
+  the window is up) and filtered by taking rows out and back; a Paste
+  button (`clipboard_reader`); `Handicaps`' verdict tables keyed by the
+  parts a verdict reads (`_tables`, `_counts`; main thread only);
+  `AdventurePlugins.read_aside` / `aside_pending` / `settle_aside` /
+  `stamp` / `aside_forced` and the inner `ScanJob` (the plugins read on a
+  worker after the title, checked a few a frame; `integrity_problems(…,
+  hashes)`), started by `ScreenWarmup.request`;
+  `AdventureSetup.remember_handicaps` (Leave keeps the handicaps and the
+  Ironman set). Tests: `tests/ui/test_c1207s_embark_bar_cards.gd`,
+  `test_c1207s_embark_paste.gd`, `test_c1207s_embark_leave_keeps.gd`,
+  `tests/unit/test_c1207s_embark_verdicts.gd`,
+  `test_c1207s_embark_plugins_aside.gd`.
+- The computer, the Lab, the MCP server: `AiObservation` lists each
+  script's property names once (a static table under a lock; the key text
+  identical); the Lab says on stderr that `--jobs` over 4 is slower in one
+  process; `tools/shandalar_mcp.py` counts idle only while it waits for
+  the client (a game a queued call names is touched first), keeps `packs`
+  and `cards` answers while no pack zip, settings file or (in a checkout)
+  game source changed, and answers the ids an over-long line or an
+  over-large batch carries. Tests:
+  `tests/unit/test_c1207s_ai_observation_key.gd`,
+  `tests/unit/test_c1207s_ai_lab_jobs.gd`, `tools/test_c1207s_mcp_smooth.py`
+  (campaign 2026-12-07, smoothness: idle while the client's own call runs,
+  kept `packs`/`cards` answers and what drops them, ids answered over the
+  wire limits).
+
 ## 0.70.26 (2026-12-07) — the bug campaign over everything new since v0.70.20
 
 Version 0.70.26, Android version code 70026; `docs/releases/0.70.26.md`.

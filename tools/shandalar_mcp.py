@@ -98,6 +98,7 @@ import os
 import queue
 import re
 import select
+import shutil
 import signal
 import socket
 import subprocess
@@ -188,6 +189,23 @@ REQUESTS_ONLY = ("initialize", "tools/call", "resources/read")
 LOG_ENV = "SHANDALAR_LOG_FILE"
 # The door's verbs that start an engine (`-V` and `convert` start none).
 ENGINE_VERBS = ("lab", "autodeck", "packs", "cards", "check", "query", "referee")
+# THE ANSWERS KEPT (smoothness campaign 2026-12-07): `packs` and `cards` are
+# kept as the door's JSON text while what they are made from reads the same
+# (`Server.kept_answer`) — at most this much text in all (the asking and
+# the answer), and no single one larger than the second (a `cards` call
+# may name thousands).
+ANSWERS_KEPT_BYTES = 32 * 1024 * 1024
+ANSWER_KEPT_MAX = 4 * 1024 * 1024
+# The folders the engine reads card zips from, in the profile and beside
+# the game (GamePaths, CardPacks.candidate_paths and the like).
+ZIP_FOLDERS = ("cardpacks", "community_cards")
+# A checkout's code an answer is built from (none in a release).
+SOURCE_FOLDERS = ("cards", "engine", "DeckLab", "game")
+# The game's `user://` names: the player's, and the test runtime's
+# (project.godot `config/name.shandalar_test`, selected by the feature).
+APP_NAME = "Shandalar"
+TEST_APP_NAME = "Shandalar Integration Tests"
+TEST_FEATURE = "shandalar_test"
 
 INSTRUCTIONS = (
     "Shandalar is a Magic: The Gathering engine with computer players. "
@@ -2773,6 +2791,15 @@ class Server:
             if found:
                 self.next_game = max(self.next_game, int(found.group(1)) + 1)
         self.version_cache: str | None = None
+        # THE ANSWERS KEPT (smoothness campaign 2026-12-07, `kept_answer`):
+        # key -> the door's JSON text; `answers_world` is what they were
+        # made from (`pack_world`); `answer_folders`, the folders a `packs`
+        # answer named, watched from then on.
+        self.answers: dict[str, str] = {}
+        self.answers_bytes = 0
+        self.answers_world: dict | None = None
+        self.answer_folders: set = set()
+        self.places_cache: tuple | None = None
         self.tools = self._catalogue()
         # THE CALL IN FLIGHT (2026-10-03). Requests are answered one at a
         # time, in order, on a worker thread, while the reader thread keeps
@@ -3231,7 +3258,9 @@ class Server:
             self._tool("cards", "A card's record by exact printed name: cost, mana value, colors, "
                        "types, keywords, power/toughness, rules text, printings, rarity, pack. An "
                        "unknown name answers `known: false` with `near` — the nearest real names. "
-                       "Every pack the server finds is searched unless `packs` says otherwise.",
+                       "Every pack the server finds is searched unless `packs` says otherwise. "
+                       "Pass every name you need in one call: a call starts the engine (seconds); "
+                       "an answer is kept while no card pack zip or the game's settings change.",
                        {"names": prop("array", "one or more exact card names", items={"type": "string"},
                                       minItems=1),
                         "packs": prop("string", "the card packs to look in: `all`, `none`, or ids `1,8` "
@@ -3336,7 +3365,9 @@ class Server:
                         "group": prop("string", "one group of an expanded folder (`tournament`)"),
                         "games": prop("integer", "games per matchup (default 1000 — 20..200 for a first look)", minimum=1),
                         "seed": prop("integer", "the base seed (default 1); one seed replays one run"),
-                        "jobs": prop("integer", "worker threads in a process"),
+                        "jobs": prop("integer", "worker threads in a process (default min(4, cores)): more than 4 is "
+                                     "slower in one process, not faster — `procs` is where the speed "
+                                     "is; the results are the same at any count"),
                         "procs": prop("integer", "worker processes (default 8 once a run is big enough; 1 turns it off)"),
                         "packs": packs,
                         "profile_a": prop("string", "the AI piloting deck A: apprentice|magician|sorcerer|wizard, `wizard:knob=v`"),
@@ -3705,23 +3736,163 @@ class Server:
         return {"verb": verb, "exit": done.returncode, "text": text}
 
     def tool_packs(self, args: dict) -> dict:
-        return self.quote("packs", self.run("packs", []), require_json=True)
+        return self.kept_answer("packs", lambda: self.quote("packs", self.run("packs", []), require_json=True))
 
     def tool_cards(self, args: dict) -> dict:
         """A card's record. Without `packs` every pack the server can find
         is in play (`--packs all`, 2026-10-04): a card of a pack the game's
         own setting leaves off — Pack 8 in a fresh profile — used to come
         back `known: false`. Should that be refused (a found pack that
-        cannot be enabled), the game's own setting answers instead."""
+        cannot be enabled), the game's own setting answers instead. The
+        answer is kept (`kept_answer`) under the names and packs asked."""
         names = self.strings(args["names"], "cards", "names")
-        if args.get("packs"):
-            return self.quote("cards", self.run("cards", ["--packs", str(args["packs"])] + names), require_json=True)
+        packs = str(args["packs"]) if args.get("packs") else None
+        return self.kept_answer(json.dumps(["cards", packs, names]), lambda: self.cards_answer(names, packs))
+
+    def cards_answer(self, names: list[str], packs: str | None) -> dict:
+        if packs is not None:
+            return self.quote("cards", self.run("cards", ["--packs", packs] + names), require_json=True)
         try:
             return self.quote("cards", self.run("cards", ["--packs", "all"] + names), require_json=True)
         except ToolError as exc:
             if exc.envelope.get("kind") != "packs":
                 raise
         return self.quote("cards", self.run("cards", names), require_json=True)
+
+    # ----- the answers kept -----------------------------------------------
+
+    def kept_answer(self, key: str, make) -> dict:
+        """THE ANSWERS THAT CANNOT CHANGE ARE KEPT (smoothness campaign
+        2026-12-07). Each `packs` and `cards` call started an engine —
+        5.5 s, and 8.7 s for `cards`, measured — for an answer that changes
+        only with a card zip, the profile's settings or (in a checkout) the
+        code. Made once, the answer is kept as the door's JSON text for the
+        server's life and given again from it — byte for byte the same
+        `content` — while `pack_world` reads as it did before the answer
+        was made; any change there drops every kept answer. A refusal is
+        never kept. The places a `packs` answer names are watched from
+        then on."""
+        world = self.pack_world()
+        if world != self.answers_world:
+            self.answers.clear()
+            self.answers_bytes = 0
+            self.answers_world = world
+        text = self.answers.get(key)
+        if text is not None:
+            return json.loads(text)
+        payload = make()
+        learned = self.learn_folders(payload)
+        if learned:
+            self.answers_world = {**self.answers_world, **self.zip_world(learned)}
+        text = json.dumps(payload)
+        size = len(key) + len(text)
+        if size <= ANSWER_KEPT_MAX:
+            while self.answers and self.answers_bytes + size > ANSWERS_KEPT_BYTES:
+                oldest = next(iter(self.answers))
+                self.answers_bytes -= len(oldest) + len(self.answers.pop(oldest))
+            self.answers[key] = text
+            self.answers_bytes += size
+        return payload
+
+    def learn_folders(self, payload) -> list[Path]:
+        """The folders of the paths a `packs` answer names — where a pack
+        was found, or the first place it would be — not watched yet."""
+        rows = payload.get("packs") if isinstance(payload, dict) else None
+        learned: list[Path] = []
+        for row in rows if isinstance(rows, list) else []:
+            path = row.get("path") if isinstance(row, dict) else None
+            if not isinstance(path, str) or not path or len(self.answer_folders) >= 64:
+                continue
+            folder = Path(path).parent
+            if folder.is_absolute() and folder not in self.answer_folders:
+                self.answer_folders.add(folder)
+                learned.append(folder)
+        return learned
+
+    def pack_world(self) -> dict:
+        """What a `packs` or `cards` answer is made from, as it stands now:
+        the settings file of each profile the engine may use and any pack
+        file the environment names (size and time), the zips of every
+        folder a card zip may be read from (`zip_world`), and in a
+        checkout its code (`code_state`). Reading it costs milliseconds;
+        the engine it saves, seconds."""
+        files, folders = self.pack_places()
+        world: dict = {("file", str(path)): file_state(path) for path in files}
+        world.update(self.zip_world(folders))
+        if (self.root / "project.godot").is_file():
+            world[("code", str(self.root))] = code_state(self.root)
+        return world
+
+    @staticmethod
+    def zip_world(folders) -> dict:
+        return {("zips", str(folder)): zips_in(folder) for folder in folders}
+
+    def pack_places(self) -> tuple[list[Path], list[Path]]:
+        """The files and folders `pack_world` reads. More places than the
+        engine reads are only more places watched; one it reads and this
+        misses would keep an answer a change made stale, so the list is
+        generous: the game's folder (a release's zips sit beside the game)
+        and its sibling `shandalar-packs` (a checkout's), the folder of the
+        Godot the door may start, each profile's settings, card folders and
+        chosen card folder, the `SHANDALAR_PACK_*` files, and the folders
+        `packs` answers named."""
+        if self.places_cache is None:
+            fixed: list[Path] = [self.root, *(self.root / name for name in ZIP_FOLDERS),
+                                 self.root.parent / "shandalar-packs"]
+            for folder in self.engine_folders():
+                fixed += [folder, *(folder / name for name in ZIP_FOLDERS)]
+            self.places_cache = (profile_dirs(self.root), fixed)
+        profiles, fixed = self.places_cache
+        files: list[Path] = []
+        folders: list[Path] = list(fixed)
+        if (self.root / "project.godot").is_file():
+            files.append(self.root / "project.godot")
+        for profile in profiles:
+            settings = profile / "settings.cfg"
+            files.append(settings)
+            folders += [profile / name for name in ZIP_FOLDERS]
+            chosen = chosen_cardpacks(settings, profile)
+            if chosen is not None:
+                folders.append(chosen)
+        for name, value in sorted(os.environ.items()):
+            if name.startswith("SHANDALAR_PACK_") and value.strip():
+                files.append(Path(value.strip()))
+        folders += sorted(self.answer_folders)
+        return files, list(dict.fromkeys(folders))
+
+    def engine_folders(self) -> list[Path]:
+        """Where the engine the door starts may lie — "beside the game" is
+        one of the places it reads card zips from. The native door is the
+        game (its folder is the root); the shell door starts the Godot its
+        scripts pick (tools/runtime.sh: `$GODOT`, `../tools/godot`, the
+        macOS app, a `godot` on PATH), each taken as it is and resolved,
+        a macOS app by the folder that holds it."""
+        if self.native:
+            return []
+        candidates: list[Path] = []
+        chosen = os.environ.get("GODOT", "")
+        if chosen:
+            path = Path(chosen)
+            candidates.append(path if path.is_absolute() else self.root / path)
+            found = shutil.which(chosen)
+            if found:
+                candidates.append(Path(found))
+        candidates += [self.root.parent / "tools" / "godot",
+                       self.root.parent / "tools" / "Godot.app" / "Contents" / "MacOS" / "Godot"]
+        found = shutil.which("godot")
+        if found:
+            candidates.append(Path(found))
+        folders: list[Path] = []
+        for exe in candidates:
+            if not exe.is_file():
+                continue
+            for one in (exe, exe.resolve()):
+                folder = one.parent
+                if str(folder).lower().endswith(".app/contents/macos"):
+                    folder = folder.parent.parent.parent
+                if folder not in folders:
+                    folders.append(folder)
+        return folders
 
     @staticmethod
     def strings(value, tool: str, flag: str) -> list[str]:
@@ -4267,6 +4438,34 @@ class Server:
         game = self.games.get(str(ident)) if ident is not None else None
         if game is not None:
             game.touched = time.monotonic()
+
+    def touch_named(self, message) -> None:
+        """Every game a queued message names — a `tools/call`'s
+        `arguments.game`, a batch's members' too — touched as the worker
+        takes the message, before the idle sweep."""
+        for row in message if isinstance(message, list) else [message]:
+            if not isinstance(row, dict) or row.get("method") != "tools/call":
+                continue
+            params = row.get("params")
+            arguments = params.get("arguments") if isinstance(params, dict) else None
+            if isinstance(arguments, dict) and isinstance(arguments.get("game"), str):
+                self.touch(arguments["game"])
+
+    def credit_busy(self, started: float) -> None:
+        """IDLE IS THE CLIENT'S SILENCE, NOT THE SERVER'S WORK (smoothness
+        campaign 2026-12-07): the time since [started] — a call the server
+        ran for the client, or its own sweep — is added to the idle clock
+        of every game no call touched meanwhile, so only time the server
+        sat waiting for the client counts towards `pipe_idle`. Before, a
+        45-minute Lab run closed a game the client came back to, and the
+        answer said no call had touched it."""
+        spent = time.monotonic() - started
+        if spent <= 0:
+            return
+        for game in list(self.games.values()):
+            touched = getattr(game, "touched", None)
+            if isinstance(touched, (int, float)) and touched < started:
+                game.touched = touched + spent
 
     def close_idle(self, force: bool = False) -> None:
         """AN ABANDONED PIPE GAME ENDS (2026-12-07). A pipe game — its
@@ -5296,7 +5495,10 @@ class Server:
         A LINE AND A BATCH HAVE A SIZE (2026-12-07): a line longer than
         `MAX_LINE_BYTES` is a -32700 whose `data` names the limit, and the
         reader skips to its end; a batch of more than `MAX_BATCH` messages
-        is a -32600, none of it run.
+        is a -32600, none of it run. Each answers the ids it carries
+        (smoothness campaign 2026-12-07): the line's, read from its first
+        `LINE_HEAD_BYTES` (`head_id`), and every member's of the batch, in
+        one array.
 
         THE END (2026-12-07): a SIGTERM, SIGINT or SIGHUP only sets
         `signalled` (`on_signal`); this thread then cancels the call in
@@ -5315,9 +5517,12 @@ class Server:
         try:
             for raw in self._lines(source):
                 try:
-                    if raw is LINE_TOO_LONG:
+                    if isinstance(raw, LineTooLong):
+                        # Its id, when the line's start holds one, is
+                        # answered (smoothness campaign 2026-12-07).
+                        _found, ident = head_id(raw.head)
                         self.emit(sink, error_response(
-                            None, -32700, "Parse error", f"the line is longer than {MAX_LINE_BYTES} bytes"))
+                            ident, -32700, "Parse error", f"the line is longer than {MAX_LINE_BYTES} bytes"))
                         continue
                     if isinstance(raw, (bytes, bytearray)):
                         try:
@@ -5342,8 +5547,16 @@ class Server:
                         self.emit(sink, error_response(None, -32600, "Invalid Request"))
                         continue
                     if isinstance(message, list) and len(message) > MAX_BATCH:
-                        self.emit(sink, error_response(None, -32600, "Invalid Request",
-                                                       f"a batch holds at most {MAX_BATCH} messages"))
+                        # Every id the batch carries is answered, in one
+                        # array; none of it is run (smoothness campaign
+                        # 2026-12-07: one answer with id null left the
+                        # client waiting on each of its requests).
+                        too_many = f"a batch holds at most {MAX_BATCH} messages"
+                        errors = [error_response(row["id"], -32600, "Invalid Request", too_many)
+                                  for row in message if isinstance(row, dict) and "id" in row
+                                  and request_key(row["id"]) is not None]
+                        self.emit(sink, errors if errors else
+                                  error_response(None, -32600, "Invalid Request", too_many))
                         continue
                     if isinstance(message, dict) and self._urgent(message, sink):
                         continue
@@ -5385,11 +5598,12 @@ class Server:
         self.cancel_all(work)
 
     def _lines(self, source):
-        """The client's lines one at a time, each read with a limit:
-        `LINE_TOO_LONG` stands for one longer than `MAX_LINE_BYTES`, whose
-        rest is read and dropped. Between lines a signal received ends the
-        reading; while a read waits, the signal handler raises
-        `Interrupted` out of it (`reading` says the reader is there)."""
+        """The client's lines one at a time, each read with a limit: a
+        `LineTooLong` (its first LINE_HEAD_BYTES) stands for one longer
+        than `MAX_LINE_BYTES`, whose rest is read and dropped. Between
+        lines a signal received ends the reading; while a read waits, the
+        signal handler raises `Interrupted` out of it (`reading` says the
+        reader is there)."""
         readline = getattr(source, "readline", None)
         lines = None if callable(readline) else iter(source)
         while True:
@@ -5407,11 +5621,12 @@ class Server:
                         return
                     end = b"\n" if isinstance(raw, (bytes, bytearray)) else "\n"
                     if len(raw) > MAX_LINE_BYTES and not raw.endswith(end):
+                        head = raw[:LINE_HEAD_BYTES]
                         while True:
                             rest = readline(MAX_LINE_BYTES)
                             if not rest or rest.endswith(end):
                                 break
-                        raw = LINE_TOO_LONG
+                        raw = LineTooLong(head)
             finally:
                 self.reading = False
             yield raw
@@ -5473,10 +5688,18 @@ class Server:
                 message = False
             if message is None:
                 return
+            # THE GAME A CALL NAMES IS NOT IDLE (smoothness campaign
+            # 2026-12-07): its clock starts again before the sweep, not
+            # only once the call runs — a call that waited in the queue
+            # behind a long Lab run found its game closed as idle.
+            if message is not False:
+                self.touch_named(message)
+            swept = time.monotonic()
             try:
                 self.close_idle()
             except Exception as exc:  # noqa: BLE001 — a sweep never ends the worker
                 print(f"shandalar_mcp: closing an idle game: {type(exc).__name__}: {exc}", file=sys.stderr)
+            self.credit_busy(swept)
             if message is False:
                 continue
             # EACH REQUEST ON ITS OWN (2026-10-12): an answer that cannot
@@ -5534,6 +5757,7 @@ class Server:
             self.flight_cancel = threading.Event()
             self.flight_progress = progress_token(message)
             cancel = self.flight_cancel
+        started = time.monotonic()
         try:
             answer = self.handle(message)
         finally:
@@ -5541,6 +5765,7 @@ class Server:
                 self.flight_id = None
                 self.flight_key = None
                 self.flight_progress = None
+            self.credit_busy(started)
         return None if cancel.is_set() else answer
 
     def cancel_all(self, work: queue.Queue | None = None) -> None:
@@ -5567,6 +5792,112 @@ class Server:
     def emit(self, sink, message) -> None:
         with self.write_lock:
             emit(sink, message)
+
+
+def profile_dirs(root: Path) -> list[Path]:
+    """`user://` of the engine the door starts, as Godot finds it (core/os;
+    game/portable_mode.gd): under the system's data folder — XDG_DATA_HOME
+    (when absolute) or ~/.local/share on Linux, ~/Library/Application
+    Support on macOS, %APPDATA% on Windows — and under a portable game's
+    `portable/` folder beside the door, `godot/app_userdata/Shandalar`
+    (`Godot/...` on macOS and Windows); the test runtime's name beside it
+    when its feature is selected (`GODOT_EDITOR_CUSTOM_FEATURES`)."""
+    env = os.environ
+    features = [word.strip() for word in env.get("GODOT_EDITOR_CUSTOM_FEATURES", "").split(",")]
+    names = [APP_NAME] + ([TEST_APP_NAME] if TEST_FEATURE in features else [])
+    portable = root / "portable"
+    if sys.platform == "darwin":
+        tail = Path("Library") / "Application Support" / "Godot"
+        bases = [Path.home() / tail, portable / tail]
+    elif os.name == "nt":
+        appdata = env.get("APPDATA", "")
+        bases = [(Path(appdata) if appdata else Path.home() / "AppData" / "Roaming") / "Godot", portable / "Godot"]
+    else:
+        xdg = env.get("XDG_DATA_HOME", "")
+        data = Path(xdg) if xdg and os.path.isabs(xdg) else Path.home() / ".local" / "share"
+        bases = [data / "godot", portable / "godot"]
+    return [base / "app_userdata" / name for base in bases for name in names]
+
+
+_CARDPACKS_KEY = re.compile(r'^[ \t]*cardpacks_folder[ \t]*=[ \t]*("(?:[^"\\\n]|\\.)*")[ \t]*$', re.MULTILINE)
+
+
+def chosen_cardpacks(settings: Path, profile: Path) -> Path | None:
+    """The card folder a profile's settings choose (`cardpacks_folder`,
+    game/paths.gd), or None. The file is the player's: read only while it
+    is small, its value only when it reads as a string."""
+    try:
+        if settings.stat().st_size > 1024 * 1024:
+            return None
+        text = settings.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    found = _CARDPACKS_KEY.search(text)
+    if found is None:
+        return None
+    try:
+        value = json.loads(found.group(1))
+    except ValueError:
+        return None
+    value = value.strip() if isinstance(value, str) else ""
+    if value.startswith("user://"):
+        return profile / value[len("user://"):]
+    if value == "~" or value.startswith("~/"):
+        value = str(Path.home()) + value[1:]
+    return Path(value) if value and os.path.isabs(value) else None
+
+
+def file_state(path: Path):
+    """A file as (size, modified ns), or None while there is none."""
+    try:
+        stat = path.stat()
+    except (OSError, ValueError):
+        return None
+    return (stat.st_size, stat.st_mtime_ns)
+
+
+def zips_in(folder: Path):
+    """A folder's zips (and a release's .pck) as sorted (name, size,
+    modified ns) rows, or None while there is no folder."""
+    rows = []
+    try:
+        with os.scandir(folder) as entries:
+            for entry in entries:
+                if not entry.name.lower().endswith((".zip", ".pck")):
+                    continue
+                try:
+                    stat = entry.stat()
+                except OSError:
+                    continue
+                rows.append((entry.name, stat.st_size, stat.st_mtime_ns))
+    except (OSError, ValueError):
+        return None
+    return tuple(sorted(rows))
+
+
+def code_state(root: Path) -> tuple:
+    """A checkout's code (SOURCE_FOLDERS) as (files, bytes, newest modified
+    ns): an edit, an added or a removed file reads differently."""
+    count = size = newest = 0
+    stack = [str(root / name) for name in SOURCE_FOLDERS]
+    while stack:
+        top = stack.pop()
+        try:
+            with os.scandir(top) as entries:
+                for entry in entries:
+                    try:
+                        if entry.is_dir(follow_symlinks=False):
+                            stack.append(entry.path)
+                        elif entry.is_file(follow_symlinks=False):
+                            stat = entry.stat(follow_symlinks=False)
+                            count += 1
+                            size += stat.st_size
+                            newest = max(newest, stat.st_mtime_ns)
+                    except OSError:
+                        continue
+        except OSError:
+            continue
+    return (count, size, newest)
 
 
 def request_key(ident) -> str | None:
@@ -5669,8 +6000,92 @@ def emit(sink, message) -> None:
     sink.flush()
 
 
-# What `Server._lines` hands on for a line longer than MAX_LINE_BYTES.
-LINE_TOO_LONG = object()
+# How much of a line longer than MAX_LINE_BYTES is kept to find its `id` in
+# (`head_id`, smoothness campaign 2026-12-07).
+LINE_HEAD_BYTES = 64 * 1024
+
+
+class LineTooLong:
+    """What `Server._lines` hands on for a line longer than MAX_LINE_BYTES:
+    its first LINE_HEAD_BYTES, where its `id` may be read."""
+
+    __slots__ = ("head",)
+
+    def __init__(self, head):
+        self.head = head
+
+
+_HEAD_TOKEN = re.compile(r'\s*(?:("(?:[^"\\]|\\.)*")|([{}\[\],:])|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null))',
+                         re.DOTALL)
+
+
+def head_id(head) -> tuple[bool, object]:
+    """THE ID OF A LINE TOO LONG TO READ (smoothness campaign 2026-12-07):
+    `(True, id)` when the start of a line — an object's — holds its
+    top-level `"id"` whole (a number or a string, followed by `,` or `}`),
+    `(False, None)` otherwise. Only the head is read, a token at a time,
+    never the line: the answer to the line is then that id's, so a client
+    matching answers by id is not left waiting for one that never comes.
+    The last whole `"id"` at the top level wins, as a decoder's would."""
+    if isinstance(head, (bytes, bytearray)):
+        try:
+            text = bytes(head).decode("utf-8")
+        except UnicodeDecodeError as exc:
+            # The cut may split a character: read up to the first byte
+            # that is not UTF-8.
+            text = bytes(head[:exc.start]).decode("utf-8", errors="ignore")
+    else:
+        text = str(head)
+    found, ident = False, None
+    depth = 0
+    expect_key = False     # the next token at depth 1 is a key
+    key = None             # the key whose value comes next, at depth 1
+    value = None           # the value just read, waiting for its `,` or `}`
+    pos = 0
+    first = True
+    while True:
+        match = _HEAD_TOKEN.match(text, pos)
+        if match is None or match.end() == pos:
+            return found, ident
+        pos = match.end()
+        string, mark, scalar = match.groups()
+        if first:
+            first = False
+            if mark != "{":
+                return False, None     # a batch or not an object: no single id
+            depth, expect_key = 1, True
+            continue
+        if mark in ("{", "["):
+            depth += 1
+            value = None
+            continue
+        if mark in ("}", "]"):
+            if depth == 1 and value is not None and key == "id":
+                found, ident = True, value[0]
+            depth -= 1
+            value = None
+            if depth <= 0:
+                return found, ident
+            continue
+        if depth != 1:
+            continue
+        if mark == ",":
+            if value is not None and key == "id":
+                found, ident = True, value[0]
+            expect_key, key, value = True, None, None
+            continue
+        if mark == ":":
+            expect_key = False
+            continue
+        try:
+            if expect_key:
+                key = json.loads(string) if string is not None else None
+            elif key == "id" and (string is not None or scalar not in ("true", "false", "null")):
+                read = json.loads(string if string is not None else scalar)
+                if not (isinstance(read, float) and not math.isfinite(read)):
+                    value = (read,)
+        except ValueError:
+            key, value = None, None   # not JSON there: no id from it
 
 
 def client_gone(sink) -> bool:

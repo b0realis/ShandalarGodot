@@ -60,13 +60,18 @@ class PaneHost:
 
 func before_each() -> void:
 	AdventurePlayer.saves_folder = FOLDER
+	# The Hall's register is the tests' own, never the profile's (an Ironman
+	# save writes its count there).
+	HallOfFame.file = FOLDER + "/hall_of_fame.json"
 	Ironman.duel_held = false
 	_clear()
 
 
 func after_each() -> void:
+	AdventurePlayer.finish_saves()
 	_clear()
 	AdventurePlayer.saves_folder = AdventurePlayer.SAVES_FOLDER
+	HallOfFame.file = HallOfFame.FILE
 	AdventurePlayer.forget_saves()
 	Ironman.duel_held = false
 

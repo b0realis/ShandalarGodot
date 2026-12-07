@@ -21,6 +21,13 @@ func after_each() -> void:
 	HallOfFame.file = HallOfFame.FILE
 
 
+## The profile's Hall file's text, or "" when there is none.
+func _profile_hall() -> String:
+	if not FileAccess.file_exists(HallOfFame.FILE):
+		return ""
+	return FileAccess.get_file_as_string(HallOfFame.FILE)
+
+
 func _clear() -> void:
 	var dir := DirAccess.open(FOLDER)
 	if dir == null:
@@ -54,6 +61,9 @@ func test_a_won_adventures_line() -> void:
 
 
 func test_the_hall_is_written_and_read_best_first() -> void:
+	# The profile's own Hall as it stands (another script of the run may have
+	# left one in the test profile): these adds must not touch it.
+	var profile_hall := _profile_hall()
 	assert_eq(HallOfFame.entries(), [] as Array[Dictionary], "no file: an empty Hall")
 	assert_eq(HallOfFame.add(_won("a", 500)), 1)
 	assert_eq(HallOfFame.add(_won("b", 900)), 1, "a better one first")
@@ -63,7 +73,7 @@ func test_the_hall_is_written_and_read_best_first() -> void:
 	assert_eq(ids, ["b", "c", "a"])
 	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(AT))
 	assert_eq([data["format"], int(data["version"])], [HallOfFame.FORMAT, 1], "the file names itself")
-	assert_false(FileAccess.file_exists(HallOfFame.FILE), "the tests' own file, never the Hall's")
+	assert_eq(_profile_hall(), profile_hall, "the tests' own file, never the Hall's")
 
 
 func test_ties_go_to_the_harder_the_quicker_the_earlier() -> void:
