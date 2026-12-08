@@ -14,20 +14,22 @@ extends Control
 ##  - THE DUEL PLAYED OUT: [signal ended] with its [DuelReport] (the End of
 ##    Duel window closed — or at once headless, [signal
 ##    DuelScreen.duel_closed]); the duel taken away, the world shown again.
-##  - "EXIT DUEL" (Pause, and the splash's left button, here "Concede")
-##    ASKS FIRST and then CONCEDES: the duel is a LOSS — [signal ended] with
-##    the report made a loss ([member conceded] true). 1997's adventure duel
-##    had no way out but its menu's Concede; ours asks [QoL].
-##  - "RETURN TO MAIN MENU" (Pause) ASKS FIRST and then LEAVES THE ADVENTURE
+##  - THE SPLASH'S LEFT BUTTON (here "Concede"; Pause's `Exit duel` until
+##    the owner's pick B of 2026-12-08, which left the Pause window one leave,
+##    `Quit to main menu`) ASKS FIRST and then CONCEDES: the duel is a
+##    LOSS — [signal ended] with the report made a loss ([member conceded]
+##    true). 1997's adventure duel had no way out but its menu's Concede;
+##    ours asks [QoL].
+##  - "QUIT TO MAIN MENU" (Pause) ASKS FIRST and then LEAVES THE ADVENTURE
 ##    with the duel unfinished and NOTHING SAVED ([signal abandoned]): the
 ##    save made as the meeting began stands — the owner's ruling 4, as 1997:
 ##    reloading meets the creature again, nothing lost or won (a lair's duel:
 ##    the lair was spent as it was entered, the lead's ruling C).
 ##  - THE DUEL ALREADY OVER (its End of Duel window up, the pause key still
-##    offering both doors): its result stands whichever door is taken —
-##    Exit duel goes on to what it brought, and Return to main menu too, the
-##    world then saved and left for the title once its panes are done
-##    ([method WorldScreen.leave_after_panes]); the questions say so.
+##    offering its way out): its result stands whichever door is taken —
+##    Quit to main menu goes on to what it brought, the world then saved
+##    and left for the title once its panes are done ([method
+##    WorldScreen.leave_after_panes]); the questions say so.
 ##  - THE QUESTIONS FIT THE DUEL [ours] (the playtest of part B, H1-4,
 ##    H2-6): "your ante is lost" only when the hero stakes a card (a lair's
 ##    duel stakes none of theirs) — or the duel has put one of theirs in
@@ -37,7 +39,8 @@ extends Control
 ##    stage C3, h1-2).
 ##  - A DUEL OVER AS IT IS DEALT (headless, the hero at life 0) is heard
 ##    after the frame, once the holder has connected [signal ended].
-##  - Pause → Quit closes the game as the window's close does (the bug
+##  - THE QUIT DOOR (`DuelPause.Action.QUIT`, which no Pause button sends
+##    since 2026-12-08) closes the game as the window's close does (the bug
 ##    pass of 2026-12-06): a duel already over is finished and its result
 ##    saved; one still being played is left as the menu leaves it, the
 ##    world screen's last save standing.
@@ -78,8 +81,9 @@ const MENU_LAIR := "Return to the main menu? The duel is left unfinished and not
 ## a plugin's and the final battle's have their own.
 const MENU_IRONMAN := "Return to the main menu? Under Ironman, leaving the duel counts as a loss: your ante is lost."
 const MENU_IRONMAN_LAIR := "Return to the main menu? Under Ironman, leaving the duel counts as a loss, and the lair is spent."
-## [Ours] PAUSE → QUIT asks the menu's question under Ironman while the duel
-## is played (`DuelScreen.quit_question`, campaign 2026-12-07): the same
+## [Ours] THE QUIT DOOR asks the menu's question under Ironman while the
+## duel is played (`DuelScreen.quit_question`, campaign 2026-12-07; the game
+## window's close opens it, and no Pause button since 2026-12-08): the same
 ## words, opened as a quit ([method quit_words]).
 const MENU_ASKS := "Return to the main menu?"
 const QUIT_ASKS := "Quit the game?"
@@ -146,6 +150,9 @@ func _ready() -> void:
 	_leave_words = (LEAVE if staked else LEAVE_UNSTAKED) % foe
 	var menu := menu_words if menu_words != "" else MENU % foe
 	duel = DuelScreen.held(config, LEAVE_TITLE, _leave_words, menu, LEAVE_LABEL)
+	# The Pause window's one leave is the main menu's (the owner's pick B,
+	# 2026-12-08): its `Exit duel` asked the Concede question.
+	duel.pause_leave = DuelPause.Action.MAIN_MENU
 	duel.quit_question = quit_words(menu)
 	duel.duel_closed.connect(_closed)
 	duel.duel_finished.connect(_questions_over)
@@ -221,8 +228,8 @@ static func warm_for(on: Node, player: AdventurePlayer, color := 0) -> DuelWarmu
 	return DuelWarmup.warm(on, colors, player.playmat, ["sfx_dsummon"] as Array[String], color > 0)
 
 
-## The Quit door's words for the menu's question [param menu] (Pause →
-## Quit asks it under Ironman while the duel is played; `DuelScreen
+## The Quit door's words for the menu's question [param menu] (the game
+## window's close asks it under Ironman while the duel is played; `DuelScreen
 ## .quit_question`): the same words, "Return to the main menu?" made
 ## "Quit the game?" — "" for words that do not open so (a plugin's own),
 ## and the menu's are asked as they are.

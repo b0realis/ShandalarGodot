@@ -91,6 +91,9 @@ static func open(screen: DuelScreen) -> void:
 	# RD-4): without them its `Exit game` asked in the main menu's.
 	table.quit_question = screen.quit_question
 	table.leave_label = screen.leave_label
+	# ...and the Pause window's one leave, named as the main table's (the
+	# owner's pick B, 2026-12-08; [member DuelScreen.pause_leave]).
+	table.pause_leave = screen.pause_leave
 	table.leave_confirmed.connect(func() -> void: screen.leave_confirmed.emit())
 	table.menu_confirmed.connect(func() -> void: screen.menu_confirmed.emit())
 	table.z_index = Z

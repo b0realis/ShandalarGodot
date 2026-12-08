@@ -187,7 +187,7 @@ const LOST_BEFORE := "Final Battles lost: %d"
 ## The deck builder before the battle: its menu's way on, and its line.
 const TO_BATTLE := "To the Final Battle"
 const BUILDER_SAYS := "Done takes this deck to the Final Battle."
-## The battle's two doors (the duel's Concede and Return to main menu).
+## The battle's two doors (the duel's Concede and Quit to main menu).
 const LEAVE_ONE_LIFE := "Concede the Final Battle to Arzakon? It counts as a loss: your quest fails and, with One life, the adventure ends for good."
 const LEAVE_RELOAD := "Concede the Final Battle to Arzakon? It counts as a loss: your quest fails, and your adventure waits at his door."
 const MENU_ONE_LIFE := "Return to the main menu? With One life, leaving the Final Battle counts as a loss: your quest fails and the adventure ends for good."

@@ -145,5 +145,5 @@ func test_a_village_whose_quest_failed_offers_no_quest() -> void:
 	assert_not_null(room, "the wise man's room")
 	if room == null:
 		return
-	assert_eq(room.words(), WiseMan.REFUSAL, "who turns the hero away")
+	assert_eq(room.words(), WiseMan.refusal(player, village), "who turns the hero away")
 	assert_false(Quests.has_quest(player), "and no quest")

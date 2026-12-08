@@ -92,7 +92,7 @@ const PANEL_MARGIN := 12.0
 const SEAT_WIDTH := 450.0
 
 ## The duel the Magic Battle screen chose: seats, decks, pilots, names. A
-## config that carries a position (back from a test duel's `Edit test`)
+## config that carries a position (back from a test duel's `Quit and edit`)
 ## opens this screen on that position.
 var config: DuelConfig = null
 ## The position being built. (Not `position`: that is every Control's
@@ -162,7 +162,7 @@ func _ready() -> void:
 
 
 ## WHICH POSITION THE SCREEN OPENS ON: the test duel's own when it came
-## back from one (`Edit test`, the end of a test); else the last one
+## back from one (`Quit and edit`, the end of a test); else the last one
 ## played ([constant LAST_KEY]); else a fresh one — the Magic Battle
 ## screen's starting lives, nothing chosen, and the computer's seat (or
 ## the second seat) holding a random hand of seven.

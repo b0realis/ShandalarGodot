@@ -865,7 +865,9 @@ static func repeat_ping_option(g: MtgGame, pilot, s: CardInstance, a: ActivatedA
 ## the toughness loss kills; the sacrifice (itself, or a creature — the
 ## Plaguelord's second) is charged by [method AiPlayer._sacrifice_price].
 ## Inside our own declared fight the Tempest reading decides; in any other
-## response only when the source is about to go anyway.
+## response only when the source is about to go anyway; in their combat
+## with no kill to make, the shared shrink reading ([method
+## AiPlayer._ability_option], `shrink_reads.gd`).
 static func shrink_kill_option(g: MtgGame, pilot, s: CardInstance, a: ActivatedAbility,
 		window: String) -> Variant:
 	var pid: int = pilot.pid
@@ -894,6 +896,11 @@ static func shrink_kill_option(g: MtgGame, pilot, s: CardInstance, a: ActivatedA
 			value += float(pilot._sacrifice_price(g, s, a))
 		if best.is_empty() or value > float(best["value"]):
 			best = {"value": value, "targets": [ref]}
+	# THEIR COMBAT, NOTHING KILLED OUTRIGHT (campaign 2026-12-08): the
+	# shared shrink reading has its say — the -N/-N on their attacker that
+	# a block of ours then wins (shrink_reads.gd, casts_timed_spells).
+	if best.is_empty() and window == "COMBAT":
+		return null
 	return best
 
 

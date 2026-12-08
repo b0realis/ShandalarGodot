@@ -48,7 +48,7 @@ const TITLE_RECT := Rect2(0, 12, 500, 34)
 ##
 ## [param title] is drawn in the band above the wells when it is not empty.
 ## [param show_decks] draws each seat's *"playing with <deck>"* line; the
-## Pause window turns it off, because five buttons need that band.
+## Pause window turns it off, because its buttons stand in that band.
 func build_panel(config: DuelConfig, title := "", show_decks := true) -> Control:
 	# `set_anchors_and_offsets_preset`, not `set_anchors_preset`: the
 	# second moves the anchors and leaves the offsets, so this control

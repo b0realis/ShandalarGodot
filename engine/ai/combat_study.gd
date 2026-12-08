@@ -14,6 +14,23 @@ var damage_only := false
 ## At most one affordable, known pump from our own hand, on one body.
 ## Each alternative is a flat model; no game or hidden-card references.
 var responses: Array[Dictionary] = []
+## THE NEXT SWING (campaign 2026-12-08, [member
+## AiProfile.minds_the_next_swing]) — read only while defending ([member
+## ours_attacks] false). [member threat_rest] is the power their creatures
+## OUTSIDE this combat could swing with on their next turn, -1 for the line
+## switched off; [member threat_pow] is, per attacker of theirs in the
+## model, the power it swings with then if it lives (0: it cannot attack).
+## An answer that leaves our life, its throwaway blocks taken back, at or
+## below what survives of that swing is a desperate one: its chumps are
+## not surcharged, and every point of damage that lands at or under the
+## line costs [constant THREAT_POINT].
+var threat_rest := -1
+var threat_pow := PackedInt32Array()
+## A point of life lost at or under the next swing's line, in stat points:
+## more than any one body is worth, so a block that keeps such a point is
+## made at any price (the owner: "ai should try to block!"), and far below
+## [constant CombatSearch.LOSS], so losing the game still ranks last.
+const THREAT_POINT := 100.0
 var _limit := 0
 var _best: Dictionary = {}
 ## Per model (instance id): exchange outcomes and gang orders by
@@ -290,7 +307,12 @@ func _exchange_result(mask: int, assignments: Dictionary) -> Dictionary:
 	for defender in (model.size_theirs() if ours_attacks else model.size_ours()):
 		if defender_dead & (1 << defender): value += defender_values[defender]
 	value += CombatSearch._fdv(damage, life)
-	if life - damage - chump_damage > chump_threshold:
+	# THE NEXT SWING (campaign 2026-12-08): see [member threat_rest].
+	var threat := _threat_after(attacker_dead)
+	var threatened := threat >= 0 and life - damage - chump_damage <= threat
+	if threatened:
+		value += THREAT_POINT * float(mini(damage, maxi(threat - (life - damage) + 1, 0)))
+	if life - damage - chump_damage > chump_threshold and not threatened:
 		value += chump_value * 2.0
 		# ...AND THE LIFE IT SAVED IS NO SAVING up here (bug hunt
 		# 2026-10-21): the surcharge alone left a small body cheaper than
@@ -307,6 +329,19 @@ func _exchange_result(mask: int, assignments: Dictionary) -> Dictionary:
 	# result it keeps; every other result is read and dropped at once.
 	return {"value": value, "damage": damage, "blocks": assignments,
 		"attacker_dead": attacker_dead, "defender_dead": defender_dead}
+
+
+## What their next swing could deal once [param attacker_dead] (their
+## attackers this combat kills) are gone: -1 with the line off, or when
+## we are the attacker.
+func _threat_after(attacker_dead: int) -> int:
+	if ours_attacks or threat_rest < 0:
+		return -1
+	var threat := threat_rest
+	for i in mini(threat_pow.size(), model.size_theirs()):
+		if not (attacker_dead & (1 << i)):
+			threat += threat_pow[i]
+	return threat
 
 
 func _counterattack_value(theirs: int, ours: int, allowance: int) -> float:

@@ -73,17 +73,34 @@ func _give(card_name: String) -> CardInstance:
 
 # ================================================== the window itself --
 
-func test_it_is_titled_pause_and_carries_the_owners_five_entries() -> void:
+func test_it_is_titled_pause_and_carries_the_owners_three_entries() -> void:
+	# The owner, 2026-12-08: pick B (one leave named for where it goes),
+	# then *"3 is enough"* (no Exit game). [constant DuelPause.ENTRIES] is
+	# each action's label; `Exit game` stays there as the quit question's
+	# title, with no button. A test's leave reads `Quit and edit` (the
+	# owner, the same day).
 	assert_eq(DuelPause.TITLE, "Pause", "the owner's own word, on top")
 	assert_eq(DuelPause.ENTRIES, [
 		"Return to game",
 		"Concede duel",
-		"Exit duel",
-		"Return to main menu",
+		"Quit to battle menu",
+		"Quit to main menu",
 		"Exit game",
 	] as Array[String])
-	assert_eq(DuelPause.ENTRIES.size(), DuelPause.BUTTON_RECTS.size(),
+	assert_eq(DuelPause.entries_for(DuelPause.Action.EXIT_DUEL), ["Return to game",
+		"Concede duel", "Quit to battle menu"] as Array[String], "Magic Battle's three")
+	assert_eq(DuelPause.entries_for(DuelPause.Action.MAIN_MENU), ["Return to game",
+		"Concede duel", "Quit to main menu"] as Array[String], "a holder's from the title")
+	assert_eq(DuelPause.TEST_ENTRIES, ["Return to game", "Restart test", "Quit and edit"] as Array[String],
+		"a test's three")
+	for leave in [DuelPause.Action.EXIT_DUEL, DuelPause.Action.MAIN_MENU]:
+		assert_false(DuelPause.actions_for(leave).has(DuelPause.Action.QUIT), "no button quits the game")
+	assert_false(DuelPause.TEST_ACTIONS.has(DuelPause.Action.QUIT), "nor over a test")
+	assert_eq(DuelPause.BUTTON_RECTS.size(), 3, "three places")
+	assert_eq(DuelPause.entries_for(DuelPause.Action.EXIT_DUEL).size(), DuelPause.BUTTON_RECTS.size(),
 		"one rect per entry")
+	assert_eq(DuelPause.TEST_ENTRIES.size(), DuelPause.BUTTON_RECTS.size(), "a test's too")
+	assert_eq(DuelPause.FOCUS_UP.size(), 3, "a neighbour table for three")
 	assert_eq(int(DuelPause.Action.RESUME), 0,
 		"the safe one is first, so the reflex press is the harmless one")
 
@@ -135,8 +152,10 @@ func test_the_buttons_are_really_built() -> void:
 	var seen: Array[String] = []
 	for node in menu.find_children("*", "Button", true, false):
 		seen.append((node as Button).text)
-	for entry in DuelPause.ENTRIES:
-		assert_true(seen.has(entry), "the window really shows %s" % entry)
+	assert_eq(seen, DuelPause.entries_for(DuelPause.Action.EXIT_DUEL),
+		"the window really shows its three, in order")
+	assert_eq(seen.size(), 3)
+	assert_false(seen.has("Exit game"), "no Exit game (2026-12-08)")
 
 
 # ========================================================== the two keys --
@@ -345,19 +364,28 @@ func test_concede_asks_before_it_takes_the_duel() -> void:
 
 func test_the_leaving_entries_are_the_screens_to_act_on() -> void:
 	# The window itself only reports the choice — which is what lets a test
-	# read `Exit game` without killing the process.
+	# read a leave without changing the scene.
 	var menu := DuelPause.new()
 	add_child_autofree(menu)
 	menu.build(screen.config)
 	var seen: Array[int] = []
 	menu.chosen.connect(func(action: int) -> void: seen.append(action))
-	assert_true(menu.press("Exit duel"))
-	assert_true(menu.press("Return to main menu"))
-	assert_true(menu.press("Exit game"))
+	assert_true(menu.press("Quit to battle menu"))
+	assert_true(menu.press("Concede duel"))
+	var held := DuelPause.new()
+	add_child_autofree(held)
+	held.build(screen.config, DuelPause.Action.MAIN_MENU)
+	held.chosen.connect(func(action: int) -> void: seen.append(action))
+	assert_true(held.press("Quit to main menu"))
 	assert_eq(seen, [
 		int(DuelPause.Action.EXIT_DUEL),
+		int(DuelPause.Action.CONCEDE),
 		int(DuelPause.Action.MAIN_MENU),
-		int(DuelPause.Action.QUIT),
 	] as Array[int])
 	assert_false(menu.press("Nothing of the sort"),
 		"a label the window does not have is a miss, not a silent no-op")
+	assert_false(menu.press("Quit to main menu"),
+		"Magic Battle's one leave is Quit to battle menu (pick B, 2026-12-08)")
+	assert_false(menu.press("Exit game"), "no button quits the game (2026-12-08)")
+	assert_false(held.press("Exit game"), "nor under a holder")
+	assert_eq(seen.size(), 3, "the misses answered nothing")

@@ -102,7 +102,9 @@ const BUTTONS := [["Deck", 48, "F1", "Your cards and your deck."],
 ## (`@WORLDMAGIC_EXPLAINS`).
 const MAGIC_TIPS := {
 	"Sleight of Hand": "A clever duelist can switch antes. An ethical one won't.",
-	"Haggler's Coin": "Each village and city offers more cards for sale.",
+	# 1997's words named the villages and cities; the towns' shops gain the
+	# card too (`CardShop`: `site_type + 3 + 1` cards, one more with it).
+	"Haggler's Coin": "Each village, town and city offers more cards for sale.",
 	"Conjurer's Will": "Risk one black amulet to adjust your deck outdoors.",
 	"Amulet of Swampwalk": "The Dragonfly provides a way to fly through swamps unslowed.",
 	"Leap of Fate": "Risk one blue amulet to instantly cross any distance.",
@@ -111,7 +113,9 @@ const MAGIC_TIPS := {
 	"Fruit of Sustenance": "In the forests, you gain more food than you can eat.",
 	"Staff of Thunder": "Risk one red amulet to destroy the nearest creature.",
 	"Dwarven Pick": "Ancient power in this pick hastens mountain travels.",
-	"Sword of Resistance": "Risk one white amulet to reach a city under siege.",
+	# 1997's "a city under siege": a siege falls on a town or a city
+	# ([method Sieges.candidates]), so the game's word for both.
+	"Sword of Resistance": "Risk one white amulet to reach a town under siege.",
 	"Ring of the Guardian": "The wizards now need 5 mana taps to cast Dominion.",
 }
 ## [Ours] THE WORLD MAGICS THAT ANSWER A SIEGE, MARKED WHERE NONE CAN COME

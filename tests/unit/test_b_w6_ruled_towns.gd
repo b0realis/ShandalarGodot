@@ -177,7 +177,8 @@ func test_the_words_name_the_creature() -> void:
 	var entry := RuledTowns.enter(player, town)
 	var row := int(entry["row"])
 	assert_eq(RuledTowns.words(player, entry), ["This place is ruled by the Red Wizardess.",
-		"To free the city you must duel this %s" % CreatureBook.name_of(row)] as Array[String],
+		"To free the %s you must duel this %s" % [WorldNames.kind_word(player.world, town),
+			CreatureBook.name_of(row)]] as Array[String],
 		"@VISIT 2 and 4: the creature, not the wizard's")
 	assert_eq(RuledTowns.choices(entry), [["leave", "Never mind.", true], ["duel", "Duel the creature.", true]])
 	assert_eq(RuledTowns.enter(player, _site_of(ShandalarWorld.CITY, false)), {}, "a free town: nothing")

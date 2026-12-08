@@ -57,7 +57,9 @@ func test_a_town_village_or_city_as_1997_showed_it() -> void:
 			"Village.pic for a village, City.pic for the rest (GET_TOWN_PIC)")
 		var words: Array = place["actions"].map(func(action: Array) -> String: return action[1])
 		assert_eq(words, ["Buy Cards", "Edit deck/Sell cards", "Speak to Wise Man",
-			"Buy 10 food for %d gold" % ((kind + 2) * 5), "Leave the village"], "@CITYSCREEN_BUTTONS")
+			"Buy 10 food for %d gold" % ((kind + 2) * 5),
+			"Leave the %s" % ["village", "town", "city"][kind - 1]],
+			"@CITYSCREEN_BUTTONS, leaving by the place's own kind (1997 said village in all three)")
 	assert_eq(VisitPane.describe(player, Vector2i(-5, -5)), {}, "nothing there")
 
 

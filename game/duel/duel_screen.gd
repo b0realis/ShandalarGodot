@@ -675,7 +675,7 @@ signal result_closed
 ## word and opened Magic Battle, a screen the player never came from, and
 ## in a best-of match it dropped the record. "" is a duel that IS the
 ## session — Magic Battle's free play — and both doors still go straight
-## back, as they always have (a test's `Exit duel` is its `Edit test`).
+## back, as they always have (a test's leave is its `Quit and edit`).
 ## The screen that holds this duel sets these before it enters the tree
 ## ([MatchScreen], and through it [GauntletScreen]): both doors then ask
 ## [member leave_question] under [member leave_title], in the Concede
@@ -691,24 +691,42 @@ var leave_label := ""
 const LEAVE_Z := 265
 ## The player said yes to [member leave_question].
 signal leave_confirmed
-## Pause → `Return to main menu` under a holder asks too — the owner,
+## Pause → `Quit to main menu` under a holder asks too — the owner,
 ## 2026-10-21, on whether it should: *"Yes."* — in these words, and its yes
 ## is [signal menu_confirmed]: the holder ends what it holds and goes to
 ## the title. "" keeps that door going straight to the title, as in a duel
 ## that is the session.
 var menu_question := ""
-## Pause → `Quit` asks this in the same window when the holder gives it
+## The quit door asks this in the same window when the holder gives it
 ## (campaign 2026-12-07: an Ironman duel under way, [method
-## _quit_asks_first]); "" asks [member menu_question] there instead.
+## _quit_asks_first]); "" asks [member menu_question] there instead. The
+## game window's close opens that door; no Pause button does since
+## 2026-12-08 ([constant DuelPause.ENTRIES]).
 var quit_question := ""
 signal menu_confirmed
-## Which door the open question is for: Pause → `Return to main menu`
-## (true) or `Exit duel` and the splash's button (false).
+## Which door the open question is for: Pause → `Quit to main menu`
+## (true) or `Quit to battle menu` and the splash's button (false).
 var _leave_to_menu := false
-## The open question is Pause → `Quit`'s, under Ironman (campaign
+## The open question is the quit door's, under Ironman (campaign
 ## 2026-12-07, ironman 2; [method _quit_asks_first]): a yes quits.
 var _leave_to_quit := false
 # --- end review 2026-10-21 ui-1 ---
+
+# --- campaign 2026-12-08 (fpause): the Pause window's one way out ---
+## WHERE THE PAUSE WINDOW'S ONE LEAVE GOES (the owner, 2026-12-08;
+## [constant DuelPause.ENTRIES]). `DuelPause.Action.EXIT_DUEL`, the default,
+## is `Quit to battle menu`: the battle-setup screen, or a match's question
+## first ([member leave_question]) — a duel of Magic Battle's, the session
+## itself. `DuelPause.Action.MAIN_MENU` is `Quit to main menu`, its road
+## and [member menu_question] as before: set before the duel enters the tree
+## by a holder whose player came from the title — the Gauntlet (through
+## [member MatchScreen.pause_leave]), every adventure duel ([WorldDuels]), a
+## LAN table ([SgDuelView]). A sub-battle's table takes its main table's; a
+## test leaves by `Quit and edit` whatever this says. Both roads' handlers stay
+## ([method _on_pause_chosen]), and the splash's left button still asks
+## [member leave_question].
+var pause_leave: int = DuelPause.Action.EXIT_DUEL
+# --- end campaign 2026-12-08 (fpause) ---
 
 # --- part B (W2, 2026-10-23): a duel held over another screen ---
 ## THE HOLDER TAKES THE DUEL AWAY NOW. Emitted once, when the duel's last
@@ -724,8 +742,8 @@ var _leave_to_quit := false
 ## var duel := DuelScreen.held(config, "Duel", "Flee from the duel? ...",
 ##         "Quit the adventure? ...", "Flee")
 ## duel.duel_closed.connect(_after_duel)       # report → spoils; queue_free
-## duel.leave_confirmed.connect(_fled)         # Pause → Exit duel / splash: Yes
-## duel.menu_confirmed.connect(_to_title)      # Pause → Return to main menu: Yes
+## duel.leave_confirmed.connect(_fled)         # the splash's button: Yes
+## duel.menu_confirmed.connect(_to_title)      # Pause → Quit to main menu: Yes
 ## holder.add_child(duel)                      # _ready deals the duel
 ## [/codeblock]
 ## [signal duel_finished] still comes first (the verdict, before the End of
@@ -974,7 +992,7 @@ func _new_game() -> void:
 ## first refresh, as it does when an opening hand is settled. (No ante
 ## either — [method DuelConfig.for_test] never stakes one.) A refusal —
 ## the screen that built the position has already asked every one of them
-## — is said on the bar, and the Pause window's `Edit test` leads back.
+## — is said on the bar, and the Pause window's `Quit and edit` leads back.
 func _begin_test() -> void:
 	_set_prompt("")
 	_play_music()
@@ -10515,8 +10533,10 @@ func _close_reveal_window() -> void:
 #
 # `[QoL]` — the 1997 duel has no pause and no menu on any key (see
 # [DuelPause] and `docs/ROADMAP.md`). The window itself is [DuelPause],
-# which wears [VersusPanel]'s marble; what is here is the five actions and
-# the key contract.
+# which wears [VersusPanel]'s marble; what is here is the actions and the
+# key contract. Since the owner's rulings of 2026-12-08 the window shows
+# three entries, Return to game, Concede duel and its one leave named for
+# where it goes ([member pause_leave]); no button quits the game.
 #
 # THE KEY CONTRACT, and Esc keeps its 1997 job first. *"Esc is just like
 # Cancel"*, and the 2026-09-02 cancel ladder (`tests/ui/test_cancel_contract.gd`)
@@ -10561,7 +10581,7 @@ func _open_pause() -> void:
 	# game`, and a node outside the tree cannot take focus. The same order
 	# [method _run_intro] needs, and for the same reason.
 	add_child(menu)
-	menu.build(config)
+	menu.build(config, pause_leave)   # fpause 2026-12-08: the one leave
 	if subgame != null:
 		SubgameTable.dress_pause(menu)   # Concede concedes the sub-battle only
 	# The UI scale reaches the Pause window too (0.50.65 bug campaign, k3-3).
@@ -10763,7 +10783,7 @@ func _on_pause_chosen(action: int) -> void:
 		DuelPause.Action.EXIT_DUEL:
 			_close_pause()
 			# A test's "duel config" is its Test hands screen, the
-			# position as it was (DuelPause.TEST_ENTRIES: `Edit test`).
+			# position as it was (DuelPause.TEST_ENTRIES: `Quit and edit`).
 			if config.is_test():
 				edit_test()
 				return
@@ -10782,11 +10802,13 @@ func _on_pause_chosen(action: int) -> void:
 				return
 			get_tree().change_scene_to_file("res://game/main.tscn")
 		DuelPause.Action.QUIT:
-			# UNDER IRONMAN A DUEL STILL BEING PLAYED ASKS FIRST (campaign
-			# 2026-12-07, ironman 2): quit, it is left unfinished, and the
-			# adventure settles it as lost when it is taken up again — one
-			# click lost it. The holder's `Return to main menu` question, in
-			# its window; a yes quits as below.
+			# NO PAUSE BUTTON SENDS THIS since 2026-12-08 (the owner: three
+			# entries, [constant DuelPause.ENTRIES]); kept for a caller that
+			# still sends it. UNDER IRONMAN A DUEL STILL BEING PLAYED ASKS
+			# FIRST (campaign 2026-12-07, ironman 2): quit, it is left
+			# unfinished, and the adventure settles it as lost when it is
+			# taken up again — one click lost it. The holder's main-menu
+			# question, in its window; a yes quits as below.
 			if _quit_asks_first():
 				_close_pause()
 				_ask_to_leave(true, true)
@@ -10794,9 +10816,11 @@ func _on_pause_chosen(action: int) -> void:
 			_quit_game()
 
 
-## Whether Pause → `Quit` asks [member menu_question] first: an Ironman
-## duel under way ([member Ironman.duel_held]), not over yet, whose holder
-## asks (campaign 2026-12-07, ironman 2). Anything else quits at once.
+## Whether the quit door — the game window's close ([method
+## _on_window_close_request]), or `QUIT` sent to [method _on_pause_chosen]
+## — asks [member menu_question] first: an Ironman duel under way ([member
+## Ironman.duel_held]), not over yet, whose holder asks (campaign
+## 2026-12-07, ironman 2). Anything else quits at once.
 func _quit_asks_first() -> bool:
 	# A SUB-BATTLE'S TABLE ASKS WHILE THE DUEL UNDER IT IS PLAYED (robustness
 	# campaign 2026-12-07, RD-4): decided, it stands [constant
@@ -10808,7 +10832,8 @@ func _quit_asks_first() -> bool:
 	return Ironman.duel_held and menu_question != "" and duel != null and not duel.game_over
 
 
-## Pause → `Quit`: the window's close (the bug pass of 2026-12-06) — every
+## The quit door's yes (`QUIT`, which no Pause button sends since
+## 2026-12-08): the window's close (the bug pass of 2026-12-06) — every
 ## holder hears it first: an adventure's duel already over is finished and
 ## its result saved, as the window's X does — then the program ends. The
 ## close it sends is not asked about again (duel 6 below).
@@ -10839,7 +10864,8 @@ func _end_process() -> void:
 
 # --- smoothness campaign 2026-12-07, duel 6: the window's close asks too ---
 ## THE WINDOW'S CLOSE DURING AN IRONMAN DUEL STILL BEING PLAYED ASKS what
-## Pause → `Exit game` asks ([method _quit_asks_first]). The title bar's X,
+## Pause → `Exit game` asked until that button went on 2026-12-08 ([method
+## _quit_asks_first]; the question keeps its title). The title bar's X,
 ## Alt+F4 or Cmd+Q quit at once, and the next load settled the duel as
 ## lost — the one click the 2026-12-07 fix took away from the Pause window.
 ## On a desktop only: while such a duel is played this screen turns the
@@ -10882,8 +10908,8 @@ func _notification(what: int) -> void:
 		_on_window_close_request()
 
 
-## The close asked, as Pause → `Exit game` asks — over a sub-battle by its
-## table, which has the keys. A duel no longer asking (over since the hold
+## The close asked, under the title `Exit game` ([method _ask_to_leave]) —
+## over a sub-battle by its table, which has the keys. A duel no longer asking (over since the hold
 ## was taken) lets the window go, as before.
 func _on_window_close_request() -> void:
 	if not _quit_asks_first() or not is_inside_tree():
@@ -10922,7 +10948,7 @@ signal handed_over(next: Control)
 ## `Restart test`: THE SAME TEST AGAIN, at once — a new duel screen with
 ## this one's config, so the same position on the same seed: the same
 ## random cards, the same library under them, the same coin flips. A
-## different shuffle is one `Edit test` and `Go test!` away, which rolls a
+## different shuffle is one `Quit and edit` and `Go test!` away, which rolls a
 ## fresh seed. Nothing for a duel that is not a test.
 func restart_test() -> void:
 	if not config.is_test():
@@ -10935,7 +10961,8 @@ func restart_test() -> void:
 	_hand_over_to(again)
 
 
-## `Edit test`, and the end of a test: back to the Test hands screen with
+## `Quit and edit` (the Pause window over a test), and the end of a test:
+## back to the Test hands screen with
 ## this test's decks, seats and position ([member DuelConfig.position]).
 ## Loaded by path and untyped: the Test hands screen loads this one, and a
 ## typed name here would make the two scripts each other's dependency.
@@ -11060,10 +11087,12 @@ func _confirm_concede() -> void:
 ## the Concede question's own window — the dark stone, one line, `Yes, I'm
 ## sure` and `Cancel` — under the holder's title. `Cancel` holds the focus,
 ## so the reflex Return is the harmless answer, as on the Pause window.
-## [param to_menu] asks [member menu_question] for Pause → `Return to main
+## [param to_menu] asks [member menu_question] for Pause → `Quit to main
 ## menu` instead; a question already up for the other door gives way to it.
-## [param to_quit] (with [param to_menu]): Pause → `Quit` under Ironman
-## ([method _quit_asks_first]) — the same question, and a yes quits.
+## [param to_quit] (with [param to_menu]): the quit door under Ironman — the
+## game window's close, or `QUIT`, which no Pause button sends since
+## 2026-12-08 ([method _quit_asks_first]) — the same question, and a yes
+## quits.
 func _ask_to_leave(to_menu := false, to_quit := false) -> void:
 	if leave_question_open():
 		if _leave_to_menu == to_menu and _leave_to_quit == to_quit:
@@ -11080,6 +11109,8 @@ func _ask_to_leave(to_menu := false, to_quit := false) -> void:
 	_leave_focus = _focus_now()   # smoothness 2026-12-07, duel 4
 	# THE QUIT DOOR'S OWN TITLE (smoothness 2026-12-07, duel 2): the Pause
 	# window's word for it, not the holder's `Concede` over "Quit the game?".
+	# `Exit game` stays in [constant DuelPause.ENTRIES] for this title, its
+	# button gone since 2026-12-08.
 	var title: String = DuelPause.ENTRIES[DuelPause.Action.QUIT] if to_quit else leave_title
 	var dialog := OriginalDialog.create(title, Vector2(400, 180),
 		"panel_dark_stone")

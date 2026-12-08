@@ -425,8 +425,9 @@ const TAPPED_WASH := Color(0.02, 0.02, 0.04, 0.55)
 ## (On a TURNED card the same column runs down the card's right edge; the
 ## mark rotates with everything else it rides on.)
 const TAP_MARK_W := 17.0
-## "Card is not controlled by owner" — the one state on the original's list
-## with no art of its own, so it is lettered rather than invented.
+## "Card is not controlled by owner" — one of the two states on the
+## original's list with no art of its own (Phased is the other), so it is
+## lettered rather than invented.
 const NOT_OWNED_MARK := "stolen"
 ## The three CENTRE stamps are mutually exclusive: the original draws ONE
 ## over a card's art, and this is the order it wins in (a refusal beats a

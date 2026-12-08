@@ -1669,7 +1669,7 @@ only for mana (`engine.c:1917` — a Prodigal Sorcerer pinging used to be
 silent until its damage landed); `Shuffle.wav` at the duel's opening
 (`functions.c:9121-9127`, which plays it and then runs the exe's own
 shuffle animation — ours since 2026-12-05 behind Options → Shuffle
-animation, off unless chosen: `ShuffleFan`); `Discard.wav` on the
+animation, on unless switched off since 0.70.28 (opt-in before): `ShuffleFan`); `Discard.wav` on the
 hand-size discard
 (`functions.c:14861`).
 

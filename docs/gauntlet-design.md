@@ -1205,6 +1205,10 @@ title (`_quit_from_duel`), as the round window's own `Quit Gauntlet` does
 menu` asks too — *"Yes."* — and *"Quit gauntlet goes to title, quit duel
 goes to title."* (The first fix had brought the Gauntlet Options window
 back instead, after the original's startup screen, §1.7.) In a best-of
-match from Magic Battle, `Exit duel` and the splash ask before going back
-to Magic Battle, and `Return to main menu` asks before going to the title.
+match from Magic Battle, the Pause window's way out and the splash ask
+before going back to Magic Battle. (Since 2026-12-08 the Pause window has
+three entries — `Return to game`, `Concede duel` and one way out, named
+for where it goes: `Quit to battle menu` in Magic Battle, `Quit to main
+menu` in a Gauntlet, whose `Exit duel` had asked the very same question.
+The owner's pick B, then *"3 is enough"*: no `Exit game`.)
 Pinned in `tests/ui/test_review_2026_10_21_leaving_a_held_duel.gd`.

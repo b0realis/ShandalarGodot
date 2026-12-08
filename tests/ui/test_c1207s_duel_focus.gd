@@ -80,9 +80,11 @@ func test_the_pause_window_keeps_the_arrows_and_tab() -> void:
 	await get_tree().process_frame
 	var menu: Control = screen._pause_menu
 	assert_eq((_focus() as Button).text, "Return to game", "control: the harmless entry first")
+	# Three entries since the owner's rulings of 2026-12-08: Return to game
+	# alone on top, Concede duel and the leave under it, no Exit game.
 	var down := await _walk_inside(menu, [KEY_DOWN, KEY_DOWN, KEY_DOWN, KEY_DOWN, KEY_DOWN], "Down")
-	assert_eq(down, ["Concede duel", "Return to main menu", "Return to game", "Concede duel",
-		"Return to main menu"] as Array[String], "down the left of the board and round")
+	assert_eq(down, ["Concede duel", "Return to game", "Concede duel", "Return to game",
+		"Concede duel"] as Array[String], "down the left of the board and round")
 	await _walk_inside(menu, [KEY_UP, KEY_UP, KEY_UP, KEY_UP, KEY_RIGHT, KEY_RIGHT, KEY_LEFT,
 		KEY_LEFT, KEY_LEFT], "Up/Left/Right")
 	var tabs := await _walk_inside(menu, [KEY_TAB, KEY_TAB, KEY_TAB, KEY_TAB, KEY_TAB, KEY_TAB, KEY_TAB], "Tab")
@@ -90,7 +92,8 @@ func test_the_pause_window_keeps_the_arrows_and_tab() -> void:
 	var reached := {}
 	for label in tabs:
 		reached[label] = true
-	assert_eq(reached.size(), 5, "Tab goes round all five entries")
+	assert_eq(reached.size(), 3, "Tab goes round all three entries")
+	assert_false(reached.has("Exit game"), "and none of them quits the game")
 	screen._close_pause()
 
 

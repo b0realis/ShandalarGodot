@@ -144,9 +144,11 @@ const FARTHEST := 16
 ## roaming slot drawn holds one; its tier `(rand(8) + 2) · 2`.
 const OWN_CREATURE := 4
 const TIER_DRAWS := 8
-## `@CITYWISEMAN` 6–10 and `@VISIT` 21–28: a creature quest's words.
-const DEFEAT_DRAGON := "Defeat the %s Dragon which has been menacing our village."
-const DEFEAT := "Defeat the %s which has been menacing our village."
+## `@CITYWISEMAN` 6–10 and `@VISIT` 21–28: a creature quest's words. 1997
+## said "our village" in every town; the second %s is the giver's own kind
+## ([method WorldNames.kind_word]).
+const DEFEAT_DRAGON := "Defeat the %s Dragon which has been menacing our %s."
+const DEFEAT := "Defeat the %s which has been menacing our %s."
 const RETURN_ONE := "Return here and I will reward you with 1 %s."
 const RETURN_MANY := "Return here and I will reward you with %d %s."
 const RETURN_CARD := "Return here and I will reward you with: %s."
@@ -297,7 +299,8 @@ static func offer_words(player: AdventurePlayer) -> PackedStringArray:
 	var color := int(offer.get("color", 1))
 	var kind := int(offer["type"])
 	if kind < 0 and kind > DEFEATED:
-		lines.append(_defeat_words(-kind))
+		lines.append(_defeat_words(-kind, WorldNames.kind_word(world,
+			int(offer.get("at", destination)))))
 		lines.append(_promise_words(world, int(offer.get("at", destination)), -kind, color))
 		return lines
 	match kind:
@@ -637,10 +640,12 @@ static func reward_amulets(row: int) -> int:
 
 
 ## "Defeat the Witch which has been menacing our village." (`@CITYWISEMAN`
-## 6/7: "the %s Dragon" for a creature of [constant DRAGON_TIER]).
-static func _defeat_words(row: int) -> String:
+## 6/7: "the %s Dragon" for a creature of [constant DRAGON_TIER]), said by
+## a [param place] — `village`, `town` or `city`.
+static func _defeat_words(row: int, place := "village") -> String:
 	var called := CreatureBook.name_of(row)
-	return DEFEAT_DRAGON % called if CreatureBook.tier(row) == DRAGON_TIER else DEFEAT % called
+	return DEFEAT_DRAGON % [called, place] if CreatureBook.tier(row) == DRAGON_TIER \
+		else DEFEAT % [called, place]
 
 
 ## The reward promised at site [param at] for creature row [param row]

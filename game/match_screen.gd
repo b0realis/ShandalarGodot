@@ -71,8 +71,8 @@ signal match_finished(winner_id: int)
 ## recorded, BEFORE that duel's End of Duel window has closed (the bug
 ## campaign of 0.50.65, k4-1). An owner records the match and saves or
 ## drops what it keeps here, not at [signal match_finished]: a player can
-## quit at that window — Pause → `Return to main menu`, `Quit`, closing
-## the game — and its OK never comes. The Gauntlet's run waited for it,
+## quit at that window — Pause → `Quit to main menu`, closing the game —
+## and its OK never comes. The Gauntlet's run waited for it,
 ## so a run lost at that window came back from its file, and a won one
 ## came back a duel short. Same arguments as [signal match_finished].
 signal match_decided(winner_id: int)
@@ -110,7 +110,7 @@ var reports_to_owner := false
 
 # --- review 2026-10-21 ui-1: leaving from inside one of this match's duels ---
 ## EVERY DUEL OF A MATCH IS HELD ([member DuelScreen.leave_question]): its
-## splash's left button and Pause → `Exit duel` ask first, and only a yes
+## splash's left button and Pause → `Quit to battle menu` ask first, and only a yes
 ## leaves. Until this they went straight to the battle-setup screen and the
 ## record went with them, without a word — and inside a Gauntlet the whole
 ## run did. A match from the battle-setup screen goes back THERE on a yes:
@@ -122,7 +122,7 @@ var reports_to_owner := false
 const LEAVE_QUESTION := "Quit this match? Its record so far is lost, and you go back to Magic Battle."
 ## Where a yes goes for a match nobody owns.
 const SETUP_SCREEN := "res://game/setup_screen.tscn"
-## What Pause → `Return to main menu` asks in one of its duels (the owner,
+## What Pause → `Quit to main menu` asks in one of its duels (the owner,
 ## 2026-10-21: it asks too), and where a yes goes for a match nobody owns.
 const MENU_QUESTION := "Quit this match? Its record so far is lost, and you go back to the main menu."
 const MAIN_MENU := "res://game/main.tscn"
@@ -132,6 +132,12 @@ var menu_question := MENU_QUESTION
 ## The splash's left button; "" keeps `Reconfigure duel`, which is exactly
 ## what a yes does for a match from the battle-setup screen.
 var leave_label := ""
+## The Pause window's one leave in this match's duels ([member
+## DuelScreen.pause_leave], the owner, 2026-12-08): `Quit to battle menu`
+## for a match from the battle-setup screen, which asks [member
+## leave_question]; an owner from the title sets `Quit to main menu` (the
+## Gauntlet), which asks [member menu_question].
+var pause_leave: int = DuelPause.Action.EXIT_DUEL
 ## A yes, for an owner's match.
 signal leave_confirmed
 ## A yes to [member menu_question], for an owner's match.
@@ -343,6 +349,7 @@ func _start_duel() -> void:
 	var kept := saved and saved_leave_question != ""
 	_duel.leave_question = saved_leave_question if kept else leave_question
 	_duel.leave_label = leave_label
+	_duel.pause_leave = pause_leave          # pick B, 2026-12-08
 	_duel.leave_confirmed.connect(_on_leave_confirmed)
 	_duel.menu_question = saved_menu_question if kept and saved_menu_question != "" \
 		else menu_question
@@ -433,8 +440,9 @@ func _on_result_closed(duel: DuelScreen) -> void:
 
 
 ## THE DOORS OUT OF A FINISHED DUEL SAY WHAT IS TRUE NOW (the bug campaign
-## of 0.50.65, k4-4). Pause → `Exit duel` and `Return to main menu` still
-## open over the End of Duel window, and their words were set when the duel
+## of 0.50.65, k4-4). The Pause window's way out (`Quit to battle menu`, or
+## `Quit to main menu` in a Gauntlet) still opens over the End of Duel
+## window, and the doors' words were set when the duel
 ## was dealt: after duel 1 of a match they said its record was lost when it
 ## had just been saved, and after the deciding duel that Resume match would
 ## take it up when its file had just been dropped. Saved with this duel's
@@ -450,8 +458,8 @@ func _retell_doors() -> void:
 
 
 ## The two doors of the duel on the table — its splash's left button and
-## Pause → `Exit duel` ([param leave]), Pause → `Return to main menu`
-## ([param menu]) — ask these from now on. For an owner, which tells a
+## Pause → `Quit to battle menu` ([param leave]), Pause → `Quit to main
+## menu` ([param menu]) — ask these from now on. For an owner, which tells a
 ## decided match's doors what its decision means (k4-4).
 func tell_doors(leave: String, menu: String) -> void:
 	if not is_instance_valid(_duel):

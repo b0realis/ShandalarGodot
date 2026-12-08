@@ -509,6 +509,42 @@ Version 0.70.11, Android version code 70011; `docs/releases/0.70.11.md`,
   `DuelScreen._drop_departed_mana_marks`. Tests:
   `tests/**/test_c1127k_lanmark_*.gd`.
 
+## 0.70.28 (2026-12-08) — the computer's combat, the place's own word, the Pause window, the Help
+
+Version 0.70.28, Android version code 70028; `docs/releases/0.70.28.md`. ROADMAP, "The
+computer blocks to stay alive".
+
+- The shrink in their combat (Sorcerer and Wizard, `casts_timed_spells`): `engine/ai/shrink_reads.gd`
+  (`pick`, `cast`); `EffectIntent.sets_base`, `base_power`, `base_toughness`, `weakens()`
+  (`unknown` stays set, so the harm reading and the pickers are unchanged); the COMBAT arm of
+  `AiPlayer._ability_option` and the instant arm of `_defensive_combat_response`;
+  `UrzaTactics.shrink_kill_option` steps aside in their combat when it finds no outright kill.
+  Test: `tests/ai/test_c1208i_fai_shrink_attacker.gd`.
+- The next swing (every rung, `AiProfile.minds_the_next_swing`): `AiPlayer._next_swing(game)`
+  (each creature that could attack next turn and its power, until-end-of-turn effects expired
+  on a marked board), wired into `_block_choice` (the study and the ladder's `desperate`),
+  `_damage_after_value_blocks(…, plan_out)`; `AiCombatStudy.threat_rest`, `threat_pow`,
+  `THREAT_POINT` (100). Test: `tests/ai/test_c1208i_fai_next_swing.gd`.
+- The place's own word: `WorldNames.KIND_WORDS`, `kind_word_of(kind)`, `kind_word(world, slot)`;
+  `VisitPane.LEAVE` ("Leave the %s"); `Quests.DEFEAT`/`DEFEAT_DRAGON` and
+  `_defeat_words(row, place)`; `RuledTowns.FREE_WORDS` ("To free the %s…"); `WiseMan.REFUSAL`
+  and `WiseMan.refusal(player, slot)` (`WiseManPane` too); `WorldHud.MAGIC_TIPS` (Haggler's Coin,
+  Sword of Resistance); `WorldClues.NONE_YET`. Test: `tests/unit/test_c1208i_town_words.gd`.
+- The Pause window, three entries (the owner's pick B, then "3 is enough"): Return to game,
+  Concede duel and one leave; `DuelPause.entries_for(leave)`, `actions_for(leave)` (no `QUIT`),
+  `build(config, leave)`; `DuelScreen.pause_leave` (`EXIT_DUEL`, "Quit to battle menu", by
+  default; `MAIN_MENU`, "Quit to main menu", set by `GauntletScreen` through
+  `MatchScreen.pause_leave`, by `WorldDuels` for every adventure duel and by `SgDuelView`;
+  `SubgameTable` copies its main table's); `TEST_ENTRIES` Return to game / Restart test / Quit
+  and edit (was Edit test; still `EXIT_DUEL`, `DuelScreen.edit_test`). `Action` values unchanged; `ENTRIES[QUIT]` ("Exit game") stays as the title of the
+  Ironman quit question the game window's close asks, and the `QUIT` handlers stay
+  (`DuelScreen._on_pause_chosen`, `SgDuelView._on_pause_chosen`). Tests:
+  `tests/ui/test_c1208i_fpause_three_entries.gd`, `_lan.gd`, `_subbattle.gd`.
+- `DuelOptions.shuffle_animation()` is on unless switched off (absent = on).
+- The Help read whole against the code (`game/help/help_pages.gd`): everything new since
+  v0.70.20, stale claims corrected, the Pause window's entries, "How the computer blocks" on
+  Combat. Test: `tests/ui/test_c1208i_fhelp_new_and_stale.gd`.
+
 ## 0.70.27 (2026-12-08) — GitHub issues #23–#28 and the dungeon cards
 
 One player's reports; `docs/adventure-implementation-notes.md`, "Follow-up: GitHub
@@ -2487,6 +2523,12 @@ The first two-digit pack: every list of packs keeps it after Pack 9, and
   Monolith + Power Artifact run; Voltaic Key + Time Vault boosted; Tolarian
   Academy + Mind Over Matter and Palinchron + High Tide kept and defended).
   Behind `forecasts_tactics`.
+- `engine/ai/shrink_reads.gd` (2026-12-08): the shrink in THEIR combat, Sorcerer and Wizard
+  (`casts_timed_spells`, as the Maze) — set-base and taking-pump abilities and instants
+  (Sorceress Queen, Singing Tree, Island of Wak-Wak, Shrink, Pradesh Gypsies, the -N/-N
+  Phyrexians) aimed at an attacker: before blocks only when the AI's own block plan then
+  kills it, once blocks are known on an unblocked attacker whose damage matters or one about
+  to kill a blocker; each tried on a marked board (`pick`, `cast`).
 - `test_ai_pack_10_spells_symmetric.gd`, `_hands.gd`, `_gifts.gd`,
   `_counted.gd`, `_upkeep.gd`, `_cycling.gd`, `_casting.gd` and
   `test_ai_pack_10_tactics_activations.gd`, `_counters.gd`, `_combat.gd`,
@@ -4222,7 +4264,9 @@ it is and upon "go test" button you are instant in the turn"*.
   button, the sentence now the button's tooltip), `Restart test` beside OK on the End of
   Duel window, OK back to the bench.
 - `game/duel/duel_pause.gd`: `TEST_ENTRIES` / `TEST_ACTIONS` — `Restart
-  test` in Concede's place, `Edit test` in Exit duel's; `Action.RESTART_TEST`.
+  test` in Concede's place, `Quit and edit` as the way out (`Edit test`
+  until 2026-12-08; three entries since: Return to game, Restart test, Quit
+  and edit); `Action.RESTART_TEST`.
 - `game/help/help_pages.gd`: the page "Test hands — try a combo at once".
 - `tests/unit/test_duel_position.gd`: the engine half (placement, turn and
   step, no arrival, counters, extras, the seed, refusals, sickness, the
@@ -11744,7 +11788,7 @@ shandalar/
 │    passes itself unless it carries a Stop (the owner's playtest of
 │    0.50.31: the unmarked upkeep waited at every turn's start);
 │    tests/ui/test_duel_pause.gd — THE PAUSE WINDOW (2026-09-03, [QoL]):
-│    the title and the five entries, the buttons fitting the marble, the
+│    the title and the three entries, the buttons fitting the marble, the
 │    Esc precedence in all three states (open -> close, something to
 │    cancel -> cancel, nothing pending -> open), Q unconditional, no key
 │    reaching the table under it, and the promise the word makes — the
@@ -14567,10 +14611,13 @@ shandalar/
 │   │                          AI demo moving
 │   ├── duel/duel_pause.gd   class DuelPause — THE PAUSE WINDOW (Q / Esc),
 │   │                          [QoL] 2026-09-03: the same VersusPanel
-│   │                          marble titled "Pause", with Return to game /
-│   │                          Concede duel / Exit duel / Return to main
-│   │                          menu / Exit game across the band below the
-│   │                          wells. Reports the choice and does none of
+│   │                          marble titled "Pause", with three entries
+│   │                          below the wells (2026-12-08): Return to game
+│   │                          / Concede duel / one way out named for where
+│   │                          it goes (Quit to battle menu, or Quit to
+│   │                          main menu; Restart test and Quit and edit
+│   │                          over a test), no Exit game (`entries_for`,
+│   │                          `actions_for`). Reports the choice and does none of
 │   │                          it; DuelScreen acts. NO timer — and while it
 │   │                          is up the duel really stands still (it
 │   │                          counts as a modal, and the AI's pacing

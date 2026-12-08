@@ -57,6 +57,10 @@ var hurry_reading := Callable()
 func _ready() -> void:
 	# Never run the parent's local _new_game/setup. Wait for the filtered view.
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	# The Pause window's one leave (the owner's pick B, 2026-12-08): a LAN
+	# table is left for the main menu, the lobby closing over the title
+	# ([method _request_exit] asks first).
+	pause_leave = DuelPause.Action.MAIN_MENU
 
 
 ## Export MPN on the result window: the duel is over AND the host has its
@@ -1547,16 +1551,28 @@ func focus_action() -> void:
 	if _built and not _pass_button.disabled: _pass_button.grab_focus()
 
 
+## THE PAUSE WINDOW AT A LAN TABLE (the owner, 2026-12-08): its one leave,
+## `Quit to main menu` ([member pause_leave]; `Exit duel` too, for a caller
+## that still sends it), asks [method _request_exit] as it always has. No
+## Pause button sends `QUIT` since 2026-12-08 ([constant
+## DuelPause.ENTRIES]); kept for a caller that still sends it, it exits the
+## game after the same question, whose yes is `Exit game` ([method
+## _quit_game]).
 func _on_pause_chosen(action: int) -> void:
-	if action in [DuelPause.Action.EXIT_DUEL, DuelPause.Action.MAIN_MENU, DuelPause.Action.QUIT]:
+	if action in [DuelPause.Action.EXIT_DUEL, DuelPause.Action.MAIN_MENU]:
 		_close_pause()
 		_request_exit()
+	elif action == DuelPause.Action.QUIT:
+		_close_pause()
+		_request_exit(true)
 	else: super._on_pause_chosen(action)
 
 
-func _request_exit() -> void:
+## Leave the table — or, [param quit] (`QUIT`, which no Pause button sends
+## since 2026-12-08), the game — after a word on what that does to the duel.
+func _request_exit(quit := false) -> void:
 	var was := _focus_now()
-	if _room.has("tournament"):
+	if _room.has("tournament") and not quit:
 		var dialog := _network_window("Tournament duel")
 		var info := OriginalDialog.label("A concession ends this game, not the entire series. To withdraw from the tournament, use the Tournament Hall. The organiser must keep the host running.", 16)
 		info.position = Vector2(24, 60)
@@ -1579,7 +1595,10 @@ func _request_exit() -> void:
 	label.size = Vector2(510, 180)
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	dialog.add_child(label)
-	dialog.add_button("Confirm close").pressed.connect(exit_requested.emit)
+	if quit:
+		dialog.add_button(DuelPause.ENTRIES[DuelPause.Action.QUIT]).pressed.connect(_quit_game)
+	else:
+		dialog.add_button("Confirm close").pressed.connect(exit_requested.emit)
 	_keys_to_window(dialog, was)
 
 

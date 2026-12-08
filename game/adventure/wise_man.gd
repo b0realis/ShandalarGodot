@@ -58,7 +58,9 @@ const STAGE_NEWS := 1
 const STAGE_GIFT := 2
 
 ## `@CITYWISEMAN` 0 and `@WISEMAN` 0–17.
-const REFUSAL := "You failed to complete your last quest for this village.\n\nThe people have no new quest for you."
+## 1997 said "this village" in every town: the %s is the place's own kind
+## ([method refusal]).
+const REFUSAL := "You failed to complete your last quest for this %s.\n\nThe people have no new quest for you."
 const APPLAUSE := "The wise man says:\n“The people applaud your brave struggle to free Shandalar from the tyranny of the Five Wizards.\n\n"
 const GIFT_WORDS := {
 	TALE: "To assist you I shall tell you a tale of long long ago.”",
@@ -94,6 +96,12 @@ static func forget() -> void:
 
 # ------------------------------------------------------------ the talk --
 
+## [constant REFUSAL] in town [param slot]: "this village", "this town" or
+## "this city".
+static func refusal(player: AdventurePlayer, slot: int) -> String:
+	return REFUSAL % WorldNames.kind_word(player.world if player != null else null, slot)
+
+
 ## WHAT THE WISE MAN OF TOWN [param slot] SAYS: `{pages, then, color}` —
 ## the pages to show one after another; `then` what the hero chooses next
 ## (`deck`: a creature of `color` whose deck to see; `copy`: a card to
@@ -101,7 +109,7 @@ static func forget() -> void:
 static func speak(player: AdventurePlayer, slot: int) -> Dictionary:
 	var talk := {"pages": PackedStringArray(), "then": "", "color": 0}
 	if TownStatus.refuses_quests(player.world, slot):
-		talk["pages"].append(REFUSAL)
+		talk["pages"].append(refusal(player, slot))
 		return talk
 	var fresh := player.last_town != slot
 	var state := player.wise_man

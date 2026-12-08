@@ -137,7 +137,7 @@ func test_the_siege_magics_tips_are_marked_under_none() -> void:
 	assert_false(WorldHud.NO_SIEGES in _tip(RING), "control: the Ring unmarked")
 	await _world(AdventurePlayer.SIEGES_NONE, 1, "white")
 	assert_true(screen.player.owns(SWORD), "the white hero keeps the Sword")
-	assert_string_contains(_tip(SWORD), "Risk one white amulet to reach a city under siege. (no sieges in this campaign)")
+	assert_string_contains(_tip(SWORD), "Risk one white amulet to reach a town under siege. (no sieges in this campaign)")
 	assert_string_contains(_tip(RING), "(no sieges in this campaign)")
 	assert_false(WorldHud.NO_SIEGES in _tip("Leap of Fate"), "the others unmarked")
 	assert_eq(WorldHud.magic_tip(RING, screen.player),

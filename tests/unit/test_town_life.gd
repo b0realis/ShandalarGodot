@@ -144,7 +144,8 @@ func test_a_quest_lost_turns_the_wise_man_away() -> void:
 		"data": 0, "deadline": player.quest_timer}
 	assert_string_contains(Quests.check_deadline(player), "are sorry their quest was not completed")
 	assert_true(TownStatus.refuses_quests(player.world, giver), "0x04")
-	assert_eq(WiseMan.speak(player, giver)["pages"][0], WiseMan.REFUSAL, "for good")
+	assert_eq(WiseMan.speak(player, giver)["pages"][0], WiseMan.refusal(player, giver), "for good")
+	assert_string_contains(WiseMan.refusal(player, giver), "for this village.", "a village says village")
 
 
 # ------------------------------------------------------------ the wise man --

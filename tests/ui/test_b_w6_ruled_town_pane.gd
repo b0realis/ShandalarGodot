@@ -158,8 +158,9 @@ func test_the_town_s_pane_shows_its_stakes_and_creature() -> void:
 	var entry := pane.ruled
 	var row := int(entry["row"])
 	assert_true(CreatureBook.is_of(row, 4) and CreatureBook.tier(row) == 4, "a red tier-4 creature")
-	assert_eq(pane.words(), "This place is ruled by the Red Wizardess.\nTo free the city you must duel this %s"
-		% CreatureBook.name_of(row), "the creature named, not the wizard's")
+	assert_eq(pane.words(), "This place is ruled by the Red Wizardess.\nTo free the %s you must duel this %s"
+		% [WorldNames.kind_word(screen.world, int(entry["slot"])), CreatureBook.name_of(row)],
+		"the creature named, not the wizard's; the place by its own kind")
 	var shown: Array[String] = []
 	shown.append_array(entry["hero_ante"])
 	shown.append_array(entry["creature_ante"])

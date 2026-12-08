@@ -452,11 +452,13 @@ static func _bar_frame_or_default(frame: String) -> String:
 
 
 # --------------------------------------------- THE OPENING SHUFFLE, SEEN --
-# `[QoL]`, OFF UNLESS CHOSEN (the owner, 2026-12-05: "The original had a
+# `[QoL]`, ON UNLESS SWITCHED OFF — it began opt-in (the owner, 2026-12-05: "The original had a
 # deck mix animation with a card mixing sound at the beginning of match.
 # Maybe we can try to implement it (as a tween or code-made animation)
 # with og sound. And keep it as a pure opt-in option with setting in
-# options."). On, each library lays a row of its card backs out and
+# options."), and the owner made it the default on 2026-12-08: "Card
+# shuffle animations should be default on ;)". A player who switched it
+# off has `false` written and keeps it. On, each library lays a row of its card backs out and
 # gathers them back as the duel opens, with `Shuffle.wav` ([ShuffleFan]);
 # off, the duel opens as before, the sound alone. Read as the duel opens.
 
@@ -464,11 +466,11 @@ static func _bar_frame_or_default(frame: String) -> String:
 const SHUFFLE_ANIMATION_KEY := "shuffle_animation"
 
 
-## Whether the opening shuffle is shown ([ShuffleFan]). Off unless the
-## player chose it; a hand-edited value reads as [method Settings.coerce]
-## reads a switch (`yes`, `on`, `1` are on).
+## Whether the opening shuffle is shown ([ShuffleFan]). On unless the
+## player switched it off; a hand-edited value reads as [method
+## Settings.coerce] reads a switch (`no`, `off`, `0` are off).
 static func shuffle_animation() -> bool:
-	return bool(Settings.get_value(SHUFFLE_ANIMATION_KEY, false))
+	return bool(Settings.get_value(SHUFFLE_ANIMATION_KEY, true))
 
 
 static func set_shuffle_animation(on: bool) -> void:

@@ -282,11 +282,13 @@ read comfortably; there is no dedicated small-screen reflow in this package.
 | L3 | Backspace: remove selected card in Deck Builder |
 | R3 | Mute for this session |
 | Start | Escape: cancel one layer; with nothing to cancel, the pause menu |
-| Select | F10, the game's menu key: the pause menu in a duel whatever else is going on — under a question, over the full-size card (which it closes), during the coin toss and the opening hand (Concede waits until the duel begins) — and the menu in the Deck Builder; both hold **Exit game**, and it types nothing into a text field |
+| Select | F10, the game's menu key: the pause menu in a duel whatever else is going on — under a question, over the full-size card (which it closes), during the coin toss and the opening hand (Concede waits until the duel begins) — and the menu in the Deck Builder, which holds **Exit game** (the duel's pause menu leaves for Magic Battle or the main menu); it types nothing into a text field |
 | PortMaster hotkey + Start | Emergency exit; may interrupt unsaved work |
 
-**Leaving the game.** Select opens the menu that holds **Exit game** in a
-duel or the Deck Builder; on the title screen, **Exit** is the bottom
+**Leaving the game.** Select opens the menu that holds **Exit game** in
+the Deck Builder; in a duel it opens the pause menu, whose way out is
+**Quit to battle menu** or **Quit to main menu** (no Exit game there since
+2026-12-08). On the title screen, **Exit** is the bottom
 button, and Start (Escape) steps back from any other screen — Magic
 Battle, Options and Card Packs included, each closing an open popup first
 (2026-10-12). (Asked for by

@@ -40,18 +40,21 @@ func _stack(at: Vector2, sheets := 3) -> Control:
 	return stack
 
 
-func test_off_unless_chosen() -> void:
+## On unless switched off (the owner, 2026-12-08: "Card shuffle animations
+## should be default on ;)"; it began opt-in on 2026-12-05).
+func test_on_unless_switched_off() -> void:
 	Settings.clear_value(DuelOptions.SHUFFLE_ANIMATION_KEY)
-	assert_false(DuelOptions.shuffle_animation(), "off by default")
+	assert_true(DuelOptions.shuffle_animation(), "on by default")
+	DuelOptions.set_shuffle_animation(false)
+	assert_false(DuelOptions.shuffle_animation(), "a player who switched it off keeps it off")
 	DuelOptions.set_shuffle_animation(true)
 	assert_true(DuelOptions.shuffle_animation())
-	DuelOptions.set_shuffle_animation(false)
-	assert_false(DuelOptions.shuffle_animation())
 	# A hand-edited settings.cfg reads as every switch does (Settings.coerce).
-	Settings.set_value(DuelOptions.SHUFFLE_ANIMATION_KEY, "yes", false)
-	assert_true(DuelOptions.shuffle_animation(), "yes is on")
+	Settings.set_value(DuelOptions.SHUFFLE_ANIMATION_KEY, "no", false)
+	assert_false(DuelOptions.shuffle_animation(), "no is off")
 	Settings.set_value(DuelOptions.SHUFFLE_ANIMATION_KEY, "perhaps", false)
-	assert_false(DuelOptions.shuffle_animation(), "anything else is the default, off")
+	assert_true(DuelOptions.shuffle_animation(), "anything else is the default, on")
+	Settings.clear_value(DuelOptions.SHUFFLE_ANIMATION_KEY)
 
 
 func test_the_1997_count() -> void:
@@ -159,8 +162,8 @@ func test_the_options_screen_switch() -> void:
 	await get_tree().process_frame
 	var switch := screen.find_child("ShuffleAnimation", true, false) as CheckButton
 	assert_not_null(switch)
-	assert_false(switch.button_pressed, "off unless chosen")
-	switch.button_pressed = true
-	assert_true(DuelOptions.shuffle_animation())
+	assert_true(switch.button_pressed, "on unless switched off")
 	switch.button_pressed = false
 	assert_false(DuelOptions.shuffle_animation())
+	switch.button_pressed = true
+	assert_true(DuelOptions.shuffle_animation())

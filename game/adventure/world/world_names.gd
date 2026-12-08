@@ -52,6 +52,27 @@ static func site_name(world: ShandalarWorld, slot: int) -> String:
 	return "%s %s" % [first, SECOND_HALVES[clampi(slot % 16, 0, 15)]]
 
 
+## A town's own kind as its people say it — `village`, `town` or `city` —
+## for the words that speak of ONE place: "Leave the town", "menacing our
+## city". 1997 wrote "village" (and "city") into those lines whatever the
+## place was; the owner, 2026-12-08: *"It should be Leave the town no?"*.
+## Any other site, or none, is a `town`, the game's word for them all.
+const KIND_WORDS: Array[String] = ["village", "town", "city"]
+
+
+static func kind_word_of(kind: int) -> String:
+	if kind >= ShandalarWorld.VILLAGE and kind <= ShandalarWorld.CITY:
+		return KIND_WORDS[kind - ShandalarWorld.VILLAGE]
+	return "town"
+
+
+## [method kind_word_of] for the site in [param slot] of [param world].
+static func kind_word(world: ShandalarWorld, slot: int) -> String:
+	if world == null or slot < 0 or slot >= world.sites.size():
+		return "town"
+	return kind_word_of(int(world.sites[slot]["type"]))
+
+
 ## Which wizard's castle (0 black … 4 white) stands on site [param slot],
 ## or -1: the castle slots keep their tile.
 static func castle_of_site(world: ShandalarWorld, slot: int) -> int:

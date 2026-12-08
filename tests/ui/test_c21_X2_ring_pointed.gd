@@ -165,7 +165,7 @@ func test_the_seller_s_pane_marks_the_ring_and_the_sword() -> void:
 	var sword_words := await _seller_words({"index": sword, "name": SWORD, "price": 300, "here": false,
 		"direction": "North", "seller_name": "Kraag Temple", "afford": true})
 	assert_string_contains(sword_words,
-		"(Risk one white amulet to reach a city under siege.) (no sieges in this campaign)",
+		"(Risk one white amulet to reach a town under siege.) (no sieges in this campaign)",
 		"the Sword, still sold to a green hero, marked")
 	assert_eq(WorldMagicPane.tip_words("Leap of Fate", screen.player),
 		"(Risk one blue amulet to instantly cross any distance.)", "the others as they were")

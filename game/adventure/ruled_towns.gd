@@ -145,7 +145,9 @@ const SEED_STEP := 7
 const YOUR_ANTE := "Your ANTE"
 const WIZARD_ANTE := "Wizard's ANTE"
 const RULED_WORDS := "This place is ruled by the %s."
-const FREE_WORDS := "To free the city you must duel this %s"
+## `@VISIT` 4 said "the city" of every ruled place; the first %s is the
+## place's own kind ([method WorldNames.kind_word]): a town or a city.
+const FREE_WORDS := "To free the %s you must duel this %s"
 const NEVER_MIND := "Never mind."
 const DUEL := "Duel the creature."
 const FREED := "%s is freed! The people rejoice."
@@ -341,7 +343,8 @@ static func words(player: AdventurePlayer, entry: Dictionary) -> Array[String]:
 	out.append(RULED_WORDS % WorldNames.WIZARDS[wizard - 1])
 	var row := int(entry.get("row", 0))
 	if row > 0:
-		out.append(FREE_WORDS % CreatureBook.name_of(row))
+		out.append(FREE_WORDS % [WorldNames.kind_word(player.world if player != null else null,
+			int(entry.get("slot", -1))), CreatureBook.name_of(row)])
 	return out
 
 

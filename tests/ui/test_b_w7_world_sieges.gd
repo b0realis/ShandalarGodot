@@ -371,7 +371,8 @@ func test_a_town_offers_its_creature_and_the_wise_man_gives_it() -> void:
 	assert_lt(int(screen.player.quest_offer.get("type", 0)), 0, "a city asks for a creature")
 	var words := Quests.offer_words(screen.player)
 	assert_string_starts_with(words[0], "Defeat the ")
-	assert_string_ends_with(words[0], " which has been menacing our village.")
+	assert_string_ends_with(words[0], " which has been menacing our city.",
+		"the city's own word: 1997 said village in every town")
 	await _choose(visit, "quest")
 	var wise := screen.find_child("WiseManPane", false, false) as WiseManPane
 	assert_not_null(wise, "Begin a Quest: the wise man")

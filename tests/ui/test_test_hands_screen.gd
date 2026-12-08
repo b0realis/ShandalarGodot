@@ -18,8 +18,8 @@ extends GutTest
 ##      mulligan, no splash, no coin toss, no ante, no running duel log —
 ##      and the test is remembered and reopens;
 ##   5. a saved test loads back and deletes;
-##   6. the test duel's Pause window offers `Restart test` and `Edit test`;
-##      Restart is the same test on the same seed; Edit returns to the
+##   6. the test duel's Pause window offers `Restart test` and `Quit and
+##      edit`; Restart is the same test on the same seed; Edit returns to the
 ##      bench with the position; the table says it is a test;
 ##   7. a position the pool cannot play is refused before any duel;
 ##   8. Escape puts the picker away before it leaves the screen;
@@ -350,18 +350,27 @@ func test_a_test_duels_pause_window_offers_restart_and_edit() -> void:
 	var menu := DuelPause.new()
 	add_child_autofree(menu)
 	menu.build(test)
-	assert_eq(menu.button_labels(), PackedStringArray(DuelPause.TEST_ENTRIES))
+	assert_eq(menu.button_labels(), PackedStringArray(["Return to game", "Restart test", "Quit and edit"]),
+		"three entries over a test")
 	var seen: Array[int] = []
 	menu.chosen.connect(func(action: int) -> void: seen.append(action))
 	assert_true(menu.press("Restart test"))
-	assert_true(menu.press("Edit test"))
+	assert_true(menu.press("Quit and edit"))
 	assert_false(menu.press("Concede duel"), "a test is not conceded from here")
 	assert_eq(seen, [int(DuelPause.Action.RESTART_TEST), int(DuelPause.Action.EXIT_DUEL)] as Array[int])
 	var plain := DuelPause.new()
 	add_child_autofree(plain)
 	plain.build(_config())
-	assert_eq(plain.button_labels(), PackedStringArray(DuelPause.ENTRIES),
-		"an ordinary duel keeps its five (the control)")
+	# The owner, 2026-12-08: three everywhere, the test's leave `Quit and
+	# edit` (it read `Edit test`), an ordinary duel's `Quit to battle menu`,
+	# and no `Exit game`.
+	assert_false(menu.press("Return to main menu"), "a test's one leave is Quit and edit")
+	assert_false(menu.press("Edit test"), "under its new name")
+	assert_false(menu.press("Quit to main menu"))
+	assert_false(menu.press("Exit game"), "no button quits the game")
+	assert_eq(seen.size(), 2, "the misses answered nothing")
+	assert_eq(plain.button_labels(), PackedStringArray(DuelPause.entries_for(DuelPause.Action.EXIT_DUEL)),
+		"an ordinary duel keeps its own three (the control)")
 
 
 func test_restart_is_the_same_test_on_the_same_seed() -> void:

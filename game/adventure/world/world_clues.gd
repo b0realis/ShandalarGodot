@@ -87,7 +87,7 @@ const EFFECT_CARDS := {8: "Bad Moon", 867: "Power Struggle", 939: "Marsh Viper",
 	803: "Sylvan Library", 123: "Iron Star", 439: "Magnetic Mountain",
 	192: "Power Surge", 155: "Mana Flare", 128: "Ivory Cup", 134: "Karma",
 	28: "Castle", 620: "Elder Land Wurm"}
-const NONE_YET := "No clues yet. The wise men in the villages, ruined towers and the creatures you beat tell of the castles and the dungeons, and of the cards they hold."
+const NONE_YET := "No clues yet. The wise men in the towns, ruined towers and the creatures you beat tell of the castles and the dungeons, and of the cards they hold."
 
 
 ## A CLUE TOLD (a Ruined Tower, a wise man's gift): the slot the dice

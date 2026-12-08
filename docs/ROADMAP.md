@@ -23673,6 +23673,35 @@ LAN is protocol 34 (`SgProtocol.VERSION`); saves stay v9;
 build's fingerprint). Notes: `docs/adventure-implementation-notes.md`,
 "Follow-up: GitHub issues #25–#28 and the dungeon cards".
 
+## 2026-12-08 — The computer blocks to stay alive; the place's own word; the Pause window (0.70.28)
+
+The owner's play of 0.70.27, the same day, three fixers and the lead.
+
+- **The computer's combat.** A photo: the computer, low on life, held an Air Elemental raised by Animate Dead and an untapped Sorceress Queen, and let the player's 4/4 Air Elemental through. The AI never used set-base effects (they read as `unknown`), and its block study priced four damage at five life below a 3/4 flyer. The owner: "Yes as you suggest sorcerer and wizard (Also expand the knowledge to other cards if possible - and if computer is approaching life that is sum of potential attackers, ai should try to block!".
+  - Sorcerer and Wizard (`casts_timed_spells`, as the Maze) now shrink an attacker in the player's combat. Before blocks, only when their own block plan then kills it. Once blocks are known, an unblocked attacker whose damage matters, or one about to kill a blocker. This covers Sorceress Queen, Singing Tree, Island of Wak-Wak, Shrink, Pradesh Gypsies, Staff of Zegon, Ghosts of the Damned, Elven Palisade, and the -N/-N creatures and lands (Grandmother Sengir, Quicksand, Skyshroud Archer, the Phyrexian Denouncer, Debaser, Defiler, Plaguelord).
+  - Every rung minds the next swing: when the life left after this combat is at or below the power of everything the player could attack with next turn, it blocks as at its panic line.
+  - On the photo's board, the Queen makes the 4/4 a 0/2 and the 3/4 kills it. Without the Queen the computer blocks at 5 and 12 life, not at 20.
+  - Left for later: targeted combat-damage prevention (Fend Off, Warning, Safeguard, Lady Evangela and the rest) needs the board simulation to read `cur_prevent_combat_damage_dealt`; mass shrinks; Sick and Tired.
+- **The place's own word.** The owner: "When player visits town the button to leave is still 'Leave the village'. It should be Leave the town no? Fix and Check for similar problems like this."
+  - Leave the village / town / city.
+  - A quest town's "menacing our …".
+  - "To free the town/city".
+  - The wise man's refusal.
+  - Haggler's Coin's and the Sword of Resistance's tips, and the clues' line.
+  - The Help.
+  - 1997's plural headings (Cities Saved, City list) stay. See `docs/adventure-implementation-notes.md`.
+- **The Pause window, three entries.** A photo, and the owner: "we have redundant buttons no?" In the Gauntlet, Exit duel asked the same question as Return to main menu; in an adventure duel it was the concede. The owner's pick B left four: one way out, named for where it goes, and Exit game. Then: "I still think we dont need immediate exit game button. 3 is enough? Continue playing, concede duel (that means acknowledge loss) and quit to menu (main or specific)." Exit game quit at once from the middle of a duel; the game window's close, the main menu and the other screens' menus already close the game.
+  - Every duel: Return to game, Concede duel (asks first; a loss), and the way out: "Quit to battle menu" in Magic Battle, "Quit to main menu" in a Gauntlet, an adventure or at a LAN table (renamed from Return to main menu, the owner's "quit to menu"). Over a test: Return to game, Restart test, "Quit and edit" (the owner: "In test hands modify edit test to Quit and edit"; it read Edit test).
+  - `DuelPause.Action` keeps its values. No button sends `QUIT`; its handlers stay, and "Exit game" stays the title of the Ironman quit question the game window's close asks.
+  - Open for the owner: in a tournament duel the way out reads Quit to main menu while its window points to the Tournament Hall.
+- **Shuffle animation on by default** (owner: "Card shuffle animations should be default on"). A player who switched it off keeps it off.
+- **The Help read whole against the code** (owner: "update ingame Help with all new and refresh stale info"). It adds everything new since v0.70.20 and corrects 17 stale claims (the final battle's castle bonus 50, not 25; the Hall's hundred best; the world's own options; and more), plus "How the computer blocks".
+- LAN stays protocol 34, saves v9.
+
+## 2026-12-08 — Version 0.70.28
+
+Version 0.70.28 (Android version code 70028). Its notes are `docs/releases/0.70.28.md`. The owner: "When all work is done bump version commit and push!"
+
 ## Standing quality gates
 
 - `./run_tests.sh` green on every commit; new code ships with tests.

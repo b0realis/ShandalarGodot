@@ -650,6 +650,10 @@ func _play_match(round_config: DuelConfig, taken: Dictionary = {}) -> void:
 	_match.leave_confirmed.connect(_quit_from_duel)
 	_match.menu_question = LEAVE_QUESTION % state.round_number
 	_match.menu_confirmed.connect(_quit_from_duel)
+	# ...and the Pause window's one leave says where a yes goes: the main
+	# menu (the owner's pick B, 2026-12-08). Its `Exit duel` asked the same
+	# question and went to the same place, so it went.
+	_match.pause_leave = DuelPause.Action.MAIN_MENU
 	# ...and its save points are the run's (P4): the match hands each one
 	# up, and once the run is saved its duels say so.
 	_match.save_with = _save_run
@@ -922,8 +926,7 @@ func _quit_run() -> void:
 
 # --- review 2026-10-21 ui-1: leaving the run from inside a duel ---
 ## What a round's duel asks before it lets the player go — its splash's
-## `Quit Gauntlet`, Pause → `Exit duel` and Pause → `Return to main menu` —
-## with the round in it.
+## `Quit Gauntlet` and Pause → `Quit to main menu` — with the round in it.
 const LEAVE_QUESTION := "Quit the gauntlet? Your run ends here, in round %d, and you go back to the main menu."
 
 

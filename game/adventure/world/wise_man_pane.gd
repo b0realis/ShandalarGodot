@@ -54,10 +54,10 @@ func refused() -> bool:
 
 
 ## The town's quest, offered — or, where the town turns the hero away, its
-## refusal in the wise man's words ([constant WiseMan.REFUSAL]).
+## refusal in the wise man's words ([method WiseMan.refusal]).
 func _offer_quest() -> void:
 	if refused():
-		say([WiseMan.REFUSAL])
+		say([WiseMan.refusal(player, int(place["slot"]))])
 		offer([["leave", "Leave", true]])
 		return
 	say(Array(Quests.offer_words(player)))

@@ -175,8 +175,9 @@ func _ready() -> void:
 	_add_coin_toss_section(content)
 
 	# `[QoL]` THE OPENING SHUFFLE, SEEN (the owner, 2026-12-05: "keep it as
-	# a pure opt-in option with setting in options") — off unless chosen;
-	# the next duel reads it ([ShuffleFan]).
+	# a pure opt-in option with setting in options") — on unless switched
+	# off since 0.70.28 (the owner, 2026-12-08: "Card shuffle animations
+	# should be default on"); the next duel reads it ([ShuffleFan]).
 	var shuffle := CheckButton.new()
 	shuffle.name = "ShuffleAnimation"
 	shuffle.text = "Shuffle animation"

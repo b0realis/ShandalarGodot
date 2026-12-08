@@ -482,7 +482,7 @@ staggered tiles for a castle (`ShowWizardVisitBackdrop` 004ed6b9) or random
 | Place | 1.3 | Picture | Words |
 |---|---|---|---|
 | village | `VisitTownSlot` 004eda50, `RunTownServicesMenu` 004ef1ea | `Village.pic` (`GET_TOWN_PIC`) | the name; five icon buttons (`Icons.spr` in `Iconb.spr`), `@CITYSCREEN_BUTTONS` |
-| town, city | the same | `City.pic` | Buy Cards (`Buycards.pic`), Edit deck/Sell cards, Speak to Wise Man (`Wiseman3.pic`) / Begin a Quest / Trade, Buy 10 food for (type + 2) × 5 gold, Leave the village; World Magic offers on `Worlbak1.pic` |
+| town, city | the same | `City.pic` | Buy Cards (`Buycards.pic`), Edit deck/Sell cards, Speak to Wise Man (`Wiseman3.pic`) / Begin a Quest / Trade, Buy 10 food for (type + 2) × 5 gold, Leave the village (1997's words in all three; ours by the place's own kind since 2026-12-08: Leave the town, Leave the city); World Magic offers on `Worlbak1.pic` |
 | a town a wizard rules | status >> 8 | the town's, the ante cards and the guardian's face (`Prdfrmc.pic`) | "This place is ruled by the %s." … win `Celeb.pic`, loss `Losedul2.pic` |
 | wizard's castle (4), beaten (5) | visitLocation.c:4364 | by colour: `0246`, `0364`, `0335`, `0737`, `0028` | "Who dares to challenge the Mighty %s? …" / "The Mighty %s was crushed …" |
 | dungeon (clues known, a card inside) | `RunCastleDungeonBoard` 00443940 | none: the board on `CaveBkgd.pic`, `Dungeon1-3.spr` / `DungeonB/U/G/R/W.spr` [ours: the door's pane wears `CaveBkgd.pic` lit up or the stalagmites of `Staceybk.pic`, at random, `DungeonDoorArt`; the board keeps the dark ground] | "Exploring the Dungeon… you encounter %s!" |
@@ -2375,3 +2375,16 @@ One player's GitHub reports of 2026-12-08; folded into 0.70.27.
   Guardian's won card (Ivory Tower, its row of the creature book), and a
   copy of a treasure the hero already owns (a duplicate pick, the wise
   man's copy) or one won by an ante-moving card.
+
+### Follow-up: the place's own word (2026-12-08)
+
+The owner: *"When player visits town the button to leave is still 'Leave the village'. It should be Leave the town no? Fix and Check for similar problems like this."* The 1997 strings wrote one kind of place into lines that speak for ONE place, whatever it was; ours name the place's own kind (`WorldNames.kind_word`, `kind_word_of`, `KIND_WORDS`):
+
+- `@CITYSCREEN_BUTTONS` 4 "Leave the village" → Leave the village / town / city (`VisitPane.LEAVE`).
+- A creature quest's "menacing our village" → the giving town's kind (`Quests.DEFEAT`, `DEFEAT_DRAGON`).
+- `@VISIT` 4 "To free the city" → the ruled place's kind, a town or a city (`RuledTowns.FREE_WORDS`; sieges never fall on villages, `Sieges.candidates`).
+- The wise man's refusal "for this village" → the place's kind (`WiseMan.refusal`).
+- Lines about places in general name them all: Haggler's Coin "Each village, town and city offers more cards for sale" (the towns' shops gain the card too); Sword of Resistance "a town under siege"; the clues' "The wise men in the towns". The Help says "a town under siege" likewise.
+- Kept as 1997 wrote them: "The village is glad to be rid of…" (said only in villages), and the plural headings that call every settlement a city (Cities Saved, Cities Recovered, City Info, City list).
+
+Pinned in `tests/unit/test_c1208i_town_words.gd`.

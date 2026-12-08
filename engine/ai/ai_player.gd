@@ -2943,6 +2943,7 @@ const OWN_GOAL := preload("res://engine/ai/own_goal.gd")
 const SPELL_TIMING := preload("res://engine/ai/spell_timing.gd")
 const COMBAT_READS := preload("res://engine/ai/combat_reads.gd")
 const ATTACK_FIRST := preload("res://engine/ai/attack_first.gd")
+const SHRINK_READS := preload("res://engine/ai/shrink_reads.gd")
 
 
 ## Activate the best-scoring ability that clears the bar for [param moment],
@@ -3372,7 +3373,8 @@ func _ability_option(game: MtgGame, inst: CardInstance, index: int, moment: int)
 	if moment == Moment.COMBAT \
 			and not (profile.times_sweeps
 				and (intent.sweeper != null or tactical != null or expansion != null)) \
-			and not (profile.casts_timed_spells and intent.fogs_attacker):
+			and not (profile.casts_timed_spells and intent.fogs_attacker) \
+			and not (profile.casts_timed_spells and intent.weakens()):
 		return {}
 	var me := game.players[pid]
 	var opponent := game.opponent_of(pid)
@@ -3641,6 +3643,23 @@ func _ability_option(game: MtgGame, inst: CardInstance, index: int, moment: int)
 		targets = [TargetRef.card(pick["target"])]
 		value = float(pick["value"])
 		own_bar = ABILITY_BAR_SINK
+	elif intent.weakens() and profile.casts_timed_spells:
+		# THE SHRINK IN THEIR COMBAT (campaign 2026-12-08, the owner's
+		# photo): Sorceress Queen's 0/2, Singing Tree's power 0, a Pradesh
+		# Gypsies' -2/-0 on their attacker — before blocks when a block of
+		# ours then kills it, once blocks are known when it keeps damage
+		# off us or a blocker of ours alive (shrink_reads.gd). A source
+		# the payment taps or sacrifices blocks nothing afterwards. The
+		# moment's own bar.
+		if moment != Moment.COMBAT:
+			return {}
+		var spared: CardInstance = inst if inst.is_creature() \
+			and (ability.tap_cost or ability.sacrifice_cost) else null
+		var shrink := SHRINK_READS.pick(game, self, inst, intent, intent.target_spec, spared)
+		if shrink.is_empty():
+			return {}
+		targets = [TargetRef.card(shrink["target"])]
+		value = float(shrink["value"])
 	else:
 		return {}   # pumps, regeneration, mana, untaps, unknowns: not here
 	var sacrifice := _sacrifice_price(game, inst, ability)
@@ -10212,6 +10231,13 @@ func _defensive_combat_response(game: MtgGame) -> String:
 					continue
 				if game.activate_ability(pid, inst, index, [TargetRef.card(victim)]) == "":
 					return "executed %s with %s" % [victim.data.card_name, inst.data.card_name]
+	# THE SHRINK IN HAND (campaign 2026-12-08, [member
+	# AiProfile.casts_timed_spells]): an instant whose whole job is to make
+	# one creature weaker — Shrink's -5/-0 — on their attacker, at the two
+	# moments the shrink abilities answer at (shrink_reads.gd `cast`).
+	var shrunk: String = SHRINK_READS.cast(game, self)
+	if shrunk != "":
+		return shrunk
 	# THE DOUBLING PUMP AS REMOVAL (2026-09-27, Berserk — the owner's ear:
 	# *"beserk can be removal in certain cases!"*): their attacker, blocks
 	# in, destroyed at the end step for the damage it lands doubled in
@@ -13155,6 +13181,52 @@ func _block_choice_once_pumped(game: MtgGame, attackers: Array[CardInstance],
 	return chosen
 
 
+## THE NEXT SWING (campaign 2026-12-08, [member
+## AiProfile.minds_the_next_swing]): every creature of theirs that could
+## attack us on their next turn, by instance id, with the power it would
+## swing with — the line [method _block_choice] sets our life after this
+## combat against.
+##
+## WHO: every creature they control — tapped ones untap first, and this
+## turn's attackers count (the caller takes out the ones its blocks kill) —
+## that [method _could_attack_next_turn] lets attack then, less a body a
+## lock keeps tapped (combat_reads.gd `swings_back`); plus, with
+## [member AiProfile.forecasts_tactics], the phased-out ones that come back
+## at their untap step.
+##
+## WITH WHAT POWER: as it will be next turn, not as it is now. An
+## until-end-of-turn shrink or pump on their creature — our own Sorceress
+## Queen's 0/2, their Giant Growth — is gone by then, and so is everything
+## else that ends before their next combat: this turn's cleanup, our untap
+## and upkeep, theirs. Those are expired on the board under the search
+## journal ([method MtgGame.make_mark]), the characteristics are derived
+## again, the powers are read, and the board is unmade. A land animated
+## until end of turn is no creature then, and is not counted; counters,
+## auras and statics stay, as they will.
+func _next_swing(game: MtgGame) -> Dictionary:
+	var opponent := game.opponent_of(pid)
+	var nested := game.undo_log != null
+	var mark := game.make_mark()
+	game.continuous.expire_until_eot()
+	for seat in [pid, opponent]:
+		game.continuous.expire_untap_of(seat)
+		game.continuous.expire_upkeep_of(seat)
+	game.recalculate()
+	var out: Dictionary = {}
+	for inst in game.players[opponent].battlefield:
+		if _could_attack_next_turn(game, inst) \
+				and COMBAT_READS.swings_back(game, self, inst, 1) != 0:
+			out[inst.id] = maxi(inst.cur_power, 0)
+	if profile.forecasts_tactics:
+		for inst in MIRAGE_TACTICS.returning_creatures(game, opponent):
+			if _could_attack_next_turn(game, inst):
+				out[inst.id] = maxi(inst.cur_power, 0)
+	game.unmake_to(mark)
+	if not nested:
+		game.end_search()
+	return out
+
+
 ## The deterministic half of the block declaration, read off the board as
 ## it stands: the panic line, then the ladder.
 ##
@@ -13173,6 +13245,16 @@ func _block_choice(game: MtgGame, attackers: Array[CardInstance],
 		study.ours_attacks = false
 		study.counterattack = false
 		study.chump_threshold = profile.chump_threshold
+		if profile.minds_the_next_swing:
+			# THE NEXT SWING (campaign 2026-12-08): each attacker's share
+			# of it, and the rest of their table's ([method _next_swing]).
+			var swing := _next_swing(game)
+			study.threat_rest = 0
+			for attacker in attackers:
+				study.threat_pow.append(int(swing.get(attacker.id, 0)))
+				swing.erase(attacker.id)
+			for id in swing:
+				study.threat_rest += int(swing[id])
 		study.budget = maxi(1, profile.combat_search_nodes)
 		study.responses = _study_responses(game, free, attackers, [], game.opponent_of(pid), model)
 		var result := study.blocks((1 << attackers.size()) - 1)
@@ -13183,9 +13265,33 @@ func _block_choice(game: MtgGame, attackers: Array[CardInstance],
 			used.append(free[int(index)].id)
 		return mapping
 	var me := game.players[pid]
-	var through := _damage_after_value_blocks(game, attackers, free, shares)
+	var trial: Dictionary = {}
+	var through := _damage_after_value_blocks(game, attackers, free, shares, false, trial)
 	var desperate: bool = me.life - through <= profile.chump_threshold
 	var lethal_swing := through >= me.life
+	# THE NEXT SWING (campaign 2026-12-08, [member
+	# AiProfile.minds_the_next_swing]): the life the value blocks leave us
+	# at or below what their table could swing with next turn — the
+	# attackers those blocks kill taken out of it — is desperate too, and
+	# its chump is made at any price, as a lethal swing's is: "a chump or a
+	# losing block that keeps life is then worth it".
+	if profile.minds_the_next_swing and not lethal_swing:
+		var swing := _next_swing(game)
+		for attacker in attackers:
+			var band: Array[CardInstance] = []
+			for blocker_id in trial:
+				if int(trial[blocker_id]) == attacker.id:
+					var body := game.find_instance(int(blocker_id))
+					if body != null:
+						band.append(body)
+			if not band.is_empty() and _band_kills(game, attacker, band):
+				swing.erase(attacker.id)
+		var threat := 0
+		for id in swing:
+			threat += int(swing[id])
+		if me.life - through <= threat:
+			desperate = true
+			lethal_swing = true   # the chump rung's price is not asked
 	return COMBAT_READS.hold_the_line(game, self, attackers, free,
 		_plan_blocks(game, attackers, free, desperate, used, lethal_swing, shares),
 		used, shares)   # a trampler's spill, when the swing is lethal
@@ -13424,12 +13530,15 @@ func _reinforcement_price(game: MtgGame, attacker: CardInstance,
 ## which reads the swing as more dangerous than it is — the safe way to
 ## be wrong about a body that is about to die anyway.
 func _damage_after_value_blocks(game: MtgGame, attackers: Array[CardInstance],
-		free: Array[CardInstance], shares: Dictionary = {}, desperate := false) -> int:
+		free: Array[CardInstance], shares: Dictionary = {}, desperate := false,
+		plan_out: Variant = null) -> int:
 	var trial_used: Array[int] = []
 	# The default is unchanged. A declared-combat rescue can explicitly
 	# include the chumps the same pilot would use to avoid lethal damage.
 	var trial := _plan_blocks(game, attackers, free, desperate, trial_used, desperate,
 		shares)
+	if plan_out is Dictionary:
+		(plan_out as Dictionary).merge(trial)   # the plan itself, for a caller that reads it
 	var through := 0
 	for attacker in attackers:
 		# The whole band first, because what each body of a gang absorbs

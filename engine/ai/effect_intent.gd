@@ -197,6 +197,20 @@ var pump_keywords: Array[int] = []
 ## Regeneration shield (Drudge Skeletons, Death Ward).
 var regenerates: bool = false
 
+## THE SET BASE (campaign 2026-12-08, the owner's photo): a
+## [SetBasePowerToughnessEffect] — "target creature has base power [and
+## toughness] N until end of turn" — Sorceress Queen's 0/2, Singing Tree's
+## and Island of Wak-Wak's power 0. [member base_power] and [member
+## base_toughness] are the numbers it sets, -1 for a half it leaves alone.
+## Read ALONGSIDE [member unknown], which stays set: the harm reading and
+## every picker keep the behaviour they had, and only the shrink in their
+## combat ([method weakens], `engine/ai/shrink_reads.gd`) consults it. An
+## effect that declares a role of its own ([member EffectBase.ai_role],
+## Humble) or says it helps ([member EffectBase.ai_helpful]) is not this.
+var sets_base: bool = false
+var base_power: int = -1
+var base_toughness: int = -1
+
 ## Life gained by the controller.
 var life_gain: int = 0
 
@@ -674,6 +688,13 @@ static func read(effects: Array, card_name: String = "") -> EffectIntent:
 			intent.conscription_ransom = String(e.ai_parameters.get("ransom", ""))
 		if e.ai_role == &"needs_own_permanent":
 			intent.needs_own = e.ai_parameters.get("filter", Callable())
+		# THE SET BASE (campaign 2026-12-08): see [member sets_base]. The
+		# chain below still reads it `unknown`.
+		if e is SetBasePowerToughnessEffect and e.ai_role == &"" and not e.ai_helpful \
+				and not intent.sets_base:
+			intent.sets_base = true
+			intent.base_power = e.power
+			intent.base_toughness = e.toughness
 		if e is CreateTokenEffect:
 			intent.makes_token = {"power": e.token.power * e.count,
 				"toughness": e.token.toughness * e.count}
@@ -954,6 +975,18 @@ func is_harmful() -> bool:
 func shrinks() -> bool:
 	return pumps and not pump_host \
 		and (pump_toughness < 0 or (pump_power < 0 and pump_toughness <= 0))
+
+
+## Does this intent make a creature WEAKER for the turn when aimed at it —
+## the shrink that answers an attacker in their combat (campaign
+## 2026-12-08, `engine/ai/shrink_reads.gd`)? A set base ([member
+## sets_base]: Sorceress Queen, Singing Tree, Island of Wak-Wak) or a pump
+## that takes ([method shrinks]: Pradesh Gypsies, Staff of Zegon, Shrink)
+## aimed elsewhere than at its own source. The reading only names the
+## shape; what the shrink actually does to a given body is asked of the
+## board itself, under the journal.
+func weakens() -> bool:
+	return sets_base or (shrinks() and not pump_self)
 
 
 ## Damage this intent would deal to one target at X = [param x_value]

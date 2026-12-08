@@ -273,6 +273,7 @@ func test_with_the_chump_rung_shut_the_swarm_still_makes_the_block() -> void:
 	# rung 1, "kill it and live", which is what a 6/7 does to a 6/4.
 	var ai := _ai(_off())
 	ai.profile.chump_threshold = 0
+	ai.profile.minds_the_next_swing = false   # and the next swing's (campaign 2026-12-08)
 	var foe := _ai(AiProfile.wizard(), 1)
 	put_battlefield(0, "Carrion Ants")
 	_lands(0, "Swamp", 6)
@@ -286,6 +287,7 @@ func test_with_the_chump_rung_shut_the_swarm_still_makes_the_block() -> void:
 	before_each()
 	var ai2 := _ai(_on())
 	ai2.profile.chump_threshold = 0
+	ai2.profile.minds_the_next_swing = false
 	var foe2 := _ai(AiProfile.wizard(), 1)
 	var ants2 := put_battlefield(0, "Carrion Ants")
 	_lands(0, "Swamp", 6)

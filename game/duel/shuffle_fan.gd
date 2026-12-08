@@ -1,7 +1,8 @@
 class_name ShuffleFan
 extends Control
 ## THE OPENING SHUFFLE, SEEN — `[QoL]` after `[1997]`, behind [method
-## DuelOptions.shuffle_animation] (off unless chosen; the owner, 2026-12-05:
+## DuelOptions.shuffle_animation] (on unless switched off since 2026-12-08,
+## the owner's "should be default on"; opt-in at first, the owner, 2026-12-05:
 ## *"The original had a deck mix animation with a card mixing sound at the
 ## beginning of match. Maybe we can try to implement it (as a tween or
 ## code-made animation) with og sound. And keep it as a pure opt-in option

@@ -122,7 +122,7 @@ func test_a_town_that_turns_the_hero_away_offers_no_quest() -> void:
 	TownStatus.put(screen.world, village, TownStatus.NO_QUESTS)
 	var wise := screen.open_wise_man(village, "quest")
 	await _frames(2)
-	assert_eq(wise.words(), WiseMan.REFUSAL, "the town's refusal, in the wise man's words")
+	assert_eq(wise.words(), WiseMan.refusal(player, village), "the town's refusal, in the wise man's words")
 	assert_null(_button(wise, "Choice_accept"), "no quest to accept")
 	assert_not_null(_button(wise, "Choice_leave"), "only the way out")
 	wise.choose("accept")

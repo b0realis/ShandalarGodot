@@ -1951,6 +1951,20 @@ var swaps_life := false
 ## AiPlayer._turn_is_dead]). Sorcerer and Wizard.
 var takes_the_turn := false
 
+## THE NEXT SWING (campaign 2026-12-08; the owner: "if computer is
+## approaching life that is sum of potential attackers, ai should try to
+## block!"): the life this combat leaves us is set against the power their
+## creatures could swing with on their next turn ([method
+## AiPlayer._next_swing]), and at or below it the defender is desperate —
+## a chump, or a block that loses a body but keeps life, is worth it. A
+## second line beside [member chump_threshold], never in its place: the
+## block ladder opens its chump rung without the price check ([method
+## AiPlayer._block_choice]), and the combat study charges the damage that
+## lands at or under the line ([member AiCombatStudy.threat_rest]). On for
+## EVERY profile — surviving the next swing is basic play, not a layer of
+## strength; a knob only so the Deck Lab can run the null.
+var minds_the_next_swing := false
+
 
 func _init(p_name := "Custom", p_mistakes := 0.0, p_aggression := 0.5,
 		p_chump := 5, p_holds := true, p_counter_threshold := 5.0,
@@ -2040,6 +2054,7 @@ static func apprentice() -> AiProfile:
 	profile.uses_tactical_effects = true
 	profile.forecasts_tactics = true
 	profile.breathes_plainly = true
+	profile.minds_the_next_swing = true
 	return profile
 
 ## Second difficulty: reactive play switches on, but the high counter
@@ -2052,6 +2067,7 @@ static func magician() -> AiProfile:
 	profile.ranks_counters = true
 	profile.plays_combos = true   # the catalogue's loops; it searches for none
 	profile.breathes_plainly = true
+	profile.minds_the_next_swing = true
 	return profile
 
 ## Third difficulty: rarely fumbles, plays a balanced game.
@@ -2090,6 +2106,7 @@ static func sorcerer() -> AiProfile:
 	profile.forecasts_aftermath = true
 	profile.plays_combos = true
 	profile.combo_search_nodes = 32
+	profile.minds_the_next_swing = true
 	return profile
 
 ## Top difficulty: no mistakes at all — it plays the same decision code as
@@ -2127,6 +2144,7 @@ static func wizard() -> AiProfile:
 	profile.forecasts_aftermath = true
 	profile.plays_combos = true
 	profile.combo_search_nodes = 64
+	profile.minds_the_next_swing = true
 	return profile
 
 

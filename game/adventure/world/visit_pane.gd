@@ -13,7 +13,9 @@ extends PanelContainer
 ##    name on it, and the five choices of `@CITYSCREEN_BUTTONS` — Buy
 ##    Cards, Edit deck/Sell cards, Speak to Wise Man (or the town's trade,
 ##    or "Begin a Quest" — see below), Buy 10 food for (type + 2) × 5
-##    gold, Leave the village.
+##    gold, Leave the village (1997's words in every town; here the
+##    place's own kind, [method WorldNames.kind_word_of]: Leave the town,
+##    Leave the city).
 ##  - A TOWN A WIZARD RULES (its status's high byte; [RuledTowns]): the same
 ##    picture, and — drawn AS THE PANE OPENS, every entry, never in
 ##    [method describe] (the pointer's tip reads it too) — the hero's stake
@@ -91,6 +93,8 @@ const PICTURE := Vector2(512, 280)
 const MOST := 1.5
 const LEAST := 0.6
 const KINDS := ["village", "town", "city"]
+## `@CITYSCREEN_BUTTONS` 4, "Leave the village", with the place's own kind.
+const LEAVE := "Leave the %s"
 ## The room kept free above and below a pane on the screen, in all.
 const ROOM_MARGIN := 32.0
 ## A card of a row over the picture ([method show_cards]): its width in the
@@ -227,7 +231,7 @@ static func _town(hero: AdventurePlayer, slot: int, kind: int) -> Dictionary:
 		"lines": [] as Array[String],
 		"actions": [["buy", buy, true], ["deck", "Edit deck/Sell cards", true], fourth,
 			["food", "Buy 10 food for %d gold" % price, hero.gold >= price],
-			["leave", "Leave the village", true]]}
+			["leave", LEAVE % WorldNames.kind_word_of(kind), true]]}
 
 
 static func _castle(hero: AdventurePlayer, slot: int, kind: int) -> Dictionary:
