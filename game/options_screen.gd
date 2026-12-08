@@ -2601,10 +2601,16 @@ class DemoScreen extends Control:
 
 	signal left
 
-	enum Mode { SOLITAIRE, MESS, COLLECTOR_BIG, COLLECTOR_SMALL, FLIP_WALL, CARD_RAIN }
+	## The collector tables come sorted by color and name, as a binder is,
+	## or unsorted, in the random order the cards were picked. The list's
+	## order is the window's: the choice is the session's only, never saved.
+	enum Mode { SOLITAIRE, MESS, COLLECTOR_BIG, COLLECTOR_SMALL,
+		COLLECTOR_BIG_UNSORTED, COLLECTOR_SMALL_UNSORTED, FLIP_WALL, CARD_RAIN }
 	enum Faces { FRONT, BACK, BOTH }
 	const MODE_TITLES: Array[String] = ["Solitaire end", "Mess table",
-		"Collector table big", "Collector table small", "Flip wall", "Card rain"]
+		"Collector table big", "Collector table small",
+		"Collector table big unsorted", "Collector table small unsorted",
+		"Flip wall", "Card rain"]
 	const FACES_TITLES: Array[String] = ["Card fronts", "Card backs",
 		"Fronts and backs"]
 
@@ -2850,7 +2856,8 @@ class DemoScreen extends Control:
 		elif mode == Mode.CARD_RAIN:
 			_deal_rain(view)
 		else:
-			_deal_collector(view, mode != Mode.COLLECTOR_SMALL)
+			_deal_collector(view, mode != Mode.COLLECTOR_SMALL
+				and mode != Mode.COLLECTOR_SMALL_UNSORTED)
 
 
 	## How many window pixels one layout pixel is.
@@ -2970,7 +2977,7 @@ class DemoScreen extends Control:
 		var gap := (BIG_GAP if big else SMALL_GAP) * f
 		var grid := grid_fit(view, card, gap, EDGE * f)
 		var names := _pick(grid.x * grid.y)
-		if mode != Mode.FLIP_WALL:
+		if mode == Mode.COLLECTOR_BIG or mode == Mode.COLLECTOR_SMALL:
 			names.sort_custom(_binder_order)
 		var pitch := card + Vector2.ONE * gap
 		var used := Vector2(grid) * pitch - Vector2.ONE * gap
@@ -3719,7 +3726,8 @@ class DrawScreen extends DemoScreen:
 	## lands face up in its place as the card drawn — one in the middle, or
 	## up to [constant MOST] in one row or two. The same keys as the demo
 	## screen; R draws again, and E (a pad's X, or the Export button in the
-	## corner) saves the cards drawn as a deck ([method open_export]).
+	## corner) saves the cards drawn as a deck ([method open_export]); the
+	## Back button beside it goes back to the choices, as Esc does.
 	##
 	## Big cards keep sharp letters: while the draw is up the viewport's
 	## text is cut at the cards' size ([method _sharpen]), as the full-screen
@@ -3753,6 +3761,10 @@ class DrawScreen extends DemoScreen:
 	const EXPORT_NAME := "Random draw %s"
 	const EXPORT_WHERE := "Saved with your own decks: Load deck in the Deck Builder lists it."
 	const EXPORT_KEY_LINE := "E: export the drawn cards as a deck"
+	## The Back button, this far to the left of Export, and its words.
+	const BACK := "Back"
+	const BACK_TIP := "Back to the choices (Esc)"
+	const BUTTON_GAP := 8
 
 	var count := 1
 	## The cards this draw lands, in their places' order.
@@ -3760,6 +3772,8 @@ class DrawScreen extends DemoScreen:
 	var _spinners: Array[Dictionary] = []
 
 	var export_button: Button
+	## Back to the choices, as Esc or a click on the cards goes.
+	var back_button: Button
 	## The export window while it is up, and its title field, its line and
 	## its Save.
 	var _export_dialog: OriginalDialog
@@ -3795,6 +3809,21 @@ class DrawScreen extends DemoScreen:
 		add_child(export_button)
 		export_button.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT,
 			Control.PRESET_MODE_MINSIZE, EXPORT_EDGE)
+		back_button = GauntletOptions.fit(OriginalDialog.button(BACK, Vector2(96, 28)))
+		back_button.name = "DrawBack"
+		back_button.tooltip_text = BACK_TIP
+		back_button.focus_mode = Control.FOCUS_NONE
+		back_button.z_index = 10
+		back_button.pressed.connect(leave)
+		back_button.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+		back_button.grow_vertical = Control.GROW_DIRECTION_BEGIN
+		add_child(back_button)
+		# Beside Export, to its left, the two buttons one row in the corner.
+		back_button.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT,
+			Control.PRESET_MODE_MINSIZE, EXPORT_EDGE)
+		var step := export_button.get_combined_minimum_size().x + BUTTON_GAP
+		back_button.offset_left -= step
+		back_button.offset_right -= step
 
 
 	# --------------------------------------------------------------- export --
@@ -3948,9 +3977,9 @@ class DrawScreen extends DemoScreen:
 		return pad != null and pad.button_index == JOY_BUTTON_X
 
 
-	## Whether [param event] is a click or a touch the Export button takes:
-	## a press on it, and the release of that press wherever it comes, so the
-	## button is never left held down.
+	## Whether [param event] is a click or a touch the Export or the Back
+	## button takes: a press on one, and the release of that press wherever
+	## it comes, so the button is never left held down.
 	func _for_the_button(event: InputEvent) -> bool:
 		var mouse := event as InputEventMouseButton
 		var touch := event as InputEventScreenTouch
@@ -3960,29 +3989,36 @@ class DrawScreen extends DemoScreen:
 			if mouse != null:
 				_clicking = false
 			return true
-		if export_button == null or not export_button.is_visible_in_tree():
-			return false
 		var at: Vector2 = mouse.position if mouse != null else touch.position
-		if not export_button.get_global_rect().has_point(at):
+		if not (_button_at(export_button, at) or _button_at(back_button, at)):
 			return false
 		if event.is_pressed() and mouse != null:
 			_clicking = true
 		return true
 
 
-	## The picture is of the cards: the Export button steps out of it for
-	## the frame the picture is taken from.
+	func _button_at(button: Button, at: Vector2) -> bool:
+		return button != null and button.is_visible_in_tree() \
+			and button.get_global_rect().has_point(at)
+
+
+	## The picture is of the cards: the Export and Back buttons step out of
+	## it for the frame the picture is taken from.
 	func save_picture() -> void:
 		if export_button == null or not export_button.visible:
 			super()
 			return
 		export_button.visible = false
+		if back_button != null:
+			back_button.visible = false
 		RenderingServer.frame_post_draw.connect(_picture_drawn, CONNECT_ONE_SHOT)
 
 
 	func _picture_drawn() -> void:
 		super.save_picture()
 		export_button.visible = true
+		if back_button != null:
+			back_button.visible = true
 
 
 	## Where [param n] drawn cards land on [param view]: one row, or two

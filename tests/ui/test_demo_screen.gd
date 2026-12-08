@@ -267,6 +267,41 @@ func test_the_collector_tables_fill_the_screen_in_a_sorted_grid() -> void:
 			assert_eq(foil != null, card_name == "Shivan Dragon", card_name)
 
 
+## The unsorted collector tables: the same grid at the same sizes, the
+## cards in the random order they were picked, not a binder's.
+func test_the_unsorted_collector_tables_keep_the_random_order() -> void:
+	var DS := Options.DemoScreen
+	assert_eq(DS.MODE_TITLES.size(), DS.Mode.size(), "a title for every show")
+	assert_eq(DS.MODE_TITLES[DS.Mode.COLLECTOR_BIG_UNSORTED], "Collector table big unsorted")
+	assert_eq(DS.MODE_TITLES[DS.Mode.COLLECTOR_SMALL_UNSORTED], "Collector table small unsorted")
+	for big in [true, false]:
+		var sorted_demo := _demo(DS.Mode.COLLECTOR_BIG if big else DS.Mode.COLLECTOR_SMALL)
+		_deal_all(sorted_demo)
+		var sorted_holders := _holders(sorted_demo)
+		var demo := _demo(DS.Mode.COLLECTOR_BIG_UNSORTED if big else DS.Mode.COLLECTOR_SMALL_UNSORTED)
+		var unsorted_seen := false
+		for attempt in 10:
+			if attempt > 0:
+				demo.regenerate()
+			_deal_all(demo)
+			var holders := _holders(demo)
+			assert_eq(holders.size(), sorted_holders.size(), "the same grid")
+			assert_eq(holders[0].size, sorted_holders[0].size, "the same card size")
+			var faces := _found(demo._table, CardPreview if big else MiniCard)
+			assert_eq(faces.size(), holders.size(), "big: %s" % big)
+			var ranks: Array[int] = []
+			for face in faces:
+				var card_name: String = face._shown.data.card_name if big \
+					else face.instance.data.card_name
+				ranks.append(DS.colour_rank(CardRegistry.get_card(card_name)))
+			var sorted := ranks.duplicate()
+			sorted.sort()
+			if ranks != sorted:
+				unsorted_seen = true
+				break
+		assert_true(unsorted_seen, "big: %s: dealt in random order, not a binder's" % big)
+
+
 func test_the_foil_switch_takes_the_glint_away() -> void:
 	var demo := _demo(Options.DemoScreen.Mode.COLLECTOR_BIG)
 	demo.foil = false
@@ -991,14 +1026,50 @@ func test_a_click_on_export_is_the_buttons_and_a_click_elsewhere_leaves() -> voi
 	assert_signal_emitted(draw, "left", "anywhere else: back")
 
 
+func test_back_stands_beside_export_and_goes_back() -> void:
+	var draw := _draw(1)
+	watch_signals(draw)
+	assert_not_null(draw.back_button, "the Back button")
+	assert_eq(draw.back_button.text, "Back")
+	assert_eq(draw.back_button.tooltip_text, Options.DrawScreen.BACK_TIP)
+	var view := draw.get_viewport_rect().size
+	var rect := draw.back_button.get_global_rect()
+	var export_rect := draw.export_button.get_global_rect()
+	assert_true(Rect2(Vector2.ZERO, view).encloses(rect), "on the screen: %s in %s" % [rect, view])
+	assert_almost_eq(rect.end.x, export_rect.position.x - Options.DrawScreen.BUTTON_GAP, 1.0,
+		"just left of Export")
+	assert_almost_eq(rect.end.y, export_rect.end.y, 1.0, "on its row")
+	for n in range(1, Options.DrawScreen.MOST + 1):
+		var where := Options.DrawScreen.layout(view, n)
+		var card: Vector2 = CardPreview.SIZE * float(where.scale)
+		for spot in where.spots:
+			assert_false(rect.intersects(Rect2(spot - card * 0.5, card)),
+				"%d cards: none under Back" % n)
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	click.position = rect.get_center()
+	draw._input(click)
+	assert_true(draw._clicking, "the press is the button's")
+	assert_signal_not_emitted(draw, "left", "not gone on the press")
+	var release := click.duplicate() as InputEventMouseButton
+	release.pressed = false
+	draw._input(release)
+	assert_false(draw._clicking, "and so is its release")
+	draw.back_button.pressed.emit()
+	assert_signal_emitted(draw, "left", "Back goes back to the choices")
+
+
 func test_a_picture_of_the_draw_leaves_the_button_out() -> void:
 	var draw := _draw(1)
 	draw.save_picture()
 	assert_false(draw.export_button.visible, "not in the picture")
+	assert_false(draw.back_button.visible, "nor Back")
 	assert_true(RenderingServer.frame_post_draw.is_connected(draw._picture_drawn),
 		"taken from the next frame drawn")
 	# The frame drawn, by hand: a headless run never draws one.
 	RenderingServer.frame_post_draw.disconnect(draw._picture_drawn)
 	draw._picture_drawn()
 	assert_true(draw.export_button.visible, "back once it is taken")
+	assert_true(draw.back_button.visible, "Back too")
 	assert_true(draw._note.visible, "and the note says what became of the picture")
