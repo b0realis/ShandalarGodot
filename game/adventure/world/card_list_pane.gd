@@ -200,7 +200,7 @@ func _fill() -> void:
 		_sorted.clear()
 		for card_name in cards:
 			_sorted.append(String(card_name))
-		_sorted.sort()
+		_sorted.assign(CardTradePane.by_name(_sorted))
 		_lowered.resize(_sorted.size())
 		for index in _sorted.size():
 			_lowered[index] = _sorted[index].to_lower()

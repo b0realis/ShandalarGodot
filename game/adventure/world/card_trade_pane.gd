@@ -39,6 +39,22 @@ extends PanelContainer
 ## first name left; the pad's D-pad walks the rows ([method pad_walk]) and
 ## X looks at the list, then at Yes, never at the chips ([method
 ## pad_first]).
+## [QoL] THE ORDER OF THE LIST (GitHub issue #28, "Card selection should be
+## sorted", the issues round of 2026-12-08): the cards were listed in the
+## card registry's order — a plain text sort, "Fire Sprites" before "Fire
+## and Brimstone" — with each card pack's cards after the base game's. Now
+## by name, case and accents aside ("Æther" among the A's, [method
+## by_name]), and a small sort choice beside the name box, "Sort: Name" —
+## Name, Mana value, Color (the chips' order, a card of more colours after
+## them), Type (the chips' order), Power and Toughness (the creatures, the
+## other cards after them), Set (the card's set as the game knows it, the
+## Deck Builder's Set order) — ties by name ([method in_order], made once
+## for a list and an order). A click, Enter or Space on it (Tab reaches it
+## from the name box), or the pad's A, the next order; a right click the
+## one before. The order is kept for the session ([member sort_by]), not
+## saved. The card chosen stays chosen, and in sight; with none chosen a new
+## order opens at its top. The button is no taller than the name box, so
+## nothing else on the pane moves.
 
 ## Done: back to the town or the lair.
 signal done
@@ -61,6 +77,18 @@ const TYPING_PAUSE := 0.15
 const ROWS_AT_ONCE := 1000
 const ROWS_PER_FRAME := 120
 const ROWS_DROPPED_PER_FRAME := 800
+## The orders of the list ([method in_order]) and their words on the button.
+enum Sort { NAME, MANA_VALUE, COLOR, TYPE, POWER, TOUGHNESS, SET }
+const SORT_WORDS: Array[String] = ["Name", "Mana value", "Color", "Type", "Power", "Toughness", "Set"]
+const SORT_LINE := "Sort: %s"
+## The orders kept ([member _orders]), the oldest let go first.
+const ORDERS_KEPT := 8
+
+## The order chosen, for the session: every trader opens in it. Not saved.
+static var sort_by: int = Sort.NAME
+## The orders made ([method in_order]): `[rows, order, registry revision,
+## rows in order]` — the trade's rows (names and facts, never a CardData).
+static var _orders: Array = []
 
 var player: AdventurePlayer
 ## [constant CardTrade.TOWN], [constant CardTrade.BAZAAR] or
@@ -91,6 +119,10 @@ var _yes: Button
 var _no: Button
 var _note: Label
 var _search: LineEdit
+## The sort choice ([method set_sort]), and whether the press under way is
+## a click (the keys go back to the list after it).
+var _sort: Button
+var _sort_clicked := false
 var _shown: Array[String] = []
 ## The facts of each card shown, by name ([method cards]).
 var _facts := {}
@@ -176,7 +208,31 @@ func _ready() -> void:
 	# every key.
 	_search.text_changed.connect(func(_text: String) -> void: _typing.start())
 	_search.text_submitted.connect(func(_text: String) -> void: _take_first())
-	column.add_child(_search)
+	# The name box and the sort choice on one row, the row as tall as the
+	# box was alone ([method _fit_sort]).
+	var search_row := HBoxContainer.new()
+	search_row.name = "SearchRow"
+	search_row.add_theme_constant_override("separation", 6)
+	search_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_search.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	search_row.add_child(_search)
+	_sort = _trade_button(SORT_LINE % SORT_WORDS[sort_by], "TradeSort")
+	_sort.focus_mode = Control.FOCUS_ALL
+	_sort.tooltip_text = "the order the cards are listed in"
+	var ring := StyleBoxFlat.new()
+	ring.draw_center = false
+	ring.border_color = PaneStyle.GOLD
+	ring.set_border_width_all(1)
+	ring.set_corner_radius_all(6)
+	_sort.add_theme_stylebox_override("focus", ring)
+	_sort.gui_input.connect(_sort_input)
+	_sort.pressed.connect(func() -> void:
+		_step_sort(1)
+		if _sort_clicked:
+			_sort_clicked = false
+			_list.grab_focus())
+	search_row.add_child(_sort)
+	column.add_child(search_row)
 	_list = ItemList.new()
 	_list.name = "TradeCards"
 	_list.max_columns = 2
@@ -240,6 +296,7 @@ func _ready() -> void:
 	_note.name = "TradeNote"
 	_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(_note)
+	_fit_sort()
 	refresh()
 	# The keys are the list's as the trader opens.
 	PaneStyle.take_keys(_list)
@@ -291,14 +348,15 @@ func _sync_chips() -> void:
 		(entry[0] as Button).set_pressed_no_signal(on)
 
 
-## THE CARDS SHOWN: the trade's, by the chips and the name looked for.
+## THE CARDS SHOWN: the trade's, by the chips and the name looked for, in
+## the order chosen ([member sort_by], [method in_order]).
 func cards() -> Array[String]:
 	var out: Array[String] = []
 	var look := _search.text.strip_edges().to_lower() if _search != null else ""
 	# Under the Classic MTG rules no card the hero holds every copy of the
 	# rules allow is offered ([method CardShop.classic_rule]).
 	var rule := CardShop.classic_rule(player)
-	for row in CardTrade.for_trader(player, way):
+	for row in in_order(CardTrade.for_trader(player, way), sort_by):
 		var f: Dictionary = row["facts"]
 		if not CardShop.classic_allows(rule, String(row["name"])):
 			continue
@@ -313,6 +371,177 @@ func cards() -> Array[String]:
 		out.append(String(row["name"]))
 		_facts[String(row["name"])] = f
 	return out
+
+
+# ------------------------------------------------------------ the order --
+
+## The keys' parts apart: below every letter, so "Ali" sorts before "Ali
+## Baba".
+const _CUT := "\u0001"
+
+
+## [param rows] (a trade's, [method CardTrade.for_trader]: `{name, facts}`)
+## in [param order] ([enum Sort]), ties by name; made once for the same
+## list and order and kept ([member _orders]) — the list itself is left as
+## it is. The keys are made once a card and sorted as text, in one call
+## (no script compared two cards).
+static func in_order(rows: Array[Dictionary], order: int) -> Array[Dictionary]:
+	for kept: Array in _orders:
+		if int(kept[1]) == order and int(kept[2]) == CardRegistry.revision and is_same(kept[0], rows) \
+				and (kept[3] as Array).size() == rows.size():
+			return kept[3]
+	var sets := CardRegistry.active_set_order()
+	var keys := PackedStringArray()
+	keys.resize(rows.size())
+	for i in rows.size():
+		var row: Dictionary = rows[i]
+		keys[i] = "%s%s%s%s%d" % [_rank(order, row, sets), _CUT, DeckFilter.fold(String(row.get("name", ""))),
+			_CUT, i]
+	keys.sort()
+	var out: Array[Dictionary] = []
+	out.resize(keys.size())
+	for i in keys.size():
+		out[i] = rows[int(keys[i].substr(keys[i].rfind(_CUT) + 1))]
+	if _orders.size() >= ORDERS_KEPT:
+		_orders.pop_front()
+	_orders.append([rows, order, CardRegistry.revision, out])
+	return out
+
+
+## [param names] by name, case and accents aside ([method DeckFilter.fold]:
+## "Æther Storm" among the A's, "Juzám Djinn" as "juzam djinn"): a new
+## list, [param names] left as it was. Every list of cards to choose from
+## reads its names in this order.
+static func by_name(names: Array) -> Array[String]:
+	var keys := PackedStringArray()
+	keys.resize(names.size())
+	for i in names.size():
+		keys[i] = "%s%s%d" % [DeckFilter.fold(String(names[i])), _CUT, i]
+	keys.sort()
+	var out: Array[String] = []
+	out.resize(keys.size())
+	for i in keys.size():
+		out[i] = String(names[int(keys[i].substr(keys[i].rfind(_CUT) + 1))])
+	return out
+
+
+## What a card of [param row] sorts by under [param order], before its
+## name: a number of fixed width ("" for Name); [param sets] the set order
+## ([method CardRegistry.active_set_order]).
+static func _rank(order: int, row: Dictionary, sets: Array[String]) -> String:
+	var f: Dictionary = row.get("facts", {})
+	match order:
+		Sort.NAME:
+			return ""
+		Sort.COLOR:
+			return str(color_rank(int(f.get("color", CardValue.COLORLESS))))
+		Sort.TYPE:
+			return str(type_rank(int(f.get("type", 0))))
+	var card_name := String(row.get("name", ""))
+	var data := CardRegistry.get_card(card_name) if CardRegistry.has_card(card_name) else null
+	if data == null:
+		return "9999"
+	var creature := data.types & Mtg.CardType.CREATURE != 0
+	match order:
+		Sort.MANA_VALUE:
+			return "%04d" % clampi(data.cost.mana_value() if data.cost != null else 0, 0, 9998)
+		Sort.POWER:
+			return "%04d" % clampi(data.power, 0, 9998) if creature else "9999"
+		Sort.TOUGHNESS:
+			return "%04d" % clampi(data.toughness, 0, 9998) if creature else "9999"
+		Sort.SET:
+			var at := sets.find(data.set_code)
+			return "%04d" % (at if at >= 0 else 9998)
+	return ""
+
+
+## A card's colour [param bits] (1997's) in the chips' order: 0 colourless
+## (or none), 1 black … 5 white, 6 for a card of more than one colour.
+static func color_rank(bits: int) -> int:
+	var hues := 0
+	var first := 0
+	for i in range(1, COLOR_CHIPS.size()):
+		if bits & int(COLOR_CHIPS[i][1]) != 0:
+			hues += 1
+			if first == 0:
+				first = i
+	return COLOR_CHIPS.size() if hues > 1 else first
+
+
+## A card's type [param bits] (1997's) in the chips' order (Land …
+## Artifact): its first chip, past them for none.
+static func type_rank(bits: int) -> int:
+	for i in TYPE_CHIPS.size():
+		if bits & int(TYPE_CHIPS[i][1]) != 0:
+			return i
+	return TYPE_CHIPS.size()
+
+
+## The order kept for the session: [param order] ([enum Sort]).
+static func remember_sort(order: int) -> void:
+	sort_by = clampi(order, 0, SORT_WORDS.size() - 1)
+
+
+## THE LIST IN [param order] ([enum Sort]), kept for the session: the card
+## chosen stays chosen and in sight; with none, the new order from its top.
+func set_sort(order: int) -> void:
+	remember_sort(order)
+	if _sort != null:
+		_sort.text = SORT_LINE % SORT_WORDS[sort_by]
+	if _list == null:
+		return
+	if chosen == "":
+		_list.get_v_scroll_bar().value = 0
+	refresh()
+
+
+## The order [param step] on from the one chosen (−1 the one before).
+func _step_sort(step: int) -> void:
+	set_sort(posmod(sort_by + step, SORT_WORDS.size()))
+
+
+## A right click on the sort: the order before; a click's press marked, so
+## the keys go back to the list once it has chosen ([method _ready]).
+func _sort_input(input: InputEvent) -> void:
+	if input is InputEventKey:
+		# A key presses it now: the keys stay on it (a click let go off it
+		# left its mark).
+		_sort_clicked = false
+	var click := input as InputEventMouseButton
+	if click == null or not click.pressed:
+		return
+	if click.button_index == MOUSE_BUTTON_RIGHT:
+		_sort.accept_event()
+		_step_sort(-1)
+		_list.grab_focus()
+	elif click.button_index == MOUSE_BUTTON_LEFT:
+		_sort_clicked = true
+
+
+## The sort's button as tall as the name box at most — its letters smaller
+## where they must be, never the row taller, so nothing under it moves —
+## and as wide as its longest words, so the name box never jumps as the
+## order changes.
+func _fit_sort() -> void:
+	var room := _search.get_combined_minimum_size().y
+	var points := int(15 * k)
+	_sort.add_theme_font_size_override("font_size", points)
+	while _sort.get_combined_minimum_size().y > room and points > 10:
+		points -= 1
+		_sort.add_theme_font_size_override("font_size", points)
+	if _sort.get_combined_minimum_size().y > room:
+		# Still too tall: the rim's margins thinner, top and bottom.
+		for state in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+			var box := _sort.get_theme_stylebox(state) as StyleBoxFlat
+			if box != null:
+				box.content_margin_top = 1
+				box.content_margin_bottom = 1
+	var widest := 110.0 * k
+	for words in SORT_WORDS:
+		_sort.text = SORT_LINE % words
+		widest = maxf(widest, _sort.get_combined_minimum_size().x)
+	_sort.text = SORT_LINE % SORT_WORDS[sort_by]
+	_sort.custom_minimum_size = Vector2(ceilf(widest), 0)
 
 
 ## The list, the purse, the question, as they now stand: the names at
@@ -605,14 +834,15 @@ func _town_wares() -> bool:
 ## the whole list again — and the box left, as Escape in a save's name puts
 ## the old name back ([SaveSlotsPane]); the next Escape, or one in an empty
 ## box, closes the trader.
-## A letter typed on the list goes to the name box (the list's own search
-## would only jump to a first letter).
+## A letter typed on the list (or on the sort) goes to the name box (the
+## list's own search would only jump to a first letter).
 func _input(input: InputEvent) -> void:
 	if _search == null or not is_visible_in_tree():
 		return
 	if not _search.has_focus():
 		var held := get_viewport().gui_get_focus_owner()
-		if PaneStyle.types_a_name(input) and (held == null or held == _list) and VisitPane.on_top(self):
+		if PaneStyle.types_a_name(input) and (held == null or held == _list or held == _sort) \
+				and VisitPane.on_top(self):
 			_search.grab_focus()
 			_search.caret_column = _search.text.length()
 		return

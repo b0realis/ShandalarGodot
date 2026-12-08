@@ -2132,10 +2132,15 @@ func _on_card_clicked(inst: CardInstance) -> void:
 			elif not _is_human(inst.controller_id) and not (_is_human(game.priority_player) and game.may_tap_foreign_land(game.priority_player, inst)) \
 					and not (inst.zone == Mtg.Zone.BATTLEFIELD and _offers_foreign_ability(_foreign_actor(), inst)):
 				return
+			# Shift+click chooses the mana, whatever the Options switch
+			# says (issue #24): read for the cast or the menu this click
+			# opens, and for nothing after it.
+			_by_hand_click = Input.is_key_pressed(KEY_SHIFT)
 			if inst.zone == Mtg.Zone.HAND:
 				_click_hand_card(inst)
 			elif inst.zone == Mtg.Zone.BATTLEFIELD:
 				_click_permanent(inst)
+			_by_hand_click = false
 	_flush_refresh()   # a land played, a mana tapped: drawn before the click returns (r1-1)
 
 
@@ -2926,6 +2931,7 @@ func _start_cast(inst: CardInstance) -> void:
 	_pending_targets = []
 	_pending_x = 0
 	_pending_mode = 0
+	_by_hand = _wants_mana_by_hand()   # issue #24
 	# Choice chain: mode (modal) → library pick (tutor) → X → targets.
 	# THE ROWS ARE THE ENGINE'S (Pack 9): a modal spell's modes and its
 	# alternative and BUYBACK rows, and the rows a permanent GRANTS it —
@@ -3014,6 +3020,7 @@ func _open_hand_action_menu(inst: CardInstance) -> void:
 		return
 	_hand_action_inst = inst
 	_hand_action_menu.clear()
+	_hand_action_menu.set_meta("by_hand", _by_hand_click)   # issue #24: the click's Shift
 	var card_name := inst.data.card_name
 	if inst.is_land():
 		# Pack 10 E2: a cycling LAND is played as the turn's land (a special
@@ -3076,7 +3083,9 @@ func _on_hand_action_chosen(id: int) -> void:
 					_report(game.play_land(inst.owner_id, inst))
 					_flush_refresh()
 			elif mode == Mode.NORMAL and _pending_card == null and not _modal_open():
+				_by_hand_click = bool(_hand_action_menu.get_meta("by_hand", false))
 				_start_cast(inst)
+				_by_hand_click = false
 		HAND_ACTION_DISCARD:
 			if _pending_card == inst:
 				_report(VULTURES_CASTING % inst.data.card_name)
@@ -3085,7 +3094,9 @@ func _on_hand_action_chosen(id: int) -> void:
 			_refresh()
 		_:
 			if id >= HAND_ACTION_ABILITY_BASE:
+				_by_hand_click = bool(_hand_action_menu.get_meta("by_hand", false))
 				_start_hand_ability(inst, id - HAND_ACTION_ABILITY_BASE)
+				_by_hand_click = false
 
 
 ## Pack 10 E2 — START A HAND ABILITY (cycling): the pending chain an
@@ -3111,6 +3122,7 @@ func _start_hand_ability(inst: CardInstance, index: int) -> void:
 	_pending_card = inst
 	_pending_ability_index = index
 	_pending_pid = inst.owner_id
+	_by_hand = _wants_mana_by_hand()   # issue #24
 	_pending_specs = ability.target_specs()
 	_build_ability_slots(ability)
 	_pending_targets = []
@@ -3406,6 +3418,11 @@ func _submit_pending() -> void:
 		_auto_tap_for_pending()
 		return
 	_submitting = true
+	# CHOSEN BY HAND (issue #24): the engine sees only the mana given to
+	# the cast — the rest of the pool waits set aside ([method
+	# _set_mana_aside]).
+	if _paying_by_hand():
+		_set_mana_aside()
 	var err: String
 	if _pending_ability_index < 0:
 		err = game.cast_spell(_pending_pid, _pending_card, _pending_targets,
@@ -3527,6 +3544,8 @@ func _pending_is_reachable() -> bool:
 	if not _network_opponent() and game.players[_pending_pid].life_for_mana:
 		for unit in mini(game.players[_pending_pid].life, 40):
 			src.append([null, unit, Mtg.ManaColor.C, 1, false, "", 0, 0])
+	# The mana set aside is the player's to give (issue #24): in reach.
+	src.append_array(_aside_rows())
 	return not ManaPlanner.plan_from(src, payment["cost"],
 		int(payment["extra"]), payment["usage"]).is_empty()
 
@@ -3658,6 +3677,166 @@ func _payment_pool_state() -> Array:
 	return [pool._mana.duplicate(), pool._restricted.duplicate(true)]
 
 
+# ---------------------------------- CHOOSING THE MANA BY HAND (issue #24) --
+#
+# GITHUB ISSUE #24, 2026-12-08: *"If I cast the Dark Ritual first, the game
+# uses all 3 BBB to cast the specter. In the original game this is issue is
+# possible to avoid because you can double-click any spell or ability to
+# auto-tap ... or single-click to allow for manual mana selection."* Here a
+# single click has always let floating mana pay first ([method
+# _submit_pending] hands the engine the whole pool, and [method
+# ManaPool.pay] spends the generic from the colour there is most of), so
+# the Ritual's {B}{B}{B} all went into a {1}{B}{B} Specter.
+#
+# THE OWNER'S PICK: an Options switch, `Choose mana by hand`, OFF by
+# default ([method Settings.choose_mana_by_hand]); off, nothing here
+# changes. On — or for one cast, Shift+click on a spell or an ability,
+# whatever the switch says — a single click begins a cast that PICKS ITS
+# MANA ([member _by_hand]): it waits in [constant Mode.PAYING] even when
+# the pool could pay, with all the floating mana SET ASIDE in the pool
+# ([method ManaPool.set_aside_all]), where no payment reaches it. What
+# the player gives the cast pays: a land or any source tapped (its mana
+# goes into the pool as ever, where the cast now sees it), and the pool's
+# colours one at a time — a click on a colour's row of the mana panel,
+# or `Spend 1 mana: <colour>` on its menu (`@MENU_MANAPOOL`; `Duel.hlp`,
+# **Mana Pool**: *"click on the area next to the appropriate color button
+# … to apply that mana one at a time. To use all of a particular color,
+# double-click in the area representing that color."*). Before each try,
+# mana the bill cannot use goes back aside ([method
+# ManaPool.set_aside_excess]), so the pool panel — which shows only the
+# mana set aside while such a cast waits — never hides mana the cast did
+# not take. A double-click on the card gives everything back and pays
+# automatically as it always has ([method _auto_cast]); Escape drops the
+# cast and gives everything back, tapped mana floating as ever. A held
+# cost question (a creature to sacrifice) keeps the mana aside until it
+# is answered, so the replayed cast still pays from what was given.
+# At an SGManalink table the referee sets the mana aside instead (protocol
+# 34): SgDuelView overrides this block's helpers.
+
+## The pending cast picks its mana by hand (see above).
+var _by_hand := false
+## The click being handled held Shift: read by the cast or menu it opens.
+var _by_hand_click := false
+## The seat whose pool has mana set aside by this screen, or -1.
+var _mana_aside_pid := -1
+## A cost question of a cast paid by hand holds its mana aside until it is
+## answered (see above).
+var _aside_waits_question := false
+
+## The mana panel's six rows, top to bottom ([method _mana_column]) — also
+## the order of `@MENU_MANAPOOL`'s first six spends.
+const POOL_ROWS: Array[int] = [Mtg.ManaColor.B, Mtg.ManaColor.U, Mtg.ManaColor.G,
+	Mtg.ManaColor.R, Mtg.ManaColor.W, Mtg.ManaColor.C]
+## One row of the mana panel, in its pixels ([method _mana_column]'s 30.5
+## at its 0.85 scale), and where the first row begins.
+const POOL_ROW_STEP := 30.5 * 0.85
+const POOL_ROW_TOP := 2.0
+## `@MENU_MANAPOOL`'s seventh spend: the artifact mana.
+const POOL_MENU_ARTIFACT := 6
+## The mana panel's hover line while a cast waits for mana chosen by hand.
+const POOL_PICK_TOOLTIP := "Click a color to pay with one of its mana; double-click to pay with all of it."
+
+
+## Does a cast begun now pick its mana by hand? The Options switch, or
+## Shift held on the click ([param shift] for one a menu recorded). An
+## SGManalink table reads it in SgDuelView (protocol 34).
+func _wants_mana_by_hand(shift := false) -> bool:
+	if _network_opponent():
+		return false
+	return shift or _by_hand_click or Input.is_key_pressed(KEY_SHIFT) \
+		or Settings.choose_mana_by_hand()
+
+
+## Is the pending cast paid by hand right now?
+func _paying_by_hand() -> bool:
+	return _by_hand and _pending_card != null and not _network_opponent()
+
+
+## Give the engine only the mana given to the cast: the first time, set
+## the whole pool aside; after that, set aside again whatever the bill
+## cannot use. A seat whose mana pays by substitution (Sunglasses of Urza,
+## North Star) keeps what it gave: the substitution decides what pays.
+func _set_mana_aside() -> void:
+	var player: MtgPlayer = game.players[_pending_pid]
+	if _mana_aside_pid != _pending_pid:
+		_return_mana_aside()
+		player.mana_pool.set_aside_all()
+		_mana_aside_pid = _pending_pid
+		return
+	if not player.mana_substitutions.is_empty() or player.any_color_spells > 0:
+		return
+	var payment := _pending_payment()
+	if not payment.is_empty():
+		player.mana_pool.set_aside_excess(payment["cost"], int(payment["extra"]),
+			payment["usage"])
+
+
+## Give back everything this screen set aside.
+func _return_mana_aside() -> void:
+	if _mana_aside_pid >= 0 and game != null and _mana_aside_pid < game.players.size():
+		game.players[_mana_aside_pid].mana_pool.return_aside()
+	_mana_aside_pid = -1
+	_aside_waits_question = false
+
+
+## The mana set aside, as floating planner rows: what [method
+## _pending_is_reachable] counts as in reach. None while nothing is aside.
+func _aside_rows() -> Array:
+	var rows: Array = []
+	if _mana_aside_pid < 0 or _mana_aside_pid != _pending_pid:
+		return rows
+	var buckets := game.players[_mana_aside_pid].mana_pool.aside_buckets()
+	for home in buckets:
+		for color in buckets[home]:
+			for unit in int(buckets[home][color]):
+				rows.append([null, ASIDE_UNIT_BASE + rows.size(), int(color), 1, 0,
+					String(home), 0, 0])
+	return rows
+
+
+## Where [method _aside_rows]' unit numbers start, clear of the pool's own.
+const ASIDE_UNIT_BASE := 200000
+
+
+## May [param pid]'s mana panel give mana to the waiting cast now?
+func _picks_from_pool(pid: int) -> bool:
+	return mode == Mode.PAYING and _paying_by_hand() and pid == _pending_pid \
+		and _mana_aside_pid == pid and game.awaiting_choice == null and not _modal_open()
+
+
+## Give the waiting cast one mana of [param color] from the pool — with
+## [param every], all of it the cast can use — and try the cast again.
+func _give_floating(color: int, every := false) -> void:
+	if not _picks_from_pool(_pending_pid):
+		return
+	var payment := _pending_payment()
+	if payment.is_empty():
+		return
+	var pool: ManaPool = game.players[_pending_pid].mana_pool
+	var given := false
+	for unit in pool.aside_of(color):
+		if not pool.take_back(color, payment["usage"]):
+			break
+		given = true
+		if not every:
+			break
+	if given:
+		_retry_payment()
+		_refresh()
+
+
+## `Spend 1 mana: artifact`: one mana restricted to artifact spells.
+func _give_artifact_mana() -> void:
+	if not _picks_from_pool(_pending_pid):
+		return
+	var artifact: Dictionary = game.players[_pending_pid].mana_pool.aside_buckets() \
+		.get("artifact", {})
+	for color in artifact:
+		if int(artifact[color]) > 0:
+			_give_floating(int(color))
+			return
+
+
 # ------------------------------------------- THE AUTO-CAST (§6.20c) --
 #
 # THE OWNER'S PLAYTEST, 2026-09-03: *"If you double-click a spell with a
@@ -3714,6 +3893,11 @@ func _auto_cast(inst: CardInstance) -> void:
 		_start_cast(inst)
 		if _pending_card != inst:
 			return
+	# THE GESTURE PAYS AUTOMATICALLY, under `Choose mana by hand` too (issue
+	# #24): what was set aside comes back, and the pool pays first as ever.
+	if _by_hand:
+		_by_hand = false
+		_return_mana_aside()
 	# THE X QUESTION IS ANSWERED BY THE GESTURE: "all of the mana you have
 	# available in your pool and from land sources". The dialog's own spin
 	# is filled to that number and confirmed, so the per-target arithmetic,
@@ -4226,6 +4410,14 @@ func _clear_pending(cast := false) -> void:
 	_auto_resume = false
 	_await_priority = false
 	_auto_tap_deferred = false
+	# Mana set aside for a cast paid by hand comes back (issue #24) — once
+	# its cost question is answered, if the cast is held on one.
+	_by_hand = false
+	if _mana_aside_pid >= 0:
+		if cast and game.awaiting_choice != null:
+			_aside_waits_question = true
+		else:
+			_return_mana_aside()
 	# A parked-but-uncast tutor pick must not leak into the next search.
 	if not cast and _humans.has(_pending_pid):
 		_humans[_pending_pid].preselect("")
@@ -8608,6 +8800,7 @@ func _open_ability_menu(inst: CardInstance, mana_only := false) -> void:
 	_ability_menu.set_meta("foreign", foreign)
 	_ability_menu.set_meta("actor", actor if borrowed or mode == Mode.PAYING else inst.controller_id)
 	_ability_menu.set_meta("instance_id", inst.id)
+	_ability_menu.set_meta("by_hand", _by_hand_click)   # issue #24: the click's Shift
 	_ability_menu.position = Vector2i(_pointer())
 	_ability_menu.popup()
 
@@ -8665,6 +8858,7 @@ func _on_ability_chosen(id: int) -> void:
 	if ability.any_player_may_activate or ability.only_opponents_may_activate:
 		_pending_pid = payer
 	elif ability.only_owner_may_activate: _pending_pid = inst.owner_id
+	_by_hand = _wants_mana_by_hand(bool(_ability_menu.get_meta("by_hand", false)))   # issue #24
 	_pending_specs = ability.target_specs()
 	_build_ability_slots(ability)
 	_pending_targets = []
@@ -8903,6 +9097,8 @@ func _refresh() -> void:
 	# — see [method _resume_auto_tap] — and a cast HELD OPEN for its mana
 	# (Mode.PAYING) is re-offered the moment the pool moves — see
 	# [method _retry_payment].
+	if _aside_waits_question and game.awaiting_choice == null:
+		_return_mana_aside()   # issue #24: the held cast's question is answered
 	_resume_auto_tap()
 	_retry_payment()
 	_release_held_cast()
@@ -8996,8 +9192,16 @@ func _refresh() -> void:
 		# the panel still read all zeroes (2026-09 audit).
 		if _mana_labels.size() == 2 and _mana_labels[pid] is Dictionary:
 			var pool: ManaPool = game.players[pid].mana_pool
+			# While a cast paid by hand waits (issue #24), the panel shows
+			# the mana not yet given to it, and says it can be clicked.
+			var picking := _picks_from_pool(pid)
 			for color in _mana_labels[pid]:
-				_mana_labels[pid][color].text = str(pool.total_of(color))
+				_mana_labels[pid][color].text = str(pool.aside_of(color) if picking
+					else pool.total_of(color))
+			var rows: Dictionary = _mana_labels[pid]
+			if not rows.is_empty():
+				((rows.values()[0] as Label).get_parent() as Control).tooltip_text = \
+					POOL_PICK_TOOLTIP if picking else ""
 	if _phase_bar != null:
 		# "First and foremost, the current phase is always highlighted"
 		# (manual p.116) — the highlight is the ONLY current-phase cue; the
@@ -11282,13 +11486,22 @@ func _click_library_top(pid: int) -> void:
 	_click_hand_card(top)
 
 
-## A right-click anywhere in the mana column opens `@MENU_MANAPOOL`.
-func _on_mana_input(event: InputEvent) -> void:
+## A right-click anywhere in the mana column opens `@MENU_MANAPOOL`. While
+## a cast paid by hand waits (issue #24), a left click on a colour's row of
+## [param pid]'s column gives the cast one mana of it, a double-click all
+## of it the cast can use ([method _give_floating]).
+func _on_mana_input(event: InputEvent, pid := -1) -> void:
 	if not (event is InputEventMouseButton):
 		return
 	var mb := event as InputEventMouseButton
 	if mb.pressed and mb.button_index == MOUSE_BUTTON_RIGHT:
+		_mana_menu.set_meta("pid", pid)
 		_open_mana_menu(mb.global_position)
+	elif mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT and pid >= 0 \
+			and _picks_from_pool(pid):
+		var row := clampi(int((mb.position.y - POOL_ROW_TOP) / POOL_ROW_STEP), 0,
+			POOL_ROWS.size() - 1)
+		_give_floating(POOL_ROWS[row], mb.double_click)
 
 
 ## A right-click on the Showcase opens `@MENU_FULLCARD` — *"Right-click on
@@ -11366,6 +11579,20 @@ func _open_hand_menu(at: Vector2) -> void:
 
 func _open_mana_menu(at: Vector2) -> void:
 	CardMenu.build(_mana_menu, CardMenu.MANA_POOL)
+	# THE SPENDS COME ALIVE while a cast paid by hand waits (issue #24):
+	# each colour the pool holds aside for it, and the artifact mana.
+	var pid := int(_mana_menu.get_meta("pid", _pending_pid))
+	_mana_menu.set_meta("pid", -1)
+	if _picks_from_pool(pid):
+		var pool: ManaPool = game.players[pid].mana_pool
+		for row in POOL_ROWS.size():
+			_mana_menu.set_item_disabled(_mana_menu.get_item_index(row),
+				pool.aside_of(POOL_ROWS[row]) == 0)
+		var artifact: Dictionary = pool.aside_buckets().get("artifact", {})
+		var held := 0
+		for color in artifact:
+			held += int(artifact[color])
+		_mana_menu.set_item_disabled(_mana_menu.get_item_index(POOL_MENU_ARTIFACT), held == 0)
 	_popup_menu_at(_mana_menu, at)
 
 
@@ -11378,6 +11605,10 @@ func _on_hand_menu_chosen(id: int) -> void:
 func _on_mana_menu_chosen(id: int) -> void:
 	if id == CardMenu.help_id(CardMenu.MANA_POOL):
 		_open_mini_help(HelpPages.MINI_MANA_POOL, _menu_anchor(_mana_menu))
+	elif id >= 0 and id < POOL_ROWS.size():
+		_give_floating(POOL_ROWS[id])   # issue #24: `Spend 1 mana: <colour>`
+	elif id == POOL_MENU_ARTIFACT:
+		_give_artifact_mana()
 # --- end f-minihelp ---
 
 
@@ -11678,10 +11909,14 @@ func _build_chain_head() -> void:
 		_set_chain_minimized(not _chain_minimized))
 	row.add_child(_chain_gadget)
 	add_child(_chain_head)
+	# The pile carries it over its first entry, wherever it hangs (issue #23).
+	_chain_box.head = _chain_head
 	_chain_box.under_band_changed.connect(func(_count: int) -> void:
 		_dress_chain_head())
 	if _arrows != null:
 		_arrows.chain_anchor = _chain_head
+		# A covered entry's arrow starts at its name bar (issue #23).
+		_arrows.chain_column = _chain_box
 
 
 func _dress_chain_head() -> void:
@@ -12096,44 +12331,71 @@ func _chain_caption(item: StackItem) -> String:
 ## (362, 150), and a VBox only grows: six objects on the chain (X spells
 ## and Bolts in turn) ended at 310, 442, 608, 740, 906 and 1038 on a screen
 ## 800 tall — the fifth showed its caption, the sixth nothing, and the
-## Situation Bar (z 90, at the seam) sat over the second one's card.
+## Situation Bar (z 90, at the seam) sat over the second one's card. So it
+## became a column that lays its entries out itself, the way
+## [SqueezeColumn] lays out a territory's rows, and keeps them off [member
+## keep_clear], the Situation Bar.
 ##
-## So it is a column from y 150 to the screen's foot that lays its entries
-## out itself, the way [SqueezeColumn] lays out a territory's rows. While
-## they fit they stand as the VBox stood them, 6 px apart. Once they do
-## not, each entry slides UNDER the next by the same amount — the least
-## that fits — so every one keeps its caption in sight (six objects keep
-## their cards' titles too; the band carries the targets as its tooltip)
-## and the LAST one, the top of the chain, the object that resolves next,
-## always shows whole. And no entry is ever laid over [member
-## keep_clear], the Situation Bar: one that would cross it starts below it
-## instead. **[QoL]** — the 1997 chain was a window of its own
-## (`Winbk_Spellchain`), a different shape from ours.
+## A PILE (issue #23, 2026-12-08, the owner's pick D). The column then
+## stood its entries 6 px apart while they fit and around the Situation
+## Bar, and a player pumping a creature got whole cards down the board's
+## left edge, the last over the very creature being pumped: *"When using
+## abilities like pumping a creature, it makes for a huge mess of ability
+## boxes. Make them stack with a small title bar that is visible for
+## each."* So every entry but the LAST, the top of the chain, the object
+## that resolves next, slides under the next one and shows its card's name
+## bar alone, as a card in a land pile does ([constant NAME_BAR] =
+## [constant CardPile.OVERLAP]); its tan band goes while it is covered
+## (its words stay its tooltip). The top of the chain keeps its band and
+## shows whole, so ONE object stands exactly as it always did. The pile
+## hangs from the column's top (y 150) while it ends above the Situation
+## Bar; a taller one RISES instead of crossing it, the title band
+## ([member head]) with it, as far as the screen's top; past that the
+## OLDEST go under the title band, which counts them (the polish pass's
+## overflow, kept). The pointer on a covered name bar LIFTS that entry
+## whole over the ones after it ([method lift_at]) — its card, never a
+## band, so the name bar stays under the pointer and a click still names
+## the entry. An arrow from a covered entry starts at its name bar
+## ([method strip_of], [member TargetArrows.chain_column]). A run of the
+## same activation is one entry ([method DuelScreen._dress_chain_runs]).
+## **[QoL]** — the 1997 chain was a window of its own (`Winbk_Spellchain`),
+## a different shape from ours.
 ##
 ## The column itself takes no pointer (MOUSE_FILTER_IGNORE): it runs the
 ## height of the screen, and its empty part is the board's.
 class ChainColumn:
 	extends Container
 
-	## Gap between entries while they fit — the VBox's old `separation`.
+	## The gap kept between the pile and the Situation Bar.
 	const SEPARATION := 6.0
-	## The least of an entry that still shows once it has slid under the
-	## next one: its caption band's first line.
-	const MIN_SHOWN := 18.0
+	## What a covered entry shows of its card: the name bar, as a covered
+	## card in a land pile shows it.
+	const NAME_BAR := CardPile.OVERLAP
 	## The gap the column leaves at the screen's foot.
 	const FOOT := 4.0
+	## Marks an entry's tan band ([method DuelScreen._make_chain_entry]).
+	const BAND := &"chain_band"
+	## A covered card's name bar as a hop target of the pad's D-pad
+	## ([method _mark_name_bar]).
+	const NAME_BAR_TARGET := &"ChainNameBar"
 
 	## The Control whose band the entries keep off — the Situation Bar.
 	var keep_clear: Control = null
+	## The chain's title band ([member DuelScreen._chain_head]): it stands
+	## 2 px over the pile's first entry, wherever the pile hangs.
+	var head: Control = null
+	## The covered entry the pointer lifts whole, or null.
+	var lifted: Control = null
+	## Each covered entry's name bar as last laid out, column-local.
+	var _strips := {}
+	## Was [member lifted] lifted by the keys' focus rather than the pointer?
+	var _lifted_by_focus := false
 
-	## THE OVERFLOW (the polish pass, 2026-10-28). Slid under one another
-	## to [constant MIN_SHOWN] each, about two dozen objects fit the
-	## column; a longer chain — a loop, a storm of triggers — ran off the
-	## screen's foot, and the entry that went first was the LAST, the top
-	## of the chain, the object that resolves next. Now the OLDEST go:
-	## hidden under the title band ([member DuelScreen._chain_head]),
-	## which counts them, until there is room for them again. The meta
-	## marks an entry this column hid, so a hide is never mistaken for
+	## THE OVERFLOW (the polish pass, 2026-10-28). A chain longer than the
+	## column can pile — a loop, a storm of triggers — hides its OLDEST under
+	## the title band ([member DuelScreen._chain_head]), which counts them,
+	## until there is room for them again; never the top of the chain. The
+	## meta marks an entry this column hid, so a hide is never mistaken for
 	## the screen's own.
 	const UNDER := &"chain_under_band"
 	## How many of the oldest are under the band now.
@@ -12148,6 +12410,36 @@ class ChainColumn:
 		if what == NOTIFICATION_SORT_CHILDREN:
 			_lay_out()
 
+	## The pointer lifts the covered entry whose name bar it is on. The
+	## column takes no pointer itself, so it reads the motion as it passes.
+	func _input(event: InputEvent) -> void:
+		if event is InputEventMouseMotion and is_visible_in_tree() and not _strips.is_empty():
+			lift_at((make_input_local(event) as InputEventMouseMotion).position)
+
+	## The keys lift a covered entry too: the focus ring on a covered card
+	## (Tab, or the D-pad with the pad pointer off) shows it whole.
+	func _enter_tree() -> void:
+		var viewport := get_viewport()
+		if viewport != null and not viewport.gui_focus_changed.is_connected(_on_focus_changed):
+			viewport.gui_focus_changed.connect(_on_focus_changed)
+
+	func _exit_tree() -> void:
+		var viewport := get_viewport()
+		if viewport != null and viewport.gui_focus_changed.is_connected(_on_focus_changed):
+			viewport.gui_focus_changed.disconnect(_on_focus_changed)
+
+	func _on_focus_changed(control: Control) -> void:
+		var hit: Control = null
+		for entry in _strips:
+			if is_instance_valid(entry) and control != null and (entry as Node).is_ancestor_of(control):
+				hit = entry
+				break
+		if hit != null:
+			_lift(hit)
+			_lifted_by_focus = true
+		elif _lifted_by_focus:
+			_lift(null)
+
 	## One entry wide, and NO taller than nothing — a column that reported
 	## its entries' height as its minimum would be given it.
 	func _get_minimum_size() -> Vector2:
@@ -12158,7 +12450,8 @@ class ChainColumn:
 
 	## Every entry the column lays out: the visible ones and the ones IT
 	## put under the band ([constant UNDER]) — those come back the moment
-	## there is room again.
+	## there is room again. (One the screen hid — an older object of a run
+	## — is not laid out.)
 	func _entries() -> Array[Control]:
 		var out: Array[Control] = []
 		for child in get_children():
@@ -12184,62 +12477,78 @@ class ChainColumn:
 		return Vector2(bar.position.y - position.y - SEPARATION,
 			bar.end.y - position.y + SEPARATION)
 
-	## Where each entry starts, given its height, with every entry but the
-	## last sliding [param under] px further up under the next; an entry
-	## that would cross [param band] starts below it. Returns the bottom
-	## of the last entry. The bottom only rises as [param under] grows,
-	## which is what lets [method _lay_out] halve its way to the least.
-	static func place(heights: Array[float], band: Vector2, under: float,
-			tops: Array[float]) -> float:
-		tops.clear()
-		var y := 0.0
-		var bottom := 0.0
-		for h in heights:
-			if band.y > band.x and y < band.y and y + h > band.x:
-				y = band.y
-			tops.append(y)
-			bottom = y + h
-			y += h + SEPARATION - under
-		return bottom
+	## [param entry]'s tan band, or null.
+	static func band_of(entry: Control) -> Control:
+		if entry.get_child_count() > 1 and entry.get_child(0).has_meta(BAND):
+			return entry.get_child(0) as Control
+		return null
 
-	## The most any of [param heights] may slide: every one but the last
-	## keeps [constant MIN_SHOWN] of itself in sight.
-	static func most_under(heights: Array[float]) -> float:
-		var most := INF
-		for i in heights.size() - 1:
-			most = minf(most, heights[i] + SEPARATION - MIN_SHOWN)
-		return maxf(0.0, most) if most != INF else 0.0
+	## [param entry]'s card, or the room a hacked spell's card stands in.
+	static func body_of(entry: Control) -> Control:
+		if entry.get_child_count() == 0:
+			return null
+		return entry.get_child(entry.get_child_count() - 1) as Control
+
+	## How much of [param entry] shows once the next one lies over it: its
+	## card's name bar, and over the card whatever stands above it under
+	## the band — a hacked spell's fan of text-change ghosts.
+	static func covered_strip(entry: Control) -> float:
+		var body := body_of(entry)
+		if body == null:
+			return NAME_BAR
+		return maxf(NAME_BAR, body.get_combined_minimum_size().y - MiniCard.SIZE.y + NAME_BAR)
+
+	## THE PILE'S ARITHMETIC. [param heights]: the entries' heights, oldest
+	## first, as they stand (the last whole, the others covered);
+	## [param strips]: what each covered one shows. The pile hangs from 0
+	## while it ends at or above [param foot]; a taller one rises, no higher
+	## than [param top_limit] (negative: over the column's top); past that
+	## the oldest go under the title band. Returns Vector2(how many go
+	## under, where the first one shown starts).
+	static func pile(heights: Array[float], strips: Array[float], foot: float,
+			top_limit: float) -> Vector2:
+		var n := heights.size()
+		if n == 0:
+			return Vector2.ZERO
+		var tall := heights[n - 1]
+		for i in n - 1:
+			tall += strips[i]
+		var buried := 0
+		while buried < n - 1 and tall > foot - top_limit:
+			tall -= strips[buried]
+			buried += 1
+		var top := 0.0
+		if tall > foot:
+			top = maxf(top_limit, foot - tall)
+		return Vector2(buried, top)
 
 	func _lay_out() -> void:
 		var entries := _entries()
+		_strips.clear()
 		if entries.is_empty():
+			_lift(null)
 			_set_under_band(0)
 			return
-		var entry_heights: Array[float] = []
-		for child in entries:
-			entry_heights.append(child.get_combined_minimum_size().y)
-		var band := clear_band()
-		var tops: Array[float] = []
-		# How many of the oldest must go under the band for the rest to fit
-		# slid as far as they may — none while they fit; never the last.
-		# Halved towards (burying one more only ever lowers the bottom): a
-		# chain of a loop's thousand objects is twenty measures, not a
-		# thousand.
-		var buried := 0
-		var fits := func(count: int) -> bool:
-			var rest := entry_heights.slice(count)
-			return place(rest, band, most_under(rest), tops) <= size.y
-		if not fits.call(0):
-			var lo := 0
-			var hi := entries.size() - 1
-			while lo < hi:
-				var mid := (lo + hi) >> 1
-				if fits.call(mid):
-					hi = mid
-				else:
-					lo = mid + 1
-			buried = lo
-		for i in entries.size():
+		var n := entries.size()
+		var heights: Array[float] = []
+		var strips: Array[float] = []
+		for i in n:
+			var whole := i == n - 1
+			var band := band_of(entries[i])
+			if band != null and band.visible != whole:
+				band.visible = whole
+			var body := body_of(entries[i])
+			var h := body.get_combined_minimum_size().y if body != null else 0.0
+			if whole and band != null:
+				h += band.get_combined_minimum_size().y
+			heights.append(h)
+			strips.append(covered_strip(entries[i]))
+		var clear := clear_band()
+		var foot := clear.x if clear.y > clear.x else size.y
+		var head_h := head.get_combined_minimum_size().y if head != null else 0.0
+		var placed := pile(heights, strips, foot, -position.y + head_h + 2.0)
+		var buried := int(placed.x)
+		for i in n:
 			var under_band_now := i < buried
 			if under_band_now:
 				entries[i].set_meta(UNDER, true)
@@ -12248,22 +12557,106 @@ class ChainColumn:
 			if entries[i].visible == under_band_now:
 				entries[i].visible = not under_band_now
 		_set_under_band(buried)
-		var kids := entries.slice(buried)
-		var heights := entry_heights.slice(buried)
-		var under := 0.0
-		if place(heights, band, 0.0, tops) > size.y:
-			var lo := 0.0
-			var hi := most_under(heights)
-			for _i in 20:
-				var mid := (lo + hi) * 0.5
-				if place(heights, band, mid, tops) > size.y:
-					lo = mid
-				else:
-					hi = mid
-			under = hi
-		place(heights, band, under, tops)
-		for i in kids.size():
-			fit_child_in_rect(kids[i], Rect2(0.0, tops[i], size.x, heights[i]))
+		var y := placed.y
+		for i in range(buried, n):
+			fit_child_in_rect(entries[i], Rect2(0.0, y, size.x, heights[i]))
+			_mark_name_bar(entries[i], i < n - 1)
+			if i < n - 1:
+				_strips[entries[i]] = Rect2(0.0, y, size.x, strips[i])
+				y += strips[i]
+		if not _strips.has(lifted):
+			_lift(null)
+		for entry in entries:
+			entry.z_index = 1 if entry == lifted else 0
+		_link_focus(entries.slice(buried))
+		if head != null:
+			head.offset_bottom = position.y + placed.y - 2.0
+			head.offset_top = head.offset_bottom - head.custom_minimum_size.y
+
+	## THE KEYS WALK THE PILE one entry at a time, as the pad's pointer
+	## does: up and down from a card on the chain go to the entry before
+	## and after it. The engine's own search by rectangles, among cards
+	## lying over one another, went from the top of the chain straight to
+	## the oldest (the focus ring with the pad pointer off, the arrow keys).
+	static func _link_focus(shown: Array[Control]) -> void:
+		var cards: Array[Control] = []
+		for entry in shown:
+			var body := body_of(entry)
+			var card: Control = body if body is MiniCard else null
+			if body != null and card == null:
+				var inner := body.find_children("*", "MiniCard", true, false)
+				if not inner.is_empty():
+					card = inner.back() as Control
+			cards.append(card)
+		for i in cards.size():
+			var card := cards[i]
+			if card == null:
+				continue
+			card.focus_neighbor_top = card.get_path_to(cards[i - 1]) \
+				if i > 0 and cards[i - 1] != null else NodePath()
+			card.focus_neighbor_bottom = card.get_path_to(cards[i + 1]) \
+				if i + 1 < cards.size() and cards[i + 1] != null else NodePath()
+
+	## A COVERED CARD'S NAME BAR IS A HOP TARGET of the pad's D-pad (by the
+	## literal of `PadControls.TARGET_META`: the tools parse this screen
+	## before the autoloads are named). The hop aims at the middle of what
+	## is SEEN of a target, cut by its own siblings only, and a covered
+	## card's middle lies under the entries over it, so the D-pad never
+	## reached it. The bar passes the pointer on to the card
+	## ([constant Control.MOUSE_FILTER_PASS]): the click, the hover and
+	## the tooltip are the card's. Only on a plain card — a hacked spell's
+	## fan is left as it was.
+	static func _mark_name_bar(entry: Control, covered: bool) -> void:
+		var card := body_of(entry)
+		if not (card is MiniCard):
+			return
+		var bar := card.get_node_or_null(NodePath(String(NAME_BAR_TARGET))) as Control
+		if bar == null:
+			if not covered:
+				return
+			bar = Control.new()
+			bar.name = String(NAME_BAR_TARGET)
+			bar.mouse_filter = Control.MOUSE_FILTER_PASS
+			bar.focus_mode = Control.FOCUS_NONE
+			bar.set_meta("pad_target", true)
+			bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
+			bar.offset_bottom = NAME_BAR
+			card.add_child(bar)
+		if bar.visible != covered:
+			bar.visible = covered
+
+	## Lift the covered entry whose name bar is under [param at]
+	## (column-local) whole over the ones after it, and drop any other;
+	## none when [param at] is on no covered name bar. Returns the entry.
+	func lift_at(at: Vector2) -> Control:
+		var hit: Control = null
+		for entry in _strips:
+			if is_instance_valid(entry) and (_strips[entry] as Rect2).has_point(at):
+				hit = entry
+				break
+		_lift(hit)
+		_lifted_by_focus = false
+		return hit
+
+	func _lift(entry: Control) -> void:
+		if entry == lifted:
+			return
+		if lifted != null and is_instance_valid(lifted):
+			lifted.z_index = 0
+		lifted = entry
+		if entry != null:
+			entry.z_index = 1
+
+	## The name bar of the covered entry that holds [param node], on the
+	## screen; an empty rect when [param node] is in no covered entry (the
+	## top of the chain shows whole and is anchored as any card is).
+	func strip_of(node: Node) -> Rect2:
+		for entry in _strips:
+			if is_instance_valid(entry) and (entry == node or (entry as Node).is_ancestor_of(node)):
+				var r: Rect2 = _strips[entry]
+				var to_screen := get_global_transform()
+				return Rect2(to_screen * r.position, r.size * to_screen.get_scale())
+		return Rect2()
 
 	func _set_under_band(count: int) -> void:
 		if count == under_band:
@@ -12335,7 +12728,107 @@ func _rebuild_stack() -> void:
 	for key in standing:
 		_chain_box.remove_child(standing[key])
 		(standing[key] as Node).queue_free()
+	_dress_chain_runs()
 	_chain_box.queue_sort()
+
+
+# --- issue #23 (2026-12-08): a run of one activation is one entry ---
+## The "×N" a run's entry wears on its card's name bar.
+const CHAIN_RUN_CHIP := &"ChainRunChip"
+
+
+## IDENTICAL ACTIVATIONS IN A ROW ARE ONE ENTRY (issue #23, the owner's
+## pick D). A creature pumped six times put six whole cards on the chain.
+## Now a run of the same activation — the same ability of the same card,
+## by the same player, aimed alike, with the same X and mode — stands as
+## its NEWEST object's entry, marked "×N" on the card's name bar
+## ([method _chain_run_chip]). The older twins keep their entries, hidden
+## by the screen (so the kept-entry machinery goes on as before, and the
+## title band still counts every object), and the mark counts down as the
+## run resolves. A click on the run names its newest — the one that
+## resolves first; the others are its twins. Spells and triggers are
+## never one entry.
+func _dress_chain_runs() -> void:
+	var entries := _chain_box.get_children()
+	var count := mini(entries.size(), game.stack.size())
+	var i := 0
+	while i < count:
+		var j := i
+		while j + 1 < count and _same_chain_run(game.stack[j], game.stack[j + 1]):
+			j += 1
+		for k in range(i, j + 1):
+			var entry := entries[k] as Control
+			var shown := k == j
+			_chain_run_chip(entry, j - i + 1 if shown else 1)
+			if not shown:
+				# An older twin, hidden by the SCREEN: the column neither
+				# lays it out nor brings it back from under the band.
+				if entry.has_meta(ChainColumn.UNDER):
+					entry.remove_meta(ChainColumn.UNDER)
+				entry.visible = false
+			elif not entry.visible and not entry.has_meta(ChainColumn.UNDER):
+				entry.visible = true   # a twin that is now its run's newest
+		i = j + 1
+
+
+## Is [param b] the activation [param a] once more (see [method
+## _dress_chain_runs])?
+func _same_chain_run(a: StackItem, b: StackItem) -> bool:
+	if a.kind != Mtg.StackKind.ABILITY or b.kind != Mtg.StackKind.ABILITY:
+		return false
+	if a.card == null or a.card != b.card or a.controller != b.controller \
+			or a.x_value != b.x_value or a.mode != b.mode \
+			or a.description != b.description \
+			or a.targets.size() != b.targets.size():
+		return false
+	for t in a.targets.size():
+		if not a.targets[t].same_object(b.targets[t]) \
+				or a.targets[t].amount != b.targets[t].amount:
+			return false
+	return true
+
+
+## The run's mark on [param entry]'s card: "×[param count]" at the right
+## end of its name bar, where a covered entry still shows it; none for one
+## object. The band's own tan and ink, as plain as the band.
+func _chain_run_chip(entry: Control, count: int) -> void:
+	var card := entry.get_child(entry.get_child_count() - 1) as Control
+	if card == null:
+		return
+	var chip := card.get_node_or_null(NodePath(String(CHAIN_RUN_CHIP))) as PanelContainer
+	if count <= 1:
+		if chip != null:
+			card.remove_child(chip)
+			chip.queue_free()
+		return
+	if chip == null:
+		chip = PanelContainer.new()
+		chip.name = String(CHAIN_RUN_CHIP)
+		chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var style := StyleBoxFlat.new()
+		style.bg_color = Color(0.80, 0.72, 0.52)
+		style.border_color = Color(0.42, 0.32, 0.18)
+		style.set_border_width_all(1)
+		style.content_margin_left = 3
+		style.content_margin_right = 3
+		style.content_margin_top = 0
+		style.content_margin_bottom = 0
+		chip.add_theme_stylebox_override("panel", style)
+		var label := Label.new()
+		label.add_theme_font_size_override("font_size", 11)
+		label.add_theme_color_override("font_color", Color(0.16, 0.11, 0.06))
+		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		chip.add_child(label)
+		chip.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		chip.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+		chip.offset_left = -4.0
+		chip.offset_right = -4.0
+		chip.offset_top = 3.0
+		chip.offset_bottom = 17.0
+		card.add_child(chip)
+	(chip.get_child(0) as Label).text = "×%d" % count
+# --- end issue #23 ---
 
 
 ## Where a chain entry keeps its name ([method _chain_entry_key]).
@@ -12398,6 +12891,9 @@ func _make_chain_entry(item: StackItem) -> Control:
 	caption_style.set_border_width_all(1)
 	caption_style.set_content_margin_all(3)
 	caption_box.add_theme_stylebox_override("panel", caption_style)
+	# The column hides it while the entry lies covered in the pile (issue
+	# #23, [constant ChainColumn.BAND]); its words stay the tooltip.
+	caption_box.set_meta(ChainColumn.BAND, true)
 	var caption := Label.new()
 	caption.text = _chain_caption(item)
 	# Wrapped and pinned to the card's width so a long player name
@@ -15645,11 +16141,11 @@ func _seat_portrait_block(pid: int, name_above: bool) -> Control:
 ## live counts beside them. Letter rows when the skin is absent.
 func _mana_column(pid: int) -> Control:
 	var holder := Control.new()
-	# `@MENU_MANAPOOL` (§6.12) — complete and entirely greyed; see
-	# [constant CardMenu.MANA_POOL] for why the seven spends cannot be
-	# wired without an engine change.
+	# `@MENU_MANAPOOL` (§6.12) — complete; its seven spends are greyed
+	# except while a cast paid by hand waits for its mana (issue #24,
+	# [method _open_mana_menu]), when a left click on a row spends too.
 	holder.mouse_filter = Control.MOUSE_FILTER_STOP
-	holder.gui_input.connect(_on_mana_input)
+	holder.gui_input.connect(_on_mana_input.bind(pid))
 	# The reference fits [life|pool] + big card + [life|pool] into a 563-tall
 	# screen; ours is 800 tall but proportionally taller-carded, so the pool
 	# scales to whatever is left beside the 428px card: (800-428)/2 per

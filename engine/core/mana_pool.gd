@@ -299,6 +299,199 @@ func clear() -> void:
 	_restricted.clear()
 
 
+# ------------------------------------------ MANA SET ASIDE (issue #24) --
+#
+# CHOOSING THE MANA BY HAND (GitHub issue #24, 2026-12-08: *"If I cast the
+# Dark Ritual first, the game uses all 3 BBB to cast the specter"*). A
+# player who chooses the mana for a waiting cast (Options' `Choose mana by
+# hand`, or Shift+click) gives it the floating mana one colour at a time;
+# what is not given yet waits SET ASIDE, under a key no payment ever names
+# ([constant ASIDE]). So no cost reaches it ([method _spendable] reads only
+# the keys a payment names, and [method ManaPlanner.source_usable] only the
+# keys [method key_usable] allows), while [method total] and
+# [method total_of] still count it (the readouts, mana burn) and
+# [method clear] still empties it. It lives INSIDE [member _restricted]
+# rather than beside it, so everything that saves or rewinds the pool —
+# the search journal ([method MtgGame.make_mark]), the pre-flight
+# [GameSnapshot] — carries it unchanged. Mana restricted to a key K waits
+# under `ASIDE:K` and goes back under K. Only the duel screen sets mana
+# aside, for a human seat's waiting cast, and gives it all back when the
+# cast is done or dropped; the engine and the computer players never do.
+
+## The key mana set aside waits under (`ASIDE:K` for mana restricted to K).
+const ASIDE := "_aside"
+
+
+## Is [param key] one of the set-aside keys?
+static func is_aside_key(key: String) -> bool:
+	return key == ASIDE or key.begins_with(ASIDE + ":")
+
+
+## The key set-aside mana came from: "" for unrestricted mana.
+static func _aside_home(key: String) -> String:
+	return "" if key == ASIDE else key.substr(ASIDE.length() + 1)
+
+
+## The set-aside key for mana from [param home] ("" = unrestricted).
+static func _aside_key(home: String) -> String:
+	return ASIDE if home == "" else ASIDE + ":" + home
+
+
+## The bucket of [param key], "" being the unrestricted one; made if absent.
+func _bucket(key: String) -> Dictionary:
+	if key == "":
+		return _mana
+	if not _restricted.has(key):
+		_restricted[key] = {}
+	return _restricted[key]
+
+
+## Move [param amount] mana of [param color] from bucket [param from_key]
+## to bucket [param to_key].
+func _shift(from_key: String, to_key: String, color: int, amount: int) -> void:
+	if amount <= 0:
+		return
+	var from := _bucket(from_key)
+	from[color] = int(from.get(color, 0)) - amount
+	var to := _bucket(to_key)
+	to[color] = int(to.get(color, 0)) + amount
+
+
+## Set every floating mana aside (the cast waiting for its mana begins
+## with nothing given to it).
+func set_aside_all() -> void:
+	for color in _mana.keys():
+		_shift("", ASIDE, int(color), int(_mana[color]))
+	for key in _restricted.keys():
+		if is_aside_key(String(key)):
+			continue
+		for color in _restricted[key].keys():
+			_shift(String(key), _aside_key(String(key)), int(color), int(_restricted[key][color]))
+
+
+## Is any mana set aside?
+func has_aside() -> bool:
+	for key in _restricted:
+		if is_aside_key(String(key)):
+			for color in _restricted[key]:
+				if int(_restricted[key][color]) > 0:
+					return true
+	return false
+
+
+## How much mana of [param color] is set aside, under every key.
+func aside_of(color: int) -> int:
+	var sum := 0
+	for key in _restricted:
+		if is_aside_key(String(key)):
+			sum += int(_restricted[key].get(color, 0))
+	return sum
+
+
+## Everything set aside, by the key it came from: `{home: {color: count}}`,
+## "" for unrestricted mana. A copy.
+func aside_buckets() -> Dictionary:
+	var out: Dictionary = {}
+	for key in _restricted:
+		if is_aside_key(String(key)):
+			out[_aside_home(String(key))] = (_restricted[key] as Dictionary).duplicate()
+	return out
+
+
+## Give ONE mana of [param color] set aside back to the payment that
+## qualifies for [param usage_keys]: mana restricted to a key it may spend
+## first (that mana pays nothing else), then plain mana. False, and nothing
+## moved, when no such mana of that colour waits.
+func take_back(color: int, usage_keys: Array) -> bool:
+	var homes: Array[String] = []
+	for key in _restricted:
+		var name := String(key)
+		if name == ASIDE or not is_aside_key(name) \
+				or int(_restricted[key].get(color, 0)) <= 0:
+			continue
+		if key_usable(_aside_home(name), usage_keys):
+			homes.append(_aside_home(name))
+	homes.sort()
+	if int(_restricted.get(ASIDE, {}).get(color, 0)) > 0:
+		homes.append("")
+	if homes.is_empty():
+		return false
+	_shift(_aside_key(homes[0]), homes[0], color, 1)
+	return true
+
+
+## Put everything set aside back where it came from.
+func return_aside() -> void:
+	for key in _restricted.keys():
+		var name := String(key)
+		if not is_aside_key(name):
+			continue
+		var bucket: Dictionary = _restricted[key]
+		for color in bucket.keys():
+			_shift(name, _aside_home(name), int(color), int(bucket[color]))
+		_restricted.erase(key)
+
+
+## THE EXCESS GOES BACK ASIDE: of the mana a payment for [param cost] (with
+## [param x_value], [method pay]'s argument) could spend now, set aside
+## what that payment would not take — restricted mana it may not spend, a
+## colour no pip and no generic is left for, mana beyond the bill. What
+## stays is spent in [method pay]'s own order (coloured pips with their
+## own colour, a restricted X, then the generic), so the mana that stays
+## is exactly the mana that cast will spend. A seat under a spending rule
+## (Celestial Dawn) is left alone: the rule, not this, says what pays what.
+func set_aside_excess(cost: ManaCost, x_value: int, usage_keys: Array) -> void:
+	if spend_as_any != 0 or colorless_only != 0:
+		return
+	for key in _restricted.keys():
+		var name := String(key)
+		if is_aside_key(name) or key_usable(name, usage_keys):
+			continue
+		for color in _restricted[key].keys():
+			_shift(name, _aside_key(name), int(color), int(_restricted[key][color]))
+	var scratch := ManaPool.new()
+	scratch._mana = _mana.duplicate()
+	for key in _restricted:
+		if not is_aside_key(String(key)):
+			scratch._restricted[key] = (_restricted[key] as Dictionary).duplicate()
+	scratch._spend_what_pays(cost, x_value, usage_keys)
+	for color in scratch._mana:
+		_shift("", ASIDE, int(color), int(scratch._mana[color]))
+	for key in scratch._restricted:
+		for color in scratch._restricted[key]:
+			_shift(String(key), _aside_key(String(key)), int(color),
+				int(scratch._restricted[key][color]))
+
+
+## [method pay]'s spending order without its check: spend what pays
+## [param cost] and stop where the mana runs out. For
+## [method set_aside_excess]'s scratch copy only (no spending rule there).
+func _spend_what_pays(cost: ManaCost, x_value: int, usage_keys: Array) -> void:
+	usage_keys = _with_not_spell(usage_keys)
+	for c in cost.colored:
+		_take(int(c), int(cost.colored[c]), usage_keys)
+	var remaining := cost.restricted_x_due(x_value)
+	for c in RESTRICTED_SPEND_ORDER:
+		if (c & cost.restricted_x_mask) != 0:
+			remaining = _take(c, remaining, usage_keys)
+	var generic_due: int = maxi(0, cost.generic + x_value)
+	for key in usage_keys:
+		for c in _restricted.get(key, {}).keys():
+			generic_due = _take(int(c), generic_due, usage_keys)
+	generic_due = _take(Mtg.ManaColor.C, generic_due, usage_keys)
+	while generic_due > 0:
+		var best := -1
+		var best_amount := 0
+		var avail := _spendable(usage_keys)
+		for c in avail:
+			if int(avail[c]) > best_amount:
+				best_amount = int(avail[c])
+				best = int(c)
+		if best == -1:
+			return
+		generic_due = _take(best, generic_due, usage_keys)
+
+
 ## Spend up to [param due] mana of [param color], taking RESTRICTED mana
 ## first; returns what remains due.
 func _take(color: int, due: int, usage_keys: Array) -> int:

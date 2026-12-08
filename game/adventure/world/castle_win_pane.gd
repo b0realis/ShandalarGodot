@@ -411,16 +411,20 @@ func _sync_chips() -> void:
 
 
 ## THE CARDS OFFERED NOW ([method CastleWin.offered]), by the type chip and
-## the name looked for.
+## the name looked for — by name, case and accents aside, the packs' cards
+## among the base game's, as the trader lists them ([method
+## CardTradePane.in_order]; GitHub issue #28, 2026-12-08).
 func cards() -> Array[String]:
 	var out: Array[String] = []
 	var look := _search.text.strip_edges().to_lower() if _search != null else ""
-	var facts := {}
-	if type_filter != 0:
-		for row in CardTrade.for_trader(player, CardTrade.REWARD):
-			facts[String(row["name"])] = row["facts"]
+	var offered := {}
 	for card_name in CastleWin.offered(player, picked, color()):
-		if type_filter != 0 and int((facts.get(card_name, {}) as Dictionary).get("type", 0)) & type_filter == 0:
+		offered[card_name] = true
+	for row in CardTradePane.in_order(CardTrade.for_trader(player, CardTrade.REWARD), CardTradePane.Sort.NAME):
+		var card_name := String(row["name"])
+		if not offered.has(card_name):
+			continue
+		if type_filter != 0 and int((row["facts"] as Dictionary).get("type", 0)) & type_filter == 0:
 			continue
 		if look != "" and not card_name.to_lower().contains(look):
 			continue

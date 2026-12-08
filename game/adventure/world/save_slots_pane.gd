@@ -6,6 +6,9 @@ extends PanelContainer
 ## name be typed (the old name in it, nothing for an empty one), Enter
 ## saves into it, Escape puts the name back — and Escape again, or Done,
 ## closes the list. A separate blue Quickslot row comes first.
+## [QoL, issue #27: *"the only way to actually save is to hit <enter>"*: a
+## Save beside the name box saves as Enter does (Tab goes between them),
+## and Done saves a name typed and not yet saved before it closes.]
 ## In the panes' glass ([PaneStyle]).
 ## [Ours: any letters and marks (1997 took letters, digits and spaces), at
 ## most [constant LONGEST] of them; a blank name becomes the day and the
@@ -34,6 +37,10 @@ var _slots: Array[Dictionary] = []
 var _rows: VBoxContainer
 var _note: Label
 var _edit: LineEdit
+## The name box's words as it opened, and whether keys have typed in it
+## since: Done saves only a name typed ([method typed]).
+var _opened_with := ""
+var _typed := false
 var _hall: HallOfFamePane
 var _hall_button: Button
 
@@ -74,7 +81,7 @@ func _ready() -> void:
 	hall.pressed.connect(func() -> void: open_hall())
 	buttons.add_child(hall)
 	var close := PaneStyle.button("Done", "SaveDone", k)
-	close.pressed.connect(func() -> void: done.emit())
+	close.pressed.connect(func() -> void: close_list())
 	buttons.add_child(close)
 	column.add_child(buttons)
 	refresh()
@@ -120,7 +127,11 @@ func _row(entry: Dictionary) -> Control:
 		_edit.placeholder_text = SaveSlots.default_name(player)
 		_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_edit.text_submitted.connect(func(text: String) -> void: save_into(slot, text))
+		_opened_with = _edit.text
+		_typed = false
+		_edit.text_changed.connect(func(_text: String) -> void: _typed = true)
 		row.add_child(_edit)
+		row.add_child(_save_button(_edit))
 		_focus_later(_edit)
 	else:
 		var words := "Quickslot · Ctrl+S" if quick else String(entry["name"])
@@ -143,6 +154,35 @@ func _row(entry: Dictionary) -> Control:
 	stamp.custom_minimum_size = Vector2(130, 0)
 	row.add_child(stamp)
 	return row
+
+
+## SAVE BESIDE THE NAME BOX [param box] (issue #27): Enter's save, for the
+## mouse and the pad's pointer; Tab and Shift+Tab go between the two, and
+## Enter or Space on it saves.
+func _save_button(box: LineEdit) -> Button:
+	var save := PaneStyle.button("Save", "SaveName", k, 15)
+	save.tooltip_text = "Save into this slot. Enter does the same."
+	save.pressed.connect(func() -> void: save_typed())
+	save.focus_mode = Control.FOCUS_ALL
+	var rim := StyleBoxFlat.new()
+	rim.draw_center = false
+	rim.border_color = PaneStyle.GOLD
+	rim.set_border_width_all(VisitPane.LETTER_RIM)
+	rim.set_corner_radius_all(6)
+	save.add_theme_stylebox_override("focus", rim)
+	save.add_theme_color_override("font_focus_color", PaneStyle.LIT)
+	# The keys go round the box and its Save, never out of the list.
+	var to_box := NodePath("../" + String(box.name))
+	var to_save := NodePath("../" + String(save.name))
+	box.focus_next = to_save
+	box.focus_previous = to_save
+	save.focus_next = to_box
+	save.focus_previous = to_box
+	save.focus_neighbor_left = to_box
+	save.focus_neighbor_right = NodePath(".")
+	save.focus_neighbor_top = NodePath(".")
+	save.focus_neighbor_bottom = NodePath(".")
+	return save
 
 
 ## The name box [param box] takes the keys once the frame is done, the
@@ -175,6 +215,32 @@ func save_into(slot: int, slot_name: String) -> String:
 			else "Saved to slot %d: %s." % [slot, player.slot_name]
 		saved.emit(path)
 	return path
+
+
+## SAVE THE NAME BEING TYPED, as Enter in its box does (its Save, issue
+## #27): the path written, or "" — also when no name is being typed.
+func save_typed() -> String:
+	if editing == 0 or _edit == null:
+		return ""
+	return save_into(editing, _edit.text)
+
+
+## Whether a name is being typed into a slot and not yet saved: its box
+## there, not blank, typed into or changed from the name it opened with. A
+## slot only picked is not (Done never saves over a slot unasked).
+func typed() -> bool:
+	return editing != 0 and _edit != null and _edit.text.strip_edges() != "" \
+		and (_typed or _edit.text != _opened_with)
+
+
+## DONE (issue #27): a name typed and not yet saved is saved first, as
+## Enter would; then the list closes — unless that save failed, the list
+## staying open with its note saying so. Escape keeps its own way
+## ([method _unhandled_input]).
+func close_list() -> void:
+	if typed() and save_typed() == "":
+		return
+	done.emit()
 
 
 func note() -> String:

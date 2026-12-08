@@ -217,6 +217,69 @@ func _toggle_choose_mana(inst: CardInstance) -> void:
 	if not error.is_empty(): _report(error)
 
 
+# ------------------- CHOOSING THE MANA BY HAND AT A NETWORK TABLE (issue #24) --
+#
+# The local screen's `Choose mana by hand` and Shift+click (DuelScreen,
+# "CHOOSING THE MANA BY HAND") for this seat, through the referee
+# (protocol 34; SgDuelActions, "THE MANA CHOSEN BY HAND"). The click is
+# read as at a local table ([method _wants_mana_by_hand]); the cast's
+# `submit` says `hand`, and the referee sets the seat's pool aside and
+# refuses the cast unpaid, which parks it in PAYING here as any unpaid
+# cast is parked ([method show_notice]). The view then names what waits
+# aside (`presentation.draft.aside`): the projection keeps it under the
+# pool's aside key, so the mana panel shows it, the Situation Bar's bill
+# counts only what was given ([method DuelScreen._paying_prompt]) and the
+# shared panel's clicks and menu reach [method _give_floating], which asks
+# for it back with `spend`. A tapped land pays as ever (`mana`); each move
+# of the pool retries the cast ([method _retry_payment]). The double-click
+# and Escape go to the referee too: `autopay` and `cancel` give everything
+# back there. Restricted mana is not in the view, so the pool menu's
+# `Spend 1 mana: artifact` stays greyed here; a colour click gives the
+# referee's restricted mana first when the cast may spend it.
+
+## A colour a double-click on the mana panel asked for while the table
+## waited for the host: given whole once it answers ([method _retry_payment]).
+var _spend_all := 0
+
+
+## The local reading, without its network refusal: the Options switch, or
+## Shift held on the click ([param shift]: one a menu recorded).
+func _wants_mana_by_hand(shift := false) -> bool:
+	return shift or _by_hand_click or Input.is_key_pressed(KEY_SHIFT) \
+		or Settings.choose_mana_by_hand()
+
+
+func _paying_by_hand() -> bool:
+	return _by_hand and _pending_card != null
+
+
+## This seat's panel gives mana while its cast paid by hand waits for it.
+## The referee holds the mana aside, not this screen, so no local aside is
+## asked for.
+func _picks_from_pool(pid: int) -> bool:
+	return pid == 0 and mode == Mode.PAYING and _paying_by_hand() and pid == _pending_pid \
+		and game.awaiting_choice == null and not _modal_open()
+
+
+## One mana of [param color] — with [param every], all that waits aside —
+## asked back from the referee for the waiting cast.
+func _give_floating(color: int, every := false) -> void:
+	if not _picks_from_pool(_pending_pid):
+		return
+	var held := game.players[0].mana_pool.aside_of(color)
+	if held <= 0:
+		return
+	if projection.locked and every:
+		_spend_all = color
+		return
+	_send({"op": "spend", "color": color, "count": held if every else 1})
+
+
+func _clear_pending(cast := false) -> void:
+	_spend_all = 0
+	super._clear_pending(cast)
+
+
 func _waiting_for_action() -> bool:
 	return projection.locked
 
@@ -415,7 +478,11 @@ func _on_card_clicked(inst: CardInstance) -> void:
 	# says so and when it comes back, and sends nothing.
 	if mode == Mode.NORMAL and inst.zone == Mtg.Zone.BATTLEFIELD and not inst.phased_out \
 			and not _modal_open() and not _toss_active:
+		# Shift held on the click reaches the ability menu it opens (issue
+		# #24), as at a local table.
+		_by_hand_click = Input.is_key_pressed(KEY_SHIFT)
 		_click_permanent(inst)
+		_by_hand_click = false
 		return
 	super._on_card_clicked(inst)
 
@@ -513,6 +580,7 @@ func _start_hand_ability(inst: CardInstance, index: int) -> void:
 	_pending_x = 0
 	_pending_mode = 0
 	_prepared_key = ""
+	_by_hand = _wants_mana_by_hand()   # issue #24
 	if option.x: _open_x_dialog()
 	else: _prepare()
 
@@ -529,6 +597,7 @@ func _start_cast(inst: CardInstance) -> void:
 	_pending_x = 0
 	_pending_mode = 0
 	_prepared_key = ""
+	_by_hand = _wants_mana_by_hand()   # issue #24
 	# THE REFEREE'S ROWS (Pack 9): more than one — a modal spell, a buyback
 	# row, a row Dream Halls or Aluren grants — is a question
 	# (SgDuelProjection.payment_rows reads them off the face).
@@ -573,8 +642,10 @@ func _sync_announcement() -> void:
 	var starting := key != _prepared_key
 	if starting:
 		var target_count := _pending_target_count
+		var by_hand := _by_hand   # the click's choice outlives the reset (issue #24)
 		_clear_pending()
 		_pending_target_count = target_count
+		_by_hand = by_hand
 		_pending_card = game.find_instance(projection.local_id(draft.card))
 		if _pending_card == null: return
 		_pending_pid = 0
@@ -630,7 +701,11 @@ func _submit_pending() -> void:
 				_advance_pending()
 				return
 			targets.append([token, ref.amount])
-	_send({"op": "submit", "targets": targets})
+	var action := {"op": "submit", "targets": targets}
+	# A cast paid by hand says so (protocol 34): the referee sets the pool
+	# aside for it. Without it the submit is exactly as before.
+	if _paying_by_hand(): action["hand"] = true
+	_send(action)
 
 
 ## A NOTE FROM THIS COMPUTER'S OWN HOST, not an answer from the table
@@ -682,7 +757,17 @@ func show_notice(message: String) -> void:
 
 
 func _retry_payment() -> void:
-	if not projection.locked: super._retry_payment()
+	if projection.locked: return
+	# A double-click on a pool colour that came while the table waited for
+	# the host (issue #24): all of that colour, once it answers.
+	if _spend_all != 0:
+		var color := _spend_all
+		_spend_all = 0
+		var held := game.players[0].mana_pool.aside_of(color)
+		if _picks_from_pool(0) and held > 0:
+			_send({"op": "spend", "color": color, "count": held})
+			return
+	super._retry_payment()
 
 
 func _auto_cast(inst: CardInstance) -> void:
@@ -693,6 +778,11 @@ func _auto_cast(inst: CardInstance) -> void:
 		if inst.is_land(): _click_hand_card(inst)
 		else: _start_cast(inst)
 	if _pending_card != inst: return
+	# THE GESTURE PAYS AUTOMATICALLY under `Choose mana by hand` too (issue
+	# #24): the referee gives back what it set aside ([method
+	# SgDuelActions.autopay]) and the pool pays first, as ever.
+	_by_hand = false
+	_spend_all = 0
 	if _x_dialog != null:
 		if _pending_ability_index < 0 and _pending_card.data.additional_life_is_x: return
 		# ...nor a count of the seat's cards or permanents (Pack 8): an
@@ -713,6 +803,7 @@ func _auto_cast(inst: CardInstance) -> void:
 
 
 func _auto_tap_for_pending() -> void:
+	_by_hand = false   # paid automatically: no `hand` on the submit after it (issue #24)
 	if projection.locked or _prepared_key.is_empty():
 		_auto_pay_requested = true
 		return
@@ -966,6 +1057,7 @@ func _open_ability_menu(inst: CardInstance, mana_only := false) -> void:
 	for i in options.size(): _ability_menu.add_item(options[i].label, i)
 	_ability_menu.set_meta("network_options", options)
 	_ability_menu.set_meta("instance_id", inst.id)
+	_ability_menu.set_meta("by_hand", _by_hand_click)   # issue #24: the click's Shift
 	_ability_menu.position = Vector2i(_pointer())
 	_ability_menu.popup()
 
@@ -985,6 +1077,7 @@ func _on_ability_chosen(index: int) -> void:
 	_pending_x = 0
 	_pending_mode = 0
 	_prepared_key = ""
+	_by_hand = _wants_mana_by_hand(bool(_ability_menu.get_meta("by_hand", false)))   # issue #24
 	if option.x: _open_x_dialog()
 	else: _prepare()
 

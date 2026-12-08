@@ -2328,3 +2328,50 @@ random. Saved as `hero.random_quest_spell`; a save from before reads off
 (the format stays 9). Pinned by `tests/unit/test_c1204_random_quest_spell.gd`,
 `tests/ui/test_c1204_random_quest_spell_ui.gd` and
 `tests/ui/test_c19_A1_campaign_settings.gd`.
+
+### Follow-up: GitHub issues #25–#28 and the dungeon cards (2026-12-08)
+
+One player's GitHub reports of 2026-12-08; folded into 0.70.27.
+
+- **#25, a click mid-walk** (`HeroWalk.plan(target, start)`, `_on_or_back`,
+  `_cost`): a click on a tile of the path under way cuts the path there; a
+  click elsewhere is planned from the tile ahead as well, and the hero goes
+  on to it unless the way from there costs more (the pathfinder's own
+  costs) than the way from the tile he just left. Before, a click made in
+  the first half of a step re-planned from the tile behind, and an
+  equal-cost route that missed the tile ahead walked him back first (93 of
+  3,123 same-path clicks on seed 12345). Pinned by
+  `tests/unit/test_c1208i_fworld_walk_on.gd`.
+- **#26, the panel inside a town** (`WorldScreen.PaneShield`,
+  `_shield_hole`, `_map_button`, `_hero_button`): the shield over the panel
+  lets a click through to the Map and Hero buttons while a town's own pane
+  is on top, and they take the town's roads (`map_in_town`,
+  `hero_in_town`), as M, F2, F5 and the pad already did; the town comes back
+  as they close. Every other pane still holds the panel. Pinned by
+  `tests/ui/test_c1208i_fworld_town_map.gd` and
+  `tests/ui/test_c3_f1_modal_world.gd`.
+- **#27, the Save button** (`SaveSlotsPane.save_typed`, `close_list`,
+  `typed`): "Save" stands beside a slot's name box while it is being typed
+  (the owner's pick of two placements) and does what Enter does; Done saves
+  a name typed or changed and not yet saved, then closes (a failed save
+  keeps the list open). A slot only picked is never saved over by Done;
+  Escape still puts the old name back. Pinned by
+  `tests/ui/test_c1208i_fsave_save_button.gd`.
+- **#28, the lists by name** (`CardTradePane.by_name`, `in_order`, `Sort`,
+  `SORT_WORDS`): the trader's browser (towns, the Bazaar, the Mine, a
+  quest's free reward), a castle's picks and every `CardListPane` list are
+  by name, case and accents folded; the trader's "Sort:" button cycles Name,
+  Mana value, Color (the trader's chip order), Type, Power, Toughness and
+  Set, ties by name, kept for the session. `CardTrade.for_trader` keeps its
+  own order. Pinned by `tests/ui/test_c1208i_ftrade_sort.gd`.
+- **The dungeons' 28 treasures** (the player asked whether they are meant to
+  be sold or won): Campaign Settings' "All cards offered by traders" is off
+  by default, and off no shop, trader or free reward offers them
+  (`tests/unit/test_c1208i_ftrade_treasures.gd`, with every pack). Three
+  roads of 1997's own stay, by the owner's ruling "Keep as 1997": a lair's
+  "rare of any kind" (`LairEvent.rare_of_any_kind`, 1997's
+  `PickRandomRareAvailableCard`: one lair in four, a lair duel's hoard, the
+  Thieves' Hideout, the Lost City, the Pyramids' riddle), the Tusk
+  Guardian's won card (Ivory Tower, its row of the creature book), and a
+  copy of a treasure the hero already owns (a duplicate pick, the wise
+  man's copy) or one won by an ante-moving card.

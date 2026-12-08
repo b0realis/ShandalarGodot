@@ -174,12 +174,28 @@ func stop() -> void:
 ## the way goes on through the tile the step under way reaches, the hero
 ## walks on to it rather than back to the middle left behind first — a
 ## click during the keys' walk, or a second click during a click's.
+## NO STEP BACK ON A NEW CLICK [ours] (issue #25, "Backtrack on every click
+## on map", 2026-12-08): the way-finder, asked again from the tile just
+## left, often chose another way as short that did not go through the tile
+## ahead — a tile further on the same way clicked, or a place elsewhere —
+## and the hero stepped back first. Now a tile of the way under way clicked
+## ends the same way there, and any other way is found from the tile ahead
+## as well: the hero walks on to it unless the way from there is longer
+## than from the tile just left — the new way really begins there (a place
+## behind the hero) ([method _on_or_back]).
 func walk_to(target: Vector2i) -> bool:
-	var way := plan(target)
-	if way.is_empty():
-		return false
-	if not path.is_empty() and way.size() > 1 and way[1] == path[0] and way[0] != path[0]:
-		way.remove_at(0)
+	var way: Array[Vector2i] = []
+	var on_way := path.find(target)
+	if on_way >= 0:
+		way = path.slice(0, on_way + 1)
+	else:
+		way = plan(target)
+		if way.is_empty():
+			return false
+		if not path.is_empty() and way.size() > 1 and way[1] == path[0] and way[0] != path[0]:
+			way.remove_at(0)
+		elif not path.is_empty() and way[0] != path[0]:
+			way = _on_or_back(way, target)
 	path = way
 	plans += 1
 	destination = way[way.size() - 1]
@@ -250,6 +266,36 @@ func _key_on() -> void:
 		destination = next
 
 
+## ON OR BACK (issue #25): [param back], the way to [param target] found
+## from the tile the hero has just left (its first tile), while the step
+## under way goes on to another, [code]path[0][/code]. The way found from
+## that tile ahead when it is no longer than [param back] — on the land's
+## costs, the way-finder's own ([method _cost]): the step under way is not
+## walked back for a way as short; else [param back], the new way beginning
+## behind the hero. Within [constant TURN_SLACK] of the middle left the hero
+## still stands on it: [param back], a step back there being no step.
+func _on_or_back(back: Array[Vector2i], target: Vector2i) -> Array[Vector2i]:
+	var left := back[0]
+	var at := player.position
+	if absi(at.x - _middle(left).x) <= TURN_SLACK and absi(at.y - _middle(left).y) <= TURN_SLACK:
+		return back
+	var on := plan(target, path[0])
+	if not on.is_empty() and _cost(on) <= _cost(back) + 0.001:
+		return on
+	return back
+
+
+## What walking [param way] costs the way-finder from its first tile: the
+## tiles stepped onto, each its weight (plain land 1, a road [constant
+## ROAD_COST], slow land [constant SLOW_COST]; a diagonal no dearer).
+func _cost(way: Array[Vector2i]) -> float:
+	var grid := _grid_for()
+	var cost := 0.0
+	for i in range(1, way.size()):
+		cost += grid.get_point_weight_scale(way[i])
+	return cost
+
+
 ## The middle of [param tile], in world units.
 static func _middle(tile: Vector2i) -> Vector2i:
 	return tile * 32 + Vector2i(16, 16)
@@ -259,10 +305,12 @@ static func _middle(tile: Vector2i) -> Vector2i:
 ## [] when the hero cannot move at all. Sea and the map's edge are walls;
 ## slow land costs [constant SLOW_COST], a road [constant ROAD_COST]. A
 ## hero on a sea tile's corner starts from the land beside them
-## ([method _standing_tile]).
-func plan(target: Vector2i) -> Array[Vector2i]:
+## ([method _standing_tile]). [param start], when given, is the tile the way
+## starts from instead (a land tile: the one the step under way reaches,
+## [method _on_or_back]).
+func plan(target: Vector2i, start := Vector2i(-1, -1)) -> Array[Vector2i]:
 	var grid := _grid_for()
-	var from := _standing_tile()
+	var from := start if start.x >= 0 else _standing_tile()
 	if not grid.is_in_boundsv(from):
 		return []
 	var goal := target.clamp(Vector2i.ZERO, Vector2i(ShandalarWorld.TILES - 1, ShandalarWorld.TILES - 1))

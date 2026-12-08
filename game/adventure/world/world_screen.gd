@@ -74,9 +74,11 @@ extends Control
 ## still and deaf under them; closed, the town is back as it was, the same
 ## pane ([method _town_back]). Every other key of the world stays held
 ## there, and the panel's own buttons rest as under any pane ([method
-## _town_key]) [ours: the keys, 1997's icons and menu being the panel's
-## buttons here; the town stays in view under the hero's pane and the slots,
-## so only the map's return zooms it in again].
+## _town_key]) — but its Map and Hero buttons, which open the map and the
+## hero's pane over the town as M and F5 do (issue #26, [method
+## _shield_hole]) [ours: the keys, 1997's icons and
+## menu being the panel's buttons here; the town stays in view under the
+## hero's pane and the slots, so only the map's return zooms it in again].
 ## THE CASTLES' AND THE DUNGEONS' DOORS ([DungeonDoors], 2026-10-27): a
 ## dungeon the hero knows of is drawn on the world and the small map; its
 ## pane's "Enter the dungeon", like a castle's "Yes, enter the castle.",
@@ -690,7 +692,7 @@ func _make_hud() -> void:
 	hud = WorldHud.new()
 	hud.name = "Hud"
 	add_child(hud)
-	hud.map_pressed.connect(toggle_map)
+	hud.map_pressed.connect(_map_button)
 	hud.city_list_pressed.connect(func() -> void: show_city_list())
 	hud.journal_map_pressed.connect(walk_journal)
 	# The task the guides point at, written by the worker (smoothadv 4: a
@@ -698,7 +700,7 @@ func _make_hud() -> void:
 	hud.task_selected.connect(func() -> void:
 		_show_hero()
 		autosave_later())
-	hud.hero_pressed.connect(toggle_hero)
+	hud.hero_pressed.connect(_hero_button)
 	hud.deck_pressed.connect(func() -> void: open_spellbook())
 	hud.save_pressed.connect(save_now)
 	hud.load_pressed.connect(open_load)
@@ -722,15 +724,75 @@ func _make_hud() -> void:
 ## panel — just above the panel, so under every pane and the card reader —
 ## that takes each click and hover meant for what
 ## lies beneath while it is up ([method _sync_rest]). Under it the pointer
-## is the gold arrow.
+## is the gold arrow. Inside a town the panel's Map and Hero buttons show
+## through it ([method _shield_hole]).
 func _make_shield() -> void:
-	_shield = Control.new()
+	var shield := PaneShield.new()
+	shield.hole = _shield_hole
+	_shield = shield
 	_shield.name = "PaneShield"
 	_shield.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_shield.mouse_filter = Control.MOUSE_FILTER_STOP
 	_shield.visible = false
 	_shield.mouse_entered.connect(func() -> void: _wear(WorldCursors.Kind.ARROW))
 	add_child(_shield)
+
+
+## THE SHIELD'S HOLE: [member hole] says, for a point of the shield's own,
+## whether the pointer there goes through to what lies under it.
+class PaneShield extends Control:
+	var hole: Callable
+
+	func _has_point(point: Vector2) -> bool:
+		return not (hole.is_valid() and bool(hole.call(point)))
+
+
+## THE MAP AND HERO BUTTONS INSIDE A TOWN (issue #26, "Cannot view map
+## from town", 2026-12-08: *"When I'm in town, clicking on the world map on
+## the top bar does nothing"*; the Hero button too, the owner's yes the same
+## day): while a town's own pane is on top ([method town_on_top]) the shield
+## lets the panel's Map or Hero button, under [param point], take its click
+## ([method _map_button], [method _hero_button]) — the rest of the panel
+## still rests under the shield. [1997] The town's frame icons opened the
+## map and the stats over it too (`OpenTownWorldMap`,
+## `OpenTownAdventureStats`, visitLocation.c 1038–1079).
+func _shield_hole(point: Vector2) -> bool:
+	if hud == null or not town_on_top():
+		return false
+	var at := _shield.get_global_transform() * point
+	for key in ["Map", "Hero"]:
+		var button := hud.buttons.get(key) as Control
+		if button != null and button.is_visible_in_tree() and button.get_global_rect().has_point(at):
+			return true
+	return false
+
+
+## THE PANEL'S MAP BUTTON (the frame's scroll): the map — over a town's own
+## pane as M does there ([method map_in_town]), its click heard as the
+## panel's buttons click on the world; else [method toggle_map], which a
+## pane holding the screen refuses (ruling A).
+func _map_button() -> void:
+	if town_on_top():
+		WorldSoundscape.play_from(self, "sfx_click")
+		map_in_town()
+		return
+	toggle_map()
+
+
+## THE PANEL'S HERO BUTTON (the frame's faces): the hero's pane — over a
+## town's own pane as F5 does there ([method hero_in_town]), and again with
+## it open there it closes, the town back as F5 brings it; else [method
+## toggle_hero], which a pane holding the screen refuses (ruling A).
+func _hero_button() -> void:
+	if town_on_top():
+		WorldSoundscape.play_from(self, "sfx_click")
+		hero_in_town()
+		return
+	if _town_aside == "hero":
+		hud.close_panels()
+		_town_back()
+		return
+	toggle_hero()
 
 
 ## THE PANEL MADE AGAIN, at the size the options now ask (big buttons),

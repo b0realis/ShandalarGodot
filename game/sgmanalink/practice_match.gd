@@ -545,8 +545,43 @@ func view(pid: int) -> Dictionary:
 	return result
 
 
+## Seat [param pid]'s op [param action]: "" or the refusal. Mana chosen by
+## hand (protocol 34) is settled on both sides of the op ([method
+## settle_aside]), and an op that moved a pool moves the state on even when
+## it was refused — a cast paid by hand sets mana aside before it is tried
+## — so the seats' views are sent again (SgLocalServer._command).
 func act(pid: int, action: Dictionary) -> String:
 	if actions.game != game: actions = SgDuelActions.new(game)
+	var pools := _pool_state()
+	settle_aside()
+	var error := _act(pid, action)
+	settle_aside()
+	if _pool_state() != pools: state_generation += 1
+	return error
+
+
+## MANA SET ASIDE BELONGS TO AN OPEN ANNOUNCEMENT (issue #24, protocol 34;
+## SgDuelActions' note): a seat's pool holds mana aside only while its own
+## announcement paid by hand is open, or while the cast it became waits on
+## a question (the answer replays it from the mana given). Any other aside
+## — the announcement gone, the question answered by any road, a bot's
+## included — goes back where it came from, before and after every op.
+func settle_aside() -> void:
+	if game.awaiting_choice != null or game.is_probing(): return
+	for seat in mini(2, game.players.size()):
+		if not actions.holds_aside(seat) and game.players[seat].mana_pool.has_aside():
+			game.players[seat].mana_pool.return_aside()
+
+
+## Both seats' pools as they stand: [method act] compares them.
+func _pool_state() -> Array:
+	var out: Array = []
+	for player in game.players:
+		out.append([player.mana_pool._mana.duplicate(), player.mana_pool._restricted.duplicate(true)])
+	return out
+
+
+func _act(pid: int, action: Dictionary) -> String:
 	if pid not in [0, 1]:
 		return "No such seat."
 	var op := String(action.get("op", ""))
@@ -637,7 +672,9 @@ func act(pid: int, action: Dictionary) -> String:
 			if not _unsupported(_card(pid, action.card)).is_empty():
 				return _unsupported(_card(pid, action.card))
 			return actions.prepare(pid, _card(pid, action.card), action)
-		"submit": return actions.submit(pid, action.targets)
+		"submit": return actions.submit(pid, action.targets, action.get("hand", false) is bool and bool(action.get("hand", false)))
+		# Protocol 34: the pool's mana given to a cast paid by hand.
+		"spend": return actions.spend(pid, action.get("color"), action.get("count"))
 		"pass":
 			actions.clear()
 			return game.pass_priority(pid)

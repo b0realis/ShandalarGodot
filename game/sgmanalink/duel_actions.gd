@@ -270,6 +270,7 @@ func prepare(pid: int, card: CardInstance, action: Dictionary, aim := true) -> S
 		if aim:
 			error = spell_refusal(game, pid, card, int(action.mode), int(action.x))
 			if not error.is_empty(): return error
+	return_aside()   # an older announcement's mana chosen by hand (issue #24)
 	draft = {"pid": pid, "card": card, "kind": action.kind, "index": int(action.index),
 		"x": int(action.x), "mode": int(action.mode)}
 	_auto_payment.clear()
@@ -277,6 +278,10 @@ func prepare(pid: int, card: CardInstance, action: Dictionary, aim := true) -> S
 
 
 func clear() -> void:
+	# The mana set aside comes back — unless the cast is held on a cost
+	# question, whose answer replays it from the mana given (issue #24;
+	# SgPracticeMatch.settle_aside gives it back once answered).
+	if game.awaiting_choice == null: return_aside()
 	draft.clear()
 	_targets.clear()
 	_auto_payment.clear()
@@ -529,7 +534,9 @@ func target_label(target: TargetRef, pid: int) -> String:
 		" (tapped)" if card.tapped else ""]
 
 
-func submit(pid: int, values: Array) -> String:
+## [param hand]: the seat chooses this cast's mana (protocol 34, issue #24
+## — [method _set_aside]); without it the pool pays first, as ever.
+func submit(pid: int, values: Array, hand := false) -> String:
 	if draft.is_empty() or draft.pid != pid: return "No announcement is waiting."
 	# Rebuild from the current state: a stale candidate can never become authority.
 	request(pid)
@@ -542,6 +549,8 @@ func submit(pid: int, values: Array) -> String:
 	# Torch costs {2} more (Pack 8, MtgGame.targets_surcharge), and a cast
 	# refused for its mana is paid by the auto-tap with that {2} in it.
 	draft["targets"] = refs
+	if hand and draft.kind != "mana": _set_aside(pid)
+	else: return_aside()
 	var error := ""
 	match draft.kind:
 		"spell": error = game.cast_spell(pid, draft.card, refs, draft.x, draft.mode)
@@ -565,6 +574,9 @@ func autopay(pid: int, excluded: Dictionary, count: int) -> String:
 	if draft.is_empty() or draft.pid != pid: return "No announcement is waiting."
 	if game.awaiting_choice != null: return "Answer the pending question first."
 	_auto_payment.clear()
+	# THE GESTURE PAYS AUTOMATICALLY under `Choose mana by hand` too (issue
+	# #24): what was set aside comes back, and the pool pays first as ever.
+	return_aside()
 	var due := payment(count)
 	if due.is_empty(): return "This action has no mana payment."
 	# The source of a {T} ability is never tapped for its own mana: the
@@ -601,8 +613,114 @@ func autopay(pid: int, excluded: Dictionary, count: int) -> String:
 func payment_reachable() -> bool:
 	var due := payment(int(draft.get("count", 1)))
 	if due.is_empty(): return true
-	return SgPayment.can_pay_now(game, draft.pid, due, draft.kind) \
-		or not ManaPlanner.plan(game, draft.pid, due.cost, int(due.extra), due.usage).is_empty()
+	if SgPayment.can_pay_now(game, draft.pid, due, draft.kind): return true
+	# The mana set aside is the seat's to give (issue #24): in reach.
+	var sources := ManaPlanner.sources(game, draft.pid)
+	sources.append_array(aside_rows(game.players[draft.pid].mana_pool))
+	return not ManaPlanner.plan_from(sources, due.cost, int(due.extra), due.usage).is_empty()
+
+
+# ------------------------------- THE MANA CHOSEN BY HAND (protocol 34) --
+#
+# GITHUB ISSUE #24 AT A LAN TABLE (2026-12-08; the owner: "Yes, protocol
+# 34"). A seat whose cast chooses its mana — Options' `Choose mana by
+# hand`, or Shift+click (DuelScreen._wants_mana_by_hand) — says so on its
+# `submit` (`hand`). The referee keeps the truth, as the local screen
+# keeps it for its own seat (DuelScreen._set_mana_aside): at the first
+# such submit of an announcement the seat's whole pool is SET ASIDE
+# (ManaPool.set_aside_all), where no payment reaches it, and the draft
+# remembers it (`aside`); a source the seat taps after that floats where
+# the cast sees it, and the pool's own mana comes back one colour at a
+# time with the `spend` op ([method spend], ManaPool.take_back). Before
+# each later try, mana the bill cannot use goes back aside
+# (ManaPool.set_aside_excess). Everything aside comes back when the
+# announcement ends — cast, withdrawn, replaced, passed — or when the
+# seat asks to be paid automatically ([method autopay]); a cast held on a
+# cost question keeps it until the question is answered
+# (SgPracticeMatch.settle_aside). The peer is never trusted: `spend` names
+# a colour and a count, refused unless that much of it waits aside for
+# the seat's own open announcement.
+
+const SPEND_NO_CAST := "No spell or ability is waiting for mana you choose."
+const SPEND_TOO_MUCH := "Your mana pool does not hold that much of that mana."
+const SPEND_UNUSABLE := "That mana can't pay for this."
+const SPEND_MALFORMED := "That mana is not understood."
+## The six counts of a view's `presentation.draft.aside`, in this order.
+const ASIDE_ORDER: Array[int] = [Mtg.ManaColor.W, Mtg.ManaColor.U, Mtg.ManaColor.B,
+	Mtg.ManaColor.R, Mtg.ManaColor.G, Mtg.ManaColor.C]
+## Where [method aside_rows]' unit numbers start, clear of the pool's own
+## (DuelScreen.ASIDE_UNIT_BASE's number).
+const ASIDE_UNIT_BASE := 200000
+
+
+## Does the open announcement hold [param pid]'s mana aside?
+func holds_aside(pid: int) -> bool:
+	return not draft.is_empty() and int(draft.pid) == pid and bool(draft.get("aside", false))
+
+
+## Set the seat's mana aside for the cast it pays by hand: the whole pool
+## the first time, after that what the bill cannot use. A seat whose mana
+## pays by substitution (Sunglasses of Urza, North Star) keeps what it
+## gave: the substitution decides what pays (the local screen's rule).
+func _set_aside(pid: int) -> void:
+	var player := game.players[pid]
+	if not bool(draft.get("aside", false)):
+		player.mana_pool.return_aside()
+		player.mana_pool.set_aside_all()
+		draft["aside"] = true
+		return
+	if not player.mana_substitutions.is_empty() or player.any_color_spells > 0: return
+	var due := payment(int(draft.get("count", 1)))
+	if not due.is_empty():
+		player.mana_pool.set_aside_excess(due.cost, int(due.extra), due.usage)
+
+
+## Give back everything the open announcement holds aside.
+func return_aside() -> void:
+	if draft.is_empty() or not bool(draft.get("aside", false)): return
+	var pid := int(draft.pid)
+	if pid >= 0 and pid < game.players.size():
+		game.players[pid].mana_pool.return_aside()
+	draft.erase("aside")
+
+
+## `spend`: give the cast [param count] of the [param color] mana that
+## waits aside — UNTRUSTED input, typed here as well as on the wire. Mana
+## restricted to a use the payment qualifies for comes back first
+## (ManaPool.take_back); "" or the refusal, and a refusal moves nothing.
+func spend(pid: int, color: Variant, count: Variant) -> String:
+	if not SgProtocol.spend_color(color) or not SgProtocol.integer(count, 1, 1000000):
+		return SPEND_MALFORMED
+	if not holds_aside(pid) or draft.kind == "mana": return SPEND_NO_CAST
+	if game.awaiting_choice != null: return "Answer the pending question first."
+	var pool := game.players[pid].mana_pool
+	if int(count) > pool.aside_of(int(color)): return SPEND_TOO_MUCH
+	var due := payment(int(draft.get("count", 1)))
+	if due.is_empty(): return "This action has no mana payment."
+	var given := 0
+	for unit in int(count):
+		if not pool.take_back(int(color), due.usage): break
+		given += 1
+	return "" if given > 0 else SPEND_UNUSABLE
+
+
+## What [param pool] holds aside, [constant ASIDE_ORDER]'s six counts.
+static func aside_counts(pool: ManaPool) -> Array:
+	var out: Array = []
+	for color in ASIDE_ORDER: out.append(pool.aside_of(color))
+	return out
+
+
+## The mana [param pool] holds aside, as floating planner rows, each under
+## the use it came restricted to (DuelScreen._aside_rows' rows).
+static func aside_rows(pool: ManaPool) -> Array:
+	var rows: Array = []
+	var buckets := pool.aside_buckets()
+	for home in buckets:
+		for color in buckets[home]:
+			for unit in int(buckets[home][color]):
+				rows.append([null, ASIDE_UNIT_BASE + rows.size(), int(color), 1, 0, String(home), 0, 0])
+	return rows
 
 
 ## Hidden-zone questions disclose only the rule-authorized list, sorted by

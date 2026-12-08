@@ -71,7 +71,8 @@ func _hand_handle(seat: int) -> String:
 
 
 func test_the_wire_is_still_protocol_33() -> void:
-	assert_eq(SgProtocol.VERSION, 33, "a v33 peer from the published release still plays this one")
+	# Protocol 34 (issue #24) moved the version on; the op is unchanged.
+	assert_eq(SgProtocol.VERSION, 34, "34 since the mana chosen by hand at a LAN table")
 	var mark := {"op": "mana_mark", "card": "c1", "on": false}
 	assert_true(SgProtocol.valid({"v": SgProtocol.VERSION, "type": "command", "seq": 5, "room": "r1",
 		"revision": 0, "action": mark}), "the op is the one the published release sends")

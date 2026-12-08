@@ -278,9 +278,10 @@ func test_protocol_21_carries_the_deck_rule_and_refuses_the_old_host_shape() -> 
 	# download. 31 (Pack 10, 2026-11-06): the library top a seat may see
 	# (`library_top`) and each face's `zone_playable`. 32 (2026-11-17): an
 	# optional stamp key and an optional room-view seat pair. 33
-	# (2026-11-30): the `mana_mark` op and the seat's `mana_marks`.
-	assert_eq(SgProtocol.VERSION, 33)
-	assert_eq(SgProtocol.SUBPROTOCOL, "sgmanalink-local-v33")
+	# (2026-11-30): the `mana_mark` op and the seat's `mana_marks`. 34
+	# (2026-12-08): a submit's `hand`, the `spend` op and the draft's `aside`.
+	assert_eq(SgProtocol.VERSION, 34)
+	assert_eq(SgProtocol.SUBPROTOCOL, "sgmanalink-local-v34")
 	assert_eq(SgLanDiscovery.MAX_PACKET, 16384, "room for the certificate inside an open advert")
 	var message := func(action: Dictionary) -> Dictionary:
 		return {"v": SgProtocol.VERSION, "type": "command", "seq": 1, "room": "", "revision": 0, "action": action}

@@ -12,9 +12,10 @@ extends GutTest
 var screen: DuelScreen
 var _next_id := 93300
 
-## What of an entry that slid under the next must still show — its
-## caption's first line ([constant DuelScreen.ChainColumn.MIN_SHOWN]).
-const MIN_SHOWN := 18.0
+## What of an entry covered by the next must still show — its card's name
+## bar, as a covered card in a land pile shows it (issue #23, the pile:
+## [constant DuelScreen.ChainColumn.NAME_BAR]).
+const MIN_SHOWN := CardPile.OVERLAP
 ## The game's own screen, in logical pixels.
 const SCREEN := Vector2(1280, 800)
 
@@ -83,14 +84,14 @@ func test_six_objects_stay_on_the_screen() -> void:
 			"entry %d ends on the screen (%.0f of %.0f)" % [i, rect.end.y, foot])
 
 
-func test_the_top_of_the_chain_shows_whole_and_the_others_keep_their_captions() -> void:
+func test_the_top_of_the_chain_shows_whole_and_the_others_keep_their_name_bars() -> void:
 	var entries := await _chain(6)
 	for i in entries.size() - 1:
 		var shown := entries[i + 1].position.y - entries[i].position.y
 		if entries[i + 1].position.y > entries[i].position.y + entries[i].size.y:
-			continue   # the next one stands apart (past the Situation Bar)
+			continue   # the next one stands apart
 		assert_gte(shown, MIN_SHOWN - 0.5,
-			"entry %d keeps its caption in sight under entry %d" % [i, i + 1])
+			"entry %d keeps its name bar in sight under entry %d" % [i, i + 1])
 	# The last child draws last, over all the others, and nothing comes
 	# after it: whole by construction — and on the screen.
 	var last := entries[-1].get_global_rect()
@@ -123,19 +124,17 @@ func test_the_empty_column_takes_no_click_from_the_board() -> void:
 		"the column runs the screen's height: its empty part is the board's")
 
 
-## The arithmetic on its own: while they fit nothing slides; once they do
-## not, the bottom comes up to the foot, and an entry that would cross
-## the band starts below it.
-func test_the_column_places_entries_round_the_band() -> void:
+## The arithmetic on its own (issue #23, the pile): no entry ever crosses
+## the band — the pile hangs from the top while it ends above it, and
+## rises rather than cross it.
+func test_the_column_keeps_the_pile_above_the_band() -> void:
 	var column: Variant = screen._chain_box
-	if not column.has_method("place"):
-		fail_test("the chain is no column that places its entries")
+	if not column.has_method("pile"):
+		fail_test("the chain is no pile")
 		return
-	var heights: Array[float] = [160.0, 132.0, 160.0]
-	var tops: Array[float] = []
-	var band := Vector2(220.0, 270.0)
-	var bottom: float = column.place(heights, band, 0.0, tops)
-	assert_eq(tops[0], 0.0)
-	assert_eq(tops[1], 270.0, "the second would cross the band: it starts below it")
-	assert_eq(tops[2], 270.0 + 132.0 + 6.0, "the gap while they fit")
-	assert_eq(bottom, tops[2] + 160.0)
+	var heights: Array[float] = [106.0, 106.0, 126.0]
+	var strips: Array[float] = [17.0, 17.0, 17.0]
+	assert_eq(column.pile(heights, strips, 220.0, -114.0), Vector2(0.0, 0.0),
+		"160 tall: hangs from the top, above the band at 220")
+	assert_eq(column.pile(heights, strips, 150.0, -114.0), Vector2(0.0, -10.0),
+		"the band at 150: it rises 10 rather than cross it")

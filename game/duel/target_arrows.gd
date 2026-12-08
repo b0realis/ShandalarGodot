@@ -85,6 +85,15 @@ var _abilities: Dictionary = {}
 ## chain longer than the screen — springs from the band while it shows,
 ## and not from the hand window it left long ago.
 var chain_anchor: Control = null
+## The Spell Chain's column ([member DuelScreen._chain_box]; issue #23,
+## 2026-12-08). The chain is a PILE now: an entry under the next one shows
+## only its card's name bar, and the arrows ride UNDER the chain (z 35
+## against its 80), so an arrow from the middle of a covered card surfaced
+## from under the NEXT entry and read as that one's. An end on a covered
+## entry touches its name bar instead, at the side facing the other end
+## ([method resolved_arrows]). Anything answering `strip_of(node)` with a
+## rect (empty: not covered) will do; null leaves every arrow as it was.
+var chain_column: Control = null
 
 
 func _init() -> void:
@@ -353,12 +362,45 @@ func _resolve(anchor: Variant, edge: int) -> Variant:
 func resolved_arrows() -> Array:
 	var out: Array = []
 	for link in _links:
-		var from_pt: Variant = _resolve(link["from"], link["from_edge"])
-		var to_pt: Variant = _resolve(link["to"], link["to_edge"])
+		var from_bar := _covered_bar(link["from"])
+		var to_bar := _covered_bar(link["to"])
+		var from_pt: Variant = from_bar.get_center() if from_bar.has_area() \
+			else _resolve(link["from"], link["from_edge"])
+		var to_pt: Variant = to_bar.get_center() if to_bar.has_area() \
+			else _resolve(link["to"], link["to_edge"])
 		if from_pt == null or to_pt == null:
 			continue
+		# Each covered end at the side of its name bar that faces the other.
+		if from_bar.has_area():
+			from_pt = _bar_side(from_bar, to_pt)
+		if to_bar.has_area():
+			to_pt = _bar_side(to_bar, from_pt)
 		out.append({"from": from_pt, "to": to_pt, "color": link["color"]})
 	return out
+
+
+## The name bar of the covered chain entry [param anchor] stands for, on
+## the screen ([member chain_column]); an empty rect for anything else.
+func _covered_bar(anchor: Variant) -> Rect2:
+	if chain_column == null or not is_instance_valid(chain_column) \
+			or not chain_column.has_method("strip_of"):
+		return Rect2()
+	var widget: Variant = null
+	if anchor is int:
+		widget = _cards.get(anchor)
+	elif anchor is Control:
+		widget = anchor
+	if not is_instance_valid(widget) or not (widget is Node):
+		return Rect2()
+	var bar: Variant = chain_column.call("strip_of", widget)
+	return bar if bar is Rect2 else Rect2()
+
+
+## The point on [param bar]'s left or right end, at its middle height,
+## that faces [param toward].
+static func _bar_side(bar: Rect2, toward: Vector2) -> Vector2:
+	var x := bar.end.x if toward.x >= bar.get_center().x else bar.position.x
+	return Vector2(x, bar.get_center().y)
 
 
 # --------------------------------------------------------------- drawing --

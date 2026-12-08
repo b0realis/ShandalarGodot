@@ -190,6 +190,25 @@ func _ready() -> void:
 	UiChrome.shadowed_button(shuffle)
 	content.add_child(shuffle)
 
+	# [1997] CHOOSING THE MANA (GitHub issue #24): the 1997 click, which
+	# waits for the player to choose the mana, beside the double-click that
+	# pays automatically. Off unless chosen ([method
+	# Settings.choose_mana_by_hand]); the next cast reads it.
+	var by_hand := CheckButton.new()
+	by_hand.name = "ChooseManaByHand"
+	by_hand.text = "Choose mana by hand"
+	by_hand.tooltip_text = "As in 1997, a single click on a spell or " \
+		+ "ability waits while you choose the mana that pays for it: tap " \
+		+ "lands, or click colors in your mana pool. A double-click pays " \
+		+ "automatically. Off: mana already in your pool pays first. " \
+		+ "Shift+click a spell or ability to choose its mana once, whatever " \
+		+ "this switch says."
+	by_hand.button_pressed = Settings.choose_mana_by_hand()
+	by_hand.toggled.connect(func(on: bool) -> void:
+		Settings.set_value(Settings.CHOOSE_MANA, on))
+	UiChrome.shadowed_button(by_hand)
+	content.add_child(by_hand)
+
 	_add_rules_section(content)
 
 	content.add_child(UiChrome.body_label("AI pace in duels (seconds/action):"))

@@ -1146,6 +1146,18 @@ static func cursor_color_name() -> String:
 static func cursor_color() -> Color:
 	return CURSOR_COLORS[cursor_color_name()]
 
+## [1997] `Choose mana by hand` on the Options screen (GitHub issue #24,
+## 2026-12-08): a single click on a spell or ability waits for the player to
+## choose the mana that pays it, as the 1997 click did (the duel screen's
+## PAYING mode); a double-click pays automatically. Off by default: off,
+## floating mana pays first, as it always has here. Shift+click chooses the
+## mana once whatever this says.
+const CHOOSE_MANA := "choose_mana_by_hand"
+
+## Whether a single click chooses the mana ([constant CHOOSE_MANA]).
+static func choose_mana_by_hand() -> bool:
+	return bool(get_value(CHOOSE_MANA, false))
+
 ## Seconds between AI actions in vs-AI play (demo mode has its own knob
 ## on the battle-setup screen).
 static func ai_pace() -> float:

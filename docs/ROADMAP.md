@@ -23628,6 +23628,51 @@ push". It holds the robustness campaign of 2026-12-07, whose notes moved
 there from 0.70.26's. LAN stays protocol 33, saves v9 (the Hall's `.bak`
 is a new file beside it); `SgCompatibility.RULES_REVISION` is unchanged.
 
+## 2026-12-08 — GitHub issues #23–#28 and the dungeon cards (0.70.27)
+
+One player's six GitHub reports of 2026-12-08 and a question; the owner:
+"Check github issues and lets fix all!" Six fixers with files of their
+own, each test-first; folded into 0.70.27, which was not released.
+
+- **#24, paying by hand**: floating mana always paid first, so a Dark
+  Ritual's three black all went into one Hypnotic Specter. The owner chose
+  1997's single click as an Options switch, **Choose mana by hand** (off by
+  default, `choose_mana_by_hand`): a single click on a spell or ability
+  waits for the mana you choose — lands tapped, or the pool's colors
+  clicked (a double-click gives all of a color; the pool menu's Spend 1
+  mana is live then) — and a double-click on the card pays automatically.
+  The owner added Shift+click, which chooses the mana once whatever the
+  switch says. The pool keeps the mana not yet given set aside inside
+  itself (`ManaPool.ASIDE`), so no payment can reach it; Escape, a cast
+  made, cancelled or replaced, and a pass all give it back. At a LAN table
+  too ("Yes, protocol 34"): `submit` may carry `hand`, a new `spend` op
+  gives the pool's mana, the referee refuses what the seat's real pool
+  cannot give, and the view names what waits aside. A protocol 33 build
+  is told the versions differ.
+- **#23, the Spell Chain**: mockups, the owner picked D. Older entries lie
+  under the newest by their name bars, as a pile of lands does; a run of
+  the same activation is one entry marked ×N; pointing at a covered entry
+  lifts it and its target arrows; the pad walks the name bars.
+- **#25**: a click on the map mid-walk no longer steps back to the tile
+  just left unless the new way begins there.
+- **#26**: the panel's Map button opens the map over a town (and closes
+  it); the Hero button opens the hero's stats there too (the owner: yes).
+- **#27**: Save / Load has a Save button beside the slot's name (the
+  owner's pick A), and Done saves a typed name before it closes.
+- **#28**: a trader's cards, a castle's picks and every list of cards to
+  choose from are by name; Sort lists a trader's by mana value, color,
+  type, power, toughness or set (for the session).
+- **The dungeon cards**: Campaign Settings' All cards offered by traders is
+  off by default, and off, no shop, trader or reward offers the 28 dungeon
+  treasures (a guard test pins it). The owner kept 1997's other roads to
+  them: a lair's rare of any kind may be one, the Tusk Guardian gives Ivory
+  Tower, and copies and ante swaps stay.
+
+LAN is protocol 34 (`SgProtocol.VERSION`); saves stay v9;
+`SgCompatibility.RULES_REVISION` is unchanged (the protocol moves the
+build's fingerprint). Notes: `docs/adventure-implementation-notes.md`,
+"Follow-up: GitHub issues #25–#28 and the dungeon cards".
+
 ## Standing quality gates
 
 - `./run_tests.sh` green on every commit; new code ships with tests.

@@ -173,10 +173,20 @@ func test_a_place_s_pane_holds_the_world() -> void:
 	assert_true(screen.modal(), "the town's pane holds the screen")
 	var at := player.position
 	# The panel's parts, clicked: nothing.
+	# But the Map button, as M: the map over a town's own pane, the town
+	# back as it closes (issue #26; tests/ui/test_c1208i_fworld_town_map.gd).
 	await _click_node(hud.buttons["Map"] as Control)
-	assert_false(_map().visible, "no map under the town's pane")
+	assert_true(_map().visible, "the map over the town's pane (#26)")
+	await _key(KEY_ESCAPE)
+	assert_false(_map().visible, "closed")
+	assert_true(screen.town_on_top(), "the town again")
+	# And the Hero button, as F5: the hero's pane over the town's pane, the
+	# town back as it closes (tests/ui/test_c1208i_fworld_town_map.gd).
 	await _click_node(hud.buttons["Hero"] as Control)
-	assert_false(hud.hero_shown(), "no hero's pane behind it")
+	assert_true(hud.hero_shown(), "the hero's pane over the town's pane")
+	await _key(KEY_F5)
+	assert_false(hud.hero_shown(), "closed")
+	assert_true(screen.town_on_top(), "the town again")
 	await _click_node(hud.buttons["Clues"] as Control)
 	assert_false(screen.clues_shown(), "no clues behind it")
 	await _click_node(hud.buttons["Help"] as Control)

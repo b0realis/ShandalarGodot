@@ -15,9 +15,10 @@ extends GutTest
 ## the Phase Bar's one centre band already holds the Combat window's icon
 ## [ours]. A fresh chain opens again, as a fresh attack opens its window.
 ##
-## And the overflow (c12 h4-2 left it): the column slides its entries under
-## one another down to [constant DuelScreen.ChainColumn.MIN_SHOWN] each; a
-## chain longer than even that ran off the foot of the screen, the object
+## And the overflow (c12 h4-2 left it): the column slid its entries under
+## one another down to their captions' first lines (a pile of name bars
+## since issue #23); a chain longer than even that ran off the foot of the
+## screen, the object
 ## that resolves NEXT — the last — first. Now the oldest go under the band
 ## instead, and the band counts them.
 

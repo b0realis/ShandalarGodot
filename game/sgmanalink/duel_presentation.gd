@@ -409,6 +409,10 @@ static func build(m: SgPracticeMatch, pid: int, view: Dictionary) -> Dictionary:
 		var d := m.actions.draft
 		result.draft = {"card": m._handle(pid, d.card), "kind": d.kind, "index": d.index, "x": d.x, "mode": d.mode,
 			"reachable": m.actions.payment_reachable()}
+		# Protocol 34: the seat's floating mana its cast paid by hand has
+		# not been given yet (issue #24) — its mana panel shows these.
+		if m.actions.holds_aside(pid):
+			result.draft.aside = SgDuelActions.aside_counts(m.game.players[pid].mana_pool)
 	return result
 
 

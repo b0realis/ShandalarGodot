@@ -593,7 +593,13 @@ static func presentation(value: Variant) -> bool:
 		if not target is Dictionary or not SgProtocol.exact(target, ["token", "ref"]) \
 			or not SgProtocol.short_text(target.token, 16) or not target_reference(target.ref): return false
 	if not value.draft is Dictionary: return false
-	if not value.draft.is_empty() and (not SgProtocol.exact(value.draft, ["card", "kind", "index", "x", "mode", "reachable"]) \
+	# Protocol 34: the mana a cast paid by hand holds aside, six counts
+	# (SgDuelActions.ASIDE_ORDER), only while it holds any for this seat.
+	var draft_keys := ["card", "kind", "index", "x", "mode", "reachable"]
+	if value.draft.has("aside"):
+		draft_keys.append("aside")
+		if not numbers(value.draft.aside, 6) or value.draft.aside.size() != 6: return false
+	if not value.draft.is_empty() and (not SgProtocol.exact(value.draft, draft_keys) \
 		or not value.draft.reachable is bool \
 		or not SgProtocol.short_text(value.draft.card, 16) or value.draft.kind not in ["spell", "ability", "mana"] \
 		or not SgProtocol.integer(value.draft.index, 0, 63) or not SgProtocol.integer(value.draft.x, 0, 1000) \

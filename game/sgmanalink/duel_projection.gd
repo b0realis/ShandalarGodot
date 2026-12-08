@@ -129,7 +129,16 @@ func ingest(room: Dictionary) -> void:
 		p.deck_names.assign(room.deck.cards if pid == 0 and not room.deck.is_empty() else [])
 		p.mana_pool.clear()
 		var colors := [Mtg.ManaColor.W, Mtg.ManaColor.U, Mtg.ManaColor.B, Mtg.ManaColor.R, Mtg.ManaColor.G, Mtg.ManaColor.C]
-		for i in 6: p.mana_pool.add(colors[i], int(dto.mana_colors[i]))
+		# THE MANA SET ASIDE (protocol 34, issue #24): this seat's cast paid
+		# by hand has not been given it yet, so it waits under the pool's
+		# aside key, as at a local table — counted in the readouts, out of
+		# every payment's reach, shown on the mana panel while the cast
+		# waits (DuelScreen._picks_from_pool). Never more than floats.
+		var aside: Array = presentation.draft.get("aside", []) if pid == 0 else []
+		for i in 6:
+			var held := clampi(int(aside[i]), 0, int(dto.mana_colors[i])) if aside.size() == 6 else 0
+			p.mana_pool.add(colors[i], int(dto.mana_colors[i]) - held)
+			if held > 0: p.mana_pool.add_restricted(colors[i], held, ManaPool.ASIDE)
 		p.battlefield.assign(_zone(dto.battlefield, Mtg.Zone.BATTLEFIELD))
 		# Phased out under this seat's control (Pack 8): on the table, not
 		# on the battlefield list (CR 702.26b) — DuelScreen._table_cards.

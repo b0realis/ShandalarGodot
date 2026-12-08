@@ -96,8 +96,9 @@ func _tapped_lands(pid := 1) -> Array:
 # =============================================================== the wire ==
 
 func test_protocol_33_carries_the_op() -> void:
-	assert_eq(SgProtocol.VERSION, 33, "a new op an older 32 build would drop the guest over")
-	assert_eq(SgProtocol.SUBPROTOCOL, "sgmanalink-local-v33")
+	# 34 (issue #24, test_c1208i_flan_referee) keeps the op as 33 sent it.
+	assert_gte(SgProtocol.VERSION, 33, "a new op an older 32 build would drop the guest over")
+	assert_eq(SgProtocol.SUBPROTOCOL, "sgmanalink-local-v%d" % SgProtocol.VERSION)
 	assert_true(SgProtocol.subprotocols().has("sgmanalink-local-v32"),
 		"a 32 build is told, not hung up on")
 	assert_eq(SgProtocol.FIELDS.get("mana_mark"), ["card", "on"])

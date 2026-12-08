@@ -215,6 +215,7 @@ func test_a_list_of_the_base_games_size_fills_at_once() -> void:
 	_narrow(list, "")
 	assert_true(_all_right(list), "widened at once")
 	assert_eq(list.names().size(), 300)
-	var sorted := list.names().duplicate()
-	sorted.sort()
-	assert_eq(list.names(), sorted, "in the order of their names, as before")
+	# By name as the traders list them (issue #28: case and accents folded,
+	# CardTradePane.by_name), no longer by the raw code points.
+	var sorted := CardTradePane.by_name(list.names())
+	assert_eq(list.names(), sorted, "in the order of their names")

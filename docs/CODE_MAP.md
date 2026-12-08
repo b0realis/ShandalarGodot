@@ -509,6 +509,58 @@ Version 0.70.11, Android version code 70011; `docs/releases/0.70.11.md`,
   `DuelScreen._drop_departed_mana_marks`. Tests:
   `tests/**/test_c1127k_lanmark_*.gd`.
 
+## 0.70.27 (2026-12-08) — GitHub issues #23–#28 and the dungeon cards
+
+One player's reports; `docs/adventure-implementation-notes.md`, "Follow-up: GitHub
+issues #25–#28 and the dungeon cards"; ROADMAP, "GitHub issues #23–#28".
+
+- Choose mana by hand (#24): `Settings.CHOOSE_MANA` (`choose_mana_by_hand`, off and
+  absent by default), `Settings.choose_mana_by_hand()`; the Options CheckButton
+  `ChooseManaByHand` after Shuffle animation. `ManaPool.ASIDE` (`"_aside"`, and
+  `"_aside:K"` for a restricted bucket K) keeps set-aside mana inside the pool where no
+  payment reaches it: `set_aside_all`, `take_back(color, usage_keys)`, `return_aside`,
+  `aside_of`, `aside_buckets`, `has_aside`, `set_aside_excess(cost, x, usage_keys)`,
+  `is_aside_key`. `DuelScreen._wants_mana_by_hand(shift)` (the switch, or Shift on the
+  click or the menu that recorded it), `_paying_by_hand`, `_set_mana_aside`,
+  `_return_mana_aside`, `_picks_from_pool`, `_give_floating(color, every)`,
+  `_give_artifact_mana`, `_on_mana_input` (a pool row clicked; a double-click gives all
+  of it), `POOL_ROWS`, `POOL_PICK_TOOLTIP`; `@MENU_MANAPOOL`'s Spend 1 mana is live only
+  then (`CardMenu`). Tests: `tests/unit/test_c1208i_fmana_pool.gd`,
+  `tests/ui/test_c1208i_fmana_choose.gd`.
+- The same at a LAN table, protocol 34: `SgProtocol` `VERSION` 34, `submit`'s optional
+  `hand`, the `spend` op (`color`, `count`; `SPEND_COLORS`, `spend_color`);
+  `SgDuelActions.submit(pid, values, hand)`, `spend`, `holds_aside`, `return_aside`,
+  `aside_counts`, `aside_rows` and its four refusals (`SPEND_*`);
+  `SgPracticeMatch.settle_aside` around every op; the view's `presentation.draft.aside`
+  (`SgDuelPresentation`, checked in `SgViewProtocol`, capped in `SgDuelProjection`);
+  `SgDuelView` overrides the screen's `_wants_mana_by_hand`, `_paying_by_hand`,
+  `_picks_from_pool`, `_give_floating`, `_clear_pending`. Tests:
+  `tests/ui/test_c1208i_flan_table.gd`, `tests/unit/test_c1208i_flan_referee.gd`.
+- The Spell Chain as a pile (#23): `DuelScreen.ChainColumn` lays covered entries by
+  their name bars (`NAME_BAR` = `CardPile.OVERLAP`; `pile`, `covered_strip`,
+  `band_of`, `body_of`), lifts one under the pointer or the focus (`lift_at`, `lifted`,
+  `strip_of`), and marks the name bars as pad targets (`NAME_BAR_TARGET`,
+  `_mark_name_bar`, `_link_focus`); `DuelScreen._dress_chain_runs`, `_same_chain_run`,
+  `_chain_run_chip` (`CHAIN_RUN_CHIP`, "×N"); `TargetArrows.chain_column` aims a
+  covered entry's arrows from its name bar (`_covered_bar`, `_bar_side`). Tests:
+  `tests/ui/test_c1208i_fstack_chain_pile.gd`, `_runs.gd`, `_arrows.gd`, `_pad.gd`.
+- The walk (#25): `HeroWalk.plan(target, start)`, `_on_or_back` (the way from the tile
+  ahead whenever it is no longer than the one beginning behind the hero), `_cost`. Test:
+  `tests/unit/test_c1208i_fworld_walk_on.gd`.
+- A town's Map and Hero (#26): `WorldScreen.PaneShield` lets the panel's Map and Hero
+  buttons through (`_shield_hole`) while `town_on_top()`; `_map_button` opens
+  `map_in_town()`, `_hero_button` `hero_in_town()`. Test:
+  `tests/ui/test_c1208i_fworld_town_map.gd`.
+- Save / Load's Save button (#27): `SaveSlotsPane` `SaveName` button beside the name
+  box (`_save_button`), `save_typed()`, `typed()`, `close_list()` (Done saves a typed
+  name). Test: `tests/ui/test_c1208i_fsave_save_button.gd`.
+- Lists by name (#28): `CardTradePane.by_name(names)` (by `DeckFilter.fold`),
+  `in_order(rows, order)`, `enum Sort`, `SORT_WORDS`, `sort_by` (the session's),
+  `set_sort`, `remember_sort`, `color_rank`, `type_rank`; `CastleWinPane` and
+  `CardListPane._fill` by name. The dungeon cards stay out of shops, traders and
+  rewards while All cards offered by traders is off. Tests:
+  `tests/ui/test_c1208i_ftrade_sort.gd`, `tests/unit/test_c1208i_ftrade_treasures.gd`.
+
 ## 0.70.27 (2026-12-08) — the robustness campaign of 2026-12-07 over the whole game, weighted to what is new since v0.70.20
 
 Version 0.70.27, Android version code 70027; `docs/releases/0.70.27.md`.

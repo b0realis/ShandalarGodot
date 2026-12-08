@@ -100,7 +100,10 @@ const HAND: Array[Dictionary] = [
 ## that mana one at a time. To use all of a particular color,
 ## double-click in the area representing that color."*
 ##
-## ALL SEVEN SPENDS ARE GREYED, and this is the honest reason: in the
+## ALL SEVEN SPENDS ARE GREYED — except while a cast paid by hand waits
+## for its mana (Choose mana by hand or Shift+click, issue #24:
+## [method DuelScreen._open_mana_menu] makes them live, each giving the
+## waiting cast one mana of its color). Outside that the reason holds: in the
 ## original the player pays a cost mana by mana, and `Spend 1 mana: %s` is
 ## how one goes in. Our engine settles a cost in one call inside
 ## [method MtgGame.cast_spell] — there is no half-paid spell for a mana to

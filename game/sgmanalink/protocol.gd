@@ -48,8 +48,18 @@ extends RefCounted
 ## A 32 host dropped a guest over the unknown op and a 32 guest refused the
 ## view over the unknown key, so the version moved; 32 is still named
 ## ([method subprotocols]), so a 32 build is told, not hung up on.
-const VERSION := 33
-const SUBPROTOCOL := "sgmanalink-local-v33"
+## 34 (2026-12-08, GitHub issue #24): a seat CHOOSES THE MANA of its own
+## waiting cast (Options' `Choose mana by hand`, or Shift+click). Its
+## `submit` may say so (`hand`, optional, only ever true): the referee then
+## sets that seat's floating mana aside, where no payment reaches it, and
+## the mana the seat gives the cast pays it — a source tapped with `mana`,
+## or the pool's mana one colour at a time with the new `spend` op
+## (`color`, one Mtg.ManaColor flag; `count`, how many of it, at most what
+## is set aside). The seat's view names what waits aside
+## (`presentation.draft.aside`, optional: [W, U, B, R, G, C]). A 33 host
+## dropped a guest over the unknown key and op, so the version moved.
+const VERSION := 34
+const SUBPROTOCOL := "sgmanalink-local-v34"
 ## THE OPEN TABLE (2026-09-18): a table is hosted with a deck rule — "own"
 ## (everyone brings a deck) or "fixed" (the host's deck is dealt to both).
 const DECK_RULES := ["own", "fixed"]
@@ -70,6 +80,7 @@ const FIELDS := {
 	"discard_special": ["card"],
 	"order": ["play"], "mana": ["card", "index"],
 	"mana_mark": ["card", "on"],
+	"spend": ["color", "count"],
 	"autopay": ["excluded", "count"],
 	"autoprepare": ["card", "kind", "index", "mode", "excluded", "count"],
 	"remove_guest": [],
@@ -265,6 +276,8 @@ static func valid(message: Dictionary) -> bool:
 	# that says nothing opens the standard table.
 	if op == "host" and action.has("rules"): keys.append("rules")
 	if op == "mana" and action.has("color"): keys.append("color")
+	# Protocol 34: a submit that chooses its mana by hand (issue #24).
+	if op == "submit" and action.has("hand"): keys.append("hand")
 	if not exact(action, keys):
 		return false
 	if op.begins_with("t_") and not token(action.event): return false
@@ -294,7 +307,10 @@ static func valid(message: Dictionary) -> bool:
 		"prepare":
 			return short_text(action.card, 16) and action.kind in ["spell", "ability", "mana"] \
 				and integer(action.index, 0, 63) and integer(action.x, 0, 1000) and integer(action.mode, 0, 63)
+		"spend": return spend_color(action.color) and integer(action.count, 1, 1000000)
 		"submit":
+			if action.has("hand") and not action.hand is bool:
+				return false
 			if not action.targets is Array or action.targets.size() > MAX_CARDS:
 				return false
 			for target in action.targets:
@@ -335,6 +351,16 @@ static func valid(message: Dictionary) -> bool:
 				if op == "damage" and not integer(pair[1], 0, 1000000):
 					return false
 	return true
+
+
+## The six colours of mana a `spend` may name (protocol 34): one
+## Mtg.ManaColor flag, never a mask.
+const SPEND_COLORS: Array[int] = [Mtg.ManaColor.W, Mtg.ManaColor.U, Mtg.ManaColor.B,
+	Mtg.ManaColor.R, Mtg.ManaColor.G, Mtg.ManaColor.C]
+
+
+static func spend_color(value: Variant) -> bool:
+	return integer(value, 1, 32) and SPEND_COLORS.has(int(value))
 
 
 static func names(value: Variant, maximum: int) -> bool:
