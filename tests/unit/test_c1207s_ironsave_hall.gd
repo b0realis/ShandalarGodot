@@ -99,8 +99,18 @@ func test_saves_not_begun_are_written_whole_by_the_frame_that_waits() -> void:
 	player.save_later(path)
 	player.save_later(path)
 	player.save_later(path)
-	assert_eq(AdventurePlayer._later.size(), 3)
-	assert_eq(AdventurePlayer._later[2].task, -1, "control: the last not begun")
+	# A FAST WORKER MAY HAVE FINISHED THE FIRST ALREADY (CI run 48103502485,
+	# 2026-12-08: the queue held 2, not 3): the pump then began the next one
+	# as the third was handed over. What this test needs is a save still
+	# waiting its turn, so hand over more until one is — read from the
+	# queue, not assumed from the clock.
+	var more := 0
+	while (AdventurePlayer._later.is_empty() or AdventurePlayer._later.back().task != -1) \
+			and more < 50:
+		player.save_later(path)
+		more += 1
+	assert_gt(AdventurePlayer._later.size(), 1, "control: one at work and one waiting")
+	assert_eq(AdventurePlayer._later.back().task, -1, "control: the last not begun")
 	AdventurePlayer.finish_saves()
 	assert_false(AdventurePlayer.saves_pending())
 	assert_eq(_count_at(path), player.save_count, "the last save is the file")
