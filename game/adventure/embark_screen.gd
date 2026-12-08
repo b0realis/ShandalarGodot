@@ -1634,7 +1634,7 @@ func _build_buttons() -> Control:
 	row.add_theme_constant_override("separation", 16)
 	leave_button = UiChrome.menu_button("Leave", Vector2(180, 46))
 	leave_button.name = "Leave"
-	leave_button.tooltip_text = "Back to the main menu. Your choices are kept for next time only when you embark."
+	leave_button.tooltip_text = "Back to the main menu. Your handicaps and Ironman are kept; your other choices are kept for next time only when you embark."
 	leave_button.pressed.connect(leave)
 	row.add_child(leave_button)
 	# THE WORLD'S SEED, beside the button that makes the world. The 1997
@@ -2497,6 +2497,15 @@ func leave() -> void:
 	setup.remember_handicaps(_ironman_chosen)
 	if is_inside_tree() and get_tree().current_scene == self:
 		get_tree().change_scene_to_file("res://game/main.tscn")
+
+
+## THE GAME CLOSED ON THE EMBARK — the window's X, Alt+F4, Cmd+Q, a
+## handheld's Exit, a phone's Home (the app paused, which the system may end
+## with no further word): the handicaps and the Ironman set are kept as
+## [method leave] keeps them (the robustness campaign of 2026-12-07, RS-6).
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED:
+		setup.remember_handicaps(_ironman_chosen)
 
 
 ## ESCAPE IS `Leave`, as `Back` is on the battle-setup screen — after a

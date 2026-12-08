@@ -42,6 +42,12 @@ PadControls="*res://game/input/pad_controls.gd"
 ; (ArkOS, a Steam Deck's desktop), never on a desk, Options > On-screen
 ; keyboard; see game/input/screen_keyboard.gd.
 ScreenKeyboard="*res://game/input/screen_keyboard.gd"
+; The engine's text box stops the whole game when it is given many emoji
+; between letters (Godot 4.7.2): every text box's Ctrl+V, Shift+Insert,
+; middle-click and menu Paste that would bring that many go in with the
+; emoji left out; every other paste is the box's own. See
+; game/input/paste_guard.gd and game/input/text_guard.gd.
+PasteGuard="*res://game/input/paste_guard.gd"
 
 [application]
 
@@ -51,7 +57,7 @@ config/name="Shandalar"
 ; Keep integration tests separate from concurrent base and pack checkouts.
 ; This feature is never selected by exported player builds.
 config/name.shandalar_test="Shandalar Integration Tests"
-config/version="0.70.26"
+config/version="0.70.27"
 ; An Android back gesture is Escape (game/lifecycle.gd), never a quit.
 config/quit_on_go_back=false
 config/description="Open-source remake of MicroProse's 1997 Magic: The Gathering (Shandalar), with a modular GDScript MTG rules engine."

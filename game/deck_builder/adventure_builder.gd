@@ -1234,8 +1234,28 @@ func _ask_handicaps(then: Callable) -> bool:
 		remove_barred()
 		if then.is_valid():
 			then.call())
-	dialog.add_button("Edit Deck").pressed.connect(dialog.dismiss)
+	var edit := dialog.add_button("Edit Deck")
+	edit.name = "EditDeck"
+	edit.pressed.connect(dialog.dismiss)
+	var held := get_viewport().gui_get_focus_owner()
+	var hidden := held == null or not held.has_focus(true)
 	_show_dialog(dialog)
+	# THE BOX'S TWO BUTTONS HOLD THE KEYS (the robustness campaign of
+	# 2026-12-07, robshell RS-11): with the keys released, as every window
+	# here releases them, Tab walked the whole builder under the box — 41
+	# controls, Done among them — before Remove These Cards. The two are
+	# each other's neighbours on every side, and Edit Deck, the safe answer
+	# (as Escape is), has the keys — shown as the focus before was shown.
+	for pair in [[remove, edit], [edit, remove]]:
+		var here := pair[0] as Button
+		var other := here.get_path_to(pair[1] as Button)
+		here.focus_neighbor_left = other
+		here.focus_neighbor_right = other
+		here.focus_neighbor_top = other
+		here.focus_neighbor_bottom = other
+		here.focus_next = other
+		here.focus_previous = other
+	edit.grab_focus(hidden)
 	return true
 
 

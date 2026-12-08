@@ -53,10 +53,22 @@ extends RefCounted
 ## file that cannot be read at all is never written over — it is first set
 ## aside as `<file>.bad` (`.bad2` …), as the settings file is
 ## (docs/player-files.md).
+##
+## AND ITS LAST GOOD COPY KEPT (robustness campaign of 2026-12-07, R7): the
+## Hall is rewritten at every Ironman save (its register), and a rename is
+## only as whole as the platform makes it — where one will not go over a
+## file, the old file is taken away first. So each rewrite first copies the
+## Hall as it was, when it reads as a Hall, to `<file>.bak` ([constant
+## BACKUP_TAIL]), as the saves keep theirs; a Hall gone, empty or unreadable
+## is read from its `.bak` ([method _read]) — at most one write behind, so
+## the newest Ironman save still opens — and an unreadable one is still set
+## aside at the next write, never copied to the `.bak`.
 
 ## The file, and where the tests point it.
 const FILE := "user://hall_of_fame.json"
 static var file := FILE
+## The Hall before its last rewrite, beside it: `<file>.bak`.
+const BACKUP_TAIL := ".bak"
 ## The file's own name and version, first in it.
 const FORMAT := "shandalar-hall-of-fame"
 const FORMAT_VERSION := 1
@@ -320,10 +332,29 @@ static func place_of(list: Array, id: String) -> int:
 ## its lines best first ([method _line]), its One-life marks (each one of
 ## [constant ONE_LIFE_STATES] by a word of an id), and whether a file is
 ## there that cannot be read as the Hall (not JSON, another format, a
-## newer version). [param waits]: [method _bytes_at]'s.
+## newer version). [param waits]: [method _bytes_at]'s. A file gone, empty
+## or unreadable: what its `.bak` holds, when that reads as a Hall
+## (`damaged` still the file's own word, so the next write sets it aside);
+## a file read whole: its bytes as `good`, for the next write's `.bak`
+## ([method _write]).
 static func _read(path: String, waits := true) -> Dictionary:
-	var out := {"entries": [] as Array[Dictionary], "one_life": {}, "fallen": [], "ironman": {}, "damaged": false}
 	var bytes := _bytes_at(path, waits)
+	var out := _parsed(bytes)
+	if bytes.is_empty() or bool(out["damaged"]):
+		var backup := _bytes_at(path + BACKUP_TAIL, false)
+		if not backup.is_empty():
+			var kept := _parsed(backup)
+			if not bool(kept["damaged"]):
+				kept["damaged"] = out["damaged"]
+				return kept
+	else:
+		out["good"] = bytes
+	return out
+
+
+## [method _read]'s reading of [param bytes].
+static func _parsed(bytes: PackedByteArray) -> Dictionary:
+	var out := {"entries": [] as Array[Dictionary], "one_life": {}, "fallen": [], "ironman": {}, "damaged": false}
 	if bytes.is_empty():
 		return out
 	var json := JSON.new()
@@ -464,7 +495,8 @@ static func _bytes_at(path: String, waits := true) -> PackedByteArray:
 
 ## THE FILE WRITTEN at [param path]: [param entries] (best first) and the
 ## One-life [param marks], whole or not at all, read back. False when it
-## could not be (the file then as it was).
+## could not be (the file then as it was). The file as it was read, when it
+## read whole (`good` of [param read]), kept first as its `.bak`.
 static func _write(path: String, entries: Array, marks: Dictionary, read := {}) -> bool:
 	# The fallen list and Ironman's register ride along whatever is written
 	# ([param read], the file as it was read): a write of the lines or of
@@ -472,10 +504,15 @@ static func _write(path: String, entries: Array, marks: Dictionary, read := {}) 
 	var bytes := JSON.stringify({"format": FORMAT, "version": FORMAT_VERSION, "about": ABOUT,
 		"entries": entries, "one_life": marks, "fallen": read.get("fallen", []),
 		"ironman": read.get("ironman", {})}, "\t").to_utf8_buffer()
+	var ready := _folder_ready(path.get_base_dir())
+	var good: PackedByteArray = read.get("good", PackedByteArray())
+	if ready and not good.is_empty():
+		# Whole or not at all too; a copy that cannot be written costs only
+		# the copy (the older `.bak` stays).
+		Settings.write_atomically(path + BACKUP_TAIL, good)
 	# Read back as written: never waiting for the saves (the worker's own
 	# write, [method set_ironman_count], comes here too).
-	if not _folder_ready(path.get_base_dir()) or Settings.write_atomically(path, bytes) != OK \
-			or _bytes_at(path, false) != bytes:
+	if not ready or Settings.write_atomically(path, bytes) != OK or _bytes_at(path, false) != bytes:
 		push_warning("HallOfFame: cannot write %s" % path)
 		return false
 	return true

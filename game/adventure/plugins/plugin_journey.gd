@@ -62,8 +62,16 @@ static func act(region: DataRegion, screen: WorldScreen, action: String, place: 
 				return true
 			var config := duel_config(region, player, index)
 			if Ironman.on(player):
-				Ironman.begin_duel(player, {"kind": IronmanDuels.REGION, "id": region.id, "quest": index},
-					IronmanDuels.save_of(screen))
+				# Not written, no duel dealt: the pane it was pressed on again,
+				# the words under its choices (the robustness campaign of
+				# 2026-12-07, R1; [method Ironman.begin_duel]).
+				if not Ironman.begin_duel(player, {"kind": IronmanDuels.REGION, "id": region.id, "quest": index},
+						IronmanDuels.save_of(screen)):
+					var again := show_place(screen, place)
+					if again != null:
+						again.offer(again.place.get("actions", []), WorldScreen.UNSAVED)
+					screen._sync_rest()
+					return true
 			else:
 				screen.autosave()
 			var host := WorldDuels.host(screen, config, config.player_names[1],

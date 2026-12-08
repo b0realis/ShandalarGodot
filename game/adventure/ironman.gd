@@ -24,6 +24,10 @@ extends RefCounted
 ##    count — a `.bak`, a copy kept aside, an old export — or of a fallen
 ##    adventure is refused ([method refusal]). The file can be copied with
 ##    the Hall's own; nothing on a player's own computer can stop that.
+##    One `.bak` opens all the same: the one a crash or a power cut leaves
+##    when the newest save file is there but cannot be read, one save
+##    behind the register (the robustness campaign of 2026-12-07, R3;
+##    [member AdventurePlayer.read_past_damage]).
 ##  - The final battle is "One life" ([member AdventurePlayer.life_rule]).
 
 ## Why an Ironman save does not open ([method refusal]).
@@ -78,14 +82,21 @@ static func written(data: Dictionary, hall_path := "", waits := true) -> void:
 
 ## WHY [param player], just read from a save, may not be played — "" when
 ## it may: an Ironman adventure fallen, or a copy older than its newest
-## save ([method HallOfFame.ironman_count]).
+## save ([method HallOfFame.ironman_count]). THE NEWEST SAVE DAMAGED (the
+## robustness campaign of 2026-12-07, R3: a power cut or a battery run out
+## soon after a save can leave the renamed file empty or zeroed while the
+## Hall's register, written a moment later, holds): its `.bak`, read in its
+## place ([member AdventurePlayer.read_past_damage]), opens when it is
+## exactly one save behind the register — the save before the damaged one;
+## anything older is refused as before.
 static func refusal(player: AdventurePlayer, hall_path := "") -> String:
 	if not on(player):
 		return ""
 	var hero := player.name if player.name != "" else "the hero"
 	if HallOfFame.fallen_id(player.adventure_id, hall_path):
 		return FELL % hero
-	if player.save_count < HallOfFame.ironman_count(player.adventure_id, hall_path):
+	var register := HallOfFame.ironman_count(player.adventure_id, hall_path)
+	if player.save_count < register and not (player.read_past_damage and player.save_count == register - 1):
 		return STALE % hero
 	return ""
 
@@ -94,18 +105,53 @@ static func refusal(player: AdventurePlayer, hall_path := "") -> String:
 ## to settle it as lost): marked in the player, and the save written
 ## through [param save] (the world's own, [method IronmanDuels.save_of]) ON
 ## DISK BEFORE THE DUEL CAN BE PLAYED, so no crash comes between the duel
-## and the mark: handed to the save's worker, it is written while the duel
-## screen is built, and its host waits for it before the duel's first frame
-## ([method WorldDuels._ready]; a riddle's before its answer is taken,
-## [method EncounterPane.answer]) — the smoothness campaign of 2026-12-07:
-## written on the thread that draws, it cost the Duel click a whole save.
-static func begin_duel(player: AdventurePlayer, record: Dictionary, save: Callable) -> void:
+## and the mark — handed to the save's worker (the smoothness campaign of
+## 2026-12-07) and, with [param wait], waited for here ([method
+## mark_written]); a riddle's mark is waited for as its answer is taken
+## instead ([method EncounterPane.answer]), the riddle read meanwhile.
+##
+## A MARK NOT WRITTEN DEALS NO DUEL (the robustness campaign of 2026-12-07,
+## R1: a full disk, a read-only folder or a file another program held, and
+## the duel was dealt all the same, its loss undone by the next start):
+## false — the mark cleared, the duel no longer held — and the holder deals
+## nothing, stays at the choices the duel came from and says [constant
+## WorldScreen.UNSAVED] there. Waiting costs the Duel click the save's time
+## on the worker (a few tens of milliseconds with a big hero): the duel is
+## dealt as the duel screen is built, too late to take it back unseen. True
+## for an adventure not Ironman, and without [param wait].
+static func begin_duel(player: AdventurePlayer, record: Dictionary, save: Callable, wait := true) -> bool:
 	if not on(player):
-		return
+		return true
 	player.duel_under_way = record.duplicate(true)
 	duel_held = true
+	# The saves handed over before written first: only the mark's own
+	# failure counts ([method mark_written]).
+	if AdventurePlayer.saves_pending():
+		AdventurePlayer.finish_saves()
+	_failed_before_mark = AdventurePlayer.saves_failed
 	if save.is_valid():
 		save.call()
+	return mark_written(player) if wait else true
+
+
+## How many saves had failed as the last mark was handed over ([method
+## begin_duel]); -1 before any.
+static var _failed_before_mark := -1
+
+
+## WHETHER THE MARK [method begin_duel] HANDED OVER IS ON DISK, once the
+## save's worker has written it (waited for here): true when no save failed
+## since; false — the mark cleared, the duel no longer held — when it could
+## not be written. True for an adventure not Ironman.
+static func mark_written(player: AdventurePlayer) -> bool:
+	if not on(player) or _failed_before_mark < 0:
+		return true
+	AdventurePlayer.finish_saves()
+	if AdventurePlayer.saves_failed == _failed_before_mark:
+		return true
+	player.duel_under_way = {}
+	duel_held = false
+	return false
 
 
 ## THE DUEL'S RESULT APPLIED: the mark goes; the holder's own save after

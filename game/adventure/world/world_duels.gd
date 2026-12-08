@@ -163,11 +163,11 @@ func _ready() -> void:
 		_stakes = DuelReport.stakes_of(duel.game)
 		if not staked:
 			duel.game.state_changed.connect(_ante_moved)
-	# IRONMAN: the duel's mark ([method Ironman.begin_duel]), handed to the
-	# save's worker as the duel was asked for, is on disk before the duel's
-	# first frame — written while the duel screen was built (the smoothness
-	# campaign of 2026-12-07: written on the thread that draws, it cost the
-	# Duel click a whole save).
+	# IRONMAN: the duel's mark ([method Ironman.begin_duel]) is on disk
+	# before the duel is dealt — its holder waited for the save's worker and
+	# deals no duel when it could not be written (the robustness campaign of
+	# 2026-12-07, R1) —, and every save handed over before the duel's first
+	# frame is written too.
 	if Ironman.duel_held:
 		AdventurePlayer.finish_saves()
 

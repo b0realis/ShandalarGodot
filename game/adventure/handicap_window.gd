@@ -99,6 +99,13 @@ const CODE_COPIED := "Copied. A friend pastes it here and presses Use."
 const CODE_TAKEN := "Challenge taken: %s"
 ## Paste with no text on the clipboard ([method paste_code]).
 const NOTHING_TO_PASTE := "Nothing to paste: the clipboard holds no text."
+## The most letters the code's box holds: a little over the longest code a
+## real list makes (the thousand longest names of the base cards and Packs
+## 2–10, 11,753 letters). Text that switches script often (emoji, kana,
+## Arabic between letters) is laid out a run at a time, a font looked up for
+## each — about 12 ms an emoji — so the box holds no stranger's text and no
+## more than this (the robustness campaign of 2026-12-07, RS-1).
+const CODE_BOX_MOST := 16384
 ## The cards the handicaps leave ([method Handicaps.allowed_count]), and the
 ## word when they leave few.
 const ALLOWED_LINE := "Your handicaps leave %d of the %d cards that are not lands for your deck."
@@ -155,6 +162,14 @@ var _use: Button
 ## Tests: what Paste reads in place of the system's clipboard (a Callable
 ## answering a String); unset, the clipboard.
 var clipboard_reader := Callable()
+## Tests: what a middle-click in the code's box reads in place of the
+## system's primary selection (Linux); unset, the selection.
+var primary_reader := Callable()
+## A friend's code pasted in the box ([method paste_code]), whole, as the
+## game writes it: kept in the box — and what Use reads — until it is used
+## or the box is edited (the robustness campaign of 2026-12-07, RS-7: a tick
+## before Use put the player's own code in its place); "" otherwise.
+var _pasted := ""
 ## The challenge row's line says something of its own (copied, taken, not a
 ## code) until the choices next change.
 var _code_said := ""
@@ -177,6 +192,8 @@ var _typing: Timer
 var _asking: OriginalDialog
 ## The button whose question [member _asking] is (the keys go back to it).
 var _asker: Control
+## The veil not seen under [member _asking]: the mouse held to the question.
+var _ask_veil: Control
 
 
 static func create(chosen: AdventureSetup, pack_ids: Array) -> HandicapWindow:
@@ -332,12 +349,23 @@ func _build_code_row() -> Control:
 	_code = OriginalDialog.text_field("SHC-…")
 	_code.name = "CodeBox"
 	_code.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_code.max_length = ChallengeCode.LONGEST
+	_code.max_length = CODE_BOX_MOST
 	_code.select_all_on_focus = true
-	_code.text_submitted.connect(func(_text: String) -> void: use_code(_code.text))
+	_code.text_submitted.connect(func(_text: String) -> void: use_code(_held_code()))
 	_code.text_changed.connect(func(_text: String) -> void:
+		_pasted = ""
 		_code_said = ""
 		_say("ChallengeCode", CODE_LINE))
+	# Every way a clipboard reaches the box — Ctrl+V, a middle-click, the
+	# box's own menu — goes through Paste's check ([method _paste_from]);
+	# the paste guard ([TextGuard]) leaves the box to it.
+	_code.set_meta(TextGuard.OWN_PASTE, true)
+	_code.gui_input.connect(_code_input)
+	var menu := _code.get_menu()
+	for link in menu.get_signal_connection_list("id_pressed"):
+		if (link["callable"] as Callable).get_object() == _code:
+			menu.id_pressed.disconnect(link["callable"])
+	menu.id_pressed.connect(_code_menu)
 	line.add_child(_code)
 	_copy = OriginalDialog.button("Copy", Vector2(100, 28))
 	_copy.name = "CopyCode"
@@ -351,9 +379,52 @@ func _build_code_row() -> Control:
 	line.add_child(_paste)
 	_use = OriginalDialog.button("Use", Vector2(100, 28))
 	_use.name = "UseCode"
-	_use.pressed.connect(func() -> void: use_code(_code.text))
+	_use.pressed.connect(func() -> void: use_code(_held_code()))
 	line.add_child(_use)
 	return _row("ChallengeCode", "Challenge code", line)
+
+
+## What Use reads: the friend's code pasted, whole ([member _pasted]), else
+## the box's words.
+func _held_code() -> String:
+	return _pasted if _pasted != "" else _code.text
+
+
+## CTRL+V (OR SHIFT+INSERT) AND A MIDDLE-CLICK IN THE CODE'S BOX, met before
+## the box pastes for itself: through Paste's check ([method _paste_from]).
+## A middle-click with nothing selected does nothing, as the box's own.
+func _code_input(event: InputEvent) -> void:
+	if not _code.editable:
+		return
+	if event.is_action_pressed("ui_paste", true, true):
+		_code.accept_event()
+		_paste_from(_clipboard(), false)
+		return
+	var click := event as InputEventMouseButton
+	if click != null and click.pressed and click.button_index == MOUSE_BUTTON_MIDDLE \
+			and _code.middle_mouse_paste_enabled \
+			and (primary_reader.is_valid() or DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD_PRIMARY)):
+		_code.accept_event()
+		_code.grab_focus()
+		var selected := String(primary_reader.call()) if primary_reader.is_valid() \
+			else DisplayServer.clipboard_get_primary()
+		if selected.strip_edges() != "":
+			_paste_from(selected, false)
+
+
+## The code box's own menu: its Paste through Paste's check ([method
+## _paste_from]), every other item the box's own.
+func _code_menu(id: int) -> void:
+	if id == LineEdit.MENU_PASTE:
+		if _code.editable:
+			_paste_from(_clipboard(), false)
+		return
+	_code.menu_option(id)
+
+
+## The system's clipboard ([member clipboard_reader] in a test).
+func _clipboard() -> String:
+	return String(clipboard_reader.call()) if clipboard_reader.is_valid() else DisplayServer.clipboard_get()
 
 
 ## A flag's row ([constant FLAG_ROWS]): a box with its words.
@@ -460,6 +531,10 @@ func bar(card_name: String, on := true) -> bool:
 ## Every handicap off (None).
 func clear() -> void:
 	_apply({})
+	# The cards' page up under it: no card ticked (the robustness campaign
+	# of 2026-12-07, RS-5).
+	if picking():
+		_fill_cards()
 
 
 ## Every card on the player's list allowed again (Allow all).
@@ -488,6 +563,7 @@ func copy_code() -> void:
 		setup.seed_text = AdventureSetup.time_seed_text()
 		challenge_taken.emit()
 	var code := ChallengeCode.of(setup)
+	_pasted = ""
 	_code.text = code
 	DisplayServer.clipboard_set(code)
 	_code_said = CODE_COPIED
@@ -496,23 +572,44 @@ func copy_code() -> void:
 
 ## A FRIEND'S CODE PASTED from the clipboard into the code's box — for a
 ## handheld's on-screen keyboard, which has no Paste key (the smoothness
-## campaign of 2026-12-07, F8) — and the keys on Use. The clipboard is
-## anyone's (a chat, a page): its text is cut to what the box holds
-## ([constant ChallengeCode.LONGEST]) and read as a field reads a paste — no
-## control characters, no blanks around it; Use then reads it as any code
-## typed ([method use_code]). No text there: the box keeps what it holds,
-## and the line says so.
+## campaign of 2026-12-07, F8) — and the keys on Use ([method _paste_from]).
 func paste_code() -> void:
-	var clip := String(clipboard_reader.call()) if clipboard_reader.is_valid() else DisplayServer.clipboard_get()
+	_paste_from(_clipboard(), true)
+
+
+## [param clip] PASTED IN THE CODE'S BOX — by Paste ([param from_button]),
+## Ctrl+V, a middle-click or the box's menu. The clipboard is anyone's (a
+## chat, a page): its text, cut to what a code may be ([constant
+## ChallengeCode.LONGEST]), no control characters and no blanks around it,
+## is read first ([method ChallengeCode.read]). A code goes in the box as the
+## game writes it ([method ChallengeCode.tidy]) and stays there until it is
+## used or the box is edited ([member _pasted]); Paste then puts the keys on
+## Use. Anything else never reaches the box — laying out a stranger's text
+## of many scripts froze the window for seconds to minutes, and a chat's
+## emoji between letters could stop the game outright in the engine's text
+## box (the robustness campaign of 2026-12-07, RS-1): the box keeps what it
+## holds, and the line
+## says why ([constant NOTHING_TO_PASTE], [constant ChallengeCode.NOT_A_CODE],
+## [constant ChallengeCode.NEWER]).
+func _paste_from(clip: String, from_button: bool) -> void:
 	var text := clip.left(ChallengeCode.LONGEST * 2).strip_escapes().strip_edges().left(ChallengeCode.LONGEST)
 	if text == "":
 		_code_said = NOTHING_TO_PASTE
 		_say("ChallengeCode", _code_said)
 		return
+	var taken := ChallengeCode.read(text)
+	if taken.has("why"):
+		_code_said = String(taken["why"])
+		_say("ChallengeCode", _code_said)
+		return
 	var shown := _paste.has_focus(true)
-	_code.text = text
+	_pasted = ChallengeCode.tidy(text)
+	_code.text = _pasted
 	_code_said = ""
 	_say("ChallengeCode", CODE_LINE)
+	if not from_button:
+		_code.caret_column = _code.text.length()
+		return
 	# The next step's button, its ring shown as the press's was.
 	_use.grab_focus(not shown)
 
@@ -541,7 +638,11 @@ func use_code(code: String) -> bool:
 ## [param taken] (a code that checked out) put on [member setup], and said.
 func _take_code(taken: Dictionary) -> void:
 	ChallengeCode.take(setup, taken)
+	_pasted = ""
 	show_choices()
+	# The cards' page up under it: its ticks follow the code's list.
+	if picking():
+		_fill_cards()
 	_code_said = CODE_TAKEN % ChallengeCode.said(taken)
 	_say("ChallengeCode", _code_said)
 	changed.emit()
@@ -575,8 +676,9 @@ func show_choices() -> void:
 	if picking():
 		return
 	_show_allowed()
-	# The code of the choices — unless a friend's is being pasted in.
-	if not _code.has_focus():
+	# The code of the choices — unless a friend's is being pasted in, or
+	# was pasted and is not yet used ([member _pasted]).
+	if not _code.has_focus() and _pasted == "":
 		_code.text = ChallengeCode.of(setup)
 	_say("ChallengeCode", _code_said if _code_said != "" else CODE_LINE)
 	# A line grown to two: the window grows to hold its buttons.
@@ -630,6 +732,7 @@ static func own_line(own: Array[String]) -> String:
 ## first row.
 func open() -> void:
 	_code_said = ""
+	_pasted = ""
 	visible = true
 	_cards_dialog.visible = false
 	_dialog.visible = true
@@ -735,6 +838,14 @@ func _ask_first(words: String, then: Callable) -> void:
 	if _asking_up():
 		return
 	_asker = get_viewport().gui_get_focus_owner() if is_inside_tree() else null
+	# The mouse held to the question too, by a veil not seen (the robustness
+	# campaign of 2026-12-07, RS-5: Bar cards... opened under it, a second
+	# Use was dropped while Yes took the first).
+	_ask_veil = Control.new()
+	_ask_veil.name = "WipeVeil"
+	_ask_veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_ask_veil.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_ask_veil)
 	_asking = OriginalDialog.create("Your list", Vector2(460, 160), "panel_dark_stone")
 	_asking.name = "WipeAsk"
 	var said := OriginalDialog.label(words % ("%d card%s" % [held, "" if held == 1 else "s"]), 14)
@@ -767,6 +878,9 @@ func _dismiss_ask() -> void:
 	if _asking != null and is_instance_valid(_asking):
 		_asking.dismiss()
 	_asking = null
+	if is_instance_valid(_ask_veil):
+		_ask_veil.queue_free()
+	_ask_veil = null
 	if is_instance_valid(_asker) and _asker.is_visible_in_tree():
 		_asker.grab_focus()
 	_asker = null
@@ -794,6 +908,9 @@ func _build_cards() -> void:
 	_find = OriginalDialog.text_field(CARDS_FIND)
 	_find.name = "FindCard"
 	_find.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# No more than the longest name a card may have: a paste of many scripts
+	# is laid out a run at a time ([constant CODE_BOX_MOST]).
+	_find.max_length = Handicaps.NAME_MOST
 	_typing = Timer.new()
 	_typing.one_shot = true
 	_typing.wait_time = TYPING_PAUSE

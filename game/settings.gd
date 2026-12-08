@@ -111,7 +111,15 @@ static func _load() -> void:
 ## knows, the file does not parse, and it takes the road of any broken
 ## file ([method _keep_aside], the title notice). Nothing here needs to
 ## know where a string starts or ends, so no trick of quoting gets by.
+##
+## AND A SETTINGS FILE NEVER NESTS PAST [constant DEEPEST] LEVELS
+## (robustness campaign of 2026-12-07, R2): see [method _shallow].
 static func safe_text(text: String) -> String:
+	return _shallow(_no_objects(text))
+
+
+## [method safe_text]'s first part: `Resource(` and `Object(` broken.
+static func _no_objects(text: String) -> String:
 	if not (text.contains("Resource") or text.contains("Object")):
 		return text
 	var out := ""
@@ -144,6 +152,208 @@ static func safe_text(text: String) -> String:
 			out += word
 		at = next
 	return out + text.substr(at)
+
+
+## The deepest a value of a settings file may nest: lists, maps and
+## parentheses counted ([method _shallow]). No setting nests more than a
+## few levels.
+const DEEPEST := 64
+## What a cut text ends with ([method _shallow]): whatever the reader is in
+## — a key, a value, a string, a comment, a section's name — it stops there
+## with an error.
+const _CUT_TAIL := "\n=\\"
+
+
+## A SETTINGS FILE NESTED PAST [constant DEEPEST] LEVELS IS A BROKEN FILE
+## (robustness campaign of 2026-12-07, R2). The engine's reader goes one
+## call deeper for each `[` or `{` of a value, without a limit: a value
+## nested ~30,000 deep (60 KB) overflowed its stack, and the game died at
+## every start until the file was deleted by hand. So the text is cut
+## where a value would go past the limit, and ends in [constant _CUT_TAIL]:
+## the keys above are read, the file does not parse, and it takes the road
+## of any broken file ([method _keep_aside], the title notice).
+##
+## Where the cut falls is found by reading the text as the engine's reader
+## does ([method _too_deep_at]) — a bracket in a string, a comment, a key
+## or a section's name is no level — so no trick of quoting gets by. A text
+## with no more opening brackets than the limit cannot go past it and is
+## not read at all.
+static func _shallow(text: String) -> String:
+	if text.count("[") + text.count("{") + text.count("(") <= DEEPEST:
+		return text
+	var cut := _too_deep_at(text)
+	return text if cut < 0 else text.substr(0, cut) + _CUT_TAIL
+
+
+## Where [param text] goes past [constant DEEPEST], read as the engine
+## reads a ConfigFile (`VariantParser::parse_tag_assign_eof`, `get_token`,
+## `parse_value`): -1 when it never does. Outside a value: `;` a comment to
+## the line's end, `[` before any letter of a key a section's name to the
+## first `]` not after a `\`, `"` a quoted key (which REPLACES the key read
+## so far: `""` leaves none), `=` a value. In a value: strings (`"`, `&"`,
+## `@"`, a `\` taking the next letter), comments, numbers, colors and words
+## as the reader takes them, a level for each `[`, `{` and `(`. The value
+## ends after a lone number, string, color or constant word, at the bracket
+## that closes the list or map it began with, or at the `)` of the
+## constructor it began with — and the next letter is a key's again.
+## A quoted key of nothing but NUL escapes (`"\u0000"`) may read as no key
+## at all: the text is cut there rather than guessed at.
+static func _too_deep_at(text: String) -> int:
+	var n := text.length()
+	var i := 0
+	var depth := 0
+	var in_value := false
+	# The value's first token: 91 `[`, 123 `{`, 40 `(`, 0 a word that
+	# constructs (`Vector2`, `Array`), -1 none yet.
+	var first := -1
+	var key_empty := true
+	while i < n:
+		var c := text.unicode_at(i)
+		if not in_value:
+			if c == 59:    # ';'
+				i = _after_line(text, i)
+			elif c == 91 and key_empty:    # '[' a section's name
+				i += 1
+				while i < n and not (text.unicode_at(i) == 93 and text.unicode_at(i - 1) != 92):
+					i += 1
+				i += 1
+			elif c == 34:    # '"' a quoted key
+				var end := _string_end(text, i + 1)
+				if end < 0:
+					return -1
+				var inner := text.substr(i + 1, end - i - 1)
+				if inner.contains("\\u0000") or inner.contains("\\U000000"):
+					return i
+				key_empty = inner.is_empty()
+				i = end + 1
+			elif c == 61:    # '='
+				in_value = true
+				first = -1
+				depth = 0
+				i += 1
+			else:
+				if c > 32:
+					key_empty = false
+				i += 1
+			continue
+		var done := false
+		if c <= 32:
+			i += 1
+		elif c == 59:
+			i = _after_line(text, i)
+		elif c == 34 or ((c == 38 or c == 64) and i + 1 < n and text.unicode_at(i + 1) == 34):
+			var end := _string_end(text, i + (1 if c == 34 else 2))
+			if end < 0:
+				return -1
+			i = end + 1
+			done = first == -1 and depth == 0
+		elif c == 91 or c == 123 or c == 40:
+			if first == -1:
+				first = c
+			depth += 1
+			if depth > DEEPEST:
+				return i
+			i += 1
+		elif c == 93 or c == 125 or c == 41:
+			depth = maxi(depth - 1, 0)
+			i += 1
+			done = depth == 0 and (c == 41 or first == 91 or first == 123)
+		elif c == 35:    # '#' a color: its hex digits
+			i += 1
+			while i < n and _is_hex(text.unicode_at(i)):
+				i += 1
+			done = first == -1 and depth == 0
+		else:
+			var j := i + 1 if c == 45 else i    # '-'
+			var d := text.unicode_at(j) if j < n else 0
+			if d >= 48 and d <= 57:
+				i = _number_end(text, j)
+				done = first == -1 and depth == 0
+			elif _is_letter(d):
+				j += 1
+				while j < n and (_is_letter(text.unicode_at(j)) or (text.unicode_at(j) >= 48 and text.unicode_at(j) <= 57)):
+					j += 1
+				var word := text.substr(i, j - i)
+				i = j
+				if word in ["true", "false", "null", "nil", "inf", "-inf", "inf_neg", "nan"]:
+					done = first == -1 and depth == 0
+				elif first == -1:
+					first = 0
+			else:
+				# The reader stops here (a letter no token begins with); read
+				# on all the same — a text that will not parse is cut or not
+				# to the same end.
+				i += 1
+		if done:
+			in_value = false
+			key_empty = true
+	return -1
+
+
+## The index after the line [param at] is on ends (a comment's end).
+static func _after_line(text: String, at: int) -> int:
+	var end := text.find("\n", at)
+	return text.length() if end < 0 else end + 1
+
+
+## The index of the `"` that closes a string whose letters begin at
+## [param at] (a `\` takes the letter after it), -1 when none does.
+static func _string_end(text: String, at: int) -> int:
+	var i := at
+	var n := text.length()
+	while i < n:
+		var c := text.unicode_at(i)
+		if c == 92:    # '\'
+			i += 2
+		elif c == 34:
+			return i
+		else:
+			i += 1
+	return -1
+
+
+## The index after the number whose first digit is at [param at], as the
+## reader takes it: digits, a `.` then digits, an `e` or `E` then one sign
+## before any digit, then digits.
+static func _number_end(text: String, at: int) -> int:
+	var n := text.length()
+	var i := at
+	var reading := 0    # 0 the whole part, 1 the decimals, 2 the exponent
+	var sign_seen := false
+	var digit_seen := false
+	while i < n:
+		var c := text.unicode_at(i)
+		var digit := c >= 48 and c <= 57
+		if reading == 0:
+			if c == 46:    # '.'
+				reading = 1
+			elif c == 69 or c == 101:
+				reading = 2
+			elif not digit:
+				break
+		elif reading == 1:
+			if c == 69 or c == 101:
+				reading = 2
+			elif not digit:
+				break
+		else:
+			if digit:
+				digit_seen = true
+			elif (c == 45 or c == 43) and not sign_seen and not digit_seen:
+				sign_seen = true
+			else:
+				break
+		i += 1
+	return i
+
+
+static func _is_hex(c: int) -> bool:
+	return (c >= 48 and c <= 57) or (c >= 65 and c <= 70) or (c >= 97 and c <= 102)
+
+
+## A letter a word begins with (ASCII letters and `_`).
+static func _is_letter(c: int) -> bool:
+	return (c >= 65 and c <= 90) or (c >= 97 and c <= 122) or c == 95
 
 
 ## The bytes of [param path], or none for a file that is missing or will

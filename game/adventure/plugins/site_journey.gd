@@ -29,7 +29,7 @@ static func act(sites: DataSites, screen: Node, action: String, place: Dictionar
 	if verb.begins_with(AdventureSites.ACT.trim_prefix("_")):
 		var parts := verb.trim_prefix(AdventureSites.ACT.trim_prefix("_")).split(":")
 		if parts.size() == 2:
-			_service(sites, screen, parts[0], parts[1])
+			_service(sites, screen, parts[0], parts[1], place)
 	elif verb.begins_with(AdventureSites.BACK.trim_prefix("_")):
 		var site_key := verb.trim_prefix(AdventureSites.BACK.trim_prefix("_"))
 		var pane := sites.describe(player, site_key)
@@ -45,7 +45,7 @@ static func act(sites: DataSites, screen: Node, action: String, place: Dictionar
 ## Place [param site_key]'s action [param action] pressed: its effects
 ## done (and the pane after), or the hero's cards listed for a copy over
 ## the place's pane — Never mind goes back to it.
-static func _service(sites: DataSites, screen: Node, site_key: String, action: String) -> void:
+static func _service(sites: DataSites, screen: Node, site_key: String, action: String, place := {}) -> void:
 	var player: AdventurePlayer = screen.player
 	var entry := sites.action_of(site_key, action)
 	match String(entry.get("do", "")):
@@ -72,7 +72,7 @@ static func _service(sites: DataSites, screen: Node, site_key: String, action: S
 				_refresh_hud(screen)
 			screen.open_place(after)
 		"duel":
-			_duel(sites, screen, site_key, action, entry)
+			_duel(sites, screen, site_key, action, entry, place)
 		"buy_card", "sell_card":
 			var buying := String(entry["do"]) == "buy_card"
 			var why := sites.refusal(player, site_key, entry)
@@ -123,14 +123,20 @@ static func _service(sites: DataSites, screen: Node, site_key: String, action: S
 ## ([method DataSites.refusal] — nothing paid); else the stake paid and the
 ## press counted ([method DataSites.duel_begin]), the world saved, and the
 ## duel dealt over the world against the plugin's foe, never scaled to the
-## hero ([method PluginJourney.foe_config]).
-static func _duel(sites: DataSites, screen: Node, site_key: String, action: String, entry: Dictionary) -> void:
+## hero ([method PluginJourney.foe_config]). Under Ironman, a mark that
+## could not be written deals no duel ([method Ironman.begin_duel]; the
+## robustness campaign of 2026-12-07, R1): what the beginning took given
+## back, and [param place] — the pane the duel was pressed on — again, the
+## words under its choices.
+static func _duel(sites: DataSites, screen: Node, site_key: String, action: String, entry: Dictionary,
+		place := {}) -> void:
 	var player: AdventurePlayer = screen.player
 	var foe := sites.foe(String(entry.get("foe", "")))
 	var why := sites.refusal(player, site_key, entry)
 	if why != "" or foe.is_empty():
 		screen.open_place(sites.result_place(player, site_key, [why if why != "" else sites.say("site.done")]))
 		return
+	var before := _kept(player) if Ironman.on(player) else {}
 	var cost := sites.duel_begin(player, site_key, action)
 	if cost < 0:
 		screen.open_place(sites.describe(player, site_key))
@@ -138,8 +144,14 @@ static func _duel(sites: DataSites, screen: Node, site_key: String, action: Stri
 	var deck_name := String(foe.get("deck_name", ""))
 	var config: DuelConfig = PluginJourney.foe_config(player, foe, deck_name if deck_name != "" else String(sites.site(site_key).get("name", site_key)))
 	if Ironman.on(player):
-		Ironman.begin_duel(player, {"kind": IronmanDuels.SITE, "id": sites.id, "site": site_key, "action": action,
-			"cost": cost}, IronmanDuels.save_of(screen))
+		if not Ironman.begin_duel(player, {"kind": IronmanDuels.SITE, "id": sites.id, "site": site_key,
+				"action": action, "cost": cost}, IronmanDuels.save_of(screen)):
+			_give_back(player, before)
+			_refresh_hud(screen)
+			var again: Variant = screen.open_place(place if not place.is_empty() else sites.describe(player, site_key))
+			if again is VisitPane:
+				(again as VisitPane).offer((again as VisitPane).place.get("actions", []), WorldScreen.UNSAVED)
+			return
 	else:
 		screen.autosave()
 	_refresh_hud(screen)
@@ -187,6 +199,27 @@ static func settle_duel(sites: DataSites, player: AdventurePlayer, site_key: Str
 			(after["lines"] as Array).append_array(exchanged[said])
 	WorldCreatures.clear_crowd(player, -1)
 	return after
+
+
+## What a duel's beginning takes from [param player] ([method
+## DataSites.duel_begin]: the price, what it needs, the press counted), kept
+## to be given back ([method _give_back]) when no duel is dealt.
+static func _kept(player: AdventurePlayer) -> Dictionary:
+	return {"gold": player.gold, "food": player.food, "amulets": player.amulets.duplicate(),
+		"cards": player.cards.duplicate(), "sites": player.sites.duplicate(true)}
+
+
+## [param player] as [method _kept] found it.
+static func _give_back(player: AdventurePlayer, kept: Dictionary) -> void:
+	if kept.is_empty():
+		return
+	player.gold = int(kept["gold"])
+	player.food = int(kept["food"])
+	player.amulets.clear()
+	player.amulets.merge(kept["amulets"])
+	player.cards.assign(kept["cards"])
+	player.sites.clear()
+	player.sites.merge(kept["sites"])
 
 
 ## The gold shown again after a price is paid, and the map with a dungeon

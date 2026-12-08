@@ -67,6 +67,7 @@ func after_each() -> void:
 	_clear()
 	DirAccess.remove_absolute(SAVES)
 	DirAccess.remove_absolute(HALL)
+	DirAccess.remove_absolute(HALL + HallOfFame.BACKUP_TAIL)
 	DirAccess.remove_absolute(ZIP)
 	AdventurePlayer.saves_folder = AdventurePlayer.SAVES_FOLDER
 	HallOfFame.file = HallOfFame.FILE

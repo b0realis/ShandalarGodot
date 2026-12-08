@@ -1172,7 +1172,12 @@ func open_load() -> LoadAdventureScreen:
 	# ([method LoadAdventureScreen.refresh]); whatever reads a save or the
 	# Hall meanwhile waits for it ([method AdventurePlayer.finish_saves]).
 	if Ironman.on(player) and not _lost and not _leaving:
-		player.autosave_later()
+		# Not written, said as every world save says it — over the Load
+		# screen, where it is seen (the robustness campaign of 2026-12-07,
+		# R6: a failure was only a line in the log).
+		player.autosave_later(func(path: String) -> void:
+			if path == "" and is_inside_tree():
+				_show_quicksave_notice(false, UNSAVED))
 	_wear(-1)
 	_dragging = false
 	_load_screen = load("res://game/adventure/load_adventure_screen.tscn").instantiate()
@@ -1857,7 +1862,17 @@ func _open_ruled_duel(place: Dictionary) -> void:
 	soundscape.rest(true)
 	pane.connect(&"finished", func(result: int) -> void:
 		_meeting = null
-		if result == WorldEncounters.GAME_OVER:
+		if result == RuledTownPane.NOT_DEALT:
+			# IRONMAN'S MARK NOT WRITTEN: no duel dealt — the town's pane
+			# again, as it was, and the words under its choices (the
+			# robustness campaign of 2026-12-07, R1).
+			soundscape.rest(false)
+			var again := visit(Quests.site_tile(world, int(place["slot"])), false)
+			if again != null:
+				again.offer(again.place.get("actions", []), UNSAVED)
+			else:
+				_leave_site(place)
+		elif result == WorldEncounters.GAME_OVER:
 			show_end(Array(CreatureMeeting.NO_ANTE))
 		else:
 			if result == WorldEncounters.WON:

@@ -166,7 +166,15 @@ static func candidates(folder: String) -> Array[String]:
 ## waited for when under way, let go when not yet begun), and that reading
 ## asked whether the folders still hold what it read ([method
 ## _check_as_read]).
+##
+## ON THE MAIN THREAD ONLY (robustness campaign of 2026-12-07, T3): the save
+## worker reaches the registry (a save's lands checked against it), and
+## with nothing scanned yet it ran the whole scan there — the card packs'
+## node looked up and connected, the registry written, off the main
+## thread. A worker reads the registry as it stands and never scans.
 static func _ensure() -> void:
+	if OS.get_thread_caller_id() != OS.get_main_thread_id():
+		return
 	if _scanned:
 		if not _as_read.is_empty():
 			_check_as_read()
@@ -578,11 +586,22 @@ static var _as_read := {}
 ## thread; the worker reads each and writes only into [member reads] and
 ## [member done], under the lock ([SkinWarmer]'s rule: `lock`, `stop`,
 ## `started`). The main thread reads them once the task is done.
+##
+## THE STAMP BEFORE THE READING (robustness campaign of 2026-12-07, R5): a
+## plugin's [method AdventurePlugins.stamp] is taken before its files are
+## read — a change while or after they are read moves its times or sizes
+## past what was stamped, and the first use reads again ([method
+## AdventurePlugins._check_as_read]); taken after, a change between the
+## reading and the stamp went unseen. A folder's files are listed for the
+## stamp first ([method AdventurePlugins.files_under]); a file read that
+## was not listed (added meanwhile) leaves the reading [constant
+## AdventurePlugins.UNSETTLED].
 class ScanJob extends RefCounted:
 	var folders: Array[String] = []
 	## Each folder's plugins as [method AdventurePlugins.candidates] lists them.
 	var listed: Array = []
-	## By path: `{read, hashes, stamp}`.
+	## By path: `{read, hashes, stamp, kind, rels}` — the stamp taken of
+	## `kind` and the files `rels` before the reading.
 	var reads := {}
 	var done := 0
 	var stop := false
@@ -601,13 +620,20 @@ class ScanJob extends RefCounted:
 				lock.unlock()
 				if halt:
 					return
+				var kind := "folder" if DirAccess.dir_exists_absolute(path) else "zip"
+				var rels: Array = AdventurePlugins.files_under(path) if kind == "folder" else []
+				var stamped := AdventurePlugins.stamp(path, kind, rels)
 				var read := PluginPackage.read(path)
 				var hashes := {}
 				var files: Dictionary = read["files"]
+				var stamped_rels := {}
+				for rel: String in rels:
+					stamped_rels[rel] = true
 				for rel: String in files:
 					hashes[rel] = PluginPackage.sha256(files[rel])
-				var entry := {"read": read, "hashes": hashes,
-					"stamp": AdventurePlugins.stamp(path, String(read["kind"]), files.keys())}
+					if kind == "folder" and not stamped_rels.has(rel):
+						stamped = AdventurePlugins.UNSETTLED
+				var entry := {"read": read, "hashes": hashes, "stamp": stamped, "kind": kind, "rels": rels}
 				lock.lock()
 				reads[path] = entry
 				done += 1
@@ -721,12 +747,13 @@ static func _file_some(until := -1) -> void:
 		"rels": _rels_of(job)}
 
 
-## The files each plugin of [param job] held, by path (for [method stamp]).
+## The kind and files each plugin of [param job] was stamped of, by path
+## (for [method stamp]).
 static func _rels_of(job: ScanJob) -> Dictionary:
 	var out := {}
 	for path: String in job.reads:
-		var read: Dictionary = job.reads[path]["read"]
-		out[path] = [String(read["kind"]), (read["files"] as Dictionary).keys()]
+		var entry: Dictionary = job.reads[path]
+		out[path] = [String(entry.get("kind", "")), entry.get("rels", [])]
 	return out
 
 
@@ -783,7 +810,10 @@ static func _still_as_read(was: Dictionary) -> bool:
 
 ## A plugin's time as a reading saw it: a zip's own; a folder's, each of its
 ## files' and each folder they lie in ([param rels], `/`-separated) — a file
-## added, changed or taken away moves one of them. Touches nothing shared.
+## added, changed or taken away moves one of them. Each file's size beside
+## its time (robustness campaign of 2026-12-07, R5: the times are whole
+## seconds, and a change within the second the plugin was read left the
+## stamp as it was). Touches nothing shared.
 static func stamp(path: String, kind: String, rels: Array) -> String:
 	var parts := PackedStringArray([_time_of(path)])
 	if kind == "folder":
@@ -798,9 +828,49 @@ static func stamp(path: String, kind: String, rels: Array) -> String:
 
 
 static func _time_of(path: String) -> String:
-	if not FileAccess.file_exists(path) and not DirAccess.dir_exists_absolute(path):
+	if DirAccess.dir_exists_absolute(path):
+		return str(FileAccess.get_modified_time(path))
+	if not FileAccess.file_exists(path):
 		return "-"
-	return str(FileAccess.get_modified_time(path))
+	return "%d:%d" % [FileAccess.get_modified_time(path), FileAccess.get_size(path)]
+
+
+## A stamp no plugin's time is ([method stamp]): the reading saw the plugin
+## change under it, and the first use reads it again.
+const UNSETTLED := "?"
+
+
+## The files of plugin folder [param path] as [method PluginPackage.read]
+## finds them, `/`-separated, for [method stamp] before the reading: each
+## folder's files by name, then its folders, litter and links left out, no
+## more than the reading takes ([constant PluginPackage.MAX_FILES] and one,
+## [constant PluginPackage.MAX_FOLDERS] folders). Touches nothing shared.
+static func files_under(path: String) -> Array[String]:
+	var out: Array[String] = []
+	var pending: Array[String] = [""]
+	var folders_seen := 0
+	while not pending.is_empty() and out.size() <= PluginPackage.MAX_FILES:
+		var under: String = pending.pop_front()
+		folders_seen += 1
+		if folders_seen > PluginPackage.MAX_FOLDERS:
+			break
+		var dir := DirAccess.open(path.path_join(under) if under != "" else path)
+		if dir == null:
+			continue
+		dir.include_hidden = true
+		dir.include_navigational = false
+		var names: Array[String] = []
+		names.assign(dir.get_directories())
+		names.sort()
+		for name in names:
+			if not PluginPackage.ignored(name) and not dir.is_link(name):
+				pending.append(under.path_join(name) if under != "" else name)
+		names.assign(dir.get_files())
+		names.sort()
+		for name in names:
+			if not PluginPackage.ignored(name) and not dir.is_link(name):
+				out.append(under.path_join(name) if under != "" else name)
+	return out
 
 
 ## The bytes of [param rel] of valid plugin [param id], read again and held

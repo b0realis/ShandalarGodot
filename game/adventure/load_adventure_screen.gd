@@ -252,6 +252,26 @@ func _ready() -> void:
 		_sync_buttons(-1)
 	else:
 		refresh()
+		_first_focus.call_deferred()
+
+
+## THE KEYS ON THE SCREEN AS IT OPENS (the robustness campaign of
+## 2026-12-07, robshell RS-3): nothing held them, so the arrows and a pad's
+## D-pad (its pointer off) did nothing until Tab or a click. The list has
+## them when a save is highlighted, else Back — shown as a click's focus is
+## (no ring until the keys move it; the highlighted row shows where they
+## are). Not while a pane over the list holds them, nor while the list
+## waits for the worker's save ([method _process] gives them once read).
+func _first_focus() -> void:
+	if not is_inside_tree() or _busy():
+		return
+	var held := get_viewport().gui_get_focus_owner()
+	if held != null and is_ancestor_of(held):
+		return
+	if highlighted().is_empty():
+		back_button.grab_focus(true)
+	else:
+		_list.grab_focus(true)
 
 
 ## Read the saves again and list them, adventure by adventure.
@@ -434,8 +454,10 @@ func ask_delete() -> DeleteAsk:
 	if world != null and world.player != null and world.player.adventure_id == id:
 		_delete_ask.words += " It is the adventure you are playing: it is saved again as you go on."
 	_delete_ask.all_count = group.size()
+	_veil_under(_delete_ask)
 	add_child(_delete_ask)
 	PaneStyle.centre(_delete_ask)
+	HallOfFamePane.fence_choices(_delete_ask, _delete_ask._choices, "Keep", _list)
 	var asked := _delete_ask
 	asked.answered.connect(func(what: String) -> void:
 		if is_instance_valid(asked):
@@ -663,8 +685,10 @@ func import_from(source: String, shown := "") -> bool:
 		words += " The saves here are newer: the last was saved %s, the imported ones %s." % [
 			AdventurePlayer.local_time(String(here["newest"])), AdventurePlayer.local_time(String(package["newest"]))]
 	_replace_ask.words = words
+	_veil_under(_replace_ask)
 	add_child(_replace_ask)
 	PaneStyle.centre(_replace_ask)
+	HallOfFamePane.fence_choices(_replace_ask, _replace_ask._choices, "Cancel", _list)
 	var asked := _replace_ask
 	asked.answered.connect(func(replace: bool) -> void:
 		if is_instance_valid(asked):
@@ -679,6 +703,27 @@ func import_from(source: String, shown := "") -> bool:
 ## Whether the Replace ask is open over the list.
 func replace_shown() -> bool:
 	return is_instance_valid(_replace_ask) and not _replace_ask.is_queued_for_deletion()
+
+
+## A QUESTION HOLDS THE LIST (the robustness campaign of 2026-12-07,
+## robshell RS-2): "Delete save?" and "Replace saves?" left the keys on the
+## list beneath — Enter, the natural yes, took up the highlighted adventure
+## under the question, the arrows walked the list — and the mouse reached
+## it too. Now each asks as the Hall does: its choices hold the keys, the
+## safe one (Keep, Cancel) lit first, and give them back as it goes ([method
+## HallOfFamePane.fence_choices]); this veil, drawn as nothing, takes every
+## click meant for the screen beneath and goes with [param ask]; and the
+## list takes nothing up meanwhile ([method continue_adventure]). Put in
+## before the ask, so the ask stands over it.
+func _veil_under(ask: Control) -> void:
+	var veil := Control.new()
+	veil.name = "AskVeil"
+	veil.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(veil)
+	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	ask.tree_exiting.connect(func() -> void:
+		if is_instance_valid(veil):
+			veil.queue_free())
 
 
 ## The checked [param package] written among the saves ([method
@@ -732,6 +777,7 @@ func _pick_on_page() -> void:
 func _process(_delta: float) -> void:
 	if _list_waits and not AdventurePlayer.saves_pending():
 		refresh()
+		_first_focus()
 	if _page_picking:
 		_read_page_pick()
 
@@ -829,9 +875,12 @@ func _gild_hall_button() -> void:
 ## open_save]); the hourglass shows in the buttons' place while it runs,
 ## and the world is put up when the pool is ready. A start-up pool still
 ## building as the save is chosen is waited out the same way first (true:
-## taken up once it is done, or the note says why not).
+## taken up once it is done, or the note says why not). Never under a pane
+## or a question over the list (RS-2: Enter on the list took one up under
+## "Delete save?").
 func continue_adventure(index: int) -> bool:
-	if _leaving or index < 0 or index >= rows.size() or rows[index].is_empty():
+	if _leaving or hall_shown() or delete_shown() or replace_shown() \
+			or index < 0 or index >= rows.size() or rows[index].is_empty():
 		return false
 	var path := String(rows[index]["path"])
 	if packs_aside and CardRegistry.is_loading():

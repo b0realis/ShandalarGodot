@@ -216,11 +216,16 @@ func _offer_duel(lines: Array) -> void:
 func _start_duel() -> void:
 	if duel_step != "offer" or int(duel_setup.get("row", 0)) <= 0:
 		return
-	duel_step = "duel"
 	var config := LairDuels.duel_config(player, duel_setup)
-	visible = false
 	var host_on: Node = get_parent()
-	Ironman.begin_duel(player, {"kind": IronmanDuels.LAIR, "setup": duel_setup}, IronmanDuels.save_of(host_on))
+	# IRONMAN: the duel marked in the save, on disk before it is dealt — or,
+	# not written, no duel: Leave quietly or Duel again, and the words (the
+	# robustness campaign of 2026-12-07, R1).
+	if not Ironman.begin_duel(player, {"kind": IronmanDuels.LAIR, "setup": duel_setup}, IronmanDuels.save_of(host_on)):
+		offer(LairDuels.choices(duel_setup), WorldScreen.UNSAVED)
+		return
+	duel_step = "duel"
+	visible = false
 	# The lair's own menu question: saved as it was entered, and spent (the
 	# playtest of part B, H2-6; the meeting's spoke of meeting the creature).
 	# Under Ironman, its words that the duel left is lost (campaign

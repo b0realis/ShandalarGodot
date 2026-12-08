@@ -376,7 +376,7 @@ func _choose_at_meeting(action: String) -> void:
 			# the same riddle came back, its answer known.
 			var riddled := IronmanDuels.meeting_record(meeting)
 			riddled["riddle"] = true
-			Ironman.begin_duel(player, riddled, IronmanDuels.save_of(screen if screen != null else get_parent()))
+			Ironman.begin_duel(player, riddled, IronmanDuels.save_of(screen if screen != null else get_parent()), false)
 			var lines: Array[String] = CreatureMeeting.words(player, meeting)
 			lines.append(String(asked["question"]))
 			say(lines)
@@ -406,9 +406,14 @@ func answer(index: int) -> void:
 		return
 	# IRONMAN: the riddle's mark, handed to the save's worker as it was
 	# asked, on disk before its answer is taken (the smoothness campaign of
-	# 2026-12-07).
-	if Ironman.on(player):
-		AdventurePlayer.finish_saves()
+	# 2026-12-07) — or, not written, the answer not taken: the meeting's
+	# choices again, and the words (the robustness campaign of 2026-12-07,
+	# R1). The riddle asked goes; asked again, another is drawn.
+	if Ironman.on(player) and not Ironman.mark_written(player):
+		meeting.erase("riddle")
+		_show_meeting()
+		_say_unsaved()
+		return
 	_riddle_right = CardRiddle.correct(asked, index)
 	var lost := CreatureMeeting.riddle_answered(player, meeting, _riddle_right)
 	meeting["lost"] = lost
@@ -539,24 +544,35 @@ func _to_duel() -> void:
 ## gone ([method WorldCreatures.clear_crowd], 1997's E:2232–2244), the
 ## pane hidden while it lasts.
 func _start_duel() -> void:
-	step = "duel"
-	result = LOST
 	var slot := int(meeting.get("slot", -1))
 	if slot >= 0:
 		WorldCreatures.clear_crowd(player, slot)
 	var config := CreatureMeeting.duel_config(player, meeting)
-	_stop_music()
-	visible = false
 	var host_on: Node = screen if screen != null else get_parent()
 	# IRONMAN: the duel marked in the save, written now ([IronmanDuels]; on
-	# the save's worker while the duel is built, on disk before its first
-	# frame, [method WorldDuels._ready]).
-	Ironman.begin_duel(player, IronmanDuels.meeting_record(meeting), IronmanDuels.save_of(host_on))
+	# the save's worker, on disk before the duel is dealt) — or, not written,
+	# no duel: the choices it came from again, and the words (the robustness
+	# campaign of 2026-12-07, R1).
+	if not Ironman.begin_duel(player, IronmanDuels.meeting_record(meeting), IronmanDuels.save_of(host_on)):
+		_say_unsaved()
+		return
+	step = "duel"
+	result = LOST
+	_stop_music()
+	visible = false
 	# Under Ironman the menu's question says the duel left is lost.
 	_duel = WorldDuels.host(host_on, config, CreatureBook.name_of(int(meeting["row"])),
 		WorldDuels.MENU_IRONMAN if Ironman.on(player) else "")
 	_duel.ended.connect(_after_duel, CONNECT_ONE_SHOT)
 	_duel.abandoned.connect(_abandoned, CONNECT_ONE_SHOT)
+
+
+## [Ours] IRONMAN'S MARK NOT WRITTEN (the robustness campaign of 2026-12-07,
+## R1): no duel dealt, no answer taken — said under the choices the pane
+## stands at ([constant WorldScreen.UNSAVED]).
+func _say_unsaved() -> void:
+	_note.text = WorldScreen.UNSAVED
+	_note.visible = true
 
 
 ## The duel host, while the duel is up (a test concedes through it).

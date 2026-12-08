@@ -23579,6 +23579,55 @@ after instead.
 Left: barred cards' look in Edit deck (the owner's pick); a persistent
 MCP query engine (a feature).
 
+## 2026-12-07 — Robustness over the whole game (0.70.27)
+
+The third campaign on the owner's "Go with campaigns." Four read-only
+hunters (saves and files; the duel; threads, long sessions and the MCP
+server; the screens around play) looked for crashes, lost files, dead
+ends and hostile input, weighted to what is new since v0.70.20 and to the
+smoothness round's own worker saves; seven fixers with files of their
+own. 28 findings: 2 S1, 5 S2, 21 S3; all fixed but one. Record:
+`docs/campaign-2026-12-07.md`, "Round three".
+
+The S1s: a settings.cfg with one value nested some 30,000 deep stopped
+the engine's reader at every start until the file was deleted by hand
+(now read as a broken file and kept aside); and, found while fixing,
+Godot 4.7.2's text server stops the whole game when a line holds many
+emoji between letters (about 49 in a text box, 100–150 in a label) — a
+chat message pasted into a search box was enough. `TextGuard` and the
+autoload `PasteGuard` leave the emoji out of any paste or outside text
+that would stop it; every other paste is untouched. The S2s: an Ironman
+duel whose opening mark could not be saved (a full disk, a locked file)
+was dealt all the same and its loss undone on the next start — now no
+duel is dealt and the player is told (the Duel click waits for the mark
+under Ironman, about 23 ms for a big hero); a newest Ironman save damaged
+after it was written (a power cut) left the adventure unopenable — its
+`.bak` opens when exactly one save behind; the Hall of Fame, rewritten at
+every Ironman save, kept no `.bak` — it does now; Paste of mixed-script
+text froze the handicap window for seconds to minutes, and an imported
+save's long name froze every opening of Save / Load. The rest: Ironman
+marks edited by hand, a plugin changed in its reading's second, the Load
+screen's Ironman save failing without a word, the save worker reaching
+the plugin registry; five duel key paths (the LAN opening's keys and Esc,
+the splash and opening window fenced, a sub-battle's Quit question, Esc
+peeling the window beneath); the Load screen's first focus and its
+Delete/Import questions, the Hall's scroll by keys, the handicap list's
+question and a pasted code kept, the Embark closed keeping its handicaps,
+Edit deck's handicaps box; MCP ids that are no numbers, a dead client on
+Windows, an unbounded queue, timeouts with no maximum.
+
+Left: Paste in a browser may show the clipboard of the press before
+(needs a browser to verify); a folder path chosen with more than 24
+emoji is shown as it is (cleaning it would name another folder).
+
+## 2026-12-08 — Version 0.70.27
+
+Version 0.70.27 (Android version code 70027). Its notes are
+`docs/releases/0.70.27.md`. The owner: "Version bump then commit and
+push". It holds the robustness campaign of 2026-12-07, whose notes moved
+there from 0.70.26's. LAN stays protocol 33, saves v9 (the Hall's `.bak`
+is a new file beside it); `SgCompatibility.RULES_REVISION` is unchanged.
+
 ## Standing quality gates
 
 - `./run_tests.sh` green on every commit; new code ships with tests.

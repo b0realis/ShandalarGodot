@@ -19,6 +19,10 @@ static func text(value: Variant, limit := 128) -> bool:
 		return false
 	if value.is_empty():
 		return true
+	# Another computer's words: a line crowded with emoji would stop the
+	# engine's text server where it is shown (TextGuard).
+	if TextGuard.too_many_in_a_line(value):
+		return false
 	if _plain_pattern == null:
 		_plain_pattern = RegEx.create_from_string(
 			"^[^\\x{0}-\\x{9}\\x{b}-\\x{1f}\\x{7f}-\\x{9f}\\x{202a}-\\x{202e}\\x{2066}-\\x{2069}]*\\z")

@@ -371,7 +371,11 @@ static func settle(player: AdventurePlayer, setup: Dictionary, report: DuelRepor
 	# at the end, as on paper — a rare that left it is not won), then every
 	# other card the pile gave; each its 1997 height.
 	var shown: Array = []
-	for card_name in setup.get("rares", []):
+	# A hoard read from a hand-edited mark: only its card names (R4).
+	var rares: Variant = setup.get("rares", [])
+	for card_name: Variant in (rares if rares is Array else []):
+		if not card_name is String:
+			continue
 		var name := String(card_name)
 		var height := dice.below(10)
 		var state := 0

@@ -3721,7 +3721,7 @@ func _open_notes_dialog() -> void:
 	dialog.body().add_child(OriginalDialog.label(
 		"Why these cards, what it fears, what to swap:", 14))
 	var edit := TextEdit.new()
-	edit.text = deck.notes
+	edit.text = TextGuard.clean_lines(deck.notes)
 	edit.custom_minimum_size = Vector2(460, 220)
 	edit.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
 	edit.add_theme_stylebox_override("normal",
@@ -4894,7 +4894,9 @@ func _open_deck_info(then := Callable(), reason := "",
 	# Filter strip's type-ahead wears.
 	var edit := OriginalDialog.text_field()
 	edit.max_length = DeckModel.TITLE_MAX
-	edit.text = suggested if suggested != "" else deck.deck_name
+	# A deck file is anyone's: a name crowded with emoji would stop the
+	# engine's text box (TextGuard).
+	edit.text = TextGuard.clean(suggested if suggested != "" else deck.deck_name)
 	dialog.body().add_child(edit)
 	dialog.add_button("OK").pressed.connect(func() -> void:
 		var wanted := edit.text.strip_edges()

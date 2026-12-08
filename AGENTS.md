@@ -790,7 +790,8 @@ the player hosts; a `referee_start` or `referee_join` duel is not here
 After an action has been sent, a timeout also returns `pending: true`:
 the previous decision is consumed, not offered again. Call `referee_wait`
 until the next decision or result arrives; do not resend the action.
-Timeouts must be finite and greater than zero.
+Timeouts must be finite, greater than zero and at most 86400 seconds (a
+day), `MAX_TIMEOUT` (2026-12-07).
 
 **Progress** (2026-10-03). A `lab` or `lab_next` call whose request
 carries `_meta.progressToken` is run with the Lab's `--progress json`
@@ -824,7 +825,10 @@ closing the input still answers every
 request already sent, so a file of requests may be piped in — unless
 the client is gone (its end of the server's stdout closed, as when it
 crashed or was killed; POSIX): then the call in flight is cancelled
-and the rest dropped (2026-12-07). A `tools/call`, `resources/read`
+and the rest dropped (2026-12-07). An answer, a progress note or a
+`ping`'s answer that cannot be written because the client's end is
+closed (a broken pipe — on Windows the only sign there is) does the
+same at once, and nothing read after it is run (2026-12-07). A `tools/call`, `resources/read`
 or `initialize` sent without an `id` could be neither answered nor
 cancelled: it is dropped with a line on stderr (2026-12-07). A
 finished game — or one `referee_stop` ended (2026-12-07) — lets go of
@@ -849,8 +853,18 @@ number or a string; `id: null` otherwise), and the batch with one array
 of the `-32600`, one for each member's id (one `id: null` answer when
 no member has one). An empty batch `[]` is `-32600`
 `Invalid Request`, and so is a message that is not a request (with its
-`id` when it has a usable one). Any other parse error carries no id: a
+`id` when it has a usable one; a number id past a double — `1e400`,
+`NaN` — is none, 2026-12-07). Any other parse error carries no id: a
 client matches its other answers by `id` as above.
+
+**The queue has a size** (2026-12-07). At most **256** messages
+(`MAX_BACKLOG`; a batch counts its members) or **64 MiB** of lines
+(`MAX_BACKLOG_BYTES`) wait behind the call in flight. A request past
+either is not queued: it is answered at once with `-32000` `Server busy`
+and its `id` (a batch with one array, a `ping` in it answered as usual),
+the `data` naming the limits — send it again once answers arrive. A lone
+`ping` and `notifications/cancelled` are never refused, and a batch's
+cancels still act.
 
 **Passing with `until`.** `referee_act {action, until}` sends the
 answer and then passes priority for the seat up to the next point a

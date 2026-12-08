@@ -354,11 +354,7 @@ func ask(answers: Array) -> int:
 	# reach for the mouse. The last button holds it — `Play first`, `Start
 	# the duel`: what the computer would choose — as the online window's
 	# `Continue` does.
-	if is_inside_tree():
-		for i in range(_buttons.size() - 1, -1, -1):
-			if not _buttons[i].disabled:
-				_buttons[i].grab_focus()
-				break
+	focus_answer()
 	while _pressed < 0 and is_inside_tree():
 		await get_tree().process_frame
 	return _pressed
@@ -395,6 +391,31 @@ func set_answers(answers: Array) -> void:
 			_pressed = answer
 			answered.emit(answer))
 		_buttons.append(btn)
+	# THE KEYS STAY ON THE ROW (robustness campaign 2026-12-07, RD-3): the
+	# arrows and Tab go round its buttons and nowhere else, as on the held
+	# duel's question. Down from `Play first` went to the life total, where
+	# the table refuses every press, and the window — which has no clock —
+	# waited on a Return that answered nothing.
+	DuelScreen._fence_buttons(_buttons)
+
+
+## Give the keys to the button answering [param prefer] (an entry's
+## `answer`) — or, when it is not up or is disabled, to the last one that
+## can be pressed, as [method ask] does. False when none can, or the window
+## is not in the tree (robustness campaign 2026-12-07, RD-1: a LAN table's
+## row is filled through [method set_answers], never [method ask]).
+func focus_answer(prefer := -1) -> bool:
+	if not is_inside_tree():
+		return false
+	for btn in _buttons:
+		if int(btn.get_meta("answer", -1)) == prefer and not btn.disabled:
+			btn.grab_focus()
+			return true
+	for i in range(_buttons.size() - 1, -1, -1):
+		if not _buttons[i].disabled:
+			_buttons[i].grab_focus()
+			return true
+	return false
 
 
 ## The window is done; fade it away rather than snapping it off.

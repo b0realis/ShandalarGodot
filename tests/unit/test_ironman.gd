@@ -145,11 +145,29 @@ func test_an_older_copy_does_not_open() -> void:
 func test_the_backup_does_not_open_either() -> void:
 	var player := _player()
 	player.autosave()
+	var first := _bytes(_path(player))
 	player.autosave()
+	# The .bak beside a newest save that reads: the older save.
+	var bak := AdventurePlayer.load_from(AdventurePlayer.backup_path(_path(player)))
+	assert_not_null(bak)
+	assert_eq(Ironman.refusal(bak), Ironman.STALE % "Iron Hero", "the .bak is the older save")
+	# The robustness campaign of 2026-12-07, R3: the newest save there but
+	# damaged (a power cut soon after it was written), its .bak one behind
+	# the register — the save before it — opens.
 	_put(_path(player), "not a save".to_utf8_buffer())
 	var read := AdventurePlayer.load_from(_path(player))
 	assert_not_null(read, "the .bak is read in its place")
-	assert_eq(Ironman.refusal(read), Ironman.STALE % "Iron Hero", "but it is the older save")
+	assert_eq(read.save_count, 1)
+	assert_eq(Ironman.refusal(read), "", "one behind a damaged newest save: it opens")
+	# More than one behind: refused as before.
+	player.autosave()
+	player.autosave()
+	_put(AdventurePlayer.backup_path(_path(player)), first)
+	_put(_path(player), "not a save".to_utf8_buffer())
+	read = AdventurePlayer.load_from(_path(player))
+	assert_not_null(read)
+	assert_eq(read.save_count, 1)
+	assert_eq(Ironman.refusal(read), Ironman.STALE % "Iron Hero", "but an older one does not")
 
 
 func test_an_adventure_not_ironman_is_untouched() -> void:

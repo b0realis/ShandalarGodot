@@ -1420,6 +1420,16 @@ func _answer_result() -> void:
 		_death_count_hurried = true   # the count ends and the window comes
 
 
+## Do Return, Space and Esc (the pad's A and B) go to the End of Duel
+## window's OK ([method _answer_result])? Not while a question stands over
+## it (robustness campaign 2026-12-07, RD-5): Pause → `Return to main menu`
+## or `Exit duel` asks over the verdict, and Esc — that question's Cancel
+## everywhere else — pressed the OK beneath it, the duel taken away with
+## the question still drawn. The question answers its own keys then.
+func _verdict_answers() -> bool:
+	return (result_window_up() or _death_counting) and not _question_holds_duel()
+
+
 func _on_game_over_dismissed() -> void:
 	if _over_dialog != null and is_instance_valid(_over_dialog):
 		_over_dialog.dismiss()
@@ -5490,11 +5500,17 @@ func _on_escape() -> void:
 	# lined up while they were looking at a different window. Both carry a
 	# Cancel/OK of their own, which is what *"Esc is just like Cancel"*
 	# means here.
+	# The held duel's question first (review 2026-10-21 ui-1: the same
+	# rung): it is the higher of the two ([constant LEAVE_Z] over the
+	# Concede question's 200), and the window's close asks it OVER an open
+	# Concede question — Esc closed the Concede question beneath, and the
+	# keys then went back to its Cancel, already gone (robustness campaign
+	# 2026-12-07, RD-5).
+	if leave_question_open():
+		_cancel_leave()
+		return
 	if _concede_dialog != null and is_instance_valid(_concede_dialog):
 		_concede_dialog.dismiss()
-		return
-	if leave_question_open():      # review 2026-10-21 ui-1: the same rung
-		_cancel_leave()
 		return
 	if _options_dialog != null and is_instance_valid(_options_dialog):
 		_options_dialog.dismiss()
@@ -10578,7 +10594,14 @@ func _on_pause_chosen(action: int) -> void:
 ## duel under way ([member Ironman.duel_held]), not over yet, whose holder
 ## asks (campaign 2026-12-07, ironman 2). Anything else quits at once.
 func _quit_asks_first() -> bool:
-	return Ironman.duel_held and menu_question != "" and game != null and not game.game_over
+	# A SUB-BATTLE'S TABLE ASKS WHILE THE DUEL UNDER IT IS PLAYED (robustness
+	# campaign 2026-12-07, RD-4): decided, it stands [constant
+	# SubgameTable.END_SECONDS] with its own game over, and `Exit game`
+	# there quit at once — the Ironman duel left unfinished.
+	var duel := game
+	if _subgame_owner != null and is_instance_valid(_subgame_owner) and _subgame_owner.game != null:
+		duel = _subgame_owner.game
+	return Ironman.duel_held and menu_question != "" and duel != null and not duel.game_over
 
 
 ## Pause → `Quit`: the window's close (the bug pass of 2026-12-06) — every
@@ -10587,8 +10610,22 @@ func _quit_asks_first() -> bool:
 ## close it sends is not asked about again (duel 6 below).
 func _quit_game() -> void:
 	_let_window_close()
-	get_tree().root.propagate_notification(NOTIFICATION_WM_CLOSE_REQUEST)
+	_send_close_down(get_tree().root)
 	_end_process()
+
+
+## THE CLOSE HANDED DOWN UNLOCKED, as the window's own X hands it (robustness
+## campaign 2026-12-07, robduel's closing note): [param node], then each of
+## its children in turn. [method Node.propagate_notification] holds each node
+## locked while its children hear it, so a holder that shows something as
+## it hears the close (the adventure's close-outs: the news, the end) failed
+## with "Parent node is busy setting up children". The same nodes hear it;
+## a child freed by an earlier one's handler is passed over.
+static func _send_close_down(node: Node) -> void:
+	node.notification(NOTIFICATION_WM_CLOSE_REQUEST)
+	for child in node.get_children(true):
+		if is_instance_valid(child) and child.get_parent() == node:
+			_send_close_down(child)
 
 
 ## Ends the process; a seam, so a test can count the quit instead.
@@ -15860,8 +15897,9 @@ func _on_control(event: InputEvent) -> void:
 		# Space is Done — right up until Cancel joins it, at which
 		# point the bar has two buttons and the key is ambiguous.
 		# The original says so; Return and Esc still name one each.
-		# Under the End of Duel window the one button is its OK.
-		if result_window_up() or _death_counting:
+		# Under the End of Duel window the one button is its OK — unless a
+		# question stands over it ([method _verdict_answers]).
+		if _verdict_answers():
 			_answer_result()
 		elif not _can_cancel() and not _dialogs_open():
 			# The computer's reading pause is hurried (campaign 2026-12-01);
@@ -15883,7 +15921,7 @@ func _on_control(event: InputEvent) -> void:
 		# returns at once unless the mode is NORMAL), so the one
 		# keystroke the manual names could not answer the prompts
 		# that most need answering.
-		if result_window_up() or _death_counting:
+		if _verdict_answers():
 			_answer_result()
 		elif _modal_open() or _dialogs_open():
 			pass          # the dialog's own OK answers it
@@ -15903,7 +15941,7 @@ func _on_control(event: InputEvent) -> void:
 		# [method _can_cancel] is the same predicate the Situation
 		# Bar's Cancel button uses, so the key and the button can
 		# never disagree about whether there is anything to undo.
-		if result_window_up() or _death_counting:
+		if _verdict_answers():
 			_answer_result()
 		elif _can_cancel() or _dialogs_open():
 			_on_escape()

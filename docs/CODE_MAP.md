@@ -509,6 +509,74 @@ Version 0.70.11, Android version code 70011; `docs/releases/0.70.11.md`,
   `DuelScreen._drop_departed_mana_marks`. Tests:
   `tests/**/test_c1127k_lanmark_*.gd`.
 
+## 0.70.27 (2026-12-08) — the robustness campaign of 2026-12-07 over the whole game, weighted to what is new since v0.70.20
+
+Version 0.70.27, Android version code 70027; `docs/releases/0.70.27.md`.
+Record: `docs/campaign-2026-12-07.md` ("Round three: robustness").
+
+- Ironman's opening mark: `Ironman.begin_duel(player, record, save, wait := true) -> bool`
+  waits for the mark under Ironman and answers whether it landed
+  (`Ironman.mark_written`, `AdventurePlayer.saves_failed`); a mark that could not be
+  saved deals no duel — the mark cleared, the player back at the meeting's, lair's,
+  ruled town's (`RuledTownPane.NOT_DEALT`), room's, site's or island's choices with
+  "The adventure could not be saved." under them; the riddle checks its mark as the
+  answer is given. `AdventurePlayer.read_past_damage` (the `.bak` read because the
+  newest file is there but unreadable) lets `Ironman.refusal` open a `.bak` exactly one
+  count behind the Hall's register. `IronmanDuels.cleaned(mark)` reads a hand-edited
+  mark by type (`AdventurePlayer._mark_of`, 32 levels); `CreatureMeeting.lose_stake`
+  and the lair's hoard skip what is not a card name. `WorldScreen.open_load`'s save
+  says a failure in the quick-save notice. A save's hero name through
+  `AdventureSetup.clean_name`, its slot name to `SLOT_NAME_MOST` (40). Tests:
+  `tests/unit/test_c1207r_fironman_saves.gd`, `tests/ui/test_c1207r_fironman_marks.gd`,
+  `test_c1207r_fironman_unsaved_duels.gd`, `test_c1207r_fironman_unsaved_places.gd`.
+- Files: `Settings.safe_text` refuses text nested past `Settings.DEEPEST` (64) the way
+  the engine's ConfigFile reads it (`_shallow`; such a file crashed the engine's reader);
+  `AdventurePlugins` stamps before reading, each file's time and size (`files_under`,
+  `UNSETTLED`), and `_ensure` returns off the main thread (a worker never scans);
+  `HallOfFame` keeps `hall_of_fame.json.bak` (`BACKUP_TAIL`) and reads it when the Hall
+  is missing, empty or unreadable. Tests: `tests/unit/test_c1207r_ffiles_settings_deep.gd`,
+  `test_c1207r_ffiles_plugins.gd`, `test_c1207r_ffiles_hall.gd`.
+- The duel: `OpeningWindow.focus_answer(prefer)` (the LAN row takes the keys:
+  Play first / Start the duel); the splash's and the opening window's buttons fenced
+  (`DuelScreen._fence_buttons`); on a LAN table Esc/B close the table's own window and
+  open Pause over the opening; a sub-battle's table gets `quit_question` and
+  `_quit_asks_first` reads the main duel's game; `_verdict_answers()` (no End of Duel
+  answer under a question) and the held duel's question peeled before Concede's;
+  Pause → Exit game hands the close down unlocked (`_send_close_down`). Tests:
+  `tests/ui/test_c1207r_fduel_keys.gd`, `test_c1207r_fduel_lan.gd`,
+  `test_c1207r_fduel_subgame.gd`, `test_c1207r_fduel_quit.gd`.
+- The Embark: every paste into the challenge-code box (Paste, Ctrl+V, Shift+Insert,
+  its menu, a middle-click) is checked first (`ChallengeCode.tidy`); the box holds
+  `CODE_BOX_MOST` (16,384), Find a card `Handicaps.NAME_MOST`; a pasted code stays
+  until used or edited; a veil under the list's question; the Embark keeps the
+  handicaps and Ironman when the window closes (`_notification`). Tests:
+  `tests/ui/test_c1207r_fembark_paste.gd`, `test_c1207r_fembark_list_ask.gd`,
+  `test_c1207r_fembark_embark_close.gd`.
+- Save / Load, the Hall, Edit deck: `LoadAdventureScreen._first_focus`, `_veil_under`;
+  Delete's and Import's questions keep the keys (`HallOfFamePane.fence_choices(pane,
+  choices, first_name, back_to)`, which `fence_keys` uses) and the list takes nothing
+  up under them; the Hall scrolls by Up/Down/Page Up/Page Down/Home/End
+  (`_scroll_by_keys`); `AdventureBuilder._ask_handicaps` fences its two buttons, Edit
+  Deck first. Tests: `tests/ui/test_c1207r_fload_load_keys.gd`,
+  `test_c1207r_fload_builder_box.gd`.
+- MCP (`tools/shandalar_mcp.py`): a non-finite id is no id (`unusable_id`); a failed
+  write to the client means it is gone (`pipe_closed`, `Server.lose_client`,
+  `client_lost`: everything queued cancelled); every `timeout` at most `MAX_TIMEOUT`
+  (86,400 s); the backlog bound (`MAX_BACKLOG` 256 messages, `MAX_BACKLOG_BYTES`
+  64 MiB; past it `-32000` `SERVER_BUSY`). Test: `tools/test_c1207r_fmcp_robust.py`.
+- Godot 4.7.2's text server stops the game on a line of many emoji between letters
+  (in a LineEdit about 49; TextEdit, Label and RichTextLabel too, at 100–150):
+  `game/input/text_guard.gd` (`TextGuard`, static: `EMOJI_MOST` 24, `emoji_count`,
+  `too_many`, `too_many_in_a_line`, `clean`, `clean_lines`, `OWN_PASTE`) and the
+  autoload `game/input/paste_guard.gd` (`PasteGuard`: every LineEdit and TextEdit
+  that enters the tree; Ctrl+V, Shift+Insert, a middle-click and the menu's Paste
+  that would leave more than 24 emoji go in without them; a typed emoji past 24 is
+  dropped; every other paste is the box's own). Outside text set from code goes
+  through `TextGuard.clean`/`clean_lines` (a deck's title and notes in the deck
+  builder), and `SgViewProtocol.text` refuses a peer's line
+  of more than 24. Tests: `tests/unit/test_c1207r_fguard_text_guard.gd`,
+  `tests/ui/test_c1207r_fguard_paste.gd`, `tests/unit/test_c1207r_lead_peer_text.gd`.
+
 ## Smoothness campaign 2026-12-07 (on 0.70.26) — the whole game, weighted to what is new since v0.70.20
 
 Record: `docs/campaign-2026-12-07.md` ("Round two: smoothness of play").

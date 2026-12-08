@@ -34,6 +34,10 @@ const WON := 1
 const LOST := 0
 const DRAWN := -1
 const GAME_OVER := 3
+## [Ours] NO DUEL DEALT: Ironman's mark could not be written (the robustness
+## campaign of 2026-12-07, R1) — the town's own pane again, its creature
+## and stakes as they were, and the words ([method WorldScreen._open_ruled_duel]).
+const NOT_DEALT := 4
 ## The page's size against 1997's, at most and at least, and the room kept
 ## free above and below the pane (as [EncounterPane]'s).
 const MOST := 1.25
@@ -168,12 +172,23 @@ func _begin() -> void:
 ## THE DUEL OVER THE WORLD ([WorldDuels]), the minion drawn as it is chosen
 ## ([method RuledTowns.meeting]); the pane waits hidden.
 func _start_duel() -> void:
-	step = "duel"
-	result = LOST
+	var dice := player.dice
 	meeting = RuledTowns.meeting(player, entry)
 	var config := RuledTowns.duel_config(player, meeting)
 	var host_on: Node = screen if screen != null else get_parent()
-	Ironman.begin_duel(player, {"kind": IronmanDuels.RULED, "met": meeting}, IronmanDuels.save_of(host_on))
+	# IRONMAN: the duel marked in the save, on disk before it is dealt — or,
+	# not written, no duel ([constant NOT_DEALT]): the minion's draw undone,
+	# the town's entry kept for its pane, which opens again as it was.
+	if not Ironman.begin_duel(player, {"kind": IronmanDuels.RULED, "met": meeting}, IronmanDuels.save_of(host_on)):
+		player.dice = dice
+		RuledTowns._last = {"player": player.get_instance_id(), "slot": int(entry.get("slot", -1)), "entry": entry}
+		_done = true
+		step = "done"
+		finished.emit(NOT_DEALT)
+		queue_free()
+		return
+	step = "duel"
+	result = LOST
 	# Under Ironman the menu's question says the duel left is lost.
 	_duel = WorldDuels.host(host_on, config, CreatureBook.name_of(int(meeting["row"])),
 		WorldDuels.MENU_IRONMAN if Ironman.on(player) else "")

@@ -168,6 +168,18 @@ static func read(code: String) -> Dictionary:
 		"difficulty": body[1] & 3, "ironman": body[1] & 4 != 0, "handicaps": Handicaps.cleaned(handicaps)}
 
 
+## [param code] WRITTEN AS THE GAME WRITES IT ([method encode]'s letters:
+## capitals, one dash between the groups) when it reads as a code ([method
+## read]); "" when it does not. A code pasted from a chat — lower case, its
+## dashes long or its spaces odd — goes in the Handicap window's box this
+## way, so that box only ever lays out the code's own letters (the
+## robustness campaign of 2026-12-07, RS-1).
+static func tidy(code: String) -> String:
+	if read(code).has("why"):
+		return ""
+	return _written(_bytes_of(code))
+
+
 ## [param taken] ([method read]'s, a code that checked out) put on [param
 ## setup]: the seed, the color, the difficulty, Ironman and the handicaps
 ## ([method handicaps_of]).

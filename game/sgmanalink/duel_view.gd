@@ -1160,6 +1160,38 @@ func _update_opening() -> void:
 	_network_opening.set_answers([
 		{"answer": 0, "label": "Take mulligan" if ordered else "Play first", "disabled": not deciding or projection.locked or (ordered and game.players[0].hand.is_empty())},
 		{"answer": 1, "label": "Start the duel" if ordered else "Draw first", "disabled": not deciding or projection.locked}])
+	_focus_opening()
+
+
+# --- robustness campaign 2026-12-07, RD-1: the row takes the keys ---
+## THE ROW THIS SEAT ANSWERS HOLDS THE KEYS. The local window's [method
+## OpeningWindow.ask] gives them to its answer; this row is filled through
+## [method OpeningWindow.set_answers], which never did, so Return, Space
+## and the pad's A answered nothing and a pad without the pointer could not
+## reach it. `Play first` and `Start the duel` take them, as at a local
+## table — whenever the row is this seat's to answer and the keys are
+## nowhere that matters: not in a window over it (the Pause window, the
+## table's own windows, the lobby's), not in a box being typed in. Called
+## as the row is filled and as a window over it closes.
+func _focus_opening() -> void:
+	if not is_inside_tree() or not is_instance_valid(_network_opening) \
+			or _network_opening.is_queued_for_deletion() or projection.locked \
+			or projection.local_seat(int(projection.view.actor)) != 0:
+		return
+	if is_paused() or _dialogs_open() or mini_help_open() or _fullscreen_card_open() \
+			or _tournament_panel_open or (get_parent() != null and UiChrome.open_popup(get_parent()) != null):
+		return
+	var owner := get_viewport().gui_get_focus_owner()
+	if owner != null and (_network_opening.is_ancestor_of(owner) or not is_ancestor_of(owner) \
+			or owner is LineEdit or owner is TextEdit):
+		return
+	_network_opening.focus_answer(1 if projection.presentation.order else 0)
+
+
+func _close_pause() -> void:
+	super._close_pause()
+	_focus_opening()
+# --- end RD-1 ---
 
 
 func _opening_answer(answer: int) -> void:
@@ -1328,6 +1360,9 @@ func _network_window(title: String, size := Vector2(560, 420)) -> OriginalDialog
 	_network_dialog = OriginalDialog.create(title, size)
 	_network_dialog.z_index = 280
 	_network_dialog.add_button("Close").pressed.connect(_network_dialog.dismiss)
+	# Closed over the opening, the row this seat answers has the keys again
+	# (RD-1) — at the end of the frame, once the window is on its way out.
+	_network_dialog.closed.connect(_focus_opening, CONNECT_DEFERRED)
 	add_child(_network_dialog)
 	return _network_dialog
 
@@ -1355,8 +1390,35 @@ func _on_control(event: InputEvent) -> void:
 	# under it.
 	if get_parent() != null and UiChrome.open_popup(get_parent()) != null:
 		return
+	# ESC IS THE TABLE'S OWN WINDOW'S CLOSE WHEREVER IT IS UP (robustness
+	# campaign 2026-12-07, RD-2). Over the opening's splash every Esc went
+	# to the Pause window ([method DuelScreen._on_control]), which opened
+	# hidden under "Leave SGManalink?" with the keys on its `Return to
+	# game`; over the End of Duel window Esc pressed the OK beneath. The
+	# rung [method _on_escape] has, before anything under the window — what
+	# stands over it (the Pause window, the mini help, the card reader, a
+	# protection badge's details) keeps the key.
+	if _network_window_up() and Controls.pressed(event, "duel_cancel") and not is_paused() \
+			and not mini_help_open() and not _fullscreen_card_open() and not _badge_details_open():
+		if not _is_doubled(event):
+			_network_dialog.dismiss()
+		return
 	super._on_control(event)
 # --- end repo check 2026-10-13 fx-code ---
+
+
+## The table's own window is up and not on its way out.
+func _network_window_up() -> bool:
+	return is_instance_valid(_network_dialog) and not _network_dialog.is_queued_for_deletion()
+
+
+## A protection badge's details are open (they keep Esc: [method
+## DuelScreen._on_control]).
+func _badge_details_open() -> bool:
+	for badge in _protection_badges:
+		if badge != null and badge.details_open():
+			return true
+	return false
 
 
 ## THE TOP RUNG OF THE CANCEL LADDER IS THE WINDOW THAT IS OPEN, and the
@@ -1371,8 +1433,15 @@ func _on_escape() -> void:
 		_network_dialog.dismiss()
 		return
 	# The opening and the introduction own the screen and carry their own
-	# answers; there is nothing under them for Escape to peel.
+	# answers; there is nothing under them for Escape to peel — so with no
+	# question over them, Esc (the pad's B) opens the Pause window, as over a
+	# local duel's opening (robustness campaign 2026-12-07, RD-2: it did
+	# nothing, and only Q or Start reached Pause → Exit duel).
 	if is_instance_valid(_intro_overlay) or is_instance_valid(_network_opening):
+		if _dialogs_open():
+			super._on_escape()   # the Concede question's Cancel, and the like
+		else:
+			_toggle_pause()
 		return
 	super._on_escape()
 
@@ -1393,6 +1462,7 @@ func _on_pause_chosen(action: int) -> void:
 
 
 func _request_exit() -> void:
+	var was := _focus_now()
 	if _room.has("tournament"):
 		var dialog := _network_window("Tournament duel")
 		var info := OriginalDialog.label("A concession ends this game, not the entire series. To withdraw from the tournament, use the Tournament Hall. The organiser must keep the host running.", 16)
@@ -1408,6 +1478,7 @@ func _request_exit() -> void:
 				dialog.dismiss()
 				_send({"op": "concede"}))
 		else: dialog.add_button("Return to hall").pressed.connect(hall_requested.emit)
+		_keys_to_window(dialog, was)
 		return
 	var dialog := _network_window("Leave SGManalink?")
 	var label := OriginalDialog.label("Closing the host disconnects both players and ends this hosted session." if _hosting else "Closing forgets this seat. Concede first if you want to record a result.", 16)
@@ -1416,6 +1487,23 @@ func _request_exit() -> void:
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	dialog.add_child(label)
 	dialog.add_button("Confirm close").pressed.connect(exit_requested.emit)
+	_keys_to_window(dialog, was)
+
+
+## THE LEAVE WINDOW HOLDS THE KEYS (robustness campaign 2026-12-07, RD-2):
+## its harmless `Close` has them — the reflex Return closes it, as `Cancel`
+## on the held duel's question — they go round its buttons and nowhere else
+## ([method DuelScreen._fence_buttons]), and as it closes they go back to
+## what had them ([param was], [method DuelScreen._focus_now]). They stayed
+## on the splash's `Leave duel` under it, and Return asked again.
+func _keys_to_window(dialog: OriginalDialog, was: Array) -> void:
+	var buttons := dialog.foot_buttons()
+	if buttons.is_empty():
+		return
+	_fence_buttons(buttons)
+	dialog.closed.connect(func() -> void: _give_focus_back(was, dialog))
+	if is_inside_tree():
+		(buttons[0] as Control).grab_focus()
 
 
 ## OK LEAVES THE ROOM, NOT SGMANALINK (bug pass 2026-10-03). It emitted

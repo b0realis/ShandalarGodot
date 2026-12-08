@@ -321,6 +321,12 @@ var duel_under_way := {}
 ## adventure's last ([method HallOfFame.ironman_count]), and a copy older
 ## than it does not open ([method Ironman.stale]).
 var save_count := 0
+## NOT SAVED: whether [method load_from] read this adventure from its `.bak`
+## because the save file itself is there but cannot be read — what a crash
+## or a power cut soon after a save can leave; Ironman then opens a `.bak`
+## one save behind the Hall's register (the robustness campaign of
+## 2026-12-07, R3; [method Ironman.refusal]).
+var read_past_damage := false
 ## The card hold ([constant CARD_HOLDS]; [method bag_room]).
 var card_hold := HOLD_1997
 ## THE BAN LIST the Classic MTG rules read ([constant RULE_CLASSIC];
@@ -1242,11 +1248,11 @@ static func _read_game(player: AdventurePlayer, game: Dictionary) -> void:
 	player.created = _text(game.get("created"))
 	player.saved = _text(game.get("saved"))
 	player.game_version = _text(game.get("game_version"))
-	player.slot_name = _text(game.get("slot_name"))
+	player.slot_name = _slot_name_of(game.get("slot_name"))
 
 
 static func _read_hero(player: AdventurePlayer, hero: Dictionary) -> void:
-	player.name = _text(hero.get("name"))
+	player.name = _name_of(hero.get("name"))
 	player.portrait = _text(hero.get("portrait"))
 	player.walker = _text(hero.get("figure"), "male")
 	player.figure_colors = HeroColors.cleaned(_object(hero.get("figure_colors")))
@@ -1262,8 +1268,7 @@ static func _read_hero(player: AdventurePlayer, hero: Dictionary) -> void:
 	player.ironman = _flag(hero.get("ironman"))
 	if player.ironman:
 		player.life_rule = LIFE_ONE
-	var under_way: Variant = hero.get("duel_under_way")
-	player.duel_under_way = (under_way as Dictionary).duplicate(true) if under_way is Dictionary else {}
+	player.duel_under_way = _mark_of(hero.get("duel_under_way"))
 	player.save_count = maxi(_number(hero.get("save_count")), 0)
 	# A save from before the Embark's card hold and ban list (2026-10-28):
 	# the 1997 limit it played by, and the default list.
@@ -1782,6 +1787,63 @@ static func _text(value: Variant, fallback := "") -> String:
 	return value if value is String else fallback
 
 
+## THE HERO'S NAME AND A SLOT'S NAME AS A SAVE GIVES THEM (the robustness
+## campaign of 2026-12-07, RS-8: a save brought in from elsewhere named its
+## hero with kilobytes of mixed-script text, and every opening of Save /
+## Load froze for seconds as its line was laid out): through the cleaners
+## the game's own names pass — the Embark's ([method
+## AdventureSetup.clean_name], at most [constant AdventureSetup.NAME_MAX])
+## and a slot's limit ([constant SLOT_NAME_MOST], the Save pane's).
+## Every name this game writes is within them already.
+static func _name_of(value: Variant) -> String:
+	return AdventureSetup.clean_name(_text(value).left(NAME_LOOKED_AT))
+
+
+static func _slot_name_of(value: Variant) -> String:
+	return _text(value).left(SLOT_NAME_MOST)
+
+
+## The most of a saved hero's name looked at before it is cleaned.
+const NAME_LOOKED_AT := 256
+## The longest slot name read ([constant SaveSlotsPane.LONGEST], what its
+## box takes).
+const SLOT_NAME_MOST := 40
+
+
+## THE DUEL'S MARK AS A SAVE GIVES IT ([member duel_under_way]): a copy no
+## deeper than [constant MARK_DEPTH] — what lies deeper read as nothing
+## (the robustness campaign of 2026-12-07, R4: a mark nested hundreds deep
+## printed the engine's "Max recursion reached" as it was copied); `{}`
+## for anything not a record. The marks the game writes are a few deep.
+static func _mark_of(value: Variant) -> Dictionary:
+	var copied: Variant = _bounded(value, MARK_DEPTH) if value is Dictionary else null
+	return copied if copied is Dictionary else {}
+
+
+## The deepest a duel's mark is read ([method _mark_of]).
+const MARK_DEPTH := 32
+
+
+## [param value] copied down to [param depth] levels of lists and records;
+## a list or a record deeper is null.
+static func _bounded(value: Variant, depth: int) -> Variant:
+	if value is Dictionary:
+		if depth <= 0:
+			return null
+		var record := {}
+		for key: Variant in value:
+			record[key] = _bounded(value[key], depth - 1)
+		return record
+	if value is Array:
+		if depth <= 0:
+			return null
+		var list: Array = []
+		for item: Variant in value:
+			list.append(_bounded(item, depth - 1))
+		return list
+	return value
+
+
 ## The card rule [param value] names ([constant CARD_RULES]), else the one
 ## the on/off [param copy_limit] of a record or a save from before the third
 ## rule meant (on, or missing: "as intended"; off: "as shipped"). The copy
@@ -2079,6 +2141,7 @@ func save(path := "") -> String:
 		path = save_path()
 	if not _folder_ready(path.get_base_dir()):
 		push_warning("AdventurePlayer: cannot make the folder of %s" % path)
+		saves_failed += 1
 		return ""
 	var before := saved
 	saved = Time.get_datetime_string_from_system(true) + "Z"
@@ -2091,6 +2154,7 @@ func save(path := "") -> String:
 	if Settings.write_atomically(path, bytes) != OK or _bytes_at(path) != bytes:
 		saved = before
 		push_warning("AdventurePlayer: cannot write %s" % path)
+		saves_failed += 1
 		return ""
 	_remember(path, bytes, data)
 	Ironman.written(data)
@@ -2112,6 +2176,11 @@ static var later_forced := -1
 static var _later: Array[SaveJob] = []
 ## How many saves were written on a worker (the tests).
 static var saves_later := 0
+## HOW MANY SAVES COULD NOT BE WRITTEN this session — at once ([method
+## save]) or on the worker ([method _save_finished]): Ironman's duel mark is
+## known to be on disk when none failed since it was handed over ([method
+## Ironman.mark_written]; the robustness campaign of 2026-12-07, R1).
+static var saves_failed := 0
 
 
 ## One save being written on a worker ([method save_later]). The worker
@@ -2192,6 +2261,7 @@ func save_later(path := "", then := Callable()) -> void:
 		return
 	if not _folder_ready(path.get_base_dir()):
 		push_warning("AdventurePlayer: cannot make the folder of %s" % path)
+		saves_failed += 1
 		if then.is_valid():
 			then.call("")
 		return
@@ -2285,6 +2355,7 @@ static func _save_finished(job: SaveJob) -> void:
 		if hero is AdventurePlayer and (hero as AdventurePlayer).saved == job.stamp:
 			(hero as AdventurePlayer).saved = job.before
 		push_warning("AdventurePlayer: cannot write %s" % job.path)
+		saves_failed += 1
 	if job.then.is_valid():
 		job.then.call(job.path if job.ok else "")
 
@@ -2430,8 +2501,8 @@ static func _cached_line(value: Variant) -> Variant:
 			return null
 	var how := _text(row["ended"])
 	how = how if how in ENDINGS else ""
-	return {"slot_name": _text(row["slot_name"]), "days": _count(row["days"]), "gold": _count(row["gold"]),
-		"id": saved_id(row["id"]), "name": _text(row["name"]), "color": _text(row["color"]),
+	return {"slot_name": _slot_name_of(row["slot_name"]), "days": _count(row["days"]), "gold": _count(row["gold"]),
+		"id": saved_id(row["id"]), "name": _name_of(row["name"]), "color": _text(row["color"]),
 		"difficulty": clampi(_number(row["difficulty"]), 0, 3), "saved": _text(row["saved"]),
 		"seed_text": _text(row["seed_text"]), "ended": how,
 		"score": _number(row["score"]) if how == ENDED_WON else 0,
@@ -2470,7 +2541,11 @@ static func load_from(path: String) -> AdventurePlayer:
 		var data := _data_of(bytes)
 		if not data.is_empty():
 			_remember(candidate, bytes, data)
-			return from_dict(data)
+			var player := from_dict(data)
+			# The `.bak` read because the file itself is there, damaged (R3).
+			if player != null:
+				player.read_past_damage = candidate != path and FileAccess.file_exists(path)
+			return player
 	return null
 
 
@@ -2612,10 +2687,10 @@ static func _summary(data: Dictionary) -> Dictionary:
 	var wizards := {}
 	for key in beaten:
 		wizards[key] = true
-	return {"slot_name": _text(game.get("slot_name")),
+	return {"slot_name": _slot_name_of(game.get("slot_name")),
 		"days": _journey_days(data),
 		"gold": _count((data["carried"] as Dictionary).get("gold")),
-		"id": saved_id(game.get("id")), "name": _text(hero.get("name")),
+		"id": saved_id(game.get("id")), "name": _name_of(hero.get("name")),
 		"color": _text(hero.get("color")), "difficulty": clampi(_number(hero.get("difficulty")), 0, 3),
 		"saved": _text(game.get("saved")),
 		# An old island save's from its mainland (0.60.13 bug campaign, h1-3).

@@ -1408,7 +1408,13 @@ marks what is ours.
   window's close during a duel) says the loss (the campaigns of
   2026-12-07). These saves are written on the save worker (the duel's
   mark on disk before its first frame; every read, leave and close waits
-  for the worker; the smoothness campaign of 2026-12-07).
+  for the worker; the smoothness campaign of 2026-12-07). A mark that
+  could not be saved deals no duel: the player is back at the duel's
+  choices, told the adventure could not be saved (the Duel click waits
+  for the mark under Ironman, about 23 ms for a big hero); a newest save
+  there but unreadable opens its `.bak` when that is exactly one save
+  behind the Hall's register; a hand-edited mark settles as far as it
+  reads (the robustness campaign of 2026-12-07).
   **Handicaps** (2026-12-06, the Embark's Handicap button beside
   Campaign Settings; `Handicaps`, `HandicapWindow`; the owner:
   "player side only!"): rules the player sets on themself — one card at a
@@ -1432,11 +1438,12 @@ marks what is ours.
   2026-12-07, the owner's "Make the ante warning B !"; the world shows it
   under a notice said in the same moment, Edit deck keeps it whole on the
   worth strip). The Embark keeps the handicaps, and the Ironman set, when
-  it is left without setting out. [ours: 1997 had none.]
+  it is left without setting out, the window's close too. [ours: 1997 had none.]
 - **The Hall of Fame** (`HallOfFame`, `user://hall_of_fame.json`): every
   adventure won, best first (score, then more handicaps, harder difficulty,
   fewer days, the earlier date), one line an adventure, 100 lines; written whole, a damaged
-  file kept aside. Its screen opens inside Save / Load and after the win
+  file kept aside; the Hall as it was kept as `hall_of_fame.json.bak` and read when the
+  Hall is gone, empty or unreadable (2026-12-07). Its screen opens inside Save / Load and after the win
   (the owner), in stage C2.
 - **After the win**: no sieges; creatures and lairs of every color come
   back, each creature hunting the hero, wandering or standing still (1 / 2 /

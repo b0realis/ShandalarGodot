@@ -104,7 +104,6 @@ func test_paste_holds_no_more_than_the_box_and_strange_text_changes_nothing() ->
 	paste.pressed.emit()
 	assert_lte(box.text.length(), ChallengeCode.LONGEST, "no more than the box holds")
 	assert_false(box.text.contains("\t") or box.text.contains("\u0001"), "no control characters")
-	(window.find_child("UseCode", true, false) as Button).pressed.emit()
 	assert_eq((window.find_child("ChallengeCodeLine", true, false) as Label).text, ChallengeCode.NOT_A_CODE)
 	assert_eq(screen.setup.handicaps, before)
 	assert_eq(screen.setup.seed_text, seed_before)

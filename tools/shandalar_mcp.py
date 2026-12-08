@@ -92,6 +92,7 @@ from __future__ import annotations
 
 import argparse
 import difflib
+import errno
 import json
 import math
 import os
@@ -172,6 +173,21 @@ MAX_JSON_DEPTH = 256
 # take is a few kilobytes (MCP 2025-06-18 has no batches at all).
 MAX_LINE_BYTES = 4 * 1024 * 1024
 MAX_BATCH = 64
+# THE MOST THAT MAY WAIT BEHIND THE CALL IN FLIGHT (robustness campaign
+# 2026-12-07): messages (a batch counts its members) and the bytes of their
+# lines. Each line was queued whole, with no bound on how many: a client
+# that sent on while a Lab run held the worker grew the server without
+# limit. Past either, a request is answered at once with -32000 and its id;
+# a lone `ping` and `notifications/cancelled` are the reader's, never refused.
+MAX_BACKLOG = 256
+MAX_BACKLOG_BYTES = 64 * 1024 * 1024
+SERVER_BUSY = -32000
+# THE LONGEST ANY `timeout` MAY BE (robustness campaign 2026-12-07): a day
+# covers the longest Lab matrix, and a wait is asked again anyway. A call
+# that writes nothing while it runs (a Lab run, a `referee_wait` on a table
+# nobody joins) cannot see that its client went away, so a `timeout` of
+# 1e300 held the server and its engine for as long as that.
+MAX_TIMEOUT = 86400
 # THE PIPE GAMES OPEN AT ONCE (2026-12-07): each is a referee — an engine of
 # about 700 MB — that waits on its pipe for ever. Past this many a new one
 # is refused, naming the open ones; one no call has touched for KEEP_IDLE
@@ -2822,6 +2838,17 @@ class Server:
         # every late cancel. `flight_key` is the call in flight's key.
         self.queued: dict = {}
         self.flight_key: str | None = None
+        # THE BACKLOG (robustness campaign 2026-12-07): each queued item
+        # (by `id()`) -> its (messages, line bytes), and the totals, under
+        # `flight_lock`; `MAX_BACKLOG` and `MAX_BACKLOG_BYTES` bound them.
+        self.backlog: dict = {}
+        self.backlog_count = 0
+        self.backlog_bytes = 0
+        # THE CLIENT IS GONE (robustness campaign 2026-12-07): a write to
+        # it failed because its end is closed — on Windows the only sign
+        # there is (`client_gone` cannot ask there). Nothing is written or
+        # run for it after that.
+        self.client_lost = False
         # THE INPUT IS CLOSED AND `serve` IS WINDING DOWN (2026-12-05
         # review): a SIGTERM or Ctrl-C then cancels the call and leaves the
         # shutdown to finish, instead of raising through it — the Lab's
@@ -3642,7 +3669,9 @@ class Server:
     @staticmethod
     def _tool(name: str, description: str, properties: dict, handler, required: list[str] | None = None) -> dict:
         if "timeout" in properties:
-            properties["timeout"] = {**properties["timeout"], "exclusiveMinimum": 0}
+            spec = properties["timeout"]
+            properties["timeout"] = {**spec, "description": f"{spec['description']}; at most {MAX_TIMEOUT} "
+                                     "seconds (a day)", "exclusiveMinimum": 0, "maximum": MAX_TIMEOUT}
         for key in ("limit", "decisions"):
             if key in properties:
                 properties[key] = {**properties[key], "minimum": 1}
@@ -5406,9 +5435,9 @@ class Server:
     def handle(self, message) -> dict | None:
         if (not isinstance(message, dict) or message.get("jsonrpc") != "2.0"
                 or not isinstance(message.get("method"), str)
-                or isinstance(message.get("id"), (bool, dict, list))):
+                or unusable_id(message.get("id"))):
             ident = message.get("id") if isinstance(message, dict) else None
-            if isinstance(ident, (bool, dict, list)):
+            if unusable_id(ident):
                 ident = None
             return error_response(ident, -32600, "Invalid Request")
         method = message["method"]
@@ -5500,13 +5529,28 @@ class Server:
         `LINE_HEAD_BYTES` (`head_id`), and every member's of the batch, in
         one array.
 
+        THE BACKLOG HAS A SIZE (robustness campaign 2026-12-07): past
+        `MAX_BACKLOG` messages or `MAX_BACKLOG_BYTES` of lines waiting
+        behind the call in flight, a line is not queued: its ids are
+        answered at once with `SERVER_BUSY` (`_busy`). A lone `ping` and a
+        `notifications/cancelled` act as ever; a batch's cancels act too.
+
+        AN ID PAST A DOUBLE IS NO ID (robustness campaign 2026-12-07): a
+        number id that reads as infinity (`1e400`) or the `NaN` Python's
+        decoder takes is `unusable_id`, as a boolean is — echoed, it made
+        a line that is not JSON (`Infinity`), which a strict client cannot
+        read at all.
+
         THE END (2026-12-07): a SIGTERM, SIGINT or SIGHUP only sets
         `signalled` (`on_signal`); this thread then cancels the call in
         flight, drops what is queued and ends the games. At end of input
         a client that is GONE — its end of our stdout closed, as when it
         crashed or was killed — has its calls cancelled the same way
         instead of answered into nothing (each queued call started an
-        engine of its own); one that still reads is answered in full."""
+        engine of its own); one that still reads is answered in full. A
+        write that fails because the client's end is closed is the same
+        sign, on every system and at any moment (`emit`, robustness
+        campaign 2026-12-07): Windows cannot be asked (`client_gone`)."""
         source = source or getattr(sys.stdin, "buffer", sys.stdin)
         sink = sink or sys.stdout
         self.sink = sink
@@ -5524,6 +5568,7 @@ class Server:
                         self.emit(sink, error_response(
                             ident, -32700, "Parse error", f"the line is longer than {MAX_LINE_BYTES} bytes"))
                         continue
+                    size = len(raw)
                     if isinstance(raw, (bytes, bytearray)):
                         try:
                             raw = bytes(raw).decode("utf-8")
@@ -5560,7 +5605,9 @@ class Server:
                         continue
                     if isinstance(message, dict) and self._urgent(message, sink):
                         continue
-                    self._enqueue(work, message)
+                    waiting = self._enqueue(work, message, size)
+                    if waiting is not None:
+                        self._busy(sink, message, waiting)
                     if isinstance(message, list):
                         # A batch's cancels act now, as a lone one does; a
                         # ping in a batch is answered with its batch.
@@ -5646,14 +5693,58 @@ class Server:
         if self.reading and not self.draining:
             raise Interrupted(signum)
 
-    def _enqueue(self, work: queue.Queue, message) -> None:
-        """Queue a message for the worker, counting the ids it carries."""
+    def _enqueue(self, work: queue.Queue, message, size: int = 0) -> tuple[int, int] | None:
+        """Queue a message for the worker, counting the ids it carries and
+        its `size` (its line's bytes) in the backlog. None when it was
+        queued (or dropped: the client is gone, nothing is run for it);
+        the backlog `(messages, bytes)` when it would pass `MAX_BACKLOG` or
+        `MAX_BACKLOG_BYTES` and was not queued — `_busy` answers it."""
+        rows = message if isinstance(message, list) else [message]
         with self.flight_lock:
-            for row in message if isinstance(message, list) else [message]:
+            if self.client_lost:
+                return None
+            if (self.backlog_count + len(rows) > MAX_BACKLOG
+                    or self.backlog_bytes + size > MAX_BACKLOG_BYTES):
+                return (self.backlog_count, self.backlog_bytes)
+            for row in rows:
                 key = request_key(row.get("id")) if isinstance(row, dict) and "id" in row else None
                 if key is not None:
                     self.queued[key] = self.queued.get(key, 0) + 1
+            self.backlog[id(message)] = (len(rows), size)
+            self.backlog_count += len(rows)
+            self.backlog_bytes += size
         work.put(message)
+        return None
+
+    def _unqueue(self, message) -> None:
+        """The worker took `message` from the queue: it waits no more."""
+        with self.flight_lock:
+            held = self.backlog.pop(id(message), None)
+            if held is not None:
+                self.backlog_count -= held[0]
+                self.backlog_bytes -= held[1]
+
+    def _busy(self, sink, message, waiting: tuple[int, int]) -> None:
+        """A line the backlog has no room for: each id it carries answered
+        at once with `SERVER_BUSY` — a batch's in one array, a `ping` among
+        them answered as ever; a notification gets nothing."""
+        count, size = waiting
+        data = (f"the server is busy: {count} messages are waiting to be answered ({size} bytes); at most "
+                f"{MAX_BACKLOG} messages or {byte_words(MAX_BACKLOG_BYTES)} may wait — send it again once "
+                "answers arrive")
+        answers = []
+        for row in message if isinstance(message, list) else [message]:
+            if isinstance(row, dict) and "id" not in row:
+                continue   # a notification: never answered
+            ident = row.get("id") if isinstance(row, dict) else None
+            if unusable_id(ident):
+                ident = None
+            elif isinstance(row, dict) and row.get("jsonrpc") == "2.0" and row.get("method") == "ping":
+                answers.append({"jsonrpc": "2.0", "id": ident, "result": {}})
+                continue
+            answers.append(error_response(ident, SERVER_BUSY, "Server busy", data))
+        if answers:
+            self.emit(sink, answers if isinstance(message, list) else answers[0])
 
     def _urgent(self, message: dict, sink) -> bool:
         """What the reader thread answers itself rather than queueing:
@@ -5662,7 +5753,7 @@ class Server:
         method = message.get("method")
         if message.get("jsonrpc") != "2.0":
             return False
-        if method == "ping" and "id" in message and not isinstance(message.get("id"), (bool, dict, list)):
+        if method == "ping" and "id" in message and not unusable_id(message.get("id")):
             self.emit(sink, {"jsonrpc": "2.0", "id": message["id"], "result": {}})
             return True
         if method == "notifications/cancelled" and "id" not in message:
@@ -5688,6 +5779,8 @@ class Server:
                 message = False
             if message is None:
                 return
+            if message is not False:
+                self._unqueue(message)
             # THE GAME A CALL NAMES IS NOT IDLE (smoothness campaign
             # 2026-12-07): its clock starts again before the sweep, not
             # only once the call runs — a call that waited in the queue
@@ -5727,7 +5820,7 @@ class Server:
         rows = message if isinstance(message, list) else [message]
         errors = [error_response(row.get("id"), -32603, f"{type(exc).__name__}: the answer could not be written")
                   for row in rows if isinstance(row, dict) and "id" in row
-                  and not isinstance(row.get("id"), (bool, dict, list))]
+                  and not unusable_id(row.get("id"))]
         if not errors:
             return
         try:
@@ -5752,6 +5845,8 @@ class Server:
                 if not self.queued.get(key):
                     self.cancelled_ids.discard(key)
                 return None
+            if self.client_lost:
+                return None   # nobody reads the answer: nothing is run for it
             self.flight_id = ident if key is not None else None
             self.flight_key = key
             self.flight_cancel = threading.Event()
@@ -5783,6 +5878,9 @@ class Server:
             with self.flight_lock:
                 self.queued.clear()
                 self.cancelled_ids.clear()
+                self.backlog.clear()
+                self.backlog_count = 0
+                self.backlog_bytes = 0
             if self.draining:
                 # The input had ended and its end was queued for the
                 # worker: emptying the queue took it too, and the worker
@@ -5790,8 +5888,38 @@ class Server:
                 work.put(None)
 
     def emit(self, sink, message) -> None:
-        with self.write_lock:
-            emit(sink, message)
+        """One message to the client. A CLIENT WHOSE END IS CLOSED IS GONE
+        (robustness campaign 2026-12-07): a write that fails with a broken
+        pipe — EPIPE, or EINVAL as Windows reports a closed pipe — cancels
+        the call in flight and drops every call queued (`lose_client`),
+        once; nothing is written after it. On Windows this is the only
+        sign (`client_gone` cannot ask there), and each queued call started
+        an engine whose answer then failed in turn. Any other write error
+        is the caller's to report, as before."""
+        if self.client_lost:
+            return
+        try:
+            with self.write_lock:
+                emit(sink, message)
+        except OSError as exc:
+            if not pipe_closed(exc):
+                raise
+            self.lose_client(exc)
+
+    def lose_client(self, exc: Exception) -> None:
+        """The client's end of the output is closed: its calls are
+        cancelled — the one in flight stopped, the queue dropped — and
+        nothing read after it is run (`_enqueue`, `_dispatch`)."""
+        with self.flight_lock:
+            if self.client_lost:
+                return
+            self.client_lost = True
+        self.cancel_all(self.work)
+        try:
+            print(f"shandalar_mcp: the client is gone (a write to it failed: {type(exc).__name__}): "
+                  "the calls left are cancelled", file=sys.stderr)
+        except (OSError, ValueError):
+            pass   # its stderr went with it
 
 
 def profile_dirs(root: Path) -> list[Path]:
@@ -5900,11 +6028,34 @@ def code_state(root: Path) -> tuple:
     return (count, size, newest)
 
 
+def unusable_id(ident) -> bool:
+    """True for an `id` no answer may carry: a boolean, an object, an
+    array — and a number past a double (`1e400` reads as infinity) or the
+    `NaN` Python's decoder takes (robustness campaign 2026-12-07): echoed,
+    it is written `Infinity` or `NaN`, which is not JSON. A request with
+    one is an Invalid Request answered with `id: null`. Null is an id."""
+    return isinstance(ident, (bool, dict, list)) or (isinstance(ident, float) and not math.isfinite(ident))
+
+
+def pipe_closed(exc: BaseException) -> bool:
+    """True when a write failed because the reading end is closed: a
+    broken pipe (EPIPE), or EINVAL, as Windows reports a write into a pipe
+    whose reader is gone (robustness campaign 2026-12-07)."""
+    return isinstance(exc, BrokenPipeError) or (
+        isinstance(exc, OSError) and exc.errno in (errno.EPIPE, errno.EINVAL))
+
+
+def byte_words(size: int) -> str:
+    """A size in the words a refusal says it: `64 MiB`, or `100000 bytes`."""
+    mib = 1024 * 1024
+    return f"{size // mib} MiB" if size >= mib and size % mib == 0 else f"{size} bytes"
+
+
 def request_key(ident) -> str | None:
     """One key for a request id however it is spelled (2026-12-05 review):
     the JSON numbers `1` and `1.0` are one id, a string is itself; null, a
-    boolean, an object or an array is no id."""
-    if ident is None or isinstance(ident, (bool, dict, list)):
+    boolean, an object, an array or a number past a double is no id."""
+    if ident is None or unusable_id(ident):
         return None
     if isinstance(ident, float) and ident.is_integer():
         ident = int(ident)

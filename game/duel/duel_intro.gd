@@ -76,6 +76,12 @@ func build(config: DuelConfig, back_label := "Reconfigure duel") -> void:
 		_highlight_go(go)
 	go.pressed.connect(func() -> void: go_pressed.emit())
 	buttons.add_child(go)
+	# THE KEYS STAY ON THE SPLASH (robustness campaign 2026-12-07, RD-3):
+	# the arrows and Tab go between its two buttons, as on the held duel's
+	# question. Up from `Go!` went to the Situation Bar's Done, where the
+	# table refuses every press, and a splash whose clock a question had
+	# stopped waited on a Return that answered nothing.
+	DuelScreen._fence_buttons([back, go])
 	board.add_child(buttons)
 	# Only when this screen is already in the tree — focus is a tree-wide
 	# thing and asking for it outside one is an engine error, not a

@@ -98,7 +98,7 @@ static func meeting_record(meeting: Dictionary) -> Dictionary:
 static func settle(screen: Node, player: AdventurePlayer) -> bool:
 	if not Ironman.on(player) or player.duel_under_way.is_empty():
 		return false
-	var record := player.duel_under_way.duplicate(true)
+	var record := cleaned(player.duel_under_way)
 	player.duel_under_way = {}
 	if record.has("outcome"):
 		return _finish(screen, player, record)
@@ -136,7 +136,7 @@ static func settle(screen: Node, player: AdventurePlayer) -> bool:
 		MEETING:
 			var meeting := {"row": int(record.get("row", 0)), "color": int(record.get("color", 1)),
 				"hero_ante": record.get("hero_ante", []), "hero_ante_at": record.get("hero_ante_at", []),
-				"conceded": true, "special": bool(record.get("special", false)),
+				"conceded": true, "special": record.get("special", false) == true,
 				"strength": int(record.get("strength", 0))}
 			var spoils := DuelSpoils.settle(player, meeting, null)
 			_say(screen, spoils.get("lost", []))
@@ -420,6 +420,86 @@ static func report_from(saved: Variant) -> DuelReport:
 ## Whether [param value] is a number as JSON reads one back.
 static func _number(value: Variant) -> bool:
 	return value is int or (value is float and is_finite(value))
+
+
+# --------------------------------------------- a mark read with its types --
+
+## THE MARK [param mark] READ WITH ITS TYPES CHECKED (the robustness
+## campaign of 2026-12-07, R4: a save edited by hand, or garbled into other
+## types — a kind that is a number, a stake that is a word — stopped
+## [method settle] with a script error, the duel neither settled nor said):
+## a copy whose fields the settling reads — at the top, in the place's own
+## records (`setup`, `met`, `run`) and in the place the world leaves
+## (`place`) — are what the game writes: a number, a flag, a word, a list of
+## card names or of places in the bag; a field that is not is its plain
+## value, so the duel settles as far as the mark allows. A mark the game
+## wrote comes back as it was.
+static func cleaned(mark: Dictionary) -> Dictionary:
+	var record := mark.duplicate(true)
+	_clean_fields(record, true)
+	for part in ["setup", "met", "run", "place"]:
+		if record.get(part) is Dictionary:
+			_clean_fields(record[part], part == "place")
+	return record
+
+
+## The fields [method cleaned] reads, by what they hold: numbers (with their
+## plain value), flags, words, and lists of card names or of the places of
+## the hero's staked cards in the bag.
+const NUMBER_FIELDS := {"slot": -1, "row": 0, "color": 1, "strength": 0, "swap_row": 0, "town": -1,
+	"index": -1, "rules": 0, "tier": 0, "count": 0, "cost": 0, "met_row": 0, "base_strength": 0, "lair": 0,
+	"life_pool": 0, "summoned": 0}
+const FLAG_FIELDS: Array[String] = ["special", "castle", "final", "arena", "riddle", "no_ante", "conceded"]
+const WORD_FIELDS: Array[String] = ["outcome", "id", "site", "action", "gift", "card", "dice_card",
+	"regional_name", "minion", "effect"]
+const NAME_LISTS: Array[String] = ["hero_ante", "creature_ante", "rares"]
+const PLACE_LISTS: Array[String] = ["hero_ante_at"]
+
+
+## [param record]'s fields of [method cleaned] made what they should hold;
+## `kind` a word in the mark itself and in a place ([param kind_word]), a
+## number in a creature's or a lair's record; a room's `settled` a record
+## or nothing.
+static func _clean_fields(record: Dictionary, kind_word: bool) -> void:
+	for key: String in NUMBER_FIELDS:
+		if record.has(key):
+			record[key] = _whole(record[key], int(NUMBER_FIELDS[key]))
+	for key in FLAG_FIELDS:
+		if record.has(key):
+			record[key] = record[key] is bool and bool(record[key])
+	for key in WORD_FIELDS:
+		if record.has(key) and not record[key] is String:
+			record[key] = ""
+	for key in NAME_LISTS:
+		if record.has(key):
+			var names: Array[String] = []
+			var given: Variant = record[key]
+			for each: Variant in ((given as Array) if given is Array else []).slice(0, REPORT_MOST):
+				if each is String and (each as String).length() <= NAME_MOST:
+					names.append(each)
+			record[key] = names
+	for key in PLACE_LISTS:
+		if record.has(key):
+			var places: Array[int] = []
+			var given: Variant = record[key]
+			for each: Variant in ((given as Array) if given is Array else []).slice(0, REPORT_MOST):
+				places.append(_whole(each, -1))
+			record[key] = places
+	if record.has("kind"):
+		if kind_word and not record["kind"] is String:
+			record["kind"] = ""
+		elif not kind_word:
+			record["kind"] = _whole(record["kind"], 0)
+	if record.has("settled") and not record["settled"] is Dictionary:
+		record.erase("settled")
+
+
+## [param value] as a whole number within 32 bits, [param plain] when it is
+## not a number.
+static func _whole(value: Variant, plain: int) -> int:
+	if not _number(value):
+		return plain
+	return int(clampf(float(value), -2147483648.0, 2147483647.0))
 
 
 ## [param value] as whole numbers (exactly [param size] of them when given),

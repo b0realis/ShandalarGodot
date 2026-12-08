@@ -362,13 +362,33 @@ func _line(cells: Array[Control], shine: bool, line_name: String) -> Control:
 ## to [param back_to] when nothing held it — shown as it was shown (a
 ## click's focus shows no ring). Its opener calls it once the pane is in
 ## the tree.
+##
+## THE LONG LIST BY THE KEYS (the robustness campaign of 2026-12-07,
+## robshell RS-4): with the keys kept on the choices, Down, Page Down and
+## End did nothing, and a Hall or a Fallen list longer than the screen was
+## read only with the wheel or a finger. While a choice holds the keys, Up
+## and Down scroll the list a line, Page Up and Page Down a page, Home and
+## End to its first and last line ([method _scroll_by_keys]).
 func fence_keys(back_to: Control = null) -> void:
+	for button in fence_choices(self, _choices, "Choice_done", back_to):
+		if not button.gui_input.is_connected(_scroll_by_keys):
+			button.gui_input.connect(_scroll_by_keys)
+
+
+## THE KEYS KEPT IN [param pane] (its [method fence_keys], and the Load
+## screen's questions over its list, [LoadAdventureScreen]): the buttons of
+## [param choices] go round as one ring, the one named [param first_name]
+## (else the last) takes the keys, and as [param pane] goes the focus goes
+## back where it was, or to [param back_to]. The ring, empty when no button
+## can take the keys.
+static func fence_choices(pane: Control, choices: Container, first_name: String,
+		back_to: Control = null) -> Array[Button]:
 	var ring: Array[Button] = []
-	for child in _choices.get_children():
+	for child in choices.get_children():
 		if child is Button and not (child as Button).disabled:
 			ring.append(child)
 	if ring.is_empty():
-		return
+		return ring
 	var count := ring.size()
 	for i in count:
 		var here := ring[i]
@@ -388,19 +408,50 @@ func fence_keys(back_to: Control = null) -> void:
 		here.focus_neighbor_bottom = here.get_path_to(here)
 		here.focus_previous = here.get_path_to(left)
 		here.focus_next = here.get_path_to(right)
-	var viewport := get_viewport()
+	var viewport := pane.get_viewport()
 	var before: Control = viewport.gui_get_focus_owner() if viewport != null else null
 	var hidden := before == null or not before.has_focus(true)
 	var holders: Array[WeakRef] = []
 	for holder: Control in [before, back_to]:
-		if holder != null and not is_ancestor_of(holder):
+		if holder != null and not pane.is_ancestor_of(holder):
 			holders.append(weakref(holder))
 	var first := ring[count - 1]
 	for button in ring:
-		if button.name == "Choice_done":
+		if button.name == first_name:
 			first = button
 	first.grab_focus(hidden)
-	tree_exited.connect(_give_focus_back.bind(viewport, holders, hidden), CONNECT_ONE_SHOT)
+	pane.tree_exited.connect(_give_focus_back.bind(viewport, holders, hidden), CONNECT_ONE_SHOT)
+	return ring
+
+
+## A key on a fenced choice ([method fence_keys]): Up, Down, Page Up, Page
+## Down, Home or End scroll the list shown (the Hall's lines or the
+## Fallen), the keys staying where they are. Nothing while no list is shown.
+func _scroll_by_keys(event: InputEvent) -> void:
+	if not is_instance_valid(_scroll) or not _scroll.is_inside_tree() or not event.is_pressed():
+		return
+	var bar := _scroll.get_v_scroll_bar()
+	var line := 40.0
+	if _rows != null and _rows.get_child_count() > 0:
+		line = maxf((_rows.get_child(0) as Control).size.y + float(_rows.get_theme_constant("separation")), 8.0)
+	var page := maxf(bar.page - line, line)
+	var to := float(_scroll.scroll_vertical)
+	if event.is_action_pressed("ui_up", true):
+		to -= line
+	elif event.is_action_pressed("ui_down", true):
+		to += line
+	elif event.is_action_pressed("ui_page_up", true):
+		to -= page
+	elif event.is_action_pressed("ui_page_down", true):
+		to += page
+	elif event.is_action_pressed("ui_home"):
+		to = 0.0
+	elif event.is_action_pressed("ui_end"):
+		to = bar.max_value
+	else:
+		return
+	_scroll.scroll_vertical = int(clampf(to, 0.0, maxf(bar.max_value - bar.page, 0.0)))
+	get_viewport().set_input_as_handled()
 
 
 ## The pane gone: the focus back to the first of [param holders] still on

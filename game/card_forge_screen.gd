@@ -713,12 +713,12 @@ func load_spec(card: Dictionary, p_art: Dictionary, p_icon: Dictionary) -> bool:
 func _fill() -> void:
 	_filling = true
 	for key in ["name", "set_name", "artist", "cost"]:
-		(_fields[key] as LineEdit).text = String(spec.get(key, ""))
+		(_fields[key] as LineEdit).text = TextGuard.clean(String(spec.get(key, "")))
 	(_fields["subtypes"] as LineEdit).text = " ".join(spec.get("subtypes", []))
-	(_fields["author"] as LineEdit).text = String(spec.get("author", "")) if spec.get("author") is String else ""
+	(_fields["author"] as LineEdit).text = TextGuard.clean(String(spec.get("author", ""))) if spec.get("author") is String else ""
 	var version: Variant = spec.get("card_version", 0)
 	(_fields["card_version"] as SpinBox).value = int(version) if (version is int or version is float) else 0
-	(_fields["flavor"] as TextEdit).text = String(spec.get("flavor", ""))
+	(_fields["flavor"] as TextEdit).text = TextGuard.clean_lines(String(spec.get("flavor", "")))
 	_select(_fields["rarity"], String(spec.get("rarity", "common")))
 	_select(_fields["border"], String(spec["look"].get("border", "black")))
 	_select(_fields["frame"], String(spec["look"].get("frame", "auto")))

@@ -482,13 +482,22 @@ static func riddle_answered(player: AdventurePlayer, meeting: Dictionary, right:
 ## the deck in use; the copy staked is the one lost here, found again by
 ## its name if the bag moved.] The names lost.
 static func lose_stake(player: AdventurePlayer, meeting: Dictionary) -> Array[String]:
-	var names: Array = meeting.get("hero_ante", [])
-	var places: Array = meeting.get("hero_ante_at", [])
+	# Read with their types checked (the robustness campaign of 2026-12-07,
+	# R4: a stake saved as a word, or a place as a word, in a hand-edited
+	# Ironman mark stopped the loss with a script error): a name that is not
+	# one is no stake, a place that is not a number is found by the name.
+	var given: Variant = meeting.get("hero_ante", [])
+	var placed: Variant = meeting.get("hero_ante_at", [])
+	var names: Array = given if given is Array else []
+	var places: Array = placed if placed is Array else []
 	var lost: Array[String] = []
 	var take: Array[int] = []
 	for n in names.size():
+		if not names[n] is String:
+			continue
 		var card_name := String(names[n])
-		var at: int = int(places[n]) if n < places.size() else -1
+		var place: Variant = places[n] if n < places.size() else -1
+		var at: int = int(place) if place is int or (place is float and absf(place) < 2147483648.0) else -1
 		if at < 0 or at >= player.cards.size() or String(player.cards[at]["card"]) != card_name or at in take:
 			at = _copy_of(player, card_name, take)
 		if at >= 0:

@@ -87,6 +87,9 @@ static func open(screen: DuelScreen) -> void:
 	table.leave_title = screen.leave_title
 	table.leave_question = screen.leave_question
 	table.menu_question = screen.menu_question
+	# ...and the Quit door's own words (robustness campaign 2026-12-07,
+	# RD-4): without them its `Exit game` asked in the main menu's.
+	table.quit_question = screen.quit_question
 	table.leave_label = screen.leave_label
 	table.leave_confirmed.connect(func() -> void: screen.leave_confirmed.emit())
 	table.menu_confirmed.connect(func() -> void: screen.menu_confirmed.emit())

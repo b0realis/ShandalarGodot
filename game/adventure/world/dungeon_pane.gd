@@ -721,9 +721,17 @@ func _room() -> void:
 	_then = Callable()
 	offer([])
 	sound.play(DungeonDuels.SOUND)
-	var pane := RoomDuelPane.make(player, board.run, duel)
+	_room_pane()
+
+
+## What is at stake in the room ([RoomDuelPane]) over the world, [param
+## note] said under its Duel (beside the pane's own).
+func _room_pane(note := "") -> void:
+	var pane := RoomDuelPane.make(player, board.run, _duel_setup)
 	pane.k = k
 	_show_over(pane)
+	if note != "":
+		pane.set_note(RoomDuelPane.NO_STAKE_NOTE + " " + note if pane.stakes_nothing() else note)
 	pane.card_read.connect(func(card_name: String) -> void: card_read.emit(card_name))
 	pane.chosen.connect(_room_chosen, CONNECT_DEFERRED | CONNECT_ONE_SHOT)
 
@@ -735,16 +743,20 @@ func _room_chosen(_what: String) -> void:
 
 ## THE DUEL OVER THE WORLD ([WorldDuels]): the bed paused, the pane hidden.
 func _start_duel() -> void:
-	step = "duel"
-	visible = false
-	sound.pause_for_duel()
 	var row := int(_duel_setup.get("row", 0))
 	var config := DungeonDuels.duel_config(player, board.run, _duel_setup)
 	# IRONMAN: the room's duel marked in the save, with the visit as it
-	# stands and the place the world takes the hero out of ([IronmanDuels]).
+	# stands and the place the world takes the hero out of ([IronmanDuels])
+	# — on disk before it is dealt, or, not written, no duel: what is at
+	# stake again, and the words (the robustness campaign of 2026-12-07, R1).
 	var place: Variant = screen.get(&"board_place") if screen != null else null
-	Ironman.begin_duel(player, {"kind": IronmanDuels.ROOM, "setup": _duel_setup, "run": board.run,
-		"place": place if place is Dictionary else {}}, IronmanDuels.save_of(screen))
+	if not Ironman.begin_duel(player, {"kind": IronmanDuels.ROOM, "setup": _duel_setup, "run": board.run,
+			"place": place if place is Dictionary else {}}, IronmanDuels.save_of(screen)):
+		_room_pane(WorldScreen.UNSAVED)
+		return
+	step = "duel"
+	visible = false
+	sound.pause_for_duel()
 	_duel = WorldDuels.host(_host(), config, CreatureBook.name_of(row), menu_words(),
 		MENU_OVER % board.title())
 	_duel.ended.connect(_after_duel, CONNECT_ONE_SHOT)
