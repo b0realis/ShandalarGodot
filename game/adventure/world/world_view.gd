@@ -789,6 +789,12 @@ func _draw() -> void:
 	_refresh(true)
 
 
+## Where the hero is drawn this frame, for the view gliding back to them
+## ([method WorldScreen.glide_home]).
+func shown_hero() -> Vector2:
+	return _shown_hero()
+
+
 ## Where the hero is drawn this frame ([method _glide]) — at the clock's
 ## place while the clock does not run ([method _clocked]).
 func _shown_hero() -> Vector2:

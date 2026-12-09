@@ -14,8 +14,10 @@ extends Control
 ## over a site, the place's name by it. The arrows walk the hero a tile at
 ## a time while held, no way found, as 1997's keys did — two for a
 ## diagonal, Home, PgUp, PgDn, End and the keypad too ([method
-## _press_walk]); W A S D or a drag look around, the wheel zooms, Space
-## stops the walk and comes back to the hero, a right click opens the
+## _press_walk]); W A S D, a drag or the pointer resting at the screen's
+## edge look around ([method _look_at_edges]), a walk begun glides the view
+## back to the hero ([method glide_home]), the wheel zooms, Space
+## stops the walk and glides back to the hero, a right click opens the
 ## options, Escape or Q asks "Ready to Quit?" ([method ask_quit]; the keys
 ## in full at [method _unhandled_input]).
 ## A pinch zooms and a touchpad's two-finger slide looks, and a finger
@@ -117,6 +119,20 @@ const ZOOM_NEAR := 0.002
 const CLICK_SLOP := 6.0
 ## Screen pixels a touchpad's two-finger slide looks for each unit of it.
 const PAN_STEP := 24.0
+## THE EDGE OF THE SCREEN LOOKS [QoL] ([method _look_at_edges]): the band
+## along the screen's edges, in pixels, and how long the pointer rests in
+## it before the view moves, so a pointer only passing through never looks.
+const EDGE_BAND := 8.0
+const EDGE_REST := 0.2
+## THE WAY BACK TO THE HERO [QoL] ([method glide_home]): how long the view
+## glides back, and from how many screens away at most; from further it
+## leaps to that far first, the land between never drawn.
+const HOME_SECONDS := 0.45
+const HOME_SCREENS := 1.0
+## The device ids a finger's and a controller's pointer events carry
+## ([method _edge_seen]): not a mouse.
+const _TOUCH_LAYER := preload("res://game/input/touch_controls.gd")
+const _PAD_LAYER := preload("res://game/input/pad_controls.gd")
 ## At most this many ticks in one frame, after a long one.
 const MOST_TICKS := 20
 ## How long the shield stays after the last pane closes [ours]: the longest
@@ -277,6 +293,22 @@ var _pointed := Vector3.INF
 ## Where the pointer was last seen, on this screen ([method _input]): the
 ## mouse's, a pad's or a finger's events alike; INF before the first.
 var _pointer_seen := Vector2.INF
+## THE EDGE ([method _look_at_edges]): how long the pointer has rested in
+## the band; whether the last pointer seen was a real mouse that moved
+## since the last walk began (a finger's tap or a controller's pointer
+## leaves the pointer where it was, and so does a click that walks);
+## whether the pointer is out of the window, and the window out of focus.
+var _edge_rest := 0.0
+var _edge_mouse := false
+var _edge_out := false
+var _edge_unfocused := false
+## THE WAY BACK ([method glide_home]): where the glide set out from (INF
+## while there is none), how far along it is (0 to 1), and the camera it
+## set last: anything else moving the view (a look, an arrival, a
+## meeting, a leap) ends it.
+var _home_from := Vector2.INF
+var _home_t := 0.0
+var _home_at := Vector2.INF
 ## The saved adventures, open over the world from the options.
 var _load_screen: LoadAdventureScreen
 ## The deck builder, open over the world ([AdventureBuilder]); and whether
@@ -1026,6 +1058,7 @@ func _input(event: InputEvent) -> void:
 	var mouse := event as InputEventMouse
 	if mouse != null:
 		_pointer_seen = (make_input_local(mouse) as InputEventMouse).position
+		_edge_seen(mouse)
 	var key := event as InputEventKey
 	if key != null and key.pressed and not key.echo and _town_key(key):
 		# Inside a town: its keys before the town's pane hears them.
@@ -1374,6 +1407,21 @@ func _saved_or_ask(go: Callable) -> void:
 ## the game ends (the deck builder, open, answers it itself); a save that
 ## could not be written is said, for as long as the window stays.
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		# A computer deciding on its own thread in a duel over the world is
+		# waited for, so what is closed out reads a still game ([ThinkGate]).
+		ThinkGate.settle()
+	# The edge looks only with the pointer in the window that has the focus
+	# ([method _look_at_edges]).
+	match what:
+		NOTIFICATION_WM_MOUSE_EXIT:
+			_edge_out = true
+		NOTIFICATION_WM_MOUSE_ENTER:
+			_edge_out = false
+		NOTIFICATION_APPLICATION_FOCUS_OUT:
+			_edge_unfocused = true
+		NOTIFICATION_APPLICATION_FOCUS_IN:
+			_edge_unfocused = false
 	# Mid-meeting the save made as it began stands (the owner's ruling 4: as
 	# 1997, quitting meets the creature again, nothing lost or won); so it
 	# does mid-reward (a quest's card not yet picked: the quest is reported
@@ -2949,7 +2997,7 @@ func walk_to_tile(tile: Vector2i) -> bool:
 		return pane != null
 	var going := walk.walk_to(tile)
 	if going:
-		view.camera = view.hero
+		glide_home()
 		# THE LAST INPUT WINS [ours] (a play-tester's report, 2026-11-05): a
 		# key still held as the click walks walks no one until pressed
 		# again, and is no half of the next key's diagonal.
@@ -2972,7 +3020,7 @@ func engage(slot: int) -> bool:
 	if not walk.walk_to(Vector2i(int(held["x"]) / 32, int(held["y"]) / 32)):
 		return false
 	_chase = slot
-	view.camera = view.hero
+	glide_home()
 	_disarm_keys()
 	return true
 
@@ -3016,6 +3064,9 @@ func advance(seconds: float) -> void:
 		return
 	_tick_left += seconds
 	var ticks := 0
+	# The view on the hero follows the walk; looked away, it glides back
+	# ([method glide_home]) — a controller's walk, a look while walking.
+	var follow := view.camera == view.hero
 	while _tick_left >= HeroWalk.TICK and ticks < MOST_TICKS:
 		_tick_left -= HeroWalk.TICK
 		ticks += 1
@@ -3025,8 +3076,10 @@ func advance(seconds: float) -> void:
 			world.explore_around(player.tile())
 			Quests.note_heading(player)
 		soundscape.tick(walk)
-		if walking:
+		if walking and follow:
 			view.camera = Vector2(player.position)
+		elif walking and not _homing():
+			glide_home()
 		# The keys' walk arrives at every place it steps onto, as 1997's did
 		# (adventure_input.c 835–846); a click's at the place walked to.
 		var reached := walking and ((walk.by_keys and walk.at_middle)
@@ -3400,9 +3453,73 @@ func _ease_zoom(delta: float) -> void:
 	view.zoom = now
 
 
+## The view on the hero at once (a test, a fresh start); [method
+## glide_home] glides there.
 func back_to_hero() -> void:
+	_home_from = Vector2.INF
 	view.camera = view.hero
 	view.queue_redraw()
+
+
+## [QoL] THE WAY BACK TO THE HERO (the owner, 2026-12-09: *"If we are
+## scrolled far and user/player start moving the hero either by mouse
+## click or arrow buttons the view should smoothly return to hero no?"*):
+## a walk begun — a click, a creature gone for, the walking keys, a
+## controller's — with the view looked away glides it back over
+## [constant HOME_SECONDS], easing in on the hero as they walk, then it
+## follows them as before; Space glides back too. From more than
+## [constant HOME_SCREENS] screens away it leaps to a screen away first.
+## Looking again (W A S D, a drag, the edge) takes the view over; an
+## arrival, a meeting or a leap puts it on the hero at once, as before.
+## It was a jump before.
+func glide_home() -> void:
+	_edge_mouse = false
+	_edge_rest = 0.0
+	if view.camera == view.hero:
+		_home_from = Vector2.INF
+		return
+	if _homing():
+		return
+	var from := view.camera
+	var off := (view.drawn_at(from) - view.drawn_at(view.hero)).length()
+	var far := maxf(view.size.x, view.size.y) * HOME_SCREENS
+	if off > far:
+		from = view.hero + (from - view.hero) * (far / off)
+	_home_from = from
+	_home_t = 0.0
+	_home_at = from
+	view.camera = from
+	view.queue_redraw()
+
+
+## Whether the view is gliding back to the hero.
+func _homing() -> bool:
+	return _home_from.is_finite()
+
+
+## The glide's frame: [param delta] seconds of the way, eased out (fast
+## first, slow onto the hero); given up when something else moved the view.
+func _glide_home(delta: float) -> void:
+	if not _homing():
+		return
+	if view.camera != _home_at:
+		_home_from = Vector2.INF
+		return
+	_home_t = minf(1.0, _home_t + delta / HOME_SECONDS)
+	if _home_t >= 1.0:
+		_home_from = Vector2.INF
+		view.camera = view.hero
+	else:
+		var eased := 1.0 - pow(1.0 - _home_t, 3.0)
+		view.camera = _home_from.lerp(view.shown_hero(), eased)
+		_home_at = view.camera
+	view.queue_redraw()
+
+
+## The glide ended on the hero at once (a pane over the world).
+func _end_glide() -> void:
+	if _homing():
+		back_to_hero()
 
 
 ## THE JOURNAL WALKED ON THE MAP ([method WorldMap.walk_journal]). Not while
@@ -3466,6 +3583,8 @@ func _process(delta: float) -> void:
 		_entered_tile = Vector2i(-1, -1)
 	if _map.visible or modal():
 		_disarm_keys()
+		_end_glide()
+		_edge_rest = 0.0
 		# The world waits under it; what a pane changes — food bought, a card
 		# sold, an amulet paid, a meeting's tribute, a link lost to the news —
 		# shows on the panel at once (the playtest of part B, P4-5: under a
@@ -3490,8 +3609,10 @@ func _process(delta: float) -> void:
 		return
 	# THE GLIDE [QoL]: the clock ticks every [constant HeroWalk.TICK], the
 	# hero and the view slide between its ticks ([method WorldView.frame]).
+	_glide_home(delta)
 	view.frame(_tick_left / HeroWalk.TICK, delta * WorldHud.pace())
 	_look_with_keys(delta)
+	_look_at_edges(delta)
 	_point_again()
 	# The path arrows last, with the view where this frame draws it.
 	paths.frame(false)
@@ -3525,6 +3646,67 @@ func _look_with_keys(delta: float) -> void:
 		direction.y += 1
 	if direction != Vector2.ZERO:
 		look(direction.normalized() * LOOK_SPEED * delta)
+
+
+## [QoL] THE EDGE OF THE SCREEN LOOKS (the owner, 2026-12-09: *"if user
+## goes to the very edge of the map with the cursor the overworld should
+## scroll in that direction"*, then *"Yes do it and as a setting"*): the
+## pointer resting [constant EDGE_REST] seconds in the screen's outer
+## [constant EDGE_BAND] pixels looks that way at the keys' speed
+## ([constant LOOK_SPEED]), a corner both ways. Only a real mouse that
+## moved since the last walk began (a finger's tap or a controller's
+## pointer leaves the pointer where it was; so does the click that sent
+## the hero), in the window that has the focus, over the land itself (not
+## a pane, the panel or the small map at the edge), while the hero stands
+## (a walk's view follows them), nothing is dragged and no pane or the
+## options are open. The options' "Edge scrolling" switches it ([method
+## WorldHud.edge_scroll_wanted]), on until switched off.
+func _look_at_edges(delta: float) -> void:
+	var way := edge_way(_pointer_seen, size) if _edge_may() else Vector2.ZERO
+	if way == Vector2.ZERO:
+		_edge_rest = 0.0
+		return
+	_edge_rest += delta
+	if _edge_rest >= EDGE_REST:
+		look(way.normalized() * LOOK_SPEED * delta)
+
+
+## The way the edge under [param at] looks on a screen of [param screen]:
+## -1, 0 or 1 across and down; nothing off the screen.
+static func edge_way(at: Vector2, screen: Vector2) -> Vector2:
+	var way := Vector2.ZERO
+	if not at.is_finite() or not Rect2(Vector2.ZERO, screen).has_point(at):
+		return way
+	if at.x < EDGE_BAND:
+		way.x = -1.0
+	elif at.x >= screen.x - EDGE_BAND:
+		way.x = 1.0
+	if at.y < EDGE_BAND:
+		way.y = -1.0
+	elif at.y >= screen.y - EDGE_BAND:
+		way.y = 1.0
+	return way
+
+
+func _edge_may() -> bool:
+	if not _edge_mouse or _edge_out or _edge_unfocused or _dragging or _homing():
+		return false
+	if not WorldHud.edge_scroll_wanted() or hud.options_shown():
+		return false
+	if walk != null and walk.is_walking():
+		return false
+	var under := get_viewport().gui_get_hovered_control()
+	return under == view or under == self
+
+
+## A pointer's event, for the edge: a real mouse's motion arms it; a
+## finger's events and a controller's pointer disarm it.
+func _edge_seen(mouse: InputEventMouse) -> void:
+	if mouse.device in [InputEvent.DEVICE_ID_EMULATION, _TOUCH_LAYER.SYNTH_DEVICE,
+			_PAD_LAYER.SYNTH_DEVICE]:
+		_edge_mouse = false
+	elif mouse is InputEventMouseMotion:
+		_edge_mouse = true
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -3937,7 +4119,7 @@ func _press_walk(code: int) -> void:
 	paths.quiet = true
 	if _dragging:
 		_press_spent = true
-	view.camera = view.hero
+	glide_home()
 	_show_hero()
 
 
@@ -4045,7 +4227,7 @@ func stop_and_back() -> void:
 		walk.stop()
 		_disarm_keys()
 		_show_hero()
-	back_to_hero()
+	glide_home()
 
 
 ## THE KEYS WHILE THE MAP IS UP (ruling B: the map is a whole screen, as

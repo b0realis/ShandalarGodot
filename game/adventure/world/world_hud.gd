@@ -133,7 +133,8 @@ const NO_SIEGES := " (no sieges in this campaign)"
 ## Space; the stats screen's W, J and D; the arrows, Home, PgUp, PgDn, End
 ## and the keypad walk the hero, the owner's ruling of 2026-10-29), [QoL]
 ## where they are ours: a click walks to a place, the way found, W A S D
-## look around, and the wheel, N, H and the panes' drag are new. Save
+## look around, so does the mouse resting at the screen's edge (Edge
+## scrolling, 2026-12-09), and the wheel, N, H and the panes' drag are new. Save
 ## stays Ctrl+S (the owner's ruling C-2: W A S D keep looking; 1997's S
 ## saved). In a town M or F2 and F5 open over its pane; Ctrl+S quicksaves
 ## without opening a picker ([method WorldScreen.town_on_top]), and Ctrl+L
@@ -146,6 +147,7 @@ const KEYS := [["Click", "walk there; the way is found"],
 	["Y, Back, Start, RB", "a controller: the map, your hero, the options, stop"],
 	["Home, PgUp, PgDn, End", "walk the diagonals; the keypad walks every way"],
 	["Drag or W A S D", "look around"],
+	["Mouse at the edge", "look that way (Edge scrolling in the options)"],
 	["Wheel", "zoom (+ and - too)"],
 	["Space", "back to your hero; stops the walk"],
 	["1 to 5", "cast a World Magic (or click its icon)"],
@@ -169,7 +171,8 @@ const KEYS := [["Click", "walk there; the way is found"],
 ## ("Will you ...", `@STARTUP` 1).
 const OPTIONS := [["Save", "Save"], ["Load", "Load (L)"], ["Cities", "City list (F3)"],
 	["Wizards", "Wizards (F6)"], ["Bar", ""], ["Minimap", ""],
-	["Quest", ""], ["Guides", ""], ["Paths", ""], ["Places", ""], ["Names", ""], ["Reader", ""], ["Big", ""],
+	["Quest", ""], ["Guides", ""], ["Paths", ""], ["Edge", ""], ["Places", ""], ["Names", ""], ["Reader", ""],
+	["Big", ""],
 	["Pace", ""],
 	["Transitions", ""], ["Music", ""], ["Sound", ""],
 	["Menu", "Return to main menu"], ["Exit", "Exit game"]]
@@ -177,7 +180,7 @@ const OPTIONS := [["Save", "Save"], ["Load", "Load (L)"], ["Cities", "City list 
 const WIZARDS_TAB := "Wizards"
 const HERO_TAB := "Hero"
 ## The switches that leave the options open, so the new setting shows.
-const SWITCHES: Array[String] = ["Minimap", "Quest", "Guides", "Paths", "Places", "Names", "Reader", "Pace",
+const SWITCHES: Array[String] = ["Minimap", "Quest", "Guides", "Paths", "Edge", "Places", "Names", "Reader", "Pace",
 	"Transitions", "Music", "Sound"]
 ## BIG BUTTONS, for a finger (the owner, 2026-10-23: *"touch-pad support?
 ## Maybe we can have bigger buttons on the pane with left and right arrows
@@ -212,6 +215,10 @@ const NAMES_SETTING := "world_creature_names"
 ## with visual pathfinding on/off setting!"*). On until switched off,
 ## remembered.
 const PATHS_SETTING := "world_path_arrows"
+## Whether the pointer resting at the screen's edge looks that way
+## ([method WorldScreen._look_at_edges]; the owner, 2026-12-09: *"Yes do
+## it and as a setting"*). On until switched off, remembered.
+const EDGE_SETTING := "world_edge_scroll"
 ## Whether a right click on a card in the shop, the card trader or a lair
 ## opens it full screen, as the duel's reader does (the owner, 2026-10-23:
 ## *"Right click on card should have large card render as in the duel! …
@@ -859,6 +866,11 @@ static func path_arrows_wanted() -> bool:
 	return bool(Settings.get_value(PATHS_SETTING, true))
 
 
+## Whether the screen's edge looks around (on until switched off).
+static func edge_scroll_wanted() -> bool:
+	return bool(Settings.get_value(EDGE_SETTING, true))
+
+
 ## Whether a right click on a card opens it full screen (on until switched).
 static func reader_wanted() -> bool:
 	return bool(Settings.get_value(READER_SETTING, true))
@@ -1400,6 +1412,8 @@ func _choose(entry_name: String) -> void:
 		"Paths":
 			Settings.set_value(PATHS_SETTING, not path_arrows_wanted())
 			paths_switched.emit()
+		"Edge":
+			Settings.set_value(EDGE_SETTING, not edge_scroll_wanted())
 		"Places":
 			Settings.set_value(PLACES_SETTING, not places_wanted())
 			hide_place()
@@ -1444,6 +1458,8 @@ func _option_words(entry_name: String) -> String:
 			return "Guide arrows: " + ("on" if guides_wanted() else "off")
 		"Paths":
 			return "Path arrows: " + ("on" if path_arrows_wanted() else "off")
+		"Edge":
+			return "Edge scrolling: " + ("on" if edge_scroll_wanted() else "off")
 		"Places":
 			return "Place names: " + ("on" if places_wanted() else "off")
 		"Names":

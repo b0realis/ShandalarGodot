@@ -32,6 +32,17 @@ extends Control
 ##
 ## THE MUSIC is the shell's own bed, carried on rather than restarted —
 ## see `game/shell_music.gd`.
+##
+## SEARCH AND LINKS [QoL] (the owner, 2026-12-09: *"Update the Help pages:
+## also has no search or links between pages. Implement."*). The search
+## line in the header (Ctrl+F or /) lists the pages that say every word
+## typed, best first, each with a line of its words; Enter opens the first,
+## the Down arrow walks the list, Escape clears it. In the text, a page's
+## title, a "see <heading>" and the game's terms ([constant
+## HelpPages.LINK_PHRASES]) link to their page — to the heading itself
+## when it is one — the first mention on a page only; and every page ends
+## with "See also", buttons to the pages it links to, for the keys and a
+## controller.
 
 ## THE PAGE IS SAND, SO THE WORDS ARE DARK. Every emphasised word here —
 ## section headings, an icon's name, the letter standing in for a missing
@@ -81,6 +92,21 @@ var _scroll: ScrollContainer = null
 var _prev_button: Button = null
 var _next_button: Button = null
 var _contents_button: Button = null
+## SEARCH AND LINKS (the class doc): the search line; the index, made at
+## the first search; whether the list of results is what shows; the
+## phrases that link ([method HelpPages.link_targets]); the places the page
+## shown links to already, and in which order (the "See also" row).
+var _search: LineEdit = null
+var _index: Array = []
+var _results_shown := false
+var _links: Array = []
+## The same links split for speed ([method _split_links]): those that link
+## where their phrase stands (each with its phrase in small letters), and
+## those after "see ", by the name that follows.
+var _plain_links: Array = []
+var _see_links := {}
+var _linked := {}
+var _see_also: Array = []
 
 
 func _ready() -> void:
@@ -124,6 +150,20 @@ func _ready() -> void:
 		_title_label.add_theme_font_override("font", title_font)
 	_title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(_title_label)
+	_search = LineEdit.new()
+	_search.name = "HelpSearch"
+	_search.placeholder_text = "Search the Help"
+	_search.clear_button_enabled = true
+	_search.custom_minimum_size = Vector2(260, 0)
+	_search.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_search.add_theme_font_size_override("font_size", 16)
+	var search_font := GameSkin.font("font_body")
+	if search_font != null:
+		_search.add_theme_font_override("font", search_font)
+	_search.tooltip_text = "Type a word to find the pages that say it; Enter opens the first (Ctrl+F)"
+	_search.text_changed.connect(_on_search_changed)
+	_search.text_submitted.connect(_on_search_submitted)
+	header.add_child(_search)
 	_counter_label = UiChrome.body_label("", 15)
 	_counter_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_counter_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -184,6 +224,8 @@ func _ready() -> void:
 	panel.offset_bottom = -24
 	add_child(panel)
 
+	_links = HelpPages.link_targets(_pages)
+	_split_links()
 	_apply_gutters()
 	go_to(0)
 
@@ -217,6 +259,7 @@ func go_to(index: int) -> void:
 	if _pages.is_empty():
 		return
 	_page = clampi(index, 0, _pages.size() - 1)
+	_results_shown = false
 	_rebuild()
 
 
@@ -233,6 +276,8 @@ func _close() -> void:
 ## out of the tree has no viewport to mark it on (it was a SCRIPT ERROR on
 ## every Escape).
 func _input(event: InputEvent) -> void:
+	if _search_key(event):
+		return
 	var command := _command_for(event)
 	if command.is_empty():
 		return
@@ -304,6 +349,8 @@ func _rebuild() -> void:
 	var had := get_viewport().gui_get_focus_owner() if is_inside_tree() else null
 	var hidden := had != null and not had.has_focus(true)
 	var page: Dictionary = _pages[_page]
+	_linked = {}
+	_see_also = []
 	_title_label.text = String(page.get("title", ""))
 	_counter_label.text = "Page %d of %d" % [_page + 1, _pages.size()]
 	_prev_button.disabled = _page == 0
@@ -319,6 +366,8 @@ func _rebuild() -> void:
 		_body.remove_child(child)
 		child.queue_free()
 	_waiting = _units_of(page)
+	if _page > 0:
+		_waiting.append({"kind": SEE_ALSO})
 	_build_some()
 	# The Contents' first topic is where the ring starts: it is built now.
 	while _page == 0 and not _waiting.is_empty() \
@@ -438,6 +487,10 @@ func _add_block(block: Dictionary) -> void:
 				_body.add_child(_card_example(example, String(block.get("printing", ""))))
 		HelpPages.LINKS:
 			_body.add_child(_contents_links(block.get("entries", [])))
+		SEE_ALSO:
+			var row := _see_also_row()
+			if row != null:
+				_body.add_child(row)
 
 
 func _contents_links(entries: Array) -> Control:
@@ -462,8 +515,14 @@ func _contents_links(entries: Array) -> Control:
 
 
 ## A wrapping body paragraph. `custom_minimum_size.x = 0` plus EXPAND_FILL
-## is what makes a Label inside a scrolling column wrap to the column.
-func _paragraph(text: String, size: int) -> Label:
+## is what makes a Label inside a scrolling column wrap to the column. One
+## that names another page ([method _link_spans]) is a [RichTextLabel]
+## whose words link there ([method _linked_paragraph]).
+func _paragraph(text: String, size: int, linked := true) -> Control:
+	if linked:
+		var spans := _link_spans(text)
+		if not spans.is_empty():
+			return _linked_paragraph(text, size, spans)
 	var label := UiChrome.body_label(text, size)
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -527,7 +586,7 @@ func _card_example(example: Array, printing := "") -> Control:
 	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	words.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	words.add_theme_constant_override("separation", 8)
-	var title := _paragraph(String(example[1]), HEADING_SIZE)
+	var title := _paragraph(String(example[1]), HEADING_SIZE, false)
 	title.add_theme_color_override("font_color", ACCENT)
 	words.add_child(title)
 	words.add_child(_paragraph(String(example[2]), BODY_SIZE))
@@ -594,4 +653,283 @@ func _icon_row(entry: Dictionary) -> Control:
 	text_box.add_child(name_label)
 	text_box.add_child(_paragraph(String(entry.get("text", "")), BODY_SIZE - 1))
 	row.add_child(text_box)
+	return row
+
+
+# --------------------------------------------------- search and links --
+# (2026-12-09; the class doc.)
+
+## The last part of every page but the Contents: its "See also" row.
+const SEE_ALSO := "see_also"
+## At most this many results are listed.
+const MOST_RESULTS := 40
+
+
+## The search line's keys, before the pages' own: while it is typed in,
+## the arrows and Home/End are its, Escape clears it (or leaves it when it
+## is empty), Down walks into the results; Ctrl+F or / goes to it. True
+## when the key was the search's.
+func _search_key(event: InputEvent) -> bool:
+	var key := event as InputEventKey
+	if _search == null or key == null or not key.pressed:
+		return false
+	if _search.has_focus():
+		match key.keycode:
+			KEY_ESCAPE:
+				get_viewport().set_input_as_handled()
+				if _search.text.is_empty():
+					_search.release_focus()
+				else:
+					_search.text = ""
+					_on_search_changed("")
+			KEY_DOWN:
+				var first := _body.find_child("HelpResult*", true, false) as Button
+				if _results_shown and first != null:
+					get_viewport().set_input_as_handled()
+					first.grab_focus()
+		return true
+	if (key.keycode == KEY_F and key.is_command_or_control_pressed()) or key.keycode == KEY_SLASH:
+		get_viewport().set_input_as_handled()
+		_search.grab_focus()
+		return true
+	return false
+
+
+func _on_search_changed(text: String) -> void:
+	if text.strip_edges().is_empty():
+		if _results_shown:
+			go_to(_page)
+		return
+	show_results(text)
+
+
+## Enter: the first result opens.
+func _on_search_submitted(text: String) -> void:
+	var found := search(text)
+	if not found.is_empty():
+		_open_result(int(found[0]["page"]))
+
+
+## The pages that say [param query], best first ([method HelpPages.search]).
+func search(query: String) -> Array:
+	if _index.is_empty():
+		_index = HelpPages.search_index(_pages)
+	return HelpPages.search(_index, query)
+
+
+## The results of [param query] in place of the page: a button a page, with
+## a line of its words under it.
+func show_results(query: String) -> void:
+	var found := search(query)
+	_results_shown = true
+	_waiting = []
+	set_process(false)
+	for child in _body.get_children():
+		_body.remove_child(child)
+		child.queue_free()
+	_title_label.text = "Search the Help"
+	_counter_label.text = "No page found" if found.is_empty() \
+		else ("1 page found" if found.size() == 1 else "%d pages found" % found.size())
+	_prev_button.disabled = true
+	_next_button.disabled = true
+	_contents_button.disabled = false
+	if found.is_empty():
+		_body.add_child(_paragraph("No page says “%s”. Try fewer words, or the start of a word."
+			% query.strip_edges(), BODY_SIZE, false))
+	for i in mini(found.size(), MOST_RESULTS):
+		var result: Dictionary = found[i]
+		var box := VBoxContainer.new()
+		box.add_theme_constant_override("separation", 2)
+		var button := UiChrome.menu_button(String(result["title"]), Vector2(0, 40))
+		button.name = "HelpResult%d" % int(result["page"])
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.add_theme_font_size_override("font_size", BODY_SIZE)
+		button.tooltip_text = "Page %d" % (int(result["page"]) + 1)
+		button.pressed.connect(_open_result.bind(int(result["page"])))
+		box.add_child(button)
+		box.add_child(_paragraph(String(result["line"]), BODY_SIZE - 2, false))
+		_body.add_child(box)
+	if _scroll != null:
+		_scroll.scroll_vertical = 0
+
+
+## A result chosen: its page, the search's words kept in the line.
+func _open_result(page: int) -> void:
+	go_to(page)
+	_keep_the_ring(true)
+
+
+## Whether the results of a search are what shows.
+func results_shown() -> bool:
+	return _results_shown
+
+
+## [member _links] split: a phrase that links after "see " is looked up
+## by the words that follow each "see " a paragraph holds, rather than
+## sought in every paragraph (five hundred names, most of them headings:
+## the pages built five times slower, measured).
+func _split_links() -> void:
+	_plain_links = []
+	_see_links = {}
+	for link: Dictionary in _links:
+		var phrase := String(link["phrase"])
+		if int(link["at"]) > 0:
+			_see_links[phrase.substr(int(link["at"]))] = link
+		else:
+			var plain := link.duplicate()
+			plain["low"] = phrase.to_lower()
+			_plain_links.append(plain)
+
+
+## The places [param text] names that the page shown links to nowhere yet:
+## `[from, to, link]`, in order, never overlapping, the page itself never.
+## A "see <name>" first, then the phrases, longest first.
+func _link_spans(text: String) -> Array:
+	var spans: Array = []
+	if _page == 0 or _results_shown:
+		return spans
+	for opening: String in ["see ", "See "]:
+		var from := text.find(opening)
+		while from >= 0:
+			var start := from + opening.length()
+			var words := text.substr(start, 120).split(" ")
+			var name := ""
+			for count in mini(words.size(), 9):
+				name = String(words[count]) if count == 0 else name + " " + String(words[count])
+				var bare := name.rstrip(".,;:)!?")
+				if _see_links.has(bare):
+					_take_span(spans, start, start + bare.length(), _see_links[bare])
+			from = text.find(opening, start)
+	var low := text.to_lower()
+	for link: Dictionary in _plain_links:
+		if not low.contains(String(link["low"])):
+			continue
+		var at := HelpPages.find_phrase(text, String(link["phrase"]))
+		if at >= 0:
+			_take_span(spans, at, at + String(link["phrase"]).length(), link)
+	spans.sort_custom(func(a: Array, b: Array) -> bool: return int(a[0]) < int(b[0]))
+	return spans
+
+
+## Span [param from]–[param to] linking [param link], unless its place is
+## the page shown, is linked already, or the span overlaps one taken; the
+## longest "see" name wins over a shorter one at the same place.
+func _take_span(spans: Array, from: int, to: int, link: Dictionary) -> void:
+	var page := int(link["page"])
+	var place := "%d|%s" % [page, String(link["anchor"])]
+	if page == _page or _linked.has(place):
+		return
+	for i in spans.size():
+		var span: Array = spans[i]
+		if from < int(span[1]) and to > int(span[0]):
+			if from == int(span[0]) and to > int(span[1]):
+				# A longer name after the same "see ": it is the one meant.
+				var shorter: Dictionary = span[2]
+				_linked.erase("%d|%s" % [int(shorter["page"]), String(shorter["anchor"])])
+				spans[i] = [from, to, link]
+				_linked[place] = true
+				_note_see_also(link)
+			return
+	spans.append([from, to, link])
+	_linked[place] = true
+	_note_see_also(link)
+
+
+func _note_see_also(link: Dictionary) -> void:
+	for other: Dictionary in _see_also:
+		if int(other["page"]) == int(link["page"]):
+			return
+	_see_also.append(link)
+
+
+## A paragraph whose [param spans] link: the body's face, size and ink, the
+## links in the accent, underlined.
+func _linked_paragraph(text: String, size: int, spans: Array) -> RichTextLabel:
+	var rich := RichTextLabel.new()
+	rich.name = "HelpLinked"
+	rich.bbcode_enabled = true
+	rich.fit_content = true
+	rich.scroll_active = false
+	rich.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	rich.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rich.mouse_filter = Control.MOUSE_FILTER_PASS
+	rich.size.x = _born_width()
+	var font := GameSkin.font("font_body")
+	if font != null:
+		rich.add_theme_font_override("normal_font", font)
+	rich.add_theme_font_size_override("normal_font_size", size)
+	rich.add_theme_color_override("default_color", UiChrome.INK)
+	rich.add_theme_color_override("font_shadow_color", UiChrome.SEAT)
+	rich.add_theme_constant_override("shadow_offset_x", 2)
+	rich.add_theme_constant_override("shadow_offset_y", 2)
+	rich.add_theme_constant_override("shadow_outline_size", 1)
+	var bb := ""
+	var at := 0
+	for span: Array in spans:
+		var link: Dictionary = span[2]
+		bb += _escape(text.substr(at, int(span[0]) - at))
+		bb += "[color=#%s][url=%d|%s]%s[/url][/color]" % [ACCENT.to_html(false), int(link["page"]),
+			String(link["anchor"]), _escape(text.substr(int(span[0]), int(span[1]) - int(span[0])))]
+		at = int(span[1])
+	bb += _escape(text.substr(at))
+	rich.text = bb
+	rich.meta_clicked.connect(_follow_link)
+	return rich
+
+
+static func _escape(text: String) -> String:
+	return text.replace("[", "[lb]")
+
+
+## A link followed: its page, and the heading it names scrolled to.
+func _follow_link(meta: Variant) -> void:
+	var parts := String(meta).split("|")
+	follow(int(parts[0]), parts[1] if parts.size() > 1 else "")
+
+
+## Page [param page], at its heading [param anchor] when one is named.
+func follow(page: int, anchor := "") -> void:
+	go_to(page)
+	if anchor.is_empty():
+		return
+	while not _waiting.is_empty():
+		_add_block(_waiting.pop_front())
+	set_process(false)
+	var heading := _heading_label(anchor)
+	if heading == null or _scroll == null or not is_inside_tree():
+		return
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if is_instance_valid(heading) and heading.is_inside_tree():
+		_scroll.scroll_vertical = int(heading.global_position.y - _body.global_position.y)
+
+
+## The heading on the page shown that reads [param text].
+func _heading_label(text: String) -> Label:
+	for child in _body.get_children():
+		if child is Label and (child as Label).text == text:
+			return child as Label
+	return null
+
+
+## THE "SEE ALSO" ROW: a button for each page the page shown links to, in
+## the order their links stand; nothing when it links nowhere.
+func _see_also_row() -> Control:
+	if _see_also.is_empty():
+		return null
+	var row := HFlowContainer.new()
+	row.name = "HelpSeeAlso"
+	row.add_theme_constant_override("h_separation", 10)
+	row.add_theme_constant_override("v_separation", 8)
+	var caption := UiChrome.body_label("See also:", BODY_SIZE)
+	caption.add_theme_color_override("font_color", ACCENT)
+	caption.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(caption)
+	for link: Dictionary in _see_also:
+		var page := int(link["page"])
+		var button := UiChrome.menu_button(String(_pages[page].get("title", "")), Vector2(0, 38))
+		button.name = "HelpSeeAlso%d" % page
+		button.add_theme_font_size_override("font_size", BODY_SIZE - 2)
+		button.pressed.connect(follow.bind(page, String(link["anchor"])))
+		row.add_child(button)
 	return row

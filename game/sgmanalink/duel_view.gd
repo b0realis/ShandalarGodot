@@ -54,6 +54,13 @@ var _banner_button: Button
 var hurry_reading := Callable()
 
 
+## A LAN table's computer seats think at the referee's, which speaks to the
+## network from the game's signals: never on a thread of their own here
+## ([ThinkGate]).
+func _thinks_here() -> bool:
+	return false
+
+
 func _ready() -> void:
 	# Never run the parent's local _new_game/setup. Wait for the filtered view.
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

@@ -1704,6 +1704,10 @@ func set_target_state(state: int) -> void:
 func _on_game_event(event: GameEvent) -> void:
 	if event == null or event.type != Mtg.EventType.DIES:
 		return
+	# A death raised on the computer's own thread is marked on the main one
+	# once its decision is over ([ThinkGate]).
+	if ThinkGate.hold(_on_game_event.bind(event)):
+		return
 	if instance == null or force_dying or face_down:
 		return
 	if event.data.get("instance") != instance:

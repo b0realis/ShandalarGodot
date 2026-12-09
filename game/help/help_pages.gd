@@ -140,7 +140,7 @@ static func pages() -> Array:
 	["Abilities and card effects", preload("res://game/help/ability_glossary.gd").pages()],
 	]
 	var contents := {"title": "Help · Contents", "blocks": [
-		_text("Choose a topic below. New to Magic? Start with The Duel, or try the Portal starter guides. Use Contents or the Home key to return here; Back and Next turn individual pages."),
+		_text("Choose a topic below, or type a word in Search the Help at the top (Ctrl+F) to list every page that says it. New to Magic? Start with The Duel, or try the Portal starter guides. Underlined words lead to the page that explains them, and each page ends with See also. Use Contents or the Home key to return here; Back and Next turn individual pages."),
 	]}
 	var result: Array = [contents]
 	for chapter in chapters:
@@ -439,7 +439,7 @@ static func _page_start_finish() -> Dictionary:
 		_heading("Winning, losing and drawing"),
 		_text("A player loses through life, poison, or an impossible required draw. If both players lose at the same time, the duel is a draw. Concede ends your duel after confirmation."),
 		_heading("Magic Battle's dice"),
-		_text("In Magic Battle, the die beside each seat's heading rolls that seat alone: a deck the chosen format allows, a name and a look, all at random, ready to change before Go!. The first seat's die also sets your territory background to follow the deck's color, in one of its three arts; against the computer, the opponent's half always follows its own deck. In Hotseat each seat chooses its own territory background, and each seat's die sets its own."),
+		_text("In Magic Battle, the die beside each seat's heading rolls that seat alone: a deck the chosen format allows, a name and a look, all at random, ready to change before Go!. The first seat's die also sets your territory background (your play-mat) to follow the deck's color, in one of its three arts; against the computer, the opponent's half always follows its own deck. In Hotseat each seat chooses its own territory background, and each seat's die sets its own."),
 		_heading("Ante and matches"),
 		_text("Ante puts the chosen cards at stake for the duel. Review the ante setting before starting. Nine cards are made for ante games only — Contract from Below, Darkpact, Demonic Attorney, Jeweled Bird, Bronze Tablet, Rebirth, Tempest Efreet, Timmerian Fiends and Amulet of Quoz: with Ante off they can't be cast or used, and the duel says \"Ante must be on\" for them. In a match, the sideboard lets you change your deck between games while keeping the selected format legal. A best-of match and a Gauntlet run are saved after every duel, never in the middle of one. A duel's result is saved the moment the duel ends, before its End of Duel window is closed. An AI Demo match is not saved. A run whose coming opponents need a card pack that is switched off cannot be resumed until the pack is enabled again. Inside a match or a Gauntlet, the Pause window's way out (Quit to battle menu in a match, Quit to main menu in a Gauntlet) and the button on the duel's opening screen (Reconfigure duel, or Quit Gauntlet) ask first. Once a duel has been played, the match or run stays saved as it stood before the duel in play, which is not kept; before that, leaving ends it. Resume match on Magic Battle takes a saved match up again. The Gauntlet offers a saved run when you enter it: Resume run, or New run, which replaces it once the new run has been saved. A resumed duel is dealt afresh. Leaving a Gauntlet goes to the main menu."),
 	]}
@@ -538,7 +538,7 @@ static func _page_adventure_world() -> Dictionary:
 		keys.append("%s: %s" % [entry[0], entry[1]])
 	return {"title": "The world, its panel and its keys", "blocks": [
 		_heading("The world"),
-		_text("The world of Shandalar fills the screen, drawn as the 1997 game drew it: its colors of land, the towns, villages and cities, the roads between them and the five wizards' castles. Only the land your hero has seen is shown; the rest stays dark, as in 1997. The view starts at twice the 1997 size. Look around with W A S D or by dragging, zoom with the mouse wheel or + and -, and press Space to stop your hero's walk and bring the view back to them. M or F2 opens the map, F3 the city list, F6 the wizards, L the saved adventures. Escape or Q asks Ready to Quit? — Yes. saves the adventure and leaves for the main menu, No. stays; Save and Load are there too (S, L), for the ten slots and the saved adventures. The world sounds as it did in 1997: your footsteps on the color of the land, its birds and beasts calling, and each town and castle with its own tune, louder as you come near, with the title's tune soft beneath. The wizards' creatures roam the land: see Creatures and their duels."),
+		_text("The world of Shandalar fills the screen, drawn as the 1997 game drew it: its colors of land, the towns, villages and cities, the roads between them and the five wizards' castles. Only the land your hero has seen is shown; the rest stays dark, as in 1997. The view starts at twice the 1997 size. Look around with W A S D, by dragging, or by resting the mouse at the screen's edge (Edge scrolling in the options turns that off), zoom with the mouse wheel or + and -, and press Space to stop your hero's walk and bring the view back to them. When your hero sets out, by a click or the arrows, the view glides back to them. M or F2 opens the map, F3 the city list, F6 the wizards, L the saved adventures. Escape or Q asks Ready to Quit? — Yes. saves the adventure and leaves for the main menu, No. stays; Save and Load are there too (S, L), for the ten slots and the saved adventures. The world sounds as it did in 1997: your footsteps on the color of the land, its birds and beasts calling, and each town and castle with its own tune, louder as you come near, with the title's tune soft beneath. The wizards' creatures roam the land: see Creatures and their duels."),
 		_heading("Walking"),
 		_text("Click where your hero should go: the pointer is a small walking man, and over a place you can see and visit it is the place: a little house for a village, two houses for a town, a towered gate for a city, a castle for a wizard's castle, a broken tower for a beaten one, a wizard's dome over a town a wizard rules, a skull over a dungeon you have clues to, a cave over a lair; over a creature you can see it is a sword, and a click goes after it. Over the panel and the panes it is a gold arrow. The way there is found around the water, and your hero walks it at the 1997 pace: plain land at an even step, forest, swamp and mountains slower, a road quicker. The way is drawn on the land you have explored, an arrow on each tile still to walk and an X where it ends: orange where your food lasts, red where your hero will walk it hungry, and slower. Rest the pointer on a tile and its way shows faintly before you click; a click walks at once. A click during a walk goes on from where your hero stands, never back to the tile just left unless the new way begins there. A walk with the arrow keys draws no way. Every so often on the march a food is eaten; with none left the pace slows. An ascetic hero (Campaign Settings) eats half as much. The land your hero passes is seen and shown, and the view goes along with them. The arrow keys walk your hero too, as in 1997: hold one and your hero walks a tile at a time that way, with no way found, and two held at once walk the diagonal between them; Home, PgUp, PgDn and End walk the diagonals, and the keypad walks all eight ways. Let go and your hero stops on the next tile. An arrow gives up a walk you clicked, the sea stops you, and walking onto a town, a castle or a dungeon you know enters it."),
 		_heading("With a controller"),
@@ -2387,3 +2387,261 @@ static func _mini_names(text: String, word: String) -> bool:
 static func _mini_word_char(c: String) -> bool:
 	return c.to_lower() != c.to_upper() or (c >= "0" and c <= "9")
 # --- end 2026-10-13 f-minihelp ---
+
+
+# --- 2026-12-09: the Help's links and search ---
+#
+# The owner, 2026-12-09: *"Update the Help pages: also has no search or
+# links between pages. Implement."* [QoL] Pure data and pure functions, so
+# both are tested without a scene; [HelpScreen] draws them.
+
+## THE LINKS BETWEEN PAGES. Besides every page's own title, and every
+## "see <name>" where the name is a page's title or one of its headings,
+## these words link where they stand: [phrase, page title or heading].
+## A phrase that starts with a small letter links at a sentence's start
+## too. Only the first mention of a place on a page links, and a page never
+## links to itself ([method link_targets]).
+const LINK_PHRASES := [
+	["Spell Chain", "Casting spells and the Spell Chain"],
+	["Phase Bar", "The Phase Bar — running and stopping"],
+	["Combat Bar", "Icons — the Combat Bar"],
+	["Deck Builder", "The Deck Builder"],
+	["World Magics", "Casting the World Magics"],
+	["World Magic", "Casting the World Magics"],
+	["Test hands", "Test hands — try a combo at once"],
+	["city list", "The map and the city list"],
+	["Campaign Settings", "Campaign Settings"],
+	["Ironman", "Ironman"],
+	["Handicap", "Handicaps"],
+	["deck formats", "Deck formats — the five"],
+	["flying", "Flying and reach"],
+	["first strike", "First strike"],
+	["trample", "Trample"],
+	["vigilance", "Vigilance, haste and defender"],
+	["haste", "Vigilance, haste and defender"],
+	["landwalk", "Landwalk and menace"],
+	["menace", "Landwalk and menace"],
+	["banding", "Banding when attacking"],
+	["protection from", "Protection"],
+	["shroud", "Shroud"],
+	["regenerate", "Regeneration"],
+	["cumulative upkeep", "Cumulative upkeep"],
+	["phasing", "Phasing"],
+	["phases out", "Phasing"],
+	["flanking", "Flanking"],
+	["buyback", "Buyback"],
+	["echo", "Echo"],
+	["cycling", "Cycling"],
+	["licid", "Licids"],
+	["Sliver", "Slivers"],
+	["snow-covered", "Snow lands"],
+]
+
+
+## Where [param name] is in [param pages]: the page with that title, else
+## the first page with a heading of that name (the heading its anchor).
+## `{}` for none.
+static func find_target(pages: Array, name: String) -> Dictionary:
+	for i in pages.size():
+		if String(pages[i].get("title", "")) == name:
+			return {"page": i, "anchor": ""}
+	for i in pages.size():
+		for block: Dictionary in pages[i].get("blocks", []):
+			if String(block.get("kind", "")) == HEADING and String(block.get("text", "")) == name:
+				return {"page": i, "anchor": name}
+	return {}
+
+
+## Every phrase that links in [param pages], longest first so a longer
+## phrase wins over one inside it: `{phrase, page, anchor, at}`, `at`
+## where the link starts inside the phrase (after "see ").
+static func link_targets(pages: Array) -> Array:
+	var links: Array = []
+	var seen := {}
+	var add := func(phrase: String, target: Dictionary, at: int) -> void:
+		if target.is_empty() or seen.has(phrase):
+			return
+		seen[phrase] = true
+		links.append({"phrase": phrase, "page": int(target["page"]),
+			"anchor": String(target["anchor"]), "at": at})
+	for i in range(1, pages.size()):
+		var title := String(pages[i].get("title", ""))
+		add.call(title, {"page": i, "anchor": ""}, 0)
+		add.call("see " + title, {"page": i, "anchor": ""}, 4)
+	for i in range(1, pages.size()):
+		for block: Dictionary in pages[i].get("blocks", []):
+			if String(block.get("kind", "")) == HEADING:
+				var heading := String(block.get("text", ""))
+				add.call("see " + heading, find_target(pages, heading), 4)
+	for pair in LINK_PHRASES:
+		add.call(String(pair[0]), find_target(pages, String(pair[1])), 0)
+	links.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return String(a["phrase"]).length() > String(b["phrase"]).length())
+	return links
+
+
+## Where [param phrase] first stands in [param text] as whole words (a
+## small first letter matching a capital too); -1 for nowhere.
+static func find_phrase(text: String, phrase: String) -> int:
+	var best := -1
+	var forms := [phrase]
+	var first := phrase.substr(0, 1)
+	if first != first.to_upper():
+		forms.append(first.to_upper() + phrase.substr(1))
+	for form: String in forms:
+		var from := 0
+		while true:
+			var at := text.find(form, from)
+			if at < 0:
+				break
+			var end := at + form.length()
+			if (at == 0 or not _mini_word_char(text[at - 1])) \
+					and (end >= text.length() or not _mini_word_char(text[end])):
+				if best < 0 or at < best:
+					best = at
+				break
+			from = at + 1
+	return best
+
+
+## A block's words, as the page shows them: a heading's, a paragraph's, a
+## quote's, an icon's name and text, a card example's caption.
+static func block_words(block: Dictionary) -> Array[String]:
+	var words: Array[String] = []
+	match String(block.get("kind", "")):
+		HEADING, TEXT, QUOTE:
+			words.append(String(block.get("text", "")))
+		ICONS:
+			for entry: Dictionary in block.get("entries", []):
+				words.append(String(entry.get("name", "")))
+				words.append(String(entry.get("text", "")))
+		CARDS:
+			for example: Array in block.get("examples", []):
+				for part in example:
+					words.append(String(part))
+	return words
+
+
+## The search's fold: small letters without accents, every other sign a
+## space, single spaces; an apostrophe joins (Ma'rûf is "maruf").
+static func fold(text: String) -> String:
+	var out := " " + text.to_lower() + " "
+	for accented: String in _FOLD:
+		out = out.replace(accented, String(_FOLD[accented]))
+	out = out.replace("'", "").replace("’", "")
+	for sign: String in _SIGNS:
+		out = out.replace(sign, " ")
+	while out.contains("  "):
+		out = out.replace("  ", " ")
+	return out
+
+const _FOLD := {"á": "a", "à": "a", "â": "a", "ä": "a", "ã": "a", "å": "a", "é": "e", "è": "e",
+	"ê": "e", "ë": "e", "í": "i", "ì": "i", "î": "i", "ï": "i", "ó": "o", "ò": "o", "ô": "o",
+	"ö": "o", "õ": "o", "ú": "u", "ù": "u", "û": "u", "ü": "u", "ç": "c", "ñ": "n", "æ": "ae",
+	"œ": "oe", "ß": "ss"}
+const _SIGNS := [".", ",", ";", ":", "!", "?", "(", ")", "[", "]", "{", "}", "\"", "“", "”",
+	"—", "–", "-", "/", "\\", "…", "·", "+", "=", "*", "&", "%", "#", "|", "<", ">", "\n", "\t"]
+
+
+## THE SEARCH'S INDEX of [param pages], made once a Help screen: per page
+## its title and its words folded, and its words as written (for the
+## lines a result shows). The Contents is left out.
+static func search_index(pages: Array) -> Array:
+	var index: Array = []
+	for i in range(1, pages.size()):
+		var written: Array[String] = []
+		var headings: Array[String] = []
+		for block: Dictionary in pages[i].get("blocks", []):
+			written.append_array(block_words(block))
+			if String(block.get("kind", "")) == HEADING:
+				headings.append(String(block.get("text", "")))
+		var title := String(pages[i].get("title", ""))
+		index.append({"page": i, "title": title, "title_key": fold(title),
+			"heads_key": fold(" | ".join(headings)), "key": fold(" ".join(written)), "written": written})
+	return index
+
+
+## THE PAGES THAT SAY [param query]: every word of it in the page's title
+## or words (a word may be the start of a longer one), best first — the
+## title before a heading before the words, the whole query before its
+## words, more mentions before fewer, then the reading order. Each `{page, title, line}`, the
+## line a short piece of the page around the first word.
+static func search(index: Array, query: String) -> Array:
+	var words := fold(query).strip_edges().split(" ", false)
+	if words.is_empty():
+		return []
+	var whole := " " + " ".join(words)
+	var found: Array = []
+	for entry: Dictionary in index:
+		var title_key := String(entry["title_key"])
+		var heads_key := String(entry.get("heads_key", ""))
+		var key := String(entry["key"])
+		var score := 0
+		var all := true
+		for word in words:
+			var in_title := title_key.contains(" " + word)
+			var count := mini(key.count(" " + word), 10)
+			if not in_title and count == 0:
+				all = false
+				break
+			score += (20 if in_title else (12 if heads_key.contains(" " + word) else 0)) + count
+		if not all:
+			continue
+		if title_key.contains(whole):
+			score += 100
+		elif key.contains(whole):
+			score += 10
+		found.append({"page": int(entry["page"]), "title": String(entry["title"]),
+			"line": _search_line(entry["written"], words), "score": score})
+	found.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return a["score"] > b["score"] if a["score"] != b["score"] else a["page"] < b["page"])
+	return found
+
+
+## A short piece of [param written] round the first of [param words],
+## cut at spaces: from the first text that says them all together, else
+## all of them, else any.
+static func _search_line(written: Array, words: PackedStringArray) -> String:
+	var whole := " ".join(words)
+	var best := ""
+	var rank := 0
+	for text: String in written:
+		var low := text.to_lower()
+		var all_words := true
+		var any_word := false
+		for word in words:
+			var has := low.contains(word)
+			all_words = all_words and has
+			any_word = any_word or has
+		# The whole query, then every word, then any; a paragraph before a
+		# short heading.
+		var here := (6 if low.contains(whole) else (4 if all_words else (2 if any_word else 0)))
+		if here > 0 and text.length() >= 60:
+			here += 1
+		if here > rank:
+			best = text
+			rank = here
+			if rank == 7:
+				break
+	if not best.is_empty():
+		var folded := best.to_lower()
+		for word in [whole] + Array(words):
+			var at := folded.find(String(word))
+			if at < 0:
+				continue
+			var text := best
+			var from := maxi(0, at - 60)
+			var to := mini(text.length(), at + 110)
+			if from > 0:
+				var space := text.find(" ", from)
+				from = space + 1 if space >= 0 and space < at else from
+			if to < text.length():
+				var space := text.rfind(" ", to)
+				to = space if space > at else to
+			return ("…" if from > 0 else "") + text.substr(from, to - from).strip_edges() \
+				+ ("…" if to < text.length() else "")
+	for text: String in written:
+		if not text.is_empty():
+			return text.substr(0, 140) + ("…" if text.length() > 140 else "")
+	return ""
+# --- end 2026-12-09 ---

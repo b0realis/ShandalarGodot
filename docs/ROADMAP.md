@@ -3393,7 +3393,11 @@ cards everywhere once beaten (the owner's ruling of 2026-10-22; the packs
 stay greyed on the Embark screen until their worlds exist). Their shape is
 ruled — a gate, an island, a keep — and their building postponed (the
 owner, 2026-10-28): *"But we will not build it now. After adventure works
-with original cards we will move into it!"*
+with original cards we will move into it!"* **2026-12-09, the owner:** *"The
+world lords - foundation is built and this content is left for the community
+to build on."* The packs join a campaign at Embark (since 0.60.14), lands
+come as adventure plugins (`docs/adventure-plugins.md`) and places as places
+plugins; the pack worlds are the community's to build on that foundation.
 
 ## The Gauntlet — the fourth 1997 mode (BUILT 2026-09-02)
 
@@ -23719,6 +23723,36 @@ A player's report, through the owner: "Ring of Ma'ruf doesn't do anything … In
 ## 2026-12-09 — Version 0.70.29
 
 Version 0.70.29 (Android version code 70029). Its notes are `docs/releases/0.70.29.md`.
+
+## 2026-12-09 — The screen's edge looks around; the view glides back to the hero (0.70.30)
+
+The owner: "Now in the shandalar overworld how do we scroll the map? Would it be sensible that if user goes to the very edge of the map with the cursor the overworld should scroll in that direction?", then "Yes do it and as a setting. If we are scrolled far and user/player start moving the hero either by mouse click or arrow buttons the view should smoothly return to hero no?"
+
+- **The edge** (`[QoL]`, `WorldScreen._look_at_edges`): the mouse resting 0.2 s in the screen's outer 8 pixels looks that way at the W A S D speed, a corner diagonally. Only a real mouse (a finger's taps and a controller's pointer leave the pointer where they were), moved since the last walk began (the click that sent the hero leaves it at the edge), inside the window that has the focus, over the land itself (not the panel, the small map or another pane at the edge), while the hero stands and no options are open. The options' "Edge scrolling" switches it, on by default; the keys pane and the Help say so.
+- **The way back** (`[QoL]`, `WorldScreen.glide_home`): a walk begun with the view looked away (a click, a creature gone for, the arrows, a controller's walk, a look while walking) glides the view back over 0.45 s, eased out, onto the hero as they walk, then it follows them as before. From further than a screen it leaps to a screen away first. Space and a controller's RB glide back too. Looking again takes the view over; a pane, an arrival, a meeting or a spell that moves the hero puts it on the hero at once, as before. It was a jump.
+- Measured in a real window: the frames of a glide back from far away cost what a standing frame costs (17 to 28 ms under software rendering, 21 to 25 standing); the edge looks at 600 px a second after its rest.
+- Tests: `tests/ui/test_c1209_edge_scroll.gd`; the Space and RB tests and the options list updated.
+
+## 2026-12-09 — "(play-mat)" beneath the territory background (0.70.30)
+
+The owner: "Also in magic battle menu we have setting your territory background - lets write beneath - "(play-mat)"". The Magic Battle screen's territory row (`SetupScreen._build_territory_row`) carries "(play-mat)" centered beneath its caption, for both seats' rows at a Hotseat table; the 1997 Duel Options panel keeps its own words. The Help's Magic Battle page says "your territory background (your play-mat)". Test: `test_territory_ground.gd`.
+
+## 2026-12-09 — Version 0.70.30
+
+Version 0.70.30 (Android version code 70030), on the owner's "After all work bump version": the screen's edge, the glide back and the play-mat. Its notes are `docs/releases/0.70.30.md`.
+
+## 2026-12-09 — The Help's search and links; the computer thinks on its own thread; the ledger refreshed (0.70.31)
+
+The owner: "1. The world lords - foundation is built and this content is left for the community to build on. 2. Refresh the ledger. Delete any stale documents of this kind. 3. Update the The Help pages : also has no search or links between pages. Implement. 4. Check if we can move the AI thinking to another thread - if available of-course - autodetect. -this would make everything smoother! Go baby"
+
+- **The World Lords** (ruling): the foundation is built (card packs in the adventure, adventure plugins and their lands, places plugins); the pack worlds themselves are left to the community. The Embark page's note and this file's earlier "Next — the card packs' own worlds" read so from now.
+- **The Help** (`[QoL]`): a search line in the header (Ctrl+F or /) lists every page that says all the words typed (the start of a word counts; accents and signs folded, so "maruf" finds Ma'rûf), best first, each with a line of its words; Enter opens the first, Down walks the list, Escape clears. In the text a page's title, a "see <title or heading>" and the game's terms (`HelpPages.LINK_PHRASES`: the Spell Chain, the Phase Bar, World Magics, Campaign Settings, Ironman, trample, flying, banding and the other keywords) link to their page, to the heading itself when it is one; the first mention on a page only, never the page itself. Every page that links ends with See also, buttons for the keys and a controller. 59 of 75 pages link, 111 links; the "see" lookup is by the words after each "see " (five hundred names sought in every paragraph built the pages five times slower, measured), so the pages build in 441 ms all told against 288 without links.
+- **The computer thinks on its own thread** (`[QoL]`, `ThinkGate`): where the machine has two cores or more and the build has threads, and the table is a local one, `DuelScreen._ai_step` runs `AiPlayer.act` on a thread of its own. The game has one owner at a time: the input is fenced (held and played again after), the screen's redraw, drive and dwell wait, and the UI handlers of the game's signals are kept and run on the main thread afterwards in their order, before the redraw; the recording and the computer's memory run where the signal is raised, as in the Deck Lab. A LAN view and a replay table never thread; the window closing waits for the decision. Options → Display "Computer thinks in the background", on by default. The same seeded AI Demo duel gives the same log line for line either way (test); measured on the desk in a real window, warm: the 99th-percentile frame 40 and 28 ms without, 25 and 25 ms with, the worst 151 and 38 ms without, 34 and 29 ms with, and no frame over 50 ms; the threaded duel reached turn 19 in the time the other reached 16 to 17.
+- **The Feature Ledger** refreshed against the code by four read-only checkers, one a slice: every row checked, line numbers replaced by function names, states corrected (draw-step questions, packs at Embark, packs in the save and more built), duplicates and rows for removed things deleted, rows added for what shipped since 2026-10-28.
+
+## 2026-12-09 — Version 0.70.31
+
+Version 0.70.31 (Android version code 70031), on the owner's "After all work update the ledgers also with this and bump the v": the Help's search and links and the computer's own thread. Its notes are `docs/releases/0.70.31.md`; the Feature Ledger's rows name the version each change came in.
 
 ## Standing quality gates
 

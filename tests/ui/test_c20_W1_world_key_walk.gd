@@ -496,6 +496,7 @@ func test_the_help_says_the_arrows_walk() -> void:
 	var keys := "\n".join(screen.hud.key_lines())
 	assert_string_contains(keys, "Arrows: walk your hero while held")
 	assert_string_contains(keys, "Drag or W A S D: look around")
+	assert_string_contains(keys, "Mouse at the edge: look that way (Edge scrolling in the options)")
 	assert_false(keys.contains("Drag or arrows"), "the arrows look no more")
 
 

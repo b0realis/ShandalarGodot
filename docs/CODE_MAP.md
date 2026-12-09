@@ -509,6 +509,65 @@ Version 0.70.11, Android version code 70011; `docs/releases/0.70.11.md`,
   `DuelScreen._drop_departed_mana_marks`. Tests:
   `tests/**/test_c1127k_lanmark_*.gd`.
 
+## 0.70.31 (2026-12-09) — the Help's search and links; the computer thinks on its own thread
+
+Version 0.70.31, Android version code 70031; `docs/releases/0.70.31.md`. ROADMAP, "The Help's
+search and links; the computer thinks on its own thread; the ledger refreshed".
+
+- The Help's search and links: `HelpPages.LINK_PHRASES`, `find_target` (a page title, else
+  a heading as the anchor), `link_targets` (titles, "see <title or heading>", the phrases;
+  longest first), `find_phrase` (whole words, a capital at a sentence start), `block_words`,
+  `fold`, `search_index`, `search` (every word, the start of a word; title, whole query,
+  count), `_search_line`. `HelpScreen`: the `HelpSearch` LineEdit (Ctrl+F or /;
+  `_search_key`: the arrows are the line's, Escape clears then leaves, Down walks the
+  results), `show_results` (`HelpResult<page>` buttons with a line each, `MOST_RESULTS`),
+  `_open_result`, `results_shown`; `_split_links` (`_plain_links` with their small-letter
+  phrase, `_see_links` by name), `_link_spans` / `_take_span` (first mention of a place per
+  page, never the page itself, no overlaps), `_linked_paragraph` (a RichTextLabel with
+  `[url=page|anchor]`), `follow(page, anchor)` (the heading scrolled to), `_see_also_row`
+  (`HelpSeeAlso`, a `HelpSeeAlso<page>` button each, the `SEE_ALSO` unit last on a page).
+- The computer thinks on a thread of its own: `game/duel/think_gate.gd` `ThinkGate` —
+  `available` (the `ai_thread` setting, not `nothreads`, two cores or more), `run` / `busy` /
+  `done` / `join` (one decision at a time), `hold` (a game signal's UI handler raised off the
+  main thread kept, in order), `flush` / `drop`, `thinking_for` / `settle` (the window
+  closing waits for it), the inner `Fence` (the root's last child: every input event held,
+  played again by `release`). `DuelScreen`: `think_on_thread` (a display only),
+  `_thinks_on_thread` / `_thinks_here` (false in `SgDuelView` and `MpnDuelTable`),
+  `_think_on_thread`, `_await_thought`, `_end_thought`, `_after_decision`, `thinking`,
+  `settle_thought`; `_thinking` guards `_refresh`, `_refresh_after_engine`, `_drive_advance`,
+  `_redraw_moved_placements`, `_maybe_schedule_ai`, `_ai_step`; the five game-signal handlers
+  (`_on_log_line` → `_log_line_at` with the line's index), `MiniCard._on_game_event` and
+  `WorldDuels._ante_moved` hold. `WorldScreen._notification` settles on close. Options →
+  Display: `ComputerThread` ("Computer thinks in the background").
+- Tests: `tests/ui/test_c1209_help_search_links.gd`; `tests/ui/test_c1209_think_thread.gd`
+  (the same seeded duel, the same log line for line).
+
+## 0.70.30 (2026-12-09) — the screen's edge looks around; the view glides back; the play-mat
+
+Version 0.70.30, Android version code 70030; `docs/releases/0.70.30.md`. ROADMAP, "The screen's
+edge looks around; the view glides back to the hero" and "(play-mat)".
+
+- `game/adventure/world/world_screen.gd`: `_look_at_edges(delta)` (each free frame after
+  `_look_with_keys`), `edge_way(at, screen)` (static: −1, 0 or 1 across and down for a point in the
+  `EDGE_BAND` px band), `_edge_may` (the switch, a real mouse moved since the last walk, the
+  pointer in the window and the window focused, not dragging, not gliding, no options, the hero
+  standing, the hovered control the view or the screen), `_edge_seen` (from `_input`: a motion
+  of a real mouse arms; `DEVICE_ID_EMULATION`, the touch layer's and the pad layer's
+  `SYNTH_DEVICE` disarm), `_edge_rest` against `EDGE_REST`, `_edge_out` / `_edge_unfocused`
+  from `_notification` (`NOTIFICATION_WM_MOUSE_EXIT/ENTER`, `NOTIFICATION_APPLICATION_FOCUS_OUT/IN`).
+  `glide_home` (from `walk_to_tile`, `engage`, `_press_walk`, `stop_and_back`, and `advance` when
+  a walk ticks with the view looked away; a leap to `HOME_SCREENS` screens away first),
+  `_glide_home(delta)` (eased out over `HOME_SECONDS` onto `WorldView.shown_hero`; ended when
+  anything else moved the camera, `_home_at`), `_homing`, `_end_glide` (a pane over the world);
+  `advance` follows only a view that was on the hero (`follow`). `back_to_hero` stays at once.
+- `game/adventure/world/world_hud.gd`: `EDGE_SETTING` (`world_edge_scroll`),
+  `edge_scroll_wanted()`, the `Edge` entry in `OPTIONS` / `SWITCHES` ("Edge scrolling: on/off"),
+  the keys pane's "Mouse at the edge" line. `world_view.gd`: `shown_hero()`.
+- `game/setup_screen.gd`: `PLAY_MAT`; each territory row's caption sits in a
+  `TerritoryCaption<N>` VBox with a `PlayMat<N>` label beneath it.
+- Tests: `tests/ui/test_c1209_edge_scroll.gd`; `test_territory_ground.gd` (the play-mat line);
+  the Space, RB and options-list tests updated.
+
 ## 0.70.29 (2026-12-09) — Ring of Ma'rûf, the 1997 way
 
 Version 0.70.29, Android version code 70029; `docs/releases/0.70.29.md`. ROADMAP, "Ring of
@@ -2958,7 +3017,11 @@ the shelves, the pack share in every random draw);
   `_press_walk` / `WALK_KEYS` (the arrows, Home, PgUp, PgDn, End and the
   keypad walk while held, 1997's keys), `advance`
   (the world's 60 ms ticks), `tile_at`, `pointer_for` (the walking man or
-  the door), `look` (W A S D, a drag), `set_zoom`, `back_to_hero`, `toggle_map`, `leave`, the
+  the door), `look` (W A S D, a drag), `_look_at_edges` / `edge_way` / `_edge_may` /
+  `_edge_seen` (the screen's edge looks, `EDGE_BAND`, `EDGE_REST`; the options' "Edge
+  scrolling", `WorldHud.EDGE_SETTING` / `edge_scroll_wanted`), `glide_home` / `_glide_home` /
+  `_end_glide` (a walk begun or Space glides the view back, `HOME_SECONDS`, `HOME_SCREENS`;
+  `WorldView.shown_hero`), `set_zoom`, `back_to_hero` (at once), `toggle_map`, `leave`, the
   arrival note and the HUD (gold, food, amulets).
 - `game/adventure/world/hero_walk.gd`: `HeroWalk`, walking at the 1.3 pace
   tick for tick (`tick`: terrain, roads, hunger, food and the clocks) on a
@@ -14915,6 +14978,8 @@ shandalar/
 │   │   │                      table (manual p.14/112); we have neither, so
 │   │   │                      this is the front door for both
 │   │   ├── help_screen.gd/.tscn  class HelpScreen — the paged RENDERER
+│   │   │                      (since 0.70.31 with a search line, links
+│   │   │                      in the text and a See also row)
 │   │   │                      on the menu's own UiChrome stone panel,
 │   │   │                      turned with ◀/▶, Left/Right, PageUp/PageDown
 │   │   │                      and Home/End (read in _input and marked

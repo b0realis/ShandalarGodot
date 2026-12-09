@@ -1018,6 +1018,15 @@ func _is_human(pid: int) -> bool:
 ## DUEL LOG below.
 func _on_log_line(line: String, meta: Dictionary) -> void:
 	var index := game.log_lines.size() - 1 if game != null else -1
+	# Raised on the computer's own thread: drawn on the main one once its
+	# decision is over, at the index the line had ([ThinkGate]).
+	if ThinkGate.hold(_log_line_at.bind(index, line, meta)):
+		return
+	_log_line_at(index, line, meta)
+
+
+## The log's line [param line], number [param index], written and shown.
+func _log_line_at(index: int, line: String, meta: Dictionary) -> void:
 	_note_log_details(index, line, meta)
 	var shown := _log_shown(index, line, meta)
 	if _log_file != null:
@@ -1133,6 +1142,8 @@ func _sees_private_log(seat: int) -> bool:
 ## the set with a SUNKEN bevel: the duel's verdict is carved in, not
 ## raised. The Situation Bar carries the same words behind it.
 func _on_game_over(winner_id: int) -> void:
+	if ThinkGate.hold(_on_game_over.bind(winner_id)):
+		return
 	# The window's close is the game's own again (smoothness 2026-12-07,
 	# duel 6): a duel over is finished and saved by the close, as before.
 	_claim_window_close(false)
@@ -1520,6 +1531,8 @@ func _play_music() -> void:
 ## Engine events → the original's sound vocabulary ([DuelAudio.cue_for]),
 ## plus the Showcase's own rule about a drawn card.
 func _on_game_event(event: GameEvent) -> void:
+	if ThinkGate.hold(_on_game_event.bind(event)):
+		return
 	if _audio != null:
 		_audio.on_event(event)
 	if event.type != Mtg.EventType.CARD_DRAWN:
@@ -4449,6 +4462,10 @@ func _clear_pending(cast := false) -> void:
 ## freed screen for the rest of the session (2026-09-02). The screen puts
 ## the system cursor back on its way out, whichever way it leaves.
 func _exit_tree() -> void:
+	if _thinking:
+		# Gone before its decision ended: the decision is waited for, and
+		# what it raised is not drawn by a screen out of the tree.
+		_end_thought(false)
 	_claim_window_close(false)   # smoothness 2026-12-07, duel 6: as it was found
 	Subgame.drop(game)   # a sub-battle left unfinished goes with the screen
 	if _public_archive != null:
@@ -5962,7 +5979,7 @@ func _maybe_schedule_ai() -> void:
 	# PAUSE MEANS PAUSE (see [DuelPause]): no new dwell is armed while the
 	# window is up, and [method _ai_step] refuses an already-armed one, so
 	# a player who walks away does not come back to three lost turns.
-	if _ai_pending or _toss_active or is_paused() or _fullscreen_card_open() \
+	if _ai_pending or _thinking or _toss_active or is_paused() or _fullscreen_card_open() \
 			or mini_help_open() or _ai_seat_to_act() == -1 \
 			or _question_holds_duel() or _cast_window_open() \
 			or not is_inside_tree():   # f-minihelp; c12 h4-1; gap review r3 Q2; a screen on its way out ([method _refresh])
@@ -6036,6 +6053,8 @@ func _hurry_opponent_action() -> bool:
 
 func _ai_step() -> void:
 	_ai_pending = false
+	if _thinking:
+		return
 	# The dwell this timer belongs to was armed before the Pause window
 	# opened. Drop it on the floor: [method _close_pause] refreshes, and
 	# that arms a fresh one.
@@ -6065,6 +6084,12 @@ func _ai_step() -> void:
 				return
 			_arm_ai_timer(reading, 0.0)
 			return
+		# ON A THREAD OF ITS OWN where it may be ([ThinkGate]): the screen
+		# goes on drawing, and [method _await_thought] takes the rest of
+		# this step once the decision is over.
+		if _thinks_on_thread():
+			_think_on_thread(pid)
+			return
 		# The opt-in timing log ([PerfLog]): the decision runs on the
 		# thread that draws the screen, so its length is a frozen screen.
 		var perf_start := PerfLog.now()
@@ -6083,6 +6108,113 @@ func _ai_step() -> void:
 				get_tree().process_frame.connect(_redraw_after_decision, CONNECT_ONE_SHOT)
 			return
 	_refresh()   # draws what act() did (once — r1-1) and reschedules
+
+
+# --- 2026-12-09: the computer thinks on a thread of its own ([ThinkGate]) ---
+
+## May the computer's decisions run on a thread of their own at this table?
+## On a display only, as [member split_slow_decisions] (the tests and the
+## tools read the table right after the step they drove); a test of the
+## thread itself switches it on.
+var think_on_thread := DisplayServer.get_name() != "headless"
+## A decision is running on its own thread: the game is its until it ends
+## ([ThinkGate]); the fence over the input; when the decision began.
+var _thinking := false
+var _think_fence: ThinkGate.Fence = null
+var _think_from := 0
+var _think_perf := 0
+
+
+## Does this step's decision run on a thread of its own? The machine may
+## ([method ThinkGate.available]), this table is a local one ([method
+## _thinks_here]), and nothing is open over the table that hears the
+## pointer itself — a menu, a window, a question.
+func _thinks_on_thread() -> bool:
+	if not think_on_thread or not _thinks_here() or ThinkGate.busy() or not ThinkGate.available():
+		return false
+	if _modal_open() or not is_inside_tree():
+		return false
+	return get_tree().root.get_embedded_subwindows().is_empty()
+
+
+## A local table thinks on a thread; a LAN table's view ([SgDuelView]) and a
+## replay's table say no.
+func _thinks_here() -> bool:
+	return true
+
+
+## Seat [param pid]'s decision on a thread of its own: the input fenced, the
+## decision started, [method _await_thought] asked each frame. Where no
+## thread can be had, the decision runs here, as it always did.
+func _think_on_thread(pid: int) -> void:
+	var ai: AiPlayer = _ais[pid]
+	var duel := game
+	_thinking = true
+	_think_from = Time.get_ticks_usec()
+	_think_perf = PerfLog.now()
+	_think_fence = ThinkGate.Fence.new()
+	get_tree().root.add_child(_think_fence)
+	ThinkGate.thinking_for(self)
+	if not ThinkGate.run(func() -> void: ai.act(duel)):
+		_end_thought(false)
+		ai.act(duel)
+		PerfLog.span("computer decision", _think_perf)
+		_after_decision(_think_from)
+		return
+	get_tree().process_frame.connect(_await_thought)
+
+
+## Each frame while the computer thinks: once its decision is over, the
+## game's signals it raised are handled, the input held is played again,
+## and the step goes on as after a decision made here.
+func _await_thought() -> void:
+	if not ThinkGate.done():
+		return
+	_end_thought(true)
+	PerfLog.span("computer decision", _think_perf)
+	if is_inside_tree():
+		_after_decision(_think_from)
+
+
+## The decision's thread taken back, its signals handled ([param handle]
+## false: forgotten) and the fence lifted.
+func _end_thought(handle: bool) -> void:
+	if get_tree() != null and get_tree().process_frame.is_connected(_await_thought):
+		get_tree().process_frame.disconnect(_await_thought)
+	ThinkGate.join()
+	_thinking = false
+	if handle:
+		ThinkGate.flush()
+	else:
+		ThinkGate.drop()
+	if _think_fence != null:
+		_think_fence.release(handle)
+		_think_fence = null
+	ThinkGate.thinking_for(null)
+
+
+## The rest of a decision's step: how long it took (the dwell after it is
+## shortened by as much, [method dwell_after_thinking]) and the redraw.
+## A decision made on its own thread froze nothing, so its redraw is drawn
+## at once.
+func _after_decision(thought_from: int) -> void:
+	_ai_thought_seconds = float(Time.get_ticks_usec() - thought_from) / 1000000.0
+	_ai_thought_frame = Engine.get_process_frames()
+	_refresh()
+
+
+## Is the computer thinking on its own thread right now?
+func thinking() -> bool:
+	return _thinking
+
+
+## The decision running waited for now and its signals handled; the redraw
+## comes as after any decision ([method ThinkGate.settle]).
+func settle_thought() -> void:
+	if _thinking:
+		_end_thought(true)
+		_state_dirty = true
+# --- end 2026-12-09 ---
 
 
 ## How long the computer's last decision took, and the frame it ended in
@@ -8437,7 +8569,7 @@ func _drive_advance() -> void:
 	# f-minihelp: a standing order holds under the mini help; closing it
 	# redraws, and the redraw comes back here. So does the automatic pass
 	# under the Concede and leave questions (the bug campaign c12, h4-1).
-	if _advancing or game == null or mini_help_open() or _question_holds_duel():
+	if _advancing or game == null or _thinking or mini_help_open() or _question_holds_duel():
 		return
 	if config.private_hotseat() and not _hotseat_revealed:
 		# An order given with the hands folded is not kept for the moment
@@ -9053,6 +9185,8 @@ var _refresh_pending := false
 
 
 func _on_engine_state_changed() -> void:
+	if ThinkGate.hold(_on_engine_state_changed):
+		return
 	_verdicts.clear()   # the engine moved: every kept verdict is stale
 	# Some effects emit state halfway through resolving (draws, payments,
 	# recalculation). A shortcut must not pass priority from that signal.
@@ -9067,6 +9201,9 @@ func _on_engine_state_changed() -> void:
 
 func _refresh_after_engine() -> void:
 	_refresh_pending = false
+	if _thinking:
+		_state_dirty = true
+		return
 	# A slow decision's redraw waits for the next frame ([method _ai_step]).
 	if _state_dirty and not _redraw_next_frame:
 		_refresh()
@@ -9115,6 +9252,11 @@ func _refresh() -> void:
 	# driver's, the AI's last act) ran in between — its widgets asked for
 	# a viewport they no longer had and the AI's dwell for a missing tree.
 	if game == null or _hotseat_passing or not is_inside_tree():
+		return
+	# The computer is thinking on its own thread: the game is its until the
+	# decision is over, and the redraw after it draws this one too.
+	if _thinking:
+		_state_dirty = true
 		return
 	# campaign 2026-10-12 f-duel (r1-1): this redraw reads the engine as it
 	# stands now, so an end-of-frame redraw already asked for is not needed
@@ -10492,6 +10634,8 @@ func _on_log_button_toggled(on: bool) -> void:
 # it rather than stacking a second window.
 
 func _on_information_revealed(viewer: int, title: String, names: Array) -> void:
+	if ThinkGate.hold(_on_information_revealed.bind(viewer, title, names)):
+		return
 	if _may_see_information(viewer):
 		_show_reveal(viewer, title, names)
 	elif viewer >= 0 and config.private_hotseat():
@@ -10999,6 +11143,10 @@ func _let_window_close() -> void:
 
 
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and _thinking:
+		# The window is closing: the decision is waited for first, so what
+		# closes the duel reads a game no thread is moving ([ThinkGate]).
+		_end_thought(true)
 	if what == NOTIFICATION_WM_CLOSE_REQUEST and _holds_window_close:
 		_on_window_close_request()
 
@@ -14464,7 +14612,7 @@ func _reclamp_placements() -> void:
 ## [method _clamp_in_half] now puts it. Measured after the layout pass,
 ## so the half's new size is the one compared against.
 func _redraw_moved_placements() -> void:
-	if game == null or _dragging:
+	if game == null or _dragging or _thinking:
 		return
 	for pid in 2:
 		var layer: Control = _free_layers[pid]

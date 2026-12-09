@@ -200,6 +200,8 @@ func _notification(what: int) -> void:
 ## [constant LEAVE_UNSTAKED] with none; only over this host's own words, so
 ## a holder's ([AdventureFinale]) and the duel-over ones stand.
 func _ante_moved() -> void:
+	if ThinkGate.hold(_ante_moved):   # the computer's own thread ([ThinkGate])
+		return
 	if _over or not is_instance_valid(duel) or duel.game == null or duel.leave_question != _leave_words:
 		return
 	var words := (LEAVE_UNSTAKED if duel.game.players[0].ante.is_empty() else LEAVE) % foe

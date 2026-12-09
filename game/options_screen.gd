@@ -314,6 +314,23 @@ func _add_display_section(content: VBoxContainer) -> void:
 	UiChrome.shadowed_button(power)
 	content.add_child(power)
 
+	# `[QoL]` THE COMPUTER THINKS ON A THREAD OF ITS OWN (the owner,
+	# 2026-12-09: "if available of-course - autodetect") — [ThinkGate]: on,
+	# it does so where the machine has two cores or more and the build has
+	# threads; off, it thinks on the thread that draws, as before.
+	var thread := CheckButton.new()
+	thread.name = "ComputerThread"
+	thread.text = "Computer thinks in the background"
+	thread.tooltip_text = "The computer opponent thinks on a second thread, " \
+		+ "so the screen keeps moving while it decides. Used where the " \
+		+ "machine has two cores or more. Off: it thinks on the drawing " \
+		+ "thread, as before. Takes effect at its next decision."
+	thread.button_pressed = bool(Settings.get_value(ThinkGate.SETTING, true))
+	thread.toggled.connect(func(on: bool) -> void:
+		Settings.set_value(ThinkGate.SETTING, on))
+	UiChrome.shadowed_button(thread)
+	content.add_child(thread)
+
 	# `[QoL]` TRANSITIONS (the owner, 2026-10-27, H7: "Add, with a switch")
 	# — 1997's picture effects in the adventure ([TileReveal]): on by
 	# default, short, skipped by a click or a key. A view of the stored key

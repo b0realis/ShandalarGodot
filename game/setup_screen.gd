@@ -247,6 +247,8 @@ const NO_PORTRAITS := "(no portraits)"
 ## 1280x800), so 160 / 2.285 = 70 tall. Anything else would frame a `Line
 ## drawing` differently here than in the duel.
 const TERRITORY_PREVIEW := Vector2(160, 70)
+## The line beneath a territory row's caption: what the background is.
+const PLAY_MAT := "(play-mat)"
 
 
 func _ready() -> void:
@@ -921,8 +923,19 @@ func _build_territory_row(seat := 0) -> Control:
 	var row := HBoxContainer.new()
 	row.name = "TerritoryRow%d" % (seat + 1)
 	row.add_theme_constant_override("separation", 8)
+	# The caption, and beneath it what the background is (the owner,
+	# 2026-12-09: *"lets write beneath - "(play-mat)""*).
+	var caption_box := VBoxContainer.new()
+	caption_box.name = "TerritoryCaption%d" % (seat + 1)
+	caption_box.add_theme_constant_override("separation", 0)
+	caption_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	var caption := UiChrome.body_label(_territory_caption(seat))
-	row.add_child(caption)
+	caption_box.add_child(caption)
+	var mat := UiChrome.body_label(PLAY_MAT)
+	mat.name = "PlayMat%d" % (seat + 1)
+	mat.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	caption_box.add_child(mat)
+	row.add_child(caption_box)
 	var colors := OptionButton.new()
 	colors.name = "TerritoryColor%d" % (seat + 1)
 	for name in DuelOptions.TERRITORY_COLORS:

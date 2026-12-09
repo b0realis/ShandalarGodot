@@ -43,6 +43,14 @@ between frames. A card table is still most of the time, so this is the
 battery's biggest saving; it costs a still screen nothing and takes effect at
 once. Off by default on a desktop.
 
+**Computer thinks in the background** (Options → Display, on by default) runs
+the computer opponent's decisions on a second thread where the machine has two
+cores or more and the build has threads (`ThinkGate`), so the table keeps
+drawing while it decides. Measured on the desk in an AI Demo: no frame over
+50 ms against a few without it, and the 99th-percentile frame from 40 ms to
+25 ms. On one core, or in the browser build without threads, it thinks on the
+drawing thread as before. Off: always the drawing thread.
+
 ## Controller pointer
 
 The game's own pad pointer (**Options → Display → Pad pointer**) turns a

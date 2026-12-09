@@ -197,7 +197,7 @@ screen"*): `WorldScreen` draws the world as 1.3 drew it (`WorldView`,
 standing at the start. Adventure on the Embark screen now makes the world
 (an hourglass runs in the bottom strip, "Conjuration of Shandalar World")
 and opens it. The player can look around (W A S D since
-0.50.66, a drag), zoom (wheel, + and −), come back to the hero (Space) and open the
+0.50.66, a drag, the screen's edge since 2026-12-09), zoom (wheel, + and −), come back to the hero (Space) and open the
 map of the world (M; it shows the whole world until walking exists).
 
 **Next:** walking (the original's pace and terrain costs, read), towns,
@@ -271,7 +271,7 @@ creatures 0x1EA2C). The parts nothing uses yet are there, empty.
   (`MapWorldClickToMovementKey`, keys for the eight) or the arrows; a
   click is a destination here and the way round the water is found
   (`AStarGrid2D`, costed by the same pace), walked tile middle to tile
-  middle, never past one. The keys walk as 1997's did (0.50.66, the owner's ruling of 2026-10-29): the arrows, Home, PgUp, PgDn, End and the keypad set one of the eight ways (adventure_input.c 328–353) and the hero walks it a tile at a time while held, no way found (`HeroWalk.key_toward`); two arrows walk the diagonal between; every place stepped onto is entered and the sea stops the walk. [ours: let go, the hero stops on the tile's middle — 1997's heading stayed until Space, the shore or a town.] W A S D and a drag look around; the keypad's digits walk rather than cast (1997's keypad never cast). Path arrows [ours, 0.50.66, the owner's HoMM3 reference]: `WorldPath` draws `HeroWalk.path` on the explored land with `HeroWalk.forecast`, which runs `step`'s own `pace`/`stride`/`meal` ahead on copies (orange fed, red hungry; creatures met and siege news not foreseen); the preview after a 150 ms rest; nothing for key walks or while the world waits; switch "Path arrows", on by default.
+  middle, never past one. The keys walk as 1997's did (0.50.66, the owner's ruling of 2026-10-29): the arrows, Home, PgUp, PgDn, End and the keypad set one of the eight ways (adventure_input.c 328–353) and the hero walks it a tile at a time while held, no way found (`HeroWalk.key_toward`); two arrows walk the diagonal between; every place stepped onto is entered and the sea stops the walk. [ours: let go, the hero stops on the tile's middle — 1997's heading stayed until Space, the shore or a town.] W A S D and a drag look around; [ours, owner 2026-12-09] so does the mouse resting at the screen's edge (`WorldScreen._look_at_edges`: the outer 8 px after 0.2 s, at the keys' speed, a corner both ways; a real mouse only, moved since the last walk began, in the focused window, over the land and not a pane, the hero standing, no options open; the options' "Edge scrolling", on by default), and a walk begun with the view looked away glides it back to the hero (`glide_home`: 0.45 s eased out, a leap to a screen away first from further; Space and a controller's RB glide back too; a look takes the view over, a pane, an arrival or a leap puts it on the hero at once); the keypad's digits walk rather than cast (1997's keypad never cast). Path arrows [ours, 0.50.66, the owner's HoMM3 reference]: `WorldPath` draws `HeroWalk.path` on the explored land with `HeroWalk.forecast`, which runs `step`'s own `pace`/`stride`/`meal` ahead on copies (orange fed, red hungry; creatures met and siege news not foreseen); the preview after a 150 ms rest; nothing for key walks or while the world waits; switch "Path arrows", on by default.
 - **Not yet**: the dice the original draws each step for the footstep's
   sound and the roaming creatures, so the adventure's dice stand still.
   (2026-10-28: built since — the footsteps and the roaming creatures draw
@@ -1682,7 +1682,9 @@ features"). What this version builds of them:
   link is restored.", journal "Mana link restored at %s"); under As 1997 it
   stays lost. All saved in FORMAT_VERSION 3.
 - Decided, built later: the World Lords' shape (gate → island → keep),
-  built once the adventure is finished with the original cards.
+  built once the adventure is finished with the original cards. **2026-12-09,
+  the owner:** the foundation is built (packs at Embark, adventure plugins'
+  lands, places plugins) and the pack worlds are left to the community.
 
 ## Built: the smoothness pass (0.50.66)
 

@@ -344,6 +344,9 @@ func test_space_stops_the_walk_and_comes_back() -> void:
 	assert_ne(screen.view.camera, screen.view.hero, "control: looked away")
 	await _key(KEY_SPACE)
 	assert_false(screen.walk.is_walking(), "Space: the walk stopped (1997)")
+	# The view glides back (the owner, 2026-12-09; [method WorldScreen.glide_home]).
+	assert_true(screen._homing(), "and the view glides back to the hero")
+	screen._glide_home(WorldScreen.HOME_SECONDS)
 	assert_eq(screen.view.camera, screen.view.hero, "and the camera back on the hero")
 	var at := player.position
 	screen.advance(HeroWalk.TICK * 4)
@@ -386,8 +389,9 @@ func test_the_letters_are_the_hero_pane_s_while_it_is_open() -> void:
 func test_a_right_click_on_the_world_opens_the_options() -> void:
 	var hud := screen.hud
 	# High enough for the whole list under the pointer, with or without the
-	# skin's lettering (lower down it is kept whole on the screen, below).
-	var at := Vector2(640, 200)
+	# skin's lettering (lower down it is kept whole on the screen, below);
+	# 200 was, until "Edge scrolling" made the list a line longer.
+	var at := Vector2(640, 150)
 	await _click(at, MOUSE_BUTTON_RIGHT)
 	assert_true(hud.options_shown(), "a right click on the world: the options")
 	var menu := hud.find_child("OptionsMenu", true, false) as Control

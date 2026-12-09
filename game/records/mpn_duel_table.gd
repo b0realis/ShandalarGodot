@@ -7,6 +7,11 @@ var projection := MpnProjection.new()
 var _built := false
 var _hand_badges: Array[Button] = []
 
+## A replay's table has no computer to think ([ThinkGate]).
+func _thinks_here() -> bool:
+	return false
+
+
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	game = projection

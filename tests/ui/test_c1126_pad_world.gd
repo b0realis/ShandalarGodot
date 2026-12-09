@@ -443,6 +443,9 @@ func test_rb_stops_the_walk() -> void:
 	_press(JOY_BUTTON_RIGHT_SHOULDER)
 	_until_standing(5)
 	assert_false(screen.walk.is_walking(), "RB: the walk stopped")
+	# The view glides back (the owner, 2026-12-09; [method WorldScreen.glide_home]).
+	assert_true(screen._homing(), "and the view glides back")
+	screen._glide_home(WorldScreen.HOME_SECONDS)
 	assert_eq(screen.view.camera, screen.view.hero, "and the view is back on the hero")
 
 

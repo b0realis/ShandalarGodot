@@ -319,6 +319,14 @@ func test_the_setup_screen_shows_seat_two_a_row_at_a_hotseat_table() -> void:
 	assert_true(setup._territory_rows[1].visible, "a hotseat table: a row for each seat")
 	assert_eq(setup._territory_captions[0].text, "Seat 1 territory background:")
 	assert_eq(setup._territory_captions[1].text, "Seat 2 territory background:")
+	# Beneath each caption, what the background is (the owner, 2026-12-09).
+	for seat in 2:
+		var caption: Label = setup._territory_captions[seat]
+		var mat := setup._territory_rows[seat].find_child("PlayMat%d" % (seat + 1), true, false) as Label
+		assert_not_null(mat, "seat %d's row says what it is" % (seat + 1))
+		assert_eq(mat.text, "(play-mat)")
+		assert_eq(mat.get_parent(), caption.get_parent(), "under the caption")
+		assert_eq(mat.get_index(), caption.get_index() + 1, "right beneath it")
 	assert_eq(setup._territory_colors[1].selected, DuelOptions.TERRITORY_COLORS.find("Green"),
 		"seat 2's row opens on seat 2's own")
 	var black := DuelOptions.TERRITORY_COLORS.find("Black")
