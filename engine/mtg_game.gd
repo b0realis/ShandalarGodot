@@ -8022,6 +8022,33 @@ func take_from_outside_the_game(inst: CardInstance, pid: int) -> void:
 	_emit_state()
 
 
+## A NEW CARD of [param card_name] into [param pid]'s hand, from outside
+## the game: Ring of Ma'rûf the 1997 way, which may fetch any card of the
+## original game's list ([method CardRegistry.original_names]). Registered
+## like any card, owned by [param pid], and written into the seat's
+## decklist, as [method take_from_outside_the_game] does. Returns the
+## card, or null for a name the registry does not know.
+func put_new_card_into_hand(pid: int, card_name: String) -> CardInstance:
+	var data := _known_card(card_name)
+	if data == null or pid < 0 or pid >= players.size():
+		return null
+	var p := players[pid]
+	if undo_log != null:
+		_rec(self, &"_next_instance_id")
+		_rec(self, &"_instances")
+		_rec(p, &"hand")
+		_rec(p, &"deck_names")
+	var inst := CardInstance.new(data, _next_instance_id, pid)
+	_next_instance_id += 1
+	_instances[inst.id] = inst
+	inst.zone = Mtg.Zone.HAND
+	p.hand.append(inst)
+	p.deck_names.append(data.card_name)
+	log_line("%s comes in from outside the game" % data.card_name)
+	_emit_state()
+	return inst
+
+
 ## Player [param pid] draws [param count] cards. Drawing from an empty
 ## library loses the game (CR 120.3).
 func draw_cards(pid: int, count: int) -> void:

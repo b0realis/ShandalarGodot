@@ -2944,6 +2944,7 @@ const SPELL_TIMING := preload("res://engine/ai/spell_timing.gd")
 const COMBAT_READS := preload("res://engine/ai/combat_reads.gd")
 const ATTACK_FIRST := preload("res://engine/ai/attack_first.gd")
 const SHRINK_READS := preload("res://engine/ai/shrink_reads.gd")
+const WISH_READS := preload("res://engine/ai/wish_reads.gd")
 
 
 ## Activate the best-scoring ability that clears the bar for [param moment],
@@ -15702,6 +15703,11 @@ func echo_hint(game: MtgGame, p_pid: int, source: CardInstance, cost: ManaCost) 
 func answer_option(game: MtgGame, p_pid: int, prompt: String, options: Array[String], hint: int) -> int:
 	var commanded: int = SPELL_TIMING.command_option(game, self, p_pid, prompt, options)   # the play of a seat we command (command_reads.gd)
 	if commanded >= 0: return commanded
+	# THE WISH (2026-12-09, wish_reads.gd): Ring of Ma'rûf's card, the one
+	# that wins, saves, pays for the hand or is the biggest body castable.
+	if p_pid == pid and prompt == WISH_READS.PICK_PROMPT:
+		var wished: int = WISH_READS.answer(game, self, options)
+		if wished >= 0: return wished
 	# THE VAULT'S QUESTION (2026-09-26, [member AiProfile.takes_the_turn]):
 	# "Skip this turn to untap X?" is put by the engine's turn-based hold
 	# ([method MtgGame._begin_turn]) with the 1997 one-in-five as its
@@ -15799,6 +15805,9 @@ func _ownership_ransom(game: MtgGame, prompt: String) -> bool:
 func answer_yes_no(game: MtgGame, p_pid: int, prompt: String, hint: bool) -> bool:
 	var commanded: int = SPELL_TIMING.command_yes_no(game, self, p_pid, hint)   # a seat we command (command_reads.gd)
 	if commanded >= 0: return commanded == 1
+	# Ring of Ma'rûf now, or at a later draw (wish_reads.gd).
+	if p_pid == pid and prompt == WISH_READS.USE_PROMPT:
+		return WISH_READS.use_now(game, self)
 	# A RANSOM FOR A CARD ALREADY OUT OF THE GAME (players' reports,
 	# 2026-11-29: "Bronze Tablet does not work in the adventure"): "Pay N
 	# life to keep X?" asked while X lies exiled buys only its OWNERSHIP

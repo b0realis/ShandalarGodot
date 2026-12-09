@@ -2485,7 +2485,9 @@ and `return_from_exile_to_hand` round it out for Knowledge Vault.
 **OUTSIDE THE GAME**: `MtgPlayer.outside_the_game` +
 `MtgGame.take_from_outside_the_game` — empty in a plain duel, and exactly
 where Shandalar's adventure layer (M5) will put the player's collection for
-Ring of Ma'rûf to reach into.
+Ring of Ma'rûf to reach into. [2026-12-09: nothing ever filled it, so the
+Ring replaced a draw with nothing; it is the 1997 Ring since 0.70.29 — see
+"Ring of Ma'rûf, the 1997 way".]
 
 ## Mechanics landed in wave 52 (2026-08-31)
 
@@ -23701,6 +23703,22 @@ The owner's play of 0.70.27, the same day, three fixers and the lead.
 ## 2026-12-08 — Version 0.70.28
 
 Version 0.70.28 (Android version code 70028). Its notes are `docs/releases/0.70.28.md`. The owner: "When all work is done bump version commit and push!"
+
+## 2026-12-09 — Ring of Ma'rûf, the 1997 way (0.70.29)
+
+A player's report, through the owner: "Ring of Ma'ruf doesn't do anything … In the base game when you drew a card, it'd trigger ring of ma'ruf as a potential replacement effect trigger, but this game just draws the card. I tried a jeweled bird into Ring of Ma'ruf to force a card draw to replace, and it just didn't draw a card instead. Personally, if implemented I'd prefer something along the lines of the original, so it can grab any card in the game."
+
+- **Why it did nothing.** Ours was the Oracle card: {5}, {T}, exile, and the next draw this turn fetched a card "from outside the game". That zone (`MtgPlayer.outside_the_game`, wave 47) was built for the adventure to fill with the collection, and nothing ever filled it, so the Ring replaced the draw with nothing.
+- **What 1997 did** (`card_ring_of_ma_r_f`, the matching v1.3 decompilation, sota.c; `draw_card_for_player` raises `TRIGGER_REPLACE_CARD_DRAW` before every draw): at its controller's draw on their own turn, with the Ring untapped and 5 mana available, an optional trigger for a player and a taken one for the computer. Taken: pay 5, tap, pick ANY card of the game's card list (`pick_internal_card_from_list_dialog`, no filter, `@RING_OF_MARUF`), into the hand; the Ring is removed from the game and the draw does not happen. The computer takes a copy of the best card in its library, or a City of Brass. No button.
+- **The owner's rulings**: the 1997 way; the list is the 1997 base cards only.
+- **Built.** A static draw replacement (the Island Sanctuary shape), so the draw step holds its questions and a resolution's draw (Jeweled Bird) asks too: "Use Ring of Ma'rûf? …" then the pick over `CardRegistry.original_names()` (897 cards), a new card through `MtgGame.put_new_card_into_hand`; the computer's pick is `best_for`. The card's text in the Deck Builder says what it does.
+- **The computer's wish** (the owner, the same day: "Yes ai should use it to pull a winning card for them at the time - fireball or a powerful Creature they can cast, or mox if mana is needed... a little ai decision engine should be here!"). `engine/ai/wish_reads.gd`, at every difficulty, picks from the same 1997 list, the first rung that answers: burn that kills them now (Fireball or Disintegrate at the X the mana left reaches); an answer when their next swing kills us (a sweeper if their creatures outweigh ours, else removal for the biggest attacker); a mana source that makes the best card in hand castable now (the Mox of the color it lacks, Sol Ring, Black Lotus, read off the card's mana abilities) or the biggest creature castable now, whichever is worth more; else the biggest creature castable next turn. A creature with a drawback its size does not show is priced down (an upkeep trigger, or its text: doesn't untap, can't attack or block, defender, sacrifices itself, damage to you), so the pick out of 897 does not land on a Colossus of Sardia. "Use?" is yes unless the {5} would strand a card in hand worth more than anything the wish brings this turn; then the Ring waits for a later draw. In test duels the computer wishes for the lethal burn and casts it, and wishes for a creature and casts it the same turn.
+- **The pick's list takes a search line** (`[QoL]`; the 1997 picker had its own color and type filters): any one-pick question of more than 40 lines, so a LAN guest's long lists too. Typing keeps the matching names; Enter takes the first. Typed Q and digits stay in the line.
+- LAN stays protocol 34, saves v9 (the card's text moves the build's card fingerprint).
+
+## 2026-12-09 — Version 0.70.29
+
+Version 0.70.29 (Android version code 70029). Its notes are `docs/releases/0.70.29.md`.
 
 ## Standing quality gates
 

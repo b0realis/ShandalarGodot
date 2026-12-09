@@ -480,6 +480,17 @@ board makes again (`AiPlayer._extra_turn_value`), and the Time Walk and
 Regrowth loop. The other differences are numbers: the action planner's
 96 nodes against the Sorcerer's 64, the loop search's 64 against 32.)
 
+**Every rung wishes the same way (2026-12-09, no knob).** Ring of
+Ma'rûf, the 1997 way, puts any card of the 1997 game into the computer's
+hand instead of a draw, and every rung asks `engine/ai/wish_reads.gd`
+what to take (the owner: *"ai should use it to pull a winning card for
+them at the time - fireball or a powerful Creature they can cast, or mox
+if mana is needed"*). It takes burn that kills you now, an answer when
+your next attack kills it, a Mox that pays for the card in its hand, or
+the biggest creature it can cast now or next turn. It keeps the Ring for
+a later draw when the {5} would leave a better card stuck in hand. The
+1997 computer took a copy of the best card in its own library.
+
 ## 4. What the ladder measures as
 
 Numbers from `docs/ROADMAP.md` (the control sweep, 2026-09-06), Big Green

@@ -1551,6 +1551,18 @@ of the name under the pointer or of the walked line; the tutor picker,
 which opens before the cast on Winbk_Changetext's knotwork, carries one
 too, the window grown to 640 wide to hold it.
 
+**THE SEARCH LINE (`[QoL]`, 2026-12-09).** A one-pick question of more
+than 40 lines (`DuelScreen.CHOICE_SEARCH_FROM`, `choice_searchable`) — Ring
+of Ma'rûf's pick of any card of the 1997 game, some nine hundred — has a
+`Search by name` line above its lines. It is the one thing a window
+focuses as it opens: a Space pressed to pass only types a space, which no
+name holds. Typing keeps the lines whose names hold what is typed
+(`CardRegistry.name_key`: case, accents, spaces and signs aside), the
+arrows walk only those, Down walks from the line into the list, and Enter
+takes the first line left once something is typed. A long list's large
+card is made when its line is first pointed at. A LAN guest's questions
+are all OPTION, so its long lists take the line too.
+
 It is raised from `_refresh()`, not from any one call site, which is the
 other half of the fix: the old foreseen-question dialog only opened when
 the player clicked Done (`_on_pass`), so a question reached during a Run To,

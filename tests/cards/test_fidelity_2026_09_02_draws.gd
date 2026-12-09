@@ -4,8 +4,9 @@ extends GameTest
 ## discardLastDrawnCost), Land Tax shuffles ONCE after its searches, Library
 ## of Leng lets an effect's discard go to the top of the library instead
 ## (Duel.hlp rulings: cost discards do not qualify, Psychic Purge still
-## bites), and Ring of Ma'rûf REPLACES the next draw this turn
-## (`@RING_OF_MARUF`, Program/promptsX1.txt:353).
+## bites), and Ring of Ma'rûf — since 2026-12-09 the 1997 Ring: offered at
+## its controller's draws on their own turn, it fetches any card of the
+## 1997 game instead (`@RING_OF_MARUF`, Program/promptsX1.txt:353).
 
 
 class Seat extends DecisionAgent:
@@ -14,6 +15,7 @@ class Seat extends DecisionAgent:
 	var offered: Array = []     # [prompt, [ids]] per CARD question
 	var yes_no_prompts: Array = []
 	var numbers: Array = []
+	var option_prompts: Array = []   # [prompt, options, hint] per OPTION question
 
 	func answer_card(_game: MtgGame, _pid: int, candidates: Array[CardInstance],
 			prompt: String) -> CardInstance:
@@ -39,6 +41,7 @@ class Seat extends DecisionAgent:
 	## A number question is an OPTION question whose labels are the numbers.
 	func answer_option(_game: MtgGame, _pid: int, _prompt: String,
 			options: Array[String], hint: int) -> int:
+		option_prompts.append([_prompt, options.duplicate(), hint])
 		if numbers.is_empty():
 			return hint
 		var at := options.find(str(numbers.pop_front()))
@@ -271,71 +274,178 @@ func test_library_of_leng_only_helps_its_own_controller() -> void:
 
 
 # ---------------------------------------------------------- Ring of Ma'rûf --
+# THE 1997 RING (2026-12-09, a player's report: "Ring of Ma'ruf doesn't do
+# anything"). At a draw of its controller's on their own turn, with the
+# Ring untapped and {5} payable, the seat is asked; yes pays {5}, taps the
+# Ring, puts the card picked from the 1997 game's list into the hand and
+# exiles the Ring, and the draw does not happen.
 
-func test_ring_of_maruf_replaces_the_next_draw_this_turn() -> void:
-	var ring := put_battlefield(0, "Ring of Ma'rûf")
-	var wish := _make_instance(0, "Black Lotus")
-	g.players[0].outside_the_game.append(wish)
+const RING := preload("res://cards/sets/arn/ring_of_ma_ruf.gd")
+
+
+func _ring_ready(pid := 0) -> CardInstance:
+	var ring := put_battlefield(pid, "Ring of Ma'rûf")
 	advance_to_step(Mtg.Step.MAIN1)
-	add_mana(0, Mtg.ManaColor.C, 5)
-	assert_ok(g.activate_ability(0, ring, 0, []))
-	resolve_stack()
-	assert_eq(ring.zone, Mtg.Zone.EXILE, "the Ring exiles itself as a cost")
-	assert_eq(g.players[0].hand.size(), 0, "nothing yet — the DRAW is what fetches")
-	assert_true(g.players[0].outside_the_game.has(wish))
-	var library_before := g.players[0].library.size()
-	g.draw_cards(0, 1)
-	assert_eq(wish.zone, Mtg.Zone.HAND)
-	assert_true(g.players[0].hand.has(wish))
-	assert_eq(g.players[0].library.size(), library_before, "no card was drawn")
-	g.draw_cards(0, 1)
-	assert_eq(g.players[0].library.size(), library_before - 1,
-		"only the NEXT draw was replaced")
+	add_mana(pid, Mtg.ManaColor.C, 5)
+	return ring
 
 
-func test_ring_of_maruf_asks_with_the_original_prompt() -> void:
-	var ring := put_battlefield(0, "Ring of Ma'rûf")
-	var lotus := _make_instance(0, "Black Lotus")
-	var bolt := _make_instance(0, "Lightning Bolt")
-	g.players[0].outside_the_game.append(lotus)
-	g.players[0].outside_the_game.append(bolt)
+func test_ring_of_maruf_replaces_a_draw_with_any_card() -> void:
+	var ring := _ring_ready()
 	var seat := _seat(0)
-	seat.cards = [bolt.id]
-	advance_to_step(Mtg.Step.MAIN1)
-	add_mana(0, Mtg.ManaColor.C, 5)
-	assert_ok(g.activate_ability(0, ring, 0, []))
-	resolve_stack()
-	g.draw_cards(0, 1)
-	assert_eq(seat.offered.size(), 1)
-	assert_eq(seat.offered[0][0], "Ring of Ma'ruf: Select target out of play card.")
-	assert_eq(seat.offered[0][1], [lotus.id, bolt.id])
-	assert_eq(bolt.zone, Mtg.Zone.HAND)
-	assert_true(g.players[0].outside_the_game.has(lotus))
-
-
-func test_ring_of_maruf_replaces_the_draw_even_with_nothing_outside() -> void:
-	var ring := put_battlefield(0, "Ring of Ma'rûf")
-	advance_to_step(Mtg.Step.MAIN1)
-	add_mana(0, Mtg.ManaColor.C, 5)
-	assert_ok(g.activate_ability(0, ring, 0, []))
-	resolve_stack()
+	seat.numbers = ["Black Lotus"]
 	var library_before := g.players[0].library.size()
 	g.draw_cards(0, 1)
-	assert_eq(g.players[0].hand.size(), 0)
-	assert_eq(g.players[0].library.size(), library_before,
-		"the draw was replaced by nothing at all")
-	assert_true(_log_count("nothing outside the game") == 1)
+	assert_eq(g.players[0].hand.size(), 1)
+	assert_eq(g.players[0].hand[0].data.card_name, "Black Lotus", "the card picked")
+	assert_eq(g.players[0].hand[0].owner_id, 0)
+	assert_eq(g.players[0].library.size(), library_before, "no card was drawn")
+	assert_eq(ring.zone, Mtg.Zone.EXILE, "the Ring is used up")
+	assert_eq(g.players[0].mana_pool.total(), 0, "{5} was paid")
+	assert_true(g.players[0].deck_names.has("Black Lotus"), "announced")
+	g.draw_cards(0, 1)
+	assert_eq(g.players[0].library.size(), library_before - 1, "the next draw is a draw")
 
 
-func test_ring_of_maruf_lapses_at_end_of_turn() -> void:
+func test_ring_of_maruf_asks_first_then_with_the_original_prompt() -> void:
+	_ring_ready()
+	var seat := _seat(0)
+	g.draw_cards(0, 1)
+	assert_eq(seat.yes_no_prompts, [RING.USE_PROMPT])
+	assert_eq(seat.option_prompts.size(), 1)
+	assert_eq(seat.option_prompts[0][0], "Ring of Ma'ruf: Select target out of play card.")
+	assert_eq(seat.option_prompts[0][1], CardRegistry.original_names(),
+		"the list is the 1997 game's cards")
+
+
+func test_ring_of_maruf_declined_lets_the_draw_happen() -> void:
+	var ring := _ring_ready()
+	var seat := _seat(0)
+	seat.yes = false
+	var library_before := g.players[0].library.size()
+	g.draw_cards(0, 1)
+	assert_eq(g.players[0].library.size(), library_before - 1, "a plain draw")
+	assert_eq(ring.zone, Mtg.Zone.BATTLEFIELD)
+	assert_false(ring.tapped)
+	assert_eq(g.players[0].mana_pool.total(), 5, "nothing was paid")
+	assert_eq(seat.option_prompts.size(), 0)
+
+
+func test_ring_of_maruf_needs_five_mana() -> void:
 	var ring := put_battlefield(0, "Ring of Ma'rûf")
-	var wish := _make_instance(0, "Black Lotus")
-	g.players[0].outside_the_game.append(wish)
 	advance_to_step(Mtg.Step.MAIN1)
-	add_mana(0, Mtg.ManaColor.C, 5)
-	assert_ok(g.activate_ability(0, ring, 0, []))
-	resolve_stack()
-	advance_to_next_turn()
-	advance_to_next_turn()   # P0's draw step came and went
-	assert_true(g.players[0].outside_the_game.has(wish), "still outside")
+	add_mana(0, Mtg.ManaColor.C, 4)
+	var seat := _seat(0)
+	g.draw_cards(0, 1)
+	assert_eq(seat.yes_no_prompts.size(), 0, "not offered")
+	assert_eq(ring.zone, Mtg.Zone.BATTLEFIELD)
 	assert_eq(g.players[0].hand.size(), 1, "a plain draw")
+
+
+func test_ring_of_maruf_needs_to_be_untapped() -> void:
+	var ring := _ring_ready()
+	ring.tapped = true
+	var seat := _seat(0)
+	g.draw_cards(0, 1)
+	assert_eq(seat.yes_no_prompts.size(), 0, "not offered")
+	assert_eq(ring.zone, Mtg.Zone.BATTLEFIELD)
+
+
+func test_ring_of_maruf_only_on_its_controller_s_turn() -> void:
+	var ring := put_battlefield(1, "Ring of Ma'rûf")
+	advance_to_step(Mtg.Step.MAIN1)   # P0's turn
+	add_mana(1, Mtg.ManaColor.C, 5)
+	var seat := _seat(1)
+	g.draw_cards(1, 1)
+	assert_eq(seat.yes_no_prompts.size(), 0, "not on the opponent's turn")
+	assert_eq(ring.zone, Mtg.Zone.BATTLEFIELD)
+	assert_eq(g.players[1].hand.size(), 1, "a plain draw")
+
+
+func test_ring_of_maruf_is_offered_in_the_draw_step() -> void:
+	var ring := put_battlefield(0, "Ring of Ma'rûf")
+	for i in 5:
+		put_battlefield(0, "Mountain")
+	advance_to_next_turn()   # P1's turn
+	var seat := _seat(0)
+	seat.numbers = ["Shivan Dragon"]
+	advance_to_next_turn()   # P0's next turn: the draw step's draw
+	assert_eq(seat.yes_no_prompts, [RING.USE_PROMPT])
+	assert_eq(ring.zone, Mtg.Zone.EXILE)
+	var names: Array = []
+	for inst in g.players[0].hand:
+		names.append(inst.data.card_name)
+	assert_eq(names, ["Shivan Dragon"], "the draw step's draw was the wish")
+
+
+func test_ring_of_maruf_has_no_button() -> void:
+	var ring := put_battlefield(0, "Ring of Ma'rûf")
+	assert_eq(ring.data.activated_abilities.size(), 0, "used only at a draw, as in 1997")
+
+
+func test_ring_of_maruf_computer_takes_the_best_card_of_its_library() -> void:
+	_ring_ready()
+	g.set_agent(0, DecisionAgent.new())   # the hint: the 1997 computer's pick
+	g.players[0].library.append(_make_instance(0, "Shivan Dragon"))
+	g.players[0].library.append(_make_instance(0, "Grizzly Bears"))
+	g.draw_cards(0, 1)
+	assert_eq(g.players[0].hand[0].data.card_name, "Shivan Dragon")
+
+
+func test_ring_of_maruf_computer_takes_city_of_brass_from_an_empty_list() -> void:
+	_ring_ready()
+	g.set_agent(0, DecisionAgent.new())
+	assert_eq(RING.best_for(g, 0, [] as Array[String]), "City of Brass")
+
+
+func test_ring_of_maruf_list_is_the_1997_game_only() -> void:
+	var names := CardRegistry.original_names()
+	assert_gt(names.size(), 500)
+	assert_true(names.has("Black Lotus"))
+	assert_true(names.has("City of Brass"))
+	var sorted := names.duplicate()
+	sorted.sort()
+	assert_eq(names, sorted, "in name order")
+	for card_name in names:
+		var data := CardRegistry.get_card(card_name)
+		assert_true(CardRegistry.SET_ORDER.has(data.set_code), "%s is a base card" % card_name)
+
+
+func test_ring_of_maruf_the_computer_uses_it_in_its_draw_step() -> void:
+	# The computer's pick is its own wish engine's (engine/ai/wish_reads.gd,
+	# tests/ai/test_c1209_wish_reads.gd): five Mountains all spent on the
+	# Ring, nothing castable now, so the strongest body castable on them
+	# next turn.
+	var ring := put_battlefield(0, "Ring of Ma'rûf")
+	for i in 5:
+		put_battlefield(0, "Mountain")
+	advance_to_next_turn()   # P1's turn
+	g.set_agent(0, AiPlayer.new(0, AiProfile.wizard()))
+	advance_to_step(Mtg.Step.DRAW)
+	assert_eq(g.active_player, 0)
+	advance_to_step(Mtg.Step.MAIN1)
+	assert_eq(ring.zone, Mtg.Zone.EXILE, "the computer used the Ring, as in 1997")
+	assert_eq(g.players[0].hand.size(), 1)
+	var wished: CardData = g.players[0].hand[0].data
+	assert_true(wished.is_creature(), "%s" % wished.card_name)
+	assert_lte(wished.cost.mana_value(), 5, "castable on the five Mountains")
+
+
+func test_ring_of_maruf_new_card_is_undone_with_the_search() -> void:
+	var before_names: Array[String] = g.players[0].deck_names.duplicate()
+	var next_id := g._next_instance_id
+	var mark := g.make_mark()
+	var made := g.put_new_card_into_hand(0, "Black Lotus")
+	assert_not_null(made)
+	assert_eq(made.zone, Mtg.Zone.HAND)
+	g.unmake_to(mark)
+	g.end_search()
+	assert_eq(g.players[0].hand.size(), 0, "the journal took the card back")
+	assert_eq(g.players[0].deck_names, before_names)
+	assert_eq(g._next_instance_id, next_id)
+	assert_false(g._instances.has(made.id))
+
+
+func test_ring_of_maruf_unknown_name_makes_nothing() -> void:
+	assert_null(g.put_new_card_into_hand(0, "No Such Card"))
+	assert_eq(g.players[0].hand.size(), 0)

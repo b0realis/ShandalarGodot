@@ -167,28 +167,5 @@ func test_knowledge_vault_buries_its_hoard_when_destroyed() -> void:
 
 
 # ---------------------------------------------------------- Ring of Ma'rûf --
-
-func test_ring_of_maruf_fetches_from_outside_the_game() -> void:
-	# Lifted 2026-09-02: the fetch REPLACES the next draw this turn
-	# (tests/cards/test_fidelity_2026_09_02_draws.gd pins the rest).
-	var ring := put_battlefield(0, "Ring of Ma'rûf")
-	var wish := _make_instance(0, "Black Lotus")
-	g.players[0].outside_the_game.append(wish)
-	advance_to_step(Mtg.Step.MAIN1)
-	add_mana(0, Mtg.ManaColor.C, 5)
-	assert_ok(g.activate_ability(0, ring, 0, []))
-	resolve_stack()
-	g.draw_cards(0, 1)
-	assert_eq(wish.zone, Mtg.Zone.HAND)
-	assert_true(g.players[0].hand.has(wish))
-	assert_eq(ring.zone, Mtg.Zone.EXILE, "the Ring exiles itself as a cost")
-
-
-func test_ring_of_maruf_finds_nothing_in_a_plain_duel() -> void:
-	var ring := put_battlefield(0, "Ring of Ma'rûf")
-	advance_to_step(Mtg.Step.MAIN1)
-	add_mana(0, Mtg.ManaColor.C, 5)
-	assert_ok(g.activate_ability(0, ring, 0, []))
-	resolve_stack()
-	g.draw_cards(0, 1)
-	assert_eq(g.players[0].hand.size(), 0, "the draw is replaced by nothing")
+# Since 2026-12-09 the 1997 Ring, offered at a draw and fetching any card of
+# the 1997 game: tests/cards/test_fidelity_2026_09_02_draws.gd pins it.

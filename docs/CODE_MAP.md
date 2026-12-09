@@ -509,6 +509,47 @@ Version 0.70.11, Android version code 70011; `docs/releases/0.70.11.md`,
   `DuelScreen._drop_departed_mana_marks`. Tests:
   `tests/**/test_c1127k_lanmark_*.gd`.
 
+## 0.70.29 (2026-12-09) — Ring of Ma'rûf, the 1997 way
+
+Version 0.70.29, Android version code 70029; `docs/releases/0.70.29.md`. ROADMAP, "Ring of
+Ma'rûf, the 1997 way".
+
+- `cards/sets/arn/ring_of_ma_ruf.gd`: a static draw replacement (`CardData.replaces_draws`,
+  the Island Sanctuary shape) in place of the Oracle activation. `_offers` (its controller's
+  draw on their own turn, untapped, {5} payable, never while the opening hands are dealt),
+  `_wish` (`USE_PROMPT` yes/no, `try_pay` {5}, `tap_permanent`, the `PICK_PROMPT` OPTION over
+  the list, `put_new_card_into_hand`, `exile_permanent`), `best_for` (the computer's pick and
+  every seat's hint: the best card of the list in its library by `Evaluator.card_value`, else
+  `FALLBACK` City of Brass). No activated ability.
+- `CardRegistry.original_names()`: the 1997 game's cards (base sets, `SET_ORDER`; no pack,
+  Pack 1 new card or community card), sorted, built afresh on every call (never cached:
+  Deck Lab threads).
+- `MtgGame.put_new_card_into_hand(pid, name)`: a new registered card in the hand, written
+  into the decklist, journalled (`_next_instance_id`, `_instances`, hand, `deck_names`).
+- The search line: `DuelScreen.CHOICE_SEARCH_FROM` (40), `choice_searchable(choice)` (an
+  OPTION or CARD question of one pick with more lines), `choice_line_matches(key, typed)`
+  (`CardRegistry.name_key`), `_filter_choice_lines`, `_answer_choice_search` (Enter takes the
+  first line left once something is typed), `_preview_choice_index` (a long list's card made
+  on first pointing), `CHOICE_INDEX_META`; the `ChoiceSearch` LineEdit above the lines, first
+  in the arrows' walk, focused as the window opens. A LAN guest's question is an OPTION, so
+  its long lists take it too.
+- The computer's wish (the owner: "a little ai decision engine should be here!"):
+  `engine/ai/wish_reads.gd` — `pick(game, ai, names, spent)` → `{name, rung, value}` over the rungs
+  `LETHAL` (`_lethal`: an X or fixed burn at a player whose `EffectIntent.damage_at` + `life_loss`
+  reaches their life, legal, in time, payable; the cheapest), `SURVIVE` (`_survive`:
+  `AiPlayer._next_swing` kills us — a sweeper when their creatures outweigh ours, else the removal
+  for their biggest attacker), `MANA` (`_mana`: `quick_mana` rows off a non-creature's plain tap
+  abilities, `reduced(cost, color, amount)`, the best hand card made castable, `STAYS`, `FITS`,
+  `UPKEEP_PRICE`) or `CREATURE` (`_creature`, `worth` = `AiPlayer._card_value` × `UPKEEP_DRAWBACK`
+  when `drawback(data)`: an upkeep trigger or `DRAWBACK_WORDS` in its text; `_legend_kept`),
+  `LATER` (`_later`: `made_amount`/`made_colors` of the table and a land in hand; taken when nothing
+  castable now is worth `LATER_SHARE` of it), else `RING.best_for`. `use_now` (the "Use?" question,
+  read with `RING_COST` spent; `held_by_the_ring`), `answer` (the pick's index); the inner
+  `Reading` (`src`, `main_left`, `total`, `in_time`, `payable`, `castable`, `max_x`, `probe`).
+  `AiPlayer.answer_option` / `answer_yes_no` ask it on the Ring's prompts (`WISH_READS`).
+- Tests: `tests/cards/test_fidelity_2026_09_02_draws.gd` (the Ring section),
+  `tests/ui/test_c1209_ring_of_maruf.gd`, `tests/ai/test_c1209_wish_reads.gd`.
+
 ## 0.70.28 (2026-12-08) — the computer's combat, the place's own word, the Pause window, the Help
 
 Version 0.70.28, Android version code 70028; `docs/releases/0.70.28.md`. ROADMAP, "The
@@ -2523,6 +2564,9 @@ The first two-digit pack: every list of packs keeps it after Pack 9, and
   Monolith + Power Artifact run; Voltaic Key + Time Vault boosted; Tolarian
   Academy + Mind Over Matter and Palinchron + High Tide kept and defended).
   Behind `forecasts_tactics`.
+- `engine/ai/wish_reads.gd` (2026-12-09): Ring of Ma'rûf's wish — the card that kills them now,
+  saves us from their next swing, pays for the hand (a Mox) or is the biggest body castable now or
+  next turn; and whether to use the Ring at this draw. Every difficulty.
 - `engine/ai/shrink_reads.gd` (2026-12-08): the shrink in THEIR combat, Sorcerer and Wizard
   (`casts_timed_spells`, as the Maze) — set-base and taking-pump abilities and instants
   (Sorceress Queen, Singing Tree, Island of Wak-Wak, Shrink, Pradesh Gypsies, the -N/-N
@@ -9096,7 +9140,8 @@ shandalar/
 │   │                          LIBRARY/EXILE MOVES: pick_from_library,
 │   │                          put_into_play, put_into_graveyard,
 │   │                          return_from_exile_to_play/_to_hand/_to_graveyard,
-│   │                          take_from_outside_the_game
+│   │                          take_from_outside_the_game,
+│   │                          put_new_card_into_hand (Ring of Ma'rûf)
 │   │                          ARRIVALS: entry_refused(inst, controller)
 │   │                          answers "why may this not enter the
 │   │                          battlefield" — a radiated ban
@@ -13022,8 +13067,9 @@ shandalar/
 │    (draws: Jandor's Ring's last-card-drawn cost, Land Tax's single
 │    shuffle and `@LANDTAX` prompts, Library of Leng's discard-to-library
 │    for an effect's discard only — cost discards untouched, Psychic
-│    Purge still bites, Leng + Wheel keeps a hand — and Ring of Ma'rûf
-│    replacing the next draw), and the permanents batch (permanents:
+│    Purge still bites, Leng + Wheel keeps a hand — and Ring of Ma'rûf,
+│    since 0.70.29 the 1997 Ring: offered at its controller's draws on
+│    their turn, fetching any card of the 1997 game), and the permanents batch (permanents:
 │    Earthbind's intervening if on an Aura that enters attached,
 │    Artifact Ward letting an artifact SPELL through, Field of Dreams'
 │    public library tops and their log lines, Firestorm Phoenix's

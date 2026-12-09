@@ -6553,6 +6553,7 @@ func _build_choice_overlay(choice: PlayerChoice) -> void:
 		revealed.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		column.add_child(revealed)
 	var walk: Array = []
+	var searchable := choice_searchable(choice)
 	for i in labels.size():
 		# s30's `fmt.Sprintf("%d. %s", i+1, opt.Label)` and its number keys
 		# — except on a NUMBER question, whose lines are their own numbers
@@ -6563,20 +6564,35 @@ func _build_choice_overlay(choice: PlayerChoice) -> void:
 		if _choice_picks.has(i):
 			text += "  *"
 		var line := OriginalDialog.choice_line(text)
+		line.set_meta(CHOICE_INDEX_META, i)
 		line.pressed.connect(_on_choice_option.bind(i))
 		line.focus_entered.connect(_note_choice_focus.bind(i))
 		line.gui_input.connect(_note_choice_pointer)
-		var shown := choice_line_card(choice, i)
-		if face != null and shown != null:
-			line.set_meta(CHOICE_CARD_META, shown)
-			line.mouse_entered.connect(_preview_choice_line.bind(face, shown))
-			line.focus_entered.connect(_preview_choice_line.bind(face, shown))
+		if face != null and searchable and choice.kind == PlayerChoice.Kind.OPTION:
+			# A long list's card is made when its line is first pointed at.
+			line.mouse_entered.connect(_preview_choice_index.bind(face, line, choice, i))
+			line.focus_entered.connect(_preview_choice_index.bind(face, line, choice, i))
+		else:
+			var shown := choice_line_card(choice, i)
+			if face != null and shown != null:
+				line.set_meta(CHOICE_CARD_META, shown)
+				line.mouse_entered.connect(_preview_choice_line.bind(face, shown))
+				line.focus_entered.connect(_preview_choice_line.bind(face, shown))
 		if face != null:
 			# The pointer leaving goes back to the line the arrows hold, or
 			# else to the question's own card.
 			line.mouse_exited.connect(_preview_choice_rest.bind(face, asking))
 		column.add_child(line)
 		walk.append(line)
+	var search: LineEdit = null
+	if searchable:
+		search = LineEdit.new()
+		search.name = "ChoiceSearch"
+		search.placeholder_text = "Search by name"
+		search.custom_minimum_size = Vector2(235, 0)
+		lines.add_child(search)
+		lines.move_child(search, scroll.get_index())
+		walk.push_front(search)
 	if choice.is_cost and not choice.adverse:
 		# A COST question can be backed out of — nothing is paid until the
 		# whole cost is known (CR 601.2h; MtgGame.cancel_choice). "Cancel"
@@ -6591,6 +6607,14 @@ func _build_choice_overlay(choice: PlayerChoice) -> void:
 	dialog.add_child(lines)
 	OriginalDialog.walk_lines(dialog, walk)
 	_free_keys_from_table(dialog)
+	if search != null:
+		var keys: Array[String] = []
+		for label in labels:
+			keys.append(CardRegistry.name_key(String(label)))
+		search.text_changed.connect(_filter_choice_lines.bind(dialog, scroll, walk.duplicate(), keys))
+		search.text_submitted.connect(_answer_choice_search.bind(walk.duplicate()))
+		# Typing begins at once (the list is too long to walk).
+		search.grab_focus.call_deferred()
 	# A WINDOW REDRAWN UNDER THE ARROWS keeps them on the same line: a
 	# discard's tick or a colour's redraws the whole window.
 	if _choice_walking and _choice_focus >= 0 and _choice_focus < walk.size() \
@@ -6619,9 +6643,80 @@ func _preview_choice_line(face: CardPreview, inst: CardInstance) -> void:
 		face.show_back()
 
 
+# --- 2026-12-09: a long list takes a search line ---
+## A LONG LIST TAKES A SEARCH LINE (2026-12-09, `[QoL]`). Ring of Ma'rûf's
+## pick of any card of the 1997 game lists some nine hundred names; the
+## 1997 picker had its own filters, and ours has a line to type in:
+## typing keeps the lines whose names hold what is typed (case, accents,
+## spaces and signs aside — [method CardRegistry.name_key]), and Enter
+## answers the first line left. One pick, never a question that ticks
+## several lines: its redraw would lose what was typed.
+const CHOICE_SEARCH_FROM := 40
+
+
+static func choice_searchable(choice: PlayerChoice) -> bool:
+	return choice.kind in [PlayerChoice.Kind.OPTION, PlayerChoice.Kind.CARD] \
+		and choice.count <= 1 and choice_options(choice).size() > CHOICE_SEARCH_FROM
+
+
+## Does the line [param key] ([method CardRegistry.name_key] of its label)
+## answer to what was [param typed]? Everything does to nothing typed.
+static func choice_line_matches(key: String, typed: String) -> bool:
+	var want := CardRegistry.name_key(typed)
+	return want == "" or key.contains(want)
+
+
+## The search line's filter: only the lines that match stay, the arrows
+## walk only those, and the list goes back to its top.
+func _filter_choice_lines(typed: String, dialog: Control, scroll: ScrollContainer,
+		walk: Array, keys: Array[String]) -> void:
+	var shown: Array = []
+	for line in walk:
+		if not is_instance_valid(line):
+			continue
+		if (line as Control).has_meta(CHOICE_INDEX_META):
+			var index := int((line as Control).get_meta(CHOICE_INDEX_META))
+			(line as Control).visible = index < keys.size() \
+				and choice_line_matches(keys[index], typed)
+		if (line as Control).visible:
+			shown.append(line)
+	OriginalDialog.walk_lines(dialog, shown)
+	scroll.scroll_vertical = 0
+
+
+## A long list's line shows its card when first pointed at, and keeps it
+## ([constant CHOICE_CARD_META]): nine hundred cards made up front held the
+## window back a fifth of a second.
+func _preview_choice_index(face: CardPreview, line: Control, choice: PlayerChoice,
+		index: int) -> void:
+	if not line.has_meta(CHOICE_CARD_META):
+		var shown := choice_line_card(choice, index)
+		if shown == null:
+			return
+		line.set_meta(CHOICE_CARD_META, shown)
+	_preview_choice_line(face, line.get_meta(CHOICE_CARD_META))
+
+
+## Enter in the search line answers the first line still shown — once
+## something is typed, so an Enter held over from the last question
+## answers nothing.
+func _answer_choice_search(typed: String, walk: Array) -> void:
+	if CardRegistry.name_key(typed) == "":
+		return
+	for line in walk:
+		if is_instance_valid(line) and (line as Control).visible \
+				and (line as Control).has_meta(CHOICE_INDEX_META):
+			_on_choice_option(int((line as Control).get_meta(CHOICE_INDEX_META)))
+			return
+# --- end 2026-12-09 ---
+
+
 # --- 2026-11-20: the arrows walk every selection window ---
 ## Where a question's line keeps the card it names ([method choice_line_card]).
 const CHOICE_CARD_META := &"choice_card"
+## Where a question's line keeps its index among the lines.
+const CHOICE_INDEX_META := &"choice_index"
+
 ## The held question's line the keys are on ([method _note_choice_focus]),
 ## -1 for none; with [member _choice_walking], what a redraw of the window
 ## gives the keys back to.

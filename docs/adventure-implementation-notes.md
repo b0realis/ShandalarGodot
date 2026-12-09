@@ -54,7 +54,7 @@ on how the 1997 game generated its world (a new one every game).
 | What | Where | Use in the adventure |
 |---|---|---|
 | Ante zone, `change_owner`, ante cards | `MtgGame` / `MtgPlayer.ante` (ROADMAP, "ANTE") | the card economy: winning and losing cards for real |
-| `outside_the_game` | `MtgPlayer` (ROADMAP, wave 47) | the player's collection, which Ring of Ma'rûf reaches into |
+| `outside_the_game` | `MtgPlayer` (ROADMAP, wave 47) | the player's collection, if a card ever needs it; Ring of Ma'rûf does not since 0.70.29 (the 1997 Ring fetches any card of the 1997 game, the owner's ruling of 2026-12-09) |
 | 1997 rules preset, Enemy Levels, AI difficulty | `docs/ai-difficulty.md`, `--rules fifth` | enemy strength by tier and difficulty |
 | A run of opponents | the Gauntlet, `docs/gauntlet-design.md` | a worked example of a mode built on the duel |
 | 1997 preconstructed decks | `decks/1997/`, `docs/decks-1997.md` | a start for enemy decks (the roster itself is separate) |

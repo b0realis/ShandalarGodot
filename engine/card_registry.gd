@@ -445,6 +445,27 @@ static func all_names() -> Array:
 	return names
 
 
+## THE 1997 GAME'S OWN CARD LIST, sorted: every card of the base sets
+## ([constant SET_ORDER]), the cards present whatever packs are on. Never
+## a card pack's card, Pack 1's new ones or a community card. What Ring of
+## Ma'rûf may fetch (the owner, 2026-12-09: "1997 base cards only").
+## Built afresh on every call and never cached: a Deck Lab game asks from
+## a worker thread, and a lazy static was the lab SIGSEGV of 2026-12-06.
+static func original_names() -> Array[String]:
+	ensure_loaded()
+	var completion := {}
+	for spec in _optional_scripts:
+		completion[String(spec.get("name", ""))] = true
+	var out: Array[String] = []
+	for card_name in _cards:
+		var data: CardData = _cards[card_name]
+		if SET_ORDER.has(data.set_code) and not _community_set.has(card_name) \
+				and not completion.has(String(card_name)):
+			out.append(String(card_name))
+	out.sort()
+	return out
+
+
 ## Number of registered cards.
 static func size() -> int:
 	ensure_loaded()
