@@ -8,15 +8,19 @@ extends CardScript
 ## the aura's). The printed "{1} OR 1 life" is the VICTIM's choice, asked
 ## on resolution with the original's own three lines — `@EROSION`
 ## (Program/prompts.txt:306): "Destroy enchanted land." / "Pay 1 mana to
-## counter." / "Pay 1 life." — through DecisionAgent.choose_option. The
-## mana is paid through MtgGame.try_pay (auto-tapping, the way every
-## "unless you pay" in the pool pays); the life through adjust_life,
-## legal down to 0 (CR 119.4). A slow, inevitable land tax that the
-## victim can always pay — until they can't.
+## counter." / "Pay 1 life." — through EffectBase.paid_way, the pool's one
+## "pays A or B" question (all three lines stay on the list, as the
+## original's). The mana is paid through MtgGame.try_pay (auto-tapping, the
+## way every "unless you pay" in the pool pays); the life through
+## adjust_life, legal down to 0 and only from a total of at least 1 (CR
+## 119.4 — a total below 1 is reachable under the 1997 "negative life is
+## survivable" rule). A slow, inevitable land tax that the victim can
+## always pay — until they can't; with neither payment possible they are
+## not asked.
 ##
 ## The heuristic pays the mana when it can, a life when it cannot and has
-## more than one, and otherwise lets the land go. A mana answer the pool
-## cannot cover is no payment at all, and the land goes.
+## more than one, and otherwise lets the land go. An answer the victim
+## cannot pay is no payment at all, and the land goes.
 
 
 func build() -> CardData:
@@ -58,11 +62,7 @@ static func _erode(game: MtgGame, source: CardInstance, _event: GameEvent) -> vo
 		hint = PAY_MANA
 	elif game.players[pid].life > 1:
 		hint = PAY_LIFE
-	var way: int = game.agents[pid].choose_option(game, pid, WAYS,
-		"Erosion: destroy the land unless you pay {1} or 1 life?", hint)
-	if way == PAY_MANA and game.can_afford_cost(pid, cost) and game.try_pay(pid, cost):
+	if EffectBase.paid_way(game, pid, WAYS, [{}, {"mana": cost}, {"life": 1}],
+			"Erosion: destroy the land unless you pay {1} or 1 life?", hint) >= 0:
 		return
-	if way == PAY_LIFE:
-		game.adjust_life(pid, -1)
-		return
-	game.destroy(host)   # gave it up — or named a mana payment that was not there
+	game.destroy(host)   # gave it up — or named a payment that was not there

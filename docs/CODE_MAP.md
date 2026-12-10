@@ -509,6 +509,28 @@ Version 0.70.11, Android version code 70011; `docs/releases/0.70.11.md`,
   `DuelScreen._drop_departed_mana_marks`. Tests:
   `tests/**/test_c1127k_lanmark_*.gd`.
 
+## The rules-engine campaign (2026-12-10) — layer dependencies, the licid's timestamp, two dying replacements, shield riders, phase-out look-back, payments by hand, one "unless they pay", the 1997 potential draws and combat switch, the end-of-phase captions, a prevention test deck
+
+On the owner's "implement/fix all!" (the open items of the duel rules engine). Seven parts, built side by side and merged. LAN protocol 36 (`SgProtocol`: each player's `potential_draws` in the presentation, the `draw` op); `SgCompatibility.RULES_REVISION` "sgmanalink-rules-engine-campaign-2026-12-10"; settings `RULES_REVISION` 6 (`Settings.FORKS_SINCE_REVISION_5`). ROADMAP, "The rules-engine campaign".
+
+- `engine/layer_dependency.gd` — `LayerDependency`: the CR 613.8b–c order within one layer (`run`, `order`, `next_index`: a dependent effect waits, a loop goes by timestamp, the order is decided again after each application) and the declared read/write check (`declared`, `keys_meet`); used by `ContinuousEffects` and `CardInstance._apply_text_changes`.
+- CR 613.8 in the layer passes (`engine/continuous.gd`): the land retypers on one timestamp list, ordered by trying the other retyper (`_land_type_entries`, `_apply_land_type`, `_land_type_depends`, `_lands_reading`, `_trial_take` / `_trial_restore`; `_ordered_readers` and `_reader_depends_on` removed); the silencers (`_apply_silencer`, `_silencer_depends`, `_silencer_victims`); the card-type readers (`_layer_four_readers` now returns entries, `_type_depends`), layer 6 (`_ability_depends`), layers 5 and 7b (`_declared_depends`, `_declares_reads`); `_reattached` sends a pass with a re-attached source down its sorted path. `StaticAbility.dependency_reads` / `dependency_writes` / `declaring_dependency` (and `dependency_reads_or` / `dependency_writes_or`), declared by Opalescence (`cards/sets/uds/_opal.gd`), Chaosphere (`cards/sets/mir/_misc.gd`) and Escaped Shapeshifter (`cards/sets/tmp/_creatures.gd`). Layer 3: `CardInstance._text_change_order`, `_text_depends`, `_text_words`, `_has_word`, `_reword`.
+- The licid's timestamp (CR 613.7e): `CardInstance.attachment_timestamp` / `order_timestamp()`, stamped in `MtgGame.become_licid_aura`, `move_aura`, `become_aura`; every timestamp-sorted layer pass reads `order_timestamp()`.
+- `engine/dying_replacements.gd` — `DyingReplacements`: the CR 616.1 question between a creature's own "if it would die" replacement and an exile replacement, asked of its controller ("Which replacement applies to %s first?", `PROMPT`, `TO_HAND`, `TO_LIBRARY`, `TO_EXILE`; `is_question`, `own_line`, `exile_applies`, `keeps_card` — the hint keeps the card; `asked_names`, the holds' gate). Read by `MtgGame._move_to_graveyard`; counted by `RegenerationHold` (`hold_sweep`'s gate and probe) and `DamageOrderHold.hold`.
+- Phase-out look-back (CR 603.10a): `MtgGame._phase_out_batch` (journaled), `_phase_out_listener_snapshot`, `_drop_phase_arrivals`, `_offer_phase_look_back`, read by `phase_simultaneously` and `dispatch_event`.
+- A shield's rider once per event (CR 615.5): `MtgGame.queue_shield_rider` (called by `engine/damage_replacements.gd` `apply`), `_shield_riders`, `_run_shield_riders`, `_end_damage_event`, `_in_resolution_damage_event`, `_shield_rider_armed`; run from `deal_damage`, `end_simultaneous`, `_land_pending_damage` and `_run_item`.
+- Two "other Auras" bans at once (CR 704.3, 704.5m): `MtgGame._shed_illegal_auras_together`, `_aura_shed_reason`, in `_sweep_state_based_actions`' Aura branch.
+- Payments by hand: `DecisionAgent.wants_payments_by_hand`, `HumanAgent.payments_by_hand`, `DuelScreen._arm_payments_by_hand` (also from `SubgameTable`), `PlayerCommand.chooses_payment` (the mark or the switch); the asking sources in a person's plan: `MtgGame._payment_rows`, `_asking_sources_join`, `_counter_source`, `_counters_priced`, `_fewest_counters`, `_counter_step`, `_counted_step`, `tap_for_mana`'s battery branch; `PlayerCommand._count_step` (the 1997 `@MANABATTERY` count question). `game/options_screen.gd`: the switch's tooltip.
+- Sunglasses of Urza and North Star in a plan: `ManaPlanner.sources(..., widened)`, `_widened_spending`, `pool_covers` (`run_plan`, `plan_and_pay`); `MtgGame.could_afford`'s narrowed `SIMPLIFIED` marker.
+- One "unless they pay": `EffectBase.unless_paid(..., life)`, `most_payable`, `paid_amount`, `paid_way` (`_way_pays`, `_way_payable`); the migrated card files (`cards/sets/2ed/`, `4ed/`, `arn/`, `atq/`, `drk/`, `ice/`, `leg/`, `mir/`, `vis/`, `wth/`).
+- The leftovers: `cards/sets/leg/glyph_of_reincarnation.gd` (`depart_together`, `deaths_this_turn`), `cards/sets/exo/_auras.gd` (`GazeDamage._enchanted_creature`), Time Vault's owed untap (`MtgGame._untaps_after_skip`, `_untap_after_skipped_turn`, `_untap_owed`, `untap_owed_after_skip`; `AiPlayer.answer_option` answers "Play this turn." for an owed Vault), the raw power sum of the "sacrifice any number" cost record (`cards/sets/leg/sword_of_the_ages.gd` clamps the total), `cards/sets/leg/glyph_of_delusion.gd` (a granted upkeep trigger; the engine's tick removed).
+- `decks/variants/healing_circles.deck` — "Healing Circles", the 1997 damage prevention step's measurement deck (maindeck Circles, healing and regeneration, base pool only), a Playable variant.
+- The 1997 potential draws: the fork `RulesOptions.potential_draws`; `MtgPlayer.potential_draws` (in `TURN_PLAYER_FIELDS`); `DecisionAgent.wants_potential_draws` / `HumanAgent`; `MtgGame.potential_draws_apply`, `owe_draws`, `potential_draw_refusal`, `draw_potential`, `_take_potential_draw`, `_run_potential_draw`, `_clear_potential_draws`, `_owed_potential_draw`, `_hold_draw_step(pid, potential)`; Howling Mine (`cards/sets/2ed/howling_mine.gd`) and Grafted Skullcap (`cards/sets/usg/_artifacts.gd`) owe their extra card.
+- `game/duel/potential_draw_cards.gd` — `PotentialDrawCards`: the stand-in `Draw a card` rows a hand window lists after the hand (`rows`, `is_potential_draw`, `only_potential_draws`), wearing the card back (`MiniCard.table_art`); `DuelScreen._hand_shown`, `_on_potential_draw_clicked`; `StackHand.populate` lists an opponent's under its bar. LAN: `SgDuelPresentation` (`potential_draws`), `SgViewProtocol` (validated), `SgPracticeMatch` (the `draw` op), `SgDuelProjection.draw_potential` / `potential_draw_refusal`; `SgDuelOpening._shrink_rules` (the rules grid gives way a point of type at a time).
+- The end-of-phase captions: `DuelScreen._fe_end_of_phase_name` (`end draw`, `end main`, `end discard`), read by `_phase_status_message`.
+- The combat switch: the fork `RulesOptions.no_window_after_combat_damage` (off under every preset); `MtgGame._combat_window_closed`, `_pass_closed_combat_window`, called at the end of `_open_priority`; `DuelScreen._instant_window_reason`. Both new forks are in `FORKS` / `IMPLEMENTED`, `tools/shandalar_mcp.py` `RULE_WORDS` and the Deck Lab's `--rule` help (`DeckLab/simulate.gd`).
+- Tests: `tests/unit/test_c1210e_flayers_layer_dependency.gd`, `tests/unit/test_c1210e_flayers_licid_timestamp.gd`, `tests/unit/test_c1210e_freplace_phase_look_back.gd`, `tests/cards/test_c1210e_freplace_dying_order.gd`, `tests/cards/test_c1210e_freplace_shield_rider.gd`, `tests/unit/test_c1210e_freplace_aura_bans.gd`, `tests/cards/test_c1210e_fpay_payments.gd`, `tests/cards/test_c1210e_fpay_lan.gd`, `tests/unit/test_c1210e_fpay_could_afford.gd`, `tests/ui/test_c1210e_fpay_switch_screen.gd`, `tests/unit/test_c1210e_funless_helper.gd`, `tests/unit/test_c1210e_funless_ledger.gd` (the card files that may still call `try_pay` themselves), `tests/cards/test_c1210e_funless_cards.gd`, `tests/cards/test_c1210e_fleft_cards.gd`, `tests/cards/test_c1210e_fleft_gaze.gd`, `tests/unit/test_c1210e_fleft_deck.gd`, `tests/unit/test_c1210e_fdraw_fork.gd`, `tests/unit/test_c1210e_fdraw_engine.gd`, `tests/unit/test_c1210e_fdraw_lan.gd`, `tests/unit/test_c1210e_fdraw_saved_rules.gd`, `tests/ai/test_c1210e_fdraw_ai.gd`, `tests/ui/test_c1210e_fdraw_hand.gd`, `tests/ui/test_c1210e_fdraw_hotseat.gd`, `tests/unit/test_c1210e_fphase_windows.gd` (the end of a phase is answered, all three presets; nothing in the untap step), `tests/ui/test_c1210e_fphase_end_of_phase_captions.gd`, `tests/unit/test_c1210e_fphase_combat_windows_fork.gd`, `tests/ui/test_c1210e_fphase_combat_windows_screen.gd`.
+
 ## The AI campaign (2026-12-10) — end-of-turn dooms answered, one blocker on several attackers in the combat models, a land stood back up for mana, the sorcery keyword pumps, Fend Off, Okk, Serra's Hymn and Donate
 
 On the owner's "Do all of this" (the 2026-12-09 campaign's list of what the computer still did not do). Computer play only: each change is behind its own `AiProfile` switch (`engine/ai/ai_profile.gd`, beside its kin, the presets as measured in the Deck Lab), and with the switch off the pilot is the pre-change pilot. No rules, LAN or settings change. ROADMAP, "The AI campaign".
@@ -6097,6 +6119,8 @@ and the `BONUS_ANY_LAND` / `BONUS_ENCHANTED_LAND` bonus descriptors;
 - `engine/continuous.gd`: `_ordered_readers` — the readers' wave applies
   its members in CR 613.8 dependency order, timestamps breaking a loop
   (613.8b); Illusionary Terrain "Plains are Forests" under Conversion.
+  (2026-12-10: replaced by `LayerDependency` and
+  `ContinuousEffects._land_type_depends`, the rules-engine campaign.)
 - `cards/sets/2ed/conversion.gd`, `cards/sets/ice/_worlds.gd`: Conversion,
   Glaciers and Illusionary Terrain declare their types.
 - `cards/sets/por/_triggers.gd`, `cards/sets/p02/_triggers.gd`,
@@ -8781,13 +8805,21 @@ shandalar/
 │   │
 │   ├── effects/             One-shot effects (what spells DO on resolution)
 │   │   ├── effect_base.gd   class EffectBase — contract: resolve(game,
-│   │   │                      unless_paid(game, payer, cost, prompt, hint)
-│   │   │                      — STATIC: "[do something] unless [a player
-│   │   │                      pays]" (CR 118.12) in one place, the afford ->
-│   │   │                      ask -> pay chain 42 cards wrote by hand.
-│   │   │                      Static because most of the pool's "unless"
-│   │   │                      clauses are upkeep TRIGGERS with no EffectBase
-│   │   │                      in reach, and the payer differs by card.
+│   │   │                      unless_paid(game, payer, cost, prompt, hint,
+│   │   │                      life) — STATIC: "[do something] unless [a
+│   │   │                      player pays]" (CR 118.12) in one place, the
+│   │   │                      afford -> ask -> pay chain of every unless /
+│   │   │                      may-pay payment of the pool (2026-12-10;
+│   │   │                      `life` for "{4} and 2 life", CR 119.4), and
+│   │   │                      its twins most_payable(game, payer, cap) +
+│   │   │                      paid_amount(game, payer, most, prompt, hint)
+│   │   │                      ("any amount of mana") and paid_way(game,
+│   │   │                      payer, labels, ways, prompt, hint) ("{1} or
+│   │   │                      1 life"). Static because most of the pool's
+│   │   │                      "unless" clauses are upkeep TRIGGERS with no
+│   │   │                      EffectBase in reach, and the payer differs by
+│   │   │                      card. tests/unit/test_c1210e_funless_ledger.gd
+│   │   │                      refuses a new direct try_pay in cards/.
 │   │   │                      source, controller, target, x_value) and
 │   │   │                      resolve_multi(...targets: Array...) for
 │   │   │                      variable-count effects; one_or_more(),

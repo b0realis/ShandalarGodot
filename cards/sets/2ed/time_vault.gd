@@ -17,7 +17,9 @@ extends CardScript
 ## untap." — through the turn-based hold, so a human seat is held on it
 ## like an untap-step question. A skipped turn is proceeded past as though
 ## it did not exist (CR 500.9): no untap step, no upkeep, no draw, no
-## cleanup, and the Vault untaps. Two tapped Vaults untap one per skipped
+## cleanup — and then the Vault untaps, as the first thing of the next turn
+## that actually occurs (CR 614.10b; the campaign of 2026-12-10 — it used
+## to untap before the skip). Two tapped Vaults untap one per skipped
 ## turn — a turn once skipped is no longer beginning (CR 616.1), which is
 ## Duel.hlp's own ruling ("You cannot untap multiple Time Vaults by
 ## skipping the same turn"). The heuristic skips one turn in five, as the

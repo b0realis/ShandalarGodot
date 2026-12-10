@@ -61,8 +61,5 @@ static func _you(source: CardInstance) -> int:
 
 static func _pay(game: MtgGame, source: CardInstance, _event: GameEvent) -> void:
 	var pid := game.controller_acting_for(source)   # the trigger's controller (CR 603.3a)
-	var cost := ManaCost.parse("{3}")
-	if game.can_afford_cost(pid, cost) \
-			and game.agents[pid].choose_yes_no(game, pid, "Pay {3} to draw a card?", true) \
-			and game.try_pay(pid, cost):
+	if EffectBase.unless_paid(game, pid, ManaCost.parse("{3}"), "Pay {3} to draw a card?", true):
 		game.draw_cards(pid, 1)

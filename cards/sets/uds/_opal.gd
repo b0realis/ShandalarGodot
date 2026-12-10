@@ -28,7 +28,8 @@ static func configure(c: CardData) -> bool:
 		"Opalescence":
 			c.static_ability(StaticAbility.new(_opalesce,
 				"Each other non-Aura enchantment is a creature in addition to its other types.") \
-				.reading_card_types().part_of(&"opalescence"))
+				.reading_card_types().part_of(&"opalescence") \
+				.declaring_dependency([&"type:enchantment", &"subtype:aura"], [&"type:creature"]))
 			c.static_ability(StaticAbility.new(_opal_size,
 				"Each other non-Aura enchantment has base power and base toughness each equal to its mana value.") \
 				.setting_base_pt().part_of(&"opalescence"))

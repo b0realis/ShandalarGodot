@@ -20,10 +20,17 @@ extends CardScript
 ## Wall that has left makes "that target Wall blocked" untrue (CR 608.2b).
 ##
 ## X is the victim's live power, so a pumped attacker stays down longer.
-## The two granted abilities are engine-side turn-based rules keyed on the
-## "glyph" counter kind (see MtgGame's untap and upkeep steps), so they
-## keep working after the Glyph is in the graveyard — unless the creature
-## loses all its abilities after the grant (MtgGame.glyph_holds). Nothing on the
+## The untap lock is an engine-side rule keyed on the "glyph" counter kind
+## (MtgGame's untap step). The upkeep removal is a TRIGGERED ability the
+## creature gains (a floating layer-6 grant bound to it, at the Glyph's
+## timestamp): it goes on the stack with the upkeep's other triggers and can
+## be answered (the campaign of 2026-12-10 — it used to be a turn-based tick
+## of the upkeep step). Both keep working after the Glyph is in the
+## graveyard — unless the creature loses all its abilities after the grant
+## (MtgGame.glyph_holds; the layer-6 strip for the trigger). Two Glyphs give
+## it the ability twice: two triggers, two counters an upkeep. With no
+## counter left the ability still triggers and removes nothing, as printed
+## (Mindbender Spores' grant does the same). Nothing on the
 ## printed card says the Wall must be yours: any Wall that blocked it
 ## qualifies.
 
@@ -88,10 +95,54 @@ class GlyphOfDelusionEffect extends EffectBase:
 		# The grant's timestamp: a "loses all abilities" newer than it takes
 		# both granted abilities, an older one does not (MtgGame.glyph_holds).
 		game._rec(victim, &"memory")
-		victim.memory["glyph_ts"] = game.continuous.next_timestamp()
+		var stamp := game.continuous.next_timestamp()
+		victim.memory["glyph_ts"] = stamp
+		# "At the beginning of your upkeep, remove a glyph counter from this
+		# creature": a TRIGGERED ability the creature gains, granted in
+		# layer 6 at the same timestamp (CR 613.7) for as long as it is this
+		# object (CR 400.7: the effect is bound to it and forgotten as it
+		# leaves). It goes on the stack with the upkeep's other triggers and
+		# can be answered (the campaign of 2026-12-10; until then the upkeep
+		# step removed the counter itself, as a turn-based rule).
+		var upkeep := TriggeredAbility.new(Mtg.EventType.UPKEEP_START, _glyph_upkeep,
+			UPKEEP_TEXT, _your_upkeep).capturing(_creature_context)
+		game.continuous.add_floating_static(source, StaticAbility.new(
+				_grant_upkeep.bind(victim.id, victim.layer_timestamp, upkeep),
+				UPKEEP_TEXT).changing_abilities() \
+				.granting_triggers([Mtg.EventType.UPKEEP_START]),
+			ContinuousEffects.Duration.INDEFINITE, -1, false, victim.id, {}, stamp)
+		game.recalculate()
 
 	func describe() -> String:
 		return "puts glyph counters equal to its power on a creature the target Wall blocked"
+
+	const UPKEEP_TEXT := "At the beginning of your upkeep, remove a glyph counter from this creature."
+
+	## The grant, applied in layer 6 at the Glyph's timestamp: the creature
+	## (still the object the Glyph named) has the upkeep ability. A "loses
+	## all abilities" newer than the grant strips it again in the same pass.
+	static func _grant_upkeep(game: MtgGame, _source: CardInstance, id: int,
+			stamp: int, upkeep: TriggeredAbility) -> void:
+		var inst := game.find_instance(id)
+		if game.is_present(inst) and inst.layer_timestamp == stamp:
+			inst.cur_triggered_abilities.append(upkeep)
+
+	## "Your upkeep": the upkeep of the creature's controller — the player
+	## whose creature has the ability.
+	static func _your_upkeep(_game: MtgGame, creature: CardInstance, event: GameEvent) -> bool:
+		return int(event.data.get("player", -1)) == creature.controller_id
+
+	static func _creature_context(_game: MtgGame, creature: CardInstance, _event: GameEvent) -> Dictionary:
+		return {"timestamp": creature.layer_timestamp, "controller": creature.controller_id}
+
+	## "Remove a glyph counter from this creature" — if it is still the
+	## creature that triggered (CR 400.7) and phased in; with none left,
+	## nothing.
+	static func _glyph_upkeep(game: MtgGame, creature: CardInstance, _event: GameEvent) -> void:
+		if not game.is_present(creature) or creature.layer_timestamp \
+				!= int(game.trigger_context(creature).get("timestamp", -1)):
+			return
+		game.remove_counters(creature, "glyph", 1)
 
 
 ## The Wall slot: a target and nothing more — the work is in the creature

@@ -84,12 +84,8 @@ static func _engaged_with(game: MtgGame, source: CardInstance) -> Array[CardInst
 static func _spit(game: MtgGame, source: CardInstance, _event: GameEvent) -> void:
 	if not game.is_present(source):   # gone, or phased out (CR 702.26e)
 		return
-	var pid := source.controller_id
-	var cost := ManaCost.parse("{1}{G}")
-	if game.can_afford_cost(pid, cost) \
-			and game.agents[pid].choose_yes_no(game, pid,
-				"Pay {1}{G} so %s strikes first?" % source.data.card_name, true) \
-			and game.try_pay(pid, cost):
+	if EffectBase.unless_paid(game, source.controller_id, ManaCost.parse("{1}{G}"),
+			"Pay {1}{G} so %s strikes first?" % source.data.card_name, true):
 		game.continuous.add_until_eot_pump(source.id, 0, 0, [Mtg.Keyword.FIRST_STRIKE])
 		game.recalculate()
 		return

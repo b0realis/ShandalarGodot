@@ -88,9 +88,7 @@ static func _wish(game: MtgGame, source: CardInstance, pid: int,
 		ctx: Dictionary) -> bool:
 	if not _offers(game, source, pid, ctx):
 		return false
-	if not game.agents[pid].choose_yes_no(game, pid, USE_PROMPT, true):
-		return false
-	if not game.try_pay(pid, ManaCost.parse("{5}")):
+	if not EffectBase.unless_paid(game, pid, ManaCost.parse("{5}"), USE_PROMPT, true):
 		return false
 	game.tap_permanent(source)
 	var names := CardRegistry.original_names()

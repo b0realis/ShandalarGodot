@@ -7,6 +7,12 @@ extends CardScript
 ## with an untapped-source condition, drawing one more for the event's
 ## player. Symmetric card advantage — both players feast, which is the
 ## card's whole gamble.
+##
+## Under the 1997 potential draw (RulesOptions.potential_draws) the extra
+## card is OWED rather than drawn (MtgGame.owe_draws): it waits in a
+## person's hand beside the normal draw, `Duel.hlp`'s own example — *"Some
+## of these effects, like the mandatory draw caused by the Howling Mine,
+## add potential draw cards to your hand."*
 
 
 func build() -> CardData:
@@ -31,4 +37,4 @@ static func _extra_draw(game: MtgGame, source: CardInstance, event: GameEvent) -
 	if source.tapped:
 		game.log_line("Howling Mine is tapped — no extra card")
 		return
-	game.draw_cards(event.data["player"], 1)
+	game.owe_draws(event.data["player"], 1)

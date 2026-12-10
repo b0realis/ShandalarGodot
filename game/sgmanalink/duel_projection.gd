@@ -129,6 +129,7 @@ func ingest(room: Dictionary) -> void:
 		extra_land_plays[pid] = int(presentation.players[remote].extra_lands)
 		if presentation.players[remote].unlimited_lands: unlimited_land_plays[pid] = true
 		p.hand_revealed = presentation.players[remote].hand_revealed
+		p.potential_draws = int(presentation.players[remote].potential_draws)
 		_damage_effect_labels[pid] = presentation.players[remote].damage_effects.duplicate()
 		p.deck_names.assign(room.deck.cards if pid == 0 and not room.deck.is_empty() else [])
 		p.mana_pool.clear()
@@ -475,6 +476,25 @@ func may_tap_foreign_land(pid: int, inst: CardInstance, index := -1) -> bool:
 
 func pass_priority(_pid: int) -> String:
 	return send({"op": "pass"})
+
+
+## A 1997 POTENTIAL DRAW taken (RulesOptions.potential_draws) is a
+## MESSAGE, `draw` — the referee draws the card and answers with a new view.
+## Only this seat's own: the command names no seat (the connection does).
+func draw_potential(pid: int) -> String:
+	if pid != 0: return NOT_YOUR_DRAW
+	return send({"op": "draw"})
+
+
+## The engine's own reading on this seat's copy of the table — this seat's
+## draws only — and no draw while a message is in flight.
+func potential_draw_refusal(pid: int) -> String:
+	if pid != 0: return NOT_YOUR_DRAW
+	if locked: return "Waiting for the host."
+	return super(pid)
+
+
+const NOT_YOUR_DRAW := "That draw is not yours."
 
 
 func declare_attackers(_pid: int, ids: Array, bands: Array = []) -> String:

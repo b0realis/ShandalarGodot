@@ -5,9 +5,9 @@ extends CardScript
 ##
 ## Implementation: the LUCKY CHARM pattern (five-card cycle + Soul Net) —
 ## a SPELL_CAST trigger filtered by color; resolving offers the payment
-## through the controller's DecisionAgent and MtgGame.try_pay (floating
-## mana first, then auto-tapped mana sources — every source, not only
-## lands, since 2026-09-11). Triggers on EVERY player's white
+## through EffectBase.unless_paid — the controller's DecisionAgent, then
+## MtgGame.try_pay (floating mana first, then auto-tapped mana sources —
+## every source, not only lands, since 2026-09-11). Triggers on EVERY player's white
 ## spells, including the controller's own.
 
 
@@ -27,10 +27,6 @@ static func _white_spell(_game: MtgGame, _source: CardInstance, event: GameEvent
 
 static func _offer(game: MtgGame, source: CardInstance, _event: GameEvent) -> void:
 	var pid := source.controller_id
-	var cost := ManaCost.parse("{1}")
-	if not game.can_afford_cost(pid, cost):
-		return
-	if game.agents[pid].choose_yes_no(game, pid,
-			"Pay {1} for %s to gain 1 life?" % source.data.card_name, true) \
-			and game.try_pay(pid, cost):
+	if EffectBase.unless_paid(game, pid, ManaCost.parse("{1}"),
+			"Pay {1} for %s to gain 1 life?" % source.data.card_name, true):
 		game.adjust_life(pid, 1)

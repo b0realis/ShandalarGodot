@@ -42,11 +42,7 @@ static func _toll(game: MtgGame, _source: CardInstance, event: GameEvent) -> voi
 		return
 	var caster: int = event.data["controller"]
 	var value := _mana_value_of(spell)
-	var cost := ManaCost.parse("{%d}" % value)
-	if game.can_afford_cost(caster, cost) \
-			and game.agents[caster].choose_yes_no(game, caster,
-				"Pay {%d} or %s is countered?" % [
-					value, spell.data.card_name], true) \
-			and game.try_pay(caster, cost):
+	if EffectBase.unless_paid(game, caster, ManaCost.parse("{%d}" % value),
+			"Pay {%d} or %s is countered?" % [value, spell.data.card_name], true):
 		return
 	game.counter_spell(spell)

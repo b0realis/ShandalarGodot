@@ -60,19 +60,14 @@ static func _drought(g: MtgGame, _s: CardInstance) -> void: g.black_symbol_sacri
 static func _drought_upkeep(g: MtgGame, s: CardInstance, _event: GameEvent) -> void:
 	if not F._same_trigger_source(g, s): return
 	if not EffectBase.unless_paid(g, s.controller_id, ManaCost.parse("{W}{W}"), "Pay {W}{W} to keep Drought?"): g.sacrifice_permanent(s)
+## Power Leak's twin, asked the same way (EffectBase.paid_amount, campaign
+## 2026-12-10): the amount itself, 0 to what a payment can reach right now
+## (EffectBase.most_payable) — mana beyond two is a legal choice too
+## (notably under mana burn); with nothing payable there is no question.
 static func _minion(g: MtgGame, s: CardInstance, _event: GameEvent) -> void:
 	var pid := int(g.trigger_context(s).host_controller)
-	var amounts: Array[int] = [0]
-	var labels: Array[String] = ["Pay nothing"]
-	# Mana beyond two is a legal choice too (notably under mana burn).
-	var max_mana := ManaPlanner.max_affordable_x(g, pid, ManaCost.parse(""))
-	for n in range(1, max_mana + 1):
-		amounts.append(n)
-		labels.append("Pay {%d}" % n)
-	var hint := mini(2, max_mana)
-	var choice := g.agents[pid].choose_option(g, pid, labels, "Errant Minion: how much mana to pay to prevent its damage?", hint)
-	var paid := amounts[clampi(choice, 0, amounts.size() - 1)]
-	if paid > 0 and not g.try_pay(pid, ManaCost.parse("{%d}" % paid)): paid = 0
+	var most := EffectBase.most_payable(g, pid)
+	var paid := EffectBase.paid_amount(g, pid, most, "Errant Minion: how much mana to pay to prevent its damage?", mini(2, most))
 	g.deal_damage(s, TargetRef.player(pid), 2, false, Callable(), false, paid)
 static func _conscripts(_g: MtgGame, s: CardInstance) -> void:
 	s.cur_min_attack_group = 3

@@ -408,7 +408,7 @@ static func _keep_aside(err: Error) -> void:
 
 ## The marker a file carries once [method _migrate_rules] has looked at it.
 const RULES_REVISION_KEY := "rules_revision"
-const RULES_REVISION := 5
+const RULES_REVISION := 6
 
 ## REVISION 2 — ONE fork changed its modern answer (2026-09-18): free combat damage
 ## division is now what modern Magic does too (Foundations, 2024), so a
@@ -454,13 +454,22 @@ const RULES_REVISION := 5
 ## written. The host's remembered table follows its preset the same way
 ## ([SgTableRules.upgraded]).
 ##
+## REVISION 6 — A FORK ARRIVED (2026-12-10, the rules-engine campaign):
+## `potential_draws` (the 1997 preset's draws wait in the hand, both modern
+## ones draw as the step begins), judged as revision 5 judged its own
+## ([constant FORKS_SINCE_REVISION_5]). The same campaign's
+## `no_window_after_combat_damage` needs none: every preset answers it OFF,
+## as the ninth fork below.
+##
 ## THE NINTH FORK NEEDS NO REVISION (2026-10-13): every preset answers
 ## `sacrifice_clauses_wait` OFF, and so does the player default, so a file
 ## from any older build reads the same rules without it, its preset keeps
 ## its name, and there is nothing to write. A new fork needs a revision only
 ## when the presets disagree about it, as they do about
 ## `damage_effects_fixed_order`. Nor does the tenth (2026-11-30,
-## `modern_legend_rule`): every preset answers it OFF too.
+## `modern_legend_rule`): every preset answers it OFF too. Nor does
+## `no_window_after_combat_damage` (2026-12-10): every preset, the 1997 one
+## included, answers it OFF, so it joins no migration list.
 ##
 ## A file with no fork stored at all is not looked at: the built-in
 ## defaults apply and nothing is written now. But the marker goes into
@@ -497,6 +506,8 @@ static func _migrate_rules() -> void:
 		added.append("damage_effects_fixed_order")
 	if revision < 5:
 		added.append_array(FORKS_SINCE_REVISION_3)
+	if revision < 6:
+		added.append_array(FORKS_SINCE_REVISION_5)
 	if not added.is_empty():
 		_migrate_new_forks(added)
 	if revision < 4:
@@ -512,6 +523,16 @@ static func _migrate_rules() -> void:
 ## table that lacks one is still judged on the rest by revision 4's move
 ## ([method _migrate_burn_table]).
 const FORKS_SINCE_REVISION_3 := ["delayed_effects_at_once", "earthbind_always_grounds"]
+
+
+## The forks whose presets disagree that arrived after revision 5 (the
+## rules-engine campaign of 2026-12-10): `potential_draws` — the 1997
+## preset's draws wait in the hand, both modern ones draw as the step
+## begins. Judged as revision 5 judged its own: a file whose other forks
+## are exactly one preset's answers takes that preset's answer for it. A
+## file of revision 4 or older is read so already; a revision-5 file once
+## [constant RULES_REVISION] is 6.
+const FORKS_SINCE_REVISION_5 := ["potential_draws"]
 
 
 ## The fork revision 4 moved ([method _migrate_rules]).

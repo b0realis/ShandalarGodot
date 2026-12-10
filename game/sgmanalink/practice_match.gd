@@ -678,6 +678,14 @@ func _act(pid: int, action: Dictionary) -> String:
 		"pass":
 			actions.clear()
 			return game.pass_priority(pid)
+		"draw":
+			# THE 1997 POTENTIAL DRAW (RulesOptions.potential_draws): one of
+			# the seat's own, drawn now — a fast effect the seat takes with
+			# priority (MtgGame.draw_potential judges the rest). Not under an
+			# open announcement, as the local screen offers none then.
+			if state.mode != "priority": return "Wait for priority."
+			if not actions.draft.is_empty(): return "Finish or cancel that card's announcement first."
+			return game.draw_potential(pid)
 		"play", "tap":
 			var card := _card(pid, action.card)
 			if card == null:

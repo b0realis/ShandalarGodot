@@ -268,15 +268,18 @@ func populate(hand: Array, hidden: bool, click_cb: Callable,
 	_hidden = hidden
 	_click_cb = click_cb
 	_highlight_cb = highlight_cb
-	# The opponent's hidden hand lists nothing; the count still reads.
+	# The opponent's hidden hand lists nothing; the count still reads —
+	# but for its 1997 POTENTIAL DRAWS ([PotentialDrawCards]), which are
+	# public: those are listed under the bar, face up as `Draw a card`.
 	var withheld := hidden and bar_only_when_hidden
-	var listed: Array = [] if withheld else hand
+	var listed: Array = PotentialDrawCards.only_potential_draws(hand) if withheld else hand
+	var listed_hidden := hidden and not withheld
 	# s30's collapsed marker — not on a bar that withholds its list anyway.
 	var suffix := " [+]" if _pile.collapsed and not withheld else ""
 	_title.text = "%s (%d)%s" % [title_word, hand.size(), suffix]
-	_pile.populate(listed, hidden, click_cb, highlight_cb)
+	_pile.populate(listed, listed_hidden, click_cb, highlight_cb)
 	custom_minimum_size = Vector2(WIDTH,
-		TITLE_HEIGHT + _pile.pile_height(listed.size(), hidden) + FOOT)
+		TITLE_HEIGHT + _pile.pile_height(listed.size(), listed_hidden) + FOOT)
 	size = custom_minimum_size
 	_clamp_on_screen()
 

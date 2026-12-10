@@ -60,7 +60,7 @@ func test_unimplemented_forks_are_disabled() -> void:
 
 
 func test_the_live_forks_are_switchable() -> void:
-	assert_eq(RulesOptions.IMPLEMENTED.size(), 12)
+	assert_eq(RulesOptions.IMPLEMENTED.size(), 14)
 	var rows := _rows()
 	assert_false(rows["Mana burn"].disabled, "mana burn really works")
 	assert_false(rows["Attacker selection revocable"].disabled,

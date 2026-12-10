@@ -35,11 +35,8 @@ static func _toll(game: MtgGame, source: CardInstance, _event: GameEvent) -> voi
 	if source.zone != Mtg.Zone.BATTLEFIELD:
 		return
 	var pid := source.controller_id
-	var cost := ManaCost.parse("{3}{B}{B}{B}")
-	if game.can_afford_cost(pid, cost) \
-			and game.agents[pid].choose_yes_no(game, pid,
-				"Pay {3}{B}{B}{B} to keep Cosmic Horror?", true) \
-			and game.try_pay(pid, cost):
+	if EffectBase.unless_paid(game, pid, ManaCost.parse("{3}{B}{B}{B}"),
+			"Pay {3}{B}{B}{B} to keep Cosmic Horror?", true):
 		return
 	game.destroy(source)
 	if source.zone != Mtg.Zone.BATTLEFIELD:   # a regeneration shield saves you too

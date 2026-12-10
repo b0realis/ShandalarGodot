@@ -12,7 +12,7 @@ extends CardScript
 ## control" includes the trigger's own source, and leave-the-battlefield
 ## triggers look back in time at the game as it was just before the
 ## artifact left (CR 603.6d, 603.10), so a Shatter on the Tablet still
-## gains the life. Offers {1} through MtgGame.try_pay. One mana for a life
+## gains the life. Offers {1} through EffectBase.unless_paid. One mana for a life
 ## whenever your Moxen die — Antiquities' idea of a payoff.
 
 
@@ -53,8 +53,5 @@ static func _you(source: CardInstance) -> int:
 
 static func _pay(game: MtgGame, source: CardInstance, _event: GameEvent) -> void:
 	var pid := game.controller_acting_for(source)   # the trigger's controller (CR 603.3a)
-	var cost := ManaCost.parse("{1}")
-	if game.can_afford_cost(pid, cost) \
-			and game.agents[pid].choose_yes_no(game, pid, "Pay {1} to gain 1 life?", true) \
-			and game.try_pay(pid, cost):
+	if EffectBase.unless_paid(game, pid, ManaCost.parse("{1}"), "Pay {1} to gain 1 life?", true):
 		game.adjust_life(pid, 1)

@@ -16,6 +16,11 @@ var _column: VBoxContainer
 ## The two deck titles, the one part of the column that gives way — see
 ## [method _fit_titles].
 var _deck_titles: Array[Label] = []
+## The rules rows, which give way after the titles ([method _shrink_rules]).
+var _rule_labels: Array[Label] = []
+## The rules rows' type, and the least they give way to.
+const RULES_FONT := 13
+const RULES_FONT_LEAST := 10
 
 
 func build_match(config: DuelConfig, rules: RulesOptions, tournament: Dictionary = {}) -> void:
@@ -84,7 +89,10 @@ func build_match(config: DuelConfig, rules: RulesOptions, tournament: Dictionary
 	# 354 px of its 420 with two long names over two long titles. The
 	# eleventh and twelfth forks (2026-12-09, `delayed_effects_at_once` and
 	# `earthbind_always_grounds`) made a sixth row: with the shipped face the
-	# long-names case still keeps every title line (371 px of 420).
+	# long-names case still keeps every title line (371 px of 420). The
+	# thirteenth (2026-12-10, `potential_draws`) made a seventh; past the
+	# titles the rules themselves give way a point of type at a time when a
+	# taller face needs it ([method _fit_titles]).
 	var details := GridContainer.new()
 	details.columns = 2
 	details.add_theme_constant_override("h_separation", 16)
@@ -92,11 +100,12 @@ func build_match(config: DuelConfig, rules: RulesOptions, tournament: Dictionary
 	column.add_child(details)
 	for fork in RulesOptions.FORKS:
 		var on := bool(rules.get(fork.key))
-		var label := OriginalDialog.ink_label("%s: %s" % [fork.label, "On" if on else "Off"], 13)
+		var label := OriginalDialog.ink_label("%s: %s" % [fork.label, "On" if on else "Off"], RULES_FONT)
 		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		label.tooltip_text = fork.fifth if on == bool(fork.fifth_value) else fork.modern
 		label.mouse_filter = Control.MOUSE_FILTER_PASS
 		details.add_child(label)
+		_rule_labels.append(label)
 	var notice := "Temporary player names · No ranking points are recorded.\nGood luck to both players!"
 	if not config.challenge_label().is_empty(): notice = "Unfair challenge · Computer sees the opponent's current hand.\nNo ranking points are recorded."
 	var note := _wrapped(notice, 14, 2)
@@ -121,7 +130,8 @@ func show_introduction() -> void:
 ## this runs on the column's sort pass, not at build time — and not on the
 ## first pass either, where the labels are still a pixel wide and every
 ## title measures at its cap. Only ever shorter, so it converges; the
-## tooltip on every title keeps the whole name.
+## tooltip on every title keeps the whole name. With every title down to
+## one line, the rules rows give way next ([method _shrink_rules]).
 func _fit_titles() -> void:
 	for title in _deck_titles:
 		if title.size.x <= 1.0: return
@@ -134,7 +144,23 @@ func _fit_titles() -> void:
 				# The line cap alone does not refresh the label's minimum.
 				title.update_minimum_size()
 				trimmed = true
-		if not trimmed: return
+		if not trimmed and not _shrink_rules(): return
+
+
+## The rules rows one point of type smaller, down to [constant
+## RULES_FONT_LEAST] — false when they are there already. Only a face
+## taller than the shipped one needs it: under the shipped face the long
+## names keep every line with all thirteen rows (2026-12-10).
+func _shrink_rules() -> bool:
+	if _rule_labels.is_empty():
+		return false
+	var now := _rule_labels[0].get_theme_font_size("font_size")
+	if now <= RULES_FONT_LEAST:
+		return false
+	for label in _rule_labels:
+		label.add_theme_font_size_override("font_size", now - 1)
+		label.update_minimum_size()
+	return true
 
 
 func _wrapped(text: String, font_size: int, lines: int) -> Label:

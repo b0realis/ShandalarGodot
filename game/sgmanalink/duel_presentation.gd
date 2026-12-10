@@ -251,7 +251,10 @@ static func build(m: SgPracticeMatch, pid: int, view: Dictionary) -> Dictionary:
 			"extra_lands": int(g.extra_land_plays.get(seat, 0)),
 			"unlimited_lands": g.unlimited_land_plays.has(seat),
 			"hand_revealed": p.hand_revealed, "color": m.panel_colors[seat],
-			"damage_effects": g.player_damage_effects(seat)})
+			"damage_effects": g.player_damage_effects(seat),
+			# The 1997 potential draws waiting in the seat's hand — public
+			# (RulesOptions.potential_draws), shown at both seats.
+			"potential_draws": p.potential_draws})
 		# The PHASED-OUT permanents lie on the table too (Pack 8, CR 702.26):
 		# public, and rows of their own for the two phasing flags.
 		var visible: Array = p.battlefield + p.graveyard + p.exile + p.ante + p.phased_out

@@ -286,8 +286,10 @@ state checks by zone counts and the others the c12 h3 report lists.)*
   an engine `ERROR` while being read.
 - An AI probe that runs combat damage or a tap can turn an opponent's masked
   creature face up inside the probe and read it.
-- Two "other Auras" bans on one host shed one Aura per state-based check;
-  both should go at once (reachable only by attaching an Aura from anywhere).
+- ~~Two "other Auras" bans on one host shed one Aura per state-based check;
+  both should go at once (reachable only by attaching an Aura from anywhere).~~
+  (Fixed 2026-12-10, the rules-engine campaign: every Aura illegal at the
+  check goes at once, CR 704.3, `MtgGame._shed_illegal_auras_together`.)
 - Unjournaled flags an AI search cannot undo: `regeneration_banned_this_turn`
   and `exile_instead_of_dying` (Disintegrate, Runesword, Clergy of the Holy
   Nimbus, Hurr Jackal, the random creature effect table).
@@ -296,13 +298,18 @@ state checks by zone counts and the others the c12 h3 report lists.)*
 - Firestorm Phoenix and Gravebane Zombie skip tokens.
 - Original sets: Land Equilibrium as a trigger, Lich at negative life,
   Psychic Allergy's colour as an arrival trigger, Goblin Rock Sled, Sengir
-  Vampire's victims of a copy, Glyph of Reincarnation, Glyph of Doom cast
+  Vampire's victims of a copy, ~~Glyph of Reincarnation~~ (fixed
+  2026-12-10: a token that died counts, and every creature is destroyed
+  before the first one comes back), Glyph of Doom cast
   before blockers on a Wall that then dies; Chaoslace and Deathlace on a
   permanent, Veteran Bodyguard outside combat, Siren's Call in 1997,
   Paralyze's {4} only while tapped, Hyperion Blacksmith, Floral Spuzzem.
 - Packs 2–9: Lead Golem's controller fixed at resolution, Sand Golem's
-  counter after entering, a stolen Cycle of Life, Dizzying Gaze's host
-  timestamp, Cannibalize with one target, Elkin Lair's permission never
+  counter after entering, a stolen Cycle of Life, ~~Dizzying Gaze's host
+  timestamp~~ (fixed 2026-12-10: the damage comes only from the creature
+  the Aura enchants, or last enchanted, while it is still the same object
+  on the battlefield), Cannibalize with
+  one target, Elkin Lair's permission never
   expiring, Winds of Rath and Extinction not simultaneous, `PumpEffect.describe`
   for a +X/+X self pump.
 - Not reached: `mana_planner.gd`, additional costs beyond payment, the

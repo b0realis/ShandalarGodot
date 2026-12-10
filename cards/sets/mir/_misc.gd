@@ -79,7 +79,8 @@ static func configure(c: CardData) -> bool:
 				F._self_enter).capturing(_stairwell_leave_context))
 		"Chaosphere":
 			c.static_ability(StaticAbility.new(_chaosphere,
-				"Creatures with flying can block only creatures with flying. Creatures without flying have reach.").changing_abilities().reading_abilities())
+				"Creatures with flying can block only creatures with flying. Creatures without flying have reach.").changing_abilities().reading_abilities() \
+				.declaring_dependency([&"ability:flying"], [&"ability:reach"]))
 		"Kaervek's Torch":
 			c.spell(DamageEffect.new(0).any_target().x_damage())
 			c.with_targeting_surcharge(2)

@@ -404,13 +404,8 @@ static func _rogue(g: MtgGame, s: CardInstance, _e: GameEvent) -> void:
 static func _liege(g: MtgGame, _s: CardInstance, _e: GameEvent) -> void:
 	var paid := {}
 	for who in _apnap(g):
-		var most := 0
-		while most < 99 and g.can_afford_cost(who, ManaCost.parse("{%d}" % (most + 1))): most += 1
-		var n := 0
-		if most > 0:
-			n = g.agents[who].choose_number(g, who, 0, most, "Liege of the Hollows: pay how much mana (one Squirrel per mana)?", most)
-		if n > 0 and not g.try_pay(who, ManaCost.parse("{%d}" % n)): n = 0
-		paid[who] = n
+		var most := EffectBase.most_payable(g, who, 99)
+		paid[who] = EffectBase.paid_amount(g, who, most, "Liege of the Hollows: pay how much mana (one Squirrel per mana)?", most)
 	for who in _apnap(g):
 		if int(paid[who]) <= 0: continue
 		var squirrel := CardData.new("Squirrel", "", Mtg.CardType.CREATURE).pt(1, 1).with_colors(Mtg.ManaColor.G).with_subtypes(["squirrel"])

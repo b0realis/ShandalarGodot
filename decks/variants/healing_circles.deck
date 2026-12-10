@@ -1,0 +1,50 @@
+# Healing Circles — A MEASUREMENT DECK FOR THE 1997 DAMAGE PREVENTION STEP.
+#
+# WHAT IT IS FOR. Under the 1997 rules (`--rules fifth`, the Fifth Edition
+#   preset; `RulesOptions.damage_prevention_window`) damage waits in a
+#   prevention step and then a regeneration step before it lands, and a seat
+#   answers it there with what it holds. The five starter decks carry their
+#   Circles of Protection in the SIDEBOARD, so a `--rules fifth` Deck Lab run
+#   over them rarely puts a prevention effect in that step at all, and the
+#   two rulesets measure almost alike (docs/ROADMAP.md, "maindeck prevention
+#   would be a much stronger one"). This list holds them MAINDECK: four
+#   Circles, the healers and salves, Reverse Damage, Eye for an Eye, and
+#   regeneration (the Regeneration Aura, Death Ward, two Walls of Brambles and
+#   Clergy of the Holy Nimbus) — every card from the base pool of the 1997
+#   game, no card pack needed.
+#
+# NOT A TUNED LIST. Forty cards like the starters it is measured against,
+#   white and green, enough creatures to win a game; its job is to make the
+#   prevention and regeneration steps open with something in them, against
+#   every starter (a Circle for each opposing color but white).
+#
+# archetype: white-green prevention and regeneration, 1997 base pool
+# designer: this project (rules-engine campaign, 2026-12-10)
+# year: 2026-12-10
+# group: Playable variants
+name: Healing Circles
+3 Samite Healer
+2 White Knight
+2 Serra Angel
+1 Clergy of the Holy Nimbus
+2 Wall of Brambles
+2 Ironroot Treefolk
+2 Healing Salve
+1 Reverse Damage
+1 Eye for an Eye
+1 Death Ward
+2 Regeneration
+1 Circle of Protection: Red
+1 Circle of Protection: Black
+1 Circle of Protection: Green
+1 Circle of Protection: Blue
+11 Plains
+6 Forest
+
+# The sideboard: the other Circles, more healing.
+SB: 2 Circle of Protection: Red
+SB: 1 Circle of Protection: White
+SB: 2 Alabaster Potion
+SB: 2 Holy Day
+SB: 2 Fog
+SB: 1 Samite Healer

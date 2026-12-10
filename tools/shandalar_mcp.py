@@ -795,7 +795,9 @@ RULE_WORDS = (("mana_burn", "mana burn"),
               ("attackers_revocable", "attackers can be taken back"),
               ("sacrifice_clauses_wait", "forced sacrifices wait on the chain"),
               ("delayed_effects_at_once", "end-of-turn effects happen at once (1997)"),
-              ("earthbind_always_grounds", "Earthbind grounds whatever it enchants (1997)"))
+              ("earthbind_always_grounds", "Earthbind grounds whatever it enchants (1997)"),
+              ("potential_draws", "draws wait in the hand as potential draws (1997)"),
+              ("no_window_after_combat_damage", "no fast effects after combat damage (1997)"))
 # A journal line that only names the step: `Turn 3 — Wizard — Upkeep.`
 JOURNAL_STEP = re.compile(r"^Turn (\S+) — (.+) — ([^—]+)\.$")
 

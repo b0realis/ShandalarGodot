@@ -8,7 +8,7 @@ extends CardScript
 ##         {T}: Add {C}{C}{C}.
 ##
 ## Implementation: cur_skips_untap static + ManaAbility {C}{C}{C} + two
-## own-turn triggers: the upkeep {4} offer (try_pay) and the draw-step
+## own-turn triggers: the upkeep {4} offer (EffectBase.unless_paid) and the draw-step
 ## burn while tapped. The burn rides the DRAW_STEP event, which fires
 ## just after the turn's draw — and that IS the rules order, not a
 ## shortcut: the draw is a turn-based action taken before any player
@@ -61,11 +61,8 @@ static func _offer_untap(game: MtgGame, source: CardInstance, _event: GameEvent)
 	if source.zone != Mtg.Zone.BATTLEFIELD or not source.tapped:
 		return
 	var pid := source.controller_id
-	var cost := ManaCost.parse("{4}")
-	if game.can_afford_cost(pid, cost) \
-			and game.agents[pid].choose_yes_no(game, pid,
-				"Pay {4} to untap %s?" % source.data.card_name, true) \
-			and game.try_pay(pid, cost):
+	if EffectBase.unless_paid(game, pid, ManaCost.parse("{4}"),
+			"Pay {4} to untap %s?" % source.data.card_name, true):
 		game.untap_permanent(source)
 
 

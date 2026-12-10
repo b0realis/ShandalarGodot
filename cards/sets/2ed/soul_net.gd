@@ -31,10 +31,6 @@ static func _offer(game: MtgGame, source: CardInstance, _event: GameEvent) -> vo
 	# The trigger's controller (CR 603.3a): a stolen Soul Net destroyed with
 	# the creature it heard is its owner's again (campaign 2026-12-01).
 	var pid := game.controller_acting_for(source)
-	var cost := ManaCost.parse("{1}")
-	if not game.can_afford_cost(pid, cost):
-		return
-	if game.agents[pid].choose_yes_no(game, pid,
-			"Pay {1} for %s to gain 1 life?" % source.data.card_name, true) \
-			and game.try_pay(pid, cost):
+	if EffectBase.unless_paid(game, pid, ManaCost.parse("{1}"),
+			"Pay {1} for %s to gain 1 life?" % source.data.card_name, true):
 		game.adjust_life(pid, 1)

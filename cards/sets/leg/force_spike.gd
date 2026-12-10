@@ -4,7 +4,8 @@ extends CardScript
 ##
 ## Implementation: a card-local effect. On resolution the spell's
 ## CONTROLLER (from its stack item, not its owner) is offered {1} through
-## MtgGame.try_pay — which spends floating mana first and then auto-taps
+## EffectBase.unless_paid and MtgGame.try_pay — which spends floating
+## mana first and then auto-taps
 ## every mana source, not only lands (since 2026-09-11), so "tapped out"
 ## really means tapped out. Declining or being
 ## unable to pay counters the spell (CR 701.5a).
@@ -32,11 +33,8 @@ class ForceSpikeEffect extends EffectBase:
 				break
 		if caster == -1:
 			return
-		var toll := ManaCost.parse("{1}")
-		if game.can_afford_cost(caster, toll) \
-				and game.agents[caster].choose_yes_no(game, caster,
-					"Pay {1} or %s is countered?" % spell.data.card_name, true) \
-				and game.try_pay(caster, toll):
+		if EffectBase.unless_paid(game, caster, ManaCost.parse("{1}"),
+				"Pay {1} or %s is countered?" % spell.data.card_name, true):
 			game.log_line("%s pays {1} and keeps %s" % [
 				game.players[caster].player_name, spell.data.card_name])
 			return

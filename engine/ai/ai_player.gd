@@ -16002,6 +16002,11 @@ func answer_option(game: MtgGame, p_pid: int, prompt: String, options: Array[Str
 	# one is played. The prompt is the engine's own line, not a card's.
 	if p_pid == pid and profile.takes_the_turn and options.size() == 2 \
 			and prompt.begins_with("Skip this turn to untap"):
+		# An untap an earlier skip already owes (CR 614.10b — it waits for
+		# a turn that occurs): a second skip banks nothing (2026-12-10).
+		if game.untap_owed_after_skip(pid,
+				prompt.trim_prefix("Skip this turn to untap ").trim_suffix("?")):
+			return 0
 		return 1 if _turn_is_dead(game) else 0
 	# THE ORDER OF OUR DAMAGE EFFECTS (campaign 2026-10-12 f-order, CR
 	# 616.1): [method _damage_order_pick]. Gate off, the hint — the fixed

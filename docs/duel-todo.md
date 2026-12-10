@@ -173,7 +173,11 @@ fall to the heuristic (`docs/ROADMAP.md`, the rows "A draw replacement
 asks OUTSIDE a resolution" and "The damage-order question during combat
 damage"). Read the headings, not this line. 2026-12-09: both of those
 questions are held now — the draw step's since Pack 10, the combat
-damage step's since the rules and AI campaign.) §1 (all six), §2, §3, §4, §6 and §9's Tier 1
+damage step's since the rules and AI campaign. 2026-12-10: §6.20's timing
+windows are settled by the rules-engine campaign — §6.20d built as a
+rules fork, §6.20h already the engine's with its captions built, the
+untap step without a window in either rule set (§6.17), and `Trying to
+cast` left unbuilt as the interrupt window (§6.7).) §1 (all six), §2, §3, §4, §6 and §9's Tier 1
 are stamped; §6.8 — the damage-prevention window, the largest 1997 rules
 structure the project lacked — was built the same day as a `RulesOptions`
 fork and measured at scale.
@@ -1897,7 +1901,7 @@ already tracks an item, that is said so we do not double-count it.
 |---|---|---|---|---|---|
 | 5.1 | **Game-state deep clone** with copy-on-write battlefield | `pkg/mage/clone.go:20-198`; COW at `game.go:518-559` | none in `engine/`; ROADMAP names it under M4 phase 3 (2026-10-27: no clone, but both halves of what it was for exist — `GameSnapshot`, the rewind the §1.3 pre-flight runs on, and `UndoLog`, the make/unmake journal the AI's searches run on) | Prerequisite for search AI, "would this kill me", undo, and §5.3 | L |
 | 5.2 | **Cost payment as a validate-on-clone transaction** | `pkg/mage/payment_transaction.go:15-175`; `spell_payment.go:150-197` `lockPaymentCosts` | PARTIAL — riders are checked before paying, but per-site; the 2026-09 audit found `tap_for_mana` half-paying | Makes "half-paid then refused" impossible as a class | M |
-| 5.3 | **Exact mana solver / auto-tapper** (A\* with an admissible heuristic) | `pkg/mage/mana_solver.go:105-496`; pool-side `mana.go:180-264` | PARTIAL — ours is greedy one-pass. **THE "LANDS ONLY" HALF IS DONE 2026-09-11**: there is ONE greedy planner again, not two. `MtgGame._payment_plan` no longer walks the battlefield itself — it builds `ManaPlanner.sources` / `plan_from` like everything else, so `try_pay`/`can_afford_cost` reach every mana source the AI seat and the human auto-cast already reached (CR 605.3a), honour RESTRICTED mana (CR 106.6) and keep the planner's order. It keeps ONE rule of its own, [method MtgGame._mana_ability_asks]: a source whose activation would ASK (Fellwar Stone's colour, a battery's charge count) is left out, because a payment nested in a resolution has no way to hold the duel open for the answer. Pinned by `tests/unit/test_try_pay_sources_2026_09_11.gd`. What is left of this row is the SOLVER: still greedy, still one pass | A greedy planner REFUSES casts that are payable, and it drives the duel's castable highlight through `can_afford`. **AND THE "LANDS ONLY" HALF IS THE SMALL ONE, surveyed 2026-09-11: 45 card files reach `try_pay`/`can_afford_cost` — every lucky charm, Paralyze, Mana Vault, Nether Void, Energy Flux, The Tabernacle at Pendrell Vale — and this pool is full of artifact mana (Sol Ring, the five Moxen, Black Lotus, Mana Crypt, Basalt Monolith, Celestial Prism), so a board whose untapped mana is artifacts CANNOT pay an upkeep it plainly could.** The two planners already emit the SAME shape, `[[instance, ability_index], …]`, which is what `try_pay` executes step by step, and `ManaPlanner.sources` already counts floating mana as a zero-cost source the way `_payment_plan` seeds its sim — so the lift is pointing `_payment_plan` at `ManaPlanner.plan` and keeping one ordering rule, not writing a solver. **BUILT 2026-09-11 and the drop-in was real, with three caveats the audit had not seen** — see the item below the table | M (the solver); the "lands only" half was **S and is DONE 2026-09-11** |
+| 5.3 | **Exact mana solver / auto-tapper** (A\* with an admissible heuristic) | `pkg/mage/mana_solver.go:105-496`; pool-side `mana.go:180-264` | PARTIAL — ours is greedy one-pass. **THE "LANDS ONLY" HALF IS DONE 2026-09-11**: there is ONE greedy planner again, not two. `MtgGame._payment_plan` no longer walks the battlefield itself — it builds `ManaPlanner.sources` / `plan_from` like everything else, so `try_pay`/`can_afford_cost` reach every mana source the AI seat and the human auto-cast already reached (CR 605.3a), honour RESTRICTED mana (CR 106.6) and keep the planner's order. It keeps ONE rule of its own, [method MtgGame._mana_ability_asks]: a source whose activation would ASK (Fellwar Stone's colour, a battery's charge count) is left out, because a payment nested in a resolution has no way to hold the duel open for the answer (2026-12-10: for a computer seat only — a person's payment keeps both shapes, the plan answering their questions or the person asked and held; ROADMAP, "Triggered payments"). Pinned by `tests/unit/test_try_pay_sources_2026_09_11.gd`. What is left of this row is the SOLVER: still greedy, still one pass | A greedy planner REFUSES casts that are payable, and it drives the duel's castable highlight through `can_afford`. **AND THE "LANDS ONLY" HALF IS THE SMALL ONE, surveyed 2026-09-11: 45 card files reach `try_pay`/`can_afford_cost` — every lucky charm, Paralyze, Mana Vault, Nether Void, Energy Flux, The Tabernacle at Pendrell Vale — and this pool is full of artifact mana (Sol Ring, the five Moxen, Black Lotus, Mana Crypt, Basalt Monolith, Celestial Prism), so a board whose untapped mana is artifacts CANNOT pay an upkeep it plainly could.** The two planners already emit the SAME shape, `[[instance, ability_index], …]`, which is what `try_pay` executes step by step, and `ManaPlanner.sources` already counts floating mana as a zero-cost source the way `_payment_plan` seeds its sim — so the lift is pointing `_payment_plan` at `ManaPlanner.plan` and keeping one ordering rule, not writing a solver. **BUILT 2026-09-11 and the drop-in was real, with three caveats the audit had not seen** — see the item below the table | M (the solver); the "lands only" half was **S and is DONE 2026-09-11** |
 | 5.4 | **Trigger batching** — accumulate since last priority, then stack APNAP | `pkg/mage/game.go:2006-2105`, `:2232-2248` `PutTriggersOnStack` | PARTIAL — `dispatch_event` stacks each trigger immediately (2026-10-27: batched since 2026-09-10 — triggers raised while a cost is paid wait, `_waiting_triggers`, and are flushed in one APNAP pass, CR 603.3b; delayed triggers fire in APNAP order with the battlefield's) | Decides which of two simultaneous triggers resolves first | M |
 | 5.5 | **Real delayed triggers** (stack objects with event matchers) | `pkg/mage/game.go:325-338`, `:2001-2005`, `:2108-2165` | ALREADY TRACKED (ROADMAP, audit-2026-09) | Nobody can respond to Berserk's destruction or Rukh Egg's bird (2026-12-09: under the modern rules they are delayed triggers on the stack, `RulesOptions.delayed_effects_at_once` off; the 1997 preset keeps them at once, as `Duel.hlp` does) | M |
 | 5.6 | **Generic replacement-effect pipeline** | `pkg/mage/action.go:11-41`; `effect_manager.go:768-811` | ALREADY TRACKED (`mechanics.md §14`) | Blocks ten stubbed damage cards (Forcefield, Eye for an Eye, Rock Hydra…) | L |
@@ -2072,6 +2076,13 @@ Checked and deliberately not filed:
   Blood Moon and a Conversion is a Plains whichever entered first
   (`StaticAbility.reads_land_types`, `tests/unit/test_layer_order_2026_09_10.gd`).
   No graph, no cycle detection: the pool has one reader and no cycle.
+  (2026-12-10: further ahead — the rules-engine campaign gave every layer
+  pass the CR 613.8b–c order, `engine/layer_dependency.gd`: a dependent
+  effect waits, a loop goes by timestamp, the order is decided again after
+  each application; the land retypers and the silencers by trying the
+  other effect on the board, the other passes by what their statics
+  declare they read and write, one object's text changes by trying them.
+  What is still by construction is the ROADMAP's "Simplified layers" row.)
 - **CR 613.7 timestamps in layer 6** — since 2026-09-11 the layer is WHOLE
   and sorted, printed statics included: a static that grants or removes one
   named ability is marked `StaticAbility.changing_abilities()` and carries
@@ -3338,7 +3349,11 @@ because we do not model an end-of-phase priority window as distinct from
 the phase's own — that is engine work of its own. (2026-12-09: `Pay for
 blocker`, with `@PROMPT_SPECIALFEPHASE`'s `Pay for attacker`, is worn by
 the tax question itself, §6.17 — a question, not a priority window's
-caption.)
+caption.) (2026-12-10: that reason was wrong — we do model it: the other
+player holds priority on an empty stack only after the player whose turn
+it is has passed, CR 117.4, and that moment IS the end-of-phase window
+(§6.20h). `end draw`, `end main` and `end discard` are built there by the
+rules-engine campaign, `DuelScreen._fe_end_of_phase_name`.)
 **Do not put them on the Done button.**
 
 Finally `UIStrings.txt:954` `@PROMPT_STILLTHINKING` = `Still thinking...`
@@ -3370,7 +3385,16 @@ question. Pinned in `tests/ui/test_situation_bar.gd`.
 window while a spell is still being cast — and `@PROMPT_TURNSEQUENCE`'s
 end-of-phase captions are the same kind of thing. Both need a priority
 window our engine does not have; both are tracked here rather than
-pretended at.
+pretended at. (2026-12-10, the rules-engine campaign: the end-of-phase
+captions were NOT the same kind of thing — their window exists, and they
+are built, see the paragraph above and §6.20h. `Trying to cast %s` stays
+unbuilt: `Duel.hlp`, Spell Chain, puts it in the "neutral state", in which
+*"both players have an opportunity to interrupt it — using interrupts,
+naturally"*, before the status changes to Casting. It is the interrupt
+window and nothing else; the engine has one window per spell, 1997's
+Casting, which the bar already calls `Cast %s`, and the owner dropped the
+interrupt tier on 2026-10-28. A second window with no type restriction
+would double every pass for nothing.)
 
 ### 6.8 [1997] A damage-prevention / regeneration window — DONE (2026-09-01), in four slices plus the marker and the AI — a RulesOptions fork, and MEASURED
 
@@ -3527,7 +3551,35 @@ change in one number: a step that exists to stop damage makes duels last.
 So the answer to *"does the 1997 ruleset play differently at scale?"* is
 **yes, exactly where its cards are, and nowhere else.** The Circles stop
 being a sideboard tax and become a real answer, and burn stops being able
-to close a game the defender has an activation for.
+to close a game the defender has an activation for. (2026-12-10: a shipped
+deck now carries this shape, `decks/variants/healing_circles.deck`; with
+it the two rule sets measure apart in the Deck Lab — ROADMAP, "maindeck
+prevention would be a much stronger one".)
+
+**AND THE WINDOWS AROUND IT — A SWITCH (2026-12-10, the rules-engine
+campaign).** `Duel.hlp`, Damage Dealing: *"Once damage dealing has begun,
+no player can use fast effects until combat has ended. However, any damage
+dealing step during which damage is dealt is followed by a damage
+prevention step"* … *"Finally, combat ends. Any effects that happen at end
+of combat take place. Neither player can do anything during this step."*
+The engine gives priority after each combat damage step and in the end of
+combat step, as the modern rules do (CR 510.3, 511.2). The owner's ruling:
+*"yes make a switch - default is as in now!!!"* — so the switch,
+`RulesOptions.no_window_after_combat_damage` (Options › Rules "No fast
+effects after combat damage"), is OFF in the engine default and under
+EVERY preset, the 1997 one included: its `fifth_value` is the 1997
+preset's answer, not the 1997 game's. Switched on (a Custom table),
+nobody receives priority after first-strike or normal combat damage or at
+the end of combat (`MtgGame._combat_window_closed`,
+`_pass_closed_combat_window`): what is on the stack resolves as if every
+player passed, and with the stack empty the step ends; the damage
+prevention and regeneration steps above stay; a trigger raised there goes
+on the stack and resolves with nobody able to answer it (the 1997 engine
+processed its triggered effects there and allowed nothing else). The
+pools, mana burn and the 1997 life check keep their boundaries. A Stop on
+the Combat Bar's damage or end-of-combat icon cannot hold while it is on,
+as on the Untap icon today. `tests/unit/test_c1210e_fphase_combat_windows_fork.gd`,
+`tests/ui/test_c1210e_fphase_combat_windows_screen.gd`.
 
 ---
 
@@ -4279,6 +4331,17 @@ which our `_click_permanent` answers through a generic ability menu.
 
 `@PROMPT_UNTAP` (`:1058`): `Untap effects?` / `Paused: Untap phase` — the
 original gave a response window in the UNTAP step, which CR 502 does not.
+**(2026-12-10: corrected — it did not.** `Duel.hlp`, Untap Phase:
+*"There is no opportunity to do anything, not even cast interrupts. In
+some cases, you will have to decide which cards to untap. In the computer
+game, you must make this decision before anything is untapped."*; Phases:
+fast effects in all phases *"except untap and cleanup"*. Manalink's
+`untap_phase` opens no response window; `Paused: Untap phase` is a Stop's
+display pause, and `Untap effects?` is shown as a window nowhere we can
+read. So the 1997 text and CR 502 agree: our untap step gives no
+priority, asks its untap questions before anything untaps and holds them
+for a person with no action allowed to either seat — pinned under all
+three presets, `tests/unit/test_c1210e_fphase_windows.gd`.)
 The cards that need it: `prompts.txt:1027` `@WINTERORB` = `PROCESSING
 Winter Orb: Select land to untap.`, `prompts.txt:813` `@SMOKE`,
 `promptsX1.txt:109` `@DAMPING_FIELD`, each followed by
@@ -4527,7 +4590,7 @@ toggle** — it is a genuine QoL improvement and the manual itself warns
 is our clearest **[QoL]** divergence from 1997 in the combat flow, and it
 should be a stated choice rather than an accident.
 
-**d. The `potential draw` — S/M, both.**
+**d. The `potential draw` — S/M, both. BUILT 2026-12-10 as the RULES FORK `potential_draws` (the rules-engine campaign; ON under the 1997 preset, OFF under both modern presets).**
 Manual p.130: *"the single card that you would normally draw is
 represented in your hand by a face-down '**potential draw**.' The card
 itself is still in your library."* You then *"click on the face-down
@@ -4537,6 +4600,30 @@ between draws. Effects can add potential draws or let you decline one
 (*"Click on the face-down representation you wish to decline, and it
 disappears"*). The hand window labels it `Draw a card`. We draw silently
 inside the draw step.
+
+**WHAT WAS BUILT.** Under the fork, the draws a person's draw step owes —
+the normal draw and every "draws an additional card" of the step (Howling
+Mine, Grafted Skullcap: `MtgGame.owe_draws`) — wait as a count
+(`MtgPlayer.potential_draws`, public), shown in the hand window after the
+hand's cards as cards titled `Draw a card` wearing the card back
+(`game/duel/potential_draw_cards.gd`). A click is `MtgGame.draw_potential`:
+one real draw through `draw_cards` (every replacement, "whenever you draw"
+trigger and the empty-library loss, per draw), and the seat keeps priority.
+Choices made, and why: **no stack object** — each draw resolves at once,
+and *"both before and after you actually draw"* (`Duel.hlp`, Draw a Card)
+is kept by the priority round around the waiting draws; **none is lost** —
+the step cannot end while one waits: as every player passes, the next is
+drawn and the active player gets priority again (the draws are
+"mandatory"; Island Sanctuary *"must use it during your draw phase"*);
+**declining** is the replacement's own question as the draw is taken
+(Island Sanctuary's `Select draw potential.`), never a button that would
+skip the card's effect. A person's seat only (`wants_potential_draws`): the
+computer draws at once, so computer duels are unchanged. A hotseat seat
+and a LAN guest see and click theirs (protocol 36, the `draw` op). Not
+built: draws in other phases (*"Effects that cause you to draw cards
+during other phases work in the same fashion"*) stay immediate, and Sylvan
+Library, Anvil of Bogardan and Malignant Growth draw at once because their
+text uses the drawn cards.
 
 **e. Artifacts stop working while tapped — M, engine. BUILT as the RULES FORK `tapped_artifacts_stop` (the recalculation suspends a tapped non-creature artifact's statics in every layer, `continuous.gd`; activated abilities untouched).**
 Manual p.124: *"**When an artifact is tapped, its continuous effects
@@ -4577,12 +4664,32 @@ survives to the damage step here and would have been burned at
 declare-attackers in 1997. Ledgered in `docs/ROADMAP.md`. Pairs with
 §6.13 (mana burn).
 
-**h. Ending a phase is itself respondable — S/M, engine.**
+**h. Ending a phase is itself respondable — S/M, engine. DONE 2026-12-10: the modern priority rules already give it, per step (pinned); the Situation Bar's end-of-phase captions built.**
 Manual p.105: *"When the player whose turn it is declares the end of a
 phase, the other player can use fast effects in response to this
 announcement. **Any such response cancels the end of the phase**, thus
 giving the active player additional opportunities to take actions during
 that phase."*
+
+**EXAMINED (the rules-engine campaign).** The engine plays this already.
+The active player passing on an empty stack is the announcement: the
+other player gets priority and the step does not end (`MtgGame.pass_priority`);
+a response resolves and the active player gets priority again in the same
+step (CR 117.3b), and only both passing in succession ends it (CR 117.4,
+`_advance_step` — the pools, mana burn and the 1997 life check run only
+there, so a canceled end empties and burns nothing). Every 1997 phase
+boundary (`Mtg.phase_of_1997`) is one of our step boundaries, so every
+1997 end-of-phase window exists; our steps add a few more. No fork, then:
+`tests/unit/test_c1210e_fphase_windows.gd` pins it under all three presets
+in the upkeep, draw, both main phases, beginning and end of combat and the
+end step. What was missing was the bar: the other player's window on an
+empty stack now reads `Fast Effects?...end draw`, `end main` (either main
+phase — the original served both from one routine) or `end discard` (our
+end step is the 1997 discard phase's window, before the discard), from
+`@PROMPT_TURNSEQUENCE` (§6.7; `DuelScreen._fe_end_of_phase_name`); the
+upkeep, combat and a cleanup window keep their names.
+`tests/ui/test_c1210e_fphase_end_of_phase_captions.gd`. The two windows
+the 1997 combat did NOT have are the switch in §6.8.
 
 **i. Things that are NOT actions, and cannot be responded to — S, engine.**
 Manual p.189: *"Putting a land into play (like tapping a land for mana) is
@@ -4987,7 +5094,7 @@ original's name and there is nothing to rename later.
 | the Lich display | **Lich Register** | `Duel.cnt:697` | §6.5 |
 | exile | the original's **"out of play" area** in USER TEXT only — keep `Mtg.Zone.EXILE` in code, because "removed from play" reads as "left the battlefield" to a modern player | manual p.118 | — |
 | the damage object | **damage marker** — a clickable yellow card, and the thing prevention targets | manual p.119 | §6.20b |
-| the pending draw | **potential draw**, labelled `Draw a card` in the hand | manual p.130 | §6.20d |
+| the pending draw | **potential draw**, labelled `Draw a card` in the hand — BUILT as the rules fork `potential_draws` (2026-12-10), `PotentialDrawCards` | manual p.130 | §6.20d |
 | hidden continuous effects | **effect cards**, revealed by **Show Invisible Effects** | manual p.112 | §6.3 |
 | the instance id display | **ID tags**, toggled by **Show ID Tags** | manual p.112 | §6.3 |
 | the Showcase's text toggle | **Expand** | manual p.117 | §6.12 |

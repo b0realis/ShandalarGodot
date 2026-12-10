@@ -29,10 +29,7 @@ static func _toll(game: MtgGame, source: CardInstance, _event: GameEvent) -> voi
 	if source.zone != Mtg.Zone.BATTLEFIELD:
 		return
 	var pid := source.controller_id
-	var cost := ManaCost.parse("{B}{B}")
-	if game.can_afford_cost(pid, cost) \
-			and game.agents[pid].choose_yes_no(game, pid,
-				"Pay {B}{B} to keep %s?" % source.data.card_name, true) \
-			and game.try_pay(pid, cost):
+	if EffectBase.unless_paid(game, pid, ManaCost.parse("{B}{B}"),
+			"Pay {B}{B} to keep %s?" % source.data.card_name, true):
 		return
 	game.sacrifice_permanent(source)

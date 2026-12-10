@@ -8,10 +8,12 @@ extends CardScript
 ##
 ## Implementation: the Warp Artifact aura shape, on an ENCHANTMENT, with a
 ## rent the victim can buy out of. The amount is a real question
-## (DecisionAgent.choose_number), asked of the HOST's controller — never
-## the Aura's — and bounded by what that player can pay RIGHT NOW: the
-## floating pool plus every untapped mana source (MtgGame.can_afford_cost,
-## probed upward one mana at a time). "Any amount" has no ceiling of its
+## (DecisionAgent.choose_number, through EffectBase.paid_amount — the
+## pool's one "any amount of mana" payment), asked of the HOST's controller
+## — never the Aura's — and bounded by what that player can pay RIGHT NOW:
+## the floating pool plus every untapped mana source a payment may tap
+## (EffectBase.most_payable, MtgGame.can_afford_cost probed upward one mana
+## at a time). "Any amount" has no ceiling of its
 ## own, and this is the honest one. The third mana onward prevents nothing
 ## — the Aura deals 2 and the prevention is `min(paid, 2)` — but a player
 ## may still pay it: under the optional 1997 MANA BURN rule, dumping a
@@ -77,25 +79,17 @@ static func _leak(game: MtgGame, source: CardInstance, event: GameEvent) -> void
 	var pid: int = event.data["player"]
 	# "Any amount": the bound is what the victim can pay this moment.
 	var most := _most_payable(game, pid)
-	var paid := 0
-	if most > 0:
-		# The heuristic never pays past the rent — the third mana buys nothing
-		# it wants (it does not play the mana-burn dodge).
-		var want: int = mini(most, RENT) if game.players[pid].life <= 10 else 0
-		var wish: int = game.agents[pid].choose_number(game, pid, 0, most,
-			"Pay how much mana to prevent Power Leak's damage?", want)
-		if wish > 0 and game.try_pay(pid, ManaCost.parse("{%d}" % wish)):
-			paid = wish
+	# The heuristic never pays past the rent — the third mana buys nothing
+	# it wants (it does not play the mana-burn dodge).
+	var want: int = mini(most, RENT) if game.players[pid].life <= 10 else 0
+	var paid := EffectBase.paid_amount(game, pid, most,
+		"Pay how much mana to prevent Power Leak's damage?", want)
 	var prevented := mini(paid, RENT)
 	if prevented < RENT:
 		game.deal_damage(source, TargetRef.player(pid), RENT - prevented)
 
 
 ## The largest generic cost [param pid] can pay right now — floating mana
-## and untapped sources together. Affordability of {n} is monotone in n,
-## so the first {n+1} refused is the ceiling.
+## and untapped sources together ([method EffectBase.most_payable]).
 static func _most_payable(game: MtgGame, pid: int) -> int:
-	var n := 0
-	while game.can_afford_cost(pid, ManaCost.parse("{%d}" % (n + 1))):
-		n += 1
-	return n
+	return EffectBase.most_payable(game, pid)

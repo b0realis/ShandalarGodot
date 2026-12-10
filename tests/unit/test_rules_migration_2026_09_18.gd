@@ -61,8 +61,11 @@ func test_an_older_modern_preset_file_moves_with_the_preset() -> void:
 		# A fork born after this file's build was never written by it — and
 		# the one whose Modern preset keeps its 1997 answer
 		# (`sacrifice_clauses_wait`, 2026-10-13; `modern_legend_rule`,
-		# 2026-11-30) would read as a choice.
-		if fork["key"] in ["sacrifice_clauses_wait", "modern_legend_rule"]:
+		# 2026-11-30) would read as a choice — and so would the one whose
+		# 1997 and modern answers are both off
+		# (`no_window_after_combat_damage`, 2026-12-10).
+		if fork["key"] in ["sacrifice_clauses_wait", "modern_legend_rule",
+				"no_window_after_combat_damage"]:
 			continue
 		stored["rule_" + fork["key"]] = not bool(fork["fifth_value"])
 	assert_false(stored["rule_free_damage_assignment"], "the old modern answer")

@@ -81,13 +81,15 @@ static func _chill(g: MtgGame, s: CardInstance, pid: int, t: TargetRef, _x: int)
 	var who := i.controller_id
 	var options: Array[String] = ["Don't pay — destroy at end of combat"]
 	var costs: Array[int] = [0]
+	var ways: Array = [{}]
 	for n in [1, 2]:
 		if g.can_afford_cost(who, ManaCost.parse("{%d}" % n)):
 			options.append("Pay {%d}%s" % [n, " — prevent combat damage to and from it" if n == 1 else ""])
 			costs.append(n)
-	var selected := g.agents[who].choose_option(g, who, options, "Winter's Chill: choose for " + i.data.card_name, options.size() - 1)
-	var paid := int(costs[selected]) if selected >= 0 and selected < costs.size() else 0
-	if paid > 0 and not g.try_pay(who, ManaCost.parse("{%d}" % paid)): paid = 0
+			ways.append({"mana": ManaCost.parse("{%d}" % n)})
+	# "May pay {1} or {2}" (EffectBase.paid_way): no {1}, no question.
+	var selected := EffectBase.paid_way(g, who, options, ways, "Winter's Chill: choose for " + i.data.card_name, options.size() - 1)
+	var paid := int(costs[selected]) if selected >= 0 else 0
 	if paid == 1:
 		g.continuous.add_until_eot_combat_prevention(i.id, true, true, true)
 		g.recalculate()

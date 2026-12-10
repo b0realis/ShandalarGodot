@@ -37,7 +37,8 @@ const IMPLEMENTED := ["mana_burn", "attackers_revocable",
 	"pool_empties_on_attack", "free_damage_assignment",
 	"damage_prevention_window", "damage_effects_fixed_order",
 	"sacrifice_clauses_wait", "modern_legend_rule",
-	"delayed_effects_at_once", "earthbind_always_grounds"]
+	"delayed_effects_at_once", "earthbind_always_grounds",
+	"potential_draws", "no_window_after_combat_damage"]
 
 ## THE PRESETS — the Options screen's list, in its order. A preset is one
 ## edition's answers ([method set_edition]) with named exceptions on top,
@@ -255,6 +256,52 @@ const FORKS := [
 			+ "of 2026-12-09 (rules campaign): the 1997 wording in the 1997 "
 			+ "preset, the Oracle text in the modern ones",
 	},
+	{
+		"key": "potential_draws",
+		"label": "Potential draws",
+		"fifth_value": true,
+		"fifth": "The cards you draw in your draw phase wait in your hand "
+			+ "face down, titled Draw a card. Click one to draw it: both "
+			+ "players may use fast effects before and after each draw, and "
+			+ "any you leave are drawn before the phase ends. The computer "
+			+ "draws its own at once.",
+		"modern": "You draw as your draw step begins, before anyone can act.",
+		"source": "manual p.130 (\"the single card that you would normally "
+			+ "draw is represented in your hand by a face-down 'potential "
+			+ "draw.' The card itself is still in your library\") and Duel.hlp, "
+			+ "topics Draw a Card and Draw Phase (\"Clicking on this to draw "
+			+ "the card is considered a fast effect\"; Howling Mine's extra "
+			+ "card is one more); CR 504.1 draws as the step begins, a "
+			+ "turn-based action nobody can answer. The rules-engine campaign "
+			+ "of 2026-12-10 (the owner: \"implement/fix all!\")",
+	},
+	{
+		"key": "no_window_after_combat_damage",
+		"label": "No fast effects after combat damage",
+		# OFF under every preset, the 1997 one included (the owner's ruling
+		# of 2026-12-10), so both editions answer OFF here — see the var.
+		"fifth_value": false,
+		"modern_value": false,
+		"fifth": "Both players may use fast effects after combat damage is "
+			+ "dealt, once any damage prevention step is over, and again as "
+			+ "combat ends. The 1997 preset keeps both chances, as the modern "
+			+ "rules do, though the 1997 game had neither.",
+		"modern": "The same. Switch this on for the 1997 game's own timing: "
+			+ "\"Once damage dealing has begun, no player can use fast effects "
+			+ "until combat has ended\" (damage prevention and regeneration "
+			+ "only, in the damage prevention step), and as combat ends "
+			+ "\"neither player can do anything.\" What triggers then still "
+			+ "happens, but nobody can answer it.",
+		"source": "Duel.hlp, topic Damage Dealing (\"Once damage dealing has "
+			+ "begun, no player can use fast effects until combat has ended. "
+			+ "However, any damage dealing step during which damage is dealt "
+			+ "is followed by a damage prevention step ... Finally, combat "
+			+ "ends. Any effects that happen at end of combat take place. "
+			+ "Neither player can do anything during this step.\"); CR 510.3 "
+			+ "and 511.2 give priority in both steps. The owner's ruling of "
+			+ "2026-12-10 (rules-engine campaign): \"yes make a switch - "
+			+ "default is as in now\" — off under every preset",
+	},
 ]
 
 # ------------------------------------------------------------- the forks --
@@ -441,6 +488,62 @@ var delayed_effects_at_once := false
 ## 6 at its timestamp (CR 613.7 — a newer grant still flies); OFF (both
 ## modern presets), the Oracle text (cards/sets/2ed/earthbind.gd). LIVE.
 var earthbind_always_grounds := false
+
+## THE 1997 POTENTIAL DRAW (docs/duel-todo.md §6.20d; the rules-engine
+## campaign of 2026-12-10). Manual p.130: *"the single card that you would
+## normally draw is represented in your hand by a face-down 'potential
+## draw.' The card itself is still in your library."* `Duel.hlp`, topic
+## **Draw a Card**: *"When the time comes to actually draw the card or
+## cards, you do so by clicking on the face down representations one at a
+## time. Each time you draw a card in this way, it is considered a fast
+## effect"*, and *"Both before and after you actually draw, there is an
+## opportunity for both you and your opponent to use fast effects"*.
+##
+## ON (the 1997 preset), the draws a person's draw step owes — the normal
+## draw and every "draws an additional card" of the step (Howling Mine,
+## Grafted Skullcap) — wait in that seat's hand as potential draws
+## ([member MtgPlayer.potential_draws], [method MtgGame.owe_draws]); the
+## seat draws them one at a time with priority ([method
+## MtgGame.draw_potential]), each through every draw replacement exactly as
+## a draw always goes, and the step does not end while one waits (the next
+## is drawn as every player passes). OFF (both modern presets), CR 504.1:
+## the draw is a turn-based action as the step begins and nobody can act
+## before it.
+##
+## A PERSON'S SEAT ONLY, like the damage-prevention window: the fork AND
+## [method DecisionAgent.wants_potential_draws] (the human seat at the
+## table, a hotseat seat, a LAN guest). The computer draws its own at once,
+## as before, so an AI-only duel plays the same under either answer. LIVE.
+var potential_draws := false
+
+
+## THE 1997 COMBAT'S TWO MISSING WINDOWS (the rules-engine campaign of
+## 2026-12-10, fphase T4). `Duel.hlp`, topic **Damage Dealing**: *"Once
+## damage dealing has begun, no player can use fast effects until combat
+## has ended. However, any damage dealing step during which damage is dealt
+## is followed by a damage prevention step"* ... *"Finally, combat ends.
+## Any effects that happen at end of combat take place. Neither player can
+## do anything during this step."* The modern rules give priority after
+## each combat damage step and in the end of combat step (CR 510.3,
+## 511.2).
+##
+## OFF — the engine default and EVERY PRESET, the 1997 one included (the
+## owner's ruling of 2026-12-10: *"yes make a switch - default is as in
+## now!!!"*) — both windows stay. So this is the one fork whose
+## `fifth_value` is not the 1997 GAME's answer but the 1997 PRESET's, and
+## [method set_edition] — the 1997 edition the tools and tests play —
+## keeps the windows as well. ON (a Custom table): nobody receives priority
+## after first-strike or normal combat damage — the damage prevention and
+## regeneration steps of [member damage_prevention_window] stay — nor at
+## the end of combat ([method MtgGame._pass_closed_combat_window]). What
+## triggers in those moments still goes on the stack and resolves, with
+## nobody able to answer it: the 1997 game processed its triggered effects
+## there and allowed nothing else (`Duel.hlp`, Spell Chain: "only if an
+## effect results in a damage prevention step or triggered effects can
+## anyone play new spells, and then only the appropriate spells are
+## allowed"). The pools, mana burn and the 1997 life check keep their
+## boundaries. LIVE.
+var no_window_after_combat_damage := false
 
 
 ## CR 704.5q — "if a permanent has both a +1/+1 counter and a -1/-1

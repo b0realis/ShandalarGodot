@@ -101,6 +101,17 @@ caller supplies one `TargetRef` per slot, in the same order.
 | "<things> can't enter the battlefield" | `.bans_permanents_entering(cb)` | worms_of_the_earth.gd |
 | Something that must happen the INSTANT this leaves | `.as_it_leaves(cb)` — not a trigger; runs before the board is recomputed | titania_s_song.gd, oubliette.gd |
 | "...this effect continues until end of turn" | `ContinuousEffects.add_floating_static` from that hook | titania_s_song.gd |
+| "...unless [a player] pays {N}" / "you may pay {N}. If you do, ..." | `EffectBase.unless_paid(game, payer, cost, prompt, hint)` — static, so an upkeep trigger's callback can call it; it checks the payer can pay, asks them, and pays; `life` for "{4} and 2 life" | mana_vault.gd, force_spike.gd, mir/_triggers.gd (Purgatory) |
+| "...may pay any amount of mana" | `EffectBase.most_payable(game, payer)` for the ceiling, then `EffectBase.paid_amount(game, payer, most, prompt, hint)` (one number question; returns what was paid) | power_leak.gd |
+| "...unless [a player] pays {1} or 1 life" (A or B) | `EffectBase.paid_way(game, payer, labels, ways, prompt, hint)` — one line per payment, each `{"mana": cost}` and/or `{"life": n}`, `{}` for "Don't pay" | erosion.gd |
+
+**A card never calls `MtgGame.try_pay` itself for these shapes.** The
+helpers ask, log and pay every such payment the same way — a person
+choosing the mana by hand, the 1997 mana sources (issue #29), the
+computer's own answer — and `tests/unit/test_c1210e_funless_ledger.gd`
+lists the few card files that may still call `try_pay` directly (attack
+costs and Dream Tides, each with its reason): a new direct call in
+`cards/` fails it.
 
 ## Writing the test
 
@@ -151,6 +162,7 @@ over and over. Read your card's oracle text once more and ask:
 - [ ] Any simplification documented in the header AND in docs/simplified-cards.md
 - [ ] Test(s) in `tests/cards/`, covering edges, passing: `./run_tests.sh`
 - [ ] Pool count bumped in `test_registry_loaded_the_pool` (tests/cards/test_2ed_cards.gd)
+- [ ] An "unless … pays" / "you may pay" payment goes through `EffectBase.unless_paid` / `paid_amount` / `paid_way`, never a direct `try_pay`
 - [ ] No engine changes — or engine changes shipped separately with engine tests
 - [ ] docs/CODE_MAP.md updated if a new mechanic/class was added
 - [ ] docs/mechanics.md updated if the card taught the engine a new mechanic

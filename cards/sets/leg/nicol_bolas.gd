@@ -39,12 +39,8 @@ static func _own_upkeep(_game: MtgGame, source: CardInstance, event: GameEvent) 
 static func _rent(game: MtgGame, source: CardInstance, _event: GameEvent) -> void:
 	if source.zone != Mtg.Zone.BATTLEFIELD:
 		return
-	var pid := source.controller_id
-	var cost := ManaCost.parse("{U}{B}{R}")
-	if game.can_afford_cost(pid, cost) \
-			and game.agents[pid].choose_yes_no(game, pid,
-				"Pay {U}{B}{R} to keep Nicol Bolas?", true) \
-			and game.try_pay(pid, cost):
+	if EffectBase.unless_paid(game, source.controller_id, ManaCost.parse("{U}{B}{R}"),
+			"Pay {U}{B}{R} to keep Nicol Bolas?", true):
 		return
 	game.sacrifice_permanent(source)
 

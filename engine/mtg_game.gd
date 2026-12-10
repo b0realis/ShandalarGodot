@@ -146,6 +146,10 @@ var extra_turn_losses := {}
 var _pending_extra_turn_loss: CardInstance = null
 var _resume_after_extra := -1
 var next_turn_statics: Array[Dictionary] = []
+## Time Vault's "If you do, untap this artifact" after a skipped turn,
+## {id, stamp} each: CR 614.10b makes the untap the first thing of the next
+## turn that actually occurs ([method _untap_after_skipped_turn]). Journaled.
+var _untaps_after_skip: Array[Dictionary] = []
 var skip_combat_this_turn := false # derived by continuous effects
 var foreign_land_mana: Array[int] = [] # derived permission until cleanup
 
@@ -224,6 +228,11 @@ var _next_damage_effect_id := 1
 ## damage to several victims is one event (CR 608.2).
 var _damage_event_serial := 0
 var _damage_event_item: StackItem = null
+## The prevention riders waiting for their damage event to end (CR 615.5):
+## {key, event, then, packet, amount} — one per shield and event, the
+## amount summed ([method queue_shield_rider], [method _end_damage_event]).
+## Empty between events.
+var _shield_riders: Array[Dictionary] = []
 
 ## Caps on how many permanents of a kind a player may UNTAP during their
 ## untap step (Smoke, Winter Orb, Damping Field): keys "creature",
@@ -378,6 +387,12 @@ var graveyard_from_battlefield_this_turn: Array[Dictionary] = []
 var _next_prevention_receipt := 1
 ## Last-known death listeners for a simultaneous move/destruction batch.
 var _departure_batch: Array[Dictionary] = []
+## THE PHASE-OUT LOOK-BACK (CR 603.10a) of the phasing event whose
+## `PHASED_OUT` events are being dispatched right now — `{}` otherwise:
+## `rows`, every permanent that had a phase-out trigger immediately BEFORE
+## the event (the [member _departure_batch] row shape), and `arrived`, the
+## ids that phased IN in it. See [method phase_simultaneously].
+var _phase_out_batch: Dictionary = {}
 ## THE VICTIM SIDE OF A SIMULTANEOUS DAMAGE EVENT (CR 510.2, 120.3): one
 ## row per creature or player dealt damage inside the open
 ## [method begin_simultaneous] bracket, {to_instance? / to_player?, stamp,
@@ -989,6 +1004,7 @@ const TURN_FIELDS: Array[StringName] = [
 ## draw step's per-step tally, and the per-turn flags cleanup wipes.
 const TURN_PLAYER_FIELDS: Array[StringName] = [
 	&"draws_this_step", &"lands_played_this_turn", &"attacked_this_turn",
+	&"potential_draws",   # the 1997 potential draws (RulesOptions.potential_draws)
 	&"acted_this_turn", &"acted_last_turn", &"last_turn_number", &"artifact_damage_this_turn",
 	&"damage_taken_this_turn", &"drawn_this_turn", &"has_lost",
 	&"mana_substitutions", &"damage_caps",
@@ -2878,9 +2894,15 @@ func tap_for_mana(pid: int, inst: CardInstance, ability_index := 0,
 				% have)
 			count_q.options = labels
 			count_q.hint = have
-			if _hold_cost_choice(count_q, replay):
-				return ""
-			counters_spent = _ask_cost_option(pid, inst, labels, count_q.prompt, have)
+			# A tap a PLAN priced while the engine pays for a person (fpay
+			# P1(b), [method _counter_step]): the plan's count, asked nothing.
+			if planned >= 0 and _plan_answers(pid) and ability.bonus_per_counter > 0:
+				counters_spent = clampi(ceili(float(planned - ManaPlanner.tap_amount(
+					self, inst, ability, pid)) / ability.bonus_per_counter), 0, have)
+			else:
+				if _hold_cost_choice(count_q, replay):
+					return ""
+				counters_spent = _ask_cost_option(pid, inst, labels, count_q.prompt, have)
 	# "Reveal any number of artifact cards in your hand. Add {C}{C} for each
 	# card revealed this way" (Metalworker — Pack 10 E8, CR 605.1a/701.16a):
 	# HOW MANY, then — fewer than all — WHICH, asked with the rest of the
@@ -4935,7 +4957,10 @@ func activate_ability(pid: int, inst: CardInstance, index: int, targets: Array =
 		var total_power := 0
 		for body in sacrifice_picks:
 			names.append(body.data.card_name)
-			total_power += maxi(body.cur_power, 0)
+			# The RAW powers (CR 107.1b: a calculation uses a negative value
+			# as it is — a -2/2 and a 6/4 total 4); only the effect reading
+			# the total treats one below 0 as 0 (campaign 2026-12-10).
+			total_power += body.cur_power
 		cost_record["_sacrificed_names"] = names
 		cost_record["_sacrificed_total_power"] = total_power
 		cost_record["_sacrificed_instances"] = sacrifice_picks
@@ -6090,9 +6115,24 @@ func deal_damage(source: CardInstance, target: TargetRef, amount: int,
 		# value is what is PLANNED, which is all anyone can know yet —
 		# a caller that needs the real answer passes [param after].
 		return packet.remaining()
+	if _defer_depth == 0 and _resolving_item == null and _depart_hold == 0 \
+			and _shield_rider_armed():
+		# CR 615.5: a prevention shield with a rider is up, so this lone
+		# event is bracketed — its rider then runs "immediately afterward",
+		# before the state-based check ([method end_simultaneous]), as it
+		# did when it ran inside the gate (Temper's counters save the
+		# creature the rest of the damage would have killed). Inside a
+		# resolution nothing is swept before [method _run_item] runs it.
+		begin_simultaneous()
+		var landed := _land_damage(packet)
+		end_simultaneous()
+		return landed
 	if _defer_depth == 0:
 		_begin_damage_event()   # inside a bracket the bracket is the event
-	return _land_damage(packet)
+	var dealt := _land_damage(packet)
+	if _defer_depth == 0:
+		_end_damage_event()
+	return dealt
 
 
 ## A DAMAGE EVENT begins (`engine/damage_replacements.gd`): the unit a
@@ -6110,6 +6150,63 @@ func _begin_damage_event() -> void:
 	_damage_event_item = _resolving_item
 	if not damage_effects.is_empty():
 		DAMAGE_FX.prune_spent(self)
+
+
+## Is the damage event in progress a stack object's resolution's (CR 608.2:
+## all of one resolution's damage is one event, ended by [method _run_item])?
+func _in_resolution_damage_event() -> bool:
+	return _resolving_item != null and _resolving_item == _damage_event_item
+
+
+## Is a prevention shield with a rider up ("you gain that much life",
+## Shadowbane; Honorable Passage; Bone Mask; Temper)? Almost never.
+func _shield_rider_armed() -> bool:
+	for e in damage_effects:
+		if e.has("then"):
+			return true
+	return false
+
+
+## A PREVENTION SHIELD'S RIDER (CR 615.5: *"The prevention takes place at
+## the time the original event would have happened; the rest of the effect
+## takes place immediately afterward"*): called by the shield's gate
+## (`engine/damage_replacements.gd`, `apply`) with what it prevented from
+## [param packet]. The rider is ONE additional effect after the whole
+## event, so it is queued once per (shield [param e], damage event) with the
+## amounts summed and the first packet kept (the riders read its source),
+## and run as the event ends ([method _end_damage_event]). It used to run
+## per packet — a Pestilence against a Shadowbane'd player and two of their
+## creatures gained 1 life three times (campaign 2026-12-10, freplace R3).
+func queue_shield_rider(e: Dictionary, packet: DamagePacket, amount: int) -> void:
+	var key := DAMAGE_FX.guard_key(e)
+	_rec(self, &"_shield_riders")
+	for i in _shield_riders.size():
+		var row: Dictionary = _shield_riders[i]
+		if String(row["key"]) == key and int(row["event"]) == _damage_event_serial:
+			var summed := row.duplicate()
+			summed["amount"] = int(row["amount"]) + amount
+			_shield_riders[i] = summed
+			return
+	_shield_riders.append({"key": key, "event": _damage_event_serial,
+		"then": e["then"], "packet": packet, "amount": amount})
+
+
+## A damage event ENDS: run its waiting prevention riders — unless the event
+## is a resolution's, which [method _run_item] ends. Called after a lone
+## [method deal_damage], at the outermost [method end_simultaneous] and
+## after the 1997 prevention step's landing ([method _land_pending_damage]).
+func _end_damage_event() -> void:
+	if not _shield_riders.is_empty() and not _in_resolution_damage_event():
+		_run_shield_riders()
+
+
+## Run every waiting rider, oldest first, until none is left (a rider may
+## deal damage of its own — Honorable Passage — whose rider then queues too).
+func _run_shield_riders() -> void:
+	while not _shield_riders.is_empty():
+		_rec(self, &"_shield_riders")
+		var row: Dictionary = _shield_riders.pop_front()
+		(row["then"] as Callable).call(self, row["packet"], int(row["amount"]))
 
 
 ## The PLANNING half: create the damage event unless a source-wide or
@@ -8258,6 +8355,9 @@ func _land_pending_damage() -> void:
 	# regeneration window the bracket may stay open across (CR 510.2).
 	_flush_damage_received()
 	_flush_damage_dealt()   # and one "deals damage" event per source (h3-8)
+	# The landing was the event: its prevention riders run now, not after
+	# the regeneration window the bracket stays open across (CR 615.5).
+	_end_damage_event()
 	# A REDIRECT during landing queues a fresh packet — `Duel.hlp`'s
 	# Veteran Bodyguard ruling calls that "a second damage-prevention step
 	# that follows the current one".
@@ -8743,7 +8843,9 @@ const DRAW_STEP_SOURCE := "Draw step"
 ## The draw step's turn-based action for [param pid]: Fasting's skip of the
 ## whole step (CR 614.1b — no draw, no DRAW_STEP event, no priority: true
 ## is returned and the caller moves on), the first player's skipped first
-## draw, else the draw (with its replacements, [method _replace_draw]).
+## draw, else the draw (with its replacements, [method _replace_draw]) —
+## or, under the 1997 potential draw, the draw OWED: it waits in a
+## person's hand for them to take ([method owe_draws]).
 func _draw_step_turn_action(pid: int) -> bool:
 	if _draw_step_skipped(pid):
 		log_line("%s skips their draw step" % players[pid].player_name)
@@ -8751,7 +8853,7 @@ func _draw_step_turn_action(pid: int) -> bool:
 	if _skip_first_draw and turn_number == 1:
 		log_line("%s skips the first draw" % players[pid].player_name)
 	else:
-		draw_cards(pid, 1)
+		owe_draws(pid, 1)
 	return false
 
 
@@ -8775,7 +8877,12 @@ func _draw_step_may_ask(pid: int) -> bool:
 ## question is answered (the real run serves them), or — the liveness check
 ## — an answer the player gave was not served (asking again could never
 ## consume it, so the heuristic answers instead and is ledgered).
-func _hold_draw_step(pid: int) -> bool:
+##
+## [param potential] "" probes the step's own action; "click" or "auto"
+## probes taking ONE of [param pid]'s potential draws instead — a click
+## ([method draw_potential]) or the step ending with one still waiting
+## ([method _owed_potential_draw]) — and the held action replays that.
+func _hold_draw_step(pid: int, potential := "") -> bool:
 	if not interactive_choices or _probing or awaiting_choice != null:
 		return false
 	if not _draw_step_may_ask(pid):
@@ -8787,7 +8894,10 @@ func _hold_draw_step(pid: int) -> bool:
 	_probe_information = []
 	_resolving_choices = []
 	_turn_source = DRAW_STEP_SOURCE
-	_draw_step_turn_action(pid)
+	if potential != "":
+		_take_potential_draw(pid)
+	else:
+		_draw_step_turn_action(pid)
 	var asked: Array = _resolving_choices.duplicate()
 	_probing = false
 	_probe_information = []
@@ -8808,7 +8918,185 @@ func _hold_draw_step(pid: int) -> bool:
 		return false
 	awaiting_choice = open_question
 	_pending_action = {"kind": "draw_step", "pid": pid}
+	if potential != "":
+		_pending_action["potential"] = potential
 	_emit_state()
+	return true
+
+
+# ---------------------------- the 1997 POTENTIAL DRAW (§6.20d, a rules fork) --
+#
+# RulesOptions.potential_draws. Manual p.130: *"the single card that you
+# would normally draw is represented in your hand by a face-down 'potential
+# draw.' The card itself is still in your library."* `Duel.hlp`, topic
+# **Draw a Card**: *"Some of these effects, like the mandatory draw caused
+# by the Howling Mine, add potential draw cards to your hand ... When the
+# time comes to actually draw the card or cards, you do so by clicking on
+# the face down representations one at a time. Each time you draw a card in
+# this way, it is considered a fast effect."*
+#
+# THE DRAWS A PERSON'S DRAW STEP OWES WAIT IN THEIR HAND: the normal draw
+# ([method _draw_step_turn_action]) and each "draws an additional card" the
+# step's triggers add (Howling Mine, Grafted Skullcap) go through
+# [method owe_draws], which counts them on [member MtgPlayer.potential_draws]
+# instead of drawing. A card whose text uses the cards it draws in the same
+# breath (Sylvan Library's "choose two cards drawn this turn", Anvil of
+# Bogardan's "then discards", Malignant Growth's damage "equal to the number
+# of cards they drew this way") draws at once, as ever.
+#
+# TAKING ONE IS A PRIORITY ACTION THAT DRAWS AT ONCE ([method draw_potential]),
+# with no stack object. Each draw is a real draw through [method draw_cards]
+# — every replacement (Island Sanctuary, Chains of Mephistopheles,
+# Abundance, the one-shots of Words of ... and Aladdin's Lamp), every
+# "whenever a player draws" trigger and the empty-library loss, per draw,
+# exactly as before — and the seat keeps priority afterwards (CR 117.3c).
+# The 1997 "both players may respond to it" is kept by the priority round
+# around the waiting draws: both seats hold priority while one waits, before
+# and after each draw, and the step cannot end while one waits — when every
+# player has passed with the stack empty the NEXT one is drawn and the
+# active player gets priority again ([method _owed_potential_draw]), so the
+# opponent has a window before every draw nobody clicked, and none is ever
+# lost (the draws are "mandatory"; Island Sanctuary "must use it during your
+# draw phase"). A chain object would add only a window between a click and
+# its draw, and nothing in the pool answers a draw there but the drawing
+# seat's own one-shot replacements, which it activates before it clicks.
+#
+# DECLINING ONE is the replacement's own question, asked as it is taken:
+# Island Sanctuary's `Select draw potential.` (the 1997 prompt for spending
+# a potential draw) — Yes and it is gone, its shield up; No and it is drawn.
+# A question is HELD for a person like the draw step's own (Pack 10 E11,
+# [method _hold_draw_step] probing the take instead of the step).
+#
+# A PERSON'S SEAT ONLY ([method DecisionAgent.wants_potential_draws]): the
+# computer draws at once, so a duel between two computer seats is unchanged
+# under either answer.
+
+## Do the draws [param pid]'s draw step owes wait in their hand right now —
+## the fork on, a person's seat ([method DecisionAgent.wants_potential_draws]),
+## and their own draw step?
+func potential_draws_apply(pid: int) -> bool:
+	return rules.potential_draws and pid >= 0 and pid < agents.size() \
+		and pid == active_player and current_step() == Mtg.Step.DRAW \
+		and agents[pid].wants_potential_draws()
+
+
+## [param pid] is OWED [param count] draws by their draw step — the normal
+## draw, and "that player draws an additional card" (Howling Mine, Grafted
+## Skullcap). Under the 1997 potential draw ([method potential_draws_apply])
+## they wait in the hand to be taken ([method draw_potential]); otherwise —
+## the modern answer, the computer, any other moment — they are drawn now
+## ([method draw_cards]).
+func owe_draws(pid: int, count: int) -> void:
+	if count <= 0:
+		return
+	if not potential_draws_apply(pid):
+		draw_cards(pid, count)
+		return
+	var p := players[pid]
+	_rec(p, &"potential_draws")
+	p.potential_draws += count
+	log_line(("%s gets a potential draw" % p.player_name) if count == 1
+		else ("%s gets %d potential draws" % [p.player_name, count]), null, "", pid)
+	_emit_state()
+
+
+## Why [param pid] cannot take one of their potential draws right now, in
+## the engine's own words, or "" — pure, for a front end to ring the
+## `Draw a card` with. A fast effect: any moment the seat holds priority in
+## its own draw step, the stack empty or not, but not while a cost is being
+## paid, a question or a declaration waits, or inside the 1997
+## damage-prevention window (prevention effects only).
+func potential_draw_refusal(pid: int) -> String:
+	var err := _act_precheck(pid)
+	if err != "":
+		return err
+	if players[pid].potential_draws <= 0 or pid != active_player \
+			or current_step() != Mtg.Step.DRAW:
+		return "you have no card to draw"
+	if priority_player != pid:
+		return "you don't have priority"
+	if _announcing != -1 or _stack_frozen:
+		return "a cost is being paid"
+	if awaiting_damage_prevention or awaiting_regeneration:
+		return "no other kind of fast effects or spells are permitted " \
+			+ "during damage prevention"
+	return ""
+
+
+## [param pid] takes ONE of their potential draws: a card is drawn now,
+## through every draw replacement ([method draw_cards]), and the seat keeps
+## priority (CR 117.3c). A replacement's question to a person holds it first
+## ([method _hold_draw_step], answered through [method answer_choice]). ""
+## on success (or while held), else the refusal.
+func draw_potential(pid: int) -> String:
+	_begin_cost_choices()
+	var why := potential_draw_refusal(pid)
+	if why != "":
+		return why
+	if _hold_draw_step(pid, "click"):
+		return ""
+	_run_potential_draw(pid)
+	if not game_over:
+		_resume_priority(pid)
+	return ""
+
+
+## One potential draw of [param pid]'s spent on a draw — the draw itself,
+## with nothing around it (the probe runs exactly this). A replacement may
+## take the draw away (Island Sanctuary): the potential draw is spent all
+## the same — "it disappears".
+func _take_potential_draw(pid: int) -> void:
+	var p := players[pid]
+	if p.potential_draws <= 0:
+		return
+	_rec(p, &"potential_draws")
+	p.potential_draws -= 1
+	draw_cards(pid, 1)
+
+
+## [method _take_potential_draw] for real, its questions wearing the draw
+## step's name as the step's own do, and an answer the run did not take
+## dropped from the mailbox (as the step's entry does).
+func _run_potential_draw(pid: int) -> void:
+	var outer_turn := _turn_source
+	_turn_source = DRAW_STEP_SOURCE
+	_take_potential_draw(pid)
+	_turn_source = outer_turn
+	if _cost_answers > 0:
+		for seat_agent in agents:
+			seat_agent.end_resolution(DRAW_STEP_SOURCE)
+		_cost_answers = 0
+		_cost_values.clear()
+
+
+## [param pid]'s potential draws forgotten — the draw step begins afresh (a
+## held step entered again counts its draws again).
+func _clear_potential_draws(pid: int) -> void:
+	if pid < 0 or pid >= players.size() or players[pid].potential_draws == 0:
+		return
+	_rec(players[pid], &"potential_draws")
+	players[pid].potential_draws = 0
+
+
+## THE DRAW STEP DOES NOT END WHILE A POTENTIAL DRAW WAITS. Every player has
+## passed with the stack empty and the active player still has one: the
+## next is drawn now — held like a click when a replacement asks a person —
+## and the active player gets priority again, so the step ends only when
+## none is left. True when the step goes on. The first question
+## [method _advance_step] asks: the draws belong to the draw step, before
+## its mana pools empty.
+func _owed_potential_draw() -> bool:
+	if game_over or current_step() != Mtg.Step.DRAW:
+		return false
+	var pid := active_player
+	if pid < 0 or pid >= players.size() or players[pid].potential_draws <= 0:
+		return false
+	_begin_cost_choices()
+	if _hold_draw_step(pid, "auto"):
+		return true
+	_run_potential_draw(pid)
+	if not game_over:
+		_open_priority()
 	return true
 
 
@@ -9526,8 +9814,12 @@ func grant_keyword_permanently(inst: CardInstance, keyword: int) -> void:
 ## Move an AURA from the permanent it is attached to onto [param new_host]
 ## (CR 701.3 "attach"). This is NOT a zone change: the Aura never leaves
 ## the battlefield, so nothing triggers, its counters and until-end-of-turn
-## effects survive, and its timestamp does not move. Kudzu hops to another
-## land; Enchantment Alteration re-points someone else's Aura.
+## effects survive, and its identity ([member CardInstance.layer_timestamp])
+## does not move — but becoming attached gives it a new timestamp for the
+## layers (CR 613.7e, [member CardInstance.attachment_timestamp]; campaign
+## 2026-12-10): a Flight moved after a Gravity Sphere entered grants its
+## flying again. Kudzu hops to another land; Enchantment Alteration
+## re-points someone else's Aura.
 ##
 ## Refuses silently when the Aura is not on the battlefield, when the new
 ## host is the current one, or when the new host is not something this Aura
@@ -9545,12 +9837,14 @@ func move_aura(aura: CardInstance, new_host: CardInstance) -> void:
 	var old_host := find_instance(aura.attached_to)
 	if undo_log != null:
 		_rec(aura, &"attached_to")
+		_rec(aura, &"attachment_timestamp")
 		_rec(new_host, &"attachments")
 		if old_host != null:
 			_rec(old_host, &"attachments")
 	if old_host != null:
 		old_host.attachments.erase(aura.id)
 	aura.attached_to = new_host.id
+	aura.attachment_timestamp = continuous.next_timestamp()   # CR 613.7e
 	new_host.attachments.append(aura.id)
 	log_line("%s moves to %s" % [aura.data.card_name, new_host.data.card_name])
 	recalculate()
@@ -9713,6 +10007,7 @@ func become_aura(aura: CardInstance, host: CardInstance) -> void:
 		_rec(aura, &"data")
 		_rec(aura, &"memory")
 		_rec(aura, &"attached_to")
+		_rec(aura, &"attachment_timestamp")
 		_rec(host, &"attachments")
 	var old_host := find_instance(aura.attached_to)
 	if old_host != null and old_host != host:
@@ -9723,6 +10018,7 @@ func become_aura(aura: CardInstance, host: CardInstance) -> void:
 	aura.memory["raised_id"] = host.id
 	aura.memory["raised_stamp"] = host.layer_timestamp
 	aura.attached_to = host.id
+	aura.attachment_timestamp = continuous.next_timestamp()   # CR 613.7e
 	if not host.attachments.has(aura.id):
 		host.attachments.append(aura.id)
 	log_line("%s becomes an Aura attached to %s" % [aura.data.card_name, host.data.card_name])
@@ -10025,8 +10321,9 @@ func release_phase_hold(inst: CardInstance, hold_source: CardInstance,
 ## [method phase_out]); [param tap_ins] taps every direct IN as it arrives.
 ##
 ## Events: [constant Mtg.EventType.PHASED_OUT] for each permanent that
-## phased out — heard by that permanent although it is gone (CR 603.10a
-## looks back for phase-out triggers) — then
+## phased out — heard by what was on the battlefield before the event, that
+## permanent and the others phasing out with it included, and not by what
+## phased in (CR 603.10a looks back for phase-out triggers) — then
 ## [constant Mtg.EventType.PHASED_IN] for each that phased in, riders
 ## included, each with {instance, controller, indirect}.
 ##
@@ -10068,6 +10365,8 @@ func phase_simultaneously(outs: Array, ins: Array, hold_source: CardInstance = n
 		scan += 1
 	if going.is_empty() and coming.is_empty():
 		return {"out": going, "in": coming}
+	# CR 603.10a: the phase-out listeners as they stand BEFORE anything moves.
+	var look_back := _phase_out_listener_snapshot(coming)
 	# ---- 2. commit ------------------------------------------------------
 	for inst in going:
 		_rec_phasing(inst)
@@ -10114,15 +10413,25 @@ func phase_simultaneously(outs: Array, ins: Array, hold_source: CardInstance = n
 	check_state_based_actions()
 	# ---- 3. the events, on the finished board ---------------------------
 	#
-	# SIMPLIFIED (docs/ROADMAP.md, "Phase-out look-back"): each phasing-out
-	# permanent hears its OWN phase-out (also_listen); the look-back of CR
-	# 603.10a is not modelled further — a permanent that phases in in this
-	# same event hears the others phase out, and two that phase out
-	# together do not hear each other. No card in the pool listens for
-	# another permanent phasing out.
+	# THE LOOK-BACK (CR 603.10a; campaign 2026-12-10, freplace R1): a
+	# phase-out is heard by what was on the battlefield BEFORE this event,
+	# with the abilities it had then — so two permanents that phase out
+	# together hear each other, one that phases IN here hears none, and one
+	# a state-based action just took still hears it ([member
+	# _phase_out_batch], read by [method dispatch_event]). Each departing
+	# permanent hears its OWN phase-out as before (also_listen). No card in
+	# the pool listens for ANOTHER permanent phasing out; Teferi's Imp and
+	# Ertai's Familiar hear only themselves.
+	var outer_look_back := _phase_out_batch
+	if not look_back.is_empty():
+		_rec(self, &"_phase_out_batch")
+		_phase_out_batch = look_back
 	for inst in going:
 		dispatch_event(Mtg.EventType.PHASED_OUT, {"instance": inst,
 			"controller": inst.controller_id, "indirect": inst.phased_indirectly}, inst)
+	if not look_back.is_empty():
+		_rec(self, &"_phase_out_batch")
+		_phase_out_batch = outer_look_back
 	for i in coming.size():
 		var inst := coming[i]
 		dispatch_event(Mtg.EventType.PHASED_IN, {"instance": inst,
@@ -11595,14 +11904,22 @@ func _spell_target_specs(data: CardData, mode := 0) -> Array[TargetSpec]:
 # The Tabernacle at Pendrell Vale killed a Grizzly Bears with the Ring
 # standing untapped beside it.
 #
-# SIMPLIFIED (engine-wide, docs/ROADMAP.md): the payer does not CHOOSE the
-# sources — the planner's own order decides (sacrifice last, then a tap an
-# Aura punishes, then a source that does not untap, painful after
-# painless; the least surplus within those) — unless the payer marked the
-# card asking "Choose the mana for its payments" ([method
-# PlayerCommand.pay_by_hand], 2026-11-30); and the two shapes that would
-# ASK a question to activate are left out of the plan (see [method
-# _mana_ability_asks]).
+# THE PAYER CHOOSES (campaign 2026-12-10, fpay P1): a person names the
+# sources card by card when it marked the card asking "Choose the mana for
+# its payments" (2026-11-30) or has Options' `Choose mana by hand` on at its
+# own table ([method PlayerCommand.chooses_payment]); otherwise the
+# planner's own order pays for it (sacrifice last, then a tap an Aura
+# punishes, then a source that does not untap, painful after painless; the
+# least surplus within those), the 1997 auto-tapper's convenience. The two
+# shapes whose tap would ASK (a colour choice, a charged battery — [method
+# _mana_ability_asks]) join a person's payment, their questions answered
+# by the plan or, paid by hand, asked and held ([method _payment_rows]).
+#
+# SIMPLIFIED (engine-wide, docs/ROADMAP.md): a COMPUTER seat's payment still
+# leaves those two shapes out of its plan — its payments are kept exactly
+# as they were measured (the brief of 2026-12-10), so a Fellwar Stone with
+# two colours on offer or a charged mana battery never pays a computer's
+# upkeep or "unless" cost, and the answer under-reports for it.
 
 ## Can [param pid] cover [param cost] right now? (Pure check — the hint
 ## for choose_yes_no offers, and the duel screen's activatable highlight.)
@@ -11837,7 +12154,10 @@ func try_pay(pid: int, cost: ManaCost, usage_keys: Array = [],
 	# (Fertile Ground's colour, Metalworker's count) is answered by this
 	# plan, never held — see [member _engine_paying].
 	_engine_paying += 1
-	for step in plan:
+	var walk: Array = plan.duplicate()
+	var taps := 0
+	while not walk.is_empty() and taps < PlayerCommand.MAX_TAPS:
+		var step: Array = walk.pop_front()
 		# Campaign fix-mana (2026-10-07, w1-1): covered already — a mana
 		# trigger the plan did not price (Mana Flare) made the rest, and
 		# every further tap would only float mana to burn.
@@ -11845,8 +12165,15 @@ func try_pay(pid: int, cost: ManaCost, usage_keys: Array = [],
 			break
 		if step[0] == null:
 			continue   # mana already floating — there is nothing to tap
-		if ManaPlanner.run_step(self, pid, step) != "":
+		taps += 1
+		# A person's charged battery (fpay P1(b)): the fewest counters that
+		# still let the rest pay, and the rest planned afresh after the tap.
+		var counted := _counted_step(pid, step, cost, usage_keys, excluded)
+		if ManaPlanner.run_step(self, pid, step if counted.is_empty() else counted) != "":
 			break   # the plan went stale — stop before tapping more
+		if not counted.is_empty():
+			var rest: Variant = _payment_plan(pid, cost, usage_keys, -1, excluded)
+			walk = rest if rest is Array else []
 	_engine_paying -= 1
 	if not players[pid].mana_pool.can_pay(cost, 0, usage_keys):
 		return false   # a tap trigger disturbed the pool — refuse safely
@@ -11889,37 +12216,154 @@ func _payment_plan(pid: int, cost: ManaCost, usage_keys: Array = [],
 ## The source rows a triggered payment may use ([method _payment_plan]'s,
 ## and the ones a seat choosing its own sources is offered — [method
 ## PlayerCommand.pay_by_hand]): every row [method ManaPlanner.sources]
-## lists, floating mana first, less the sources whose tap would ask.
+## lists, floating mana first — the plain rows, as the engine pays without
+## Sunglasses or a North Star charge — less, for a seat that is not asked,
+## the sources whose tap would ask ([method _mana_ability_asks]).
+##
+## A PERSON'S PAYMENT KEEPS THEM (campaign 2026-12-10, fpay P1(b)). Their
+## questions no longer need a hold the payment cannot give: a colour-choice
+## row names its colour to the tap ([method ManaPlanner.step_of]), which
+## then asks nothing; a charged battery is priced with its counters
+## ([method _counters_priced]) and its count is the plan's — the fewest that
+## still pay ([method _counted_step]) — or, paid by hand, the seat's, asked
+## as a question of the resolution and held ([method
+## PlayerCommand.pay_by_hand]). [method _asking_sources_join] says who.
 func _payment_rows(pid: int, viewer := -1, excluded: Dictionary = {}) -> Array:
 	var src: Array = []
+	var joins := _asking_sources_join(pid, viewer)
 	# [param excluded] (instance id -> true): sources this payment may not
 	# tap — the attackers an attack tax is paid for (review 2026-11-21).
-	for s in ManaPlanner.sources(self, pid, excluded, true, viewer):
+	for s in ManaPlanner.sources(self, pid, excluded, true, viewer, false):
 		if s[0] != null and _mana_ability_asks(s[0], int(s[1])):
-			continue
+			if not joins:
+				continue
+			s = _counters_priced(pid, s)
 		src.append(s)
 	return src
 
 
+## Do the sources whose tap would ask join [param pid]'s payment ([method
+## _payment_rows])? For a seat whose agent wants to be asked — a person:
+## the local player, a hotseat seat, a LAN guest — reading its own board
+## ([param viewer] -1 or [param pid]), never inside the computer's search
+## ([member undo_log]): exactly the seats whose taps the plan answers
+## ([method _plan_answers]). A computer seat's plans are untouched.
+func _asking_sources_join(pid: int, viewer := -1) -> bool:
+	if undo_log != null or (viewer >= 0 and viewer != pid) \
+			or pid < 0 or pid >= agents.size() or agents[pid] == null:
+		return false
+	return (agents[pid] as DecisionAgent).wants_to_be_asked()
+
+
+## Is [param inst]'s mana ability [param index], as [param pid] would
+## activate it, a "remove any number of counters" source with counters to
+## spend (the mana batteries, the storage lands)?
+func _counter_source(pid: int, inst: CardInstance, index: int) -> bool:
+	if inst == null or index < 0 or index >= inst.cur_mana_abilities.size():
+		return false
+	var ability := mana_ability_for(pid, inst, index)
+	return ability.any_number_counter_kind != "" and ability.bonus_per_counter > 0 \
+		and int(inst.counters.get(ability.any_number_counter_kind, 0)) > 0
+
+
+## Source row [param s] priced with every counter its source may spend: the
+## planner counts a battery as the one mana it always makes ([method
+## ManaPlanner.sources] — a storage land, which makes nothing without them,
+## it already counts with all). Any other row as it is.
+func _counters_priced(pid: int, s: Array) -> Array:
+	var inst: CardInstance = s[0]
+	var index := int(s[1])
+	if s.size() > 8 or not _counter_source(pid, inst, index):
+		return s
+	var ability := mana_ability_for(pid, inst, index)
+	if ability.amount_for(self, inst, pid) == 0:
+		return s
+	var row: Array = s.duplicate()
+	row[3] = int(row[3]) + int(inst.counters.get(ability.any_number_counter_kind, 0)) \
+		* ability.bonus_per_counter
+	return row
+
+
+## THE FEWEST COUNTERS (fpay P1(b)): how many counters [param inst]'s
+## ability [param index] spends so that it makes at least one mana and the
+## rest of [param rows] can still pay [param cost] once its mana floats —
+## every counter when no smaller count does. [param rows] are the payment's
+## ([method _payment_rows]); the source's own row in them is priced with
+## all its counters ([method _counters_priced]).
+func _fewest_counters(pid: int, inst: CardInstance, index: int, rows: Array,
+		cost: ManaCost, usage_keys: Array) -> int:
+	var ability := mana_ability_for(pid, inst, index)
+	var have := int(inst.counters.get(ability.any_number_counter_kind, 0))
+	var own: Array = []
+	var others: Array = []
+	for s in rows:
+		if s[0] != inst:
+			others.append(s)
+		elif own.is_empty() and int(s[1]) == index:
+			own = s
+	if own.is_empty():
+		return have
+	for count in have + 1:
+		var trial: Array = own.duplicate()
+		trial[3] = int(own[3]) - (have - count) * ability.bonus_per_counter
+		if int(trial[3]) <= 0:
+			continue
+		if not ManaPlanner.plan_from(others + ManaPlanner._row_as_floating(trial),
+				cost, 0, usage_keys).is_empty():
+			return count
+	return have
+
+
+## Plan step `[inst, index, -1, amount]` for [param inst]'s counter ability
+## [param index] spending [param count] counters: the amount is what the
+## tap makes, which [method tap_for_mana_as_planned] hands the count
+## question as the plan's answer.
+func _counter_step(pid: int, inst: CardInstance, index: int, count: int) -> Array:
+	var ability := mana_ability_for(pid, inst, index)
+	return [inst, index, -1, ManaPlanner.tap_amount(self, inst, ability, pid)
+		+ count * ability.bonus_per_counter]
+
+
+## [param step] of a PERSON's automatic payment ([method try_pay]) when its
+## source is a charged counter source: the step with the fewest counters
+## that still pay ([method _fewest_counters]), so the engine answering the
+## count for the seat ([method _plan_answers]) spends no more — a battery
+## with three counters pays {4} beside two lands with one. `[]` for every
+## other step and for every seat that is not asked; a step already counted
+## (four entries, [method PlayerCommand.pay_by_hand]) is left alone.
+func _counted_step(pid: int, step: Array, cost: ManaCost, usage_keys: Array,
+		excluded: Dictionary) -> Array:
+	if not _plan_answers(pid) or step.size() > 3 or step[0] == null \
+			or not _counter_source(pid, step[0], int(step[1])):
+		return []
+	var inst: CardInstance = step[0]
+	var index := int(step[1])
+	var count := _fewest_counters(pid, inst, index, _payment_rows(pid, -1, excluded),
+		cost, usage_keys)
+	return _counter_step(pid, inst, index, count)
+
+
 ## Would activating [param inst]'s mana ability [param index] put a
-## QUESTION to its controller? [method _payment_plan] leaves those sources
-## out, and this is the one rule it keeps of its own.
+## QUESTION to its controller? A COMPUTER seat's payment ([method
+## _payment_rows]) leaves those sources out, and this is the one rule it
+## keeps of its own; a person's keeps them (campaign 2026-12-10, fpay
+## P1(b) — [method _asking_sources_join]).
 ##
-## A triggered payment runs inside a resolution, and the COST hold that
-## catches such a question ([member _pending_action]) re-issues the mana
-## ability ALONE — the resolution it was nested in would be lost, the
-## trigger would already have destroyed the creature the mana was for, and
-## a seat that wants to be asked would be left holding a question about a
-## payment that no longer exists. Two shapes ask, both in
-## [method tap_for_mana]: a colour CHOICE (Fellwar Stone's census of what
-## an opponent's lands could make) and a mana battery with charge counters
-## on it, whose "how many" is announced with the activation (CR 601.2b).
+## Why they were left out: a triggered payment runs inside a resolution,
+## and the COST hold that catches such a question ([member _pending_action])
+## re-issues the mana ability ALONE — the resolution it was nested in would
+## be lost. Two shapes ask, both in [method tap_for_mana]: a colour CHOICE
+## (Fellwar Stone's census of what an opponent's lands could make) and a
+## "remove any number of counters" source with counters on it (the mana
+## batteries, the storage lands), whose "how many" is announced with the
+## activation (CR 601.2b). Neither question needs that hold any more: the
+## colour rides the plan step ([method ManaPlanner.step_of]) and the count
+## is the plan's answer for the seat ([method _counted_step]), or the
+## seat's own when it pays by hand, asked and held as a question of the
+## resolution ([method PlayerCommand.pay_by_hand]).
 ##
-## Six cards in the pool, and the cost is that the plan UNDER-reports them
-## — the safe direction, the one [method could_afford] already takes: a
-## board with nothing else keeps the answer 1997 gives for a source the
-## auto-tapper will not touch, which is to tap it by hand before the
-## trigger. A battery with no counters on it asks nothing and is planned
+## For the computer the plan still UNDER-reports them — the safe
+## direction. A battery with no counters on it asks nothing and is planned
 ## like any other source, and so is a Stone with ONE colour on offer —
 ## [method tap_for_mana] makes it without a question (2026-09-17).
 ##
@@ -11987,10 +12431,17 @@ func can_afford(pid: int, data: CardData, inst: CardInstance = null) -> bool:
 ## legal targets remain the caller's business. [param excluded] is the
 ## `Don't auto tap this card` set — see [method ManaPlanner.sources].
 ##
-## SIMPLIFIED: colour SUBSTITUTIONS (Sunglasses of Urza) and North Star's
-## any-type charge widen only the FLOATING half of the answer, because
-## `can_afford` is asked first and the planner models neither. It therefore
-## under-reports for those two cards and never over-reports, which is the
+## Colour SUBSTITUTIONS (Sunglasses of Urza) and North Star's any-type
+## charge reach both halves (campaign 2026-12-10, fpay P2): `can_afford`
+## spends the floating pool with them, and the planner lists an untapped
+## white source as red and, while a charge waits, every untapped source
+## as any colour for a spell ([method ManaPlanner._widened_spending]) —
+## the rows the auto-cast and the computer plan from too.
+##
+## SIMPLIFIED: mana ALREADY FLOATING keeps its own colour in the plan, so a
+## cost that needs a floating white to pay a red pip (or, under a charge,
+## floating mana to pay a pip of another colour) while an untapped source
+## pays the rest is still under-reported. Never over-reported, which is the
 ## safe direction for a highlight. (docs/ROADMAP.md)
 func could_afford(pid: int, data: CardData, excluded: Dictionary = {},
 		inst: CardInstance = null) -> bool:
@@ -12432,6 +12883,10 @@ func _run_item(item: StackItem) -> void:
 	# pre-flight probe, which runs only this, sees the same fallout.
 	_resolution_sba_hold += 1
 	_run_item_body(item)
+	# The resolution's damage was ONE event: its prevention riders run now,
+	# before its state-based check (CR 615.5, [method queue_shield_rider]).
+	if not _shield_riders.is_empty():
+		_run_shield_riders()
 	_resolution_sba_hold = maxi(_resolution_sba_hold - 1, 0)
 	if _resolution_sba_hold == 0:
 		check_state_based_actions()
@@ -13276,6 +13731,16 @@ func _replay_cost_action(action: Dictionary) -> String:
 			_land_pending_damage()
 			return ""
 		"draw_step":
+			# A POTENTIAL DRAW's held question (RulesOptions.potential_draws):
+			# nothing had been drawn, so the same one is taken again with
+			# the answers parked — a click as a click, the step's end as
+			# the step's end.
+			match String(action.get("potential", "")):
+				"click":
+					return draw_potential(int(action["pid"]))
+				"auto":
+					_owed_potential_draw()
+					return ""
 			# The draw step's held question (Pack 10 E11): nothing of the
 			# step had happened, so it is entered again with the answers
 			# parked — it may hold on the next question.
@@ -13976,13 +14441,20 @@ func _move_to_graveyard(inst: CardInstance, died: bool,
 	# Illusionary Mask) and neither has one that lost them (Titania's Song,
 	# the same flag) — so either simply dies.
 	var own_replacements := not inst.face_down and not inst.cur_abilities_silenced
+	# CR 616.1 (campaign 2026-12-10, freplace R2): when the creature's own
+	# replacement below AND an exile replacement (Disintegrate's, Forbidden
+	# Crypt's) would both apply, its CONTROLLER chooses which applies first
+	# — "Which replacement applies to Firestorm Phoenix first?", held for a
+	# person, the hint (the computer's answer) keeping the card. True: its
+	# own applies ([DyingReplacements]).
+	var keep_card := died and own_replacements and DyingReplacements.keeps_card(self, inst)
 	# "If this creature would die, return it to its owner's hand instead"
 	# (Firestorm Phoenix) — a replacement effect, so no dies-trigger fires.
 	# A TOKEN copy too (the bug campaign c12, h3-11): "this creature" is
 	# the token, so it goes to the hand and there ceases to exist (CR
 	# 111.7, [method _return_from_battlefield]) — it never dies. Until then
 	# tokens were left out, so a token Phoenix died and fed a Grim Feast.
-	if died and own_replacements and inst.data.dies_returns_to_hand:
+	if keep_card and inst.data.dies_returns_to_hand:
 		log_line("%s returns to its owner's hand instead of dying" % inst.data.card_name)
 		return_to_hand(inst)
 		if inst.data.dies_to_hand_locks and inst.zone == Mtg.Zone.HAND:
@@ -13992,19 +14464,18 @@ func _move_to_graveyard(inst: CardInstance, died: bool,
 	# replacement, so no dies-trigger fires and nothing hits a graveyard.
 	# A TOKEN too (bug hunt 2026-10-21, handover): it is exiled, then
 	# ceases to exist (CR 111.7, [method exile_permanent]); until then it
-	# was let die, and its dies-triggers fired.
-	if died and inst.exile_instead_of_dying:
+	# was let die, and its dies-triggers fired. Not when the creature's own
+	# replacement was chosen first (a Gravebane Zombie's library, below).
+	if died and inst.exile_instead_of_dying and not keep_card:
 		log_line("%s is exiled instead of dying" % inst.data.card_name)
 		exile_permanent(inst)
 		return
 	# "If this creature would die, put it on top of its owner's library
-	# instead" (Gravebane Zombie, CR 614.1) — no dies-trigger either.
-	# SIMPLIFIED (docs/ROADMAP.md, "Two dying-card replacements"): with a
-	# Forbidden Crypt also applying, the card's own replacement is applied
-	# without asking (CR 616.1 lets its controller choose; this order keeps
-	# the card). A token copy is replaced too and ceases to exist on the
-	# library (CR 111.7; h3-11, as the Phoenix above).
-	if died and own_replacements and inst.data.dies_to_library_top:
+	# instead" (Gravebane Zombie, CR 614.1) — no dies-trigger either. With
+	# an exile replacement also applying, its controller chose (above). A
+	# token copy is replaced too and ceases to exist on the library (CR
+	# 111.7; h3-11, as the Phoenix above).
+	if keep_card and inst.data.dies_to_library_top:
 		log_line("%s goes on top of its owner's library instead of dying" % inst.data.card_name)
 		return_permanent_to_library_top(inst)
 		return
@@ -15063,6 +15534,7 @@ func end_simultaneous() -> void:
 	if _defer_depth == 0:
 		_flush_damage_received()   # one "is dealt damage" event per victim
 		_flush_damage_dealt()   # one "deals damage" event per source (h3-8)
+		_end_damage_event()   # the event's prevention riders, before the sweep (CR 615.5)
 		_defer_state_based_actions = false
 		_rec(self, &"_departure_batch")
 		_departure_batch = []
@@ -15115,6 +15587,74 @@ func _death_listener_snapshot() -> Array[Dictionary]:
 			if t.listens(Mtg.EventType.DIES) or t.listens(Mtg.EventType.LEAVES_BATTLEFIELD): triggers.append(t)
 		if not triggers.is_empty(): rows.append({"source": i, "pid": i.controller_id, "stamp": i.layer_timestamp, "triggers": triggers})
 	return rows
+
+
+## The phase-out look-back of one phasing event ([member _phase_out_batch];
+## CR 603.10a), taken BEFORE it moves anything: every permanent on the
+## battlefield with a `PHASED_OUT` trigger, in [method
+## _death_listener_snapshot]'s row shape, and the ids of [param arriving],
+## the permanents that phase in in this event. `{}` when nothing listens —
+## on the battlefield (the index says so in one lookup) or arriving (a
+## listener phasing in must be kept from hearing the event).
+func _phase_out_listener_snapshot(arriving: Array[CardInstance]) -> Dictionary:
+	all_battlefield()   # refreshes the index below if it is stale
+	var arriving_listens := false
+	for inst in arriving:
+		for t in inst.data.triggered_abilities + inst.cur_triggered_abilities:
+			if (t as TriggeredAbility).listens(Mtg.EventType.PHASED_OUT):
+				arriving_listens = true
+	if not _trigger_index.has(Mtg.EventType.PHASED_OUT) and not arriving_listens:
+		return {}
+	var rows: Array[Dictionary] = []
+	for i in all_battlefield():
+		var triggers: Array[TriggeredAbility] = []
+		for t in i.cur_triggered_abilities:
+			if i.cur_abilities_silenced and trigger_silenced(i, t): continue
+			if t.listens(Mtg.EventType.PHASED_OUT): triggers.append(t)
+		if not triggers.is_empty(): rows.append({"source": i, "pid": i.controller_id, "stamp": i.layer_timestamp, "triggers": triggers})
+	if rows.is_empty() and not arriving_listens:
+		return {}
+	var arrived := {}
+	for inst in arriving:
+		arrived[inst.id] = true
+	return {"rows": rows, "arrived": arrived}
+
+
+## [method dispatch_event]'s half of the phase-out look-back for seat
+## [param pid]: a permanent that phased IN in this event is no listener
+## (it was not there before it) — dropped from [param listeners].
+func _drop_phase_arrivals(listeners: Array[CardInstance]) -> void:
+	var arrived: Dictionary = _phase_out_batch.get("arrived", {})
+	if arrived.is_empty():
+		return
+	for i in range(listeners.size() - 1, -1, -1):
+		if arrived.has(listeners[i].id):
+			listeners.remove_at(i)
+
+
+## And the other half: the permanents of seat [param pid] that were there
+## before the event and are no longer on the battlefield arrays — the ones
+## phasing out with this one, or one a state-based action took in between —
+## hear it with the triggers they had then (CR 603.10a). The departing
+## permanent itself ([param also_listen]) and every present listener were
+## offered it already.
+func _offer_phase_look_back(pid: int, listeners: Array[CardInstance],
+		also_listen: CardInstance, event: GameEvent) -> void:
+	for row in _phase_out_batch.get("rows", []):
+		var inst: CardInstance = row.source
+		if int(row.pid) != pid or inst == also_listen or listeners.has(inst):
+			continue
+		for trig in row.triggers:
+			if not trig.matches(self, inst, event):
+				continue
+			var item := StackItem.new()
+			item.kind = Mtg.StackKind.TRIGGER
+			item.card = inst
+			item.controller = pid
+			item.trigger = trig
+			item.event = event
+			item.description = "%s — %s" % [inst.data.card_name, trig.text]
+			_push_trigger(item)
 
 
 func check_state_based_actions() -> void:
@@ -15325,10 +15865,18 @@ func _sweep_state_based_actions() -> void:
 				var host := find_instance(inst.attached_to)
 				if inst.data.aura_graveyard_entry and not inst.memory.get("raised", false) and aura_can_enchant(inst, host):
 					continue
+				# CR 704.3: each clause below first asks whether another Aura
+				# is illegal too — then they go TOGETHER ([method
+				# _shed_illegal_auras_together]): two "can't be enchanted by
+				# other Auras" on one host bar each other, and shedding one
+				# first made the other legal again. One alone goes as before.
 				# is_present: an Aura left behind by a host that phased out
 				# (it couldn't ride along) is attached to something that is
 				# treated as though it doesn't exist (CR 702.26b, 704.5m).
 				if not is_present(host):
+					if _shed_illegal_auras_together(inst):
+						acted = true
+						break
 					log_line("%s is no longer attached and is put into the graveyard" % inst.data.card_name)
 					_move_to_graveyard(inst, false)
 					acted = true
@@ -15348,6 +15896,9 @@ func _sweep_state_based_actions() -> void:
 				# Aura; [method aura_barred_by_another]).
 				if (not inst.data.aura_reanimates and not aura_can_enchant(inst, host)) \
 						or aura_barred_by_another(inst, host):
+					if _shed_illegal_auras_together(inst):
+						acted = true
+						break
 					log_line("%s can no longer enchant %s and is put into the graveyard" % [
 						inst.data.card_name, host.data.card_name])
 					# Journaled FIRST (campaign 2026-10-12 b3-1): an AI search
@@ -15369,6 +15920,9 @@ func _sweep_state_based_actions() -> void:
 				# (CardData.self_protection_mask, still read by the AI) let it
 				# ride out every source of its colour.
 				if (host.protection_apart_from(inst.id) & inst.cur_colors) != 0:
+					if _shed_illegal_auras_together(inst):
+						acted = true
+						break
 					log_line("%s falls off %s (protection)" % [
 						inst.data.card_name, host.data.card_name])
 					_rec(host, &"attachments")   # b3-1, as above
@@ -15427,6 +15981,75 @@ func _check_state_triggers() -> void:
 				item.event = event
 				item.description = "%s — %s" % [inst.data.card_name, trig.text]
 				_push_trigger(item)
+
+
+## EVERY ILLEGAL AURA AT ONCE (CR 704.3, 704.5m; campaign 2026-12-10,
+## freplace R4): when [param first] is illegal and at least one other Aura
+## of the state-based watch is too, put them all into their owners'
+## graveyards as ONE batch — the death listeners' snapshot and the held
+## recalculation the world rule's batch uses — and return true. Two "can't
+## be enchanted by other Auras" on one host (Anti-Magic Aura, Consecrate
+## Land) bar each other: the sweep used to shed one, recompute, and find the
+## other legal again (the 2026-10-21 hunt). False, touching nothing, when
+## [param first] is legal or the only illegal one: the sweep's own clauses
+## then go on exactly as before.
+func _shed_illegal_auras_together(first: CardInstance) -> bool:
+	if _aura_shed_reason(first).is_empty():
+		return false
+	var shed: Array = []
+	for inst in _sba_watch:
+		if inst.zone != Mtg.Zone.BATTLEFIELD or not inst.is_aura():
+			continue
+		var reason := _aura_shed_reason(inst)
+		if not reason.is_empty():
+			shed.append([inst, reason])
+	if shed.size() < 2:
+		return false
+	_rec(self, &"_departure_batch")
+	_departure_batch = _death_listener_snapshot()
+	_hold_departures()
+	for row in shed:
+		var aura: CardInstance = row[0]
+		var reason: Dictionary = row[1]
+		if aura.zone != Mtg.Zone.BATTLEFIELD:
+			continue
+		log_line(String(reason["line"]))
+		var host := find_instance(aura.attached_to)
+		if bool(reason["detach"]) and host != null:
+			_rec(host, &"attachments")   # journaled first (b3-1)
+			host.attachments.erase(aura.id)
+		_move_to_graveyard(aura, false)
+	_release_departures()
+	_rec(self, &"_departure_batch")
+	_departure_batch = []
+	return true
+
+
+## Why the state-based check would put the Aura [param inst] into its
+## owner's graveyard right now — `{"line": the log line, "detach": whether
+## it is taken off its host first}` — or `{}` when it is legal. PURE; the
+## same three tests, in the same order and words, as the Aura clauses of
+## [method _sweep_state_based_actions] (keep them in step): no host present
+## (CR 704.5m), a host it can no longer enchant or is barred from by
+## another Aura (CR 303.4d), a host with protection from its color (CR
+## 702.16d) — and the same exemption for a raised Animate Dead-kind.
+func _aura_shed_reason(inst: CardInstance) -> Dictionary:
+	if not inst.is_aura():
+		return {}
+	var host := find_instance(inst.attached_to)
+	if inst.data.aura_graveyard_entry and not inst.memory.get("raised", false) and aura_can_enchant(inst, host):
+		return {}
+	if not is_present(host):
+		return {"line": "%s is no longer attached and is put into the graveyard" % inst.data.card_name,
+			"detach": false}
+	if (not inst.data.aura_reanimates and not aura_can_enchant(inst, host)) \
+			or aura_barred_by_another(inst, host):
+		return {"line": "%s can no longer enchant %s and is put into the graveyard" % [
+			inst.data.card_name, host.data.card_name], "detach": true}
+	if (host.protection_apart_from(inst.id) & inst.cur_colors) != 0:
+		return {"line": "%s falls off %s (protection)" % [inst.data.card_name, host.data.card_name],
+			"detach": true}
+	return {}
 
 
 ## World-rule helper (CR 704.5k): if 2+ WORLD permanents are on the
@@ -15903,6 +16526,8 @@ func dispatch_event(type: int, data: Dictionary, also_listen: CardInstance = nul
 	all_battlefield()
 	var delayed_listen := _delayed_listens(type)
 	var death_batch := type in [Mtg.EventType.DIES, Mtg.EventType.LEAVES_BATTLEFIELD] and not _departure_batch.is_empty()
+	# The phase-out look-back (CR 603.10a; [member _phase_out_batch]).
+	var phase_batch := type == Mtg.EventType.PHASED_OUT and not _phase_out_batch.is_empty()
 	if also_listen == null and not delayed_listen and not death_batch and not _trigger_index.has(type):
 		# No battlefield listener: the graveyard triggers alone, APNAP.
 		for seat in [active_player, opponent_of(active_player)]:
@@ -15938,6 +16563,8 @@ func dispatch_event(type: int, data: Dictionary, also_listen: CardInstance = nul
 		var listeners: Array[CardInstance] = players[pid].battlefield.duplicate()
 		if departed_seat == pid and not listeners.has(also_listen):
 			listeners.append(also_listen)
+		if phase_batch:
+			_drop_phase_arrivals(listeners)
 		for inst in listeners:
 			# The LIVE list: printed triggers plus whatever a static
 			# granted (Energy Flux's tax rides on each artifact). A
@@ -15994,6 +16621,8 @@ func dispatch_event(type: int, data: Dictionary, also_listen: CardInstance = nul
 					item.event = event
 					item.description = "%s — %s" % [inst.data.card_name, trig.text]
 					_push_trigger(item)
+		if phase_batch:
+			_offer_phase_look_back(pid, listeners, also_listen, event)
 		if delayed_listen:
 			_dispatch_delayed(pid, event)
 
@@ -17107,9 +17736,89 @@ func _open_priority() -> void:
 	# nobody has had priority since. A no-op unless the fork is on and a
 	# seat asked for the window.
 	_maybe_open_damage_window()
+	# THE 1997 COMBAT'S MISSING WINDOWS (RulesOptions.no_window_after_combat_damage):
+	# after combat damage and at the end of combat, nobody receives it.
+	if _pass_closed_combat_window():
+		return
 	priority_player = active_player
 	_passes = 0
 	_emit_state()
+
+
+## Is this a moment the 1997 combat gave NO window in — after first-strike
+## or normal combat damage, outside the damage prevention and regeneration
+## steps, or at the end of combat — with
+## [member RulesOptions.no_window_after_combat_damage] on? (`Duel.hlp`,
+## Damage Dealing: *"Once damage dealing has begun, no player can use fast
+## effects until combat has ended"*; *"Neither player can do anything
+## during this step."*)
+func _combat_window_closed() -> bool:
+	if not rules.no_window_after_combat_damage or game_over:
+		return false
+	if awaiting_damage_prevention or awaiting_regeneration or awaiting_choice != null \
+			or awaiting_damage_assignment or awaiting_attackers or awaiting_blockers \
+			or awaiting_discard:
+		return false
+	match current_step():
+		Mtg.Step.FIRST_STRIKE_DAMAGE, Mtg.Step.COMBAT_DAMAGE, Mtg.Step.COMBAT_END:
+			return true
+	return false
+
+
+## The closed moment's loop is running ([method _pass_closed_combat_window]);
+## and a priority it was meant to open came back to it closed again.
+## Transient: both are false again before the loop's call returns.
+var _passing_closed_window := false
+var _closed_window_again := false
+
+
+## THE MOMENT NOBODY RECEIVES PRIORITY IN (the rules-engine campaign of
+## 2026-12-10, fphase T4) — called where [method _open_priority] would hand
+## priority to the active player. True when it took the moment instead:
+## whatever waits on the stack resolves, top first, exactly as if every
+## player had passed (CR 117.4) — so what triggered after the damage or at
+## the end of combat still happens, its targets and its questions asked as
+## always, but nobody can answer it — and with the stack empty the step
+## ends through [method _advance_step], so the pools, mana burn and the
+## 1997 life check keep their boundaries. ONE LOOP, not a recursion: the
+## priority each resolution or step would open comes back here
+## ([member _closed_window_again]), so a long chain of triggers cannot
+## deepen the call stack. A question a person must answer holds the loop
+## where it is ([member awaiting_choice]); the answer resumes it through
+## [method _open_priority]. The computer and a person are treated alike.
+func _pass_closed_combat_window() -> bool:
+	if not _combat_window_closed():
+		return false
+	if _passing_closed_window:
+		_closed_window_again = true
+		return true
+	_passing_closed_window = true
+	_rec(self, &"priority_player")
+	_rec(self, &"_passes")
+	priority_player = active_player
+	_passes = 0
+	# A safety net, not a design: the loop limit (LOOP_LIMIT) ends any
+	# chain of triggers long before this. Past it, the window is given.
+	var guard := 0
+	while guard < 4 * LOOP_LIMIT:
+		guard += 1
+		_closed_window_again = false
+		if stack.is_empty():
+			_advance_step()
+		else:
+			_resolve_top()
+		if not _closed_window_again or game_over:
+			break
+		if not _combat_window_closed():
+			break
+	var still_closed := _closed_window_again and not game_over
+	_passing_closed_window = false
+	_closed_window_again = false
+	if still_closed:
+		priority_player = active_player
+		_passes = 0
+	_emit_state()
+	return true
 
 
 ## What happens as ANY step is left, the last step of the turn included:
@@ -17180,6 +17889,9 @@ func _close_step_boundary() -> void:
 ## Advance to the next step; runs turn-based actions and grants priority
 ## (or auto-advances for steps that have none — untap, cleanup).
 func _advance_step() -> void:
+	# The 1997 potential draw: the draw step does not end while one waits.
+	if _owed_potential_draw():
+		return
 	_rec_turn()   # the search journal, if one is running (see TURN_FIELDS)
 	_close_step_boundary()
 	if game_over:
@@ -17312,7 +18024,10 @@ func _phase_ends_now() -> bool:
 ## "skip" ends the asking, because a turn once skipped is no longer
 ## beginning and no further replacement can apply to it (CR 616.1;
 ## Duel.hlp: "You cannot untap multiple Time Vaults by skipping the same
-## turn"). The heuristic's answer is the 1997 one: skip one turn in five
+## turn"). The untap the skip pays for is the first thing of the next turn
+## that actually occurs (CR 614.10b, [method _untap_after_skipped_turn]),
+## run below once this turn is past its skips. The heuristic's answer is
+## the 1997 one: skip one turn in five
 ## (`card_time_vault`, 0x420280 — decompiled), rolled on game.rng so a
 ## seeded duel repeats it. A Titania's Song has silenced the clause.
 ##
@@ -17349,13 +18064,23 @@ func _begin_turn() -> bool:
 		# answer, and a roll above the hold moved game.rng once per re-run
 		# — a seeded duel would then roll a different stream depending on
 		# whether a human sat here (CONTRIBUTING.md rule 7; 2026-09-02).
-		var hint := 1 if rng.randi() % 5 == 0 else 0
+		# A Vault whose untap an earlier skip already owes (the turn after
+		# a skipped extra turn is the same player's) is still tapped and
+		# still asks (CR 614.10b — the untap waits for a turn that occurs),
+		# but skipping again would bank nothing: the hint plays, unrolled.
+		var hint := 0 if _untap_owed(inst) else (1 if rng.randi() % 5 == 0 else 0)
 		q.hint = hint
 		if _ask_turn_option(pid, name, labels, q.prompt, hint) != 1:
 			continue
-		untap_permanent(inst)
+		# "Skip that turn instead. If you do, untap this artifact" — in that
+		# order: the untap is the first thing of the next turn that actually
+		# occurs (CR 614.10b), not an event of the turn being skipped (the
+		# campaign of 2026-12-10; it used to untap first).
+		_rec(self, &"_untaps_after_skip")
+		_untaps_after_skip.append({"id": inst.id, "stamp": inst.layer_timestamp})
 		_skip_turn()
 		return false
+	_untap_after_skipped_turn()
 	_release_hand_locks(pid)   # "until your next turn" — it is here
 	for entry in next_turn_statics.duplicate():
 		# pid -1: "next turn" whoever's it is — the first turn that actually
@@ -17415,6 +18140,48 @@ static func _extra_turn_lose(g: MtgGame, s: CardInstance, e: GameEvent) -> void:
 func _skip_turn() -> void:
 	log_line("%s skips the turn" % players[active_player].player_name)
 	_next_turn()
+
+
+## The action a skipped turn's replacement owes AFTER the skip — Time
+## Vault's "If you do, untap this artifact" ([member _untaps_after_skip]):
+## CR 614.10b makes it the first thing of the next turn that actually
+## occurs, so [method _begin_turn] runs this once that turn has passed its
+## own skips, before its untap step. A turn skipped in between carries it
+## on (CR 614.10a). Only the same Vault, still there (CR 400.7, 702.26b).
+func _untap_after_skipped_turn() -> void:
+	if _untaps_after_skip.is_empty():
+		return
+	_rec(self, &"_untaps_after_skip")
+	var due := _untaps_after_skip.duplicate()
+	_untaps_after_skip.clear()
+	# Nobody has priority before the upkeep: what the untap triggers waits
+	# for the upkeep's batch with the untap step's own (CR 503.1a).
+	_freeze_stack()
+	for entry in due:
+		var vault := find_instance(int(entry.get("id", -1)))
+		if is_present(vault) and vault.layer_timestamp == int(entry.get("stamp", -1)):
+			untap_permanent(vault)
+
+
+## Does an earlier skipped turn already owe [param inst] its untap
+## ([member _untaps_after_skip])?
+func _untap_owed(inst: CardInstance) -> bool:
+	for entry in _untaps_after_skip:
+		if int(entry.get("id", -1)) == inst.id \
+				and int(entry.get("stamp", -1)) == inst.layer_timestamp:
+			return true
+	return false
+
+
+## Public, for a seat answering "Skip this turn to untap [param card_name]?":
+## does a skipped turn already owe the untap of [param pid]'s permanent of
+## that name? Then a second skip banks nothing (public: the skip and the
+## tapped permanent are on the table).
+func untap_owed_after_skip(pid: int, card_name: String) -> bool:
+	for inst in players[pid].battlefield:
+		if inst.data.card_name == card_name and _untap_owed(inst):
+			return true
+	return false
 
 
 func skip_untap_during_next_step(inst: CardInstance, pid: int) -> void:
@@ -17613,7 +18380,7 @@ const TRIGGER_ORDER_PROMPT := "Which of your triggered abilities resolves first?
 ## priority; the order in which they triggered doesn't matter." The untap
 ## step froze the stack ([method _run_untap_step]); everything that
 ## triggered since — the untap step's phase-ins and untaps, the upkeep's
-## own triggers, anything a state-based action or a glyph tick raised on
+## own triggers, anything a state-based action raised on
 ## the way — waits in [member _waiting_triggers] and goes on here as ONE
 ## batch: the active player's first, then the other's (APNAP, CR 603.3b),
 ## each player putting their own on in the order THEY choose — Warping
@@ -18300,28 +19067,17 @@ func _enter_step(index: int) -> void:
 						_rec(card, &"exile_play_until_upkeep_of")
 						card.exile_playable_by = -1
 						card.exile_play_until_upkeep_of = -1
-			# "Until your next upkeep" ends HERE (CR 611.2b) — before the
-			# glyph tick and before any upkeep trigger goes on the stack,
+			# "Until your next upkeep" ends HERE (CR 611.2b) — before any
+			# upkeep trigger goes on the stack,
 			# so an artifact Xenic Poltergeist animated last turn is a
 			# plain artifact again by the time anything can look at it.
 			continuous.expire_upkeep_of(active_player)
 			_expire_damage_effects_upkeep_of(active_player)
 			recalculate()
 			check_state_based_actions()
-			# "At the beginning of your upkeep, remove a glyph counter from
-			# this creature" (Glyph of Delusion). A turn-based tick, so it
-			# needs no permanent to carry the granted ability.
-			for inst in players[active_player].battlefield:
-				var glyphs: int = int(inst.counters.get("glyph", 0))
-				if glyphs <= 0 or not glyph_holds(inst):
-					continue
-				_rec(inst, &"counters")
-				if glyphs == 1:
-					inst.counters.erase("glyph")
-				else:
-					inst.counters["glyph"] = glyphs - 1
-				log_line("%s loses a glyph counter" % inst.data.card_name)
-				_counter_removal_event(inst, "glyph", 1)
+			# (Glyph of Delusion's "at the beginning of your upkeep, remove a
+			# glyph counter" is a granted triggered ability since 2026-12-10,
+			# cards/sets/leg/glyph_of_delusion.gd — no longer a tick here.)
 			# ECHO'S CLOCK (CR 702.30a, Pack 10 E1): this upkeep has begun.
 			# Counted HERE, after the "until your next upkeep" expiries
 			# above: a permanent those hand back now came under its
@@ -18342,6 +19098,7 @@ func _enter_step(index: int) -> void:
 			# Crypt) is HELD for a human seat like the untap step's — the
 			# step is probed first and re-run once the answer is parked.
 			_begin_cost_choices()
+			_clear_potential_draws(active_player)
 			if _hold_draw_step(active_player):
 				return
 			var outer_turn := _turn_source
@@ -19614,14 +20371,16 @@ func licid_rewrite(inst: CardInstance, values: CardData) -> CardData:
 ## state-based action puts into the graveyard (CR 704.5m). Returns true
 ## when it is attached to [param host].
 ##
-## SIMPLIFIED (the engine-wide CR 613 entry, docs/ROADMAP.md): CR 613.7e
-## gives an Aura a NEW timestamp when it becomes attached; the licid keeps
-## the one it entered with, because [member CardInstance.layer_timestamp]
-## is also this engine's object identity (control rows, cost records,
-## Animate Dead's raise) — as for every Aura moved after it entered. Its
-## grants are ordered against another source's timestamped layer-6 change
-## by its entry. (Under Humility a creature licid has no ability to
-## activate, so Humility itself never meets the gap.)
+## CR 613.7e gives an Aura a NEW timestamp when it becomes attached, and
+## the attached licid gets one ([member CardInstance.attachment_timestamp],
+## campaign 2026-12-10): its grants are ordered against another source's
+## timestamped change by the moment it became attached — a Gliding Licid
+## attached after a Gravity Sphere entered gives its creature flying. Its
+## identity ([member CardInstance.layer_timestamp] — control rows, cost
+## records, Animate Dead's raise) keeps the moment it entered. Its control
+## effect (Dominating Licid) is registered as the newest one when it
+## attaches ([code]ControlLayers.refresh[/code]), which is CR 613.7e for
+## layer 2 already.
 func become_licid_aura(licid: CardInstance, host: CardInstance,
 		end_cost: ManaCost = null) -> bool:
 	if licid == null or not is_present(licid):
@@ -19653,7 +20412,9 @@ func become_licid_aura(licid: CardInstance, host: CardInstance,
 		and aura_can_enchant(licid, host)
 	if attached:
 		_rec(host, &"attachments")
+		_rec(licid, &"attachment_timestamp")
 		licid.attached_to = host.id
+		licid.attachment_timestamp = continuous.next_timestamp()   # CR 613.7e
 		host.attachments.append(licid.id)
 		log_line("%s becomes an Aura attached to %s" % [licid.data.card_name,
 			host.data.card_name], licid)
@@ -20824,13 +21585,15 @@ static func trigger_silenced(inst: CardInstance, trig: TriggeredAbility) -> bool
 	return inst.data.triggered_abilities.has(trig)
 
 
-## Does [param inst] still have Glyph of Delusion's two granted abilities
-## ("doesn't untap … if it has a glyph counter on it", "at the beginning of
-## your upkeep, remove a glyph counter") — that is, does it carry glyph
-## counters and has no "loses all abilities" newer than the grant stripped
-## it (CR 613.7: a Humble or a Humility after the Glyph takes both; one
-## before it leaves the grant alone)? The grant's timestamp is
-## `memory["glyph_ts"]`, stamped as the counters are put on.
+## Does [param inst] still have Glyph of Delusion's granted untap lock
+## ("doesn't untap … if it has a glyph counter on it") — that is, does it
+## carry glyph counters and has no "loses all abilities" newer than the
+## grant stripped it (CR 613.7: a Humble or a Humility after the Glyph takes
+## it; one before it leaves the grant alone)? The grant's timestamp is
+## `memory["glyph_ts"]`, stamped as the counters are put on. (Its other
+## ability, the upkeep removal, is a granted trigger at the same timestamp
+## since 2026-12-10, cards/sets/leg/glyph_of_delusion.gd, stripped by the
+## layer-6 pass itself.)
 func glyph_holds(inst: CardInstance) -> bool:
 	if int(inst.counters.get("glyph", 0)) <= 0:
 		return false

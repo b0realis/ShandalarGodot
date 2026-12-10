@@ -139,18 +139,41 @@ static func _curiosity(g: MtgGame, s: CardInstance, _e: GameEvent) -> void:
 
 # ----------------------------------------------------------- Dizzying Gaze --
 
-## "Enchanted creature deals 1 damage to target creature with flying." The
-## creature the Aura enchanted when the ability was activated deals it — as
-## it last existed if it has left since (CR 608.2h).
+## "Enchanted creature deals 1 damage to target creature with flying."
+## "Enchanted creature" is read as the ability resolves (CR 608.2h), the
+## engine's model for every Aura ability that names it (Disappear,
+## uds/_auras.gd; the licids' _nurture; mir/_auras.gd paid_host): while this
+## is still the Aura that was activated, the creature it enchants NOW (an
+## Enchantment Alteration in response moved it — the new host deals the
+## damage; phased out with its host, it enchants nothing, CR 702.26b); once
+## the Aura has left, the creature it enchanted as it last existed, and only
+## while that is still the same object on the battlefield (CR 400.7). An
+## Aura whose host left first was attached to nothing as it went (CR
+## 704.5m), so a host that died in response deals nothing, and neither does
+## the card that came back as a new object (the campaign of 2026-12-10:
+## until then the activation's host was kept by its id alone).
 class GazeDamage extends DamageEffect:
 	func _init() -> void:
 		super(1)
 		target_creature("target creature with flying", _flier)
 	static func _flier(i: CardInstance) -> bool: return i.has_keyword(Mtg.Keyword.FLYING)
-	func resolve(g: MtgGame, _s: CardInstance, _pid: int, t: TargetRef, _x := 0) -> void:
-		var creature := g.find_instance(int(g.cost_paid("_source_attached_to", -1)))
+	func resolve(g: MtgGame, s: CardInstance, _pid: int, t: TargetRef, _x := 0) -> void:
+		var creature := _enchanted_creature(g, s)
 		if creature == null or t == null: return
 		g.deal_damage(creature, t, amount)
+	static func _enchanted_creature(g: MtgGame, s: CardInstance) -> CardInstance:
+		var paid_id := int(g.cost_paid("_source_attached_to", -1))
+		var here := s.zone == Mtg.Zone.BATTLEFIELD \
+			and s.layer_timestamp == int(g.cost_paid("_source_timestamp", -1))
+		# Left after the activation: its departure recorded what it enchanted.
+		var id := s.attached_to if here else s.last_attached_to
+		if not here and id == -1: id = paid_id
+		var host := g.find_instance(id)
+		if not g.is_present(host) or not host.is_creature(): return null
+		# The activation's host is stamp-checked: still that object (CR 400.7).
+		if id == paid_id and host.layer_timestamp != int(g.cost_paid("_source_attached_timestamp", -2)):
+			return null
+		return host
 	func describe() -> String:
 		return "enchanted creature deals 1 damage to target creature with flying"
 

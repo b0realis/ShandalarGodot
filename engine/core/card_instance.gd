@@ -143,6 +143,27 @@ var attachments: Array[int] = []
 ## number counts in.
 var layer_timestamp: int = 0
 
+## CR 613.7e — "An Aura, Equipment, or Fortification receives a new
+## timestamp each time it becomes attached to an object": that timestamp,
+## from the same clock, or -1 while this permanent has had none since it
+## entered (campaign 2026-12-10). A licid that becomes an Aura ([method
+## MtgGame.become_licid_aura]), an Aura moved to another object ([method
+## MtgGame.move_aura] — Enchantment Alteration, Kudzu, Crown of the Ages)
+## and an enchantment that becomes an Aura attached to a creature ([method
+## MtgGame.become_aura], Necromancy) are stamped here. It is a LAYER-ORDER
+## timestamp only ([method order_timestamp]): [member layer_timestamp]
+## stays the object's identity — control rows, cost records, Animate
+## Dead's raise all key on it — and does not move. Cleared with the rest of
+## the battlefield state.
+var attachment_timestamp: int = -1
+
+
+## The timestamp the CR 613 layer passes order this permanent's static
+## effects by (CR 613.7a, 613.7e): its newest attachment's, else its
+## entry's.
+func order_timestamp() -> int:
+	return attachment_timestamp if attachment_timestamp >= 0 else layer_timestamp
+
 ## Distinguish successive graveyard objects of the same physical card
 ## (CR 400.7). A delayed exile must not follow a Regrowth and rediscard.
 var graveyard_entry: int = 0
@@ -1123,7 +1144,8 @@ func reset_characteristics() -> void:
 		cur_abilities_silenced = true
 
 
-## CR 613 layer 3, applied right after the printed values are restored.
+## CR 613 layer 3, applied right after the printed values are restored —
+## in dependency order ([method _text_change_order], CR 613.8).
 func _apply_text_changes() -> void:
 	# A colour word lives in the TEXT, so only the printed protection is
 	# rewritten; a protection another effect granted with no duration
@@ -1131,7 +1153,7 @@ func _apply_text_changes() -> void:
 	# colour (CR 612.3 — gap review 2026-11-10, r2-7). It is OR'd back after.
 	var worded := data.protection_from
 	var rewords := false
-	for change in text_changes:
+	for change in _text_change_order(_text_words(data.protection_from)):
 		match String(change["kind"]):
 			"land_type":
 				var from_type := String(change["from"])
@@ -1197,10 +1219,109 @@ func _apply_text_changes() -> void:
 ## colour-word change can reach; gap review 2026-11-10 (r2-7).
 func text_protection() -> int:
 	var worded := data.protection_from
-	for change in text_changes:
+	var words := {"land_type": [], "color_word": worded, "mana_color": []}
+	for change in _text_change_order(words):
 		if String(change["kind"]) == "color_word":
 			worded = _reworded(worded, change)
 	return worded
+
+
+## CR 613.8 IN LAYER 3 (campaign 2026-12-10): the order this object's
+## [member text_changes] apply in. A change DEPENDS ON another when
+## applying the other would change what it does — bring more of the word
+## it replaces into the text, or take every instance of it out (CR 613.8a,
+## [method _text_depends]); it then waits for that one, a loop goes by
+## timestamp — the order the changes were made in — and the question is
+## asked again after each ([LayerDependency]). Two Magical Hacks on a
+## Tundra, "Island" to "Swamp" and then "Plains" to "Island": the first
+## waits for the second, which gives it an Island to change, and the Tundra
+## is a Swamp. Two Sleights of Mind on Paladin en-Vec ("red" to "white",
+## then "black" to "red") the same way: protection from white alone.
+## [param words] is the text as the changes find it ([method
+## _text_words]); it is used up. The stored list keeps its order (the
+## end-of-turn ones are found in it by position).
+func _text_change_order(words: Dictionary) -> Array:
+	if text_changes.size() < 2:
+		return text_changes
+	var order: Array = []
+	LayerDependency.run(text_changes, _text_depends.bind(words),
+		func(change: Dictionary) -> void:
+			order.append(change)
+			CardInstance._reword(words, change, is_land()))
+	return order
+
+
+## The words this object's text carries for a text change to replace: its
+## land types (subtypes and landwalk), [param colors] (its colour words) and
+## the colours its mana abilities make.
+func _text_words(colors: int) -> Dictionary:
+	var lands: Array = []
+	for word in cur_subtypes:
+		if not lands.has(word):
+			lands.append(word)
+	for word in cur_landwalk:
+		if not lands.has(word):
+			lands.append(word)
+	var mana: Array = []
+	for ability in cur_mana_abilities:
+		for pair in ability.produces:
+			if not mana.has(int(pair[0])):
+				mana.append(int(pair[0]))
+	return {"land_type": lands, "color_word": colors, "mana_color": mana}
+
+
+## Would applying text change [param other] to [param words] change what
+## [param change] does (CR 613.8a)? Of one kind: when [param other] has
+## something to replace and either writes the word [param change] replaces
+## (more of it to change — two "red"s after "black to red") or replaces
+## that word itself (none left). Across kinds (a land type's change moves
+## the land's intrinsic mana): when it changes whether [param change] has
+## a word to replace.
+func _text_depends(change: Dictionary, other: Dictionary, words: Dictionary) -> bool:
+	if not CardInstance._has_word(words, other) or other["from"] == other["to"]:
+		return false   # the other would change nothing
+	if String(other["kind"]) == String(change["kind"]):
+		return other["to"] == change["from"] or other["from"] == change["from"]
+	var after := words.duplicate(true)
+	CardInstance._reword(after, other, is_land())
+	return CardInstance._has_word(words, change) != CardInstance._has_word(after, change)
+
+
+static func _has_word(words: Dictionary, change: Dictionary) -> bool:
+	var kind := String(change["kind"])
+	if kind == "color_word":
+		return (int(words["color_word"]) & int(change["from"])) != 0
+	if kind == "land_type":
+		return (words["land_type"] as Array).has(String(change["from"]))
+	return (words["mana_color"] as Array).has(int(change["from"]))
+
+
+## [param change] applied to [param words], as [method _apply_text_changes]
+## applies it — a land's intrinsic mana follows its basic land types.
+static func _reword(words: Dictionary, change: Dictionary, land: bool) -> void:
+	if not CardInstance._has_word(words, change):
+		return
+	var kind := String(change["kind"])
+	if kind == "color_word":
+		words["color_word"] = _reworded(int(words["color_word"]), change)
+		return
+	if kind == "mana_color":
+		var colors: Array = words["mana_color"]
+		colors.erase(int(change["from"]))
+		if not colors.has(int(change["to"])):
+			colors.append(int(change["to"]))
+		return
+	var list: Array = words["land_type"]
+	list.erase(String(change["from"]))
+	if not list.has(String(change["to"])):
+		list.append(String(change["to"]))
+	if land:
+		var mana: Array = []
+		for word in list:
+			if Mtg.BASIC_LAND_COLORS.has(word):
+				mana.append(int(Mtg.BASIC_LAND_COLORS[word]))
+		if not mana.is_empty():
+			words["mana_color"] = mana
 
 
 ## [param mask] with [param change]'s colour word replaced, if it has it.
@@ -1409,6 +1530,7 @@ func clear_battlefield_state() -> void:
 	summoning_sick = false
 	control_upkeep_mark = -1   # Pack 10 E1: a new object when it returns (CR 400.7)
 	attached_to = -1
+	attachment_timestamp = -1   # CR 613.7e: a new object is stamped as it enters
 	lost_enchant = false
 	controlled_via = -1
 	leash_needs_tapped = false

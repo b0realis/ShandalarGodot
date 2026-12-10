@@ -86,8 +86,14 @@ extends RefCounted
 ## only the hand cards that are already revealed. The default, -1, is the
 ## seat's own full knowledge: the engine paying for its player, the AI
 ## planning its own casts.
+##
+## [param widened] — the seat's own WIDER SPENDING (Sunglasses of Urza, a
+## North Star charge) read into the rows ([method _widened_spending]); on by
+## default, so the castable highlight, the auto-cast and the computer all
+## see it. The engine's own payment rows ask for the plain list
+## ([method MtgGame._payment_rows], Word of Command's lands).
 static func sources(game: MtgGame, pid: int, excluded: Dictionary = {},
-		mind_pain := true, viewer := -1) -> Array:
+		mind_pain := true, viewer := -1, widened := true) -> Array:
 	var out: Array = []   # [inst, index, color, amount, rank, key, pain, holds]
 	# Mana already floating (a resolved Dark Ritual) is a source that costs
 	# nothing to "tap": a null instance the executors skip. Without it the
@@ -209,6 +215,8 @@ static func sources(game: MtgGame, pid: int, excluded: Dictionary = {},
 					out.append(row)
 	if pool.spend_as_any != 0 or pool.colorless_only != 0:
 		out = _under_spending_rule(out, pool)
+	if widened and (viewer < 0 or viewer == pid):
+		out = _widened_spending(game, pid, out)
 	# Sacrifices last, then a tap an Aura punishes, then a source that does
 	# not untap; painful sources after painless; fewer options first; and
 	# last of all, the source that is holding something back.
@@ -243,6 +251,85 @@ static func _under_spending_rule(src: Array, pool: ManaPool) -> Array:
 				any_row[2] = other
 				out.append(any_row)
 	return out
+
+
+## THE SEAT'S WIDER SPENDING, read into the source list (campaign
+## 2026-12-10, fpay P2): Sunglasses of Urza's "You may spend white mana as
+## though it were red mana" ([member MtgPlayer.mana_substitutions]) and North
+## Star's "For one spell this turn, you may spend mana as though it were mana
+## of any type to pay that spell's mana cost" ([member
+## MtgPlayer.any_color_spells]). Until then the planner knew neither, so
+## [method MtgGame.could_afford] lit nothing they made payable, and the
+## auto-cast and the computer, planning through the same rows, did not see
+## it either. Now an untapped source is listed once more for each colour it
+## may pay as: a white one as red (its restriction kept), and while a charge
+## waits every one once per other colour, restricted to SPELLS ("spell", or
+## "spell:" before a key of its own — [method MtgGame.mana_usage_keys]
+## names both), so an ability's or a triggered payment's plan never uses
+## it. Same instance, same [method source_key]: one tap, as a dual land's
+## rows. The tap makes what it always made; the payment spends it through
+## the substitution or the charge ([method ManaPool.can_pay], [method
+## pool_covers]), which pays whatever such a plan counted — one direction,
+## exact match first — so the rows never over-report.
+##
+## WHAT IT LEAVES OUT (the shortcut [method MtgGame.could_afford]'s marker
+## names): mana ALREADY FLOATING keeps its own colour here (its spending is
+## the pool's own answer, [method MtgGame.can_afford]); a cost that needs a
+## floating white to pay a red pip while an untapped source pays the rest is
+## still under-reported, by the highlight, the auto-cast and the computer
+## alike. A coupled or converting row, and a colour-choice row (which names
+## its colour to the tap), keep only their own colours.
+##
+## A seat with neither gets [param src] back untouched.
+static func _widened_spending(game: MtgGame, pid: int, src: Array) -> Array:
+	var player: MtgPlayer = game.players[pid]
+	var subs: Array = player.mana_substitutions
+	var wild := player.any_color_spells > 0
+	if subs.is_empty() and not wild:
+		return src
+	var pool := player.mana_pool
+	var out: Array = src.duplicate()
+	for s in src:
+		if s[0] == null or s.size() > 8 or source_chooses_color(s):
+			continue
+		var color := int(s[2])
+		var lent: Array[int] = [color]
+		for sub in subs:
+			var to := int(sub.get("to", 0))
+			if int(sub.get("from", 0)) != color or lent.has(to) \
+					or not pool._pays_own_pip(color):
+				continue
+			lent.append(to)
+			var as_other: Array = s.duplicate()
+			as_other[2] = to
+			out.append(as_other)
+		var key := String(s[5])
+		if not wild or key == ManaPool.NOT_SPELL:
+			continue
+		for other in Mtg.WUBRG:
+			if lent.has(other):
+				continue
+			var any_type: Array = s.duplicate()
+			any_type[2] = other
+			any_type[5] = key if key == "spell" or key.begins_with("spell:") \
+				else ("spell" if key == "" else "spell:" + key)
+			out.append(any_type)
+	return out
+
+
+## Does [param pid]'s floating pool cover [param cost] plus [param extra]
+## generic, spent the way the engine will spend it — with the seat's
+## substitutions (Sunglasses of Urza) and, for a SPELL ([param usage_keys]
+## names "spell"), a waiting North Star charge? What a plan built over
+## [method _widened_spending]'s rows is judged by. A seat with neither:
+## exactly [method ManaPool.can_pay].
+static func pool_covers(game: MtgGame, pid: int, cost: ManaCost, extra := 0,
+		usage_keys: Array = []) -> bool:
+	var player: MtgPlayer = game.players[pid]
+	if player.mana_pool.can_pay(cost, extra, usage_keys, player.mana_substitutions):
+		return true
+	return player.any_color_spells > 0 and usage_keys.has("spell") \
+		and player.mana_pool.can_pay(cost, extra, usage_keys, player.mana_substitutions, true)
 
 
 ## Would paying [param ability]'s put-a-counter cost kill [param inst]
@@ -1735,7 +1822,7 @@ static func run_plan(game: MtgGame, pid: int, tap_plan: Array,
 		bill: ManaCost = null, extra := 0, usage_keys: Array = [],
 		settled := Callable()) -> bool:
 	for step in tap_plan:
-		if bill != null and game.players[pid].mana_pool.can_pay(bill, extra, usage_keys):
+		if bill != null and pool_covers(game, pid, bill, extra, usage_keys):
 			return true
 		if settled.is_valid() and bool(settled.call()):
 			return true
@@ -1764,13 +1851,13 @@ static func plan_and_pay(game: MtgGame, pid: int, cost: ManaCost, extra := 0,
 		usage_keys: Array = [], excluded: Dictionary = {}) -> bool:
 	if cost_is_free(cost) and extra == 0:
 		return true
-	if game.players[pid].mana_pool.can_pay(cost, extra, usage_keys):
+	if pool_covers(game, pid, cost, extra, usage_keys):
 		return true
 	var tap_plan := plan(game, pid, cost, extra, usage_keys, excluded)
 	if tap_plan.is_empty():
 		return false
 	run_plan(game, pid, tap_plan, cost, extra, usage_keys)
-	return game.players[pid].mana_pool.can_pay(cost, extra, usage_keys)
+	return pool_covers(game, pid, cost, extra, usage_keys)
 
 
 ## The largest X [param pid] could pay for. [param src]: a pre-built source

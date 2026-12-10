@@ -326,6 +326,7 @@ decks/tournament/wc1997_maher.deck
 decks/tournament/wc1997_mccabe.deck
 decks/tournament/wc1997_slemr.deck
 decks/tournament/wc1997_wong.deck
+decks/variants/healing_circles.deck
 decks/variants/portal_starter_a_40.deck
 decks/variants/portal_starter_b_40.deck
 decks/variants/the_deck_playable.deck

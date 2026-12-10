@@ -1350,7 +1350,12 @@ func refresh() -> void:
 ## blank blue frame on the table, phased in or out, beside its own
 ## illustrated Showcase. Same order as the preview's now, and the ONE path
 ## every small card takes, a phased-out ghost included.
+##
+## A 1997 POTENTIAL DRAW ([PotentialDrawCards]) wears the card back: the
+## card itself is still face down in the library.
 static func table_art(inst: CardInstance, packs: Object) -> Texture2D:
+	if PotentialDrawCards.is_potential_draw(inst):
+		return GameSkin.texture("card_back")
 	var art: Texture2D = null
 	if art_name(inst) == inst.data.card_name:
 		art = CardPrintings.texture(art_name(inst), CardPrintings.of(inst))

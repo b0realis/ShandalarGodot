@@ -354,19 +354,122 @@ func resolve_multi(game: MtgGame, source: CardInstance, controller: int,
 #  * [method MtgGame.try_pay] last, and its FALSE is a real answer: a plan
 #    that goes stale mid-payment leaves the cost unpaid, and the "[do
 #    something]" half must then happen.
+#
+# EVERY ONE OF THEM (rules-engine campaign, 2026-12-10, ledger duel-014).
+# Forty-six card files still wrote the chain by hand, and a few wrote it
+# differently. Every "unless [a player] pays" / "you may pay … If you do"
+# payment of the pool now goes through [method unless_paid] or its two
+# twins below — [method paid_amount] for "any amount of mana" and
+# [method paid_way] for "{1} or 1 life" — and
+# tests/unit/test_c1210e_funless_ledger.gd lists the few card files that
+# still call try_pay themselves, none of them this shape. Life is part of
+# the payment where the card prints it ("{4} and 2 life"), and CR 119.4
+# holds for it: life is paid only from a total at least that big. The 1997
+# mana sources a person may pay with under the Fifth Edition rules (issue
+# #29) come with [method MtgGame.can_afford_cost] and try_pay, so every
+# one of these counts and plays them.
 
-## "…unless [param payer] pays [param cost]". Returns TRUE when the payer
-## paid — the caller's "unless" branch, in which the printed action does
-## NOT happen — and FALSE when they could not, would not, or the payment
-## failed. [param prompt] is the question in the card's own words;
-## [param hint] is what the heuristic would answer.
+## "…unless [param payer] pays [param cost]" — and [param life] life with
+## it, paid after the mana ("{4} and 2 life", Purgatory; "{1} and 1 life",
+## Mundungu). Returns TRUE when the payer paid — the caller's "unless"
+## branch, in which the printed action does NOT happen — and FALSE when
+## they could not, would not, or the payment failed. [param prompt] is the
+## question in the card's own words; [param hint] is what the heuristic
+## would answer. A payer short of the life is not asked (CR 119.4).
 static func unless_paid(game: MtgGame, payer: int, cost: ManaCost,
-		prompt: String, hint := true) -> bool:
+		prompt: String, hint := true, life := 0) -> bool:
+	if life > 0 and game.players[payer].life < life:
+		return false
 	if not game.can_afford_cost(payer, cost):
 		return false
 	if not game.agents[payer].choose_yes_no(game, payer, prompt, hint):
 		return false
-	return game.try_pay(payer, cost)
+	if not game.try_pay(payer, cost):
+		return false
+	if life > 0:
+		game.adjust_life(payer, -life)
+	return true
+
+
+## "Any amount of mana": the most [param payer] can pay right now — what
+## [method MtgGame.can_afford_cost] reaches, probed upward one mana at a
+## time (affordability of {n} is monotone in n, so the first {n+1} refused
+## is the ceiling). That is the triggered payment's own reach — floating
+## mana, every source it may tap, a person's 1997 mana sources — and never
+## a source whose tap would ask a question, which the payment leaves out
+## ([method MtgGame._payment_rows]). [param cap] bounds the probe; -1 is
+## none.
+static func most_payable(game: MtgGame, payer: int, cap := -1) -> int:
+	var n := 0
+	while (cap < 0 or n < cap) \
+			and game.can_afford_cost(payer, ManaCost.parse("{%d}" % (n + 1))):
+		n += 1
+	return n
+
+
+## "[param payer] may pay any amount of mana" (Power Leak, Errant Minion,
+## Liege of the Hollows): ONE number question, 0 to [param most] (from
+## [method most_payable]) — a number question, so the duel screen's keys
+## answer the amount itself — with [param hint] the default amount. Returns
+## the amount PAID: 0 when the payer could pay nothing (then they are not
+## asked), answered 0, or the payment did not go through.
+static func paid_amount(game: MtgGame, payer: int, most: int, prompt: String,
+		hint := 0) -> int:
+	if most <= 0:
+		return 0
+	var amount: int = game.agents[payer].choose_number(game, payer, 0, most, prompt, hint)
+	if amount <= 0 or not game.try_pay(payer, ManaCost.parse("{%d}" % amount)):
+		return 0
+	return amount
+
+
+## "…unless [param payer] pays A or B" / "may pay A or B" (Erosion's "{1}
+## or 1 life", Emberwilde Djinn's "{R}{R} or 2 life", Winter's Chill's "{1}
+## or {2}"): ONE option question over the card's own [param labels], each
+## standing for the payment at the same index of [param ways] — a
+## Dictionary with "mana" (a ManaCost) and/or "life" (an int), or an empty
+## one for a line that pays nothing (the card's "Don't pay"). [param hint]
+## is the default line. Returns the index of the line PAID, and -1 when the
+## payer took a line that pays nothing, took one they cannot pay (a card may
+## keep such a line on its list: Erosion keeps the original's three), or
+## could pay no line at all — then they are not asked.
+static func paid_way(game: MtgGame, payer: int, labels: Array[String],
+		ways: Array, prompt: String, hint := 0) -> int:
+	var any := false
+	for way in ways:
+		if _way_pays(way) and _way_payable(game, payer, way):
+			any = true
+			break
+	if not any:
+		return -1
+	var line: int = game.agents[payer].choose_option(game, payer, labels, prompt, hint)
+	if line < 0 or line >= ways.size():
+		return -1
+	var way: Dictionary = ways[line]
+	if not _way_pays(way) or not _way_payable(game, payer, way):
+		return -1
+	var mana: ManaCost = way.get("mana")
+	if mana != null and not game.try_pay(payer, mana):
+		return -1
+	var life := int(way.get("life", 0))
+	if life > 0:
+		game.adjust_life(payer, -life)
+	return line
+
+
+## Does [param way] ([method paid_way]) pay anything at all?
+static func _way_pays(way: Dictionary) -> bool:
+	return way.get("mana") != null or int(way.get("life", 0)) > 0
+
+
+## Can [param payer] pay [param way] right now — the life from a total at
+## least that big (CR 119.4), the mana through a triggered payment?
+static func _way_payable(game: MtgGame, payer: int, way: Dictionary) -> bool:
+	var life := int(way.get("life", 0))
+	if life > 0 and game.players[payer].life < life:
+		return false
+	var mana: ManaCost = way.get("mana")
+	return mana == null or game.can_afford_cost(payer, mana)
 
 
 ## One-line description for logs and UI ("deals 3 damage to any target").

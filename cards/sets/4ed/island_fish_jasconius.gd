@@ -47,9 +47,6 @@ static func _offer_untap(game: MtgGame, source: CardInstance, _event: GameEvent)
 	if source.zone != Mtg.Zone.BATTLEFIELD or not source.tapped:
 		return
 	var pid := source.controller_id
-	var cost := ManaCost.parse("{U}{U}{U}")
-	if game.can_afford_cost(pid, cost) \
-			and game.agents[pid].choose_yes_no(game, pid,
-				"Pay {U}{U}{U} to untap %s?" % source.data.card_name, true) \
-			and game.try_pay(pid, cost):
+	if EffectBase.unless_paid(game, pid, ManaCost.parse("{U}{U}{U}"),
+			"Pay {U}{U}{U} to untap %s?" % source.data.card_name, true):
 		game.untap_permanent(source)

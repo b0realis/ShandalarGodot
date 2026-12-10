@@ -521,15 +521,15 @@ static func _emberwilde(g: MtgGame, s: CardInstance, e: GameEvent) -> void:
 	if s.controller_id != who:
 		if kinds.has("mana"): hint = kinds.find("mana")
 		elif kinds.has("life") and g.players[who].life > 6: hint = kinds.find("life")
-	var choice := g.agents[who].choose_option(g, who, options,
-		"Emberwilde Djinn: pay {R}{R} or 2 life to gain control of it?", hint)
-	match kinds[clampi(choice, 0, kinds.size() - 1)]:
-		"mana":
-			if not g.try_pay(who, rr): return
-		"life":
-			g.adjust_life(who, -2)
-		_:
-			return
+	var ways: Array = []
+	for kind in kinds:
+		match kind:
+			"mana": ways.append({"mana": rr})
+			"life": ways.append({"life": 2})
+			_: ways.append({})
+	if EffectBase.paid_way(g, who, options, ways,
+			"Emberwilde Djinn: pay {R}{R} or 2 life to gain control of it?", hint) < 0:
+		return
 	if F._same_trigger_source(g, s) and s.controller_id != who:
 		g.change_control(s, who)
 
@@ -584,11 +584,11 @@ static func _preferred(g: MtgGame, s: CardInstance, _e: GameEvent) -> void:
 	_rank_looked(g, pid, looked)
 	var cost := ManaCost.parse("{2}{G}{G}")
 	var paid := false
-	if F._trigger_source_present(g, s) and s.controller_id == pid and g.can_afford_cost(pid, cost) \
-			and g.agents[pid].choose_yes_no(g, pid,
+	if F._trigger_source_present(g, s) and s.controller_id == pid \
+			and EffectBase.unless_paid(g, pid, cost,
 				"Sacrifice Preferred Selection and pay {2}{G}{G} to put one of those cards into your hand?", false):
-		paid = g.try_pay(pid, cost)
-		if paid: g.sacrifice_permanent(s)
+		paid = true
+		g.sacrifice_permanent(s)
 	if paid:
 		g.library_card_to_hand(pick(g, pid, looked, "Put one of those cards into your hand"))
 	else:
@@ -708,11 +708,9 @@ static func _purgatory_return(g: MtgGame, s: CardInstance, _e: GameEvent) -> voi
 		return
 	candidates.sort_custom(func(a: CardInstance, b: CardInstance) -> bool:
 		return a.data.power + a.data.toughness > b.data.power + b.data.toughness)
-	if not g.agents[pid].choose_yes_no(g, pid, "Pay {4} and 2 life to return a card exiled with Purgatory to the battlefield?",
-			g.players[pid].life > 8):
+	if not EffectBase.unless_paid(g, pid, cost, "Pay {4} and 2 life to return a card exiled with Purgatory to the battlefield?",
+			g.players[pid].life > 8, 2):
 		return
-	if not g.try_pay(pid, cost): return
-	g.adjust_life(pid, -2)
 	var card := pick(g, pid, candidates, "Return a card exiled with Purgatory to the battlefield")
 	# No "under its owner's control": it enters under the control of this
 	# ability's controller (CR 110.2a) — not its owner, who differs once

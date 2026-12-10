@@ -470,11 +470,13 @@ const TAP_THE_REST := "Tap the rest for me"
 ## pre-flight probes, holding each question open (docs/duel-todo.md §1.3)
 ## — with interactive questions on, the engine not already paying, and the
 ## seat that answers [param pid]'s questions ([method decision_seat]) one
-## that wants to be asked, can show a card question, and has marked the
-## card whose resolution asks ([method DecisionAgent.wants_to_choose_mana]).
-## Unmarked — the default — a computer seat's, and every payment outside a
-## resolution (an attack or block tax, a special action) is planned exactly
-## as before.
+## that wants to be asked, can show a card question, and has either marked
+## the card whose resolution asks ([method DecisionAgent.wants_to_choose_mana])
+## or chooses the mana of every such payment — Options' `Choose mana by
+## hand` at its own table (campaign 2026-12-10, fpay P1(a): [method
+## DecisionAgent.wants_payments_by_hand]). Neither — the default — a
+## computer seat's, and every payment outside a resolution (an attack or
+## block tax, a special action) is planned exactly as before.
 static func chooses_payment(game: MtgGame, pid: int) -> bool:
 	if not game.interactive_choices or game._resolving_item == null \
 			or game._engine_paying > 0 or pid < 0 or pid >= game.agents.size():
@@ -482,9 +484,11 @@ static func chooses_payment(game: MtgGame, pid: int) -> bool:
 	var source: CardInstance = game._resolving_item.card
 	var seat := decision_seat(game, pid)
 	var agent: DecisionAgent = game.agents[seat]
-	return source != null and agent != null and agent.wants_to_be_asked() \
-		and agent.wants_to_choose_mana(game, pid, source) \
-		and agent.can_answer(PlayerChoice.new(PlayerChoice.Kind.CARD, seat, ""))
+	if agent == null or not agent.wants_to_be_asked() \
+			or not agent.can_answer(PlayerChoice.new(PlayerChoice.Kind.CARD, seat, "")):
+		return false
+	return agent.wants_payments_by_hand() \
+		or (source != null and agent.wants_to_choose_mana(game, pid, source))
 
 
 ## [param pid] pays [param cost] for the card resolving, naming the sources
@@ -535,6 +539,11 @@ static func pay_by_hand(game: MtgGame, pid: int, cost: ManaCost, usage: Array,
 			break   # "Tap the rest for me": the caller plans what is left
 		if chosen != step:
 			walk = []
+		# A charged battery: how many counters (fpay P1(b), [method _count_step]).
+		var counted := _count_step(game, pid, chosen, rows, cost, usage, serve)
+		if not counted.is_empty():
+			chosen = counted
+			walk = []
 		game._engine_paying += 1
 		var refused := ManaPlanner.run_step(game, pid, chosen)
 		game._engine_paying -= 1
@@ -542,6 +551,38 @@ static func pay_by_hand(game: MtgGame, pid: int, cost: ManaCost, usage: Array,
 		if refused != "":
 			break
 	return tapped
+
+
+## HOW MANY COUNTERS, when the seat tapping by hand named a charged
+## "remove any number of counters" source (a mana battery, a storage land —
+## campaign 2026-12-10, fpay P1(b)): the counts that still leave the rest
+## of the payment payable, the fewest first and the hint ([method
+## MtgGame._fewest_counters]), asked in the 1997 game's own words
+## (`@MANABATTERY`) as a question of the resolution, so the pre-flight holds
+## it like the card it follows; nothing is asked when only one count will
+## do. Returns the step with its count (`[inst, index, -1, amount]`, which
+## the tap takes as the plan's — [method MtgGame._counter_step]), or `[]`
+## for any other source. [param serve] as in [method _choose_step].
+static func _count_step(game: MtgGame, pid: int, step: Array, rows: Array,
+		cost: ManaCost, usage: Array, serve := Callable()) -> Array:
+	if step.size() > 3 or step[0] == null or not game._counter_source(pid, step[0], int(step[1])):
+		return []
+	var inst: CardInstance = step[0]
+	var index := int(step[1])
+	var ability := game.mana_ability_for(pid, inst, index)
+	var have := int(inst.counters.get(ability.any_number_counter_kind, 0))
+	var count := game._fewest_counters(pid, inst, index, rows, cost, usage)
+	if count < have:
+		var labels: Array[String] = []
+		for n in range(count, have + 1):
+			labels.append(str(n))
+		if serve.is_valid():
+			serve.call(PlayerChoice.Kind.OPTION)
+		var picked := game.agents[pid].choose_option(game, pid, labels,
+			"%s: How many counters do you wish to spend for additional mana? (max: %d)"
+			% [inst.data.card_name, have], 0)
+		count += clampi(picked, 0, labels.size() - 1)
+	return game._counter_step(pid, inst, index, count)
 
 
 ## [method ManaPlanner._owed_after_floating]'s sum in brace notation —

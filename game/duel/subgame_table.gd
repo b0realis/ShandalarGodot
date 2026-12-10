@@ -345,6 +345,7 @@ static func seat(table: DuelScreen) -> void:
 			var human := HumanAgent.new()
 			table._humans[pid] = human
 			game.set_agent(pid, human)
+	table._arm_payments_by_hand()
 	game.interactive_choices = not table._humans.is_empty()
 	table._hotseat_key = []
 	table._hotseat_seat = -1

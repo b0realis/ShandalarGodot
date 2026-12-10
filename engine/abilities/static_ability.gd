@@ -34,9 +34,11 @@ extends RefCounted
 ## applied in the first pass) contributes nothing in the later passes — the
 ## pipeline skips it, so a static never has to check whether it still exists.
 ##
-## The remaining approximations (no full dependency analysis beyond the two
-## layer-4 rounds — land types, and card types since Pack 10 — and the
-## layer-7 one below, CR 613.8) are documented in docs/ROADMAP.md.
+## Dependency (CR 613.8) is decided per layer by [LayerDependency] since the
+## campaign of 2026-12-10: the land-type retypers try each other in place,
+## the silencers likewise, and the other passes compare what their statics
+## declare they read and write ([member dependency_reads]); what is still
+## approximated is documented in docs/ROADMAP.md.
 
 ## func(game, source) -> void; adjust cur_power/cur_toughness/cur_keywords
 ## of affected instances. Runs on every recalculation, always from printed
@@ -115,14 +117,16 @@ func changing_land_types() -> StaticAbility:
 ## THE DEPENDENCY (CR 613.8). Applying Blood Moon changes what Conversion
 ## applies to, so Conversion is dependent on Blood Moon and is applied
 ## after it WHATEVER the two timestamps say: a Mishra's Factory under both
-## is a Plains, not a Mountain. [method ContinuousEffects.recalculate]
-## runs the retypers in two waves for exactly this — writers, then readers.
-## The base pool has one reader, Conversion, and two waves are the whole
-## analysis there. Ice Age adds two more — Glaciers (its twin) and
-## Illusionary Terrain, which READS whichever basic type its controller
-## chose, Plains included, the type the other two WRITE — so the readers'
-## wave orders its own members by the same rule ([method
-## ContinuousEffects._ordered_readers]), from the reader's own words below.
+## is a Plains, not a Mountain. Since the campaign of 2026-12-10 the
+## question is asked of the board itself ([method
+## ContinuousEffects._land_type_depends]): the other retyper is tried in
+## place and the lands carrying a type the reader reads (below) are
+## compared — the same lands, no dependency, and timestamps decide (a
+## Blanket of Night that only ADDS a Swamp changes nothing Conversion
+## reads). Ice Age adds two more readers — Glaciers (Conversion's twin)
+## and Illusionary Terrain, which READS whichever basic type its
+## controller chose, Plains included, the type the other two WRITE — and
+## the same question orders them among themselves ([LayerDependency]).
 var reads_land_types: bool = false
 
 ## What this reader READS and WRITES, as basic land type names, for the
@@ -161,13 +165,15 @@ func reading_chosen_land_types(edge: Callable) -> StaticAbility:
 ## the two timestamps say (613.8b): a Grizzly Bears a Soul Sculptor made an
 ## enchantment under an older Opalescence is an enchantment creature 2/2.
 ##
-## [method ContinuousEffects.recalculate] runs the flagged statics in a
-## second wave after every other non-land layer-4 writer — type statics,
-## animations and type changes ([method ContinuousEffects.add_type_change])
-## — the [member reads_land_types] two-wave shape one step further on. The
-## readers among themselves go in timestamp order: the pool's readers only
-## ADD a card type (two Opalescences each animate the other), so none
-## changes what another applies to and timestamp order is the whole analysis.
+## [method ContinuousEffects.recalculate] orders the flagged statics with
+## every other non-land layer-4 writer — type statics, animations and type
+## changes ([method ContinuousEffects.add_type_change]) — by what each
+## declares it reads and writes ([member dependency_reads], [LayerDependency],
+## campaign 2026-12-10): a writer that declares nothing writes every type, so
+## the reader still waits for it. The readers among themselves follow their
+## declarations: Opalescence reads enchantments and Auras and writes only
+## the creature type (two Opalescences each animate the other), so neither
+## changes what the other applies to and timestamps decide.
 var reads_card_types: bool = false
 
 ## Fluent: mark this layer-4 static as reading a card type (CR 613.8a);
@@ -292,14 +298,15 @@ func changing_abilities() -> StaticAbility:
 ## who has flying (an Earthbind, Mist Dragon's "{0}: loses flying", a
 ## Jump), so those apply FIRST whatever the timestamps say, and the
 ## flagged static runs after the rest of layer 6 has settled
-## ([method ContinuousEffects._layer_six]), the flagged ones among
-## themselves in timestamp order. Until the Mirage bug pass (0.50.11)
-## Chaosphere asked at its own timestamp, and an Earthbind cast after it
-## left the Angel with neither flying nor reach. Pairs with
-## [method changing_abilities], which still names the layer. Nothing in
-## the pool removes what such a static grants (reach), so applying it
-## last is the whole dependency analysis, as it is for the land-type
-## readers ([member reads_land_types]).
+## ([method ContinuousEffects._layer_six]). Until the Mirage bug pass
+## (0.50.11) Chaosphere asked at its own timestamp, and an Earthbind cast
+## after it left the Angel with neither flying nor reach. Pairs with
+## [method changing_abilities], which still names the layer. AMONG
+## THEMSELVES (campaign 2026-12-10) the flagged ones follow what each
+## declares it reads and writes ([member dependency_reads]): Escaped
+## Shapeshifter WRITES flying, which Chaosphere READS, so the Shapeshifter
+## applies first whatever the timestamps say and a Shapeshifter that copies
+## an opposing flyer's flying gets no reach from an older Chaosphere.
 var reads_abilities: bool = false
 
 ## Fluent: mark this layer-6 static as reading a layer-6 ability (CR 613.8a).
@@ -310,6 +317,53 @@ var reads_abilities: bool = false
 func reading_abilities() -> StaticAbility:
 	reads_abilities = true
 	return self
+
+
+## CR 613.8a, DECLARED (campaign 2026-12-10, [LayerDependency]): what this
+## static READS of its own layer to decide what it applies to or what it
+## does, and what it WRITES there — keys `&"kind:value"`, `&"kind:*"` for a
+## whole kind: `&"ability:flying"`, `&"type:enchantment"`, `&"subtype:aura"`,
+## `&"color"`, `&"pt"`. A pass whose effects cannot be tried in place
+## (layer 4's card types, layers 5, 6 and 7b) orders its effects by these: A
+## depends on B when something A reads is something B writes, a loop is
+## broken by timestamp. Empty reads: the static's flags speak for it
+## ([method dependency_reads_or]) — a [member reads_card_types] reader
+## reads every type, a [member reads_abilities] reader every ability, and
+## a static flagged neither reads nothing of its layer and depends on
+## nothing. Empty writes: everything its layer writes (the safe answer: a
+## reader waits for it). Chaosphere and Escaped Shapeshifter (layer 6) and
+## Opalescence (layer 4) say exactly what they read and write; the land-type
+## readers do not need to — their layer tries the other effect instead
+## ([method ContinuousEffects._land_type_depends]).
+var dependency_reads: Array[StringName] = []
+var dependency_writes: Array[StringName] = []
+
+
+## Fluent: declare what this static reads and writes within its layer
+## (CR 613.8a; see [member dependency_reads]).
+func declaring_dependency(reads: Array, writes: Array) -> StaticAbility:
+	for key in reads:
+		dependency_reads.append(StringName(key))
+	for key in writes:
+		dependency_writes.append(StringName(key))
+	return self
+
+
+## What this static reads of its layer: its declaration, else what its
+## reader flags imply ([param layer_wildcard] for a flagged reader), else
+## nothing.
+func dependency_reads_or(layer_wildcard: Array) -> Array:
+	if not dependency_reads.is_empty():
+		return dependency_reads
+	if reads_card_types or reads_abilities:
+		return layer_wildcard
+	return []
+
+
+## What this static writes in its layer: its declaration, else
+## [param layer_wildcard] (everything the layer writes).
+func dependency_writes_or(layer_wildcard: Array) -> Array:
+	return dependency_writes if not dependency_writes.is_empty() else layer_wildcard
 
 
 ## Does this static REMOVE abilities (CR 613 layer 6 — Titania's Song's

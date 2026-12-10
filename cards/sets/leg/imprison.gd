@@ -103,11 +103,8 @@ static func _toll_payer(game: MtgGame, source: CardInstance) -> int:
 
 static func _host_taps_for_something(game: MtgGame, source: CardInstance,
 		event: GameEvent) -> void:
-	var pid := _toll_payer(game, source)
-	var toll := ManaCost.parse("{1}")
-	if game.can_afford_cost(pid, toll) and game.agents[pid].choose_yes_no(
-			game, pid, "Pay {1} to counter that ability?", true) \
-			and game.try_pay(pid, toll):
+	if EffectBase.unless_paid(game, _toll_payer(game, source), ManaCost.parse("{1}"),
+			"Pay {1} to counter that ability?", true):
 		game.counter_ability(int(event.data.get("stack_id", -1)))
 		return
 	game.destroy(source)
@@ -129,11 +126,8 @@ static func _collect_the_toll(game: MtgGame, source: CardInstance) -> void:
 	var host := game.find_instance(host_id)
 	if host == null or host.zone != Mtg.Zone.BATTLEFIELD:
 		return
-	var pid := _toll_payer(game, source)
-	var toll := ManaCost.parse("{1}")
-	if game.can_afford_cost(pid, toll) and game.agents[pid].choose_yes_no(
-			game, pid, "Pay {1} to hold %s?" % host.data.card_name, true) \
-			and game.try_pay(pid, toll):
+	if EffectBase.unless_paid(game, _toll_payer(game, source), ManaCost.parse("{1}"),
+			"Pay {1} to hold %s?" % host.data.card_name, true):
 		game.tap_permanent(host)
 		# "…and creatures it was blocking that had become blocked by only
 		# that creature this combat become UNBLOCKED" — the printed

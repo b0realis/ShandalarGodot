@@ -39,7 +39,5 @@ static func _hosts_upkeep(game: MtgGame, source: CardInstance, event: GameEvent)
 
 static func _harvest(game: MtgGame, source: CardInstance, event: GameEvent) -> void:
 	var pid := int(event.data["player"])
-	var rent := ManaCost.parse("{W}{W}")
-	if game.can_afford_cost(pid, rent) and game.agents[pid].choose_yes_no(
-			game, pid, "Pay {W}{W} for a life?", true) and game.try_pay(pid, rent):
+	if EffectBase.unless_paid(game, pid, ManaCost.parse("{W}{W}"), "Pay {W}{W} for a life?", true):
 		game.adjust_life(pid, 1)

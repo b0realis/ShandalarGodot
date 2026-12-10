@@ -204,7 +204,8 @@ func _ready() -> void:
 		+ "automatically. Off: mana already in your pool pays first. " \
 		+ "Shift+click a spell or ability to choose its mana once, whatever " \
 		+ "this switch says. At your own table it also chooses the mana " \
-		+ "that pays for an attacker or a blocker (Propaganda)."
+		+ "that pays for an attacker or a blocker (Propaganda), and for " \
+		+ "every payment a card asks of you as it resolves (Mana Vault)."
 	by_hand.button_pressed = Settings.choose_mana_by_hand()
 	by_hand.toggled.connect(func(on: bool) -> void:
 		Settings.set_value(Settings.CHOOSE_MANA, on))

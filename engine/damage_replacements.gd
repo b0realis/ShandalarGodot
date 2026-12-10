@@ -92,8 +92,12 @@ extends RefCounted
 ##                MtgPlayer.damage_replacements contract: -1 carry on, >= 0
 ##                the event ended and that much was dealt
 ##   "then"       Callable(game, packet, amount: int) -> void — the rider,
-##                run right after the gate with the amount it prevented,
-##                redirected or turned into counters (CR 615.5)
+##                with the amount it prevented, redirected or turned into
+##                counters (CR 615.5). A PREVENTION's rider runs ONCE as the
+##                damage event ends, with the event's total and its first
+##                packet ([method MtgGame.queue_shield_rider]); a redirect's
+##                or a counters entry's runs right after the gate (no card
+##                of the pool gives those a rider)
 ##
 ##   HOW LONG
 ##   "one_shot"   bool  used up by the first damage EVENT it applies to — the
@@ -424,12 +428,14 @@ static func apply(g: MtgGame, packet: DamagePacket, gate: Dictionary) -> int:
 				_draw_points(g, e, stopped)
 			g.log_line("%s prevents %d damage from %s to %s" % [String(e["desc"]),
 				stopped, source.data.card_name, _victim_name(g, packet)])
-			# SIMPLIFIED (docs/ROADMAP.md, "A shield's rider runs per packet"):
-			# CR 615.5 runs the rider once, after the whole prevented event;
-			# this runs it per packet with that packet's amount — the same
-			# total, in pieces when one event hit several victims.
+			# CR 615.5: the rider is ONE additional effect "immediately
+			# afterward" the whole prevented event — queued per (shield,
+			# event) with the amount summed, and run as the event ends
+			# ([method MtgGame.queue_shield_rider]; campaign 2026-12-10,
+			# freplace R3). A Pestilence against you and your creatures
+			# under Shadowbane gains the whole amount once.
 			if e.has("then") and stopped > 0:
-				e["then"].call(g, packet, stopped)
+				g.queue_shield_rider(e, packet, stopped)
 			return 0 if packet.remaining() <= 0 else -1
 		KIND_REDIRECT:
 			var to := destination(g, packet, e)

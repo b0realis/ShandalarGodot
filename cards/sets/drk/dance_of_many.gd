@@ -140,10 +140,7 @@ static func _die_with_token(game: MtgGame, source: CardInstance, _event: GameEve
 static func _pay_the_rent(game: MtgGame, source: CardInstance, _event: GameEvent) -> void:
 	if source.zone != Mtg.Zone.BATTLEFIELD:
 		return
-	var rent := ManaCost.parse("{U}{U}")
-	var pid := source.controller_id
-	var can := game.can_afford_cost(pid, rent)
-	if can and game.agents[pid].choose_yes_no(game, pid,
-			"Pay {U}{U} to keep Dance of Many?", true) and game.try_pay(pid, rent):
+	if EffectBase.unless_paid(game, source.controller_id, ManaCost.parse("{U}{U}"),
+			"Pay {U}{U} to keep Dance of Many?", true):
 		return
 	game.sacrifice_permanent(source)

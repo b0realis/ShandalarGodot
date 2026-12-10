@@ -42,6 +42,10 @@ extends RefCounted
 ## "Keep which Tolarian Academy?" — [LegendRule], under
 ## RulesOptions.modern_legend_rule): at those three moments and at the end
 ## of a land play ([method MtgGame._after_land_drop], `{"at": "land"}`).
+## Every moment here also holds a dying creature's CR 616.1 question, its
+## own replacement or an exile ("Which replacement applies to Firestorm
+## Phoenix first?" — [DyingReplacements], campaign 2026-12-10): its names
+## join the gate and its question the probe's count.
 ##
 ## NOT held: a cost whose own helper sweeps HALFWAY through the payment —
 ## a counter put with [method MtgGame.add_counters] (Wall of Roots' -0/-1),
@@ -84,6 +88,11 @@ static func _shielded(game: MtgGame, damaged_only: bool) -> Array[String]:
 			continue
 		if not out.has(inst.data.card_name):
 			out.append(inst.data.card_name)
+	# The same moments hold a dying creature's CR 616.1 question — its own
+	# replacement or an exile ([DyingReplacements], campaign 2026-12-10).
+	for card_name in DyingReplacements.asked_names(game, damaged_only):
+		if not out.has(card_name):
+			out.append(card_name)
 	return out
 
 
@@ -176,7 +185,8 @@ static func _probe(game: MtgGame, run: Callable) -> Dictionary:
 	var open_question: PlayerChoice = null
 	for entry in asked:
 		var choice: PlayerChoice = entry
-		if choice.prompt != PROMPT and not LegendRule.is_question(choice):
+		if choice.prompt != PROMPT and not LegendRule.is_question(choice) \
+				and not DyingReplacements.is_question(choice):
 			continue
 		if choice.answered_by_player:
 			answered += 1

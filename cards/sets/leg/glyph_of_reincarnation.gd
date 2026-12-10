@@ -11,7 +11,10 @@ extends CardScript
 ## sentence asks for — {attacker id: the controller it had when it became
 ## blocked} — so the replacement bodies come out of the right graveyard.
 ## The raised creature enters under its OWNER's control, which is not
-## necessarily the player whose graveyard it came from.
+## necessarily the player whose graveyard it came from. Every victim is
+## destroyed first, together; then one body per creature that DIED — a
+## token included (it dies, then ceases to exist), a creature whose death
+## was replaced (Firestorm Phoenix) not (campaign 2026-12-10).
 ##
 ## The choice on resolution is the acting seat's own, asked through their
 ## DecisionAgent: a human seat is held open on it (docs/duel-todo.md
@@ -59,14 +62,31 @@ class GlyphOfReincarnationEffect extends EffectBase:
 		# Nothing may return between the two calls — a deferral left open
 		# freezes state-based actions for the rest of the game.
 		game.begin_simultaneous()
+		# "Destroy all creatures ..." FIRST, as one event (the campaign of
+		# 2026-12-10): every victim is in its graveyard before the first
+		# body is chosen. Until then each one was destroyed and replaced in
+		# turn, so the first body came from a graveyard the later victims
+		# had not reached yet.
+		var victims: Array[CardInstance] = []
 		for attacker_id in history:
 			var victim := game.find_instance(attacker_id)
-			if victim == null or victim.zone != Mtg.Zone.BATTLEFIELD:
-				continue
-			game.destroy(victim, false)
-			if victim.zone != Mtg.Zone.GRAVEYARD:
-				continue
-			_raise_one(game, int(history[attacker_id]), _controller)
+			if game.is_present(victim):
+				victims.append(victim)
+		var before := game.deaths_this_turn.size()
+		game.depart_together(victims, func(i: CardInstance) -> void: game.destroy(i, false))
+		# "For each creature that DIED this way": the engine's own record of
+		# a death (MtgGame.deaths_this_turn), read inside the bracket. A
+		# TOKEN dies too — it is put into the graveyard and only then ceases
+		# to exist (CR 111.7, 700.4) — so it counts, though it is never
+		# found in a graveyard afterwards; a creature that was replaced
+		# instead (Firestorm Phoenix to its owner's hand, an exile) did not
+		# die and earns nothing.
+		var died: Array[int] = []
+		for k in range(before, game.deaths_this_turn.size()):
+			died.append(int(game.deaths_this_turn[k].get("id", -1)))
+		for victim in victims:
+			if died.has(victim.id):
+				_raise_one(game, int(history[victim.id]), _controller)
 		game.end_simultaneous()
 
 	## One replacement body out of [param pid]'s graveyard. WHICH card is

@@ -508,12 +508,19 @@ defaults and the soak's `--rules modern` are different contexts, so tests
 must choose their rules explicitly. Campaign card-acquisition rules are a
 separate setting; see the [card-economy audit](docs/adventure-card-economy-audit.md).
 
-General CR 613.8 dependency analysis remains incomplete. The current
-implementation orders land-type writers before readers, then orders readers
-by their dependencies, breaking cycles by timestamp. It does not detect
-all dependencies between arbitrary continuous effects. See
-`ContinuousEffects._ordered_readers` and the `SIMPLIFIED` entry in
-`engine/continuous.gd` before extending this machinery.
+Every layer pass orders its effects by CR 613.8 (`engine/layer_dependency.gd`,
+`LayerDependency`): a dependent effect waits, a dependency loop goes by
+timestamp, and the order is decided again after each application. The land
+retypers and the silencers find a dependency by trying the other effect on
+the board; the other passes compare what their statics declare they read
+and write (`StaticAbility.dependency_reads` / `dependency_writes`; a static
+that declares nothing writes everything of its layer). It is still
+bounded: the land retypers go before every other layer-4 effect by
+construction, a characteristic-defining P/T shares the 7b clock, and layers
+1, 2 and 7c are not analysed. Read the `SIMPLIFIED` entry in
+`ContinuousEffects.recalculate` (`engine/continuous.gd`) and the ROADMAP's
+"Simplified layers" row before extending this machinery, and declare the
+reads and writes of a new static that reads what another effect writes.
 
 Use these references for the detail rather than duplicating it here:
 

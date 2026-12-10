@@ -190,6 +190,15 @@ func wants_damage_prevention_window() -> bool:
 	return true
 
 
+## The human takes the 1997 POTENTIAL DRAWS (manual p.130) — the draws its
+## draw step owes wait in the hand as `Draw a card` and are drawn with a
+## click, or as the step would end. Arms it only: the draws wait solely
+## under `RulesOptions.potential_draws`, whose modern answer draws as the
+## step begins. A LAN guest's seat on the referee is this agent too.
+func wants_potential_draws() -> bool:
+	return true
+
+
 ## Everything else the engine asks mid-resolution is a question the player
 ## should have seen: saying so is what puts an unparked one on the record.
 func wants_to_be_asked() -> bool:
@@ -224,6 +233,21 @@ var mana_by_hand := false
 
 func wants_mana_by_hand() -> bool:
 	return mana_by_hand
+
+
+## THE SAME SWITCH FOR A RESOLUTION'S PAYMENTS (campaign 2026-12-10, fpay
+## P1(a)): the duel screen sets it from Options' `Choose mana by hand` when
+## it seats its people (DuelScreen._arm_payments_by_hand), and the engine
+## then has the seat name the mana of every payment a resolution asks of it
+## — Mana Vault's {4}, a Nether Void's toll — marked card or not ([method
+## DecisionAgent.wants_payments_by_hand]). Shift is no part of it: it
+## belongs to a click. An SGManalink table's ops do not carry the switch
+## (a LAN guest marks the cards instead), so a referee's seat keeps false.
+var payments_by_hand := false
+
+
+func wants_payments_by_hand() -> bool:
+	return payments_by_hand
 
 
 func wants_to_choose_mana(_game: MtgGame, _pid: int, source: CardInstance) -> bool:

@@ -772,7 +772,18 @@ Proxy-free (the gauntlet deals these): `os_workshop_aggro_menendian.deck`.
   `decks/portal_second_age` and `decks/variants` (18 decks) were added;
   `DeckStore.shipped_subfolder_paths` walks every subfolder, so they are
   offered to the roster too, under the same strict-load test. Not
-  recounted here.) The Gauntlet Options `Your deck` picker is grouped like the
+  recounted here.) (2026-12-10: `decks/variants/` — "Playable variants",
+  the decks this project MADE, counted apart from the port as
+  `VARIANT_TOTAL` in `tests/unit/test_decks_1997.gd` — holds five since
+  `healing_circles.deck` joined: "Healing Circles", a white-green measurement
+  deck for the 1997 damage prevention step, 40 cards from the base pool
+  with four Circles of Protection, healing and regeneration in the
+  maindeck, made because the starters keep their Circles in the
+  sideboard. The Gauntlet's default roster may deal it like the other
+  proxy-free variants, and the Deck Builder and the battle setup list it; the
+  adventure reads only `decks/1997/originals/`. Its Deck Lab numbers are
+  in the ROADMAP under "maindeck prevention would be a much stronger
+  one".) The Gauntlet Options `Your deck` picker is grouped like the
   setup screen's.
 - **Deck Builder** `Load Deck` list: a heading row per group. And, since
   2026-09-04, **the ported decks cannot be written over or shadowed**:

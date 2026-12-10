@@ -56,8 +56,10 @@ const PORTED_TOTAL := 313
 ## variants still ship. Two since 2026-09-10 (`the_deck_serra.deck`, the
 ## same list with two Serra Angels in for two Mishra's Factories — the
 ## Angel row, docs/ai-difficulty.md §4), four since 2026-09-24 with the
-## 40-card adaptations of Portal's two starters (docs/portal-starters.md).
-const VARIANT_TOTAL := 4
+## 40-card adaptations of Portal's two starters (docs/portal-starters.md),
+## five since 2026-12-10 with `healing_circles.deck`, the 1997 prevention
+## step's measurement deck (maindeck Circles and regeneration).
+const VARIANT_TOTAL := 5
 ## Portal's separately archived, unmodified 35-card teaching decks.
 const PORTAL_TOTAL := 2
 ## Portal Second Age's archived originals (docs/portal-second-age-decks.md):

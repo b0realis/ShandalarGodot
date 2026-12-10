@@ -18,7 +18,8 @@ extends CardScript
 ## resolves, they are asked once more to pay {1} as it resolves — the
 ## reference implementations' window (mage-go's `TryPayMana` at the draw
 ## step, XMage's DoUnlessCostPaid) and the one a heuristic seat uses —
-## through the engine's triggered-payment path (floating mana first,
+## through EffectBase.unless_paid and the engine's triggered-payment path
+## (floating mana first,
 ## then auto-tapped mana sources — every source, not only lands, since
 ## 2026-09-11); otherwise they lose the life. The 1997
 ## game's line for the loss is `@NAFS_ASP` (`Program/prompts.txt:611`):
@@ -59,10 +60,7 @@ static func _draw_step_of(_game: MtgGame, _source: CardInstance, event: GameEven
 
 static func _collect(game: MtgGame, _source: CardInstance, _event: GameEvent,
 		bitten: int) -> void:
-	var toll := ManaCost.parse("{1}")
-	var can := game.can_afford_cost(bitten, toll)
-	if can and game.agents[bitten].choose_yes_no(game, bitten,
-			"Pay {1} to Nafs Asp?", true) and game.try_pay(bitten, toll):
+	if EffectBase.unless_paid(game, bitten, ManaCost.parse("{1}"), "Pay {1} to Nafs Asp?", true):
 		return
 	game.log_line("Naf's Asp takes 1 life!")
 	game.adjust_life(bitten, -1)

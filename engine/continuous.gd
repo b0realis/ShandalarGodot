@@ -64,13 +64,24 @@ extends RefCounted
 ## and is what lets a rules-modifying static that READS an ability (Moat)
 ## see the abilities every layer settled.
 ##
-## Layer 4 resolves its one real dependency (CR 613.8) in two waves rather
-## than by analysis: a retyper that READS a land type (Conversion, the
-## pool's only one) is applied after every retyper that WRITES one, so a
-## Mishra's Factory under a Blood Moon and a Conversion is a Plains
-## whichever entered first. Pack 10 adds the card-type twin: a static that
-## decides by CARD TYPE whom it animates (Opalescence) applies after every
-## other layer-4 writer, the type changes that SET a type included.
+## DEPENDENCY (CR 613.8, campaign 2026-12-10). Within a layer, an effect
+## that depends on another applies after it whatever the timestamps say, a
+## loop is broken by timestamp, and the question is asked again after each
+## application — [LayerDependency] is that order, for every pass below that
+## has a reader among its effects (the common board has none and pays
+## nothing). WHETHER one depends on another is asked of the board where it
+## can be: the land-type retypers try the other effect in place and compare
+## the lands the reader reads ([method _land_type_depends]) — a Mishra's
+## Factory under a Blood Moon and a Conversion is a Plains whichever entered
+## first, while a Blanket of Night, which only ADDS a Swamp, leaves
+## Conversion's Mountains as they were and timestamps decide; the silencers
+## try each other the same way ([method _silencer_depends]). The other
+## passes compare what their statics DECLARE they read and write ([member
+## StaticAbility.dependency_reads]): a card-type reader (Opalescence) waits
+## for every layer-4 writer that does not say it leaves card types alone,
+## and among the layer-6 readers Escaped Shapeshifter's flying goes before
+## Chaosphere's "creatures without flying". Layer 3's text changes of one
+## object are ordered the same way ([method CardInstance._apply_text_changes]).
 ##
 ## ONE EFFECT, SEVERAL LAYERS (CR 613.6, Pack 10). A source that loses its
 ## abilities in layer 6 contributes nothing in the later layers — except the
@@ -986,44 +997,153 @@ enum _StaticPass { SILENCE, LAND_TYPES, LAND_TYPE_READERS, TYPES, BASE_PT, REST,
 ## layer it would have run in while its source was on the battlefield.
 ## What is deliberately NOT mirrored is the two skips: a source that has
 ## left the battlefield can be neither silenced nor tap-suspended.
-## CR 613.8 AMONG THE READERS THEMSELVES. [param readers] arrive in
-## timestamp order; a reader depends on another when the other WRITES a
-## type it READS (Illusionary Terrain's "Plains are Forests" depends on
-## Conversion's "Mountains are Plains", so a Mountain under both is a
-## Forest whichever entered first). The next to apply is the earliest
-## reader no unapplied reader is a dependency of; when every one left
-## depends on another — "Plains are Mountains" against "Mountains are
-## Plains" — the loop is broken by timestamp order (CR 613.8b).
-## (The land-type waves feed it entries already sorted by
-## [method _by_timestamp_then_entry].)
-func _ordered_readers(readers: Array[Dictionary]) -> Array[Dictionary]:
-	if readers.size() < 2:
-		return readers
-	var out: Array[Dictionary] = []
-	var pending := readers.duplicate()
-	while not pending.is_empty():
-		var pick := 0
-		for i in pending.size():
-			var free := true
-			for j in pending.size():
-				if i != j and _reader_depends_on(pending[i], pending[j]):
-					free = false
-					break
-			if free:
-				pick = i
+##
+## LAYER 4's LAND TYPES, ONE LIST (campaign 2026-12-10). Every static that
+## changes land types — the writers (Blood Moon, Evil Presence, Blanket of
+## Night) and the readers (Conversion, Glaciers, Illusionary Terrain), live,
+## floating or on the stack — in timestamp order (CR 613.7). It used to be
+## two waves, writers then readers, with the readers ordered among
+## themselves; CR 613.8 is the one rule behind both, asked of the board
+## ([method _land_type_depends]) when a reader is among them. Without one
+## the list is the first wave as it always ran.
+func _land_type_entries(type_sources: Array[CardInstance]) -> Array[Dictionary]:
+	var entries: Array[Dictionary] = []
+	for inst in type_sources:
+		if inst.cur_abilities_silenced:
+			continue
+		for ability in inst.data.static_abilities:
+			if ability.changes_land_types and not _tap_suspended(inst, ability):
+				entries.append({"ts": inst.order_timestamp(), "i": entries.size(),
+					"source": inst, "ability": ability, "live": true})
+	for spell in _stack_sources:   # statics functioning on the stack (CR 611.3)
+		for stacked in spell.data.stack_static_abilities:
+			if _runs_in(stacked, _StaticPass.LAND_TYPES) \
+					or _runs_in(stacked, _StaticPass.LAND_TYPE_READERS):
+				entries.append({"ts": _timestamp + 1, "i": entries.size(),
+					"source": spell, "ability": stacked})
+	for entry in _floating_statics:
+		var floater: StaticAbility = entry["ability"]
+		if _runs_in(floater, _StaticPass.LAND_TYPES) \
+				or _runs_in(floater, _StaticPass.LAND_TYPE_READERS):
+			entries.append({"ts": int(entry.get("ts", 0)), "i": entries.size(),
+				"source": entry["source"], "ability": floater})
+	if entries.size() > 1:
+		entries.sort_custom(_by_timestamp_then_entry)
+	return entries
+
+
+## Apply one land-type entry. A live source an earlier entry retyped has
+## lost its abilities (CR 305.7) and contributes nothing more.
+func _apply_land_type(entry: Dictionary, game: MtgGame) -> void:
+	var source: CardInstance = entry["source"]
+	if entry.has("live") and (source.cur_abilities_silenced \
+			or _tap_suspended(source, entry["ability"])):
+		return
+	entry["ability"].apply.call(game, source)
+	_note_started(source, entry["ability"])
+
+
+## CR 613.8a, ASKED OF THE BOARD: does land-type entry [param a] depend on
+## [param b] right now — would applying [param b] change the lands [param a]
+## applies to (the lands carrying a type it reads, [method
+## StaticAbility.land_type_edge]) or [param a]'s existence (its own source a
+## land that [param b] makes a basic type, CR 305.7)? [param b] is TRIED: the
+## battlefield's characteristics are noted ([method _trial_take]), [param b]
+## applies, the answer is read and everything is put back ([method
+## _trial_restore]). Illusionary Terrain's "Plains are Forests" depends on
+## Conversion while a Mountain is there to become a Plains; Conversion
+## depends on Blood Moon while a nonbasic land that is not a Mountain is
+## there; a Blanket of Night, which only adds a Swamp, changes no
+## Mountain and no Plains — and the Terrain set to "Swamps are Islands"
+## depends on it.
+func _land_type_depends(a: Dictionary, b: Dictionary, game: MtgGame) -> bool:
+	var ability: StaticAbility = a["ability"]
+	var source: CardInstance = a["source"]
+	var reads: Array = ability.land_type_edge(source)[0] if ability.reads_land_types else []
+	var mortal: bool = a.has("live") and source.is_land() and not source.cur_abilities_silenced
+	if reads.is_empty() and not mortal:
+		return false
+	var other: CardInstance = b["source"]
+	if b.has("live") and (other.cur_abilities_silenced \
+			or _tap_suspended(other, b["ability"])):
+		return false   # it would apply nothing
+	var before := _lands_reading(game, reads)
+	var trial := _trial_take(game)
+	b["ability"].apply.call(game, other)
+	var changed: bool = _lands_reading(game, reads) != before \
+		or (mortal and source.cur_abilities_silenced)
+	_trial_restore(trial)
+	return changed
+
+
+## The ids of the battlefield lands carrying any of [param types], in
+## battlefield order.
+static func _lands_reading(game: MtgGame, types: Array) -> Array[int]:
+	var ids: Array[int] = []
+	if types.is_empty():
+		return ids
+	for inst in game.all_battlefield():
+		if not inst.is_land():
+			continue
+		for land_type in types:
+			if inst.has_subtype(String(land_type)):
+				ids.append(inst.id)
 				break
-		out.append(pending[pick])
-		pending.remove_at(pick)
-	return out
+	return ids
 
 
-static func _reader_depends_on(reader: Dictionary, other: Dictionary) -> bool:
-	var reads: Array = reader["ability"].land_type_edge(reader["source"])[0]
-	var writes: Array = other["ability"].land_type_edge(other["source"])[1]
-	for land_type in writes:
-		if reads.has(land_type):
-			return true
-	return false
+## What a LAND-TYPE effect can change, noted for every land on the
+## battlefield — so [method _land_type_depends] can TRY one and put the
+## board back ([method _trial_restore]). The contract of [method
+## StaticAbility.changing_land_types]: such a static writes lands only, and
+## only through [method CardInstance.become_basic_land_type] (the type, and
+## what CR 305.7 takes with it) and [method CardInstance.add_basic_land_type]
+## (a type and its mana ability) — the fields below. An Array is kept as the
+## very object the land holds plus a copy of its contents: an effect may
+## replace it (`cur_subtypes = [...]`) or change it in place, and either way
+## the land ends up holding its own object again, as it was. The CR 613.6
+## records ([member _started]) are kept too.
+func _trial_take(game: MtgGame) -> Array:
+	var rows: Array = [_started.duplicate(true)]
+	for inst in game.all_battlefield():
+		if not inst.is_land():
+			continue
+		rows.append([inst,
+			inst.cur_subtypes, inst.cur_subtypes.duplicate(),
+			inst.cur_mana_abilities, inst.cur_mana_abilities.duplicate(),
+			inst.cur_activated_abilities, inst.cur_activated_abilities.duplicate(),
+			inst.cur_keywords, inst.cur_keywords.duplicate(),
+			inst.cur_landwalk, inst.cur_landwalk.duplicate(),
+			inst.cur_cant_be_blocked_by, inst.cur_cant_be_blocked_by.duplicate(),
+			inst.cur_abilities_silenced, inst.cur_rampage, inst.cur_protection,
+			inst.cur_cant_block_power_ge, inst.cur_cant_be_blocked_by_power_ge,
+			inst.cur_extra_blocks])
+	return rows
+
+
+func _trial_restore(rows: Array) -> void:
+	_started = rows[0]
+	for k in range(1, rows.size()):
+		var row: Array = rows[k]
+		var inst: CardInstance = row[0]
+		inst.cur_subtypes = row[1]
+		inst.cur_subtypes.assign(row[2])
+		inst.cur_mana_abilities = row[3]
+		inst.cur_mana_abilities.assign(row[4])
+		inst.cur_activated_abilities = row[5]
+		inst.cur_activated_abilities.assign(row[6])
+		inst.cur_keywords = row[7]
+		inst.cur_keywords.assign(row[8])
+		inst.cur_landwalk = row[9]
+		inst.cur_landwalk.assign(row[10])
+		inst.cur_cant_be_blocked_by = row[11]
+		inst.cur_cant_be_blocked_by.assign(row[12])
+		inst.cur_abilities_silenced = row[13]
+		inst.cur_rampage = row[14]
+		inst.cur_protection = row[15]
+		inst.cur_cant_block_power_ge = row[16]
+		inst.cur_cant_be_blocked_by_power_ge = row[17]
+		inst.cur_extra_blocks = row[18]
 
 
 ## Sort key of the land-type waves: timestamp (CR 613.7), then the order
@@ -1156,7 +1276,7 @@ func _layer_five(game: MtgGame) -> void:
 			if quiet and not _continues(inst, ability):
 				continue
 			if ability.changes_colors and not _tap_suspended(inst, ability):
-				entries.append({"ts": inst.layer_timestamp, "static": ability, "source": inst})
+				entries.append({"ts": inst.order_timestamp(), "static": ability, "source": inst})
 	for entry in _floating_statics:
 		var floater: StaticAbility = entry["ability"]
 		if floater.changes_colors:
@@ -1186,6 +1306,8 @@ func _layer_five(game: MtgGame) -> void:
 		entries.append({"ts": int(change.get("ts", 0)), "change": change})
 	entries.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return int(a["ts"]) < int(b["ts"]))
+	if _declares_reads(entries):   # CR 613.8, by declaration
+		entries.assign(LayerDependency.order(entries, _declared_depends.bind(_COLOR_KEYS)))
 	for entry in entries:
 		if entry.has("static"):
 			entry["static"].apply.call(game, entry["source"])
@@ -1302,7 +1424,7 @@ func _layer_six(game: MtgGame) -> void:
 					and not ability.silences_abilities \
 					and not _tap_suspended(inst, ability):
 				(dependent if ability.reads_abilities else entries).append(
-					{"ts": inst.layer_timestamp, "static": ability, "source": inst})
+					{"ts": inst.order_timestamp(), "static": ability, "source": inst})
 	for entry in _floating_statics:
 		var floater: StaticAbility = entry["ability"]
 		if floater.changes_abilities and not floater.changes_types \
@@ -1341,6 +1463,9 @@ func _layer_six(game: MtgGame) -> void:
 		for i in dependent.size():
 			dependent[i]["i"] = i
 		dependent.sort_custom(_by_timestamp_rank_entry)
+		# Among themselves, CR 613.8 by what each declares (campaign
+		# 2026-12-10): Escaped Shapeshifter writes the flying Chaosphere reads.
+		dependent.assign(LayerDependency.order(dependent, _ability_depends))
 	entries.append_array(dependent)
 	for entry in entries:
 		if entry.has("strip"):
@@ -1415,6 +1540,49 @@ func _layer_six(game: MtgGame) -> void:
 				victim.cur_landwalk.clear()
 			for t in loss.get("landwalk_types", []):
 				victim.cur_landwalk.erase(t)   # "loses swampwalk": that one
+
+
+## CR 613.8a, DECLARED, among the layer-6 statics that READ an ability
+## ([member StaticAbility.reads_abilities]): [param a] depends on [param b]
+## when [param a] reads an ability [param b] writes ([member
+## StaticAbility.dependency_reads]; one that declares nothing reads and
+## writes every ability, and a loop goes by timestamp as before).
+static func _ability_depends(a: Dictionary, b: Dictionary) -> bool:
+	return LayerDependency.declared(
+		(a["static"] as StaticAbility).dependency_reads_or(_ABILITY_KEYS),
+		(b["static"] as StaticAbility).dependency_writes_or(_ABILITY_KEYS))
+
+
+const _ABILITY_KEYS: Array[StringName] = [&"ability:*"]
+const _COLOR_KEYS: Array[StringName] = [&"color"]
+const _PT_KEYS: Array[StringName] = [&"pt"]
+
+
+## CR 613.8a, DECLARED, for a pass whose entries are statics or effects that
+## declare nothing (layer 5, layer 7b): [param a] depends on [param b] when
+## [param a] is a static that declares a read of something [param b] writes
+## — [param b]'s declaration, else everything of [param layer_keys].
+## Nothing in the pool reads a colour to change a colour or a P/T to set a
+## P/T, so these passes only call it when one of their statics declares a
+## read ([method _declares_reads]).
+static func _declared_depends(a: Dictionary, b: Dictionary, layer_keys: Array) -> bool:
+	if not a.has("static"):
+		return false
+	var reads: Array = (a["static"] as StaticAbility).dependency_reads
+	if reads.is_empty():
+		return false
+	var writes: Array = layer_keys
+	if b.has("static"):
+		writes = (b["static"] as StaticAbility).dependency_writes_or(layer_keys)
+	return LayerDependency.declared(reads, writes)
+
+
+## Does a static among [param entries] declare a read of its layer?
+static func _declares_reads(entries: Array) -> bool:
+	for entry in entries:
+		if entry.has("static") and not (entry["static"] as StaticAbility).dependency_reads.is_empty():
+			return true
+	return false
 
 
 ## Rebuild cur_* characteristics of every battlefield permanent.
@@ -1541,78 +1709,58 @@ func recalculate(game: MtgGame) -> void:
 	# result. That dependency (CR 613.8) is resolved by construction —
 	# retype, then read — rather than by analysis.
 	#
-	# TWO WAVES, and the second is the bounded dependency step (CR 613.8).
-	# A retyper that READS a land type is dependent on every retyper that
-	# WRITES one, so it goes second whatever the timestamps say: Conversion
-	# ("All Mountains are Plains") under Blood Moon ("Nonbasic lands are
-	# Mountains") turns a Mishra's Factory into a Plains, and did not until
-	# 2026-09-10 if the Conversion had entered first. Conversion is the
-	# base pool's only reader ([member StaticAbility.reads_land_types]);
-	# Ice Age brings Glaciers and Illusionary Terrain, and a reader can
-	# then read what another reader writes, so the second wave orders its
-	# own members by the same rule ([method _ordered_readers]).
+	# AMONG THE RETYPERS, CR 613.8 ITSELF (campaign 2026-12-10). A retyper
+	# that READS a land type ([member StaticAbility.reads_land_types]) waits
+	# for every retyper whose application would change the lands it reads
+	# — asked of the board by trying the other ([method _land_type_depends],
+	# [LayerDependency]) — so Conversion ("All Mountains are Plains") under
+	# Blood Moon ("Nonbasic lands are Mountains") turns a Mishra's Factory
+	# into a Plains whichever entered first, Illusionary Terrain set to
+	# "Plains are Forests" follows Conversion, and "Plains are Mountains"
+	# against "Mountains are Plains" is a loop broken by timestamp. Until
+	# then every writer ran before every reader, so a Conversion older than
+	# a Blanket of Night ("each land is a Swamp IN ADDITION") still undid
+	# the Blanket's Swamp on a Mountain, which CR 613.7 does not.
 	#
-	# WITHIN a wave, TIMESTAMP ORDER (CR 613.7) — and since the Mirage bug
-	# pass (0.50.11) that is ONE list: the battlefield statics (their
-	# source's layer_timestamp), the FLOATING ones a resolved spell left
-	# behind (Vision Charm's "Forests become Islands until end of turn",
-	# stamped as it resolved) and the statics of spells on the stack. The
-	# floating ones used to run after every battlefield static whatever
-	# their age, so a Blanket of Night cast AFTER the Charm ("each land is
-	# a Swamp in addition") was undone by it, and the Forest was an Island
-	# where CR 613.7 makes it an Island Swamp.
+	# TIMESTAMP ORDER otherwise (CR 613.7) — and since the Mirage bug pass
+	# (0.50.11) that is ONE list: the battlefield statics (their source's
+	# timestamp), the FLOATING ones a resolved spell left behind (Vision
+	# Charm's "Forests become Islands until end of turn", stamped as it
+	# resolved) and the statics of spells on the stack. The floating ones
+	# used to run after every battlefield static whatever their age, so a
+	# Blanket of Night cast AFTER the Charm was undone by it, and the
+	# Forest was an Island where CR 613.7 makes it an Island Swamp.
 	#
-	# SIMPLIFIED (docs/ROADMAP.md, "Simplified layers"): these two waves,
-	# [method _ordered_readers], the card-type readers' wave after them
-	# (Pack 10 E3, [method _layer_four_readers]), the silencers' order in
-	# [method _silence_pass] and the readers of layers 6 and 7
-	# ([member StaticAbility.reads_abilities], [member StaticAbility.reads_pt])
-	# are the CR 613.8 dependencies this engine resolves, each by
-	# construction. No other dependency between two effects is detected;
-	# they apply in the order their layer's pass takes them.
-	for wave in [false, true]:
-		var which: int = _StaticPass.LAND_TYPE_READERS if wave else _StaticPass.LAND_TYPES
-		var entries: Array[Dictionary] = []
-		for inst in type_sources:
-			if inst.cur_abilities_silenced:
-				continue
-			for ability in inst.data.static_abilities:
-				if ability.changes_land_types and ability.reads_land_types == wave \
-						and not _tap_suspended(inst, ability):
-					entries.append({"ts": inst.layer_timestamp, "i": entries.size(),
-						"source": inst, "ability": ability, "live": true})
-		for spell in _stack_sources:   # statics functioning on the stack (CR 611.3)
-			for stacked in spell.data.stack_static_abilities:
-				if _runs_in(stacked, which):
-					entries.append({"ts": _timestamp + 1, "i": entries.size(),
-						"source": spell, "ability": stacked})
-		for entry in _floating_statics:
-			var floater: StaticAbility = entry["ability"]
-			if _runs_in(floater, which):
-				entries.append({"ts": int(entry.get("ts", 0)), "i": entries.size(),
-					"source": entry["source"], "ability": floater})
-		if entries.size() > 1:
-			entries.sort_custom(_by_timestamp_then_entry)
-		if wave:
-			entries = _ordered_readers(entries)
-		for entry in entries:
-			var source: CardInstance = entry["source"]
-			# A live source an earlier entry of this wave retyped has lost
-			# its abilities (CR 305.7) and contributes nothing more.
-			if entry.has("live") and (source.cur_abilities_silenced \
-					or _tap_suspended(source, entry["ability"])):
-				continue
-			entry["ability"].apply.call(game, source)
-			_note_started(source, entry["ability"])
+	# SIMPLIFIED (docs/ROADMAP.md, "Simplified layers"): CR 613.8 is asked
+	# of the board (the other effect tried in place) for the land retypers
+	# and the silencers only; the card-type writers and readers of layer 4,
+	# layers 5 and 6 and layer 7b compare what their statics DECLARE they
+	# read and write ([member StaticAbility.dependency_reads] — a static
+	# that declares nothing writes everything of its layer), the land
+	# retypers still go before every other layer-4 effect by construction,
+	# a characteristic-defining P/T (7a) shares the 7b clock, and layers 1
+	# and 2 and the 7c pass are not analysed. See [LayerDependency].
+	var land_entries := _land_type_entries(type_sources)
+	var land_reader := false
+	for entry in land_entries:
+		if entry["ability"].reads_land_types or (entry.has("live") \
+				and (entry["source"] as CardInstance).is_land()):
+			land_reader = true
+			break
+	if land_reader and land_entries.size() > 1:
+		LayerDependency.run(land_entries, _land_type_depends.bind(game),
+			_apply_land_type.bind(game))
+	else:
+		for entry in land_entries:
+			_apply_land_type(entry, game)
 	# 2a-2 — LAYER 4, the rest: animations that ADD a type ("all Swamps
 	# are 1/1 creatures"), reading the board the retypers just settled, and
 	# since Pack 10 the type changes that SET one ([member _type_changes]),
-	# all on one timestamp clock ([method _layer_four_writers]) — then the
+	# all on one timestamp clock ([method _layer_four_writers]) — with the
 	# statics that decide by CARD TYPE whom they affect (Opalescence), which
-	# depend on every one of those (CR 613.8a) and so come last
-	# ([method _layer_four_readers]).
+	# wait for every one of those that may change a card type (CR 613.8a,
+	# [method _layer_four_readers]).
 	_layer_four_writers(game, type_sources)
-	_layer_four_readers(game, type_sources)
 	# The 1997 tapped-artifact rule, JUDGED AGAIN now that layer 4 has
 	# settled (gap review 2026-11-10, r2-6): an artifact a static made a
 	# creature (Animate Artifact on a tapped Meekstone) is an artifact
@@ -1866,12 +2014,20 @@ var _silence_strips: Array[Dictionary] = []
 
 ## Run every silencer ("loses all abilities" — Humility, Titania's Song's
 ## removal) after layers 4 and 5: live, floating and functioning-on-the-
-## stack alike, in timestamp order (CR 613.7). A LIVE silencer whose own
-## source an earlier one has just silenced contributes nothing (CR
-## 613.8a-b: each depends on the other, and timestamp order breaks the
-## loop) — unless it is the later half of an effect that started in layer 4
-## (CR 613.6): the Song's removal still reaches the artifacts its type half
-## animated after a Humility humbled the Song.
+## stack alike, in timestamp order (CR 613.7) — and in DEPENDENCY order
+## (CR 613.8, campaign 2026-12-10, [LayerDependency]): a LIVE silencer
+## whose own source another silencer would reach depends on that one
+## ([method _silencer_depends], asked by trying it) and applies after it,
+## by which time it has nothing left to apply — two that reach each other
+## (two Humilities Opalescence made creatures) are a loop and the older
+## wins (CR 613.8b). A floating silencer (Soul Sculptor's "loses all
+## abilities until ...", the lingering Song's removal) or one functioning
+## from the stack can never lose its own ability, so it never waits; it
+## used to run before every live one by construction, which is the same
+## answer wherever it reaches one. The exception is the later half of an
+## effect that started in layer 4 (CR 613.6): the Song's removal still
+## reaches the artifacts its type half animated after a Humility humbled
+## the Song, so it depends on nothing.
 func _silence_pass(game: MtgGame, type_sources: Array[CardInstance]) -> void:
 	var which := _StaticPass.SILENCE
 	var entries: Array[Dictionary] = []
@@ -1879,7 +2035,7 @@ func _silence_pass(game: MtgGame, type_sources: Array[CardInstance]) -> void:
 		for ability in inst.data.static_abilities:
 			if ability.silences_abilities and _runs_in(ability, which) \
 					and not _tap_suspended(inst, ability):
-				entries.append({"ts": inst.layer_timestamp, "i": entries.size(),
+				entries.append({"ts": inst.order_timestamp(), "i": entries.size(),
 					"source": inst, "ability": ability, "live": true})
 	for spell in _stack_sources:   # statics functioning on the stack (CR 611.3)
 		for stacked in spell.data.stack_static_abilities:
@@ -1893,33 +2049,47 @@ func _silence_pass(game: MtgGame, type_sources: Array[CardInstance]) -> void:
 				"source": entry["source"], "ability": floater})
 	if entries.is_empty():
 		return
-	if entries.size() > 1:
-		entries.sort_custom(_by_timestamp_then_entry)
-	if entries.size() > 1:
-		# Pack 10 E3 — CR 613.8a-b: a floating silencer (Soul Sculptor's
-		# "loses all abilities until ...", the lingering Song's removal) or
-		# one functioning from the stack can never lose its own ability, so
-		# a LIVE silencer whose source it reaches depends on it and applies
-		# after it whatever the timestamps: a Humility that a Sculptor's
-		# effect humbled never starts. Only the run order moves; each strip
-		# keeps its own timestamp for layer 6, and a silencer only raises
-		# flags, so nothing else can tell.
-		var ordered: Array[Dictionary] = []
-		for entry in entries:
-			if not entry.has("live"):
-				ordered.append(entry)
-		for entry in entries:
-			if entry.has("live"):
-				ordered.append(entry)
-		entries = ordered
 	var battlefield: Array[CardInstance] = game.all_battlefield()
-	for entry in entries:
-		var source: CardInstance = entry["source"]
-		if entry.has("live") and source.cur_abilities_silenced \
-				and not _continues(source, entry["ability"]):
-			continue
-		_run_silencer(game, battlefield, entry["ability"], source, int(entry["ts"]))
-		_note_started(source, entry["ability"])
+	if entries.size() == 1:
+		_apply_silencer(entries[0], game, battlefield)
+		return
+	entries.sort_custom(_by_timestamp_then_entry)
+	LayerDependency.run(entries, _silencer_depends.bind(game, battlefield),
+		_apply_silencer.bind(game, battlefield))
+
+
+## Apply one silencer entry of [method _silence_pass] — unless it is live
+## and its own source has lost its abilities, and it is not the later half
+## of an effect that started already (CR 613.6, [method _continues]).
+func _apply_silencer(entry: Dictionary, game: MtgGame,
+		battlefield: Array[CardInstance]) -> void:
+	var source: CardInstance = entry["source"]
+	if entry.has("live") and source.cur_abilities_silenced \
+			and not _continues(source, entry["ability"]):
+		return
+	_run_silencer(game, battlefield, entry["ability"], source, int(entry["ts"]))
+	_note_started(source, entry["ability"])
+
+
+## CR 613.8a, ASKED OF THE BOARD: would silencer [param b] remove the
+## abilities of live silencer [param a]'s source — the existence of
+## [param a]'s effect? [param b] is tried ([method _silencer_victims], which
+## puts every flag back). A floating or stacked [param a], one whose source
+## is silent already, and the later half of a started effect (CR 613.6)
+## depend on nothing; a live [param b] whose source is silent applies
+## nothing.
+func _silencer_depends(a: Dictionary, b: Dictionary, game: MtgGame,
+		battlefield: Array[CardInstance]) -> bool:
+	if not a.has("live"):
+		return false
+	var source: CardInstance = a["source"]
+	if source.cur_abilities_silenced or _continues(source, a["ability"]):
+		return false
+	var other: CardInstance = b["source"]
+	if b.has("live") and other.cur_abilities_silenced \
+			and not _continues(other, b["ability"]):
+		return false
+	return _silencer_victims(game, battlefield, b["ability"], other, false).has(source)
 
 
 ## Apply one silencer and note WHOM it silenced. A silencer's callback says
@@ -1930,6 +2100,18 @@ func _silence_pass(game: MtgGame, type_sources: Array[CardInstance]) -> void:
 ## timestamps, and the later one is what a grant must beat.
 func _run_silencer(game: MtgGame, battlefield: Array[CardInstance],
 		ability: StaticAbility, source: CardInstance, ts: int) -> void:
+	var victims := _silencer_victims(game, battlefield, ability, source, true)
+	if not victims.is_empty():
+		_silence_strips.append({"ts": ts, "victims": victims})
+
+
+## Whom silencer [param ability] of [param source] reaches on
+## [param battlefield]: the flags already up are lowered for the call, the
+## callback raises its victims', and the flags are put back — the victims'
+## left up when [param keep] (the silencer applied), lowered again when not
+## (the silencer only TRIED, [method _silencer_depends]).
+static func _silencer_victims(game: MtgGame, battlefield: Array[CardInstance],
+		ability: StaticAbility, source: CardInstance, keep: bool) -> Array[CardInstance]:
 	var already: Array[CardInstance] = []
 	for inst in battlefield:
 		if inst.cur_abilities_silenced:
@@ -1940,10 +2122,11 @@ func _run_silencer(game: MtgGame, battlefield: Array[CardInstance],
 	for inst in battlefield:
 		if inst.cur_abilities_silenced:
 			victims.append(inst)
+			if not keep:
+				inst.cur_abilities_silenced = false
 	for inst in already:
 		inst.cur_abilities_silenced = true
-	if not victims.is_empty():
-		_silence_strips.append({"ts": ts, "victims": victims})
+	return victims
 
 
 ## "LOSES ALL ABILITIES" at one moment of layer 6 (CR 613.1f): every ability
@@ -2031,13 +2214,20 @@ func _restore_newer_durationless_grants(inst: CardInstance) -> void:
 ## set then sorts after every static and an animation before them, which
 ## is where the old passes put them. A characteristic-defining setter that
 ## READS an ability waits for [method _cda_readers_pass].
-func _layer_seven_b(game: MtgGame, static_sources: Array[CardInstance]) -> void:
+func _layer_seven_b(game: MtgGame, static_sources: Array[CardInstance],
+		sorted := false) -> void:
 	# THE COMMON BOARD: no floating setter, no animation, nothing on the
 	# stack or floating — the live setters alone, in battlefield order,
 	# which IS timestamp order (a permanent is stamped as it enters, and
-	# the order is append-on-entry). No list built on the hot path.
-	if _animations.is_empty() and _base_pt.is_empty() \
+	# the order is append-on-entry). No list built on the hot path. A setter
+	# that breaks that — an Aura attached or moved after it entered (CR
+	# 613.7e, [method CardInstance.order_timestamp]) or one that declares a
+	# read of P/T (CR 613.8) — sends the pass round again, sorted: the
+	# setters write absolute values, so the second round's order is the
+	# one that stands (campaign 2026-12-10).
+	if not sorted and _animations.is_empty() and _base_pt.is_empty() \
 			and _floating_statics.is_empty() and _stack_sources.is_empty():
+		var again := false
 		for inst in static_sources:
 			var quiet := inst.cur_abilities_silenced
 			if quiet and not _started.has(inst.id):
@@ -2051,6 +2241,11 @@ func _layer_seven_b(game: MtgGame, static_sources: Array[CardInstance]) -> void:
 						and not ability.reads_abilities \
 						and not _tap_suspended(inst, ability):
 					ability.apply.call(game, inst)
+					if inst.attachment_timestamp >= 0 \
+							or not ability.dependency_reads.is_empty():
+						again = true
+		if again:
+			_layer_seven_b(game, static_sources, true)
 		return
 	var entries: Array[Dictionary] = []
 	for inst in static_sources:
@@ -2062,7 +2257,7 @@ func _layer_seven_b(game: MtgGame, static_sources: Array[CardInstance]) -> void:
 				continue   # Pack 10 E3: CR 613.6
 			if ability.sets_base_pt and _runs_in(ability, _StaticPass.BASE_PT) \
 					and not _tap_suspended(inst, ability):
-				entries.append({"ts": inst.layer_timestamp, "i": entries.size(),
+				entries.append({"ts": inst.order_timestamp(), "i": entries.size(),
 					"static": ability, "source": inst})
 	for entry in _floating_statics:
 		var floater: StaticAbility = entry["ability"]
@@ -2084,6 +2279,8 @@ func _layer_seven_b(game: MtgGame, static_sources: Array[CardInstance]) -> void:
 		return
 	if entries.size() > 1:
 		entries.sort_custom(_by_timestamp_then_entry)
+		if _declares_reads(entries):   # CR 613.8, by declaration
+			entries.assign(LayerDependency.order(entries, _declared_depends.bind(_PT_KEYS)))
 	for entry in entries:
 		if entry.has("static"):
 			entry["static"].apply.call(game, entry["source"])
@@ -2124,7 +2321,7 @@ func _cda_readers_pass(game: MtgGame, static_sources: Array[CardInstance]) -> bo
 			if ability.reads_abilities and ability.sets_base_pt \
 					and _runs_in(ability, _StaticPass.BASE_PT_READERS) \
 					and not _tap_suspended(inst, ability):
-				entries.append({"ts": inst.layer_timestamp, "i": entries.size(),
+				entries.append({"ts": inst.order_timestamp(), "i": entries.size(),
 					"static": ability, "source": inst})
 	for entry in _floating_statics:
 		var floater: StaticAbility = entry["ability"]
@@ -2402,7 +2599,9 @@ func _continues(source: CardInstance, ability: StaticAbility) -> bool:
 ## Statue, Karn and Xenic Poltergeist animate through [member _animations],
 ## pass 1, before every static).
 func _layer_four_writers(game: MtgGame, type_sources: Array[CardInstance]) -> void:
-	if _type_changes.is_empty() and not _floating_writers():
+	var readers := _layer_four_readers(type_sources)
+	if readers.is_empty() and _type_changes.is_empty() and not _floating_writers() \
+			and not _reattached(type_sources):
 		for inst in type_sources:
 			if inst.cur_abilities_silenced:
 				continue
@@ -2418,7 +2617,7 @@ func _layer_four_writers(game: MtgGame, type_sources: Array[CardInstance]) -> vo
 			continue
 		for ability in inst.data.static_abilities:
 			if _runs_in(ability, _StaticPass.TYPES) and not _tap_suspended(inst, ability):
-				entries.append({"ts": inst.layer_timestamp, "i": entries.size(),
+				entries.append({"ts": inst.order_timestamp(), "i": entries.size(),
 					"source": inst, "ability": ability, "live": true})
 	for spell in _stack_sources:   # statics functioning on the stack (CR 611.3)
 		for stacked in spell.data.stack_static_abilities:
@@ -2436,8 +2635,13 @@ func _layer_four_writers(game: MtgGame, type_sources: Array[CardInstance]) -> vo
 				"animation": animation})
 	for change in _type_changes:
 		entries.append({"ts": int(change["ts"]), "i": entries.size(), "change": change})
+	for reader in readers:
+		reader["i"] = entries.size()
+		entries.append(reader)
 	if entries.size() > 1:
 		entries.sort_custom(_by_timestamp_then_entry)
+	if not readers.is_empty():
+		entries.assign(LayerDependency.order(entries, _type_depends))
 	for entry in entries:
 		if entry.has("change"):
 			_apply_type_change(game, entry["change"])
@@ -2458,6 +2662,42 @@ func _layer_four_writers(game: MtgGame, type_sources: Array[CardInstance]) -> vo
 			_note_started(source, entry["ability"])
 
 
+## The card, sub- and supertypes — everything a layer-4 effect that is not a
+## land retyper may write, and what a card-type reader that declares nothing
+## reads ([method _type_depends]).
+const _TYPE_KEYS: Array[StringName] = [&"type:*", &"subtype:*", &"supertype:*"]
+
+
+## CR 613.8a, DECLARED, for the layer-4 writers and the card-type readers:
+## [param a] depends on [param b] when [param a] reads a type [param b]
+## writes ([member StaticAbility.dependency_reads]). Only a reader reads;
+## an animation, a type change or a static that declares nothing writes
+## every type — so Opalescence still waits for each of them, as it did as a
+## second wave — and Opalescence itself writes only the creature type, so
+## two of them are independent and go by timestamp.
+static func _type_depends(a: Dictionary, b: Dictionary) -> bool:
+	if not a.has("ability"):
+		return false
+	var reads: Array = (a["ability"] as StaticAbility).dependency_reads_or(_TYPE_KEYS)
+	if reads.is_empty():
+		return false
+	var writes: Array = _TYPE_KEYS
+	if b.has("ability"):
+		writes = (b["ability"] as StaticAbility).dependency_writes_or(_TYPE_KEYS)
+	return LayerDependency.declared(reads, writes)
+
+
+## Does any of [param sources] carry an attachment timestamp ([method
+## CardInstance.order_timestamp], CR 613.7e) — an Aura that became attached
+## or moved after it entered? Then battlefield order is not timestamp order
+## for it, and a pass that walks the battlefield sorts instead.
+static func _reattached(sources: Array[CardInstance]) -> bool:
+	for inst in sources:
+		if inst.attachment_timestamp >= 0:
+			return true
+	return false
+
+
 ## Is a floating static, or one functioning from the stack, among the
 ## layer-4 writers? Then [method _layer_four_writers] sorts them in.
 func _floating_writers() -> bool:
@@ -2473,13 +2713,15 @@ func _floating_writers() -> bool:
 
 ## LAYER 4's CARD-TYPE READERS (Pack 10 E3, [member
 ## StaticAbility.reads_card_types] — Opalescence's "each other non-Aura
-## enchantment is a creature"). A type change decides what such a static
+## enchantment is a creature"), as entries for [method _layer_four_writers]
+## to order among the writers. A type change decides what such a static
 ## applies to — the Opal creature is no enchantment any more, the creature
 ## a Soul Sculptor made an enchantment is one — so the reader depends on it
-## and applies after every writer whatever the timestamps (CR 613.8a-b);
-## among themselves the readers go in timestamp order (they only ADD a
-## type, so none changes what another applies to).
-func _layer_four_readers(game: MtgGame, type_sources: Array[CardInstance]) -> void:
+## and applies after it whatever the timestamps (CR 613.8a-b, [method
+## _type_depends]); among themselves the readers follow their declarations
+## (Opalescence only ADDS the creature type, so none changes what another
+## applies to).
+func _layer_four_readers(type_sources: Array[CardInstance]) -> Array[Dictionary]:
 	var entries: Array[Dictionary] = []
 	for inst in type_sources:
 		if inst.cur_abilities_silenced:
@@ -2487,7 +2729,7 @@ func _layer_four_readers(game: MtgGame, type_sources: Array[CardInstance]) -> vo
 		for ability in inst.data.static_abilities:
 			if _runs_in(ability, _StaticPass.TYPE_READERS) \
 					and not _tap_suspended(inst, ability):
-				entries.append({"ts": inst.layer_timestamp, "i": entries.size(),
+				entries.append({"ts": inst.order_timestamp(), "i": entries.size(),
 					"source": inst, "ability": ability, "live": true})
 	for spell in _stack_sources:
 		for stacked in spell.data.stack_static_abilities:
@@ -2499,16 +2741,7 @@ func _layer_four_readers(game: MtgGame, type_sources: Array[CardInstance]) -> vo
 		if _runs_in(floater, _StaticPass.TYPE_READERS):
 			entries.append({"ts": int(entry.get("ts", 0)), "i": entries.size(),
 				"source": entry["source"], "ability": floater})
-	if entries.is_empty():
-		return
-	if entries.size() > 1:
-		entries.sort_custom(_by_timestamp_then_entry)
-	for entry in entries:
-		var source: CardInstance = entry["source"]
-		if entry.has("live") and source.cur_abilities_silenced:
-			continue
-		entry["ability"].apply.call(game, source)
-		_note_started(source, entry["ability"])
+	return entries
 
 
 ## Apply one [member _type_changes] entry — CR 205.1a; see

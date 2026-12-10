@@ -209,6 +209,15 @@ var drawn_this_turn: Array[CardInstance] = []
 ## Reset at every step boundary.
 var draws_this_step: int = 0
 
+## THE 1997 POTENTIAL DRAWS waiting in this player's hand
+## (RulesOptions.potential_draws, manual p.130): draws the draw step owes and
+## the player has not taken yet — *"The card itself is still in your
+## library."* A count, not cards: no card has moved. Public — the opponent
+## sees how many. Only ever above 0 in this player's own draw step
+## (MtgGame.owe_draws, MtgGame.draw_potential); nothing else counts it as a
+## card in hand.
+var potential_draws: int = 0
+
 ## How many upkeeps this player has BEGUN this duel — counted just before
 ## each of their UPKEEP_START events (MtgGame._enter_step). Echo's clock
 ## (CR 702.30a, Pack 10 E1): a permanent remembers this count as it comes

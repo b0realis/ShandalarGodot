@@ -52,10 +52,6 @@ static func _pull_the_strings(game: MtgGame, source: CardInstance,
 	# controller to its owner (CR 400.3). "You" is the trigger's controller,
 	# who controlled it as its host died — Aura Thief can steal it
 	# (campaign 2026-12-01).
-	var pid := game.controller_acting_for(source)
-	var cost := ManaCost.parse("{U}{U}{U}")
-	if game.can_afford_cost(pid, cost) \
-			and game.agents[pid].choose_yes_no(game, pid,
-				"Pay {U}{U}{U} to take %s back?" % source.data.card_name, true) \
-			and game.try_pay(pid, cost):
+	if EffectBase.unless_paid(game, game.controller_acting_for(source), ManaCost.parse("{U}{U}{U}"),
+			"Pay {U}{U}{U} to take %s back?" % source.data.card_name, true):
 		game.return_from_graveyard_to_hand(source)

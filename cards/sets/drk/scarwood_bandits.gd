@@ -6,7 +6,7 @@ extends CardScript
 ##
 ## Implementation: printed forestwalk plus a leashed steal that the
 ## artifact's controller may buy off for {2} (offered through their
-## DecisionAgent and MtgGame.try_pay). Either way the Bandits spent their
+## DecisionAgent by EffectBase.unless_paid). Either way the Bandits spent their
 ## turn — which is exactly the printed bargain.
 
 
@@ -41,11 +41,8 @@ class BanditEffect extends EffectBase:
 				or source.zone != Mtg.Zone.BATTLEFIELD:
 			return
 		var defender := game.opponent_of(controller)
-		var toll := ManaCost.parse("{2}")
-		if game.can_afford_cost(defender, toll) \
-				and game.agents[defender].choose_yes_no(game, defender,
-					"Pay {2} to keep %s?" % prize.data.card_name, true) \
-				and game.try_pay(defender, toll):
+		if EffectBase.unless_paid(game, defender, ManaCost.parse("{2}"),
+				"Pay {2} to keep %s?" % prize.data.card_name, true):
 			game.log_line("%s pays the Bandits off" % game.players[defender].player_name)
 			return
 		# "for as long as THIS CREATURE REMAINS ON THE BATTLEFIELD" — the

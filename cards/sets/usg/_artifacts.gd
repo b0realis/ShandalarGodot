@@ -391,8 +391,10 @@ static func _brace(g: MtgGame, s: CardInstance) -> void:
 
 # ---------------------------------------------------------- Grafted Skullcap --
 
+## The extra card is OWED: under the 1997 potential draw it waits in a
+## person's hand like Howling Mine's (MtgGame.owe_draws).
 static func _skullcap_draw(g: MtgGame, s: CardInstance, _e: GameEvent) -> void:
-	g.draw_cards(you(g, s), 1)
+	g.owe_draws(you(g, s), 1)
 
 static func _skullcap_discard(g: MtgGame, s: CardInstance, _e: GameEvent) -> void:
 	var pid := you(g, s)

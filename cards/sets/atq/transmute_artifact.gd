@@ -77,11 +77,8 @@ class TransmuteEffect extends EffectBase:
 		if gap <= 0:
 			game.put_into_play(found, controller)
 			return
-		var toll := ManaCost.parse("{%d}" % gap)
-		if game.can_afford_cost(controller, toll) \
-				and game.agents[controller].choose_yes_no(game, controller,
-					"Pay {%d} to keep %s?" % [gap, found.data.card_name], true) \
-				and game.try_pay(controller, toll):
+		if EffectBase.unless_paid(game, controller, ManaCost.parse("{%d}" % gap),
+				"Pay {%d} to keep %s?" % [gap, found.data.card_name], true):
 			game.put_into_play(found, controller)
 			return
 		game.put_into_graveyard(found)

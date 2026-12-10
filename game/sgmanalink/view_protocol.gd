@@ -581,7 +581,8 @@ static func presentation(value: Variant) -> bool:
 			or not SgProtocol.short_text(event.card, 16) or not event.sacrificed is bool: return false
 	for player in value.players:
 		if not player is Dictionary or not SgProtocol.exact(player, ["poison", "lands", "extra_lands",
-			"unlimited_lands", "hand_revealed", "color", "damage_effects"]) \
+			"unlimited_lands", "hand_revealed", "color", "damage_effects", "potential_draws"]) \
+			or not SgProtocol.integer(player.potential_draws, 0, SgProtocol.MAX_CARDS) \
 			or not SgProtocol.integer(player.poison) or not SgProtocol.integer(player.lands) \
 			or not SgProtocol.integer(player.extra_lands) or not player.unlimited_lands is bool \
 			or not player.hand_revealed is bool or not labels(player.damage_effects, 64) \

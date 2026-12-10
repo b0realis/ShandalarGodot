@@ -27,8 +27,5 @@ static func _is_artifact_spell(_game: MtgGame, _source: CardInstance,
 
 static func _pay(game: MtgGame, source: CardInstance, _event: GameEvent) -> void:
 	var pid := source.controller_id
-	var cost := ManaCost.parse("{1}")
-	if game.can_afford_cost(pid, cost) \
-			and game.agents[pid].choose_yes_no(game, pid, "Pay {1} to gain 1 life?", true) \
-			and game.try_pay(pid, cost):
+	if EffectBase.unless_paid(game, pid, ManaCost.parse("{1}"), "Pay {1} to gain 1 life?", true):
 		game.adjust_life(pid, 1)

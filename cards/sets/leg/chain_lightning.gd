@@ -49,13 +49,8 @@ class ChainEffect extends EffectBase:
 		game.deal_damage(source, target, 3)
 		if victim < 0 or game.players[victim].has_lost:
 			return
-		var rent := ManaCost.parse("{R}{R}")
-		if not game.can_afford_cost(victim, rent):
-			return
-		if not game.agents[victim].choose_yes_no(game, victim,
+		if not EffectBase.unless_paid(game, victim, ManaCost.parse("{R}{R}"),
 				"Pay {R}{R} to copy Chain Lightning?", true):
-			return
-		if not game.try_pay(victim, rent):
 			return
 		var copy := game.copy_spell_on_stack(source, victim)
 		if copy != null:

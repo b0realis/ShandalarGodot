@@ -66,7 +66,9 @@ func test_hidden_hands_keep_named_phase_and_response_prompts(pid = use_parameter
 	_hand(pid).toggle_button.pressed.emit()
 	assert_eq(screen._prompt_label.text, phase, "hiding does not replace the phase")
 	_hand(pid).opponent_button.pressed.emit()
-	var response := "%s — Fast Effects?...Main Phase" % DuelConfig.seat_label(1 - int(pid))
+	# The interjecting seat answers the end of the main phase (the 1997
+	# caption since the rules-engine campaign of 2026-12-10, fphase T1).
+	var response := "%s — Fast Effects?...end main" % DuelConfig.seat_label(1 - int(pid))
 	assert_eq(screen._status_message(), response)
 	assert_eq(screen._prompt_label.text, response)
 	assert_false(screen._hotseat_revealed)

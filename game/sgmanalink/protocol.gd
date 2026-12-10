@@ -66,8 +66,13 @@ extends RefCounted
 ## sent. A 34 guest refused the view over the unknown key, so the version
 ## moved. The same release's held questions (the damage order in combat,
 ## "Pay for attacker / blocker") ride the existing `choice` op.
-const VERSION := 35
-const SUBPROTOCOL := "sgmanalink-local-v35"
+## 36 (2026-12-10, the rules-engine campaign): the 1997 potential draws —
+## each player's `presentation.players[i].potential_draws` (required) and
+## the `draw` command (no fields) a guest sends to draw one — and the table
+## rules carry the new fork `no_window_after_combat_damage`. A 35 guest
+## refused the view over the unknown key, so the version moved.
+const VERSION := 36
+const SUBPROTOCOL := "sgmanalink-local-v36"
 ## THE OPEN TABLE (2026-09-18): a table is hosted with a deck rule — "own"
 ## (everyone brings a deck) or "fixed" (the host's deck is dealt to both).
 const DECK_RULES := ["own", "fixed"]
@@ -89,6 +94,8 @@ const FIELDS := {
 	"order": ["play"], "mana": ["card", "index"],
 	"mana_mark": ["card", "on"],
 	"spend": ["color", "count"],
+	# The 1997 potential draw (RulesOptions.potential_draws): take one.
+	"draw": [],
 	"autopay": ["excluded", "count"],
 	"autoprepare": ["card", "kind", "index", "mode", "excluded", "count"],
 	"remove_guest": [],

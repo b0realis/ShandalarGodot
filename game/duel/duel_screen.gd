@@ -187,6 +187,9 @@ var _cancel_button: Button = null
 ## _skip_offer_applies]), while Done wears the word `Begin`.
 var _skip_button: Button = null
 var _hand_rows: Array[Control] = []   # [seat 1 hand (top), seat 0 hand (bottom)]
+## The 1997 potential draws' rows in the hand windows (RulesOptions
+## .potential_draws, [method _hand_shown]).
+var _potential_draws := PotentialDrawCards.new()
 var _field_rows: Dictionary = {}             # [pid][row] -> SqueezeRow
 # Every centre popup is an OriginalDialog (game/duel/original_dialog.gd)
 # built when it is needed and freed when it is answered — the 1997
@@ -931,6 +934,7 @@ func _new_game() -> void:
 			var human := HumanAgent.new()
 			_humans[pid] = human
 			game.set_agent(pid, human)
+	_arm_payments_by_hand()
 	# THE PRE-FLIGHT (§1.3): with a human at the table the engine stops a
 	# resolution to ASK rather than answering on their behalf. Off without
 	# one — an AI-only duel has nobody to ask and nothing to wait for.
@@ -1939,6 +1943,28 @@ static func _fe_phase_name(step: int) -> String:
 		_: return "Main Phase"
 
 
+## What the 1997 Situation Bar fills the "Fast Effects?...%s" blank with
+## when the player whose turn it is has DECLARED THE END of the phase and
+## the other player may answer (manual p.105: *"Any such response cancels
+## the end of the phase"*) — `@PROMPT_TURNSEQUENCE`,
+## shandalar-src/Program/promptsX2.txt:1 (the genuine 1997 copy is
+## s30/assets/text/Promptsx2.txt), verbatim and lower-case as there. Its
+## first entry, `Pay for blocker`, is the tax question's (§6.17). The
+## original's one main-phase routine served both main phases
+## (`PHASE_MAIN1`, `PHASE_MAIN2`, src/defs.h), so both end on `end main`;
+## our END step is its discard phase's window, before the discard
+## (`Duel.hlp`, Discard Phase: *"only before you discard, not after"*).
+## "" where the table has no end caption: the upkeep (its one window is
+## `Upkeep Phase`, src/functions/engine.c:371), combat, and a cleanup
+## window, which comes after the discard. docs/duel-todo.md §6.7, §6.20h.
+static func _fe_end_of_phase_name(step: int) -> String:
+	match step:
+		Mtg.Step.DRAW: return "end draw"
+		Mtg.Step.MAIN1, Mtg.Step.MAIN2: return "end main"
+		Mtg.Step.END: return "end discard"
+	return ""
+
+
 ## The Situation Bar's line, in the ORIGINAL's own words. Every string
 ## below is quoted from the 1997 table, shandalar-src/Program/
 ## UIStrings.txt (see docs/glossary-1997.md); earlier passes paraphrased
@@ -2035,6 +2061,12 @@ func _phase_status_message() -> String:
 			and (not game.stack.is_empty() or not my_turn
 				or _instant_window_reason() != ""):
 		var subject := _fe_phase_name(step)
+		# THE END OF THE PHASE (manual p.105, §6.20h): the other player
+		# holds priority on an empty chain only once the player whose turn
+		# it is has passed (CR 117.4) — the announcement of the end of the
+		# phase, which the original names from `@PROMPT_TURNSEQUENCE`.
+		if not my_turn and game.stack.is_empty() and _fe_end_of_phase_name(step) != "":
+			subject = _fe_end_of_phase_name(step)
 		# WHICH OF THE THREE FRAMES (§6.7). `@PROMPT_FASTEFFECTS`
 		# (UIStrings.txt:1018) has three, and `src/functions/events.c:396-399`
 		# picks between them off the legal-response type mask:
@@ -2084,6 +2116,10 @@ func _phase_status_message() -> String:
 
 func _on_card_clicked(inst: CardInstance) -> void:
 	if game.game_over or _toss_active or _question_holds_duel():   # smoothness 2026-12-07, duel 3
+		return
+	# A 1997 potential draw is no card of the game: its click draws one.
+	if PotentialDrawCards.is_potential_draw(inst):
+		_on_potential_draw_clicked(inst)
 		return
 	if inst.zone == Mtg.Zone.HAND and not _may_see_hand(inst.controller_id):
 		return
@@ -3905,6 +3941,9 @@ func _give_artifact_mana() -> void:
 func _auto_cast(inst: CardInstance) -> void:
 	if game == null or game.game_over or _toss_active or _question_holds_duel():   # duel 3
 		return
+	# A potential draw's double-click is its single click, already taken.
+	if PotentialDrawCards.is_potential_draw(inst):
+		return
 	if inst.zone != Mtg.Zone.HAND or not _is_human(inst.owner_id):
 		return
 	if not _may_see_hand(inst.owner_id):
@@ -5510,6 +5549,20 @@ func _arm_tax_payment(pid: int) -> void:
 	var human: Variant = _humans.get(pid)
 	if human is HumanAgent:
 		(human as HumanAgent).mana_by_hand = _wants_mana_by_hand()
+
+
+## `Choose mana by hand` FOR A RESOLUTION'S PAYMENTS (campaign 2026-12-10,
+## fpay P1(a)): every seat at this screen is told the Options switch as it
+## sits down ([member HumanAgent.payments_by_hand]) — the switch alone, not
+## Shift, which belongs to a click — and the engine then has it name the
+## mana of every payment a resolution asks of it. A network table keeps it
+## off: the referee decides there, and the wire does not carry the switch.
+func _arm_payments_by_hand() -> void:
+	var on := not _network_opponent() and Settings.choose_mana_by_hand()
+	for pid in _humans:
+		var human: Variant = _humans[pid]
+		if human is HumanAgent:
+			(human as HumanAgent).payments_by_hand = on
 
 
 func _on_cancel() -> void:
@@ -8061,7 +8114,10 @@ func _instant_window_reason() -> String:
 		Mtg.Step.DECLARE_BLOCKERS:
 			return "blockers are declared"
 		Mtg.Step.FIRST_STRIKE_DAMAGE:
-			return "first-strike damage has been dealt"
+			# Not where the 1997 combat timing is switched on: no window
+			# follows the damage there (RulesOptions.no_window_after_combat_damage).
+			if not game.rules.no_window_after_combat_damage:
+				return "first-strike damage has been dealt"
 		Mtg.Step.END:
 			# THE SEAT THE SCREEN SERVES (gap review 2026-11-10, r3-4):
 			# [method _human_seat] is seat 0 at every table of two humans,
@@ -11576,6 +11632,8 @@ func _hand_mana(inst: CardInstance) -> bool:
 
 
 func _open_card_menu(inst: CardInstance, at: Vector2) -> void:
+	if PotentialDrawCards.is_potential_draw(inst):
+		return   # no card of the game: nothing in the menu is about it
 	_card_menu_inst = inst
 	CardMenu.build(_card_menu, CardMenu.SMALL_CARD)
 	if _hand_mana(inst) and _is_human(inst.owner_id):
@@ -13769,12 +13827,12 @@ func _rebuild_hand(pid: int, container: Control) -> void:
 	if container is HotseatHand:
 		container.can_interject = _hotseat_can_interject()
 		var open_stack := _spectator_hands() or pid == _hotseat_seat
-		container.present(_hand_order(pid), open_stack,
+		container.present(_hand_shown(pid), open_stack,
 			_may_see_hand(pid), _card_preview, _on_card_clicked, _highlight_for)
 		_arm_hand_auto_cast(container)
 		return
 	if container is StackHand:
-		container.populate(_hand_order(pid), hidden,
+		container.populate(_hand_shown(pid), hidden,
 			_on_card_clicked, _highlight_for)
 		_arm_hand_auto_cast(container)
 		return
@@ -13783,7 +13841,7 @@ func _rebuild_hand(pid: int, container: Control) -> void:
 	# hotseat seat looking away).
 	# Kept where it stands unchanged, as the table's are ([method _lay_slots]).
 	var slots: Array = []
-	for inst in _hand_order(pid):
+	for inst in _hand_shown(pid):
 		slots.append([inst])
 	_lay_slots(container, slots)
 	if container is FanHand:
@@ -13909,6 +13967,36 @@ func _display_order(pid: int, cards: Array, row: int) -> Array:
 		Row.CREATURES: return BoardOrder.creatures(cards)
 		Row.LANDS: return BoardOrder.lands(cards)
 	return cards
+
+
+## What [param pid]'s hand window lists: the hand ([method _hand_order]),
+## then the seat's 1997 POTENTIAL DRAWS (RulesOptions.potential_draws) —
+## each a card titled `Draw a card` wearing the card back, as the manual
+## puts it in the hand (p.130), taken with a click
+## ([method _on_potential_draw_clicked]). They are no cards of the game:
+## nothing but the hand windows sees them.
+func _hand_shown(pid: int) -> Array:
+	var shown: Array = []
+	shown.append_array(_hand_order(pid))
+	shown.append_array(_potential_draws.rows(game, pid))
+	return shown
+
+
+## A click on a potential draw in a hand window: its seat draws one card
+## now, a fast effect ([method MtgGame.draw_potential]; `Duel.hlp`, topic
+## **Draw Phase**: *"Clicking on this to draw the card is considered a fast
+## effect"*). Only for a seat at this screen whose hand it may see, and
+## only with nothing else under way; the engine's refusal is said like any
+## other. A replacement's question (Island Sanctuary) comes up as the
+## engine holds the draw on it.
+func _on_potential_draw_clicked(inst: CardInstance) -> void:
+	var pid := inst.owner_id
+	if mode != Mode.NORMAL or _modal_open() or _pending_card != null:
+		return
+	if not _is_human(pid) or not _may_see_hand(pid):
+		return
+	_report(game.draw_potential(pid))
+	_refresh()
 
 
 ## [param pid]'s hand, in the order it should be drawn.
@@ -15057,6 +15145,11 @@ func _target_state_for(inst: CardInstance) -> int:
 ## s30's orange means "there is something you can do here", the manual's
 ## means "you must", and the manual wins on meaning.
 func _highlight_for(inst: CardInstance) -> int:
+	# A 1997 potential draw lights (its name yellow in the hand window)
+	# while its seat at this screen may take it now.
+	if PotentialDrawCards.is_potential_draw(inst):
+		return MiniCard.Highlight.OPTIONAL if mode == Mode.NORMAL and _is_human(inst.owner_id) \
+			and game.potential_draw_refusal(inst.owner_id) == "" else MiniCard.Highlight.NONE
 	# Nothing can be done to or with a phased-out permanent, in any mode
 	# ([method _table_cards]).
 	if inst.zone == Mtg.Zone.BATTLEFIELD and inst.phased_out:

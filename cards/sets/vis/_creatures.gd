@@ -184,11 +184,8 @@ class LifeToll extends CounterEffect:
 		if spell == null or spell.zone != Mtg.Zone.STACK: return
 		var item := game.find_stack_item(spell)
 		var pid := spell.controller_id if item == null else item.controller
-		var mana := ManaCost.parse("{1}")
-		if game.players[pid].life >= 1 and game.can_afford_cost(pid, mana) \
-				and game.agents[pid].choose_yes_no(game, pid, "Pay {1} and 1 life to prevent the counter?", true) \
-				and game.try_pay(pid, mana):
-			game.adjust_life(pid, -1)
+		if EffectBase.unless_paid(game, pid, ManaCost.parse("{1}"),
+				"Pay {1} and 1 life to prevent the counter?", true, 1):
 			return
 		game.counter_spell(spell)
 	func describe() -> String:

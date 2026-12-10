@@ -42,7 +42,9 @@ class SwordEffect extends EffectBase:
 
 	func resolve(game: MtgGame, source: CardInstance, controller: int,
 			target: TargetRef, _x_value: int = 0) -> void:
-		var total := int(game.cost_paid("_sacrificed_total_power", 0))
+		# The total of the powers as they were, a negative one included; a
+		# total below 0 deals 0 (CR 107.1b).
+		var total := maxi(int(game.cost_paid("_sacrificed_total_power", 0)), 0)
 		var army: Array = game.cost_paid("_sacrificed_instances", [])
 		if total > 0:
 			game.deal_damage(source, target, total)

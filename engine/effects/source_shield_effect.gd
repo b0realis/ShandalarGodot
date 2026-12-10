@@ -33,7 +33,8 @@ extends EffectBase
 ## source's controller (a redirect, so the reflected damage is still that
 ## source's); or DOUBLE it. [method with_rider] adds the "if damage from a
 ## black source is prevented this way, you gain that much life" sentence —
-## run with the amount each damage packet lost (CR 615.5).
+## run once after the prevented damage event, with all it prevented there
+## (CR 615.5; [method MtgGame.queue_shield_rider]).
 ##
 ## Legal in the 1997 damage-prevention window ([member
 ## EffectBase.is_damage_prevention]): created during the window, the shield

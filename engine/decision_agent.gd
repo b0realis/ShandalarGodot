@@ -24,8 +24,9 @@ extends RefCounted
 ## `answer_option` · `order_blockers` · `assign_combat_damage` ·
 ## `choose_mulligan` · `wants_to_be_asked` · `wants_to_choose_discard` ·
 ## `wants_to_assign_combat_damage` · `wants_to_choose_mana` ·
-## `wants_mana_by_hand` · `can_answer` · `accept_answer`. That is
-## the list. A test agent, the AI and the human seat all subclass at exactly
+## `wants_mana_by_hand` · `wants_payments_by_hand` ·
+## `wants_potential_draws` · `can_answer` ·
+## `accept_answer`. That is the list. A test agent, the AI and the human seat all subclass at exactly
 ## that layer.
 ##
 ## THE FIVE PRIMITIVES, and why each is two methods.
@@ -121,6 +122,18 @@ func wants_mana_by_hand() -> bool:
 	return false
 
 
+## Does this seat tap by hand for EVERY mana payment a resolution asks of
+## it — "you may pay {4}" (Mana Vault), "unless that player pays {3}"
+## (Nether Void), an echo — whether or not it marked the card asking
+## ([method wants_to_choose_mana])? The duel screen's `Choose mana by hand`
+## at its own table says yes ([member HumanAgent.payments_by_hand]); the
+## engine then asks the seat which sources to tap ([method
+## PlayerCommand.pay_by_hand]). Default false; the computer is never asked
+## (campaign 2026-12-10, fpay P1(a)).
+func wants_payments_by_hand() -> bool:
+	return false
+
+
 ## Called around each stack resolution so an agent can scope answers the UI
 ## parked for exactly that resolution. [param source] is the resolving
 ## card's name, "" for an anonymous one. No-ops in the base class.
@@ -160,6 +173,21 @@ func wants_to_choose_discard() -> bool:
 ## damage. The RULES FORK (`RulesOptions.damage_prevention_window`) has to
 ## be on as well; both gates, or no window.
 func wants_damage_prevention_window() -> bool:
+	return false
+
+
+## Does this seat draw its draw step's cards ITSELF, one at a time, as the
+## 1997 POTENTIAL DRAWS (`RulesOptions.potential_draws`, manual p.130: *"the
+## single card that you would normally draw is represented in your hand by
+## a face-down 'potential draw'"*)? The seat then takes each with
+## MtgGame.draw_potential while it holds priority, and any it leaves are
+## drawn as the step would end.
+##
+## Default FALSE, load-bearing as [method wants_damage_prevention_window]'s
+## is: the computer, the heuristic seat and every headless test draw as the
+## step begins, exactly as before, so an AI-only duel never meets a
+## potential draw. The human seat says true; the fork must be on as well.
+func wants_potential_draws() -> bool:
 	return false
 
 

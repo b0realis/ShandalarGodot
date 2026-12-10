@@ -4,7 +4,7 @@ extends CardScript
 ##         At the beginning of your upkeep, you may pay {1}. If you do,
 ##         untap this creature.
 ##
-## Implementation: cur_skips_untap static + the try_pay upkeep offer
+## Implementation: cur_skips_untap static + the unless_paid upkeep offer
 ## (Mana Vault's little brother in creature form) — one generic per turn
 ## keeps the man marching.
 
@@ -35,9 +35,6 @@ static func _offer_untap(game: MtgGame, source: CardInstance, _event: GameEvent)
 	if source.zone != Mtg.Zone.BATTLEFIELD or not source.tapped:
 		return
 	var pid := source.controller_id
-	var cost := ManaCost.parse("{1}")
-	if game.can_afford_cost(pid, cost) \
-			and game.agents[pid].choose_yes_no(game, pid,
-				"Pay {1} to untap %s?" % source.data.card_name, true) \
-			and game.try_pay(pid, cost):
+	if EffectBase.unless_paid(game, pid, ManaCost.parse("{1}"),
+			"Pay {1} to untap %s?" % source.data.card_name, true):
 		game.untap_permanent(source)

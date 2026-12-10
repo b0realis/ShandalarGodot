@@ -54,14 +54,11 @@ static func _grow(game: MtgGame, source: CardInstance, event: GameEvent) -> void
 	else:
 		x = int(source.last_counters.get("+1/+1", 0))
 	var pid := int(event.data["player"])
-	var cost := ManaCost.parse("{%d}" % x)
 	# The HINT: keep paying while the rent is small, or while the damage is
 	# a real share of the life total.
 	var hint: bool = x <= 3 or game.players[pid].life <= x * 2
-	if game.can_afford_cost(pid, cost) \
-			and game.agents[pid].choose_yes_no(game, pid,
-				"Pay {%d} to keep %s active?" % [x, source.data.card_name], hint) \
-			and game.try_pay(pid, cost):
+	if EffectBase.unless_paid(game, pid, ManaCost.parse("{%d}" % x),
+			"Pay {%d} to keep %s active?" % [x, source.data.card_name], hint):
 		return
 	game.tap_permanent(source)
 	game.deal_damage(source, TargetRef.player(pid), x)

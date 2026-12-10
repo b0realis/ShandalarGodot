@@ -148,7 +148,7 @@ static func hold(game: MtgGame, run: Callable, action: Dictionary) -> bool:
 	for entry in asked:
 		var choice: PlayerChoice = entry
 		if not is_question(choice) and choice.prompt != RegenerationHold.PROMPT \
-				and not LegendRule.is_question(choice):
+				and not LegendRule.is_question(choice) and not DyingReplacements.is_question(choice):
 			continue
 		if choice.answered_by_player:
 			answered += 1

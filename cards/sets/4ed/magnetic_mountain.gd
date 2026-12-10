@@ -45,9 +45,7 @@ static func _ransom(game: MtgGame, _source: CardInstance, event: GameEvent) -> v
 		if not _is_blue_creature(inst) or not inst.tapped:
 			continue
 		if not game.can_afford_cost(pid, cost):
-			return
-		if not game.agents[pid].choose_yes_no(game, pid,
+			return   # nothing left to pay with: the rest are not asked either
+		if EffectBase.unless_paid(game, pid, cost,
 				"Pay {4} to untap %s?" % inst.data.card_name, true):
-			continue
-		if game.try_pay(pid, cost):
 			game.untap_permanent(inst)

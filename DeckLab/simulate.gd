@@ -353,7 +353,11 @@ DUEL SETTINGS (everything the battle-setup screen can choose)
                       free_damage_assignment, damage_effects_fixed_order,
                       sacrifice_clauses_wait, modern_legend_rule (both
                       off under every preset), delayed_effects_at_once,
-                      earthbind_always_grounds.
+                      earthbind_always_grounds, potential_draws (a
+                      person's seat only: the Lab's computer seats
+                      draw at once under either answer),
+                      no_window_after_combat_damage (off under every
+                      preset).
 
 THE SWEEP (measuring one AI knob the way this project measures every one)
   --sweep KNOB=V1,V2,.. Play the three-pair measurement for one AI profile

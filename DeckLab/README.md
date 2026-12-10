@@ -119,6 +119,18 @@ past the pool's own era:
 | `decks/extended_community/` — Old School | 15 | **14** | 1 |
 | `decks/tournament/` — 1994-97 Worlds / PT | 76 | **71** | 5 |
 
+(2026-12-10: `decks/variants/` — the "Playable variants" this project
+made — holds five decks now, not two: The Deck's playable and Serra
+variants, the two 40-card Portal starters (they need Pack 6) and
+`healing_circles.deck`, "Healing Circles", a white-green deck from the
+1997 base pool with its Circles of Protection, healing and regeneration in
+the maindeck — the deck that makes the 1997 damage prevention step
+measurable. Against the five starters, 200 games each, seed 4242: 18.7%
+under the default rules, 24.6% under `--rules fifth`, 18.6% under
+`--rules fifth --rule damage_prevention_window=off` — ROADMAP, "maindeck
+prevention would be a much stronger one". The table above is the
+2026-09-11 count.)
+
 **Every one of the 157 decks the 1997 game itself shipped loads and
 plays.** The 101 are the Pro Tour and Old School lists, which are 1994-97
 tournament decks and therefore full of Ice Age, Fallen Empires, Homelands,
@@ -511,8 +523,8 @@ that runs a thousand games.
 | `--format NAME` | require a deck format: `unrestricted`, `wild`, `type1`, `type1.5`, `highlander`. An illegal deck **fails at parse time**, naming the card. Since 2026-09-01 the check counts the deck's `SB:` SIDEBOARD with its maindeck — which is also what keeps a sideboarded deck legal at duel 2, since a one-for-one swap leaves the union of the two piles alone | none |
 | `--group NAME` | when a DIR is expanded, keep only one deck group: `originals`, `ancients`, `planeswalkers`, `coyote_tex`, `kevin_bane`, `other`, `starter`, `tournament`, `community`, `extended_community`, `user` — or `all`, every group at once. The Portal 1997 starters, the Portal Second Age decks and the Playable variants have no value of their own; `--group all` includes them. Since 2026-09-02 a DIR given with `--group` is walked **into its subfolders** — that is how the 312 ported decks under `decks/1997/<group>/`, `decks/tournament/`, `decks/community/` and `decks/extended_community/` ([decks-1997.md](../docs/decks-1997.md)) are reached: `--gauntlet decks/ --group originals` is the 55 enemy decks of the 1997 game, `--group community` the 48 proxy-free community decks. Without `--group` a DIR is its own files only, so the default field is still the five starter decks. A DIR deck that holds proxy cards is skipped with a note on stderr (a named file is never skipped; the loader refuses it and says why) | all |
 | `--mulligan on\|off` | offer the mulligan before turn 1 — since 2026-09-08 the PARIS one (any hand, one card fewer each redraw, until the seat keeps), each seat judged by its pilot (`AiProfile.mulligans`; the plain rule when that knob is off) | **on** — see below |
-| `--rules NAME` | a rules preset: `modern_mana_burn` (the player's default table: modern rules, mana burn on), `modern` (mana burn off) or `fifth` (every fork at the 1997 answer) | **`modern_mana_burn`** — see below |
-| `--rule KEY=on\|off` | override one fork on top of `--rules`; repeatable | — |
+| `--rules NAME` | a rules preset: `modern_mana_burn` (the player's default table: modern rules, mana burn on), `modern` (mana burn off) or `fifth` (the 1997 preset: every fork at the 1997 answer except `no_window_after_combat_damage`, which stays off) | **`modern_mana_burn`** — see below |
+| `--rule KEY=on\|off` | override one fork on top of `--rules`; repeatable. Keys: `mana_burn`, `attackers_revocable`, `tapped_artifacts_stop`, `life_checked_at_phase_end`, `pool_empties_on_attack`, `damage_prevention_window`, `free_damage_assignment`, `damage_effects_fixed_order`, `sacrifice_clauses_wait` and `modern_legend_rule` (both off under every preset), `delayed_effects_at_once`, `earthbind_always_grounds`, `potential_draws` (2026-12-10; a person's seat only — the Lab's computer seats draw at once under either answer, so it moves no Lab game) and `no_window_after_combat_damage` (2026-12-10; off under every preset, `fifth` included) | — |
 | `--best-of N` | play MATCHES of up to N duels (1, 3 or 5) instead of single duels — the original's `&Best of:` | 0 (`&Free play`) |
 | `--sideboard on\|off` | let each AI seat swap cards with its own sideboard between the duels of a match; needs `--best-of 3` or `5` | off |
 

@@ -16,6 +16,10 @@ const COLOR_BITS := 31
 ## Escaped Shapeshifter's three copied keywords; protection is its fourth
 ## clause and lives in a static of its own (see [method _shapeshifter_protection]).
 const SHAPESHIFTER_KEYWORDS: Array[int] = [Mtg.Keyword.FLYING, Mtg.Keyword.FIRST_STRIKE, Mtg.Keyword.TRAMPLE]
+## What its keyword half READS and WRITES (CR 613.8a, StaticAbility.
+## declaring_dependency): those three, so Chaosphere's "creatures without
+## flying" waits for it (campaign 2026-12-10).
+const SHAPESHIFTER_KEYS: Array[StringName] = [&"ability:flying", &"ability:first_strike", &"ability:trample"]
 
 static func configure(c: CardData) -> bool:
 	match c.card_name:
@@ -62,7 +66,8 @@ static func configure(c: CardData) -> bool:
 			# StaticAbility.reading_abilities — Chaosphere's shape).
 			c.static_ability(StaticAbility.new(_shapeshifter_keywords,
 				"As long as an opponent controls a creature with flying not named Escaped Shapeshifter, this creature has flying. The same is true for first strike and trample.") \
-				.changing_abilities().reading_abilities())
+				.changing_abilities().reading_abilities() \
+				.declaring_dependency(SHAPESHIFTER_KEYS, SHAPESHIFTER_KEYS))
 			c.static_ability(StaticAbility.new(_shapeshifter_protection,
 				"As long as an opponent controls a creature with protection from a color not named Escaped Shapeshifter, this creature has protection from that color.").reading_pt())
 		"Fylamarid":
