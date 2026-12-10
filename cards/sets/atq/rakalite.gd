@@ -8,8 +8,10 @@ extends CardScript
 ## (PreventDamageEffect), so it stacks with itself — six mana buys three
 ## points across three activations, all of which come off the same pool.
 ##
-## The bounce is a DELAYED action that outlives its source
-## (MtgGame.schedule_end_step_action, new): Rakalite goes home even if it is
+## The bounce is a DELAYED trigger that outlives its source
+## (MtgGame.schedule_end_step_action; on the stack as the end step begins,
+## or at once under RulesOptions.delayed_effects_at_once, the 1997 rule —
+## rules and AI campaign 2026-12-09): Rakalite goes home even if it is
 ## no longer the same object's business to send it, and a Rakalite that has
 ## already left the battlefield when the end step comes is simply not there
 ## to return. Only one bounce is scheduled per turn however many times it is
@@ -35,7 +37,7 @@ func build() -> CardData:
 
 
 class BounceEffect extends EffectBase:
-	func resolve(game: MtgGame, source: CardInstance, _controller: int,
+	func resolve(game: MtgGame, source: CardInstance, controller: int,
 			_target: TargetRef, _x_value: int = 0) -> void:
 		if source == null or source.zone != Mtg.Zone.BATTLEFIELD:
 			return
@@ -51,7 +53,7 @@ class BounceEffect extends EffectBase:
 		# the object that was activated, not a Rakalite bounced and replayed
 		# before the end step.
 		var weak: WeakRef = weakref(game)
-		game.schedule_end_step_action(func() -> void:
+		var bounce: Callable = func() -> void:
 			var g: MtgGame = weak.get_ref()
 			if g == null:
 				return
@@ -59,7 +61,9 @@ class BounceEffect extends EffectBase:
 			if inst != null and inst.zone == Mtg.Zone.BATTLEFIELD \
 					and inst.layer_timestamp == stamp:
 				inst.memory.erase("bounce_booked")
-				g.return_to_hand(inst))
+				g.return_to_hand(inst)
+		game.schedule_end_step_action(bounce, source, controller,
+			"At the beginning of the end step, return %s to its owner's hand." % source.data.card_name)
 
 	func describe() -> String:
 		return "returns Rakalite to its owner's hand at the next end step"

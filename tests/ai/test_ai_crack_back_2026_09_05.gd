@@ -330,7 +330,12 @@ func test_the_model_carries_no_field_that_could_hold_a_hidden_card() -> void:
 	var theirs: Array[CardInstance] = _creatures(1)
 	var model := ai._build_combat_model(g, mine, theirs, mine, 1)
 	var scalars := {"my_life": true, "their_life": true, "nodes": true,
-		"budget": true, "total_nodes": true, "gang_defence": true}
+		"budget": true, "total_nodes": true, "gang_defence": true,
+		# Campaign 2026-12-09: the profile's gang width and 1997 board
+		# weights, and the two battlefields' creature counts — public.
+		"gang_limit": true, "gang_pool": true, "life_by_creatures": true,
+		"empty_board_penalty": true, "mana_by_color": true,
+		"my_creatures": true, "their_creatures": true}
 	for p in model.get_property_list():
 		if (int(p["usage"]) & PROPERTY_USAGE_SCRIPT_VARIABLE) == 0:
 			continue

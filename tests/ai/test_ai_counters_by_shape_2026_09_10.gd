@@ -52,12 +52,14 @@ func _ai(profile: AiProfile, seat := 1) -> AiPlayer:
 
 func _on() -> AiProfile:
 	var profile := AiProfile.wizard()
+	profile.prices_threats = false   # this file pins the shape against the printed bar (campaign 1209r)
 	profile.counters_by_shape = true
 	return profile
 
 
 func _off() -> AiProfile:
 	var profile := AiProfile.wizard()
+	profile.prices_threats = false   # this file pins the shape against the printed bar (campaign 1209r)
 	profile.counters_by_shape = false
 	return profile
 
@@ -94,6 +96,7 @@ func test_the_wrath_that_clears_our_board_is_always_countered() -> void:
 	for on in [true, false]:
 		before_each()
 		var profile := AiProfile.sorcerer()
+		profile.prices_threats = false   # the printed bar (campaign 1209r)
 		profile.counters_by_shape = on
 		var ai := _ai(profile)
 		_pilot()
@@ -278,6 +281,7 @@ func test_the_steal_needs_no_clause_of_its_own() -> void:
 	for on in [true, false]:
 		before_each()
 		var profile := AiProfile.sorcerer()
+		profile.prices_threats = false   # the printed bar (campaign 1209r)
 		profile.counters_by_shape = on
 		var ai := _ai(profile)
 		_pilot()

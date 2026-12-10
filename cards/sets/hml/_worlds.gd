@@ -77,7 +77,10 @@ static func _can_pay_tax(g: MtgGame, who: int) -> bool: return g.can_afford_cost
 static func _pay_tax(g: MtgGame, who: int) -> void: g.try_pay(who, ManaCost.parse("{2}"))
 static func _falls_tax(g: MtgGame, s: CardInstance) -> void:
 	for i in g.players[1 - s.controller_id].battlefield:
-		if i.is_creature(): i.cur_attack_costs.append({"desc": "pay {2} to attack", "generic_mana": 2, "can_pay": _can_pay_tax, "pay": _pay_tax})
+		# "Its controller pays {2}" reads as the refusal and "Pay for
+		# attacker?" put it ("X can't attack unless ..."); `source` is the
+		# card a mark names (campaign 2026-12-09 r, fask R4).
+		if i.is_creature(): i.cur_attack_costs.append({"desc": "its controller pays {2} (Koskun Falls)", "generic_mana": 2, "can_pay": _can_pay_tax, "pay": _pay_tax, "source": s.id})
 static func _falls_upkeep(g: MtgGame, s: CardInstance, _e: GameEvent) -> void:
 	if not F._same_trigger_source(g, s): return
 	var who := int(g.trigger_context(s).controller)

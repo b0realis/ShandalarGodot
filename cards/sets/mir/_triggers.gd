@@ -58,8 +58,10 @@ static func configure(c: CardData) -> bool:
 			c.triggered(TriggeredAbility.new(Mtg.EventType.UPKEEP_START, _vortex_bill,
 				"At the beginning of the chosen player's upkeep, this enchantment deals 3 damage to that player unless they pay {1} for each vortex counter on this enchantment.",
 				_vortex_upkeep).capturing(_counters_context))
+			# Role `vortex_feed`: the fair AI sizes its X in its own upkeep
+			# (engine/ai/idle_cards.gd).
 			c.activated(ActivatedAbility.new("{X}", false,
-				[F.Action.new(_vortex_feed, "put X vortex counters on this enchantment", null, true)],
+				[F.Action.new(_vortex_feed, "put X vortex counters on this enchantment", null, true).with_ai_role(&"vortex_feed")],
 				"{X}: Put X vortex counters on this enchantment. Activate only during your upkeep.")
 				.during_step(Mtg.Step.UPKEEP).your_turn_only())
 		"Floodgate":

@@ -5463,6 +5463,7 @@ func _on_confirm() -> void:
 			# manual's "Otherwise, click the Done button" — and the
 			# lineup goes in as the window shows it.
 			_band_candidate = -1
+			_arm_tax_payment(game.active_player)
 			var err := game.declare_attackers(game.active_player,
 				_selected_attackers, _selected_bands)
 			if err == "":
@@ -5489,6 +5490,7 @@ func _on_confirm() -> void:
 				_report("%s is not blocking. Press Done again to declare." % (
 					held.data.card_name if held != null else "That creature"))
 				return
+			_arm_tax_payment(game.block_chooser())
 			var err := game.declare_blockers(
 				game.block_chooser(), _block_map)
 			if err == "":
@@ -5497,6 +5499,17 @@ func _on_confirm() -> void:
 				mode = Mode.NORMAL
 			_report(err)
 	_refresh()
+
+
+## "PAY FOR ATTACKER" / "PAY FOR BLOCKER" BY HAND (campaign 2026-12-09 r,
+## fask R4): the seat declaring names the mana of the attack or block taxes
+## it agrees to pay when `Choose mana by hand` is on or Shift is held on
+## Done ([method _wants_mana_by_hand]) — told to its agent
+## ([member HumanAgent.mana_by_hand]) before the engine asks.
+func _arm_tax_payment(pid: int) -> void:
+	var human: Variant = _humans.get(pid)
+	if human is HumanAgent:
+		(human as HumanAgent).mana_by_hand = _wants_mana_by_hand()
 
 
 func _on_cancel() -> void:
@@ -6464,11 +6477,19 @@ static func offers_keep_order(choice: PlayerChoice) -> bool:
 ## namesakes are counted by the words SHOWN — and the chooser's own by its
 ## name (CR 708.5). Either is told apart by its ID tag, the one thing that
 ## tells face-down permanents apart on the table (CR 708.6).
+##
+## A GRAVEYARD CARD is public and its own object (rules campaign
+## 2026-12-09): Necromancy's "target creature card from a graveyard" listed
+## a Grizzly Bears in each graveyard once, by name, and the answer took
+## whichever came first. Each is its own line, answered by instance id, and
+## namesakes are told apart by [DuelScreen.GraveyardLines] — the same
+## words at an SGManalink table (SgDuelActions).
 static func choice_card_lines(choice: PlayerChoice) -> Array:
 	var lines: Array = []
 	var seen := {}
 	var namesakes := {}
 	var copies_seen := {}
+	var graves := GraveyardLines.new(choice)
 	for inst in choice.candidates:
 		var card_name := _candidate_name(inst, choice.pid)
 		namesakes[card_name] = int(namesakes.get(card_name, 0)) + 1
@@ -6494,11 +6515,50 @@ static func choice_card_lines(choice: PlayerChoice) -> Array:
 				label += " (copy %d of %d)" % [copies_seen[card_name], namesakes[card_name]]
 			lines.append({"label": label, "answer": card.id})
 			continue
+		if card.zone == Mtg.Zone.GRAVEYARD:
+			lines.append({"label": graves.label(card), "answer": card.id})
+			continue
 		if seen.has(card_name):
 			continue
 		seen[card_name] = true
 		lines.append({"label": card_name, "answer": card_name})
 	return lines
+
+
+## THE WORDS OF A GRAVEYARD CARD'S LINE in a card question (rules campaign
+## 2026-12-09), for the local screen and an SGManalink table alike: its name
+## alone when no other candidate shares it; otherwise the pile it lies in,
+## as the graveyard view titles the piles ("your graveyard", the
+## opponent's), and — two of a name in one pile — its copy, as the hand's
+## copies are numbered: "Grizzly Bears (your graveyard, copy 1 of 2)".
+## Built once per question over its candidates.
+class GraveyardLines extends RefCounted:
+	var _pid := -1
+	var _namesakes := {}
+	var _in_pile := {}
+	var _seen := {}
+
+	func _init(choice: PlayerChoice) -> void:
+		_pid = choice.pid
+		for card: CardInstance in choice.candidates:
+			if card.zone != Mtg.Zone.GRAVEYARD:
+				continue
+			var card_name := card.data.card_name
+			_namesakes[card_name] = int(_namesakes.get(card_name, 0)) + 1
+			var pile := "%s|%d" % [card_name, card.owner_id]
+			_in_pile[pile] = int(_in_pile.get(pile, 0)) + 1
+
+	func label(card: CardInstance) -> String:
+		var card_name := card.data.card_name
+		if int(_namesakes.get(card_name, 0)) <= 1:
+			return card_name
+		var where := "your graveyard" if card.owner_id == _pid else "opponent's graveyard"
+		var pile := "%s|%d" % [card_name, card.owner_id]
+		var copies := int(_in_pile.get(pile, 1))
+		if copies <= 1:
+			return "%s (%s)" % [card_name, where]
+		_seen[pile] = int(_seen.get(pile, 0)) + 1
+		return "%s (%s, copy %d of %d)" % [card_name, where, int(_seen[pile]), copies]
 
 
 ## A face-down battlefield candidate another seat controls: the SGManalink
@@ -10348,8 +10408,13 @@ func _take_special_action(pid: int, entry: Dictionary) -> void:
 			if int(now.get("id", -1)) == int(entry.get("id", -2)): live = now
 			continue
 		match String(now["kind"]):
-			"settle", "licid_end", "ignore_effect":
+			"settle", "ignore_effect":
 				if int(now["id"]) == int(entry["id"]): live = now
+			# A licid lists one row per end cost (rules campaign
+			# 2026-12-09): the row clicked is the one of its cost.
+			"licid_end":
+				if int(now["id"]) == int(entry["id"]) \
+						and str(now.get("cost")) == str(entry.get("cost")): live = now
 			"prevention":
 				if (now["target"] as TargetRef).same_object(entry["target"]): live = now
 			_:

@@ -1818,14 +1818,20 @@ func recalculate(game: MtgGame) -> void:
 		var colors := inst.cur_land_mana_replacements.duplicate()
 		var deep := game.players[inst.controller_id].land_mana_becomes
 		if deep != 0 and not colors.has(deep): colors.append(deep)
-		if colors.is_empty(): continue
+		if colors.is_empty() and inst.cur_land_mana_recolors.is_empty(): continue
 		var replaced: Array[ManaAbility] = []
 		for ability in inst.cur_mana_abilities:
 			if not ability.taps_source:
 				replaced.append(ability)
 				continue
+			if colors.is_empty():
+				replaced.append_array(_recolored_alone(inst, ability))
+				continue
 			# Contamination's "and amount" (Pack 10 E8): fixed in every variant.
-			for color in colors: replaced.append(ability.forcing_color(color, color == deep and not inst.cur_land_mana_replacements.has(color), false, ManaAbility.land_fixed_amount(inst, color)))
+			var type_last := _type_last_reachable(inst, ability, colors)
+			if type_last:
+				for color in colors: replaced.append(ability.forcing_color(color, color == deep and not inst.cur_land_mana_replacements.has(color), false, ManaAbility.land_fixed_amount(inst, color)))
+			replaced.append_array(_recolored_last(inst, ability, colors, deep, type_last))
 		inst.cur_mana_abilities = replaced
 
 	# THE WARDS' PROTECTION (CR 702.16), merged after every other source of
@@ -2249,6 +2255,61 @@ func locked_in(source: CardInstance, key: StringName, inst: CardInstance) -> boo
 	var keys: Dictionary = _started.get(source.id, {})
 	var objects: Variant = keys.get(key, null)
 	return objects is Dictionary and (objects as Dictionary).has(inst.id)
+
+
+# ----------------- a land's mana, recoloured and replaced (campaign 2026-12-09) --
+#
+# HALL OF GEMSTONE BESIDE CONTAMINATION OR DEEP WATER (CR 616.1, 616.1f).
+# Hall's "mana of the chosen color instead of any other COLOR" and
+# Contamination's "{B} instead of any other type and amount" (or Deep
+# Water's "{U} instead of any other type") replace the same production, and
+# the land's controller orders them: the one applied LAST names the colour,
+# and a fixed amount stands in either order. Hall applies only to coloured
+# mana, so it can go first only on an ability that makes a colour; a
+# replacement of every type makes the mana coloured, so Hall can always go
+# after one. One variant per final colour, as for Deep Water and
+# Contamination: the variant tapped IS the order chosen — the planner picks
+# the one a bill needs and nobody is asked at a land tap. Contamination used
+# to overwrite Hall's colour every time.
+
+## [param ability] under the colours-only recolours alone (Hall of
+## Gemstone): every colour it makes becomes the chosen one, colourless stays.
+static func _recolored_alone(inst: CardInstance, ability: ManaAbility) -> Array[ManaAbility]:
+	var out: Array[ManaAbility] = []
+	if not ManaAbility.makes_color(ability):
+		out.append(ability)
+		return out
+	for color in inst.cur_land_mana_recolors:
+		out.append(ability.forcing_color(color, false, true))
+	return out
+
+
+## Can a replacement of every type ([param colors]) be the LAST one applied
+## to [param ability]? Always without a recolour; with one, only when the
+## recolour can go first — the ability makes a colour, or another
+## replacement of every type makes it one.
+static func _type_last_reachable(inst: CardInstance, ability: ManaAbility, colors: Array) -> bool:
+	return inst.cur_land_mana_recolors.is_empty() or colors.size() > 1 \
+		or ManaAbility.makes_color(ability)
+
+
+## The variants with a recolour applied LAST, after the replacements of
+## every type: the whole production becomes the chosen colour, at the fixed
+## amount if one was fixed. Deep Water's ({U}, [param deep]) is its
+## controller's alone, so a variant that only Deep Water made reachable is
+## too. One per colour the replacements' own variants ([param type_last])
+## do not already make.
+static func _recolored_last(inst: CardInstance, ability: ManaAbility, colors: Array,
+		deep: int, type_last: bool) -> Array[ManaAbility]:
+	var out: Array[ManaAbility] = []
+	var deep_only: bool = colors.size() == 1 and colors[0] == deep \
+		and not inst.cur_land_mana_replacements.has(deep)
+	for color in inst.cur_land_mana_recolors:
+		if type_last and colors.has(color):
+			continue
+		out.append(ability.forcing_color(color, deep_only, false,
+			ManaAbility.land_fixed_amount(inst, color)))
+	return out
 
 
 ## The ids of the cards in the game whose card carries a characteristic

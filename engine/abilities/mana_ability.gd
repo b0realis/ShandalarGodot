@@ -96,6 +96,31 @@ static func replace_land_mana(land: CardInstance, color: int, fixed_amount := 0)
 		land.cur_land_mana_fixed[color] = fixed_amount if had <= 0 else mini(had, fixed_amount)
 
 
+## A STATIC'S WAY TO RECOLOUR A LAND'S MANA (rules campaign 2026-12-09):
+## "lands tapped for mana produce mana of the chosen color instead of any
+## other COLOR" (Hall of Gemstone) — colours only, colourless mana is no
+## colour (CR 105.1). Writes [member CardInstance.cur_land_mana_recolors];
+## the continuous pipeline's land pass applies it — alone, as a colours-only
+## [method forcing_color] copy of every {T} ability that makes a colour;
+## beside a type replacement ([method replace_land_mana]: Contamination,
+## Deep Water), as one more variant per order the land's controller may
+## choose (CR 616.1).
+static func recolor_land_mana(land: CardInstance, color: int) -> void:
+	if not land.cur_land_mana_recolors.has(color):
+		land.cur_land_mana_recolors.append(color)
+
+
+## Does [param ability] make COLOURED mana — a coloured entry, or a colour
+## chosen as it is activated? What a colours-only recolour applies to.
+static func makes_color(ability: ManaAbility) -> bool:
+	if ability.dynamic_color.is_valid() or ability.color_options.is_valid():
+		return true
+	for pair in ability.produces:
+		if int(pair[0]) != Mtg.ManaColor.C:
+			return true
+	return false
+
+
 ## The amount the [param color] variant of [param land]'s replaced mana is
 ## fixed at, or 0 for "whatever the ability makes". CR 616.1: the land's
 ## controller orders the replacements, and whichever applies LAST names the

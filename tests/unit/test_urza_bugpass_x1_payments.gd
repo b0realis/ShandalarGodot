@@ -182,6 +182,12 @@ func test_a_human_pays_the_propaganda_tax_through_fertile_ground() -> void:
 	put_battlefield(1, "Propaganda")
 	advance_to_step(Mtg.Step.DECLARE_ATTACKERS)
 	assert_ok(g.declare_attackers(0, [bears.id]))
+	# [1997] "Pay for attacker?" (campaign 2026-12-09 r, fask R4): a person
+	# is asked first; yes, and the planner pays as before.
+	assert_not_null(g.awaiting_choice, "Pay for attacker?")
+	if g.awaiting_choice != null:
+		assert_string_contains(g.awaiting_choice.prompt, "Pay for attacker?")
+		assert_ok(g.answer_choice(true))
 	assert_true(g.combat.attackers.has(bears.id), "the tax paid by Forest + Fertile Ground")
 	assert_null(g.awaiting_choice, "no stray question left behind")
 	assert_true(forest.tapped)

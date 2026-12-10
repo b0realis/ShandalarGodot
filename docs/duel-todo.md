@@ -171,7 +171,9 @@ stamp are open, §6.20's 1997 timing windows among them, and so are the
 questions asked from the draw step and during combat damage, which still
 fall to the heuristic (`docs/ROADMAP.md`, the rows "A draw replacement
 asks OUTSIDE a resolution" and "The damage-order question during combat
-damage"). Read the headings, not this line.) §1 (all six), §2, §3, §4, §6 and §9's Tier 1
+damage"). Read the headings, not this line. 2026-12-09: both of those
+questions are held now — the draw step's since Pack 10, the combat
+damage step's since the rules and AI campaign.) §1 (all six), §2, §3, §4, §6 and §9's Tier 1
 are stamped; §6.8 — the damage-prevention window, the largest 1997 rules
 structure the project lacked — was built the same day as a `RulesOptions`
 fork and measured at scale.
@@ -478,7 +480,9 @@ THROUGH NOW.** (2026-10-27: nothing inside a resolution or a cost; the
 questions asked from the DRAW STEP — Island Sanctuary, Fasting,
 Breathstealer's Crypt — and the damage-order question during combat
 damage still fall to the heuristic and are logged, `docs/ROADMAP.md`'s
-two "third hold" rows.) This entry said SIX until an adversarial re-read on
+two "third hold" rows. 2026-12-09: both are held now, the draw step's
+since Pack 10 (`_hold_draw_step`) and the combat damage step's since the
+rules and AI campaign (`engine/damage_order_hold.gd`).) This entry said SIX until an adversarial re-read on
 2026-09-01 found that two of the rows were never fall-throughs at all; the
 remaining four were closed the same day by the SECOND hold described below.
 
@@ -1895,7 +1899,7 @@ already tracks an item, that is said so we do not double-count it.
 | 5.2 | **Cost payment as a validate-on-clone transaction** | `pkg/mage/payment_transaction.go:15-175`; `spell_payment.go:150-197` `lockPaymentCosts` | PARTIAL — riders are checked before paying, but per-site; the 2026-09 audit found `tap_for_mana` half-paying | Makes "half-paid then refused" impossible as a class | M |
 | 5.3 | **Exact mana solver / auto-tapper** (A\* with an admissible heuristic) | `pkg/mage/mana_solver.go:105-496`; pool-side `mana.go:180-264` | PARTIAL — ours is greedy one-pass. **THE "LANDS ONLY" HALF IS DONE 2026-09-11**: there is ONE greedy planner again, not two. `MtgGame._payment_plan` no longer walks the battlefield itself — it builds `ManaPlanner.sources` / `plan_from` like everything else, so `try_pay`/`can_afford_cost` reach every mana source the AI seat and the human auto-cast already reached (CR 605.3a), honour RESTRICTED mana (CR 106.6) and keep the planner's order. It keeps ONE rule of its own, [method MtgGame._mana_ability_asks]: a source whose activation would ASK (Fellwar Stone's colour, a battery's charge count) is left out, because a payment nested in a resolution has no way to hold the duel open for the answer. Pinned by `tests/unit/test_try_pay_sources_2026_09_11.gd`. What is left of this row is the SOLVER: still greedy, still one pass | A greedy planner REFUSES casts that are payable, and it drives the duel's castable highlight through `can_afford`. **AND THE "LANDS ONLY" HALF IS THE SMALL ONE, surveyed 2026-09-11: 45 card files reach `try_pay`/`can_afford_cost` — every lucky charm, Paralyze, Mana Vault, Nether Void, Energy Flux, The Tabernacle at Pendrell Vale — and this pool is full of artifact mana (Sol Ring, the five Moxen, Black Lotus, Mana Crypt, Basalt Monolith, Celestial Prism), so a board whose untapped mana is artifacts CANNOT pay an upkeep it plainly could.** The two planners already emit the SAME shape, `[[instance, ability_index], …]`, which is what `try_pay` executes step by step, and `ManaPlanner.sources` already counts floating mana as a zero-cost source the way `_payment_plan` seeds its sim — so the lift is pointing `_payment_plan` at `ManaPlanner.plan` and keeping one ordering rule, not writing a solver. **BUILT 2026-09-11 and the drop-in was real, with three caveats the audit had not seen** — see the item below the table | M (the solver); the "lands only" half was **S and is DONE 2026-09-11** |
 | 5.4 | **Trigger batching** — accumulate since last priority, then stack APNAP | `pkg/mage/game.go:2006-2105`, `:2232-2248` `PutTriggersOnStack` | PARTIAL — `dispatch_event` stacks each trigger immediately (2026-10-27: batched since 2026-09-10 — triggers raised while a cost is paid wait, `_waiting_triggers`, and are flushed in one APNAP pass, CR 603.3b; delayed triggers fire in APNAP order with the battlefield's) | Decides which of two simultaneous triggers resolves first | M |
-| 5.5 | **Real delayed triggers** (stack objects with event matchers) | `pkg/mage/game.go:325-338`, `:2001-2005`, `:2108-2165` | ALREADY TRACKED (ROADMAP, audit-2026-09) | Nobody can respond to Berserk's destruction or Rukh Egg's bird | M |
+| 5.5 | **Real delayed triggers** (stack objects with event matchers) | `pkg/mage/game.go:325-338`, `:2001-2005`, `:2108-2165` | ALREADY TRACKED (ROADMAP, audit-2026-09) | Nobody can respond to Berserk's destruction or Rukh Egg's bird (2026-12-09: under the modern rules they are delayed triggers on the stack, `RulesOptions.delayed_effects_at_once` off; the 1997 preset keeps them at once, as `Duel.hlp` does) | M |
 | 5.6 | **Generic replacement-effect pipeline** | `pkg/mage/action.go:11-41`; `effect_manager.go:768-811` | ALREADY TRACKED (`mechanics.md §14`) | Blocks ten stubbed damage cards (Forcefield, Eye for an Eye, Rock Hydra…) | L |
 | 5.7 | **"If you would draw a card…" replacement** with an `isNormalDraw` flag | `pkg/mage/game.go:3559-3601`; `replacement.go:621-767` | ALREADY TRACKED (ROADMAP) | Four `cards/todo/` files wait on exactly this: Sylvan Library, Aladdin's Lamp, Island Sanctuary, Chains of Mephistopheles | M |
 | 5.8 | **Reveal primitives** (top-of-library and hand) | `pkg/mage/reveal.go:28-203` | MISSING (`grep reveal engine/` is empty) (2026-10-27: built — `MtgGame.reveal_information`, `revealed_top_card`, and the library search's `reveal_title`) | Sylvan Library, Nebuchadnezzar, Petra Sphinx; and a hidden-information UI needs a legal way to show a reveal | M |
@@ -3331,7 +3335,10 @@ is now built** (§6.8, 2026-09-01): `MtgGame.end_damage_prevention` wears
 the verb and the Situation Bar prints `Fast Effects?...Damage prevention`
 from the same `@PROMPT_CHECKFEPHASE` table. The other four are still not,
 because we do not model an end-of-phase priority window as distinct from
-the phase's own — that is engine work of its own.
+the phase's own — that is engine work of its own. (2026-12-09: `Pay for
+blocker`, with `@PROMPT_SPECIALFEPHASE`'s `Pay for attacker`, is worn by
+the tax question itself, §6.17 — a question, not a priority window's
+caption.)
 **Do not put them on the Done button.**
 
 Finally `UIStrings.txt:954` `@PROMPT_STILLTHINKING` = `Still thinking...`
@@ -4251,7 +4258,19 @@ prompt begins "Pay" and the question is asked in the UPKEEP step —
 `PlayerChoice.step`, which is what tells a rent from Urza's Chalice's
 `Pay {1} to gain 1 life?`. `DuelScreen.yes_no_labels`.
 Related: `Pay for attacker` (`@PROMPT_SPECIALFEPHASE`) and `Pay for
-blocker` (`promptsX2.txt:3`) — attack and block costs.
+blocker` (`promptsX2.txt:3`) — attack and block costs. **USED SINCE
+2026-12-09** (the rules and AI campaign): a person declaring a creature a
+tax covers (Propaganda, Elephant Grass, Brainwash, Hipparion, Heat Wave…)
+is asked once per such creature, in declaration order, with the caption
+as the question's last words — "Grizzly Bears can't attack unless its
+controller pays {3}. Pay for attacker?" / "Hipparion can't block Hill
+Giant unless you pay {1}. Pay for blocker?" (Yes / No), held through the
+cost hold (`MtgGame.PAY_FOR_ATTACKER` / `PAY_FOR_BLOCKER`,
+`_ask_pay_for_attackers`, `_ask_pay_for_blockers`). Both captions are
+singular, so one question per creature, never one for the total. No
+leaves the creature out and the rest is judged again; Yes pays, by hand
+when "Choose mana by hand" is on, Shift is held on Done, or the taxing
+card is marked "Choose the mana for its payments".
 
 `@PROMPT_GRABMANA` (`:1090`): `Tap %s` / `%s(%d so far)` /
 `%s(%d so far, max %d)`; `@PROMPT_GRABMANA_DUALUSE` (`:1096`):

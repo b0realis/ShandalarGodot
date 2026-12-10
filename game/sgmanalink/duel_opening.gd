@@ -81,7 +81,10 @@ func build_match(config: DuelConfig, rules: RulesOptions, tournament: Dictionary
 	# stood then (Spectral untrimmed) a long deck title still gave up one
 	# line, not two ([method _fit_titles]). On the trimmed lines every
 	# player sets since 2026-10-15 it gives up none — the column measured
-	# 354 px of its 420 with two long names over two long titles.
+	# 354 px of its 420 with two long names over two long titles. The
+	# eleventh and twelfth forks (2026-12-09, `delayed_effects_at_once` and
+	# `earthbind_always_grounds`) made a sixth row: with the shipped face the
+	# long-names case still keeps every title line (371 px of 420).
 	var details := GridContainer.new()
 	details.columns = 2
 	details.add_theme_constant_override("h_separation", 16)

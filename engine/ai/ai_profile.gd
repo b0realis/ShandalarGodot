@@ -56,6 +56,25 @@ var uses_tactical_effects := false
 ## `AiPlayer._damage_order_pick`, 2026-10-12): off takes the fixed order.
 var forecasts_tactics := false
 
+## THE IDLE CARDS (rules-and-AI campaign 2026-12-09, A6): Pack 8–10 cards
+## the pilot held, cast for nothing or never used — a discard cost paid
+## outside Fallen Empires and Ice Age, Energy Vortex's and Ventifact
+## Bottle's {X}, Temporal Adept's and King Crab's returns, Outmaneuver's
+## lethal swing (engine/ai/idle_cards.gd). Off, the pilot plays them
+## exactly as before. Public board and its own hand and list only. On in
+## every preset (Idle Blue v Big Green +4.2 +- 3.9 points, 1000 games an
+## arm; the other pairs inside their margins, none worse).
+var wakes_idle_cards := false
+
+## THE SLIVER LORD WEIGHED (the same campaign, A6; idle_cards.gd
+## `cast_adjustment`): a Sliver whose grant reaches every Sliver on the
+## battlefield is priced by the Slivers it arms on our side against the
+## ones it arms on theirs, and held while theirs outweigh it. Its own
+## switch because it is the one reading here that holds a card back. OFF
+## in every preset: in the Sliver mirror it measured a wash both ways
+## (Slivers A v B -1.1 +- 4.9, B v A +0.5 +- 4.9 points, 800 games an arm).
+var weighs_sliver_lords := false
+
 ## Probability in [0, 1] that an intended action degrades — a cast skipped,
 ## an attacker left home, a block dropped. Rolled on MtgGame.rng, so a
 ## seeded duel replays the same mistakes.
@@ -110,6 +129,42 @@ var defender_scale := 0.0
 ## See [member defender_scale].
 var ability_bonus := 0.0
 
+## THE 1997 BOARD-SCORING TERMS (campaign 2026-12-09, A5; `Ai.c:
+## Ai_SimulateCombatRound` as the decompilation notes describe it): three
+## more evaluator numbers a profile carries, each 0.0 — the null, today's
+## scorer exactly — until the Deck Lab says otherwise. Read by [method
+## Evaluator.position_score] and by the combat study's exchange ([method
+## AiCombatStudy._board_terms]).
+##
+## [member life_by_creatures], 0..1: how much of a seat's life is weighted
+## by its own creature count on 1997's curve ([method
+## Evaluator.life_curve]) — 0 plain life, 1 the 1997 weighting.
+## [member empty_board_penalty], in stat points: what a seat with no
+## creature on the battlefield is charged. [member mana_by_color]: the
+## weight of a seat's mana valued colour by colour ([method
+## Evaluator.color_mana]). `--sweep life_by_creatures=0.5,1`,
+## `--sweep empty_board_penalty=4,8`, `--sweep mana_by_color=1`.
+##
+## MEASURED (Deck Lab, Wizard against Wizard, the candidate on seat A, the
+## five starters; paired games): [member life_by_creatures] at 0.5 — Big
+## Green, 300 a pair, seed 1209, 28 games won and 19 lost of 1,200 (+0.8);
+## White Knights, 400 a pair, seed 2209, 49 and 35 of 1,600 (+0.9); no
+## pair below its null in either — and yet OFF (0.0) in every preset: on
+## the Wizard it broke five pinned plays the owner asked for (three in
+## tests/ai/test_ai_attacks_2026_09_04.gd — the whole team past one
+## blocker, pressure as the defender falls — the Wizard's earlier panic in
+## test_ai_blocks_2026_09_04.gd, a gang priced as one exchange in
+## test_ai_combat_study.gd): a seat with one creature counts its life at
+## 0.8, so damage to a thin board is worth less and the pilot swings less —
+## the passivity [method AiPlayer._face_damage_value] exists to cure. 1.0
+## measured -0.2 (Mountain Artillery -2.7). [member empty_board_penalty] at 4 and 8 a wash
+## with a pair below (+0.3, +0.2; Black-Red Raiders -0.3, -0.7): 0
+## everywhere. [member mana_by_color] at 1 moved no game, at 2 +0.3 (5 won,
+## 1 lost) then -0.1 (3, 4) at a second seed: 0 everywhere.
+var life_by_creatures := 0.0
+var empty_board_penalty := 0.0
+var mana_by_color := 0.0
+
 ## Gates the whole reactive game: counterspells, Fog, combat tricks, holding
 ## mana open — and, since §6.8, the 1997 DAMAGE-PREVENTION and REGENERATION
 ## windows, which are a priority round whose only legal actions are fast
@@ -124,6 +179,21 @@ var holds_instants := true
 ## number is a pickier AI that lets more through, which is the weakness the
 ## Magician's 7.0 encodes; the Wizard's 5.0 answers threats a tier smaller.
 var counter_threshold := 5.0
+
+## THE THREAT, NOT THE PRINT (campaign 1209r, fai A2, duel-036): does this
+## profile price an opposing spell by what it would DO to its seat before
+## asking [member counter_threshold]? The printed worth ([method
+## Evaluator.card_value]) made a Magician counter a Wall of Stone (0/8
+## defender, 7.0) and let a Hypnotic Specter (2/2 flier, 5.5) resolve. On,
+## [code]engine/ai/counter_threat.gd[/code] prices it instead: a creature
+## by what it does — a defender at half, an unanswered evader's power once
+## more, a share per ability that hurts us or draws and per trigger on the
+## damage it deals; a non-creature permanent's repeatable engine; a spell
+## at a permanent of ours by that permanent's live worth; a sweeper by our
+## net loss; burn at our face at the life price; discards and draws by the
+## hand's weight. A non-creature spell never prices below its print. Off,
+## the printed worth. Read by [method AiPlayer._counter_clears_bar].
+var prices_threats := false
 
 ## How many cards this profile may move between its deck and its sideboard
 ## between the duels of a match ([AiSideboard], M4 phase 2.x). 0 = does not
@@ -918,6 +988,36 @@ var ranks_counters := false
 ## pilot; the numbers are Forge's own Reckless and Default thresholds
 ## (docs/forge/casting.md P7), and its coin flip over them is not ported.
 var holds_x_burn := 0
+
+## THE HOLD READS THE DECK (campaign 1209r, fai A1, duel-035): does the
+## [member holds_x_burn] hold ask the seat's OWN decklist whether its X
+## burn spells are the majority of its ways to kill a creature, and stand
+## down when they are? A rung constant held Crag Hydra's eight Fireballs
+## and Disintegrates — its whole removal — off the Savannah Lions (−3.9
+## ±1.7 as a Wizard, docs/ai-difficulty.md §4.6), while the same hold is
+## right on Mountain Artillery, whose two Fireballs sit beside four Bolts,
+## two Orcish Artillery and two Rods of Ruin. Off, the hold is the rung's
+## number alone. Read by [method AiPlayer._x_burn_is_the_removal]
+## ([code]engine/ai/x_burn_reads.gd[/code]); inert where
+## [member holds_x_burn] is 0.
+var counts_own_x_burn := false
+
+## JUMP AND THE KEYWORD PUMPS; THE UNTAP TRICKS (campaign 1209r, fai A3,
+## duel-042): does this profile cast the instants that grant a keyword or
+## untap a permanent at the moment the keyword or the untap decides
+## something? Before, Jump was held as a combat trick that nothing fired.
+## On ([code]engine/ai/keyword_pumps.gd[/code]): an evasion grant on our
+## attacker before blocks, when it makes the swing lethal or frees a body
+## a block would kill (CR 509.1h: granted after blocks it changes nothing);
+## flying or reach on our blocker, or an untap on our tapped one, in their
+## declare-attackers step, when the block it opens kills an attacker and
+## lives or stops their lethal swing; first strike, trample or power after
+## blocks, priced through the declared combat; and an untap on our own
+## tapped mana permanent that makes two or more, when it pays for a spell
+## in hand. Each is tried on the search journal and cast only when it wins
+## the game or wins the card's worth, never out of the reactive game's
+## held mana. Off, none of it.
+var casts_keyword_tricks := false
 ## THE THREE READS THE COMBAT MATHS NEVER MADE (2026-09-10): does this
 ## profile see the printed lines that decide a combat without ever
 ## appearing in the damage arithmetic?
@@ -1242,6 +1342,34 @@ var checks_before_casting := false
 ## AiPlayer._dies_to], [method AiPlayer._shieldable] — is one the ladder
 ## above it already asks.
 var reinforces_blocks := false
+
+## ONE BODY ON TWO ATTACKERS (campaign 2026-12-09; CR 509.1b): a body an
+## effect lets block more than one attacker — Two-Headed Giant of Foriys,
+## Foriysian Brigade, Wall of Glare, High Ground, Mounted Archers, Yare —
+## takes on an attacker nobody blocks when that pays: it lives through
+## them all, it dies anyway to what it already blocks, or what it kills and
+## stops is worth more than the body (engine/ai/multi_blocks.gd, asked once
+## by [method AiPlayer._declare_blocks]); and a body blocking several
+## divides its damage to kill the most worth ([method
+## AiPlayer.assign_combat_damage]). Off keeps the old pilot exactly.
+##
+## ON FOR EVERY PRESET: using a printed ability is basic play, not a layer
+## of strength. Measured (Deck Lab, seed 1209, Troll Shaman — four Giants —
+## against the five starters, the candidate on seat A): Wizard 400 games a
+## pair, 96 of 2,000 games changed, 12 flipped to a win and 3 away (Big
+## Green +2.0); Magician 300 a pair, 55 of 1,500 changed, 3 won and 0
+## lost; no pair below its null; the control replayed game for game.
+var blocks_several := false
+
+## THE GANG'S WIDTH AND ITS POOL (campaign 2026-12-09): how many bodies a
+## gang block may hold and from how many of the best blockers it is drawn
+## — [constant CombatSearch.GANG_LIMIT] and [constant
+## CombatSearch.GANG_POOL], carried on the model ([method
+## CombatSearch.dress]) so the Deck Lab can sweep them: `--sweep
+## gang_limit=2,4`, `--sweep gang_pool=4,8`. Not difficulty knobs: every
+## preset ships the constants' own values.
+var gang_limit := 3
+var gang_pool := 6
 
 ## THE CRACK-BACK ASKED BELOW LETHAL (2026-09-10): how far under our own
 ## life total the counter-swing has to reach before [method
@@ -2051,8 +2179,10 @@ func apply_overrides(spec: String) -> String:
 ## be weak without cheating the rules.
 static func apprentice() -> AiProfile:
 	var profile := AiProfile.new("Apprentice", 0.35, 0.75, 3, false, 5.0, 0, 0, false)
+	profile.blocks_several = true   # measured: see [member blocks_several]
 	profile.uses_tactical_effects = true
 	profile.forecasts_tactics = true
+	profile.wakes_idle_cards = true
 	profile.breathes_plainly = true
 	profile.minds_the_next_swing = true
 	return profile
@@ -2062,9 +2192,12 @@ static func apprentice() -> AiProfile:
 ## resolve.
 static func magician() -> AiProfile:
 	var profile := AiProfile.new("Magician", 0.20, 0.60, 4, true, 7.0, 2, 0, false)
+	profile.blocks_several = true
 	profile.uses_tactical_effects = true
 	profile.forecasts_tactics = true
+	profile.wakes_idle_cards = true
 	profile.ranks_counters = true
+	profile.prices_threats = true
 	profile.plays_combos = true   # the catalogue's loops; it searches for none
 	profile.breathes_plainly = true
 	profile.minds_the_next_swing = true
@@ -2079,10 +2212,15 @@ static func magician() -> AiProfile:
 static func sorcerer() -> AiProfile:
 	var profile := AiProfile.new("Sorcerer", 0.08, 0.50, 5, true, 5.5, 3, 1500, true, true, true, true, true, true,
 		true, true, true, true, true, true)
+	profile.blocks_several = true
 	profile.ranks_counters = true
 	profile.uses_tactical_effects = true
 	profile.forecasts_tactics = true
+	profile.wakes_idle_cards = true
 	profile.holds_x_burn = 3
+	profile.counts_own_x_burn = true
+	profile.prices_threats = true
+	profile.casts_keyword_tricks = true
 	profile.reads_gaze = true
 	profile.reads_manlands = true
 	profile.tutors_for_the_turn = true
@@ -2114,10 +2252,15 @@ static func sorcerer() -> AiProfile:
 static func wizard() -> AiProfile:
 	var profile := AiProfile.new("Wizard", 0.0, 0.50, 6, true, 5.0, 4, 3000, true, true, true, true, true, true,
 		true, true, true, true, true, true)
+	profile.blocks_several = true
 	profile.ranks_counters = true
 	profile.uses_tactical_effects = true
 	profile.forecasts_tactics = true
+	profile.wakes_idle_cards = true
 	profile.holds_x_burn = 5
+	profile.counts_own_x_burn = true
+	profile.prices_threats = true
+	profile.casts_keyword_tricks = true
 	profile.reads_gaze = true
 	profile.reads_manlands = true
 	profile.tutors_for_the_turn = true

@@ -115,11 +115,16 @@ New regression scripts:
 
 - Block requirements are maximised by a bounded search (ROADMAP row): a
   board beyond its budget accepts the declaration in hand.
-- One end cost is kept per licid (two licid effects from different licid
-  abilities on one object share the first's cost).
-- The AI never activates abilities with a discard cost outside Fallen
-  Empires and Ice Age (Ephemeron, Thalakos Scout); a Sliver lord is cast
-  without weighing the opponent's Slivers.
+- ~~One end cost is kept per licid (two licid effects from different licid
+  abilities on one object share the first's cost).~~ (2026-12-09: each
+  effect keeps its own end cost, the rules and AI campaign.)
+- ~~The AI never activates abilities with a discard cost outside Fallen
+  Empires and Ice Age (Ephemeron, Thalakos Scout);~~ a Sliver lord is cast
+  without weighing the opponent's Slivers. (2026-12-09, the rules and AI
+  campaign: a Pack 8–10 card's discard cost is paid, `wakes_idle_cards`,
+  every rung; the Sliver lord's weighing is built behind
+  `weighs_sliver_lords` and ships off, measured a wash in the Sliver
+  mirror.)
 - Unconfirmed by any probe, so not changed: a trigger raised while paying a
   cost names its targets before the new state-based check; Circles of
   Protection bind their shield to the source's id, not its timestamp.

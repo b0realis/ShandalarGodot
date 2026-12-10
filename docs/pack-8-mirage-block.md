@@ -292,10 +292,15 @@ Limits:
 - The AI never activates Winding Canyons, so a seat's flash grant is not
   planned for.
 - A trick Aura is priced by its printed P/T only.
-- Ventifact Bottle's X is never sized, so the AI never charges it.
+- ~~Ventifact Bottle's X is never sized, so the AI never charges it.
   Energy Vortex's {X} is not activated either, so the AI's Vortex never
-  bills anyone, and Preferred Selection is never cashed in (it keeps
-  filtering the library at every upkeep).
+  bills anyone,~~ (2026-12-09: both used now, `engine/ai/idle_cards.gd`
+  behind `wakes_idle_cards`, every rung — the Bottle charged in the second
+  main phase for a card in hand the stored mana makes castable, the
+  Vortex fed in its controller's upkeep past what the opponent's mana can
+  pay; the Apprentice, which answers nothing, never feeds the Vortex,
+  since the upkeep feed is a response.) Preferred Selection is never cashed in (it keeps filtering
+  the library at every upkeep).
 - No mana is kept open on our turn for a held Tidal Wave.
 - Mob Mentality's all-out pump is not planned for.
 - The Torch floor can under-report (but never over-report) when two slots

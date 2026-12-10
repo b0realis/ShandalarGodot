@@ -1,7 +1,7 @@
 # SGManalink LAN playtest
 
 Development source: `main`, version **0.50.37** (2026-10-27: now 0.50.61,
-protocol 30; 2026-11-06: 0.70.0, protocol 31; 2026-11-17: protocol 32; 2026-11-30: protocol 33, a seat's own `mana_mark` op and `presentation.mana_marks`; 2026-12-08: 0.70.27, protocol 34, a waiting cast paid by hand: `submit`'s optional `hand`, the `spend` op and `presentation.draft.aside`). A desktop LAN full-pool duel
+protocol 30; 2026-11-06: 0.70.0, protocol 31; 2026-11-17: protocol 32; 2026-11-30: protocol 33, a seat's own `mana_mark` op and `presentation.mana_marks`; 2026-12-08: 0.70.27, protocol 34, a waiting cast paid by hand: `submit`'s optional `hand`, the `spend` op and `presentation.draft.aside`; 2026-12-09: protocol 35, a declaring seat's companion rules, `presentation.companions`, so a lone Okk is refused on the guest's screen). A desktop LAN full-pool duel
 milestone, not the public Internet release. No Nakama, account service, central
 directory or MElo is required. Offline duels, hotseat, demonstration and Deck
 Builder retain their existing code paths.
@@ -213,6 +213,9 @@ an instant in hand: the opponent's end step is the ransom's last window.
 A question that picks among permanents names each line's card (protocol
 29, `choice.cards`); two same-named permanents are told apart by their ID
 tags (`#7`, the number Show ID tags draws on the card), as at a local table.
+Since 2026-12-09 a graveyard card is a line of its own too (Necromancy's
+question), named by its graveyard and "copy 1 of 2" as at a local table;
+it carries no board card, so `choice.cards` leaves it empty.
 
 Opponent hands are normally counts. A card rule may explicitly reveal cards or
 permit a private look; only the authorized viewer receives that information.
@@ -369,7 +372,9 @@ always use encrypted `wss://`; they never fall back to plain WebSocket.
   defender off; since 28, the Tempest block's block requirements, the
   seat's special actions as rows (`special_rows`), attack companions and
   target counts an earlier target sets; since 29, the board card each
-  choice line stands for (`choice.cards`); a view that fails the host's own
+  choice line stands for (`choice.cards`); since 35, while the seat
+  declares, each creature's companion rule (`companions`: Okk's "can't
+  block unless a creature with greater power also blocks" and its kin); a view that fails the host's own
   check is never sent, the seat is told why);
   the invitation keeps the `sglan1:` envelope prefix and carries the
   protocol version inside it, so an invitation from another version is

@@ -282,7 +282,8 @@ static func _elephant_grass(g: MtgGame, s: CardInstance) -> void:
 			i.cur_cant_attack = true
 		else:
 			i.cur_attack_costs.append({"desc": "its controller pays {2} (Elephant Grass)",
-				"generic_mana": 2, "can_pay": _can_pay_two, "pay": _pay_two})
+				"generic_mana": 2, "can_pay": _can_pay_two, "pay": _pay_two,
+				"source": s.id})   # the card a "Pay for attacker" mark names
 
 
 static func _can_pay_two(g: MtgGame, who: int) -> bool:

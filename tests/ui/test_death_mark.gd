@@ -239,6 +239,39 @@ func test_the_ghost_hears_no_events_of_its_own() -> void:
 	assert_false(g.event_occurred.is_connected(mark.ghost._on_game_event))
 
 
+func test_a_widget_listens_through_its_game_s_relay() -> void:
+	# The 1997-rules duel soak, 2026-12-10: a widget connected to the signal
+	# itself was called from the computer's thread while the main thread
+	# freed it ("'Button::_on_game_event': Method not found"). The game's
+	# one relay listens instead, and a widget freed since is passed over.
+	var bears := put_battlefield(0, "Grizzly Bears")
+	var card := _card_on_board(bears)
+	assert_false(g.event_occurred.is_connected(card._on_game_event),
+		"the widget is not on the signal itself")
+	var relay := MiniCard.DeathRelay.of(g)
+	assert_true(relay.cards.has(card.get_instance_id()))
+	var gone := _card_on_board(put_battlefield(0, "Hill Giant"), Vector2(300, 90))
+	var gone_id := gone.get_instance_id()
+	gone.free()
+	g.destroy(bears)
+	assert_eq(_marks().size(), 1, "the live widget still marks its death")
+	assert_false(relay.cards.has(gone_id), "the freed one is forgotten")
+
+
+func test_a_death_raised_on_another_thread_is_marked_on_the_main_one() -> void:
+	# The computer's decision runs on a thread of its own ([ThinkGate]):
+	# what it kills is marked once the main thread takes the handlers back.
+	var bears := put_battlefield(0, "Grizzly Bears")
+	_card_on_board(bears)
+	var thread := Thread.new()
+	thread.start(func() -> void: g.destroy(bears))
+	thread.wait_to_finish()
+	assert_eq(bears.zone, Mtg.Zone.GRAVEYARD, "it died on the other thread")
+	assert_eq(_marks().size(), 0, "nothing touched the table from there")
+	ThinkGate.flush()
+	assert_eq(_marks().size(), 1, "the main thread marks it")
+
+
 func test_a_widget_with_no_game_hears_nothing_at_all() -> void:
 	# The deck builder, the help screen and the pile views build MiniCards
 	# with no game, so they never connect and can never raise a mark.

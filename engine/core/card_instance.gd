@@ -271,6 +271,16 @@ var cur_land_mana_replacements: Array[int] = []
 ## written beside [member cur_land_mana_replacements] by
 ## ManaAbility.replace_land_mana; empty = every amount as the ability makes.
 var cur_land_mana_fixed: Dictionary = {}
+## "... mana of the chosen color instead of any other COLOR" (Hall of
+## Gemstone): colours-only recolours of this land's mana, written by
+## ManaAbility.recolor_land_mana (rules campaign 2026-12-09). Derived.
+var cur_land_mana_recolors: Array[int] = []
+## The land the defending player must control for this creature to attack,
+## when a GRANTED clause bans it ("can't attack unless defending player
+## controls an Island" — Veiled Serpent): the refusal names it, as it
+## names a printed clause's (CombatState.attack_illegality). Derived, set
+## beside [member cur_cant_attack]; "" = none.
+var cur_cant_attack_needs_land := ""
 var cur_wind_untap_replacement := false
 
 ## "For each 1 damage that would be dealt to this creature, if it has a
@@ -1003,6 +1013,8 @@ func reset_characteristics() -> void:
 	cur_land_mana_replacements.clear()
 	if not cur_land_mana_fixed.is_empty():
 		cur_land_mana_fixed.clear()   # Pack 10 E8 (Contamination)
+	if not cur_land_mana_recolors.is_empty():
+		cur_land_mana_recolors.clear()   # Hall of Gemstone (campaign 2026-12-09)
 	cur_wind_untap_replacement = false
 	cur_statics_suspended = false
 	cur_power = data.power
@@ -1037,6 +1049,7 @@ func reset_characteristics() -> void:
 	cur_skips_untap = false
 	cur_exile_on_leaving = false
 	cur_cant_attack = false
+	cur_cant_attack_needs_land = ""
 	cur_attack_costs = []
 	cur_attacks_alone = false
 	cur_min_attack_group = 1

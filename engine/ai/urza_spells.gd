@@ -1588,7 +1588,8 @@ static func _discard_forbidden(g: MtgGame, pilot) -> bool:
 
 ## Pack 10's instant-speed moments ([method AiPlayer._respond_action]): ""
 ## when none fires. In a combat whose blocks are declared — Humble on the
-## creature of theirs that kills ours, Redeem on our dying creatures.
+## creature of theirs that kills ours, Redeem on our dying creatures, and
+## (A6, [member AiProfile.wakes_idle_cards]) Outmaneuver for a lethal attack.
 static func respond(g: MtgGame, pilot) -> String:
 	if not pilot.profile.forecasts_tactics:
 		return ""
@@ -1609,6 +1610,8 @@ static func respond(g: MtgGame, pilot) -> String:
 					done = humble(g, pilot, inst, e)
 				&"prevent_all_damage_to_creatures":
 					done = redeem(g, pilot, inst, e)
+				&"blocked_as_unblocked":   # Outmaneuver's lethal swing (A6, idle_cards.gd)
+					done = preload("res://engine/ai/idle_cards.gd").outmaneuver(g, pilot, inst, e)
 			if done != "":
 				return done
 	return ""

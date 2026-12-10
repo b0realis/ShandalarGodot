@@ -2210,7 +2210,7 @@ static func _add_static(data: CardData, a: Dictionary) -> void:
 		data.static_ability(StaticAbility.new(func(g: MtgGame, s: CardInstance) -> void:
 			for i in g.players[g.opponent_of(s.controller_id)].battlefield:
 				if i.is_creature():
-					i.cur_attack_costs.append({"desc": said, "generic_mana": toll, "can_pay": can_pay, "pay": pay}),
+					i.cur_attack_costs.append({"desc": said, "generic_mana": toll, "can_pay": can_pay, "pay": pay, "source": s.id}),
 			_sentence(static_text(a))))
 		return
 	var text := _sentence(static_text(a))

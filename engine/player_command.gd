@@ -348,10 +348,13 @@ static func _row_label(s: Array) -> String:
 ## words the "which land" question ("" — Word of Command's own words);
 ## [param decline], when given, offers a way out of it under those words
 ## ([method DecisionAgent.choose_card_or_decline]) and an empty step is
-## returned when the seat takes it ([method pay_by_hand]).
+## returned when the seat takes it ([method pay_by_hand]). [param serve],
+## when valid, is called with the question's [enum PlayerChoice.Kind] just
+## before each question is put — a payment outside a resolution parks the
+## seat's answer there ([method pay_by_hand]).
 static func _choose_step(game: MtgGame, victim: int, asking: String, rows: Array,
 		step: Array, cost: ManaCost, extra: int, usage: Array,
-		land_prompt := "", decline := "") -> Array:
+		land_prompt := "", decline := "", serve := Callable()) -> Array:
 	var planned: CardInstance = step[0]
 	var owed := ManaPlanner._owed_after_floating(cost, extra, rows, usage)
 	var of_land := {}   # land id -> its rows
@@ -399,6 +402,8 @@ static func _choose_step(game: MtgGame, victim: int, asking: String, rows: Array
 			else "%s: choose a land of %s's to tap for mana." % [asking,
 				game.players[victim].player_name]
 		var picked: CardInstance = null
+		if serve.is_valid():
+			serve.call(PlayerChoice.Kind.CARD)
 		if decline != "":
 			picked = game.agents[victim].choose_card_or_decline(game, victim, lands,
 				prompt, decline)
@@ -425,6 +430,8 @@ static func _choose_step(game: MtgGame, victim: int, asking: String, rows: Array
 			var labels: Array[String] = []
 			for s: Array in good:
 				labels.append(_row_label(s))
+			if serve.is_valid():
+				serve.call(PlayerChoice.Kind.OPTION)
 			var index := game.agents[victim].choose_option(game, victim, labels,
 				"%s: choose the mana %s makes." % [asking, land.data.card_name],
 				good.find(row))
@@ -496,8 +503,14 @@ static func chooses_payment(game: MtgGame, pid: int) -> bool:
 ## question is one of the resolution's, so the pre-flight holds them in
 ## turn and the real run is served the answers in the order given, tapping
 ## the same sources in the same order.
+##
+## OUTSIDE A RESOLUTION — an attack or block tax the seat agreed to pay
+## ("Pay for attacker?", campaign 2026-12-09 r, fask R4) — there is no
+## pre-flight: the engine probes the payment itself and [param serve] is
+## called with each question's kind just before it is put, so the seat's
+## answer can be parked for it ([method MtgGame._hold_tax_taps]).
 static func pay_by_hand(game: MtgGame, pid: int, cost: ManaCost, usage: Array,
-		excluded: Dictionary, plan: Array) -> bool:
+		excluded: Dictionary, plan: Array, serve := Callable()) -> bool:
 	var asking := game.current_resolution_source()
 	var pool := game.players[pid].mana_pool
 	var tapped := false
@@ -517,7 +530,7 @@ static func pay_by_hand(game: MtgGame, pid: int, cost: ManaCost, usage: Array,
 		var prompt := ("%s: choose a card to tap for mana (%s left to pay)." % [asking, left]) \
 			if asking != "" else "Choose a card to tap for mana (%s left to pay)." % left
 		var chosen := _choose_step(game, pid, asking, rows, step, cost, 0, usage,
-			prompt, TAP_THE_REST)
+			prompt, TAP_THE_REST, serve)
 		if chosen.is_empty():
 			break   # "Tap the rest for me": the caller plans what is left
 		if chosen != step:

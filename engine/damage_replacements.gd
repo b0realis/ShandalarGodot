@@ -83,6 +83,8 @@ extends RefCounted
 ##   &"modify"    "factor" int (default 1), "delta" int (default 0): the event
 ##                deals remaining * factor + delta instead (never below 0)
 ##   &"prevent"   "points" int: 0 = the whole event; N = the next N damage
+##                (a STATIC entry: N of each event, never used up —
+##                MtgGame.add_static_damage_effect)
 ##   &"redirect"  "to": TargetRef / CardInstance / {"player"} / {"id","stamp"},
 ##                or "to_source_controller": true; "points" as for prevent
 ##   &"counters"  "counter" String: that many counters of this kind instead

@@ -76,7 +76,7 @@ func test_a_saved_burn_preset_moves_with_the_preset() -> void:
 	assert_eq(_live().preset(), "modern_mana_burn", "and it keeps its name")
 	assert_eq(_on_disk("rule_" + TIMING), true, "written")
 	assert_eq(_on_disk(Settings.RULES_REVISION_KEY), Settings.RULES_REVISION)
-	assert_eq(Settings.RULES_REVISION, 4)
+	assert_gte(Settings.RULES_REVISION, 4, "revision 4, or a later one (5: the delayed-effects and Earthbind forks, 2026-12-09)")
 
 
 func test_a_burn_preset_partly_stored_moves_too() -> void:

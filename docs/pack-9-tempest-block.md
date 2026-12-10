@@ -269,14 +269,22 @@ no measured pairing is significantly worse.
 
 **Known AI limits** (rules complete; the AI simply does not use these
 well): a Sliver lord is cast without weighing the opponent's Slivers it
-also arms; Mounted Archers' extra block and Tempting Licid's lure are not
+also arms (2026-12-09: the weighing is built, `weighs_sliver_lords`, and
+ships off in every preset — a wash both ways in the Sliver mirror,
+−1.1 ± 4.9 and +0.5 ± 4.9 over 800 games an arm); Mounted Archers' extra block and Tempting Licid's lure are not
 read by the combat planner; Altar of Dementia's sacrifice picks the
 cheapest creature, not the doomed one; Excavator, Mogg Cannon, Crazed
 Armodon, Carrionette, Vhati, Fylamarid, Amok, Sword of the Chosen,
-Tortured Existence, Volrath's Gardens, Volrath's Shapeshifter's discard,
+~~Tortured Existence,~~ Volrath's Gardens, Volrath's Shapeshifter's discard,
 Flowstone Blade, Phyrexian Splicer and Shaman en-Kor's second ability are
-not activated, nor Ephemeron's and Thalakos Scout's discard-cost abilities
-(the AI refuses discard costs outside Fallen Empires and Ice Age); Hand to
+not activated, ~~nor Ephemeron's and Thalakos Scout's discard-cost abilities
+(the AI refuses discard costs outside Fallen Empires and Ice Age)~~
+(2026-12-09: a Pack 8–10 card's discard cost is paid now,
+`engine/ai/idle_cards.gd` behind `wakes_idle_cards`, every rung —
+Tortured Existence trades a creature card up, Ephemeron and Thalakos
+Scout return to hand as a response (not at the Apprentice), Peace of Mind and the
+other generic readings may pay theirs; Amok's discard is still not read);
+Hand to
 Hand, Light of Day, Nature's Revolt, Storm Front, Crossbow Ambush, Leap,
 Ruination, Provoke, Reconnaissance, Peace of Mind, Volrath's Dungeon,
 Nausea, Reclaim and Renegade Warlord use the generic readings; Whim of
@@ -286,16 +294,22 @@ Cannibal, Coffin Queen, Recurring Nightmare and Volrath's Stronghold.)
 
 ## Known engine limits
 
-- One end cost is kept per licid: two licid effects from DIFFERENT licid
+- ~~One end cost is kept per licid: two licid effects from DIFFERENT licid
   abilities on one object (the licid untapped in response and its text
-  changed between the activations) both use the first one's cost.
+  changed between the activations) both use the first one's cost.~~
+  Lifted 2026-12-09: each effect keeps the end cost of the ability that
+  made it (`memory["licid_end_costs"]`, CR 116.2c), and the seat is
+  offered one "end" row per different cost.
 - `_rebuild_battlefield_index` stops registering a card's statics after a
   type-changing or silencing one on the same card; no pool card has that
   order.
-- Animate Artifact's size half decides "a creature without this Aura" from
+- ~~Animate Artifact's size half decides "a creature without this Aura" from
   its own types and until-end-of-turn animations, so on an artifact
   another effect animated it applies the same mana-value size; only its
-  ordering against a Humility can differ.
+  ordering against a Humility can differ.~~ Lifted 2026-12-09: the two
+  halves are one keyed effect, and the size half applies to exactly the
+  artifacts the type half animated (CR 613.6), whatever animated the
+  others (`cards/sets/2ed/animate_artifact.gd`).
 
 ## Verification
 

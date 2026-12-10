@@ -12,6 +12,7 @@ func test_thicket_basilisk_gaze_kills_after_combat() -> void:
 	var basilisk := put_battlefield(0, "Thicket Basilisk")
 	var mammoth := put_battlefield(1, "War Mammoth")
 	run_combat([basilisk.id], {mammoth.id: basilisk.id})
+	resolve_stack()   # the doom is a delayed trigger on the stack (2026-12-09)
 	assert_eq(mammoth.zone, Mtg.Zone.GRAVEYARD,
 		"3/3 survives the 2 damage but not the gaze")
 	assert_eq(basilisk.zone, Mtg.Zone.BATTLEFIELD, "2/4 shrugs off 3 damage")
@@ -46,6 +47,7 @@ func test_cockatrice_flies_and_petrifies() -> void:
 	var cockatrice := put_battlefield(1, "Cockatrice")
 	var angel := put_battlefield(0, "Serra Angel")
 	run_combat([angel.id], {cockatrice.id: angel.id})
+	resolve_stack()   # the doom is a delayed trigger on the stack (2026-12-09)
 	assert_eq(cockatrice.zone, Mtg.Zone.GRAVEYARD, "4 damage kills the 2/4")
 	assert_eq(angel.zone, Mtg.Zone.GRAVEYARD, "…but the gaze still lands")
 
@@ -54,6 +56,7 @@ func test_abomination_hates_green_and_white() -> void:
 	var abomination := put_battlefield(1, "Abomination")
 	var mammoth := put_battlefield(0, "War Mammoth")   # green
 	run_combat([mammoth.id], {abomination.id: mammoth.id})
+	resolve_stack()   # the doom is a delayed trigger on the stack (2026-12-09)
 	assert_eq(mammoth.zone, Mtg.Zone.GRAVEYARD, "green blocker-victim")
 	# A black creature is safe from it (3/3 survives the 2/6's claws too).
 	var abomination2 := put_battlefield(1, "Abomination")
@@ -74,6 +77,7 @@ func test_venom_arms_any_creature() -> void:
 	resolve_stack()
 	var mammoth := put_battlefield(1, "War Mammoth")
 	run_combat([bear.id], {mammoth.id: bear.id})
+	resolve_stack()   # the doom is a delayed trigger on the stack (2026-12-09)
 	assert_eq(mammoth.zone, Mtg.Zone.GRAVEYARD, "the OTHER creature dies")
 
 

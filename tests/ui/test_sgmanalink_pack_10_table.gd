@@ -138,13 +138,16 @@ func test_protocol_31_and_the_urza_block_rules_revision() -> void:
 	# optional stamp key and room-view seat pair, the rules revision kept;
 	# 33 (2026-11-30) with the seat's `mana_mark` op and its marks in the
 	# view, folded into 0.70.18 — the number alone parts the builds; 34
-	# (2026-12-08) with the mana a seat chooses by hand (issue #24).
-	assert_eq(SgProtocol.VERSION, 34)
-	assert_eq(SgProtocol.SUBPROTOCOL, "sgmanalink-local-v34")
+	# (2026-12-08) with the mana a seat chooses by hand (issue #24); 35
+	# (2026-12-09) with the companion rules in a declaring seat's view.
+	assert_eq(SgProtocol.VERSION, 35)
+	assert_eq(SgProtocol.SUBPROTOCOL, "sgmanalink-local-v35")
 	# The revision moved on 2026-11-30: fixes folded into 0.70.18 without a
 	# version bump (the modern legend rule switch among them), so two 0.70.18
-	# builds from before and after are told apart at a table.
-	assert_eq(SgCompatibility.RULES_REVISION, "sgmanalink-0.70.18-folded-2026-11-30")
+	# builds from before and after are told apart at a table. And again on
+	# 2026-12-09 (the rules campaign: questions held in combat, end-step
+	# effects on the stack, the Pack 8/9/10 limits, two new forks).
+	assert_eq(SgCompatibility.RULES_REVISION, "sgmanalink-rules-campaign-2026-12-09")
 	assert_true(SgCompatibility.valid_stamp(SgCompatibility.stamp()), "the stamp's rules text fits the wire")
 	assert_true(SgProtocol.subprotocols().has("sgmanalink-local-v30"),
 		"the last protocol is still named, so a 30 build is told, not hung up on")

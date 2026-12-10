@@ -136,6 +136,51 @@ static func attack_companions(m: SgPracticeMatch, pid: int, result: Dictionary) 
 			result.attack_companions.append([m._handle(pid, card), dragged])
 
 
+## THE DECLARING SEAT'S COMPANION REQUIREMENTS (rules campaign
+## 2026-12-09 — Okk: "can't attack unless a creature with greater power
+## also attacks", "can't block unless ... also blocks", CR 508.1c / 509.1b):
+## while [param pid] declares attackers, or blockers, one row per such
+## requirement of a creature it declares with — `[kind, creature, words,
+## [the other creatures that meet it now]]`, `kind` "attack" or "block",
+## `words` the requirement's own ("a creature with greater power") — so the
+## seat's screen refuses a declaration that lacks the companion before it
+## is sent, in the local game's words (SgDuelProjection.companion_refusal).
+## The engine's own predicate, asked of the live values now; the referee
+## still judges the declaration (CombatDeclaration). Public: powers and the
+## printed requirement are on the table. Empty unless the seat declares.
+static func companions(m: SgPracticeMatch, pid: int, result: Dictionary) -> void:
+	var g := m.game
+	var kind := ""
+	var side := -1
+	if g.awaiting_attackers and g.active_player == pid:
+		kind = "attack"
+		side = pid
+	elif g.awaiting_blockers and g.block_chooser() == pid:
+		kind = "block"
+		side = g.opponent_of(g.active_player)
+	if side < 0:
+		return
+	for card: CardInstance in g.players[side].battlefield:
+		if not card.is_creature() or card.phased_out or not m._visible(pid, card):
+			continue
+		var entries: Array[Dictionary] = card.cur_block_companion if kind == "block" \
+			else card.cur_attack_companion
+		for entry: Dictionary in entries:
+			var words := String(entry.get("desc", ""))
+			var filter: Variant = entry.get("filter")
+			if not SgProtocol.short_text(words, 64) or not filter is Callable \
+					or not (filter as Callable).is_valid():
+				continue   # not to be said on the wire: the referee alone judges it
+			var met: Array = []
+			for other: CardInstance in g.players[side].battlefield:
+				if other == card or not other.is_creature() or other.phased_out \
+						or not m._visible(pid, other):
+					continue
+				if bool((filter as Callable).call(card, other)):
+					met.append(m._handle(pid, other))
+			result.companions.append([kind, m._handle(pid, card), words, met])
+
+
 ## THE SEAT'S SPECIAL ACTIONS AS ROWS (Pack 9): `[kind, card]` for each
 ## entry of `specials` (SgDuelActions.special_entries — the same list,
 ## the same order, so `index` is the `special` op's), `card` the handle
@@ -189,7 +234,7 @@ static func build(m: SgPracticeMatch, pid: int, view: Dictionary) -> Dictionary:
 		# chosen in the untap step (Storage Matrix — MtgGame.untap_kind_choices).
 		"untap_capped": not g.untap_caps.is_empty() or not g.untap_kind_choices.is_empty(),
 		"block_taxes": [], "phase_holds": [],
-		"attack_companions": [], "special_rows": [],
+		"attack_companions": [], "special_rows": [], "companions": [],
 		# Protocol 33: this seat's own "Choose the mana for its payments"
 		# marks, as the referee keeps them (SgPracticeMatch.mana_marks) —
 		# the other seat's never cross.
@@ -338,6 +383,7 @@ static func build(m: SgPracticeMatch, pid: int, view: Dictionary) -> Dictionary:
 					tax_blockers.append([card, row.id])
 	block_taxes(m, pid, tax_blockers, result)
 	attack_companions(m, pid, result)
+	companions(m, pid, result)
 	special_rows(m, pid, result)
 	special_response(m, pid, result)
 	for item in g.stack:

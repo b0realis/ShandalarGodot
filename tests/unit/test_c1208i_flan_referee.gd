@@ -62,8 +62,8 @@ func _pool() -> ManaPool:
 # ============================================================== the wire ==
 
 func test_protocol_34_carries_the_hand_and_the_spend() -> void:
-	assert_eq(SgProtocol.VERSION, 34, "a new key and op an older 33 build would drop the guest over")
-	assert_eq(SgProtocol.SUBPROTOCOL, "sgmanalink-local-v34")
+	assert_gte(SgProtocol.VERSION, 34, "a new key and op an older 33 build would drop the guest over")
+	assert_eq(SgProtocol.SUBPROTOCOL, "sgmanalink-local-v%d" % SgProtocol.VERSION)
 	assert_true(SgProtocol.subprotocols().has("sgmanalink-local-v33"), "a 33 build is told, not hung up on")
 	assert_eq(SgProtocol.FIELDS.get("spend"), ["color", "count"])
 	assert_eq(SgProtocol.FIELDS.get("submit"), ["targets"], "hand is optional")

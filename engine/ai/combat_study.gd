@@ -323,12 +323,70 @@ func _exchange_result(mask: int, assignments: Dictionary) -> Dictionary:
 		# counted as taken, so the block is never the better line.
 		value += CombatSearch._fdv(damage + chump_damage, life) \
 			- CombatSearch._fdv(damage, life)
+	if model.board_terms():
+		value += _board_terms(attacker_dead, defender_dead, damage)   # 1997's terms (A5)
 	if damage >= life:
 		value = CombatSearch.LOSS
 	# "blocks" is the walk's own map: [method _assign] copies it into the
 	# result it keeps; every other result is read and dropped at once.
 	return {"value": value, "damage": damage, "blocks": assignments,
 		"attacker_dead": attacker_dead, "defender_dead": defender_dead}
+
+
+## THE 1997 BOARD TERMS (campaign 2026-12-09, A5): what an exchange that
+## kills [param attacker_dead] and [param defender_dead] (bit masks over
+## each side's model rows) and lands [param damage] adds, from the
+## attacking side's seat, under the model's three weights ([member
+## CombatSearch.life_by_creatures], [member
+## CombatSearch.empty_board_penalty], [member CombatSearch.mana_by_color]
+## — [method Evaluator.board_terms_1997]'s, read per exchange):
+##
+##  * the defender's life weighted by its creature count, less the plain
+##    points [method CombatSearch._fdv] already prices — and the
+##    attacking side's own life, devalued by the attackers it loses;
+##  * a side the exchange leaves with no creature is charged the penalty;
+##  * a dying mana creature costs its side its colour mana share.
+##
+## The counts are the whole battlefield's at the model's making; a
+## counterattack read inside the same study sees them unmoved.
+func _board_terms(attacker_dead: int, defender_dead: int, damage: int) -> float:
+	var n_att := model.my_creatures if ours_attacks else model.their_creatures
+	var n_def := model.their_creatures if ours_attacks else model.my_creatures
+	var l_att := model.my_life if ours_attacks else model.their_life
+	var l_def := _defender_life()
+	var k_att := _bits(attacker_dead)
+	var k_def := _bits(defender_dead)
+	var value := 0.0
+	var w := model.life_by_creatures
+	if w != 0.0:
+		value += Evaluator.weighted_life(l_def, n_def, w) \
+			- Evaluator.weighted_life(maxi(l_def - damage, 0), maxi(n_def - k_def, 0), w) \
+			- float(mini(damage, maxi(l_def, 0)))
+		value -= Evaluator.weighted_life(l_att, n_att, w) \
+			- Evaluator.weighted_life(l_att, maxi(n_att - k_att, 0), w)
+	if model.empty_board_penalty != 0.0:
+		if n_def > 0 and n_def - k_def <= 0:
+			value += model.empty_board_penalty
+		if n_att > 0 and n_att - k_att <= 0:
+			value -= model.empty_board_penalty
+	if model.mana_by_color != 0.0:
+		var att_mana := model.a_mana if ours_attacks else model.d_mana
+		var def_mana := model.d_mana if ours_attacks else model.a_mana
+		for i in att_mana.size():
+			if attacker_dead & (1 << i):
+				value -= model.mana_by_color * att_mana[i]
+		for i in def_mana.size():
+			if defender_dead & (1 << i):
+				value += model.mana_by_color * def_mana[i]
+	return value
+
+
+static func _bits(mask: int) -> int:
+	var n := 0
+	while mask != 0:
+		mask &= mask - 1
+		n += 1
+	return n
 
 
 ## What their next swing could deal once [param attacker_dead] (their

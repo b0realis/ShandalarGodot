@@ -586,17 +586,14 @@ static func _umbilicus(g: MtgGame, _s: CardInstance, e: GameEvent) -> void:
 
 # ---------------------------------------------------------------- Urza's Armor --
 
+## "If a source would deal damage to you, prevent 1 of that damage": a
+## static PREVENTION of 1 per damage event (CR 615), never used up — the
+## shared entry's per-event points (MtgGame.add_static_damage_effect,
+## rules campaign 2026-12-09; it was written as a replacement entry while
+## a static entry could only prevent the whole event).
 static func _armor(g: MtgGame, s: CardInstance) -> void:
-	g.add_static_damage_effect(s, {"kind": &"replace", "desc": "Urza's Armor",
-		"victims": [{"player": s.controller_id}], "apply": _armor_prevents})
-
-## Prevent 1 of this damage event's damage (CR 615): -1 carries the rest
-## on through the other gates, 0 ends an event with nothing left.
-static func _armor_prevents(g: MtgGame, packet: DamagePacket) -> int:
-	var stopped := packet.prevent(1)
-	if stopped > 0:
-		g.log_line("Urza's Armor prevents 1 damage from %s" % packet.source.data.card_name)
-	return 0 if packet.remaining() <= 0 else -1
+	g.add_static_damage_effect(s, {"kind": &"prevent", "desc": "Urza's Armor", "points": 1,
+		"victims": [{"player": s.controller_id}]})
 
 
 # ------------------------------------------------------------------ Whetstone --

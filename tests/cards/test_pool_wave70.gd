@@ -62,6 +62,7 @@ func test_battering_ram_dooms_the_wall_that_blocks_it() -> void:
 	var ram := put_battlefield(0, "Battering Ram")
 	var wall := put_battlefield(1, "Wall of Wood")
 	run_combat([ram.id], {wall.id: ram.id})
+	resolve_stack()   # the doom is a delayed trigger on the stack (2026-12-09)
 	assert_eq(wall.zone, Mtg.Zone.GRAVEYARD, "destroyed at end of combat")
 
 

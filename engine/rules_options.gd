@@ -36,7 +36,8 @@ const IMPLEMENTED := ["mana_burn", "attackers_revocable",
 	"tapped_artifacts_stop", "life_checked_at_phase_end",
 	"pool_empties_on_attack", "free_damage_assignment",
 	"damage_prevention_window", "damage_effects_fixed_order",
-	"sacrifice_clauses_wait", "modern_legend_rule"]
+	"sacrifice_clauses_wait", "modern_legend_rule",
+	"delayed_effects_at_once", "earthbind_always_grounds"]
 
 ## THE PRESETS — the Options screen's list, in its order. A preset is one
 ## edition's answers ([method set_edition]) with named exceptions on top,
@@ -212,6 +213,48 @@ const FORKS := [
 			+ "a second Tolarian Academy) keeps the 1997 rule under every "
 			+ "preset and makes the modern one a switch",
 	},
+	{
+		"key": "delayed_effects_at_once",
+		"label": "End-of-turn effects happen at once",
+		"fifth_value": true,
+		"fifth": "When a card says a creature is destroyed or sacrificed at "
+			+ "end of combat or at end of turn (Cockatrice, Berserk, Dragon "
+			+ "Whelp), or that a token is made or a card returns to its "
+			+ "owner's hand then (Rukh Egg, Rakalite), it simply happens as "
+			+ "that step begins. Nobody can answer it.",
+		"modern": "Each of them is a triggered ability that waits on the "
+			+ "Spell Chain, so both players may answer it before it happens: "
+			+ "save the creature, or use it once more.",
+		"source": "Duel.hlp topic Cleanup Phase (\"Anything that a card says "
+			+ "happens at end of turn happens at the very end of the cleanup "
+			+ "phase ... neither player can use fast effects (except for the "
+			+ "aforementioned damage prevention stuff)\") and topic Combat "
+			+ "(\"Finally, combat ends. Any effects that happen at end of "
+			+ "combat take place. Neither player can do anything during this "
+			+ "step.\"); CR 603.7 (delayed triggered abilities, on the stack "
+			+ "since the Sixth Edition rules of 1999)",
+	},
+	{
+		"key": "earthbind_always_grounds",
+		"label": "Earthbind always grounds its creature",
+		"fifth_value": true,
+		"fifth": "Enchanted creature loses flying for as long as Earthbind "
+			+ "is on it, even flying it gains later. The 2 damage is still "
+			+ "dealt only to a creature that has flying when Earthbind comes "
+			+ "into play.",
+		"modern": "Earthbind deals 2 damage to a creature that has flying "
+			+ "when it comes into play and takes that flying away; a "
+			+ "creature that had no flying then keeps any flying it gains "
+			+ "later.",
+		"source": "Duel.hlp, Earthbind (\"Enchanted creature loses flying. "
+			+ "When Earthbind comes into play, if enchanted creature has "
+			+ "flying, Earthbind deals 2 damage to that creature.\"); the "
+			+ "Oracle text makes the loss part of the trigger (\"... this "
+			+ "Aura deals 2 damage to that creature and this Aura gains "
+			+ "'Enchanted creature loses flying.'\"). The owner's request "
+			+ "of 2026-12-09 (rules campaign): the 1997 wording in the 1997 "
+			+ "preset, the Oracle text in the modern ones",
+	},
 ]
 
 # ------------------------------------------------------------- the forks --
@@ -363,6 +406,41 @@ var sacrifice_clauses_wait := false
 ## modern edition alone ([method set_edition]) turns it on, and switching
 ## it on reads "Custom". LIVE.
 var modern_legend_rule := false
+
+## THE DELAYED EFFECTS AT END OF COMBAT AND AT THE END STEP (the rules and
+## AI campaign of 2026-12-09, R3). "Destroy that creature at end of combat"
+## (Cockatrice, the basilisk gazes), "destroy / sacrifice it at the
+## beginning of the next end step" (Berserk, Stone Giant, Dragon Whelp,
+## Sneak Attack ...), Rukh Egg's bird and Rakalite's return — the pools of
+## [method MtgGame.doom_at_end_of_combat], [method
+## MtgGame.doom_at_next_end_step], [method MtgGame.schedule_end_step_token]
+## and [method MtgGame.schedule_end_step_action].
+##
+## ON, the 1997 answer: they happen as the step begins and nobody can
+## answer them — `Duel.hlp`, topic **Cleanup Phase**: *"Anything that a
+## card says happens at end of turn happens at the very end of the cleanup
+## phase ... neither player can use fast effects (except for the
+## aforementioned damage prevention stuff)"*; topic **Combat**: *"Finally,
+## combat ends. Any effects that happen at end of combat take place.
+## Neither player can do anything during this step."* (Our END step keeps
+## them at its beginning under both answers, not after the discard.)
+## OFF, the modern answer (CR 603.7): each is a delayed triggered ability
+## that goes on the stack as the step begins, with the step's other
+## triggers in APNAP order, and both players may answer it
+## ([method MtgGame._stack_end_of_combat_pools],
+## [method MtgGame._stack_end_step_pools]). LIVE.
+var delayed_effects_at_once := false
+
+## EARTHBIND'S 1997 WORDING (the owner's request of 2026-12-09, rules
+## campaign R5). The 1997 game's Duel.hlp prints "Enchanted creature loses
+## flying" as a static ability of its own beside the 2-damage trigger; the
+## Oracle text makes the loss part of the trigger ("... this Aura gains
+## 'Enchanted creature loses flying'"), so a creature that had no flying
+## when the Aura entered keeps any flying it gains later. ON (the 1997
+## preset), the loss applies for as long as Earthbind is attached, in layer
+## 6 at its timestamp (CR 613.7 — a newer grant still flies); OFF (both
+## modern presets), the Oracle text (cards/sets/2ed/earthbind.gd). LIVE.
+var earthbind_always_grounds := false
 
 
 ## CR 704.5q — "if a permanent has both a +1/+1 counter and a -1/-1

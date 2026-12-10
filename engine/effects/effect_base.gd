@@ -151,11 +151,20 @@ func divided_among(total: int) -> EffectBase:
 
 ## How many targets this effect needs, as Vector2i(min, max); max of -1
 ## means unbounded. [param x_value] is the spell's X.
+##
+## "X ... DIVIDED AMONG ANY NUMBER OF TARGETS" AT A TOTAL OF 0 (Rock Slide,
+## Rolling Thunder at X = 0 — rules campaign 2026-12-09): "any number"
+## includes zero (CR 601.2c) and each target of a division must receive at
+## least 1 (CR 601.2d), so with nothing to divide no target can be chosen
+## and the spell is cast with none — (0, 0). It used to be refused for
+## want of a target. A total above 0 keeps its minimum of one.
 func target_range(x_value: int) -> Vector2i:
 	if target_spec == null:
 		return Vector2i.ZERO
 	if target_count_is_x:
 		return Vector2i(x_value, x_value)
+	if divided_uses_x and target_max < 0 and divided_amount(x_value) <= 0:
+		return Vector2i.ZERO
 	return Vector2i(target_min, target_max)
 
 

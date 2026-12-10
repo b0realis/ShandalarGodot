@@ -327,6 +327,10 @@ static func linked_cards(value: Dictionary) -> bool:
 			if not index.has(id): return false
 	for row in value.presentation.special_rows:
 		if row[1] != "" and not index.has(row[1]): return false
+	for row in value.presentation.companions:
+		if not index.has(row[1]): return false
+		for id in row[3]:
+			if not index.has(id): return false
 	# Protocol 33: the seat's own mana marks name permanents on the table
 	# this view carries (phased out too), each once.
 	var marked := {}
@@ -515,6 +519,22 @@ static func block_matrix(value: Variant) -> bool:
 const SPECIAL_KINDS := ["channel", "prevention", "settle", "licid_end", "ignore_effect"]
 
 
+## THE COMPANION REQUIREMENTS of the declaring seat (rules campaign
+## 2026-12-09, SgDuelPresentation.companions): `[kind, creature, words,
+## [creatures]]` — "attack" or "block", a handle, the requirement's words,
+## the handles that meet it.
+const COMPANION_KINDS := ["attack", "block"]
+
+
+static func companion_rows(value: Variant) -> bool:
+	if not value is Array or value.size() > SgProtocol.MAX_CARDS: return false
+	for row in value:
+		if not row is Array or row.size() != 4 or not row[0] is String or row[0] not in COMPANION_KINDS \
+			or not SgProtocol.short_text(row[1], 16) or not SgProtocol.short_text(row[2], 64) \
+			or not SgProtocol.handles(row[3]): return false
+	return true
+
+
 ## `special_rows` (protocol 28): `[kind, card]` per special action, the
 ## card an opaque handle or "".
 static func special_rows(value: Variant) -> bool:
@@ -530,10 +550,12 @@ static func presentation(value: Variant) -> bool:
 		"cards", "players", "chain", "packets", "bands", "blocks", "blocked", "attackable", "blockable", "events",
 		"assignment", "targets", "prevention", "regeneration", "doomed", "draft", "respond", "floating",
 		"untap_capped", "block_taxes", "phase_holds", "attack_companions", "special_rows",
-		"mana_marks"]): return false
+		"mana_marks", "companions"]): return false
 	# Pack 9 (protocol 28): rows shaped like the block matrix, and the
 	# special actions' kinds and cards.
 	if not block_matrix(value.attack_companions) or not special_rows(value.special_rows): return false
+	# Rules campaign 2026-12-09: the declaring seat's companion requirements.
+	if not companion_rows(value.companions): return false
 	for key in ["priority", "toss"]:
 		if not SgProtocol.integer(value[key], 0, 1): return false
 	for key in ["order", "prevention", "regeneration", "respond", "floating", "untap_capped"]:

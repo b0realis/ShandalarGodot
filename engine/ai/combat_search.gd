@@ -128,6 +128,27 @@ const GANG_LIMIT := 3
 ## head of it.
 const GANG_POOL := 6
 
+## The two numbers above as THIS model uses them (campaign 2026-12-09):
+## [method dress] copies [member AiProfile.gang_limit] and [member
+## AiProfile.gang_pool] here, so the Deck Lab can sweep them; a model built
+## by hand keeps the constants.
+var gang_limit := GANG_LIMIT
+var gang_pool := GANG_POOL
+
+## THE 1997 BOARD TERMS (campaign 2026-12-09, A5; [method
+## Evaluator.weighted_life]): the three weights the combat study's
+## exchange adds ([method AiCombatStudy._board_terms]), copied from the
+## profile by [method dress] — all 0.0, the null, on a model built by
+## hand — and what they read: each side's whole creature count and, per
+## body, the colour mana it makes ([method Evaluator.mana_share]).
+var life_by_creatures := 0.0
+var empty_board_penalty := 0.0
+var mana_by_color := 0.0
+var my_creatures := 0
+var their_creatures := 0
+var a_mana: PackedFloat32Array = PackedFloat32Array()
+var d_mana: PackedFloat32Array = PackedFloat32Array()
+
 
 ## Does OUR side get to put several bodies on one of THEIR attackers when
 ## it answers the crack-back (ply 4)? `false` is the model as it stood
@@ -304,6 +325,41 @@ func size_theirs() -> int:
 func seal() -> void:
 	_n = a_pow.size()
 	_m = d_pow.size()
+
+
+## The profile's numbers this model carries (campaign 2026-12-09): the
+## gang's width and pool, and the 1997 board terms with what they read —
+## both sides' creature counts (seat [param pid] is `a`, [param defender]
+## `d`) and the colour mana of each body in [param mine] / [param theirs]
+## (the `a` / `d` rows). Public battlefield only. Called by
+## [method AiPlayer._build_combat_model_with] once the arrays are filled.
+func dress(game: MtgGame, pid: int, defender: int, profile: AiProfile,
+		mine: Array[CardInstance], theirs: Array[CardInstance]) -> void:
+	gang_limit = maxi(profile.gang_limit, 1)
+	gang_pool = maxi(profile.gang_pool, 1)
+	life_by_creatures = profile.life_by_creatures
+	empty_board_penalty = profile.empty_board_penalty
+	mana_by_color = profile.mana_by_color
+	# One row a body on each side, as every other array here — zeros
+	# unless the colour weight reads them.
+	a_mana.resize(mine.size())
+	d_mana.resize(theirs.size())
+	if not board_terms():
+		return
+	my_creatures = Evaluator.creature_count(game, pid)
+	their_creatures = Evaluator.creature_count(game, defender)
+	if mana_by_color == 0.0:
+		return
+	for i in mine.size():
+		a_mana[i] = Evaluator.mana_share(game, mine[i])
+	for j in theirs.size():
+		d_mana[j] = Evaluator.mana_share(game, theirs[j])
+
+
+## Does any 1997 board term weigh on this model?
+func board_terms() -> bool:
+	return life_by_creatures != 0.0 or empty_board_penalty != 0.0 \
+		or mana_by_color != 0.0
 
 
 # ------------------------------------------------------- one blocked body --
@@ -924,7 +980,7 @@ func _gang_options(d: int, free: Array, legal_mask: int) -> Array:
 
 ## Recursive block assignment: attacker [param index] of [param swing] is
 ## met by nobody, by one free body, or — since 2026-09-05 — by a GANG of
-## up to [constant GANG_LIMIT] of them. Returns the best value WE can get
+## up to [member gang_limit] of them. Returns the best value WE can get
 ## from here; [param acc] is the value already committed and
 ## [param damage] the face damage already let through. Cut as soon as the
 ## running best beats [param cutoff], which is a value THEY would never
@@ -1004,8 +1060,8 @@ func _gangs_of(legal: Array[int], bounds := Vector2i.ZERO) -> Array:
 			out.append(one)
 	if not gang_defence or legal.size() < 2:
 		return out
-	var pool: Array[int] = legal.slice(0, mini(legal.size(), GANG_POOL))
-	var most := mini(GANG_LIMIT, pool.size())
+	var pool: Array[int] = legal.slice(0, mini(legal.size(), gang_pool))
+	var most := mini(gang_limit, pool.size())
 	if bounds.y > 0:
 		most = mini(most, bounds.y)
 	for size in range(maxi(2, bounds.x), most + 1):

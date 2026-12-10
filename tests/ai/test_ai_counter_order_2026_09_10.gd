@@ -255,13 +255,19 @@ func test_the_narrow_counter_goes_first() -> void:
 
 
 func test_a_counter_we_cannot_pay_for_no_longer_ends_the_search() -> void:
-	# The loop RETURNS what _cast_response gives it, so a legal counter the
+	# The loop RETURNED what _cast_response gave it, so a legal counter the
 	# mana did not cover used to end the search with a pass. One Island, a
-	# Counterspell that needs two of them, a Force Spike behind it.
+	# Counterspell that needs two of them, a Force Spike behind it. Since
+	# campaign 1209r (fai A2) a refused cast hands on to the next card on
+	# BOTH arms — the hand's own order finds the Spike too
+	# (test_c1209r_fai_counter_search.gd); the ranking finds it first.
 	var ai := _ai(_off())
 	_pilot(1, ["Counterspell", "Force Spike"])
-	_they_cast("Serra Angel", 0)
-	assert_eq(ai.act(g), "pass", "the null passes with an answer still in hand")
+	var first := _they_cast("Serra Angel", 0)
+	assert_string_contains(ai.act(g), "Force Spike",
+		"the null, too, goes on past the Counterspell it cannot pay for")
+	resolve_stack()
+	assert_eq(first.zone, Mtg.Zone.GRAVEYARD)
 
 	before_each()
 	var ranked := _ai(_on())

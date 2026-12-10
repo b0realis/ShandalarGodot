@@ -53,6 +53,22 @@ const STRIP_PIPS := 5
 ## GameSkin.clear_caches]), and so made again.
 static var _atlas_cache: Dictionary = {}
 
+## A cost's `{...}` and what is inside it, for [method cost_row]. BUILT AS
+## THE SCRIPT LOADS, never on a first ask — a static filled lazily can be
+## raced by a worker thread (the 2026-12-06 lesson; `text_guard.gd` builds
+## its own the same way). `cost_row` compiled it afresh on every call until
+## the 2026-12-09 campaign (docs/code-review-2026-09.md's row), measured
+## then with old and new alternated in one warm process: the compile was
+## about 1 microsecond of a call's 26, and a soak duel makes some 380 calls
+## (more with the pointer on the cards) — small, and gone at no cost.
+static var _cost_symbol: RegEx = _compiled("\\{([^}]+)\\}")
+
+
+static func _compiled(pattern: String) -> RegEx:
+	var re := RegEx.new()
+	re.compile(pattern)
+	return re
+
 
 ## The thing kept under [param key] when it was made of [param sheet] (null:
 ## no sheet), else `[]` — its pair otherwise (h4-1).
@@ -114,11 +130,9 @@ static func symbol(sym: String) -> Texture2D:
 static func cost_row(cost_text: String, icon_size := 14) -> HBoxContainer:
 	if GameSkin.texture("mana_symbols") == null or cost_text == "":
 		return null
-	var regex := RegEx.new()
-	regex.compile("\\{([^}]+)\\}")
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 1)
-	for m in regex.search_all(cost_text):
+	for m in _cost_symbol.search_all(cost_text):
 		var tex := symbol(m.get_string(1))
 		if tex == null:
 			row.free()

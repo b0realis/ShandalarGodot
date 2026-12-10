@@ -43,6 +43,7 @@ func test_the_fourth_breath_is_fatal() -> void:
 	assert_eq(dragon.cur_power, 5)
 	assert_eq(dragon.zone, Mtg.Zone.BATTLEFIELD, "it burns out at END step")
 	advance_to_step(Mtg.Step.END)
+	resolve_stack()   # the sacrifice is a delayed trigger on the stack (2026-12-09)
 	assert_eq(dragon.zone, Mtg.Zone.GRAVEYARD)
 
 
@@ -69,4 +70,5 @@ func test_the_burnout_is_a_sacrifice() -> void:
 		assert_ok(g.activate_ability(0, dragon, 0))
 		resolve_stack()
 	advance_to_step(Mtg.Step.END)
+	resolve_stack()   # the sacrifice is a delayed trigger on the stack (2026-12-09)
 	assert_eq(dragon.zone, Mtg.Zone.GRAVEYARD, "a shield does not save it")

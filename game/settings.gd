@@ -408,7 +408,7 @@ static func _keep_aside(err: Error) -> void:
 
 ## The marker a file carries once [method _migrate_rules] has looked at it.
 const RULES_REVISION_KEY := "rules_revision"
-const RULES_REVISION := 4
+const RULES_REVISION := 5
 
 ## REVISION 2 — ONE fork changed its modern answer (2026-09-18): free combat damage
 ## division is now what modern Magic does too (Foundations, 2024), so a
@@ -442,6 +442,17 @@ const RULES_REVISION := 4
 ## it was played under, written out if it had only been the default. The
 ## host's remembered SGManalink table on the old mix moves too
 ## ([method _migrate_burn_table]).
+##
+## REVISION 5 — TWO FORKS ARRIVED (2026-12-09, the rules campaign):
+## `delayed_effects_at_once` (1997: at once; modern: on the stack) and
+## `earthbind_always_grounds` (the 1997 preset grounds, both modern ones
+## follow the Oracle text), which the presets answer differently — as
+## revision 3 did for `damage_effects_fixed_order`, a file whose other forks
+## are exactly one preset's answers takes that preset's answer for them
+## ([method _migrate_new_forks], every fork the file lacked filled at once);
+## only the 1997 preset's differ from the default, so only such a file is
+## written. The host's remembered table follows its preset the same way
+## ([SgTableRules.upgraded]).
 ##
 ## THE NINTH FORK NEEDS NO REVISION (2026-10-13): every preset answers
 ## `sacrifice_clauses_wait` OFF, and so does the player default, so a file
@@ -478,12 +489,29 @@ static func _migrate_rules() -> void:
 		return
 	if revision < 2:
 		_migrate_free_division()
+	# Every fork the file's build did not know is filled at once: judged
+	# one at a time, a fork that arrived LATER read as the player default
+	# and kept an older 1997 file from matching its preset.
+	var added: Array = []
 	if revision < 3:
-		_migrate_new_forks(["damage_effects_fixed_order"])
+		added.append("damage_effects_fixed_order")
+	if revision < 5:
+		added.append_array(FORKS_SINCE_REVISION_3)
+	if not added.is_empty():
+		_migrate_new_forks(added)
 	if revision < 4:
 		_migrate_burn_pool_timing()
 	_put(RULES_REVISION_KEY, RULES_REVISION)
 	_save()
+
+
+## The forks whose presets disagree that arrived AFTER revision 3: an
+## older file stored none of them, so revision 3's matching must not read
+## their player default as the file's answer — a saved 1997 file would
+## read as a custom mix ([method _migrate_new_forks]). A remembered LAN
+## table that lacks one is still judged on the rest by revision 4's move
+## ([method _migrate_burn_table]).
+const FORKS_SINCE_REVISION_3 := ["delayed_effects_at_once", "earthbind_always_grounds"]
 
 
 ## The fork revision 4 moved ([method _migrate_rules]).
@@ -541,6 +569,8 @@ static func _migrate_burn_table() -> bool:
 	var forks: Dictionary = table.forks
 	var old := _old_burn_mix()
 	for fork_key: String in RulesOptions.IMPLEMENTED:
+		if not forks.has(fork_key) and FORKS_SINCE_REVISION_3.has(fork_key):
+			continue   # newer than the table: the remembered table's reader fills it
 		if not forks.has(fork_key) or not forks[fork_key] is bool \
 				or bool(forks[fork_key]) != old.get_fork(fork_key):
 			return false

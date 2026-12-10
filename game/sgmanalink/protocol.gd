@@ -58,8 +58,16 @@ extends RefCounted
 ## is set aside). The seat's view names what waits aside
 ## (`presentation.draft.aside`, optional: [W, U, B, R, G, C]). A 33 host
 ## dropped a guest over the unknown key and op, so the version moved.
-const VERSION := 34
-const SUBPROTOCOL := "sgmanalink-local-v34"
+## 35 (2026-12-09, the rules campaign): while a seat declares attackers or
+## blockers, its view names each creature's companion rule
+## (`presentation.companions`, optional: Okk's "can't block unless a
+## creature with greater power also blocks" and its kin), so a guest's own
+## screen refuses an illegal declaration in the local words before it is
+## sent. A 34 guest refused the view over the unknown key, so the version
+## moved. The same release's held questions (the damage order in combat,
+## "Pay for attacker / blocker") ride the existing `choice` op.
+const VERSION := 35
+const SUBPROTOCOL := "sgmanalink-local-v35"
 ## THE OPEN TABLE (2026-09-18): a table is hosted with a deck rule — "own"
 ## (everyone brings a deck) or "fixed" (the host's deck is dealt to both).
 const DECK_RULES := ["own", "fixed"]

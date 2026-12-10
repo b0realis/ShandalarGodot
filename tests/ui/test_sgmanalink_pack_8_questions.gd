@@ -372,6 +372,13 @@ func test_heat_waves_tax_is_shown_and_paid_with_the_network_declaration() -> voi
 	assert_string_contains(screen._prompt_label.text, "(Blocking costs 1 life.)")
 	screen._on_confirm()
 	await _pump()
+	# [1997] "Pay for blocker?" (campaign 2026-12-09 r, fask R4): the
+	# referee asks the declaring seat first; its screen says yes.
+	if g.awaiting_choice != null:
+		assert_eq(g.awaiting_choice.prompt,
+			"Test Bear 0 can't block Gray Ogre unless you pay 1 life. Pay for blocker?")
+		screen._on_choice_option(0)
+		await _pump()
 	if g.awaiting_blockers:
 		screen._on_confirm()
 		await _pump()

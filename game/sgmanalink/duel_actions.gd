@@ -748,13 +748,21 @@ func _choice_entries() -> Array:
 			# "Keep which ...?" (the modern legend rule): each copy's line
 			# says tapped or untapped, its counters, what is attached.
 			var legend_question := LegendRule.is_question(question)
+			# A GRAVEYARD card is its own line, answered by the card (rules
+			# campaign 2026-12-09), in the local screen's words for it.
+			var graves := DuelScreen.GraveyardLines.new(question)
 			for card in question.candidates:
 				var public_card: bool = card.zone == Mtg.Zone.BATTLEFIELD
 				var hand_copy: bool = question.kind == PlayerChoice.Kind.CARD and question.is_hand_candidate(card)
-				if question.kind == PlayerChoice.Kind.CARD and not public_card and not hand_copy and seen.has(card.data.card_name): continue
-				seen[card.data.card_name] = true
-				entries.append({"label": target_label(TargetRef.card(card), question.pid) if public_card else card.data.card_name,
-					"answer": card.id if public_card or hand_copy else card.data.card_name})
+				var grave_card: bool = question.kind == PlayerChoice.Kind.CARD and not public_card \
+					and not hand_copy and card.zone == Mtg.Zone.GRAVEYARD
+				if question.kind == PlayerChoice.Kind.CARD and not public_card and not hand_copy \
+					and not grave_card and seen.has(card.data.card_name): continue
+				if not grave_card: seen[card.data.card_name] = true
+				var line_label: String = target_label(TargetRef.card(card), question.pid) if public_card \
+					else (graves.label(card) if grave_card else card.data.card_name)
+				entries.append({"label": line_label,
+					"answer": card.id if public_card or hand_copy or grave_card else card.data.card_name})
 				if public_card and legend_question:
 					entries[-1].label += LegendRule.state_note(card)
 				if public_card:

@@ -149,7 +149,7 @@ enabled public set catalogue, not the unseen sets in someone's deck.
 
 ### The rules switches in `RulesOptions`
 
-This game writes all ten of its rules switches, each `true` or `false`. The
+This game writes all twelve of its rules switches, each `true` or `false`. The
 Options screen names them (Options › Rules); `true` is the answer named here.
 
 | Key | Options row | `true` means |
@@ -164,11 +164,14 @@ Options screen names them (Options › Rules); `true` is the answer named here.
 | `damage_effects_fixed_order` | Fixed order for damage effects | Several effects on the same damage apply in a fixed order; nobody is asked. |
 | `sacrifice_clauses_wait` | Forced sacrifices wait on the chain | A card that must go when its condition is met waits until the chain resolves. |
 | `modern_legend_rule` | Modern legend rule | A player with two legends of a name chooses which to keep. |
+| `delayed_effects_at_once` | End-of-turn effects happen at once | A card's "at end of combat" or "at the beginning of the end step" destruction, sacrifice, token or return happens as that step begins; nobody can answer it (false: a delayed trigger on the Spell Chain). |
+| `earthbind_always_grounds` | Earthbind always grounds its creature | Earthbind's creature loses flying for as long as it is enchanted, even flying it gains later. |
 
 `RulesProfile` is the Options preset's name, or `Custom`. A preset's
 switches can change between releases: since 0.70.20, "Modern rules, mana
 burn on" has `pool_empties_on_attack` on, and records made before it carry
-the same label with it off. Read the switches, not the label.
+the same label with it off. Records made before 2026-12-09 carry neither of
+the last two switches. Read the switches, not the label.
 
 ### The opening's rules
 

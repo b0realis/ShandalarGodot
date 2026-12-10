@@ -31,15 +31,16 @@ const X_PAYMENT := preload("res://engine/x_payment.gd")
 ##
 ## Scope notes (the full list is docs/ROADMAP.md; card-scoped deviations are
 ## docs/simplified-cards.md, and docs/mechanics.md catalogues what IS
-## implemented): the end-step and end-of-combat pools are turn-based
-## actions rather than stacked delayed triggers (the ones that must outlive
-## their source use [member delayed_triggers], which are real ones), and
-## the CR 613 layer passes have no GENERAL dependency analysis (layer 4's
-## land-type dependency is resolved in two waves and by
-## [method ContinuousEffects._ordered_readers]). Each has its row in
-## docs/ROADMAP.md and is marked SIMPLIFIED: inline at the exact spot a
+## implemented): the CR 613 layer passes have no GENERAL dependency
+## analysis (layer 4's land-type dependency is resolved in two waves and
+## by [method ContinuousEffects._ordered_readers]). Such a limit has its
+## row in docs/ROADMAP.md and is marked SIMPLIFIED: inline at the exact spot a
 ## future implementation replaces. The cleanup step does give priority
-## when CR 514.3a says so ([method _cleanup_triggers]). Ante, first
+## when CR 514.3a says so ([method _cleanup_triggers]), and what happens
+## "at end of combat" or "at the beginning of the next end step" is a
+## delayed trigger on the stack ([member delayed_triggers]; the end-step
+## and end-of-combat pools become ones as their step begins, unless
+## RulesOptions.delayed_effects_at_once plays the 1997 rule). Ante, first
 ## strike, regeneration, protection, banding, phasing, poison, copying and
 ## multi-blocker combat all DO exist — this comment used to say otherwise,
 ## which is why it now names the docs instead.
@@ -278,7 +279,10 @@ func land_drop_available(pid: int) -> bool:
 
 ## Instance ids condemned to be destroyed at the beginning of the next
 ## end step (Berserk's attacker, Stone Giant's flier). Processed and
-## cleared when the END step begins.
+## cleared when the END step begins: each becomes a delayed trigger on the
+## stack ([method _stack_end_step_pools]), or under
+## RulesOptions.delayed_effects_at_once happens at once
+## ([method _end_step_turn_action]).
 var _end_step_doom: Array[int] = []
 
 ## The subset of [member _end_step_doom] whose destruction only happens if
@@ -304,8 +308,18 @@ var _end_step_doom_sacrifice: Dictionary = {}
 var _end_step_doom_stamps: Dictionary = {}
 
 ## Tokens queued to be created at the beginning of the next end step
-## (Rukh Egg's bird), as {controller: int, data: CardData}.
+## (Rukh Egg's bird), as {controller: int, data: CardData, source:
+## CardInstance or null} — the source the delayed trigger is shown as
+## coming from ([method schedule_end_step_token]).
 var _end_step_tokens: Array = []
+
+## WHO MADE EACH DOOM (CR 603.7d-e): "c<id>" for an entry of
+## [member _end_of_combat_doom], "e<id>" for one of [member _end_step_doom]
+## -> {source: CardInstance, controller: int}, the spell or ability that
+## condemned the object ([method _delayed_origin]). Read when the doom
+## becomes a delayed trigger on the stack — its source and its controller —
+## and emptied with the pools.
+var _doom_origins: Dictionary = {}
 
 ## DELAYED TRIGGERED ABILITIES (CR 603.7) — "at the beginning of your next
 ## upkeep, ...", created by a resolving spell or ability and living on the
@@ -339,7 +353,9 @@ var nullified_landwalk: Dictionary = {}
 
 ## Instance ids condemned to die when this combat ends ("destroy that
 ## creature at end of combat" — Cockatrice, Thicket Basilisk, Venom).
-## Processed and cleared on entering the end-of-combat step; regeneration
+## Processed and cleared on entering the end-of-combat step — each becomes
+## a delayed trigger on the stack ([method _stack_end_of_combat_pools]), or
+## under RulesOptions.delayed_effects_at_once dies at once; regeneration
 ## applies (it is a destruction).
 var _end_of_combat_doom: Array[int] = []
 ## The same CR 400.7 guard for [member _end_of_combat_doom]: id -> stamp.
@@ -411,16 +427,23 @@ func _attacks_without_tapping_now(pid: int) -> bool:
 ## cleanup.
 var camouflage_this_turn: bool = false
 
-## DELAYED end-of-combat ACTIONS (Glyph of Doom's "at this turn's next end
-## of combat, destroy all creatures that were blocked by that creature this
-## turn"). Each entry is a Callable(game: MtgGame) -> void, run once when
-## the end-of-combat step begins and then dropped. Independent of any
-## permanent — the effect that scheduled it may be long gone (CR 603.7a).
+## What ENDS as the end-of-combat step begins — a duration, not a trigger:
+## Goblin Flotilla's "this combat" watch is retired here. Each entry is a
+## Callable(game: MtgGame) -> void, run once when the end-of-combat step
+## begins and then dropped, under both answers of
+## RulesOptions.delayed_effects_at_once. A printed "at end of combat, ..."
+## is a delayed trigger instead ([method schedule_delayed_trigger], Glyph
+## of Doom; [method doom_at_end_of_combat]).
 var _end_of_combat_actions: Array[Callable] = []
 
-## Delayed actions to run at the beginning of the next END STEP — the
-## end-step twin of [member _end_of_combat_actions]. Rakalite.
-var _end_step_actions: Array[Callable] = []
+## Delayed actions to run at the beginning of the next END STEP (Rakalite's
+## return): {"action": Callable() -> void, "source": CardInstance or null,
+## "controller": int, "desc": String} — see [method
+## schedule_end_step_action]. A delayed trigger on the stack as the step
+## begins ([method _stack_end_step_pools]) unless
+## RulesOptions.delayed_effects_at_once runs it at once; one with no source
+## always runs at once (the legacy stackless form).
+var _end_step_actions: Array[Dictionary] = []
 ## "At the beginning of the next cleanup step, ..." (Bounty of the Hunt,
 ## Thawing Glaciers, the Mirage flash riders' sacrifice). Each entry is
 ## {"action": Callable(game) -> void, "source": CardInstance or null,
@@ -878,7 +901,7 @@ const RESOLUTION_TABLES: Array[StringName] = [
 	&"_end_step_doom", &"_end_step_doom_if_attacked",
 	&"_end_step_doom_unless_attacked", &"_end_step_doom_sacrifice",
 	&"_end_step_tokens", &"_end_of_combat_doom", &"_control_until_eot", &"_control_layers",
-	&"_end_step_doom_stamps", &"_end_of_combat_doom_stamps",
+	&"_end_step_doom_stamps", &"_end_of_combat_doom_stamps", &"_doom_origins",
 	&"_end_of_combat_actions", &"_end_step_actions", &"_cleanup_actions", &"_next_main_actions",
 	&"_untap_actions",   # Pack 8 E8 (Undiscovered Paradise)
 	&"life_on_damage_watchers", &"death_watchers", &"damage_watchers",
@@ -5113,6 +5136,17 @@ func declare_attackers(pid: int, attacker_ids: Array, band_list: Array = []) -> 
 			if not cost["can_pay"].call(self, pid):
 				return "%s can't attack unless %s" % [
 					inst.data.card_name, String(cost["desc"])]
+	# [1997] "PAY FOR ATTACKER" (campaign 2026-12-09 r, fask R4): a person
+	# is asked per taxed attacker; No keeps it home, and nothing is paid
+	# until every question is answered ([method _ask_pay_for_attackers]).
+	var paid_for := _ask_pay_for_attackers(pid, declared, attacker_ids, band_list)
+	if paid_for.has("held"):
+		return ""
+	if paid_for.has("refusal"):
+		return String(paid_for["refusal"])
+	if paid_for.has("declared"):
+		declared = paid_for["declared"]
+		attack_mana = int(paid_for["mana"])
 	# CR 508.1f-i: the attackers are tapped BEFORE the cost of attacking is
 	# paid, so a creature that taps to attack cannot also tap for the mana
 	# of that cost (review 2026-11-21 — a Llanowar Elves paid its own
@@ -5136,6 +5170,15 @@ func declare_attackers(pid: int, attacker_ids: Array, band_list: Array = []) -> 
 		var picked := _ask_turn_card(pid, "Attack cost", land_candidates, q.prompt)
 		land_picks.append(picked)
 		land_candidates.erase(picked)
+	# The part the seat taps by hand (fask R4, [method _tax_by_hand]) first,
+	# held on each tap question; the planner pays what is left.
+	var hand_mana := _attack_tax_hand_mana(pid, declared) if attack_mana > 0 else 0
+	if hand_mana > 0:
+		var hand_cost := ManaCost.parse("{%d}" % hand_mana)
+		if _hold_tax_taps(pid, hand_cost, attack_payers_barred, PAY_FOR_ATTACKER,
+				{"kind": "attackers", "pid": pid, "ids": attacker_ids, "bands": band_list}):
+			return ""
+		_tap_tax_by_hand(pid, hand_cost, attack_payers_barred, PAY_FOR_ATTACKER)
 	# THE MANA FIRST (the bug campaign c12, h3-10): the combined tax is paid
 	# before any non-mana cost, as CR 508.1g-h has it (mana abilities, then
 	# the costs), so the Islands a Leviathan sacrifices can still be tapped
@@ -5261,6 +5304,376 @@ func attack_tax_barred_payers(pid: int, attackers: Array) -> Dictionary:
 	return out
 
 
+# --- campaign 2026-12-09 r, fask R4: "Pay for attacker" / "Pay for blocker" ---
+#
+# [1997] THE PERSON DECLARING IS ASKED WHETHER TO PAY. The 1997 game opened a
+# window per taxed creature — `@PROMPT_SPECIALFEPHASE`'s "Pay for attacker"
+# (Program/UIStrings.txt) and `@PROMPT_TURNSEQUENCE[0]`'s "Pay for blocker"
+# (promptsX2.txt), the captions docs/duel-todo.md §6.7 traces to its
+# pay-to-attack and pay-to-block triggers — and nothing shows one question
+# for the whole declaration, so a person's seat declaring a taxed attacker
+# or blocker is asked once per taxed creature, in the declaration's order,
+# with those words. No: that creature stays out and the rest of the
+# declaration stands (judged again — CR 508.1d / 509.1c never require a
+# cost to be paid). Yes: it is paid — by hand when the seat marked the card
+# imposing the tax ("Choose the mana for its payments") or pays by hand
+# ([method DecisionAgent.wants_mana_by_hand]), otherwise by the planner as
+# before. Yes is offered only while the cost can be paid next to what the
+# Yeses before it promised (CR 508.1h / 509.1d: the total is paid at once);
+# a creature that no longer can stays out without a question, and the log
+# says so. Every question goes through the cost hold ([method
+# _hold_cost_choice]) before anything is paid, so a held declaration has
+# changed nothing. Computer seats, a probe and a search are not asked: they
+# pay as they always did.
+
+## The name the by-hand taps of an attack tax wear (their question's source):
+## "Pay for attacker: choose a card to tap for mana ({3} left to pay)."
+const PAY_FOR_ATTACKER := "Pay for attacker"
+
+## The same for a block tax.
+const PAY_FOR_BLOCKER := "Pay for blocker"
+
+
+## Is [param pid] asked whether to pay its combat taxes? A seat that wants
+## to be asked and can answer a yes/no question, with interactive questions
+## on — never inside a probe or a search, where the tax is paid as before.
+func _asks_combat_taxes(pid: int) -> bool:
+	if not interactive_choices or _probing or undo_log != null \
+			or pid < 0 or pid >= agents.size() or agents[pid] == null:
+		return false
+	var agent: DecisionAgent = agents[pid]
+	return agent.wants_to_be_asked() \
+		and agent.can_answer(PlayerChoice.new(PlayerChoice.Kind.YES_NO, pid, ""))
+
+
+## What [param inst]'s attack tax asks, clause by clause, in the words the
+## refusal uses ("its controller pays {3}", "you sacrifice two Islands",
+## "you sacrifice a land"); empty for an untaxed creature.
+func _attack_tax_clauses(inst: CardInstance) -> Array[String]:
+	var out: Array[String] = []
+	for cost in inst.cur_attack_costs:
+		out.append(String(cost.get("desc", "its cost is paid")))
+	var lands := inst.cur_attack_land_sacrifices
+	if lands == 1:
+		out.append("you sacrifice a land")
+	elif lands > 1:
+		out.append("you sacrifice %d lands" % lands)
+	return out
+
+
+## Put "Pay for attacker?" / "Pay for blocker?" to [param pid] about
+## [param inst] through the cost hold. Returns 1 (yes), 0 (no) or -1 when
+## the duel is now held on it ([param action] is re-issued with the answer).
+func _ask_combat_tax(pid: int, inst: CardInstance, prompt: String,
+		action: Dictionary) -> int:
+	var question := _turn_question(pid, inst.data.card_name, PlayerChoice.Kind.YES_NO, prompt)
+	question.hint = true
+	if _hold_cost_choice(question, action):
+		return -1
+	var outer := _turn_source
+	_turn_source = inst.data.card_name
+	var yes := agents[pid].choose_yes_no(self, pid, prompt, true)
+	_turn_source = outer
+	return 1 if yes else 0
+
+
+## THE ATTACKERS' QUESTIONS ([param declared], already judged legal and each
+## payable on its own). Returns `{}` when nobody is asked, `{"held": true}`
+## while a question is open, `{"refusal": why}` when what is left does not
+## stand, else `{"declared": the attackers that stay, "mana": their combined
+## mana tax}`. [param attacker_ids] / [param band_list] are the declaration
+## as given, which a held question re-issues.
+func _ask_pay_for_attackers(pid: int, declared: Array[CardInstance],
+		attacker_ids: Array, band_list: Array) -> Dictionary:
+	if not _asks_combat_taxes(pid):
+		return {}
+	var taxed := false
+	for inst in declared:
+		taxed = taxed or not _attack_tax_clauses(inst).is_empty()
+	if not taxed:
+		return {}
+	var action := {"kind": "attackers", "pid": pid, "ids": attacker_ids, "bands": band_list}
+	var kept: Array[CardInstance] = declared.duplicate()
+	var land_total := 0
+	for i in players[pid].battlefield:
+		if i.is_land(): land_total += 1
+	# A creature whose tax cannot be paid even on its own is refused in the
+	# engine's words, as before — and before anything is asked.
+	for inst in declared:
+		if not _attack_tax_clauses(inst).is_empty() \
+				and not _attack_tax_payable(pid, inst, 0, 0, land_total, kept):
+			return {"refusal": "%s can't attack unless %s" % [
+				inst.data.card_name, " and ".join(_attack_tax_clauses(inst))]}
+	var mana := 0    # promised by the Yeses so far
+	var lands := 0
+	# Said once the declaration stands: a held one is replayed from the top.
+	var notes := PackedStringArray()
+	for inst in declared:
+		var clauses := _attack_tax_clauses(inst)
+		if clauses.is_empty():
+			continue
+		var own_mana := 0
+		for cost in inst.cur_attack_costs:
+			own_mana += int(cost.get("generic_mana", 0))
+		var own_lands := inst.cur_attack_land_sacrifices
+		if not _attack_tax_payable(pid, inst, mana, lands, land_total, kept):
+			kept.erase(inst)
+			notes.append("%s does not attack: its cost can't be paid now" % inst.data.card_name)
+			continue
+		var said := _ask_combat_tax(pid, inst, "%s can't attack unless %s. Pay for attacker?" % [
+			inst.data.card_name, " and ".join(clauses)], action)
+		if said < 0:
+			return {"held": true}
+		if said == 0:
+			kept.erase(inst)
+			notes.append("%s does not attack (not paid for)" % inst.data.card_name)
+			continue
+		mana += own_mana
+		lands += own_lands
+	if kept.size() < declared.size():
+		var kept_ids: Array = []
+		for inst in kept:
+			kept_ids.append(inst.id)
+		var why: String = load("res://engine/core/combat_declaration.gd").attack_error(self, pid, kept_ids)
+		if why != "":
+			return {"refusal": why}
+		for band in band_list:
+			var live: Array = (band as Array).filter(func(id: Variant) -> bool: return kept_ids.has(id))
+			if live.size() > 1:
+				var band_why := CombatState.band_illegality(self, live)
+				if band_why != "":
+					return {"refusal": band_why}
+	var total := 0
+	for inst in kept:
+		for cost in inst.cur_attack_costs:
+			total += int(cost.get("generic_mana", 0))
+	for note in notes:
+		log_line(note, null, "attack", pid)
+	return {"declared": kept, "mana": total}
+
+
+## Can [param inst]'s attack tax be paid now, next to [param mana] mana and
+## [param lands] land sacrifices the Yeses before it promised? The creatures
+## still attacking ([param kept]) are barred as payers when they tap to
+## attack ([method attack_tax_barred_payers]).
+func _attack_tax_payable(pid: int, inst: CardInstance, mana: int, lands: int,
+		land_total: int, kept: Array[CardInstance]) -> bool:
+	var own_mana := 0
+	for cost in inst.cur_attack_costs:
+		own_mana += int(cost.get("generic_mana", 0))
+		if not cost.has("generic_mana") and not bool(cost["can_pay"].call(self, pid)):
+			return false
+	if lands + inst.cur_attack_land_sacrifices > land_total:
+		return false
+	return mana + own_mana <= 0 or can_afford_cost(pid,
+		ManaCost.parse("{%d}" % (mana + own_mana)), [], -1,
+		attack_tax_barred_payers(pid, kept))
+
+
+## THE BLOCKERS' QUESTIONS (the declaring defender [param pid] blocking with
+## [param declared_blocks], normalised and judged legal). Returns as
+## [method _ask_pay_for_attackers] does, with `{"blocks": the blocks that
+## stay}`. Not when the opponent chose the blocks ([param chooser] — that
+## seat is asked about the whole of it, as before) nor under Camouflage.
+func _ask_pay_for_blockers(pid: int, chooser: int, declared_blocks: Dictionary,
+		block_map: Dictionary) -> Dictionary:
+	if chooser != pid or camouflage_this_turn or not _asks_combat_taxes(pid):
+		return {}
+	var declaration = load("res://engine/core/combat_declaration.gd")
+	var action := {"kind": "blockers", "pid": chooser, "map": block_map}
+	var kept := declared_blocks.duplicate()
+	var taxed := false
+	# A blocker whose tax cannot be paid even on its own is refused in the
+	# engine's words, as before — and before anything is asked.
+	for blocker_id in declared_blocks:
+		var against: Array = declared_blocks[blocker_id]
+		var fee: int = declaration.block_fee(self, {blocker_id: against})
+		var life_fee: int = declaration.block_life_fee(self, {blocker_id: against})
+		if fee > 0 and not can_afford_cost(pid, ManaCost.parse("{%d}" % fee)):
+			return {"refusal": "not enough mana for all blocking costs"}
+		if life_fee > 0 and players[pid].life < life_fee:
+			return {"refusal": "not enough life for all blocking costs (%d life)" % life_fee}
+	var mana := 0
+	var life := 0
+	var notes := PackedStringArray()
+	for blocker_id in declared_blocks:
+		var against: Array = declared_blocks[blocker_id]
+		var fee: int = declaration.block_fee(self, {blocker_id: against})
+		var life_fee: int = declaration.block_life_fee(self, {blocker_id: against})
+		if fee <= 0 and life_fee <= 0:
+			continue
+		taxed = true
+		var blocker := find_instance(int(blocker_id))
+		var payable := (fee <= 0 or can_afford_cost(pid, ManaCost.parse("{%d}" % (mana + fee)))) \
+			and (life_fee <= 0 or players[pid].life >= life + life_fee)
+		var price := PackedStringArray()
+		if fee > 0: price.append("{%d}" % fee)
+		if life_fee > 0: price.append("%d life" % life_fee)
+		if not payable:
+			kept.erase(blocker_id)
+			notes.append("%s does not block: its cost can't be paid now" % blocker.data.card_name)
+			continue
+		var names := PackedStringArray()
+		for attacker_id in against:
+			var attacker := find_instance(int(attacker_id))
+			if attacker != null:
+				names.append("a face-down creature" if attacker.face_down else attacker.data.card_name)
+		var said := _ask_combat_tax(pid, blocker, "%s can't block %s unless you pay %s. Pay for blocker?" % [
+			blocker.data.card_name, " and ".join(names), " and ".join(price)], action)
+		if said < 0:
+			return {"held": true}
+		if said == 0:
+			kept.erase(blocker_id)
+			notes.append("%s does not block (not paid for)" % blocker.data.card_name)
+			continue
+		mana += fee
+		life += life_fee
+	if not taxed:
+		return {}
+	if kept.size() < declared_blocks.size():
+		var why: String = declaration.block_error(self, kept)
+		if why != "":
+			return {"refusal": why}
+	for note in notes:
+		log_line(note, null, "block", pid)
+	return {"blocks": kept}
+
+
+## Does [param pid] tap by hand for [param inst]'s attack-tax entry
+## [param cost]? The hand-paying mode, or a mark on the card imposing it:
+## the entry's `source` (Propaganda, Elephant Grass, Koskun Falls), else the
+## creature itself (Marauder) or an Aura on it (Brainwash).
+func _tax_by_hand(pid: int, inst: CardInstance, cost: Dictionary) -> bool:
+	var agent: DecisionAgent = agents[pid]
+	if agent.wants_mana_by_hand():
+		return true
+	var imposers: Array[CardInstance] = []
+	if cost.has("source"):
+		imposers.append(find_instance(int(cost["source"])))
+	else:
+		imposers.append(inst)
+		for id in inst.attachments:
+			imposers.append(find_instance(id))
+	for card in imposers:
+		if card != null and agent.wants_to_choose_mana(self, pid, card):
+			return true
+	return false
+
+
+## The part of [param declared]'s combined attack tax [param pid] taps by
+## hand ([method _tax_by_hand]); 0 for a seat that is not asked.
+func _attack_tax_hand_mana(pid: int, declared: Array[CardInstance]) -> int:
+	if not _asks_combat_taxes(pid):
+		return 0
+	var out := 0
+	for inst in declared:
+		for cost in inst.cur_attack_costs:
+			if int(cost.get("generic_mana", 0)) > 0 and _tax_by_hand(pid, inst, cost):
+				out += int(cost["generic_mana"])
+	return out
+
+
+## The part of [param blocks]' blocking fee [param pid] taps by hand: the
+## hand-paying mode, or a mark on the blocker (Hipparion's own tax) or on an
+## Aura of an attacker it blocks (Awesome Presence). 0 when the opponent
+## chose the blocks or the seat is not asked.
+func _block_tax_hand_mana(pid: int, chooser: int, blocks: Dictionary) -> int:
+	if chooser != pid or camouflage_this_turn or not _asks_combat_taxes(pid):
+		return 0
+	var declaration = load("res://engine/core/combat_declaration.gd")
+	var agent: DecisionAgent = agents[pid]
+	var out := 0
+	for blocker_id in blocks:
+		var against: Array = blocks[blocker_id]
+		var fee: int = declaration.block_fee(self, {blocker_id: against})
+		if fee <= 0:
+			continue
+		var by_hand := agent.wants_mana_by_hand()
+		var imposers: Array[CardInstance] = [find_instance(int(blocker_id))]
+		for attacker_id in against:
+			var attacker := find_instance(int(attacker_id))
+			if attacker != null:
+				for id in attacker.attachments:
+					imposers.append(find_instance(id))
+		for card in imposers:
+			by_hand = by_hand or (card != null and agent.wants_to_choose_mana(self, pid, card))
+		if by_hand:
+			out += fee
+	return out
+
+
+## HOLD the by-hand taps of a combat tax on the seat's next unanswered
+## question — true when it did, and the declaration then returns "" having
+## changed nothing: [param action] is re-issued with the answer. The taps
+## mutate as they go, so they cannot be held mid-way like a cost question;
+## they are run once over a [GameSnapshot] instead (the land drop's entry
+## payment's way, [method _hold_entry_payment]), with the answers given so
+## far served by the cost hold's counters ([method _serve_tax_answer]), and
+## put back. False when no question is left (the real taps then serve them
+## all), or — the liveness check — when an answer given was not served.
+func _hold_tax_taps(pid: int, cost: ManaCost, barred: Dictionary,
+		source_name: String, action: Dictionary) -> bool:
+	if not interactive_choices or _probing or awaiting_choice != null:
+		return false
+	var before := _cost_asked
+	var snapshot := GameSnapshot.take(self)
+	var outer_choices := _resolving_choices
+	_probing = true
+	_probe_information = []
+	_resolving_choices = []
+	_tap_tax_by_hand(pid, cost, barred, source_name)
+	var asked: Array = _resolving_choices.duplicate()
+	_probing = false
+	_probe_information = []
+	snapshot.restore()
+	_resolving_choices = outer_choices
+	var given := maxi(0, _cost_answers - before)
+	var answered := 0
+	var open_question: PlayerChoice = null
+	for entry in asked:
+		var choice: PlayerChoice = entry
+		if choice.answered_by_player:
+			answered += 1
+		elif open_question == null and choice.pid == pid \
+				and agents[pid].wants_to_be_asked() and agents[pid].can_answer(choice):
+			open_question = choice
+	if open_question == null or answered < given:
+		return false
+	awaiting_choice = open_question
+	_pending_action = action
+	_emit_state()
+	return true
+
+
+## The seat names the sources for [param cost] one tap at a time
+## ([method PlayerCommand.pay_by_hand], "Tap the rest for me" handing the
+## rest back), its questions wearing [param source_name]; the caller's
+## [method try_pay] then plans and pays what is still owed.
+func _tap_tax_by_hand(pid: int, cost: ManaCost, barred: Dictionary, source_name: String) -> void:
+	var outer := _turn_source
+	_turn_source = source_name
+	var plan: Variant = _payment_plan(pid, cost, [], -1, barred)
+	PlayerCommand.pay_by_hand(self, pid, cost, [], barred,
+		plan if plan is Array else [], _serve_tax_answer.bind(pid))
+	_turn_source = outer
+
+
+## Just before a by-hand tap question is put ([method _tap_tax_by_hand]):
+## count it as the cost hold counts its own, and park the seat's answer to
+## it when one was given ([member _cost_values]).
+func _serve_tax_answer(kind: int, pid: int) -> void:
+	if pid < 0 or pid >= agents.size() or not agents[pid].wants_to_be_asked():
+		return
+	var question := _turn_question(pid, current_resolution_source(), kind, "")
+	if not agents[pid].can_answer(question):
+		return
+	_rec(self, &"_cost_asked")
+	_cost_asked += 1
+	if _cost_asked <= _cost_answers:
+		agents[pid].accept_answer(question, _cost_values[_cost_asked - 1])
+# --- end campaign 2026-12-09 r, fask R4 ---
+
+
 func _normalise_block_map(block_map: Dictionary) -> Dictionary:
 	var out := {}
 	for blocker_id in block_map:
@@ -5359,6 +5772,16 @@ func declare_blockers(chooser: int, block_map: Dictionary) -> String:
 		return "no more than %d creatures can block each combat" % max_blockers
 	var declaration_why: String = load("res://engine/core/combat_declaration.gd").block_error(self, declared_blocks)
 	if declaration_why != "": return declaration_why
+	# [1997] "PAY FOR BLOCKER" (campaign 2026-12-09 r, fask R4): a person
+	# declaring their own blocks is asked per taxed blocker; No keeps it out
+	# ([method _ask_pay_for_blockers]).
+	var paid_for := _ask_pay_for_blockers(pid, chooser, declared_blocks, block_map)
+	if paid_for.has("held"):
+		return ""
+	if paid_for.has("refusal"):
+		return String(paid_for["refusal"])
+	if paid_for.has("blocks"):
+		declared_blocks = paid_for["blocks"]
 	var block_fee: int = load("res://engine/core/combat_declaration.gd").block_fee(self, declared_blocks)
 	if block_fee > 0 and not can_afford_cost(pid, ManaCost.parse("{%d}" % block_fee)):
 		return "not enough mana for all blocking costs"
@@ -5402,6 +5825,13 @@ func declare_blockers(chooser: int, block_map: Dictionary) -> String:
 		q.hint = 0
 		if _hold_cost_choice(q, {"kind": "blockers", "pid": chooser, "map": block_map}): return ""
 		if _ask_turn_option(pid, "Blocking cost", q.options, q.prompt, 0) != 1: return "defender declined the blocking cost; choose different blocks"
+	var hand_fee := _block_tax_hand_mana(pid, chooser, declared_blocks) if block_fee > 0 else 0
+	if hand_fee > 0:
+		var hand_cost := ManaCost.parse("{%d}" % hand_fee)
+		if _hold_tax_taps(pid, hand_cost, {}, PAY_FOR_BLOCKER,
+				{"kind": "blockers", "pid": chooser, "map": block_map}):
+			return ""
+		_tap_tax_by_hand(pid, hand_cost, {}, PAY_FOR_BLOCKER)
 	if block_fee > 0 and not try_pay(pid, ManaCost.parse("{%d}" % block_fee)):
 		return "unable to pay blocking costs"
 	if block_life > 0:
@@ -7016,7 +7446,12 @@ func damage_effect(id: int) -> Dictionary:
 ## [StaticAbility]'s apply: the list is rebuilt from scratch by every
 ## recalculation, so the effect lasts exactly as long as its source is on
 ## the battlefield with its abilities (CR 611.3a), and is never journaled.
-## Same spec as [method add_damage_effect]; durations do not apply.
+## Same spec as [method add_damage_effect]; durations do not apply. A
+## prevention's or redirection's `points` (0 = the whole event) are an
+## amount PER DAMAGE EVENT here — "prevent 1 of that damage" (Urza's
+## Armor) — and are never used up: the entry is written again by every
+## recalculation (rules campaign 2026-12-09; they were forced to 0, so a
+## static "prevent N" prevented the whole event).
 func add_static_damage_effect(source: CardInstance, spec: Dictionary) -> void:
 	var e := DAMAGE_FX.normalize(self, spec)
 	if e.is_empty() or source == null:
@@ -7028,7 +7463,6 @@ func add_static_damage_effect(source: CardInstance, spec: Dictionary) -> void:
 			ordinal += 1
 	e["static_key"] = prefix + str(ordinal)
 	e["one_shot"] = false
-	e["points"] = 0
 	e["lasts"] = &"static"
 	if e["card"] == "":
 		e["card"] = source.data.card_name
@@ -7798,6 +8232,12 @@ func _close_damage_window() -> void:
 ## are still simultaneous (CR 510.4 / 104.4b) — and so nothing dies before
 ## the regeneration window, which is why the bracket is left OPEN across it.
 func _land_pending_damage() -> void:
+	# A person's CR 616.1 question of which damage effect applies first,
+	# asked as the packets land, holds the landing first (campaign
+	# 2026-12-09 r, fask R1 — [method _hold_damage_landing]).
+	var ordering := DamageOrderHold.landing_may_ask(self)
+	if ordering and _hold_damage_landing():
+		return
 	# Campaign fix-engine w4-5: the waiting packets and the simultaneous
 	# bracket (left OPEN across a regeneration step) are journaled.
 	_rec(self, &"damage_pending")
@@ -7808,6 +8248,8 @@ func _land_pending_damage() -> void:
 	begin_simultaneous()
 	for packet in packets:
 		_land_damage(packet)
+	if ordering:
+		DamageOrderHold.settle(self, DamageOrderHold.packet_names(packets))
 	# The victims hear the damage now, as it lands — not after the
 	# regeneration window the bracket may stay open across (CR 510.2).
 	_flush_damage_received()
@@ -7831,6 +8273,30 @@ func _land_pending_damage() -> void:
 		_emit_state()
 		return
 	_finish_damage_deaths()
+
+
+## HOLD the landing of the prevention step's packets on a person's CR 616.1
+## question of which damage effect applies first — true when it did, and
+## [method _land_pending_damage] then does nothing until
+## [method answer_choice] parks the answer and lands them again (pending
+## action `damage_landing`). [DamageOrderHold] probes the landing over a
+## snapshot ([method _land_damage_probe]); the 1997 prevention step with the
+## order fork on its modern answer is a Custom table (campaign 2026-12-09 r,
+## fask R1).
+func _hold_damage_landing() -> bool:
+	_begin_cost_choices()
+	return DamageOrderHold.hold(self, _land_damage_probe, {"kind": "damage_landing"})
+
+
+## What the probe of [method _hold_damage_landing] runs: the packets land
+## inside their simultaneous bracket, as [method _land_pending_damage]
+## lands them (the snapshot puts all of it back).
+func _land_damage_probe() -> void:
+	var packets := damage_pending.duplicate()
+	damage_pending.clear()
+	begin_simultaneous()
+	for packet in packets:
+		_land_damage(packet)
 
 
 ## Close the bracket the landed damage was dealt in — the creatures nobody
@@ -8795,25 +9261,60 @@ func exile_permanent(inst: CardInstance) -> void:
 
 ## Condemn a creature to destruction at the end of this combat
 ## (Cockatrice's gaze). Duplicates are harmless (destroy checks the zone).
+## The delayed trigger's source and controller are the spell or ability
+## resolving now (CR 603.7d-e, [method _delayed_origin]).
 func doom_at_end_of_combat(inst: CardInstance) -> void:
 	if not _end_of_combat_doom.has(inst.id) \
 			or int(_end_of_combat_doom_stamps.get(inst.id, -1)) != inst.layer_timestamp:
 		if not _end_of_combat_doom.has(inst.id):
 			_end_of_combat_doom.append(inst.id)
 		_end_of_combat_doom_stamps[inst.id] = inst.layer_timestamp
+		_doom_origins["c%d" % inst.id] = _delayed_origin(inst)
 		log_line("%s will be destroyed at end of combat" % inst.data.card_name)
 
 
-## Schedule [param action] to run once when this turn's end-of-combat step
-## begins (Glyph of Doom). The action outlives its source (CR 603.7a).
-## Run [param action] at the beginning of the next END STEP, whatever
-## happens to whatever scheduled it — the end-step twin of
-## [method schedule_end_of_combat_action] (CR 603.7a delayed triggers, which
-## this stands in for; see docs/ROADMAP.md). Rakalite's "return this
-## artifact to its owner's hand at the beginning of the next end step" is
-## the pool's first user.
-func schedule_end_step_action(action: Callable) -> void:
-	_end_step_actions.append(action)
+## Run [param action] (`func() -> void`) at the beginning of the next END
+## STEP, whatever happens to whatever scheduled it (CR 603.7a). Rakalite's
+## "return this artifact to its owner's hand at the beginning of the next
+## end step" is the pool's user. A delayed trigger: [param source] and
+## [param controller] are what it is shown as coming from and who controls
+## it — by default the spell or ability resolving now (CR 603.7d-e,
+## [method _delayed_origin]) — and [param desc] is its line on the stack.
+## With no source at all it runs as the step begins, stackless.
+func schedule_end_step_action(action: Callable, source: CardInstance = null,
+		controller := -1, desc := "") -> void:
+	var origin := _delayed_origin(null, controller)
+	if source != null:
+		origin["source"] = source
+		if controller < 0:
+			origin["controller"] = source.controller_id
+	_end_step_actions.append({"action": action, "source": origin["source"],
+		"controller": int(origin["controller"]),
+		"desc": desc if desc != "" else "At the beginning of the end step, its delayed effect happens."})
+
+
+## THE ORIGIN OF A DELAYED TRIGGER one of the end-of-combat / end-step
+## pools is about to hold (CR 603.7d-e): the source and the controller of
+## the spell or ability resolving now, which is what made it — the trigger
+## is that ability's source's, and its controller's. [param controller]
+## (when given) names the controller instead. When nothing is resolving (a
+## test's direct call) [param about] — the condemned object — stands in as
+## the source, with its controller; with neither the source is null.
+## `item` is the resolving stack object's id (-1 for none): the dooms one
+## resolution makes are ONE delayed trigger (Siren's Call's "destroy all
+## ... that didn't attack").
+func _delayed_origin(about: CardInstance, controller := -1) -> Dictionary:
+	var source: CardInstance = about
+	var by := controller
+	var item := -1
+	if _resolving_item != null and _resolving_item.card != null:
+		source = _resolving_item.card
+		item = _resolving_item.id
+		if by < 0:
+			by = _resolving_item.controller
+	if by < 0:
+		by = source.controller_id if source != null else active_player
+	return {"source": source, "controller": by, "item": item}
 
 ## "At the beginning of the next cleanup step, [param action]" — a DELAYED
 ## TRIGGER (CR 603.7) that goes on the stack in the cleanup step AFTER the
@@ -8959,6 +9460,12 @@ func schedule_next_main_phase_action(pid: int, action: Callable) -> void:
 	_next_main_actions.append({"player": pid, "action": action})
 
 
+## Run [param action] (`func(game: MtgGame) -> void`) once as this turn's
+## end-of-combat step begins — for what ENDS then (Goblin Flotilla's "this
+## combat"), which no one can respond to under either rules answer. A
+## printed "at end of combat, ..." is a delayed trigger:
+## [method schedule_delayed_trigger] on END_OF_COMBAT (Glyph of Doom), or
+## [method doom_at_end_of_combat].
 func schedule_end_of_combat_action(action: Callable) -> void:
 	_end_of_combat_actions.append(action)
 
@@ -11987,7 +12494,7 @@ func answer_choice(value: Variant) -> String:
 		_cost_values.append(value)
 		_cost_answers += 1
 		if String(action.get("kind", "")) in ["land", "draw_step", "combat_damage", "damage_deaths",
-				"end_of_combat", "end_step", "sweep"]:
+				"end_of_combat", "end_step", "sweep", "damage_landing"]:
 			# A land's ENTRY PAYMENT is asked from inside the card's own
 			# callable, so its answers ride the seat's MAILBOX the way a
 			# resolution's do: each one parked as given, kept across the
@@ -12562,6 +13069,12 @@ func _replay_cost_action(action: Dictionary) -> String:
 			# The same question as a damage step's deferred deaths were
 			# about to happen ([method _finish_damage_deaths]).
 			_finish_damage_deaths()
+			return ""
+		"damage_landing":
+			# The damage-order question as the prevention step's packets
+			# were about to land ([method _hold_damage_landing]): nothing
+			# had landed, so they land again with the answers parked.
+			_land_pending_damage()
 			return ""
 		"draw_step":
 			# The draw step's held question (Pack 10 E11): nothing of the
@@ -13442,9 +13955,16 @@ func create_token(controller: int, data: CardData, count := 1) -> Array[CardInst
 
 ## Queue a TOKEN to be created at the beginning of the next end step
 ## (Rukh Egg's 4/4 bird). Survives its source leaving the battlefield —
-## the delayed effect is independent of the card that scheduled it.
-func schedule_end_step_token(controller: int, data: CardData) -> void:
-	_end_step_tokens.append({"controller": controller, "data": data})
+## the delayed effect is independent of the card that scheduled it. A
+## delayed trigger controlled by [param controller], who gets the token;
+## [param source] is what it is shown as coming from — by default the
+## spell or ability resolving now (CR 603.7d-e). With no source at all it
+## is made as the step begins, stackless.
+func schedule_end_step_token(controller: int, data: CardData,
+		source: CardInstance = null) -> void:
+	if source == null:
+		source = _delayed_origin(null, controller)["source"]
+	_end_step_tokens.append({"controller": controller, "data": data, "source": source})
 
 
 ## Create a DELAYED triggered ability (CR 603.7a) — see [member
@@ -13538,9 +14058,22 @@ func _land_in_graveyard(inst: CardInstance, from_controller := -1) -> bool:
 ## trigger ([method _graveyard_arrival_heard]). The UI's
 ## [signal event_occurred] therefore carries unheard arrivals no more
 ## than unheard mana activations (Mtg.EventType.ABILITY_ACTIVATED).
+##
+## ONE EVENT, HEARD AFTER IT IS OVER (rules campaign 2026-12-09). Inside a
+## departure batch ([method depart_together], the state-based death batch)
+## the arrival is held ([member _held_arrivals]) and announced when the last
+## victim has moved ([method _release_departures]): a "from anywhere"
+## trigger is never a leaves-the-battlefield one (CR 603.6c) and does not
+## look back (CR 603.10a), so only the objects there immediately after the
+## event hear it (CR 603.10) — a Planar Void destroyed by the same
+## Tranquility hears none of the others, whichever order they were moved
+## in. It used to hear the ones moved before it.
 func _announce_graveyard_arrival(inst: CardInstance, from_zone: int,
 		from_controller: int) -> void:
 	if inst == null or inst.is_token or inst.is_copy or inst.zone != Mtg.Zone.GRAVEYARD:
+		return
+	if _depart_hold > 0:
+		_held_arrivals.append([inst, from_zone, from_controller, inst.graveyard_entry])
 		return
 	if not _graveyard_arrival_heard(inst):
 		return
@@ -14814,6 +15347,10 @@ func doom_at_next_end_step(inst: CardInstance, only_if_attacked := false,
 		_end_step_doom_unless_attacked.erase(inst.id)
 		_end_step_doom_sacrifice.erase(inst.id)
 	_end_step_doom_stamps[inst.id] = inst.layer_timestamp
+	# The first doom's maker is the trigger's (CR 603.7d-e); a second doom
+	# of the same object joins it.
+	if not _end_step_doom.has(inst.id):
+		_doom_origins["e%d" % inst.id] = _delayed_origin(inst)
 	if _end_step_doom.has(inst.id):
 		if not only_if_attacked and not only_if_it_did_not_attack:
 			_end_step_doom_if_attacked.erase(inst.id)   # unconditional wins
@@ -17153,10 +17690,12 @@ func _untap_step() -> bool:
 	return true
 
 
-## The end-of-combat step's turn-based actions, as the step begins: the
-## basilisk gaze's condemned creatures die (CR 511-era "at end of combat"),
-## before combat state clears, then the delayed end-of-combat actions run.
-## One call, so [RegenerationHold] probes exactly what the step does.
+## The end-of-combat step's turn-based actions under the 1997 answer
+## (RulesOptions.delayed_effects_at_once), as the step begins: the basilisk
+## gaze's condemned creatures die (`Duel.hlp`: "Any effects that happen at
+## end of combat take place. Neither player can do anything during this
+## step."), before combat state clears, then what ends with the combat
+## ends. One call, so [RegenerationHold] probes exactly what the step does.
 func _end_of_combat_turn_action() -> void:
 	for doomed_id in _end_of_combat_doom:
 		var doomed := find_instance(doomed_id)
@@ -17165,6 +17704,7 @@ func _end_of_combat_turn_action() -> void:
 			destroy(doomed, true)
 	_end_of_combat_doom.clear()
 	_end_of_combat_doom_stamps.clear()
+	_forget_doom_origins("c")
 	# Delayed end-of-combat ACTIONS (Glyph of Doom). Taken as a
 	# snapshot so an action that schedules another does not loop.
 	var pending := _end_of_combat_actions.duplicate()
@@ -17173,7 +17713,8 @@ func _end_of_combat_turn_action() -> void:
 		action.call(self)
 
 
-## The end step's turn-based actions, as the step begins: the delayed
+## The end step's turn-based actions under the 1997 answer
+## (RulesOptions.delayed_effects_at_once), as the step begins: the delayed
 ## dooms, then the delayed tokens, then the delayed actions. One call, so
 ## [RegenerationHold] probes exactly what the step does.
 func _end_step_turn_action() -> void:
@@ -17208,6 +17749,7 @@ func _end_step_turn_action() -> void:
 	_end_step_doom_sacrifice.clear()
 	_end_step_doom_if_attacked.clear()
 	_end_step_doom_unless_attacked.clear()
+	_forget_doom_origins("e")
 	# Delayed token creation (Rukh Egg).
 	var pending := _end_step_tokens.duplicate()
 	_end_step_tokens.clear()
@@ -17216,8 +17758,241 @@ func _end_step_turn_action() -> void:
 	# Delayed end-step ACTIONS that outlive their source (Rakalite).
 	var end_actions := _end_step_actions.duplicate()
 	_end_step_actions.clear()
-	for action in end_actions:
-		action.call()
+	for entry in end_actions:
+		(entry["action"] as Callable).call()
+
+
+## Drop the origins of one pool's dooms ("c" end of combat, "e" end step)
+## as the pool is emptied ([member _doom_origins]).
+func _forget_doom_origins(prefix: String) -> void:
+	for key in _doom_origins.keys():
+		if String(key).begins_with(prefix):
+			_doom_origins.erase(key)
+
+
+# ------------------------------------- the pools as delayed triggers --
+#
+# CR 603.7 — the modern answer of RulesOptions.delayed_effects_at_once. As
+# the end-of-combat step and the end step begin (CR 511.2, 513.1a), every
+# entry of their pools becomes a ONE-SHOT delayed trigger on the step's
+# own event, made by the spell or ability that condemned the object or
+# queued the effect ([member _doom_origins], CR 603.7d-e). The step's
+# dispatch then puts them on the stack in APNAP order with its other
+# triggers (CR 603.3b), each player's own in the order they were made, and
+# the active player gets priority — the way [method _cleanup_triggers]
+# turns the cleanup pool into CLEANUP_START triggers. Each resolution
+# checks again that its object is the one it named (CR 400.7) and, for an
+# intervening "if", that the condition still holds (CR 603.4); a
+# regeneration shield question is the resolution's own held question.
+#
+# A doom whose object has already gone (a Cockatrice's blocker killed by
+# the combat damage) or whose intervening "if" is false puts nothing on the
+# stack: the first would do nothing, the second does not trigger. The
+# dooms ONE resolution made are one trigger (Siren's Call creates one
+# delayed triggered ability, "destroy all ..."), and its victims go
+# together ([method depart_together]).
+
+## The end-of-combat pool, as the step begins.
+func _stack_end_of_combat_pools() -> void:
+	var groups := {}
+	for doomed_id in _end_of_combat_doom:
+		var doomed := find_instance(doomed_id)
+		if not is_present(doomed):
+			continue
+		var stamp := int(_end_of_combat_doom_stamps.get(doomed_id, doomed.layer_timestamp))
+		if doomed.layer_timestamp != stamp:
+			continue
+		_group_doom(groups, _doom_origins.get("c%d" % doomed_id, {}), doomed, stamp, "", [])
+	for key in groups:
+		var group: Dictionary = groups[key]
+		_schedule_pool_trigger(Mtg.EventType.END_OF_COMBAT,
+			MtgGame._destroy_doomed_at_end_of_combat.bind(group["rows"]),
+			"At end of combat, destroy %s." % MtgGame._name_list(group["names"]),
+			group["origin"], group["about"])
+	_end_of_combat_doom.clear()
+	_end_of_combat_doom_stamps.clear()
+	_forget_doom_origins("c")
+	# What ENDS with the combat ends as the step begins (Goblin Flotilla's
+	# "this combat" watch): a duration, not a trigger.
+	var pending := _end_of_combat_actions.duplicate()
+	_end_of_combat_actions.clear()
+	for action in pending:
+		action.call(self)
+
+
+## The end step's pools, as the step begins: the dooms, then the tokens,
+## then the actions — the order the 1997 answer runs them in.
+func _stack_end_step_pools() -> void:
+	var groups := {}
+	for doomed_id in _end_step_doom:
+		var doomed := find_instance(doomed_id)
+		if not is_present(doomed):
+			continue
+		var stamp := int(_end_step_doom_stamps.get(doomed_id, doomed.layer_timestamp))
+		if doomed.layer_timestamp != stamp:
+			continue
+		var condition := ""
+		if _end_step_doom_if_attacked.has(doomed_id):
+			condition = "attacked"
+		elif _end_step_doom_unless_attacked.has(doomed_id):
+			condition = "did_not_attack"
+		if not MtgGame._doom_condition_holds(doomed, condition):
+			continue   # an intervening "if" that is false: no trigger (CR 603.4)
+		_group_doom(groups, _doom_origins.get("e%d" % doomed_id, {}), doomed, stamp,
+			condition, (_end_step_doom_sacrifice.get(doomed_id, []) as Array).duplicate())
+	for key in groups:
+		var group: Dictionary = groups[key]
+		var several: bool = (group["names"] as Array).size() > 1
+		var line := "At the beginning of the end step, %s %s" % [
+			"sacrifice" if bool(group["sacrifice"]) else "destroy",
+			MtgGame._name_list(group["names"])]
+		match String(group["condition"]):
+			"attacked":
+				line += " if they attacked this turn" if several else " if it attacked this turn"
+			"did_not_attack":
+				line += " if they didn't attack this turn" if several else " if it didn't attack this turn"
+		_schedule_pool_trigger(Mtg.EventType.END_STEP_START,
+			MtgGame._doom_at_end_step.bind(group["rows"], String(group["condition"])),
+			line + ".", group["origin"], group["about"])
+	_end_step_doom.clear()
+	_end_step_doom_stamps.clear()
+	_end_step_doom_sacrifice.clear()
+	_end_step_doom_if_attacked.clear()
+	_end_step_doom_unless_attacked.clear()
+	_forget_doom_origins("e")
+	var tokens := _end_step_tokens.duplicate()
+	_end_step_tokens.clear()
+	for entry in tokens:
+		var data: CardData = entry["data"]
+		var source: CardInstance = entry.get("source")
+		if source == null:
+			create_token(int(entry["controller"]), data)   # the stackless form
+			continue
+		_schedule_pool_trigger(Mtg.EventType.END_STEP_START,
+			MtgGame._make_end_step_token.bind(int(entry["controller"]), data),
+			"At the beginning of the end step, create a %s token." % data.card_name,
+			{"source": source, "controller": int(entry["controller"])}, null)
+	var actions := _end_step_actions.duplicate()
+	_end_step_actions.clear()
+	for entry in actions:
+		var source: CardInstance = entry.get("source")
+		if source == null:
+			(entry["action"] as Callable).call()   # the stackless form
+			continue
+		_schedule_pool_trigger(Mtg.EventType.END_STEP_START,
+			MtgGame._run_end_step_action.bind(entry["action"]), String(entry["desc"]),
+			{"source": source, "controller": int(entry["controller"])}, null)
+
+
+## File one condemned object into its trigger's group: the dooms of one
+## resolution (the origin's `item`) with the same condition and the same
+## verb share a trigger; a doom no resolution made is a group of its own.
+## Each row is [id, stamp, sacrificers].
+func _group_doom(groups: Dictionary, origin: Dictionary, doomed: CardInstance,
+		stamp: int, condition: String, sacrificers: Array) -> void:
+	var item := int(origin.get("item", -1))
+	var key := "%s|%s|%s" % [str(item) if item >= 0 else "x%d" % doomed.id,
+		condition, not sacrificers.is_empty()]
+	if not groups.has(key):
+		groups[key] = {"rows": [], "names": [], "condition": condition,
+			"sacrifice": not sacrificers.is_empty(), "origin": origin, "about": doomed}
+	var group: Dictionary = groups[key]
+	(group["rows"] as Array).append([doomed.id, stamp, sacrificers])
+	(group["names"] as Array).append(doomed.data.card_name)
+
+
+## "Grizzly Bears", "Grizzly Bears and Hill Giant", "A, B and C".
+static func _name_list(names: Array) -> String:
+	if names.size() <= 1:
+		return "" if names.is_empty() else String(names[0])
+	var head: Array = names.slice(0, names.size() - 1)
+	return "%s and %s" % [", ".join(PackedStringArray(head)), String(names.back())]
+
+
+## Berserk's "if it attacked this turn" / Nettling Imp's "if it didn't"
+## ([param condition] "attacked" / "did_not_attack"; "" is none).
+static func _doom_condition_holds(doomed: CardInstance, condition: String) -> bool:
+	match condition:
+		"attacked":
+			return doomed.attacked_this_turn
+		"did_not_attack":
+			return not doomed.attacked_this_turn
+	return true
+
+
+## One pool entry as a one-shot delayed trigger on [param event_type] —
+## from [param origin]'s source and controller (see [method
+## _delayed_origin]; [param about], the condemned object, when it has
+## none). It expires with the turn, though it triggers at once.
+func _schedule_pool_trigger(event_type: int, on_resolve: Callable, line: String,
+		origin: Dictionary, about: CardInstance) -> void:
+	var source: CardInstance = origin.get("source")
+	if source == null:
+		source = about
+	var controller := int(origin.get("controller", -1))
+	if controller < 0:
+		controller = source.controller_id if source != null else active_player
+	var entry := schedule_delayed_trigger(TriggeredAbility.new(event_type, on_resolve, line),
+		controller, source)
+	entry["expires_turn"] = turn_number
+
+
+## The objects of [param rows] ([id, stamp, ...]) that are still the
+## objects the doom named (CR 400.7) and still on the battlefield.
+static func _doomed_still_there(game: MtgGame, rows: Array) -> Array[CardInstance]:
+	var out: Array[CardInstance] = []
+	for row in rows:
+		var doomed := game.find_instance(int(row[0]))
+		if doomed != null and doomed.zone == Mtg.Zone.BATTLEFIELD \
+				and doomed.layer_timestamp == int(row[1]):
+			out.append(doomed)
+	return out
+
+
+## "Destroy that creature at end of combat", resolving: only the objects
+## the doom named, together. Regeneration applies.
+static func _destroy_doomed_at_end_of_combat(game: MtgGame, _source: CardInstance,
+		_event: GameEvent, rows: Array) -> void:
+	game.depart_together(MtgGame._doomed_still_there(game, rows),
+		func(victim: CardInstance) -> void: game.destroy(victim, true))
+
+
+## "Destroy / sacrifice it at the beginning of the next end step",
+## resolving: the objects it named (CR 400.7), its intervening "if" again
+## (CR 603.4), and a sacrifice only by a sacrificer who controls it now —
+## -1 is "its controller" (CR 603.7d, 701.17a). Together.
+static func _doom_at_end_step(game: MtgGame, _source: CardInstance, _event: GameEvent,
+		rows: Array, condition: String) -> void:
+	var victims: Array[CardInstance] = []
+	var sacrificed := {}
+	for doomed in MtgGame._doomed_still_there(game, rows):
+		if not MtgGame._doom_condition_holds(doomed, condition):
+			continue
+		var sacrificers: Array = []
+		for row in rows:
+			if int(row[0]) == doomed.id:
+				sacrificers = row[2]
+		if sacrificers.is_empty():
+			victims.append(doomed)
+		elif sacrificers.has(-1) or sacrificers.has(doomed.controller_id):
+			victims.append(doomed)
+			sacrificed[doomed.id] = true
+	game.depart_together(victims, func(victim: CardInstance) -> void:
+		if sacrificed.has(victim.id):
+			game.sacrifice_permanent(victim)   # "sacrifice", not "destroy"
+		else:
+			game.destroy(victim, true))
+
+
+## The delayed token (Rukh Egg's bird), for the trigger's controller.
+static func _make_end_step_token(game: MtgGame, _source: CardInstance,
+		_event: GameEvent, controller: int, data: CardData) -> void:
+	game.create_token(controller, data)
+
+
+static func _run_end_step_action(_game: MtgGame, _source: CardInstance,
+		_event: GameEvent, action: Callable) -> void:
+	action.call()
 
 
 func _enter_step(index: int) -> void:
@@ -17352,35 +18127,43 @@ func _enter_step(index: int) -> void:
 		Mtg.Step.COMBAT_DAMAGE:
 			_combat_damage_step(false)
 		Mtg.Step.COMBAT_END:
-			# SIMPLIFIED (docs/ROADMAP.md, "Delayed effects are turn-based
-			# actions"): the end-of-combat pools here and the end-step pools
-			# below (the dooms, the actions, the tokens) run as the step
-			# begins, not as delayed triggers on the stack (CR 603.7), so
-			# nobody can respond to them.
+			# The end-of-combat pools here and the end-step pools below (the
+			# dooms, the tokens, the actions) are DELAYED TRIGGERS (CR
+			# 603.7): each goes on the stack as its step begins, with the
+			# step's other triggers in APNAP order, and both players may
+			# answer it ([method _stack_end_of_combat_pools]).
 			#
-			# A human seat's creature the pools would destroy with
+			# The 1997 answer (RulesOptions.delayed_effects_at_once) runs
+			# them as the step begins and nobody can answer them. Then a
+			# human seat's creature the pools would destroy with
 			# regeneration shields that differ holds the step on "Which
 			# regeneration shield?" before any of it happens
 			# ([RegenerationHold]); answer_choice re-enters the step.
-			var shielded := RegenerationHold.names(self)
-			if not shielded.is_empty():
-				_begin_cost_choices()
-				if RegenerationHold.hold(self, _end_of_combat_turn_action, {"kind": "end_of_combat"}):
-					return
-			_end_of_combat_turn_action()
-			RegenerationHold.settle(self, shielded)
+			if not rules.delayed_effects_at_once:
+				_stack_end_of_combat_pools()
+			else:
+				var shielded := RegenerationHold.names(self)
+				if not shielded.is_empty():
+					_begin_cost_choices()
+					if RegenerationHold.hold(self, _end_of_combat_turn_action, {"kind": "end_of_combat"}):
+						return
+				_end_of_combat_turn_action()
+				RegenerationHold.settle(self, shielded)
 			recalculate()
 			dispatch_event(Mtg.EventType.END_OF_COMBAT, {"player": active_player})
 			_open_priority()
 		Mtg.Step.END:
-			# The end step's pools, held like the end of combat's.
-			var shielded := RegenerationHold.names(self)
-			if not shielded.is_empty():
-				_begin_cost_choices()
-				if RegenerationHold.hold(self, _end_step_turn_action, {"kind": "end_step"}):
-					return
-			_end_step_turn_action()
-			RegenerationHold.settle(self, shielded)
+			# The end step's pools, stacked or held like the end of combat's.
+			if not rules.delayed_effects_at_once:
+				_stack_end_step_pools()
+			else:
+				var shielded := RegenerationHold.names(self)
+				if not shielded.is_empty():
+					_begin_cost_choices()
+					if RegenerationHold.hold(self, _end_step_turn_action, {"kind": "end_step"}):
+						return
+				_end_step_turn_action()
+				RegenerationHold.settle(self, shielded)
 			dispatch_event(Mtg.EventType.END_STEP_START, {"player": active_player})
 			_open_priority()
 		Mtg.Step.CLEANUP:
@@ -18016,13 +18799,23 @@ func _resume_damage_assignment() -> void:
 ## regeneration shield?" before any of it happens ([RegenerationHold];
 ## the pre-flight only wraps stack resolutions). answer_choice comes back
 ## here, and the damage is dealt once, with every answer in hand.
+## So is a person's CR 616.1 question of which damage effect applies first
+## (campaign 2026-12-09 r, fask R1 — [DamageOrderHold], whose one probe
+## counts both questions, in the order the step asks them).
 func _finish_combat_damage() -> void:
 	var shielded := RegenerationHold.names(self)
-	if not shielded.is_empty():
+	var ordering := DamageOrderHold.combat_may_ask(self)
+	var named: Array[String] = []
+	if ordering:
+		named = DamageOrderHold.source_names(self)
+	if not shielded.is_empty() or ordering:
 		_begin_cost_choices()
-		if RegenerationHold.hold(self, _apply_damage_requests, {"kind": "combat_damage"}):
+		var held := DamageOrderHold.hold(self, _apply_damage_requests, {"kind": "combat_damage"}) \
+			if ordering else RegenerationHold.hold(self, _apply_damage_requests, {"kind": "combat_damage"})
+		if held:
 			return
 	_apply_damage_requests()
+	DamageOrderHold.settle(self, named)
 	RegenerationHold.settle(self, shielded)
 	_after_combat_damage()
 
@@ -18474,7 +19267,8 @@ func require_block_this_turn(inst: CardInstance) -> void:
 # colour sends it to the graveyard through the ordinary Aura state-based
 # action (CR 704.5m). A later copy or "full text of" change rewrites the
 # values UNDER the effect and the Aura is derived again ([method
-# licid_rewrite]); the effect's count and end cost live on the instance.
+# licid_rewrite]); the effects' count and end costs live on the instance —
+# one cost per effect, its own ability's (rules campaign 2026-12-09).
 
 ## Is [param inst] a licid that is an Aura right now (its effect running)?
 func is_licid_aura(inst: CardInstance) -> bool:
@@ -18522,8 +19316,8 @@ static func _licid_derived(base: CardData) -> CardData:
 ## Aura derived from them: the effect (layers 4 and 6) still applies on
 ## top of the new layer-1 values, so the object stays an Aura enchantment
 ## attached where it is, with the new name, colour and abilities. What the
-## EFFECT carries — how many apply and what ending one costs — lives on
-## the instance (`memory["licid_effects"]`, `memory["licid_end_cost"]`),
+## EFFECTS carry — how many apply and what ending each costs — lives on
+## the instance (`memory["licid_effects"]`, `memory["licid_end_costs"]`),
 ## not in the definition, and survives the rewrite; "You control enchanted
 ## creature" is printed text (Dominating Licid's second paragraph) and
 ## follows the new values. Ending the effect returns it to [param values].
@@ -18541,7 +19335,13 @@ func licid_rewrite(inst: CardInstance, values: CardData) -> CardData:
 ## target. A licid that is an Aura already (a second activation, untapped
 ## in response) keeps its definition and moves to [param host]; each
 ## resolution is one more effect, and [method end_licid_effect] ends one
-## at a time (`memory["licid_effects"]`). Attaching follows CR 701.3b: the
+## at a time (`memory["licid_effects"]`). [param end_cost] is the resolving
+## ability's own "You may pay {end} to end this effect" (CR 116.2c): each
+## effect keeps the cost its ability printed (`memory["licid_end_costs"]`,
+## one per effect) — two effects from DIFFERENT licid abilities (the licid
+## untapped in response and its text changed by a copy in between) are
+## ended by two different costs (rules campaign 2026-12-09). Null: the
+## licid's own definition's, as before. Attaching follows CR 701.3b: the
 ## licid that cannot be attached — to itself (CR 303.4d), to a host that
 ## left or stopped being a creature — stays an unattached Aura, which the
 ## state-based action puts into the graveyard (CR 704.5m). Returns true
@@ -18555,7 +19355,8 @@ func licid_rewrite(inst: CardInstance, values: CardData) -> CardData:
 ## grants are ordered against another source's timestamped layer-6 change
 ## by its entry. (Under Humility a creature licid has no ability to
 ## activate, so Humility itself never meets the gap.)
-func become_licid_aura(licid: CardInstance, host: CardInstance) -> bool:
+func become_licid_aura(licid: CardInstance, host: CardInstance,
+		end_cost: ManaCost = null) -> bool:
 	if licid == null or not is_present(licid):
 		return false
 	var aura := licid.data if licid.data.licid_base != null else _licid_derived(licid.data)
@@ -18568,14 +19369,14 @@ func become_licid_aura(licid: CardInstance, host: CardInstance) -> bool:
 		old_host.attachments.erase(licid.id)
 	licid.attached_to = -1
 	# The end cost is the EFFECT's ("You may pay {end} to end this
-	# effect"), read off the licid as its first effect begins and kept on
-	# the instance, where a later copy cannot rewrite it ([method
-	# licid_rewrite]).
-	if not licid.memory.get("licid_end_cost") is ManaCost:
-		var end_cost: ManaCost = licid.data.licid_end_cost
-		licid.memory["licid_end_cost"] = end_cost if end_cost != null else ManaCost.parse("")
+	# effect"): its own ability's, kept on the instance one per effect,
+	# where a later copy cannot rewrite it ([method licid_rewrite]).
+	var cost: ManaCost = end_cost if end_cost != null else licid.data.licid_end_cost
+	var costs: Array = _licid_end_costs(licid) if is_licid_aura(licid) else []
+	costs.append(cost if cost != null else ManaCost.parse(""))
+	licid.memory["licid_end_costs"] = costs
 	licid.data = aura
-	licid.memory["licid_effects"] = int(licid.memory.get("licid_effects", 0)) + 1
+	licid.memory["licid_effects"] = costs.size()
 	# CR 506.4: a permanent that stops being a creature leaves combat.
 	if combat.attackers.has(licid.id) or combat.blocks.has(licid.id):
 		remove_from_combat(licid)
@@ -18597,16 +19398,19 @@ func become_licid_aura(licid: CardInstance, host: CardInstance) -> bool:
 	return attached
 
 
-## The cost of ending [param licid]'s effect ({0} for a licid that names
-## none): the one recorded as the effect began ([method
-## become_licid_aura]) — a later copy rewrites the definition, not the
-## effect — else its definition's.
-func _licid_end_cost(licid: CardInstance) -> ManaCost:
-	var stored: Variant = licid.memory.get("licid_end_cost")
-	if stored is ManaCost:
-		return stored
+## The cost of ending each of [param licid]'s effects, in the order they
+## began ({0} for a licid that names none): the ones recorded as each began
+## ([method become_licid_aura]) — a later copy rewrites the definition, not
+## the effects — else one effect of its definition's cost. A new Array.
+func _licid_end_costs(licid: CardInstance) -> Array:
+	var stored: Variant = licid.memory.get("licid_end_costs")
+	if stored is Array and not (stored as Array).is_empty():
+		var out: Array = []
+		for cost: Variant in stored:
+			out.append(cost if cost is ManaCost else ManaCost.parse(""))
+		return out
 	var cost: ManaCost = licid.data.licid_end_cost
-	return cost if cost != null else ManaCost.parse("")
+	return [cost if cost != null else ManaCost.parse("")]
 
 
 ## "You may pay {end} to end this effect" (CR 116.2c): [param pid], the
@@ -18617,8 +19421,10 @@ func _licid_end_cost(licid: CardInstance) -> ManaCost:
 ## no new sickness). No stack: nobody can respond, and [param pid] keeps
 ## priority (CR 116.3). Refused, with nothing paid, when unaffordable, in
 ## the 1997 damage-prevention window, without priority or for anyone
-## else's licid. "" on success, else the refusal.
-func end_licid_effect(pid: int, licid: CardInstance) -> String:
+## else's licid. [param cost]: which effect — the first of that cost (each
+## effect keeps its own, [method become_licid_aura]); null, the first
+## effect. "" on success, else the refusal.
+func end_licid_effect(pid: int, licid: CardInstance, cost: ManaCost = null) -> String:
 	var why := _special_action_gate(pid)
 	if why != "":
 		return why
@@ -18626,7 +19432,17 @@ func end_licid_effect(pid: int, licid: CardInstance) -> String:
 		return "that effect has already ended"
 	if licid.controller_id != pid:
 		return "that is not yours to end"
-	var cost := _licid_end_cost(licid)
+	var costs := _licid_end_costs(licid)
+	var which := 0
+	if cost != null:
+		which = -1
+		for i in costs.size():
+			if str(costs[i]) == str(cost):
+				which = i
+				break
+		if which < 0:
+			return "that effect has already ended"
+	cost = costs[which]
 	if not can_afford_cost(pid, cost):
 		return "not enough mana to pay %s" % str(cost)
 	if not try_pay(pid, cost):
@@ -18637,10 +19453,13 @@ func end_licid_effect(pid: int, licid: CardInstance) -> String:
 		return "that effect has already ended"
 	log_line("%s pays %s to end %s's effect" % [players[pid].player_name, str(cost),
 		licid.data.card_name], licid, "", pid)
-	var left := int(licid.memory.get("licid_effects", 1)) - 1
+	costs = _licid_end_costs(licid)
+	costs.remove_at(mini(which, costs.size() - 1))
+	var left := costs.size()
 	if left > 0:
 		_rec(licid, &"memory")
 		licid.memory["licid_effects"] = left
+		licid.memory["licid_end_costs"] = costs
 		_emit_state()
 	else:
 		_end_licid_aura(licid)
@@ -18660,7 +19479,7 @@ func _end_licid_aura(licid: CardInstance) -> void:
 	licid.attached_to = -1
 	licid.data = licid.data.licid_base
 	licid.memory.erase("licid_effects")
-	licid.memory.erase("licid_end_cost")
+	licid.memory.erase("licid_end_costs")
 	log_line("%s is a creature again" % licid.data.card_name, licid)
 	_battlefield_changed()
 	recalculate()
@@ -18794,11 +19613,18 @@ func special_actions(pid: int) -> Array[Dictionary]:
 		if not is_present(inst):
 			continue
 		if is_licid_aura(inst) and inst.controller_id == pid:
-			var end_cost := _licid_end_cost(inst)
-			out.append({"kind": "licid_end", "id": inst.id, "by": pid,
-				"cost": end_cost, "card": inst,
-				"desc": "end %s's effect" % inst.data.card_name,
-				"label": "Pay %s: end %s's effect" % [str(end_cost), inst.data.card_name]})
+			# One row per DIFFERENT end cost (rules campaign 2026-12-09):
+			# each effect is ended by its own ability's cost, and two
+			# effects of one cost are the same choice.
+			var listed: Array = []
+			for end_cost: ManaCost in _licid_end_costs(inst):
+				if listed.has(str(end_cost)):
+					continue
+				listed.append(str(end_cost))
+				out.append({"kind": "licid_end", "id": inst.id, "by": pid,
+					"cost": end_cost, "card": inst,
+					"desc": "end %s's effect" % inst.data.card_name,
+					"label": "Pay %s: end %s's effect" % [str(end_cost), inst.data.card_name]})
 		if _ignore_payer(inst) == pid and not effect_ignored_by(inst, pid):
 			var what := String(inst.data.ignore_effect_sacrifice.get("desc", "permanent"))
 			var article := "an" if what.length() > 0 and "aeiou".contains(what[0].to_lower()) else "a"
@@ -18811,12 +19637,17 @@ func special_actions(pid: int) -> Array[Dictionary]:
 
 
 ## [param row] as [method special_actions] lists it NOW for [param pid]
-## (matched by kind and id), or {} when it is no longer on offer.
+## (matched by kind and id — and a licid's end by its cost too, one row
+## per cost: a stale row never ends another effect), or {} when it is no
+## longer on offer.
 func _live_special_row(pid: int, row: Dictionary) -> Dictionary:
 	var kind := String(row.get("kind", ""))
 	var id := int(row.get("id", -1))
+	var cost: Variant = row.get("cost")
 	for live in special_actions(pid):
 		if String(live["kind"]) == kind and int(live["id"]) == id:
+			if kind == "licid_end" and cost is ManaCost and str(live["cost"]) != str(cost):
+				continue
 			return live
 	return {}
 
@@ -18863,7 +19694,7 @@ func take_special_action(pid: int, row: Dictionary) -> String:
 		"settle":
 			return settle_delayed_trigger(pid, int(live["id"]))
 		"licid_end":
-			return end_licid_effect(pid, live["card"])
+			return end_licid_effect(pid, live["card"], live["cost"])
 		"ignore_effect":
 			return ignore_static_effect(pid, live["card"])
 	return "That special action is no longer available."
@@ -20100,6 +20931,10 @@ func target_refusal_at(spec: TargetSpec, ref: TargetRef, source: CardInstance,
 ## never falls inside one and neither field needs the journal.
 var _depart_hold := 0
 var _depart_recalc_due := false
+## The graveyard arrivals of the open batch, `[card, from zone, from
+## controller, graveyard entry]` each, announced as it closes ([method
+## _announce_graveyard_arrival]). Empty outside a batch, like the hold.
+var _held_arrivals: Array = []
 
 
 ## ONE SIMULTANEOUS DEPARTURE (campaign 2026-10-12 b3-4): a mass removal —
@@ -20129,14 +20964,31 @@ func _hold_departures() -> void:
 	_depart_hold += 1
 
 
-## Close one hold; the last one recalculates if anything asked to.
+## Close one hold; the last one recalculates if anything asked to, then
+## announces the batch's graveyard arrivals (rules campaign 2026-12-09).
 func _release_departures() -> void:
 	_depart_hold = maxi(_depart_hold - 1, 0)
 	if _depart_hold == 0 and _depart_recalc_due:
 		_depart_recalc_due = false
 		recalculate()
 	if _depart_hold == 0:
+		_announce_held_arrivals()
 		_run_due_death_watches()   # the batch is complete (review 2026-11-21)
+
+
+## Announce the arrivals [member _held_arrivals] kept, each card that is
+## still the graveyard object it arrived as (CR 400.7), in the order they
+## arrived.
+func _announce_held_arrivals() -> void:
+	if _held_arrivals.is_empty():
+		return
+	var held := _held_arrivals
+	_held_arrivals = []
+	for row: Array in held:
+		var card: CardInstance = row[0]
+		if card != null and card.zone == Mtg.Zone.GRAVEYARD \
+				and card.graveyard_entry == int(row[3]):
+			_announce_graveyard_arrival(card, int(row[1]), int(row[2]))
 
 
 # --- Pack 10 E10: simultaneous arrivals ---
@@ -21029,11 +21881,11 @@ func _c2o_walk_creature(packet: DamagePacket, inst: CardInstance,
 ## Put the player branch's question to the damaged seat. The labels are
 ## the gates' own; the prompt names the damage ([method _c2o_prompt]).
 ##
-## SIMPLIFIED (docs/ROADMAP.md, "The damage-order question during combat
-## damage"): a person can be held on this question, and on
-## [method _c2o_ask_creature]'s, only while a spell or ability resolves.
-## Asked from combat damage, a person's seat answers with the hint (the
-## fixed order) and [method record_choice] logs it as decided for them.
+## A person is held on this question, and on [method _c2o_ask_creature]'s,
+## wherever it is asked: inside a resolution by the pre-flight, in the
+## combat damage steps and as the 1997 prevention step's packets land by
+## [DamageOrderHold] (campaign 2026-12-09 r, fask R1). Outside a resolution
+## the question wears the damage source's name ([method _c2o_scope]).
 func _c2o_ask_player(packet: DamagePacket, p: MtgPlayer,
 		gates: Array[Dictionary], applied: Array) -> int:
 	var labels: Array[String] = []
@@ -21043,10 +21895,24 @@ func _c2o_ask_player(packet: DamagePacket, p: MtgPlayer,
 	_c2o_question = {"branch": &"player", "seat": p.id, "player": p.id,
 		"packet": packet, "applied": applied.duplicate(),
 		"labels": labels.duplicate()}
+	var outer_turn := _turn_source
+	_c2o_scope(packet)
 	var pick := agents[p.id].choose_option(self, p.id, labels,
 		_c2o_prompt(packet, null), 0, false, true)
+	_turn_source = outer_turn
 	_c2o_question = outer
 	return maxi(0, pick)
+
+
+## Outside a resolution (a combat damage step, the prevention step's
+## landing) the order question wears the name of the damage's source, as
+## a turn-based action's question wears its card's: the duel screen shows
+## that card beside it, and an answer parked for it is served to it alone
+## ([method HumanAgent.answer_option]). Inside a resolution it keeps the
+## resolving card's name, which is what the pre-flight matches.
+func _c2o_scope(packet: DamagePacket) -> void:
+	if current_resolution_source() == "" and packet.source != null:
+		_turn_source = packet.source.data.card_name
 
 
 ## Put the creature branch's question to the creature's controller. The
@@ -21062,8 +21928,11 @@ func _c2o_ask_creature(packet: DamagePacket, inst: CardInstance,
 	_c2o_question = {"branch": &"creature", "seat": seat,
 		"creature": inst.id, "stamp": inst.layer_timestamp, "packet": packet,
 		"applied": applied.duplicate(), "labels": labels.duplicate()}
+	var outer_turn := _turn_source
+	_c2o_scope(packet)
 	var pick := agents[seat].choose_option(self, seat, labels,
 		_c2o_prompt(packet, inst), 0, false, true)
+	_turn_source = outer_turn
 	_c2o_question = outer
 	return maxi(0, pick)
 

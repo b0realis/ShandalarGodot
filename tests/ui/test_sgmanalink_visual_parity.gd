@@ -199,19 +199,39 @@ func test_a_column_that_outgrows_its_slot_gives_way_a_title_line_at_a_time() -> 
 	# still has to have (another rules row, a taller face). A face with a
 	# taller line stands in for that day: Spectral UNTRIMMED, the body face
 	# until 2026-10-15, under which the same names leave the slot. Each
-	# title gives up one line, not two; the tooltip keeps the whole name,
-	# and nothing under the seats moves.
+	# title gives up only the lines the slot needs — one with ten rules
+	# forks; since the eleventh made a sixth row (rules campaign
+	# 2026-12-09; the shipped face above still keeps all three, the column
+	# 371 px of 420) the stand-in face takes both, and with every title on
+	# one line its column still stands 11 px over the slot (431 px) — the
+	# give-way has done all it can. The tooltip keeps the whole name, and
+	# nothing under the seats moves.
 	var intro: SgDuelOpening = await _long_names_intro(GameSkin.our_font("font_body"))
 	_assert_introduction_on_the_paper(intro)
 	assert_eq(intro._deck_titles.size(), 2)
 	for title in intro._deck_titles:
-		assert_eq(title.max_lines_visible, 2, "a three-line title gives up one line, not two: " + title.text)
-		assert_eq(title.get_visible_line_count(), 2)
+		assert_lt(title.max_lines_visible, 3, "a three-line title gives way: " + title.text)
+		assert_gte(title.max_lines_visible, 1)
+		assert_eq(title.get_visible_line_count(), title.max_lines_visible)
 		assert_true(title.tooltip_text.begins_with(title.text.left(12)))
 		assert_gt(title.tooltip_text.length(), 40, "the tooltip keeps the whole name")
 	var note: Label = intro._column.get_child(intro._column.get_child_count() - 1)
 	assert_true(note.text.begins_with("Temporary player names"))
 	assert_eq(note.get_visible_line_count(), 2, "the note under the rules lost nothing")
+	# A line at a time: back in the slot or every title down to one line,
+	# and one line more each would not be in it.
+	var room: float = SgDuelOpening.SLOT - intro._panel.get_theme_stylebox("panel").get_minimum_size().y
+	var all_given := true
+	for title in intro._deck_titles:
+		all_given = all_given and title.max_lines_visible == 1
+	assert_true(intro._column.get_combined_minimum_size().y <= room or all_given,
+		"back in its slot, or every title down to one line")
+	intro._column.sort_children.disconnect(intro._fit_titles)
+	for title in intro._deck_titles:
+		title.max_lines_visible += 1
+		title.update_minimum_size()
+	for i in 3: await get_tree().process_frame
+	assert_gt(intro._column.get_combined_minimum_size().y, room, "no line given up that was not needed")
 
 
 ## Every word and both answer buttons stand on the dialog's paper — the

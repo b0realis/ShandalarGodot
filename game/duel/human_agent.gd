@@ -212,6 +212,20 @@ func set_mana_marks(marks: Dictionary) -> void:
 	mana_marks = marks.duplicate()
 
 
+## THE HAND-PAYING MODE FOR THE COMBAT TAXES (campaign 2026-12-09 r, fask
+## R4): the duel screen sets it as the seat declares attackers or blockers
+## — Options' `Choose mana by hand`, or Shift held on Done (GitHub issue
+## #24's switch, [method DuelScreen._wants_mana_by_hand]) — and the
+## engine then has the seat name the mana of every attack or block tax it
+## agrees to pay, marked card or not ([method DecisionAgent
+## .wants_mana_by_hand]). An SGManalink table's ops do not carry it.
+var mana_by_hand := false
+
+
+func wants_mana_by_hand() -> bool:
+	return mana_by_hand
+
+
 func wants_to_choose_mana(_game: MtgGame, _pid: int, source: CardInstance) -> bool:
 	return source != null and mana_marks.has(source.id)
 

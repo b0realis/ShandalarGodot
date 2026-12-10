@@ -291,4 +291,124 @@ static func position_score(game: MtgGame, pid: int, profile: AiProfile = null) -
 	var my_lands := me.battlefield.filter(func(i: CardInstance) -> bool: return i.is_land()).size()
 	var their_lands := them.battlefield.filter(func(i: CardInstance) -> bool: return i.is_land()).size()
 	score += (my_lands - their_lands) * W_LANDS
+	if profile != null:
+		score += board_terms_1997(game, pid, profile)
 	return score
+
+
+# --- the 1997 board-scoring terms (campaign 2026-12-09, A5) ---------------
+#
+# The 1997 combat-round scorer (`Ai.c:Ai_SimulateCombatRound`, described
+# in the project's decompilation notes: "life weighted by own creature
+# count, penalty for an empty board, per-colour mana value") had three
+# terms this evaluator did not. Each is an [AiProfile] weight that is 0.0 —
+# today's numbers exactly — until the Deck Lab measures it otherwise:
+# [member AiProfile.life_by_creatures], [member
+# AiProfile.empty_board_penalty], [member AiProfile.mana_by_color]. The
+# curve is 1997's own; the penalty's size and the colour valuation are
+# ours, because the notes give no usable formula for either. Every term
+# reads the battlefield and the life totals only.
+
+## 1997's creature curve for life, `M(n) = Σ_{k=1..n} (⌊24/k⌋ + 12)` (the
+## scorer counted `life × M / 8`), divided by M(2) = 60 so that a seat
+## with two creatures is worth its plain life: 0, 0.6, 1, 1.33, 1.63, 1.9,
+## 2.17 … for 0, 1, 2, 3, 4, 5, 6 creatures.
+static func life_curve(creatures: int) -> float:
+	var m := 0
+	for k in range(1, maxi(creatures, 0) + 1):
+		m += 24 / k + 12
+	return float(m) / LIFE_CURVE_BASE
+
+
+## M(2) of [method life_curve].
+const LIFE_CURVE_BASE := 60.0
+
+
+## [param life] as a seat with [param creatures] creatures counts it under
+## [param weight] (0: plain life; 1: 1997's curve; between: the blend).
+static func weighted_life(life: int, creatures: int, weight: float) -> float:
+	if weight == 0.0:
+		return float(life)
+	return float(life) * ((1.0 - weight) + weight * life_curve(creatures))
+
+
+## Creatures on [param pid]'s battlefield (phased-out ones are not there).
+static func creature_count(game: MtgGame, pid: int) -> int:
+	var n := 0
+	for inst in game.players[pid].battlefield:
+		if inst.is_creature() and not inst.phased_out:
+			n += 1
+	return n
+
+
+## A seat's MANA VALUED COLOUR BY COLOUR: for each colour (colourless
+## included) the sources [param pid] controls that make it, each worth less
+## than the one before — 1, 1/2, 1/3 … — so the first source of a colour
+## is worth the most and the sixth Forest little.
+static func color_mana(game: MtgGame, pid: int) -> float:
+	var value := 0.0
+	var counts := _color_sources(game, pid)
+	for colour in counts:
+		for k in range(1, int(counts[colour]) + 1):
+			value += 1.0 / float(k)
+	return value
+
+
+## What [param inst]'s own mana adds to its controller's [method
+## color_mana]: for each colour it makes, the share of the last source of
+## that colour (1 / how many sources make it). 0.0 for a permanent that
+## makes no mana.
+static func mana_share(game: MtgGame, inst: CardInstance) -> float:
+	var own := _colors_of(inst)
+	if own.is_empty():
+		return 0.0
+	var counts := _color_sources(game, inst.controller_id)
+	var value := 0.0
+	for colour in own:
+		value += 1.0 / float(maxi(int(counts.get(colour, 1)), 1))
+	return value
+
+
+## The three 1997 terms of [method position_score] for [param pid], on top
+## of its plain life lead: 0.0 with every weight at 0.0.
+static func board_terms_1997(game: MtgGame, pid: int, profile: AiProfile) -> float:
+	var foe := game.opponent_of(pid)
+	var score := 0.0
+	var w := profile.life_by_creatures
+	if w != 0.0 or profile.empty_board_penalty != 0.0:
+		var mine := creature_count(game, pid)
+		var theirs := creature_count(game, foe)
+		if w != 0.0:
+			var my_life := game.players[pid].life
+			var their_life := game.players[foe].life
+			score += W_LIFE * ((weighted_life(my_life, mine, w) - float(my_life))
+				- (weighted_life(their_life, theirs, w) - float(their_life)))
+		if mine == 0:
+			score -= profile.empty_board_penalty
+		if theirs == 0:
+			score += profile.empty_board_penalty
+	if profile.mana_by_color != 0.0:
+		score += profile.mana_by_color * (color_mana(game, pid) - color_mana(game, foe))
+	return score
+
+
+## Colour -> how many permanents of [param pid] make it.
+static func _color_sources(game: MtgGame, pid: int) -> Dictionary:
+	var counts: Dictionary = {}
+	for inst in game.players[pid].battlefield:
+		if inst.phased_out:
+			continue
+		for colour in _colors_of(inst):
+			counts[colour] = int(counts.get(colour, 0)) + 1
+	return counts
+
+
+## The colours (Mtg.ManaColor, colourless included) [param inst]'s live
+## mana abilities make.
+static func _colors_of(inst: CardInstance) -> Array:
+	var colours: Array = []
+	for ability in inst.cur_mana_abilities:
+		for pair in ability.produces:
+			if not colours.has(int(pair[0])):
+				colours.append(int(pair[0]))
+	return colours

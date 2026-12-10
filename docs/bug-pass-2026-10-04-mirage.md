@@ -115,8 +115,10 @@ Help's Heart of Bogardan and shared-reprint wording.
   the 31 "use the rules script of" an Ice Age, Homelands, Portal or Portal
   Second Age card, as Help and Pack 9's README say; the pack ZIP is built
   again.)
-- Energy Vortex's {X} is never activated by the AI (like Ventifact Bottle);
-  Preferred Selection's payment is never taken.
+- ~~Energy Vortex's {X} is never activated by the AI (like Ventifact Bottle);~~
+  Preferred Selection's payment is never taken. (2026-12-09: the AI feeds
+  Energy Vortex and charges Ventifact Bottle, `engine/ai/idle_cards.gd`
+  behind `wakes_idle_cards`, the rules and AI campaign.)
 - `tests/_hunt/h1/probe_h1_1.gd` expected an engine prompt for the Cobra's
   ransom; a screen action is the faithful model ("before that step").
 

@@ -212,13 +212,3 @@ static func _same(a: Variant, b: Variant) -> bool:
 				return false
 		return true
 	return a == b
-
-static func _version_less(left: String, right: String) -> bool:
-	var a := left.split(".")
-	var b := right.split(".")
-	for i in 3:
-		var av := int(a[i]) if i < a.size() else 0
-		var bv := int(b[i]) if i < b.size() else 0
-		if av != bv:
-			return av < bv
-	return false

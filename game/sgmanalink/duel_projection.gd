@@ -22,6 +22,10 @@ var _journal_serial := 0
 ## Pack 9 — Magnetic Web: local attacker id -> the local ids attacking
 ## with it drags in (SgDuelPresentation.attack_companions).
 var _attack_companions: Dictionary = {}
+## Rules campaign 2026-12-09 — Okk: the declaring seat's companion
+## requirements (SgDuelPresentation.companions), `{kind, holder, words,
+## met}` each in local ids ([method companion_refusal]).
+var _companions: Array = []
 ## Protocol 33: this seat's own "Choose the mana for its payments" marks,
 ## local id -> true, as the referee keeps them (`presentation.mana_marks`);
 ## the duel screen's tick and strip read them (SgDuelView.present).
@@ -225,6 +229,12 @@ func ingest(room: Dictionary) -> void:
 		var dragged: Array = []
 		for key in row[1]: dragged.append(local_id(key))
 		_attack_companions[local_id(row[0])] = dragged
+	_companions.clear()
+	for row in presentation.companions:
+		var met: Array = []
+		for key in row[3]: met.append(local_id(key))
+		_companions.append({"kind": String(row[0]), "holder": local_id(row[1]),
+			"words": String(row[2]), "met": met})
 	damage_pending.clear()
 	for row in presentation.packets:
 		var packet := DamagePacket.new()
@@ -468,6 +478,8 @@ func pass_priority(_pid: int) -> String:
 
 
 func declare_attackers(_pid: int, ids: Array, bands: Array = []) -> String:
+	var why := companion_refusal("attack", ids)
+	if why != "": return why
 	var members: Array = []
 	for band in bands: members.append(_handles_for(band))
 	return send({"op": "attack_bands", "cards": _handles_for(ids), "bands": members})
@@ -480,6 +492,8 @@ func _handles_for(ids: Array) -> Array:
 
 
 func declare_blockers(_pid: int, blocks: Dictionary) -> String:
+	var why := companion_refusal("block", blocks.keys())
+	if why != "": return why
 	var pairs: Array = []
 	for id in blocks:
 		for attacker in blocks[id]: pairs.append([handle(id), handle(attacker)])
@@ -665,6 +679,30 @@ func spell_announce_refusal(_pid: int, _inst: CardInstance, _x_value := 0, _mode
 
 func attack_refusal(card: CardInstance) -> String:
 	return "" if presentation.attackable.has(handle(card.id)) else "This creature cannot attack."
+
+
+## A declaration ([param kind] "attack" or "block", the local ids
+## [param declared]) one of whose creatures lacks its companion — Okk
+## without a creature of greater power beside it — refused HERE, before it
+## is sent, in the local engine's words (CombatDeclaration.attack_error /
+## block_error): "Okk can't block unless a creature with greater power also
+## blocks". The rows are the referee's (SgDuelPresentation.companions);
+## anything they do not cover the referee still judges. "" when none lacks.
+func companion_refusal(kind: String, declared: Array) -> String:
+	for row: Dictionary in _companions:
+		if row.kind != kind or not declared.has(row.holder): continue
+		var met := false
+		for id in row.met:
+			if declared.has(id) and id != row.holder:
+				met = true
+				break
+		if met: continue
+		var holder := find_instance(int(row.holder))
+		var holder_name := holder.data.card_name if holder != null else "This creature"
+		if kind == "attack":
+			return "%s can't attack unless %s also attacks" % [holder_name, row.words]
+		return "%s can't block unless %s also blocks" % [holder_name, row.words]
+	return ""
 
 
 func block_refusal(blocker: CardInstance, attacker: CardInstance) -> String:

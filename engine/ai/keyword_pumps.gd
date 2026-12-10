@@ -1,0 +1,391 @@
+extends RefCounted
+## THE KEYWORD PUMPS AND THE UNTAP TRICKS (campaign 1209r, fai A3,
+## duel-042; [member AiProfile.casts_keyword_tricks]).
+##
+## [member EffectIntent.pump_keywords] was read twice — Teleport's
+## "can't be blocked" in its own window and a self-pump's first strike —
+## and [method AiPlayer._find_pump_instant] wants a single +N/+M with
+## toughness, so Jump (target creature gains flying until end of turn) was
+## held as a combat trick ([method AiPlayer._is_held_instant]) that no
+## responder ever fired: a dead card in Sea Drake's hand, four of them. The
+## tap policy's note wrote the untap halves down as "left OUT": the mana
+## burst needed a two-step plan, the surprise blocker a read of their
+## attack. Both readings exist now, and this file is where they are asked.
+##
+## THE RULES THAT DECIDE THE MOMENT. A creature that gains flying (or
+## shadow, fear, "can't be blocked") AFTER blockers are declared stays
+## blocked (CR 509.1h): an evasion grant is cast BEFORE blocks — on our
+## attacker in our declare-attackers step, on our blocker (flying or reach,
+## to meet a flier) in theirs. First strike, trample and power change the
+## combat DAMAGE (CR 510, 702.7, 702.19) and are cast AFTER blocks, when
+## the block they beat is on the table. An untapped creature may block; a
+## tapped one may not (CR 509.1a), so an untap is a blocker in their
+## declare-attackers step.
+##
+## EVERY PRICE IS TRIED ON THE TABLE, not argued. The spell is cast on the
+## search journal with lent mana, resolved with nobody asked, and the
+## pilot's own combat readers are put to the game as it then stands —
+## [method AiPlayer._damage_through_blocks] and [method
+## AiPlayer._attack_risk] before blocks, [method SpellTiming.forecast]
+## through the declared combat after them — and everything is put back.
+## It is cast when it WINS THE GAME (the swing becomes lethal; their
+## lethal swing is stopped), or when what it wins in the combat is worth
+## the card ([method Evaluator.card_value], the window caster's own bar),
+## and never out of mana the reactive game holds for something dearer
+## ([method AiPlayer._held_reserve]'s 1.5x rule).
+##
+## THE MANA BURST ([method mana_burst]): an untap on our own tapped
+## permanent that makes two mana or more (a Sol Ring, a Mana Vault) is a
+## ritual, and is cast when it turns a spell in hand from unaffordable
+## into affordable — the rule [method AiPlayer._mana_spell_enables] reads
+## for a Dark Ritual. Untapping a land for {U} is net nothing and is not.
+##
+## "Tapping an attacker" is the tap policy's strongest reading and was
+## already built: [method AiPlayer._fire_tap_instant] taps their best
+## untapped creature at their upkeep, so it cannot attack this turn.
+##
+## Fair play: the hand read is our own, every other fact the public board
+## (docs/fair-play.md). Nothing here names a card; the shapes are
+## [EffectIntent]'s.
+
+const SPELL_TIMING := preload("res://engine/ai/spell_timing.gd")
+
+## The game, on the pilot's scale ([constant AiPlayer.LETHAL_WORTH]).
+const LETHAL := 1000.0
+
+## The keywords that decide whether a body can be blocked.
+const EVASION: Array[int] = [Mtg.Keyword.FLYING, Mtg.Keyword.UNBLOCKABLE,
+	Mtg.Keyword.SHADOW, Mtg.Keyword.FEAR]
+
+## The keywords that let a body block a flier.
+const SKY: Array[int] = [Mtg.Keyword.FLYING, Mtg.Keyword.REACH]
+
+
+## The arm in [method AiPlayer._respond_action]'s combat branch: one cast,
+## or "".
+static func respond(g: MtgGame, pilot) -> String:
+	if not pilot.profile.casts_keyword_tricks or not pilot.profile.holds_instants:
+		return ""
+	if g.combat.attackers.is_empty() or g.combat_damage_prevented or not g.stack.is_empty():
+		return ""
+	var ours: bool = g.active_player == pilot.pid
+	match g.current_step():
+		Mtg.Step.DECLARE_ATTACKERS:
+			return _evade(g, pilot) if ours else _meet(g, pilot)
+		Mtg.Step.DECLARE_BLOCKERS:
+			return _strike(g, pilot)
+	return ""
+
+
+# ------------------------------------------------------ before the blocks --
+
+## OUR ATTACK, BEFORE BLOCKS: an evasion grant on the attacker it frees.
+static func _evade(g: MtgGame, pilot) -> String:
+	var pid: int = pilot.pid
+	var foe: int = g.opponent_of(pid)
+	var attackers: Array[CardInstance] = []
+	for body in pilot._declared_attackers(g):
+		if body.controller_id == pid:
+			attackers.append(body)
+	var blockers: Array[CardInstance] = pilot._untapped_creatures(g, foe)
+	if attackers.is_empty() or blockers.is_empty():
+		return ""
+	var cards := _candidates(g, pilot, func(it: EffectIntent) -> bool:
+		return _grants_any(it, EVASION))
+	if cards.is_empty():
+		return ""
+	var life: int = g.players[foe].life
+	var now: int = pilot._damage_through_blocks(g, attackers, blockers, foe)
+	var best: CardInstance = null
+	var aim: CardInstance = null
+	var best_value := 0.0
+	for inst in cards:
+		for body in attackers:
+			var risk: float = pilot._attack_risk(g, body, blockers, foe)
+			if risk < 0.0:
+				continue   # nothing of theirs may block it anyway
+			var after: Variant = _tried(g, pilot, inst, [TargetRef.card(body)],
+				func() -> Dictionary:
+					var still: Array[CardInstance] = pilot._untapped_creatures(g, foe)
+					return {"through": pilot._damage_through_blocks(g, attackers, still, foe),
+						"risk": pilot._attack_risk(g, body, still, foe)})
+			if after == null:
+				continue
+			var through: int = int(after["through"])
+			var value: float = pilot._face_damage_value(g, through - now, foe) \
+				+ maxf(risk - maxf(float(after["risk"]), 0.0), 0.0)
+			if through >= life and now < life:
+				value += LETHAL
+			if value > best_value:
+				best = inst
+				aim = body
+				best_value = value
+	return _cast(g, pilot, best, aim, best_value, "%s gives %s evasion")
+
+
+## THEIR ATTACK, BEFORE BLOCKS: flying or reach on our creature to meet a
+## flier, or an untap on our tapped creature, when the block it opens kills
+## an attacker and lives — or stops their lethal swing.
+static func _meet(g: MtgGame, pilot) -> String:
+	var pid: int = pilot.pid
+	var foe: int = g.opponent_of(pid)
+	var attackers: Array[CardInstance] = []
+	for body in pilot._declared_attackers(g):
+		if body.controller_id == foe:
+			attackers.append(body)
+	if attackers.is_empty():
+		return ""
+	var cards := _candidates(g, pilot, func(it: EffectIntent) -> bool:
+		return _grants_any(it, SKY) or (it.untaps and it.target_spec != null))
+	if cards.is_empty():
+		return ""
+	var life: int = g.players[pid].life
+	var blockers: Array[CardInstance] = pilot._untapped_creatures(g, pid)
+	var now: int = pilot._damage_through_blocks(g, attackers, blockers, pid)
+	var best: CardInstance = null
+	var aim: CardInstance = null
+	var best_value := 0.0
+	for inst in cards:
+		var intent := EffectIntent.read(inst.data.spell_effects, inst.data.card_name)
+		for body in g.players[pid].battlefield:
+			if not body.is_creature():
+				continue
+			if intent.untaps and not _grants_any(intent, SKY):
+				if not body.tapped:
+					continue   # an untap stands up a TAPPED body
+			elif body.tapped or _has_any(body, SKY):
+				continue   # it cannot block, or it meets the flier already
+			if not intent.target_spec.is_legal(g, TargetRef.card(body), inst):
+				continue
+			# The attackers it could block already: the trick opens only
+			# the others.
+			var open := {}
+			if not body.tapped:
+				for attacker in attackers:
+					if CombatState.block_illegality(g, body, attacker, pid, true, pid) == "":
+						open[attacker.id] = true
+			var after: Variant = _tried(g, pilot, inst, [TargetRef.card(body)],
+				func() -> Dictionary:
+					var stand: Array[CardInstance] = pilot._untapped_creatures(g, pid)
+					return {"through": pilot._damage_through_blocks(g, attackers, stand, pid),
+						"wins": _wins(g, pilot, body, attackers, open)})
+			if after == null:
+				continue
+			var value := float(after["wins"])
+			if now >= life and int(after["through"]) < life:
+				value += LETHAL
+			if value > best_value:
+				best = inst
+				aim = body
+				best_value = value
+	return _cast(g, pilot, best, aim, best_value, "%s readies %s to block")
+
+
+## The worth of the best attacker [param body] could block, kill and
+## survive, as the table stands — 0.0 when it can win no such block. The
+## attackers in [param skip] (ids) it could block before are not asked.
+static func _wins(g: MtgGame, pilot, body: CardInstance, attackers: Array[CardInstance],
+		skip: Dictionary) -> float:
+	if body.tapped:
+		return 0.0
+	var best := 0.0
+	for attacker in attackers:
+		if skip.has(attacker.id):
+			continue
+		if CombatState.block_illegality(g, body, attacker, pilot.pid, true, pilot.pid) != "":
+			continue
+		if pilot._dies_to(g, attacker, body) and not pilot._dies_to(g, body, attacker):
+			best = maxf(best, Evaluator.permanent_value(attacker, pilot.profile))
+	return best
+
+
+# ------------------------------------------------------- after the blocks --
+
+## EITHER SIDE'S COMBAT, AFTER BLOCKS: first strike, trample or power on a
+## body of ours in the combat, through the declared combat.
+static func _strike(g: MtgGame, pilot) -> String:
+	var pid: int = pilot.pid
+	var cards := _candidates(g, pilot, func(it: EffectIntent) -> bool:
+		return it.pumps and not it.pump_keywords.is_empty() and not it.pump_self)
+	if cards.is_empty():
+		return ""
+	var bodies: Array[CardInstance] = []
+	for body in g.all_battlefield():
+		if body.controller_id != pid or not body.is_creature():
+			continue
+		if g.combat.attackers.has(body.id) or g.combat.blocks.has(body.id):
+			bodies.append(body)
+	if bodies.is_empty():
+		return ""
+	var base: Dictionary = SPELL_TIMING.combat_baseline(g, pilot)
+	var best: CardInstance = null
+	var aim: CardInstance = null
+	var best_value := 0.0
+	for inst in cards:
+		var intent := EffectIntent.read(inst.data.spell_effects, inst.data.card_name)
+		for body in bodies:
+			if intent.target_spec == null \
+					or not intent.target_spec.is_legal(g, TargetRef.card(body), inst):
+				continue
+			var seen: Dictionary = SPELL_TIMING.forecast(g, pilot, inst,
+				[TargetRef.card(body)], 0, 0, true)
+			if seen.is_empty() or int(seen["end"]) < 0:
+				continue
+			var value := float(seen["swing"]) - float(base["swing"])
+			if int(seen["end"]) > 0 and int(base["end"]) <= 0:
+				value += LETHAL
+			if int(base["end"]) < 0:
+				value += LETHAL   # their lethal swing, stopped
+			if value > best_value:
+				best = inst
+				aim = body
+				best_value = value
+	return _cast(g, pilot, best, aim, best_value, "%s wins the combat for %s")
+
+
+# ---------------------------------------------------------- the mana burst --
+
+## THE MANA BURST, for the tap policy's main-phase sizing ([method
+## AiPlayer._size_tap]): an untap on a tapped permanent of OURS that makes
+## two mana or more, when the mana it stands back up turns a spell in hand
+## from unaffordable into affordable. `{x, targets, value}`, or `{}`.
+static func mana_burst(g: MtgGame, pilot, inst: CardInstance, intent: EffectIntent) -> Dictionary:
+	if not pilot.profile.casts_keyword_tricks or not intent.untaps \
+			or intent.target_spec == null:
+		return {}
+	var pid: int = pilot.pid
+	if g.active_player != pid or not (g.current_step() in [Mtg.Step.MAIN1, Mtg.Step.MAIN2]):
+		return {}
+	var source: CardInstance = null
+	var made := 1
+	for perm in g.players[pid].battlefield:
+		if not perm.tapped or perm.cur_mana_abilities.is_empty():
+			continue
+		var output := 0   # the most one activation makes (a Birds' five are five choices of one)
+		for ability in perm.cur_mana_abilities:
+			var once := 0
+			for pair in ability.produces:
+				once += int(pair[1])
+			output = maxi(output, once)
+		if output <= made:
+			continue
+		if not intent.target_spec.is_legal(g, TargetRef.card(perm), inst):
+			continue
+		source = perm
+		made = output
+	if source == null:
+		return {}
+	var available := 0
+	for s in pilot._mana_sources(g):
+		available += int(s[3])
+	var after := available - inst.data.cost.mana_value() + made
+	var enabled := 0.0
+	for other in g.players[pid].hand:
+		if other == inst or other.is_land() or pilot._is_reactive(other.data):
+			continue
+		if pilot._cast_gate(g, other) != "":
+			continue
+		var mv: int = other.data.cost.mana_value() + g.spell_surcharge(pid, other.data)
+		if mv > available and mv <= after:
+			enabled = maxf(enabled, Evaluator.card_value(other.data))
+	if enabled < 3.0:
+		return {}
+	return {"x": 0, "targets": [TargetRef.card(source)], "value": enabled * 0.5 + 1.0}
+
+
+# ---------------------------------------------------------------- helpers --
+
+## The instant-speed cards in our hand [param want] accepts, castable now
+## and payable from the mana on the table. A card whose own rider names a
+## window (Teleport) is [method AiPlayer._cast_in_window]'s.
+static func _candidates(g: MtgGame, pilot, want: Callable) -> Array[CardInstance]:
+	var out: Array[CardInstance] = []
+	var pid: int = pilot.pid
+	var sources: Array = []
+	var looked := false
+	for inst in g.players[pid].hand:
+		if inst.is_land() or inst.data.cast_condition.is_valid():
+			continue
+		if not inst.is_type(Mtg.CardType.INSTANT) \
+				and not (pilot.profile.forecasts_tactics and g.casts_at_instant_speed(pid, inst)):
+			continue
+		if pilot._choice_modal(inst.data) or pilot._refused.has(str(inst.id)) \
+				or pilot._cast_gate(g, inst) != "":
+			continue
+		var intent := EffectIntent.read(inst.data.spell_effects, inst.data.card_name)
+		if not want.call(intent):
+			continue
+		if not looked:
+			sources = pilot._mana_sources(g)
+			looked = true
+		var surcharge: int = g.spell_surcharge(pid, inst.data)
+		if pilot._plan_taps_from(sources, inst.data.cost, surcharge,
+				g.mana_usage_keys(inst.data, inst)).is_empty() \
+				and not pilot._free_at(inst.data.cost, surcharge):
+			continue
+		out.append(inst)
+	return out
+
+
+static func _grants_any(intent: EffectIntent, keywords: Array[int]) -> bool:
+	for keyword in keywords:
+		if intent.pump_keywords.has(keyword):
+			return true
+	return false
+
+
+static func _has_any(body: CardInstance, keywords: Array[int]) -> bool:
+	for keyword in keywords:
+		if body.has_keyword(keyword):
+			return true
+	return false
+
+
+## Cast [param inst] at [param targets] on the search journal — the mana
+## lent, the stack resolved with nobody asked — call [param read] on the
+## table as it then stands, and put everything back. null when the engine
+## refuses the cast or the stack does not settle. The pattern of
+## [method SpellTiming.forecast].
+static func _tried(g: MtgGame, pilot, inst: CardInstance, targets: Array,
+		read: Callable) -> Variant:
+	var pid: int = pilot.pid
+	var nested := g.undo_log != null
+	var mark := g.make_mark()
+	g._rec_turn()
+	g._rec(g, &"agents")
+	g.agents = [DecisionAgent.new(), DecisionAgent.new()]   # nobody is asked
+	for color in SPELL_TIMING._COLORS:
+		g.players[pid].mana_pool.add(color, 60)
+	var depth := g.stack.size()
+	var result: Variant = null
+	if g.cast_spell(pid, inst, targets, 0, 0) == "":
+		var guard := 0
+		var stuck := false
+		while g.stack.size() > depth and not g.game_over and guard < 60:
+			if g.pass_priority(g.priority_player) != "":
+				stuck = true
+				break
+			guard += 1
+		if not stuck and not g.game_over and g.stack.size() <= depth:
+			result = read.call()
+	g.unmake_to(mark)
+	if not nested:
+		g.end_search()
+	return result
+
+
+## The cast, when [param value] pays for the card and the reactive game's
+## held mana allows it; "" otherwise.
+static func _cast(g: MtgGame, pilot, inst: CardInstance, aim: CardInstance,
+		value: float, verb: String) -> String:
+	if inst == null or aim == null or value < Evaluator.card_value(inst.data):
+		return ""
+	var reserve: Dictionary = pilot._held_reserve(g)
+	if not reserve.is_empty() and int(reserve.get("for", -1)) != inst.id \
+			and value < float(reserve["value"]) * 1.5 \
+			and pilot._plan_taps_from(pilot._mana_sources(g),
+				pilot._combined_cost(inst.data.cost, reserve["cost"]),
+				g.spell_surcharge(pilot.pid, inst.data)).is_empty():
+		return ""
+	return pilot._cast_response(g, inst, [TargetRef.card(aim)], 0,
+		verb % [inst.data.card_name, aim.data.card_name])

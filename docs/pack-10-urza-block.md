@@ -421,9 +421,9 @@ green-white v black-red +13.0 ± 13.5) used the old control, which moved one
 or two games in a hundred, so they are indicative only.
 
 **Known AI limits** (rules complete; the AI simply does not use these
-well): Fend Off is only cycled, never cast as a combat trick; Outmaneuver
-is never cast and Okk never blocks (the combat planner reads neither, nor
-Defensive Formation's gang blocks, Wall of Glare, Taunting Elf, Viashino
+well): Fend Off is only cycled, never cast as a combat trick; ~~Outmaneuver
+is never cast and~~ Okk never blocks (the combat planner reads neither, nor
+Defensive Formation's gang blocks, ~~Wall of Glare,~~ Taunting Elf, Viashino
 Bey, Angel's Trumpet, Crawlspace, Walking Sponge, Thorn Elemental or the
 block pumps); Serra's Hymn's prevention is never split between creatures;
 Donate gives away only a permanent that hurts its controller (the Tricks
@@ -438,7 +438,7 @@ generic one; Reprocess eats only what its own hint names; Last-Ditch Effort
 is never a combat response; Show and Tell prices the opponent's choice as
 an average permanent and Ill-Gotten Gains their unseen cards as average
 cards; echo is priced against this turn's cast only; Witch Engine, Goblin
-Welder, Soul Sculptor, Temporal Adept, King Crab, Carrion Beetles, Thran
+Welder, Soul Sculptor, ~~Temporal Adept, King Crab,~~ Carrion Beetles, Thran
 Weaponry, Extruder, Mana Leech and Argothian Elder are never activated;
 Molten Hydra, Pyromancy and the X of Chimeric Staff and Citanul Flute are
 not sized; the sacrifice outlets (Greater Good, Phyrexian Ghoul, Bloodshot
@@ -446,26 +446,46 @@ Cyclops, Barrin, Martyr's Cause, Plaguelord; Tinker, Crop Rotation and
 Raze's costs) take the generic pick, and Storage Matrix, Thran Turbine,
 Smokestack, Powder Keg's fuse, Body Snatcher, Karmic Guide, Academy Rector,
 Iridescent Drake, Goblin Lackey, Hidden Stag and Argothian Wurm answer
-with the card's defaults.
+with the card's defaults. (2026-12-09, the rules and AI campaign:
+Outmaneuver is cast with the smallest X that makes the swing lethal, once
+blockers are declared, lethal only (`IdleCards.outmaneuver`, from
+`UrzaSpells.respond`); Temporal Adept and King Crab return the opponent's
+best nonland permanent at their end step, or their best untapped blocker
+before our attack, never our own (`engine/ai/idle_cards.gd`) — both behind
+`wakes_idle_cards`, on at every rung, though the Apprentice, which holds
+no instants, makes only the main-phase return; Wall of Glare blocks several attackers
+when that pays, `blocks_several`, every rung, `engine/ai/multi_blocks.gd`.)
 
 ## Known engine limits
 
-- A "from anywhere" listener among a sweep's victims hears the ones moved
-  before it: a mass removal moves its victims one at a time, so a Planar
-  Void destroyed by Tranquility with other enchantments exiles the ones
-  processed before it (CR 603.10 says only objects present after the
-  event see it).
-- `MtgGame.add_static_damage_effect` writes `points` 0, so every static
-  prevention entry prevents the whole event; Urza's Armor's "prevent 1" is
-  built as a replacement entry instead, and the AI's burn forecast reads
-  any static entry as "no damage".
-- Contamination overwrites Hall of Gemstone's color: the land's
-  controller is not offered the order with Hall applied last (CR 616.1),
-  as it is for Deep Water.
-- Over SGManalink, Okk's restriction is judged only by the referee: a
-  networked seat may declare Okk alone and is refused, with the reason.
-- Veiled Serpent's granted Island clause is exact, but its refusal reads
-  as a plain "can't attack" without naming the Island.
+All five limits this section listed were lifted on 2026-12-09 (the rules
+and AI campaign; `docs/ROADMAP.md`, "Engine simplifications still to
+lift"):
+
+- ~~A "from anywhere" listener among a sweep's victims hears the ones moved
+  before it~~: the battlefield door's arrivals are announced once the
+  departure batch is released, after the last victim has moved, so a
+  listener that leaves in the same event hears none of them and one that
+  stays hears all — a Planar Void destroyed by Tranquility with other
+  enchantments exiles nothing (CR 603.6c: "from anywhere" is never a
+  leaves-the-battlefield trigger, so it does not look back; CR 603.10).
+- ~~`MtgGame.add_static_damage_effect` writes `points` 0~~: a static entry
+  keeps its points as a per-event amount, never used up; Urza's Armor is
+  a plain prevention entry of 1, and the AI's forecasts read it through
+  `predict_damage`.
+- ~~Contamination overwrites Hall of Gemstone's color~~: Hall writes its
+  color on the land (`ManaAbility.recolor_land_mana`) and the land offers
+  one mana ability per final color it can reach, as for Deep Water — the
+  CR 616.1 order is the ability tapped. Left: a Piracy seat tapping a land
+  whose only route to Hall's color is its controller's Deep Water gets
+  the land's own mana.
+- ~~Over SGManalink, Okk's restriction is judged only by the referee~~: a
+  declaring seat's view carries the companion rules
+  (`presentation.companions`, protocol 35), so the guest's screen refuses
+  a lone Okk before sending, in the local words.
+- ~~Veiled Serpent's refusal reads as a plain "can't attack"~~: it names
+  the Island ("can't attack unless the defending player controls an
+  Island"), as Sea Serpent's printed clause does.
 
 ## Verification
 

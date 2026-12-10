@@ -1151,6 +1151,7 @@ var licid_base: CardData = null
 func as_licid(activation_cost: String, end_cost: String, steals := false) -> CardData:
 	var effect := LicidEffect.new()
 	effect.target_spec = TargetSpec.creature("target creature")
+	effect.end_cost = ManaCost.parse(end_cost)
 	effect.with_ai_role(&"licid", {"steals": steals, "end_cost": end_cost})
 	var ability := ActivatedAbility.new(activation_cost, true, [effect],
 		("%s, {T}: This creature loses this ability and becomes an Aura enchantment "
@@ -1166,8 +1167,12 @@ func as_licid(activation_cost: String, end_cost: String, steals := false) -> Car
 ## (an illegal one counters the ability, CR 608.2b: the licid stays a
 ## tapped creature); a licid that left the battlefield — or left and came
 ## back, a new object (CR 400.7) — is not the one the ability names, and
-## nothing happens.
+## nothing happens. [member end_cost] is THIS ability's "You may pay {end}
+## to end this effect" (rules campaign 2026-12-09): the effect it makes is
+## ended by that cost, whatever the licid's text says by then (CR 116.2c).
 class LicidEffect extends EffectBase:
+	var end_cost: ManaCost = null
+
 	func resolve(game: MtgGame, source: CardInstance, _controller: int,
 			target: TargetRef, _x_value: int = 0) -> void:
 		if target == null or target.is_player or source == null:
@@ -1175,7 +1180,7 @@ class LicidEffect extends EffectBase:
 		if int(game.cost_paid("_source_timestamp", source.layer_timestamp)) \
 				!= source.layer_timestamp:
 			return
-		game.become_licid_aura(source, game.find_instance(target.instance_id))
+		game.become_licid_aura(source, game.find_instance(target.instance_id), end_cost)
 
 	func describe() -> String:
 		return "becomes an Aura enchantment attached to target creature"

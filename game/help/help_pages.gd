@@ -382,6 +382,8 @@ static func _page_casting() -> Dictionary:
 		_text("Choose mana by hand, in Options, makes a single click on a spell or ability wait for the mana you choose, as in 1997, even when your mana pool could pay: tap lands, or click a color in your mana pool to pay with one of its mana (double-click the color for all of it, or right-click the pool for Spend 1 mana). A double-click on the card still pays automatically. Without the switch, mana already in your pool pays first. Shift+click a spell or ability to choose its mana once, whatever the switch says. Both work at a LAN table too."),
 		_text("While a spell waits for its mana, clicking a dual land, Birds of Paradise or City of Brass taps it for the color the cost still needs; you are asked only when the choice is really yours. Fellwar Stone and Reflecting Pool make the color the cost still needs too, and so does automatic mana payment; a Stone or Pool you marked Don't auto tap this card asks for its color whenever you tap it."),
 		_text("Don't auto tap this card, on a card's right-click menu, keeps that mana source out of automatic mana payment until you choose it again; you can still tap the card yourself. The button with a struck-through tap arrow under the large card shows which of your cards wear the mark."),
+		_heading("Pay for attacker, Pay for blocker"),
+		_text("When a card such as Propaganda, Elephant Grass or Koskun Falls makes a creature's attack or block cost something, the game asks about each such creature, in the 1997 words: \"Grizzly Bears can't attack unless its controller pays {3}. Pay for attacker?\" No leaves that creature out and the rest of your attack (or blocks) stands; Yes pays. You choose the mana yourself when Choose mana by hand is on, when you hold Shift as you press Done, or when the card asking for it wears Choose the mana for its payments; otherwise the game pays as it does for a spell. A creature whose cost can no longer be paid stays out without a question."),
 		_text("Choose the mana for its payments, on the right-click menu of a card that asks for mana while it resolves (Mana Vault's upkeep, echo, cumulative upkeep, an opponent's Nether Void), lets you pick which of your cards pay it, one at a time, with Tap the rest for me as the last choice. Without the mark the game pays automatically, as before. The same button under the large card shows it as a tap arrow on a pale blue disc. It works at a LAN table too."),
 		_heading("Targets are checked again"),
 		_text("A spell or ability with no legal targets left does not resolve. A creature with protection can make a matching colored target illegal. Not all effects target: an effect that affects all creatures can still affect protected ones."),
@@ -415,7 +417,7 @@ static func _page_damage() -> Dictionary:
 		_text("With Damage prevention step enabled, damage waits for prevention, healing and redirection. A regeneration window follows for creatures that would still be destroyed. Use regeneration there when the prompt asks for it."),
 		_text("Reverse Damage protects you, not a creature. Jade Monolith can save a creature by redirecting its damage to you. In the classic window, Simulacrum and Reverse Polarity also recover damage from that window as it actually reaches you; prevented or redirected-away damage earns no life. In modern rules they count only damage already dealt when they resolve."),
 		_heading("When two effects change the same damage"),
-		_text("A Lightning Bolt aimed at you with your Forethought Amulet and an opponent's Furnace of Rath on the table: the Amulet first makes it 2 and the Furnace doubles that to 4; the Furnace first makes it 6 and the Amulet brings it down to 2. Under modern rules, when a spell or ability would deal such damage to you or your creature, you choose which applies first and the rest apply to the result. With Fixed order for damage effects on (the 1997 rules), nobody is asked, and whatever increases the damage applies after everything else."),
+		_text("A Lightning Bolt aimed at you with your Forethought Amulet and an opponent's Furnace of Rath on the table: the Amulet first makes it 2 and the Furnace doubles that to 4; the Furnace first makes it 6 and the Amulet brings it down to 2. Under modern rules, when a spell, an ability or combat would deal such damage to you or your creature, you choose which applies first and the rest apply to the result; in combat the damage waits for your answer. With Fixed order for damage effects on (the 1997 rules), nobody is asked, and whatever increases the damage applies after everything else."),
 		_heading("Read your active protection"),
 		_text("A small shield on a player's portrait shows active damage effects. Click it for the source, what the effect does and its duration. The list updates as shields are used or expire, including online. Eye for an Eye mirrors damage; it does not prevent your damage."),
 		_heading("What regeneration cannot save"),
@@ -1376,7 +1378,10 @@ static func _page_icons_combat_bar() -> Dictionary:
 			+ "deals its damage, all at exactly the same time.",
 		"Damage Dealing, Part 3: End of Combat. Anything that happens "
 			+ "'at end of combat' takes place, the survivors go home, and "
-			+ "your Main Post-Combat sub-phase begins.",
+			+ "your Main Post-Combat sub-phase begins. Under modern rules "
+			+ "each such effect waits on the Spell Chain first, and either "
+			+ "player may answer it (End-of-turn effects happen at once, in "
+			+ "the rules options).",
 	]
 	var entries: Array = []
 	for slot in CombatBar.TOOLTIPS.size():

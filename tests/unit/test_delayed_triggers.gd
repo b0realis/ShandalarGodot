@@ -311,6 +311,7 @@ func test_an_end_step_doom_still_destroys_the_object_it_named() -> void:
 	assert_ok(g.activate_ability(0, launcher, 0, [TargetRef.player(1)]))
 	resolve_stack()
 	advance_to_step(Mtg.Step.END)
+	resolve_stack()   # the doom is a delayed trigger on the stack (2026-12-09)
 	assert_eq(launcher.zone, Mtg.Zone.GRAVEYARD)
 
 

@@ -722,8 +722,8 @@ static func inspect(path: String, art_trusted := false) -> Dictionary:
 				or int(one.get("published_printings", -1)) != int(expected[1]):
 			return _refusal("its %s checklist has the wrong counts" % code)
 		var local := {}
-		for value in names_in_set:
-			var card_name := String(value)
+		for value: Variant in names_in_set:
+			var card_name: String = value if value is String else ""
 			if card_name == "" or local.has(card_name):
 				return _refusal("its %s checklist has an invalid name" % code)
 			local[card_name] = true
@@ -738,8 +738,10 @@ static func inspect(path: String, art_trusted := false) -> Dictionary:
 	for row in cards:
 		if not (row is Dictionary):
 			return _refusal("one of its Pack 1 card entries is invalid")
-		var card_name := String(row.get("name", ""))
-		var code := String(row.get("set", ""))
+		var name_value: Variant = row.get("name", "")
+		var set_value: Variant = row.get("set", "")
+		var card_name: String = name_value if name_value is String else ""
+		var code: String = set_value if set_value is String else ""
 		var pair := code + "|" + card_name
 		if card_name == "" or not EXPECTED_SET_COUNTS.has(code) \
 				or not catalog_pairs.has(pair):

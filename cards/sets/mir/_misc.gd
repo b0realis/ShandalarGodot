@@ -568,24 +568,12 @@ static func _hall_hint(g: MtgGame, pid: int) -> int:
 ## "Instead of any other COLOR": only coloured mana changes — a Mishra's
 ## Factory's {C} ability is left as it is, and a Karoo's {C}{U} makes
 ## {C}{R}, not {R}{R} (ManaAbility.forcing_color's colours-only mode; CR
-## 105.1/105.2c — colourless is not a colour).
+## 105.1/105.2c — colourless is not a colour). Written as the land's
+## recolour (ManaAbility.recolor_land_mana) for the continuous pipeline's
+## land pass to apply, so a Contamination or Deep Water beside it is
+## ORDERED with it (CR 616.1 — rules campaign 2026-12-09) instead of
+## overwriting it: the land offers both colours.
 static func _hall_lands(g: MtgGame, _s: CardInstance, color: int) -> void:
 	for land in g.all_battlefield():
-		if not land.is_land():
-			continue
-		var out: Array[ManaAbility] = []
-		for ability in land.cur_mana_abilities:
-			if ability.taps_source and _makes_color(ability):
-				out.append(ability.forcing_color(color, false, true))
-			else:
-				out.append(ability)
-		land.cur_mana_abilities = out
-
-
-static func _makes_color(ability: ManaAbility) -> bool:
-	if ability.dynamic_color.is_valid() or ability.color_options.is_valid():
-		return true
-	for pair in ability.produces:
-		if int(pair[0]) != Mtg.ManaColor.C:
-			return true
-	return false
+		if land.is_land():
+			ManaAbility.recolor_land_mana(land, color)

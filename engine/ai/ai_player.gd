@@ -1310,6 +1310,7 @@ func _try_cast_best(game: MtgGame) -> String:
 		# dormant Opals our spell wakes, the echo it commits next upkeep to
 		# (urza_spells.gd `cast_adjustment`).
 		value += URZA_SPELLS.cast_adjustment(game, self, inst, sources)
+		value += IDLE_CARDS.cast_adjustment(game, self, inst)   # a Sliver lord's grant to both tables (A6)
 		value -= OWN_GOAL.stretch_charge(game, self, inst)   # a rung that does not mind the Rack (own_goal.gd, 2026-11-27)
 		if profile.forecasts_tactics and _aims_at_own_fragile(game, targets):
 			continue   # our own Skulking Ghost would be sacrificed (Pack 8)
@@ -2938,6 +2939,7 @@ const PORTAL_TACTICS := preload("res://engine/ai/portal_tactics.gd")
 const MIRAGE_TACTICS := preload("res://engine/ai/mirage_tactics.gd")
 const TEMPEST_SPELLS := preload("res://engine/ai/tempest_spells.gd")
 const URZA_SPELLS := preload("res://engine/ai/urza_spells.gd")
+const IDLE_CARDS := preload("res://engine/ai/idle_cards.gd")
 const CARD_COMBOS := preload("res://engine/ai/card_combos.gd")
 const OWN_GOAL := preload("res://engine/ai/own_goal.gd")
 const SPELL_TIMING := preload("res://engine/ai/spell_timing.gd")
@@ -3134,7 +3136,7 @@ func _ability_available(game: MtgGame, inst: CardInstance, index: int,
 		return false   # refused this step already — do not pay for it twice
 	if runaway_guard and inst.ability_uses_at(index) >= GUARD_ABILITY_CAP:
 		return false   # THE RUNAWAY GUARD's count (2026-10-19)
-	if ability.cost.has_x and (not priced_sacrifice or (inst.data.card_name not in ["Ice Cauldron", "Chromatic Armor", "Runed Arch"] and not HOMELANDS_TACTICS.sizes_x(self, ability) and not ALLIANCES_TACTICS.sizes_x(self, ability) and not OWN_GOAL.sizes_x(self, ability))):
+	if ability.cost.has_x and (not priced_sacrifice or (inst.data.card_name not in ["Ice Cauldron", "Chromatic Armor", "Runed Arch"] and not HOMELANDS_TACTICS.sizes_x(self, ability) and not ALLIANCES_TACTICS.sizes_x(self, ability) and not OWN_GOAL.sizes_x(self, ability) and not IDLE_CARDS.sizes_x(self, ability))):
 		return false   # Only explicitly sized X policies may spend mana.
 	if ability.library_exile_cost > game.players[pid].library.size(): return false
 	if profile.forecasts_tactics and ability.library_exile_cost > 0 and game.players[pid].library.size() <= ability.library_exile_cost + 3: return false
@@ -3189,7 +3191,10 @@ func _ability_available(game: MtgGame, inst: CardInstance, index: int,
 	if ability.exile_cost or ability.exile_filter.is_valid():
 		return false
 	if ability.random_discard_cost > 0 or ability.discard_cost > 0:
-		if inst.data.script_set not in ["fem", "ice"] or not priced_sacrifice or not profile.plays_engines \
+		# ...and a Pack 8–10 card's under [member AiProfile.wakes_idle_cards]
+		# (idle_cards.gd `pays_discard`, A6 2026-12-09).
+		if (inst.data.script_set not in ["fem", "ice"] and not IDLE_CARDS.pays_discard(game, self, inst, ability)) \
+				or not priced_sacrifice or not profile.plays_engines \
 				or game.players[pid].hand.size() < ability.random_discard_cost + ability.discard_cost:
 			return false
 		if ability.discard_filter.is_valid():
@@ -3233,6 +3238,7 @@ func _ability_available(game: MtgGame, inst: CardInstance, index: int,
 			and not ability.has_life_cost() and ability.max_per_turn <= 0 \
 			and not sacrifices and ability.object_costs.is_empty() \
 			and ability.counter_cost_kind == "" and ability.tap_permanent_count == 0 \
+			and not IDLE_CARDS.spends_cards(game, self, inst, ability) \
 			and inst.data.card_name != "Blinking Spirit" \
 			and not (profile.forecasts_tactics and not ability.effects.is_empty() and ability.effects[0].ai_role == &"attack_once" and not inst.cur_can_attack_with_defender) \
 			and not (profile.forecasts_tactics and COMBAT_READS.evasion_line(ability.text)) \
@@ -3340,7 +3346,9 @@ func _ability_option(game: MtgGame, inst: CardInstance, index: int, moment: int)
 	var ability: ActivatedAbility = inst.cur_activated_abilities[index]
 	var intent := EffectIntent.read(ability.effects, inst.data.card_name)
 	var tactical := EffectIntent.tactical_effect(ability.effects) if profile.uses_tactical_effects else null
-	var expansion: Variant = FALLEN_EMPIRES_TACTICS.option(game, self, inst, index, Moment.keys()[moment])
+	var expansion: Variant = IDLE_CARDS.option(game, self, inst, index, Moment.keys()[moment])   # Pack 8–10 idle cards (A6)
+	if expansion == null:
+		expansion = FALLEN_EMPIRES_TACTICS.option(game, self, inst, index, Moment.keys()[moment])
 	if expansion == null:
 		expansion = ICE_AGE_TACTICS.option(game, self, inst, index, Moment.keys()[moment])
 	if expansion == null:
@@ -6339,7 +6347,34 @@ func _holds_x_burn(game: MtgGame, max_x: int) -> bool:
 		return false
 	if game.turn_number >= profile.holds_x_burn * 2:
 		return false
+	# THE DECK'S OWN X SPELLS (campaign 1209r, fai A1, [member
+	# AiProfile.counts_own_x_burn]): a deck whose X burn is the majority of
+	# its ways to kill a creature has nothing else coming for the small
+	# bodies, so it holds nothing ([code]x_burn_reads.gd[/code]).
+	if profile.counts_own_x_burn and _x_burn_is_the_removal(game):
+		return false
 	return not _in_danger(game)
+
+
+const X_BURN_READS := preload("res://engine/ai/x_burn_reads.gd")
+
+## [method _x_burn_is_the_removal]'s census of our own list, and the
+## list's hash it was taken of (the list grows only when a card comes in
+## from outside the game). Ints only — never a CardData.
+var _x_census: Dictionary = {}
+var _x_census_key := 0
+
+
+## Are the X burn spells of OUR OWN registered list the majority of its
+## creature answers ([code]x_burn_reads.gd[/code])? Our decklist only —
+## public to this seat, never the library's order (docs/fair-play.md).
+func _x_burn_is_the_removal(game: MtgGame) -> bool:
+	var names: Array = game.players[pid].deck_names
+	var key := names.hash()
+	if _x_census.is_empty() or key != _x_census_key:
+		_x_census = X_BURN_READS.census(names)
+		_x_census_key = key
+	return X_BURN_READS.x_is_the_removal(_x_census)
 
 
 ## THE TWO BURN SPELLS THAT KILL TOGETHER (2026-09-10, [member
@@ -6690,17 +6725,21 @@ func _blast_price(game: MtgGame, n: int) -> float:
 #    main phase. `_tap_denies_something` refuses lands outright.
 #  * UNTAPPING our own land as a mana burst. Twiddle costs {U} to untap
 #    one land: net zero mana and a card gone. It is only a ritual on a
-#    permanent that makes two or more (a Sol Ring, a Basalt Monolith), and
-#    that is a two-step plan — untap, then spend it on something — which a
-#    one-ply heuristic has no way to represent. Roadmap, M4 phase 3.
-#  * UNTAPPING our own attacker after combat for a surprise block. Real,
-#    but it needs a read of THEIR attack that this AI only performs once
-#    blockers are being declared, by which time our untap has passed.
+#    permanent that makes two or more (a Sol Ring, a Mana Vault) — and
+#    since campaign 1209r (fai A3, [member AiProfile.casts_keyword_tricks])
+#    that one IS read: `keyword_pumps.gd` `mana_burst`, asked first in
+#    [method _size_tap], when the mana pays for a spell in hand.
+#  * UNTAPPING our own creature for a surprise block — since campaign
+#    1209r (the same knob) read in THEIR declare-attackers step, once the
+#    attack is on the table and before blocks: `keyword_pumps.gd` `_meet`.
 
 ## The worth a tap has to clear to be worth a whole CARD: a 2/2's board
 ## value ([method Evaluator.permanent_value] of a 2/2 is 4.0). A Twiddle
 ## on a Merfolk of the Pearl Trident is a Twiddle thrown away.
 const TAP_CARD_BAR := 4.0
+
+## The keyword pumps and the untap tricks (campaign 1209r, fai A3).
+const KEYWORD_PUMPS := preload("res://engine/ai/keyword_pumps.gd")
 
 
 ## Would tapping [param inst] actually cost its controller something this
@@ -6722,6 +6761,13 @@ func _tap_denies_something(game: MtgGame, inst: CardInstance) -> bool:
 ## [method _fire_tap_instant] has the stronger reading.
 func _size_tap(game: MtgGame, inst: CardInstance, intent: EffectIntent,
 		max_x: int, mode: int) -> Dictionary:
+	# THE MANA BURST (campaign 1209r, fai A3, [member
+	# AiProfile.casts_keyword_tricks]): an untap on our own tapped Sol Ring
+	# or Mana Vault is a ritual when it pays for a spell in hand
+	# ([code]keyword_pumps.gd[/code] `mana_burst`); `{}` with the knob off.
+	var burst: Dictionary = KEYWORD_PUMPS.mana_burst(game, self, inst, intent)
+	if not burst.is_empty():
+		return burst
 	if game.current_step() != Mtg.Step.MAIN1 or not _has_attackers(game):
 		return {}
 	# "Tap X target creatures": buy exactly as many as there are blockers
@@ -7276,6 +7322,11 @@ func _respond_action(game: MtgGame) -> String:
 			response = _defensive_combat_response(game)
 		else:
 			response = _offensive_combat_response(game)
+		# JUMP, FIRST STRIKE, TRAMPLE, AND THE UNTAP THAT STANDS A BLOCKER
+		# UP (campaign 1209r, fai A3, [member AiProfile.casts_keyword_tricks];
+		# keyword_pumps.gd): "" with the knob off.
+		if response == "":
+			response = KEYWORD_PUMPS.respond(game, self)
 	# THE OPPONENT'S TURN, empty stack: the two moments the ability scorer
 	# keys on (their upkeep, their end step) and the last call for a held
 	# instant before our own untap.
@@ -9892,20 +9943,33 @@ func _try_counter(game: MtgGame) -> String:
 	var top_ref := TargetRef.card(top.card)
 	# THE ORDER (2026-09-10, [member AiProfile.ranks_counters]): the hand's
 	# own, until this landed — and still, with the knob off.
+	# THE SEARCH GOES ON PAST A REFUSAL (campaign 1209r, fai A2): each cast
+	# below used to be `return`ed even when it came back "" — the engine
+	# refused it (Withering Boon's three life at two), the planner found no
+	# taps, a toll — so the next counter in hand was never asked and the
+	# refused card led the order for the rest of the step. A card the
+	# refusal memo names is skipped, and a refusal hands on to the next.
 	for inst in _counter_order(game, top, top_ref):
+		if _refused.has(str(inst.id)):
+			continue
 		if _payout_burns(game, inst, top):
 			continue   # review 2026-10-21 (ai-4): a Mana Drain whose payout would only burn
+		var tried := false   # this card's cast came back refused: never ask it twice
 		# Plain counterspells — but only when the spell CAN be countered by
 		# this card (Remove Soul only stops creature spells).
 		for effect in inst.data.spell_effects:
 			if effect is CounterEffect \
 					and effect.affects_spell(top.card) \
 					and effect.target_spec.is_legal(game, top_ref, inst):
-				return _cast_response(game, inst, [top_ref])
+				var plain := _cast_response(game, inst, [top_ref])
+				if plain != "":
+					return plain
+				tried = true
+				break   # refused: the next card in the order
 		# Counterspells the effect-class reader cannot see (card-local
 		# effects — see [method _is_counterspell]) — and never at a spell
 		# that "can't be countered" (Pack 9 E6, [method _uncounterable]).
-		if _is_counterspell(inst.data) and not _uncounterable(game, top_ref):
+		if not tried and _is_counterspell(inst.data) and not _uncounterable(game, top_ref):
 			for effect in inst.data.spell_effects:
 				if effect.target_spec == null \
 						or effect.target_spec.kind != TargetSpec.Kind.SPELL:
@@ -9951,14 +10015,21 @@ func _try_counter(game: MtgGame) -> String:
 							continue
 				if not game.target_legal_at(effect.target_spec, top_ref, inst, x):
 					continue
-				return _cast_response(game, inst, [top_ref], 0, "", x)
+				var local := _cast_response(game, inst, [top_ref], 0, "", x)
+				if local != "":
+					return local
+				tried = true
+				break   # refused: the next card in the order
 		# Modal cards with a counter mode (Blue/Red Elemental Blast).
-		for mode_i in inst.data.modes.size():
+		for mode_i in (0 if tried else inst.data.modes.size()):
 			var m_effects: Array = inst.data.modes[mode_i]["effects"]
 			if m_effects.size() == 1 and m_effects[0] is CounterEffect \
 					and m_effects[0].affects_spell(top.card) \
 					and m_effects[0].target_spec.is_legal(game, top_ref, inst):
-				return _cast_response(game, inst, [top_ref], mode_i)
+				var modal := _cast_response(game, inst, [top_ref], mode_i)
+				if modal != "":
+					return modal
+				break   # refused: the next card in the order
 	# THE DELAY (Pack 9 E6, 2026-10-06, forecasts_tactics): no counter in
 	# hand answered — a spell exiled with delay counters ([method _try_delay]).
 	return _try_delay(game, top_ref)
@@ -9975,7 +10046,13 @@ func _try_counter(game: MtgGame) -> String:
 ## ai-4: the burn a Mana Drain's payout leaves, [method _payout_burns]);
 ## a spell whose shape is countered at any bar is countered still.
 func _counter_clears_bar(game: MtgGame, top: StackItem, raise := 0.0) -> bool:
-	var threat := Evaluator.card_value(top.card.data)
+	# THE THREAT, NOT THE PRINT (campaign 1209r, fai A2, [member
+	# AiProfile.prices_threats]): what the spell would DO to this seat —
+	# a wall that only blocks, an unanswered flier's clock, the live worth
+	# of the permanent a removal takes ([code]counter_threat.gd[/code]).
+	# Off, its printed worth, as it always was.
+	var threat := COUNTER_THREAT.price(game, self, top) if profile.prices_threats \
+		else Evaluator.card_value(top.card.data)
 	# THE LAST PIECE OF THEIR LOOP (2026-10-19, CARD-COMBOS) is countered
 	# at any bar; one that leaves the loop a piece short at most bars.
 	threat = maxf(threat, CARD_COMBOS.counter_threat(game, self, top.card, top.controller))
@@ -10018,6 +10095,10 @@ func _counter_clears_bar(game: MtgGame, top: StackItem, raise := 0.0) -> bool:
 			and _is_next_meal(game, top.card, top.controller):
 		return false
 	return true
+
+
+## [method _counter_clears_bar]'s threat reader (campaign 1209r, fai A2).
+const COUNTER_THREAT := preload("res://engine/ai/counter_threat.gd")
 
 
 ## THE PAYOUT THAT BURNS (review of 2026-10-21, finding ai-4; [member
@@ -12502,6 +12583,7 @@ func _build_combat_model_with(game: MtgGame, mine: Array[CardInstance],
 			# assignment — see [method _damage_after_prevention].
 			search.hit_ours[cell] = _damage_after_prevention(theirs[j], mine[i])
 			search.hit_theirs[cell] = _damage_after_prevention(mine[i], theirs[j])
+	search.dress(game, pid, defender, profile, mine, theirs)   # gang width, the 1997 board terms (combat_search.gd)
 	search.seal()
 	return search
 
@@ -13043,6 +13125,7 @@ func _declare_blocks(game: MtgGame) -> String:
 	var plan_free := _priced_blockers_out(game, free, attackers)
 	block_map = _block_choice_once_pumped(game, attackers, plan_free, used) \
 		if COMBAT_READS.breathes(profile) else _block_choice(game, attackers, plan_free, used)   # or the plain breath (combat_reads.gd)
+	var planned: Array = block_map.keys()   # who the passes below may drop (multi_blocks.gd)
 	# Mistake injection: drop one assignment — never the one that keeps us
 	# alive ([method _fumble_spares_block], campaign fix-ai-c).
 	if block_map.size() > 0 and profile.mistake_chance > 0.0 \
@@ -13061,6 +13144,10 @@ func _declare_blocks(game: MtgGame) -> String:
 	# that stops less than it costs and kills nothing is not made.
 	block_map = MIRAGE_TACTICS.price_block_tax(game, self, block_map)
 	block_map = COMBAT_READS.reflect_blocks(game, self, attackers, block_map)   # no block whose own damage comes back lethal (combat_reads.gd)
+	# ONE BODY ON TWO ATTACKERS (campaign 2026-12-09, blocks_several): never
+	# a body one of the passes above took out of the plan.
+	block_map = load("res://engine/ai/multi_blocks.gd").extend(game, self, attackers, plan_free,
+		block_map, planned.filter(func(id: Variant) -> bool: return not block_map.has(id)))
 	block_map = _conscript_blocks(game, block_map, free)
 	block_map = _minimum_blockers(game, block_map, free)
 	block_map = load("res://engine/core/combat_declaration.gd").repair_blocks(game, pid, block_map)
@@ -16257,6 +16344,12 @@ func order_blockers(game: MtgGame, attacker: CardInstance,
 func assign_combat_damage(game: MtgGame, source: CardInstance,
 		targets: Array, amount: int, trample: bool,
 		already: Dictionary, free_order := false) -> Dictionary:
+	# Our body blocking several attackers kills the most worth it can
+	# (campaign 2026-12-09, blocks_several; multi_blocks.gd).
+	var several: Dictionary = {} if free_order else load("res://engine/ai/multi_blocks.gd").split(
+		game, self, source, targets, amount, already)
+	if not several.is_empty():
+		return several
 	if not free_order or amount <= 0:
 		return super(game, source, targets, amount, trample, already, free_order)
 	var bodies: Array[CardInstance] = []

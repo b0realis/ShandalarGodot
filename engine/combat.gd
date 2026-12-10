@@ -320,6 +320,16 @@ func blockers_of(attacker_id: int) -> Array[int]:
 	return out
 
 
+## "can't attack unless the defending player controls an Island" — the
+## refusal of a land clause, printed (Sea Serpent) or granted (Veiled
+## Serpent), naming the land [param land_type] (lowercase subtype) with its
+## article (it read "a Island" until the rules campaign of 2026-12-09).
+static func needs_land_refusal(land_type: String) -> String:
+	var land := land_type.capitalize()
+	var article := "an" if land != "" and "AEIOU".contains(land[0]) else "a"
+	return "can't attack unless the defending player controls %s %s" % [article, land]
+
+
 ## Can [param inst] be declared as an attacker against [param defender_pid]?
 ## "" when legal, else a human-readable refusal.
 static func attack_illegality(game: MtgGame, inst: CardInstance, defender_pid: int, check_group := true) -> String:
@@ -354,6 +364,10 @@ static func attack_illegality(game: MtgGame, inst: CardInstance, defender_pid: i
 	if inst.has_keyword(Mtg.Keyword.DEFENDER) and not inst.cur_can_attack_with_defender:
 		return "has defender"
 	if inst.cur_cant_attack:
+		# A GRANTED land clause (Veiled Serpent) names its land as the
+		# printed one below does (rules campaign 2026-12-09).
+		if inst.cur_cant_attack_needs_land != "":
+			return needs_land_refusal(inst.cur_cant_attack_needs_land)
 		return "can't attack"
 	if inst.cant_attack_this_turn:
 		return "can't attack this turn (Wall of Dust-style ban)"
@@ -363,7 +377,7 @@ static func attack_illegality(game: MtgGame, inst: CardInstance, defender_pid: i
 	var needs := inst.data.attack_needs_defender_land
 	if needs != "" and not inst.cur_abilities_silenced \
 			and not _controls_land_of_type(game, defender_pid, needs):
-		return "can't attack unless the defending player controls a %s" % needs.capitalize()
+		return needs_land_refusal(needs)
 	if check_group and inst.cur_min_attack_group > 1:
 		if inst.cur_attacks_alone or (game.max_attackers > 0 and game.max_attackers < inst.cur_min_attack_group): return "not enough permitted attackers"
 		var possible := 0

@@ -29,6 +29,10 @@ class ShieldSeat extends DecisionAgent:
 func before_each() -> void:
 	CardPacks.set_enabled_many(CardPacks.available_ids(), true)
 	super()
+	# The step's own hold is the 1997 answer's: under the modern one the
+	# pools are delayed triggers whose resolution asks
+	# (test_c1209r_fdelay_holds.gd, rules and AI campaign 2026-12-09).
+	g.rules.delayed_effects_at_once = true
 	advance_to_step(Mtg.Step.MAIN1)
 
 

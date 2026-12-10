@@ -593,6 +593,14 @@ func test_heat_waves_tax_is_shown_and_paid_with_the_declaration() -> void:
 	screen._pick_block(ogre)
 	assert_string_contains(screen._prompt_label.text, "(Blocking costs 1 life.)")
 	screen._on_confirm()
+	# [1997] "Pay for blocker?" (campaign 2026-12-09 r, fask R4): the
+	# player is asked before the life is paid, and says yes.
+	assert_not_null(g.awaiting_choice, "Done asks first")
+	if g.awaiting_choice != null:
+		assert_eq(g.awaiting_choice.prompt,
+			"Test Bear 0 can't block Gray Ogre unless you pay 1 life. Pay for blocker?")
+		assert_eq(g.players[0].life, 20, "nothing paid while asked")
+		screen._on_choice_option(0)
 	assert_false(g.awaiting_blockers, "declared")
 	assert_eq(g.combat.blocks.get(bear.id), ogre.id)
 	assert_eq(g.players[0].life, 19, "one life for the one blocking creature")
@@ -616,6 +624,8 @@ func test_a_block_the_player_cannot_pay_for_is_refused_as_it_is_pencilled() -> v
 	screen._on_confirm()   # the first Done puts the held creature down
 	if g.awaiting_blockers:
 		screen._on_confirm()
+	if g.awaiting_choice != null:
+		screen._on_choice_option(0)   # "Pay for blocker?" — yes (fask R4)
 	assert_false(g.awaiting_blockers)
 	assert_eq(g.combat.blocks.get(bears[0].id), ogre.id)
 	assert_false(g.combat.blocks.has(bears[1].id))

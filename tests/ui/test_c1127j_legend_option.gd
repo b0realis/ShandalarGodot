@@ -52,7 +52,7 @@ func test_the_fork_is_implemented_with_its_two_answers() -> void:
 	var fork := _fork()
 	assert_false(fork.is_empty(), "a fork")
 	assert_true(RulesOptions.IMPLEMENTED.has(KEY), "and a live one")
-	assert_eq(RulesOptions.FORKS.back()["key"], KEY, "the tenth row, after the ninth")
+	assert_eq(RulesOptions.FORKS[9]["key"], KEY, "the tenth row, after the ninth")
 	assert_false(bool(fork["fifth_value"]), "1997: the newest is buried")
 	assert_true(RulesOptions.modern_answer(fork), "modern: the controller chooses")
 	assert_eq(String(fork["label"]), LABEL)

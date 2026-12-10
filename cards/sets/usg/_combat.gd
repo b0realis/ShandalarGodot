@@ -34,6 +34,9 @@ static func configure(c: CardData) -> bool:
 				TargetSpec.creature("target blocked creature").with_game_filter(CombatState.is_blocked_attacker),
 				true)
 			aim.x_targets()
+			# Role `blocked_as_unblocked`: the fair AI casts it for a lethal
+			# attack (engine/ai/idle_cards.gd, through urza_spells.gd).
+			aim.with_ai_role(&"blocked_as_unblocked")
 			c.spell(aim)
 		_: return false
 	return true

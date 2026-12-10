@@ -186,6 +186,7 @@ func test_berserk_kills_a_creature_that_attacks_after_it_resolves() -> void:
 	run_combat([bear.id])
 	assert_eq(g.players[1].life, 16)
 	advance_to_step(Mtg.Step.END)
+	resolve_stack()   # the doom is a delayed trigger on the stack (2026-12-09)
 	assert_eq(bear.zone, Mtg.Zone.GRAVEYARD, "it attacked, so it dies")
 
 

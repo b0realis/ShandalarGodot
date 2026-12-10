@@ -27,7 +27,13 @@ extends SceneTree
 ##    `_on_life_clicked`, `_on_done`, `_on_cancel`, the dialogs' own
 ##    buttons. It plays at random and plays badly, and that is the point:
 ##    it is a fuzzer for the human seat's paths, not a player. Every
-##    decision is drawn from a seeded RNG, so a failure replays.
+##    decision is drawn from a seeded RNG, so a failure replays. Since
+##    2026-12-09 (duel-100) it also takes the five doors it never reached:
+##    the number keys (real key events through the viewport) and the held
+##    question's own buttons, a click on an ability on the chain, one
+##    blocker set against several attackers, the graveyard opened (and
+##    closed by its own Done), and the territory menu, its Concede
+##    question and the hand's fold — see [method HumanClicker.tick].
 ##
 ## The engine is untouched by either driver: the demo's AI goes through
 ## the screen's pacing timer, and the clicker goes through the screen's
@@ -363,6 +369,8 @@ func _on_finished(winner_id: int) -> void:
 		_now() - _started]
 	if _clicker != null:
 		line += ", %d clicks" % _clicker.clicks
+		if not _clicker.doors.is_empty():
+			line += " (%s)" % _clicker.doors_text()
 	print(line)
 	_results.append(line)
 	if verbose:
@@ -440,10 +448,47 @@ class HumanClicker:
 	## a refused cast is a refused cast, not a reason to click forever.
 	const TRIES_PER_WINDOW := 4
 
+	# THE FIVE DOORS (duel-100, 2026-12-09). The odds a door is taken, each
+	# drawn from the seeded RNG — vars, so a test can force one door. A held
+	# question is answered by its number key or by its own line button more
+	# often than by the handler call alone; the table's own gestures come
+	# rarely, on quiet ticks of a normal window, so a soak still plays long
+	# duels.
+	## A held question answered by its number key...
+	var number_key_odds := 0.35
+	## ...by its own line button (the rest: the handler, as before).
+	var line_button_odds := 0.35
+	## A cost question withdrawn by the overlay's own Cancel.
+	var withdraw_odds := 0.05
+	## One blocker set against a further attacker it may also block.
+	var multi_block_odds := 0.7
+	## Per quiet tick: a pile opened...
+	var graveyard_odds := 0.01
+	## ...a territory right-clicked...
+	var territory_odds := 0.004
+	## ...the hand folded...
+	var hand_odds := 0.006
+	## ...an ability on the chain clicked (while one is there).
+	var chain_odds := 0.04
+	## A folded hand is opened again on a quiet tick this often.
+	var unfold_odds := 0.3
+	## The open territory menu: let go (a click elsewhere)...
+	var menu_away_odds := 0.25
+	## ...or its Concede taken (the rest: any other entry it drives).
+	var menu_concede_odds := 0.2
+	## The Concede question answered `Yes, I'm sure`: rare, since it ends
+	## the duel (the rest: its Cancel).
+	var concede_yes_odds := 0.03
+	## The territory menu's entries this clicker never takes: each opens a
+	## window it does not drive (the Options panel, the OS window, the Help).
+	const UNDRIVEN_ENTRIES := ["Duel Options...", "Minimize", "Help..."]
+
 	var duel: DuelScreen
 	var rng := RandomNumberGenerator.new()
 	var clicks := 0
 	var verbose := false
+	## How often each door was taken — the result line names them.
+	var doors := {}
 	var _window_signature := ""
 	var _tries := 0
 	var _mulligans := 0
@@ -465,6 +510,11 @@ class HumanClicker:
 				str(game.awaiting_attackers), game.active_player])
 		if duel._toss_active:
 			_tick_opening()
+			return
+		# The table's own windows first, whatever the duel is doing: the
+		# Concede question holds the duel until it is answered, and the
+		# territory menu stands over whatever comes next.
+		if _tick_table_windows():
 			return
 		if game.awaiting_choice != null:
 			_tick_choice(game.awaiting_choice)
@@ -525,8 +575,103 @@ class HumanClicker:
 			if open.is_empty():
 				return
 			index = open[rng.randi_range(0, open.size() - 1)]
+		# THE QUESTION'S OWN DOORS (duel-100): its number key, its line's
+		# button, a cost question's Cancel — where the overlay is up (it is
+		# not on a headless display: the handler then, as it always was).
+		if duel._choice_overlay != null:
+			var door := rng.randf()
+			if door < withdraw_odds and _press_withdraw():
+				return
+			if door < number_key_odds and _press_number_key(choice, index):
+				return
+			if door < number_key_odds + line_button_odds and _press_overlay_line(index):
+				return
 		duel._on_choice_option(index)
+		_count("handler")
 		clicks += 1
+
+	## The number key that answers line [param index], pressed as the
+	## player's bound key — an event through the duel's viewport, so it goes
+	## the keyboard's way (`_unhandled_key_input` → `_on_control` →
+	## [method DuelScreen.choice_line_for_digit]). False where no digit
+	## answers that line (past the ninth, or a line of a number question
+	## that names none), or on a list long enough to search: its field
+	## takes the typing.
+	func _press_number_key(choice: PlayerChoice, index: int) -> bool:
+		if DuelScreen.choice_searchable(choice):
+			return false
+		var digit := index + 1
+		if DuelScreen.choice_reads_as_numbers(choice):
+			digit = DuelScreen._line_number(String(choice.options[index]))
+		if digit < 1 or digit > 9 or DuelScreen.choice_line_for_digit(choice, digit) != index:
+			return false
+		if not _press_action("duel_choice_%d" % digit):
+			return false
+		_count("number key")
+		clicks += 1
+		return true
+
+	## Line [param index] of the held question pressed by its own button —
+	## the one [method DuelScreen._build_choice_overlay] wired to it. False
+	## when the overlay has no such line showing.
+	func _press_overlay_line(index: int) -> bool:
+		var line := _overlay_button(index)
+		if line == null or line.disabled or not line.is_visible_in_tree():
+			return false
+		line.pressed.emit()
+		_count("line button")
+		clicks += 1
+		return true
+
+	## A cost question's own `Cancel` (CR 601.2h: nothing is paid yet), when
+	## the overlay carries one.
+	func _press_withdraw() -> bool:
+		var back := _overlay_button(-1)
+		if back == null or back.disabled:
+			return false
+		back.pressed.emit()
+		_count("withdraw")
+		clicks += 1
+		return true
+
+	## The overlay's button for line [param index], or for -1 its `Cancel`
+	## (the one button that is no line); null when there is none.
+	func _overlay_button(index: int) -> Button:
+		if duel._choice_overlay == null or not is_instance_valid(duel._choice_overlay):
+			return null
+		for node in duel._choice_overlay.find_children("*", "Button", true, false):
+			var button := node as Button
+			var line := int(button.get_meta(DuelScreen.CHOICE_INDEX_META, -1))
+			if index >= 0 and line == index:
+				return button
+			if index < 0 and line < 0 and button.text == "Cancel":
+				return button
+		return null
+
+	## [param action]'s bound key pressed and let go, through the duel's own
+	## viewport; false when the action has no key or the duel is in no tree.
+	func _press_action(action: String) -> bool:
+		var bound := Controls.key_of(action)
+		if bound == null or not duel.is_inside_tree():
+			return false
+		for down in [true, false]:
+			var key := bound.duplicate() as InputEventKey
+			key.pressed = down
+			key.echo = false
+			duel.get_viewport().push_input(key)
+		return true
+
+	func _count(door: String) -> void:
+		doors[door] = int(doors.get(door, 0)) + 1
+
+	## The doors taken, for the result line: "number key 4, line button 3".
+	func doors_text() -> String:
+		var names: Array = doors.keys()
+		names.sort()
+		var parts: PackedStringArray = []
+		for door in names:
+			parts.append("%s %d" % [door, int(doors[door])])
+		return ", ".join(parts)
 
 	# -- targeting: one legal target per tick, or Done, or Cancel --
 	func _tick_targeting() -> void:
@@ -584,12 +729,15 @@ class HumanClicker:
 
 	## Deliver a target the way the widget for it would: a card on the
 	## table or in a hand is a card click, a player is a life-register
-	## click, and the rest (graveyard cards, chain abilities, damage
-	## markers) arrive by the same call their own widgets make.
+	## click, an ability on the chain is a click on its chain entry, and
+	## the rest (graveyard cards, damage markers) arrive by the same call
+	## their own widgets make.
 	func _click_ref(ref: TargetRef) -> void:
 		clicks += 1
 		if ref.is_player:
 			duel._on_life_clicked(ref.player_id)
+			return
+		if ref.is_ability and _click_chain_entry(ref.ability_id):
 			return
 		if ref.is_ability or ref.is_damage:
 			duel._try_take_target(ref)
@@ -599,6 +747,36 @@ class HumanClicker:
 			duel._on_card_clicked(inst)
 		else:
 			duel._try_take_target(ref)
+
+	## A click on the chain entry of stack item [param item_id] (duel-100):
+	## its widget's own `pressed`, which [method DuelScreen._make_card] wires
+	## to `_on_chain_ability_clicked` — while aiming, it names the ability;
+	## otherwise it is a click on its source — or that handler itself for an
+	## entry the table has not drawn yet. False when no such item is on the
+	## chain.
+	func _click_chain_entry(item_id: int) -> bool:
+		var item: StackItem = null
+		for entry in duel.game.stack:
+			if (entry as StackItem).id == item_id:
+				item = entry
+				break
+		if item == null:
+			return false
+		var widget := _chain_widget(item_id)
+		if widget != null:
+			widget.pressed.emit()
+		else:
+			duel._on_chain_ability_clicked(item)
+		_count("chain entry")
+		return true
+
+	## The chain's drawn entry for stack item [param item_id], or null.
+	func _chain_widget(item_id: int) -> MiniCard:
+		for node in duel.find_children("*", "", true, false):
+			if node is MiniCard and node.is_inside_tree() and not node.is_queued_for_deletion() \
+					and int(node.get_meta("chain_ability_id", -1)) == item_id:
+				return node as MiniCard
+		return null
 
 	# -- the declarations: every eligible creature is a coin flip --
 	func _tick_attackers() -> void:
@@ -637,8 +815,40 @@ class HumanClicker:
 				duel._on_card_clicked(blocker)    # pick it up
 				duel._on_card_clicked(attacker)   # set it against this one
 				clicks += 2
+				_block_more(blocker, attackers)
 		duel._on_done()
 		clicks += 1
+
+	## ONE BLOCKER ON SEVERAL ATTACKERS (duel-100). The screen keeps holding
+	## a blocker that may block more ([method MtgGame.blocks_allowed]:
+	## Two-Headed Giant of Foriys, Blaze of Glory …), and a further attacker
+	## click adds to its block; each further attacker it may legally block
+	## is a coin flip while it is held. No draw at all for an ordinary
+	## blocker, which the screen has put down after its first attacker.
+	func _block_more(blocker: CardInstance, attackers: Array) -> void:
+		if duel._selected_blocker != blocker.id:
+			return
+		var game: MtgGame = duel.game
+		var order := attackers.duplicate()
+		for i in range(order.size() - 1, 0, -1):
+			var j := rng.randi_range(0, i)
+			var held: Variant = order[i]
+			order[i] = order[j]
+			order[j] = held
+		for id in order:
+			if duel._selected_blocker != blocker.id:
+				return   # full now, or put down
+			if (duel._block_map.get(blocker.id, []) as Array).has(int(id)):
+				continue
+			var attacker: CardInstance = game.find_instance(int(id))
+			if attacker == null or CombatState.block_illegality(game, blocker, attacker, SEAT) != "":
+				continue
+			if rng.randf() >= multi_block_odds:
+				continue
+			duel._on_card_clicked(attacker)
+			clicks += 1
+			if (duel._block_map.get(blocker.id, []) as Array).has(int(id)):
+				_count("block on several")
 
 	# -- the discard phase (§1.1): fill the count, then Done --
 	func _tick_discard() -> void:
@@ -735,7 +945,7 @@ class HumanClicker:
 			return
 		if duel.graveyard_is_open():
 			clicks += 1
-			duel._close_graveyard()
+			_close_pile()
 			return
 		if duel._ability_menu != null and duel._ability_menu.visible:
 			clicks += 1
@@ -744,6 +954,8 @@ class HumanClicker:
 			if inst != null and not inst.cur_activated_abilities.is_empty():
 				duel._on_ability_chosen(inst.cur_mana_abilities.size()
 					+ rng.randi_range(0, inst.cur_activated_abilities.size() - 1))
+			return
+		if _tick_table_gesture():
 			return
 		if game.awaiting_attackers or game.awaiting_blockers or game.awaiting_discard \
 				or game.awaiting_damage_assignment or game.priority_player != SEAT:
@@ -839,3 +1051,191 @@ class HumanClicker:
 				duel._open_ability_menu(source)
 				duel._ability_menu.hide()
 				duel._on_ability_chosen(index)
+
+	# ======================= the table's own windows and gestures (duel-100) --
+
+	## The Concede question, then the open territory menu — each answered
+	## before anything else, as a player must. True when one was.
+	func _tick_table_windows() -> bool:
+		var asked: Variant = duel._concede_dialog
+		if asked != null and is_instance_valid(asked) and not (asked as Node).is_queued_for_deletion():
+			_answer_concede(rng.randf() < concede_yes_odds)
+			return true
+		if duel._territory_menu != null and duel._territory_menu.visible:
+			_choose_territory_entry()
+			return true
+		return false
+
+	## THE TABLE'S OWN GESTURES, the ones a hand on the mouse makes whoever
+	## holds priority: a pile opened, a territory right-clicked, the hand
+	## folded, an ability on the chain clicked. One draw per quiet tick,
+	## and only while nothing stands over the table — the screen refuses
+	## them there, and a pointer could not reach them under a scrim. A hand
+	## folded earlier is opened again first. True when one was made.
+	func _tick_table_gesture() -> bool:
+		if duel._modal_open() or duel._question_holds_duel():
+			return false
+		var hand := _stack_hand()
+		if hand != null and hand.is_collapsed() and rng.randf() < unfold_odds:
+			return _fold_hand()
+		var roll := rng.randf()
+		if roll < graveyard_odds:
+			return _open_pile()
+		roll -= graveyard_odds
+		if roll < territory_odds:
+			return _open_territory_menu()
+		roll -= territory_odds
+		if roll < hand_odds:
+			return _fold_hand()
+		roll -= hand_odds
+		if roll < chain_odds:
+			var abilities: Array[int] = []
+			for entry in duel.game.stack:
+				if (entry as StackItem).kind != Mtg.StackKind.SPELL:
+					abilities.append((entry as StackItem).id)
+			if not abilities.is_empty():
+				clicks += 1
+				return _click_chain_entry(abilities[rng.randi_range(0, abilities.size() - 1)])
+		return false
+
+	## A mouse button pressed at [param at] (for a handler that reads it).
+	static func _mouse(button: MouseButton, at := Vector2.ZERO) -> InputEventMouseButton:
+		var click := InputEventMouseButton.new()
+		click.button_index = button
+		click.pressed = true
+		click.position = at
+		click.global_position = at
+		return click
+
+	# -- the graveyard (§1.2) --
+
+	## A pile that holds something opened: a left click on its plate, or the
+	## plate's right-click menu (`@MENU_GRAVEYARD`) and one of its live views.
+	func _open_pile() -> bool:
+		var game: MtgGame = duel.game
+		var piles: Array[int] = []
+		for pid in game.players.size():
+			var p: MtgPlayer = game.players[pid]
+			if not (p.graveyard.is_empty() and p.exile.is_empty() and p.ante.is_empty()):
+				piles.append(pid)
+		if piles.is_empty():
+			return false
+		var pid: int = piles[rng.randi_range(0, piles.size() - 1)]
+		clicks += 1
+		var menu: PopupMenu = duel._grave_menu
+		if menu == null or rng.randf() < 0.7:
+			duel._on_grave_plate_input(_mouse(MOUSE_BUTTON_LEFT), pid)
+			_count("pile opened")
+			return true
+		duel._on_grave_plate_input(_mouse(MOUSE_BUTTON_RIGHT), pid)
+		var live: Array[int] = []
+		for id in 3:
+			var at := menu.get_item_index(id)
+			if at >= 0 and not menu.is_item_disabled(at):
+				live.append(id)
+		menu.hide()
+		if not live.is_empty():
+			menu.id_pressed.emit(live[rng.randi_range(0, live.size() - 1)])
+			_count("pile menu")
+		return true
+
+	## The open pile closed: by the view's own Done (it closes on the next
+	## idle frame), by a second click on its plate, or by the call itself.
+	func _close_pile() -> void:
+		var roll := rng.randf()
+		var view: GraveyardView = duel._grave_view
+		if roll < 0.5 and view != null and view.done_button() != null:
+			view.done_button().pressed.emit()
+			_count("pile done")
+		elif roll < 0.8 and duel._grave_open_pile >= 0:
+			duel._on_grave_plate_input(_mouse(MOUSE_BUTTON_LEFT), duel._grave_open_pile)
+			_count("pile clicked shut")
+		else:
+			duel._close_graveyard()
+
+	# -- the territory menu (`@MENU_TERRITORY`, §6.3) and its Concede --
+
+	## A right-click on either half of the table, as the half's own
+	## `gui_input` takes it.
+	func _open_territory_menu() -> bool:
+		if duel._territory_menu == null:
+			return false
+		var pid := rng.randi_range(0, 1)
+		var half: Variant = duel._half_rows[pid] if pid < duel._half_rows.size() else null
+		var at := (half as Control).get_global_rect().get_center() if half is Control else Vector2.ZERO
+		duel._on_territory_input(_mouse(MOUSE_BUTTON_RIGHT, at), pid)
+		clicks += 1
+		if duel._territory_menu.visible:
+			_count("territory menu")
+		return true
+
+	## The open territory menu: let go (a click elsewhere), or one of its
+	## live entries taken as a click on it takes it (`id_pressed`) — the Go
+	## to orders, Arrange, the display switches, the seat's own payments,
+	## Concede; never [constant UNDRIVEN_ENTRIES].
+	func _choose_territory_entry() -> void:
+		var menu: PopupMenu = duel._territory_menu
+		clicks += 1
+		var concede := -1
+		var ids: Array[int] = []
+		for at in menu.item_count:
+			if menu.is_item_separator(at) or menu.is_item_disabled(at):
+				continue
+			var id := menu.get_item_id(at)
+			var rest := id - DuelScreen.REST_BASE
+			if id >= DuelScreen.REST_BASE and id < DuelScreen.SPECIAL_BASE \
+					and rest < TerritoryMenu.REST.size():
+				var label := String(TerritoryMenu.REST[rest].get("label", ""))
+				if UNDRIVEN_ENTRIES.has(label):
+					continue
+				if label == "Concede":
+					concede = id
+			ids.append(id)
+		var roll := rng.randf()
+		menu.hide()
+		if roll < menu_away_odds or ids.is_empty():
+			_count("menu let go")
+			return
+		var id: int = concede if concede >= 0 and roll < menu_away_odds + menu_concede_odds \
+			else ids[rng.randi_range(0, ids.size() - 1)]
+		menu.id_pressed.emit(id)
+		_count("menu entry")
+
+	## The Concede question answered by its own button: `Yes, I'm sure`
+	## when [param yes], else `Cancel`.
+	func _answer_concede(yes: bool) -> void:
+		var dialog: OriginalDialog = duel._concede_dialog
+		clicks += 1
+		var want: String = TerritoryMenu.CONCEDE_CONFIRM if yes else "Cancel"
+		for button in dialog.foot_buttons():
+			if button is Button and (button as Button).text == want:
+				(button as Button).pressed.emit()
+				_count("conceded" if yes else "concede cancelled")
+				return
+		duel._cancel_concede()
+
+	# -- the hand (§3.6) --
+
+	## The seat's hand window, or null for the fan hand (nothing to fold) —
+	## the window [method DuelScreen._toggle_hand] folds.
+	func _stack_hand() -> StackHand:
+		if duel._hand_rows.size() > 1 and duel._hand_rows[1] is StackHand:
+			return duel._hand_rows[1] as StackHand
+		return null
+
+	## The hand folded or opened: by its bound key (`duel_hand`), or by a
+	## click on an end arrow of its title bar — the left folds, the right
+	## opens.
+	func _fold_hand() -> bool:
+		var hand := _stack_hand()
+		if hand == null:
+			return false
+		clicks += 1
+		if rng.randf() < 0.6 and _press_action("duel_hand"):
+			_count("hand key")
+			return true
+		var x := 1.0 if not hand.is_collapsed() \
+			else maxf(hand._title_bg.size.x - 1.0, StackHand.ARROW_ZONE + 1.0)
+		hand._on_title_input(_mouse(MOUSE_BUTTON_LEFT, Vector2(x, 1.0)))
+		_count("hand title")
+		return true

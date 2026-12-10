@@ -22,12 +22,16 @@ extends RefCounted
 ## - the combat damage step ([method MtgGame._finish_combat_damage]) and,
 ##   under the 1997 damage prevention fork, the two moments its deferred
 ##   deaths happen ([method MtgGame._finish_damage_deaths]);
-## - the end-of-combat step's pools — Cockatrice's gaze and the delayed
-##   end-of-combat actions ([method MtgGame._end_of_combat_turn_action],
-##   pending action `end_of_combat`);
-## - the end step's pools — "destroy it at the beginning of the next end
-##   step", then the delayed tokens and actions
+## - under the 1997 answer of RulesOptions.delayed_effects_at_once, the
+##   end-of-combat step's pools — Cockatrice's gaze and what ends with the
+##   combat ([method MtgGame._end_of_combat_turn_action], pending action
+##   `end_of_combat`);
+## - and, under the same answer, the end step's pools — "destroy it at the
+##   beginning of the next end step", then the delayed tokens and actions
 ##   ([method MtgGame._end_step_turn_action], pending action `end_step`).
+##   Under the modern answer those pools are delayed triggers that RESOLVE
+##   ([method MtgGame._stack_end_step_pools]), so the pre-flight holds the
+##   question like any resolution's.
 ## And [method hold_sweep], the state-based sweep as a player would
 ## receive priority (CR 704.3; pending action `sweep`): lethal damage a
 ## cost left (Spike Feeder's counter, swept by

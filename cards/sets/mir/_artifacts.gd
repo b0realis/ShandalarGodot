@@ -104,7 +104,8 @@ static func configure(c: CardData) -> bool:
 				"{3}, {T}, Tap an untapped creature you control: This artifact deals damage equal to the tapped creature's power to target attacking or blocking creature with flying.") \
 				.with_object_cost(OC.tapping("an untapped creature you control", _creature)))
 		"Ventifact Bottle":
-			c.activated(ActivatedAbility.new("{X}{1}", true, [Charge.new()],
+			# Role `bottle_charge`: the fair AI sizes its X (engine/ai/idle_cards.gd).
+			c.activated(ActivatedAbility.new("{X}{1}", true, [Charge.new().with_ai_role(&"bottle_charge")],
 				"{X}{1}, {T}: Put X charge counters on this artifact. Activate only as a sorcery.").only_if(sorcery_speed))
 			c.triggered(TriggeredAbility.new(Mtg.EventType.MAIN_PHASE_START, _bottle_drain,
 				"At the beginning of your first main phase, if this artifact has a charge counter on it, tap it and remove all charge counters from it. Add {C} for each charge counter removed this way.",

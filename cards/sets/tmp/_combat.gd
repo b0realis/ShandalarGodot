@@ -358,7 +358,8 @@ static func _propaganda(g: MtgGame, s: CardInstance) -> void:
 	for i in g.players[g.opponent_of(s.controller_id)].battlefield:
 		if i.is_creature():
 			i.cur_attack_costs.append({"desc": "its controller pays {2} (Propaganda)",
-				"generic_mana": 2, "can_pay": _can_pay_two, "pay": _pay_two})
+				"generic_mana": 2, "can_pay": _can_pay_two, "pay": _pay_two,
+				"source": s.id})   # the card a "Pay for attacker" mark names
 
 
 static func _can_pay_two(g: MtgGame, who: int) -> bool:

@@ -356,7 +356,9 @@ static func _apparition_upkeep(g: MtgGame, s: CardInstance, _e: GameEvent) -> vo
 ## writing the live attack ban, stamped now so a Humility that arrives later
 ## removes it and one already there does not (CR 613.7,
 ## [method ContinuousEffects.ability_removed_since]). Granted, not printed:
-## a dormant Serpent that Opalescence animates has no such clause.
+## a dormant Serpent that Opalescence animates has no such clause. The ban
+## names the Island it waits for, so the refusal does too (rules campaign
+## 2026-12-09, [member CardInstance.cur_cant_attack_needs_land]).
 static func _serpent_island_grant(g: MtgGame, s: CardInstance, _e: GameEvent) -> void:
 	var stamp := g.continuous.next_timestamp()
 	g.continuous.add_floating_static(s, StaticAbility.new(_island_or_stay.bind(s.id, stamp),
@@ -375,6 +377,7 @@ static func _island_or_stay(g: MtgGame, _source: CardInstance, id: int, stamp: i
 		if land.is_land() and not land.phased_out and land.has_subtype("island"):
 			return
 	serpent.cur_cant_attack = true
+	serpent.cur_cant_attack_needs_land = "island"
 
 
 # ------------------------------------------------------- the activations --

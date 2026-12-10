@@ -100,6 +100,7 @@ func test_rakalite_prevents_one_damage_and_goes_home() -> void:
 	resolve_stack()
 	assert_eq(bear.prevention, 1)
 	advance_to_step(Mtg.Step.END)
+	resolve_stack()   # the return is a delayed trigger on the stack (2026-12-09)
 	assert_eq(rock.zone, Mtg.Zone.HAND, "returned at the next end step")
 
 
@@ -113,6 +114,8 @@ func test_rakalite_books_only_one_bounce_however_often_it_is_used() -> void:
 	resolve_stack()
 	assert_eq(bear.prevention, 2, "both points are on the pool")
 	advance_to_step(Mtg.Step.END)
+	assert_eq(g.stack.size(), 1, "one return, however often it was used")
+	resolve_stack()   # the return is a delayed trigger on the stack (2026-12-09)
 	assert_eq(rock.zone, Mtg.Zone.HAND)
 
 

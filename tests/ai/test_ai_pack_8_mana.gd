@@ -9,8 +9,12 @@ extends GameTest
 ##    the mulligan ([method AiMulligan.is_free_source]), and cracked only
 ##    into an EMPTY hand for an activated ability its three mana pay for
 ##    (mirage_tactics.gd `lion_eye_action`). No crash, no waste.
-##  * VENTIFACT BOTTLE's X charge is a two-step plan the pilot does not
-##    make: its X is unsized, so it is never paid for — no waste.
+##  * VENTIFACT BOTTLE's X charge: since the rules-and-AI campaign of
+##    2026-12-09 (A6, [member AiProfile.wakes_idle_cards], idle_cards.gd)
+##    its X is sized — charged in the second main phase with spare mana for
+##    a card of the hand it then casts (test_c1209r_fpacks_idle_cards.gd);
+##    with nothing to cast it is never paid for — no waste. With the knob
+##    off its X is unsized, as before.
 ##  * CHRONATOG and AVIZOA ("you skip your next turn / untap step") stay
 ##    opaque — never bought for a pump — unless the pump is the lethal
 ##    damage this combat (`turn_skip_option`).
@@ -83,16 +87,20 @@ func test_the_diamond_is_left_alone_with_nothing_to_pay_for() -> void:
 
 # ---------------------------------------------------------- the bottle --
 
-func test_the_bottle_s_charge_is_never_paid_for() -> void:
+func test_the_bottle_s_charge_is_never_paid_for_nothing() -> void:
 	var ai := _ai()
 	var bottle := put_battlefield(0, "Ventifact Bottle")
 	var lands: Array = []
 	for _i in 4: lands.append(put_battlefield(0, "Forest"))
 	advance_to_step(Mtg.Step.MAIN1)
 	ai.act(g)
-	assert_false(ai._ability_available(g, bottle, 0, true), "an unsized X")
+	advance_to_step(Mtg.Step.MAIN2)
+	ai.act(g)
+	assert_eq(int(bottle.counters.get("charge", 0)), 0, "nothing in hand the mana would cast")
 	for land in lands:
 		assert_false(land.tapped, "no mana spent on it")
+	ai.profile.wakes_idle_cards = false
+	assert_false(ai._ability_available(g, bottle, 0, true), "the knob off: an unsized X")
 
 
 # ---------------------------------------------------------- the turn skips --

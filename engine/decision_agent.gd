@@ -23,8 +23,8 @@ extends RefCounted
 ## `answer_yes_no` · `answer_card` · `answer_color` · `answer_discard` ·
 ## `answer_option` · `order_blockers` · `assign_combat_damage` ·
 ## `choose_mulligan` · `wants_to_be_asked` · `wants_to_choose_discard` ·
-## `wants_to_assign_combat_damage` · `wants_to_choose_mana` · `can_answer` ·
-## `accept_answer`. That is
+## `wants_to_assign_combat_damage` · `wants_to_choose_mana` ·
+## `wants_mana_by_hand` · `can_answer` · `accept_answer`. That is
 ## the list. A test agent, the AI and the human seat all subclass at exactly
 ## that layer.
 ##
@@ -108,6 +108,16 @@ func accept_answer(_choice: PlayerChoice, _value: Variant) -> void:
 ## the computer never marks anything: its payments, like every unmarked
 ## card's, are tapped by the planner ([method MtgGame.try_pay]).
 func wants_to_choose_mana(_game: MtgGame, _pid: int, _source: CardInstance) -> bool:
+	return false
+
+
+## Does this seat tap by hand for EVERY attack or block tax it agrees to
+## pay ("Pay for attacker?" / "Pay for blocker?", [method MtgGame
+## .declare_attackers]) — the duel screen's `Choose mana by hand`, or Shift
+## on Done — whether or not it marked the card imposing the tax ([method
+## wants_to_choose_mana])? Default false; the computer is never asked
+## (campaign 2026-12-09 r, fask R4).
+func wants_mana_by_hand() -> bool:
 	return false
 
 

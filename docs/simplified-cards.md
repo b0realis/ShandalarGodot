@@ -16,8 +16,8 @@ Rules of the ledger:
   full behavior with a test. (Jade Statue's end-of-combat expiry was the
   first lift — wave 8.)
 - Engine-wide simplifications (the layer system's dependency analysis, the
-  end-step pools that are not delayed triggers, the prevention pool spent
-  greedily...) stay in `docs/ROADMAP.md` — this file is card-scoped only.
+  prevention pool spent greedily, a shield's rider run per packet...) stay
+  in `docs/ROADMAP.md` — this file is card-scoped only.
 - Keep the table sorted by card name.
 
 `grep -rl SIMPLIFIED cards/sets/ cards/optional/` must always agree with this table: every

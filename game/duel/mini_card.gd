@@ -107,13 +107,55 @@ var game: MtgGame = null:
 		# mark — see [method _on_game_event]. Probes never reach here:
 		# `dispatch_event` emits the signal only `if not _probing`, so the
 		# AI's search cannot leave marks on the table.
-		if game != null and game.event_occurred.is_connected(_on_game_event):
-			game.event_occurred.disconnect(_on_game_event)
+		# The widget listens through its game's [DeathRelay], never on the
+		# signal itself: see that class for why.
+		if game != null:
+			DeathRelay.of(game).cards.erase(get_instance_id())
 		game = value
-		if game != null and not game.event_occurred.is_connected(_on_game_event):
-			game.event_occurred.connect(_on_game_event)
+		if game != null:
+			DeathRelay.of(game).cards[get_instance_id()] = true
 		if _name_label != null:
 			refresh()
+
+
+## THE DEATHS REACH THE WIDGETS ON THE MAIN THREAD ONLY (2026-12-10, the duel
+## soak under the 1997 rules: "Error calling from signal 'event_occurred' to
+## callable: 'Button::_on_game_event': Method not found"). Each widget used
+## to connect itself to [signal MtgGame.event_occurred]. When the computer
+## thinks on a thread of its own ([ThinkGate]) that signal is raised on its
+## thread, while the main thread goes on drawing and frees the widgets an
+## earlier redraw let go; a widget caught between losing its script and
+## losing its connection was called with neither. Now one relay per game, a
+## [RefCounted] the screen never frees, is the only listener: on the
+## computer's thread it only keeps itself for the main thread ([method
+## ThinkGate.hold]); on the main thread it walks the widgets by instance id,
+## so a widget already freed is passed over, not called.
+class DeathRelay extends RefCounted:
+	const META := &"mini_card_death_relay"
+	## The listening widgets' instance ids; read and written on the main
+	## thread only.
+	var cards := {}
+
+	## The game's relay, made and connected with its first widget.
+	static func of(g: MtgGame) -> DeathRelay:
+		if g.has_meta(META):
+			return g.get_meta(META)
+		var relay := DeathRelay.new()
+		g.set_meta(META, relay)
+		g.event_occurred.connect(relay.heard)
+		return relay
+
+	func heard(event: GameEvent) -> void:
+		if event == null or event.type != Mtg.EventType.DIES:
+			return
+		if ThinkGate.hold(heard.bind(event)):
+			return
+		for id: int in cards.keys():
+			var card := instance_from_id(id) as MiniCard
+			if card == null:
+				cards.erase(id)
+				continue
+			card._on_game_event(event)
 
 ## Face-down rendering: the original card back when the 1997 skin is
 ## imported, a plain dark frame otherwise. A face-down widget shows no
