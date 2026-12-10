@@ -81,11 +81,15 @@ func test_the_fence_holds_the_input_and_plays_it_again() -> void:
 	add_child_autofree(listener)
 	var fence := ThinkGate.Fence.new()
 	get_tree().root.add_child(fence)
+	# Pressed and let go: the fence plays both again through Input, and a
+	# press with no release would leave A held for every later script (the
+	# world's A looks left).
 	for code in [KEY_A, KEY_B]:
-		var key := InputEventKey.new()
-		key.keycode = code
-		key.pressed = true
-		get_viewport().push_input(key)
+		for pressed in [true, false]:
+			var key := InputEventKey.new()
+			key.keycode = code
+			key.pressed = pressed
+			get_viewport().push_input(key)
 	assert_true(listener.heard.is_empty(), "held while the computer thinks")
 	fence.release()
 	await _frames(2)
