@@ -4602,6 +4602,13 @@ so stays legal INSIDE a window as p.95 requires; a land drop is
 `sacrifice_permanent`. Mana burn is `adjust_life` and not damage —
 `tests/unit/test_mana_burn.gd` pins that, and `Duel.hlp` agrees: *"You
 cannot prevent mana burn using damage prevention spells or effects."*
+**And a mana source SPELL (GitHub issue #29, 2026-12-10).** p.95's rule
+covers Dark Ritual too (`Duel.hlp`: *"This spell is a mana source, not an
+interrupt"*), and a payment may draw on it (*"you can draw from your mana
+pool, directly from land, or from any other source you have"*). Under the
+1997 preset a cost a resolution asks of a person counts and plays the
+Ritual (`RulesOptions.mana_sources_while_paying`, `MtgGame._play_mana_source`);
+under the modern rules it is cast while the trigger waits (CR 605.3a).
 
 **j. Highlighting IS the affordance system, and it is colour-coded — S, UI.**
 Manual p.120: *"the cards you can use at any moment during the duel are

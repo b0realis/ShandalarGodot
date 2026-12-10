@@ -674,6 +674,11 @@ static func _page_ruleset() -> Dictionary:
 		blocks.append(_heading(String(fork["label"])))
 		blocks.append(_text("1997: " + String(fork["fifth"])))
 		blocks.append(_text("Modern: " + String(fork["modern"])))
+	# THE 1997 MANA SOURCES (GitHub issue #29): no switch of their own — they
+	# follow the damage prevention step ([method RulesOptions.mana_sources_while_paying]).
+	blocks.append(_heading("Mana sources while paying"))
+	blocks.append(_text("1997: When a card asks you to pay while it resolves, such as Paralyze's {4} at your upkeep, a Dark Ritual in your hand counts. You are asked whenever your lands, your other mana sources and the Ritual together can pay, and the Ritual is cast as part of the payment, only if your lands alone cannot pay. This follows the Damage prevention step switch."))
+	blocks.append(_text("Modern: Cast the Ritual while the card waits on the Spell Chain; its mana stays in your pool and pays when you are asked."))
 	# THE LOOP LIMIT (2026-10-19, MtgGame.LOOP_LIMIT), under every rule set.
 	blocks.append(_heading("Endless loops"))
 	blocks.append(_text("A loop that would never end is stopped at %d steps. Once %d spells, abilities and triggered abilities have been played in one step, nothing more can be cast or activated and nothing more triggers until the next step; what is already on the Spell Chain resolves, and the duel goes on. The Situation Bar says who created the loop: You created an infinite loop — stopping at %d steps." % [MtgGame.LOOP_LIMIT, MtgGame.LOOP_LIMIT, MtgGame.LOOP_LIMIT]))

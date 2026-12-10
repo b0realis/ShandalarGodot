@@ -463,6 +463,30 @@ func counters_annihilate() -> bool:
 	return not damage_prevention_window
 
 
+## THE 1997 MANA SOURCES (GitHub issue #29, 2026-12-10: "With 2 swamps in
+## play and a dark ritual in hand, Paralyze does not prompt to pay during
+## upkeep"). Under the Fifth Edition rules Dark Ritual is a MANA SOURCE,
+## not a spell to answer (Duel.hlp, Dark Ritual: "This spell is a mana
+## source, not an interrupt"), and a payment may draw on it: "You're
+## prompted to provide mana ... At this point, you can draw from your mana
+## pool, directly from land, or from any other source you have", and
+## "Nothing can interrupt the process of drawing mana from a mana source."
+## So a payment a resolution asks of a person (an upkeep's "may pay", an
+## "unless you pay") may play a mana source spell from the hand, and the
+## question is put whenever that makes the payment possible
+## ([method MtgGame.can_afford_cost], [method MtgGame.try_pay]). Under
+## the modern rules an instant is never cast while a cost is paid (CR
+## 605.3a): the Ritual is cast while the trigger waits on the stack, and
+## its floating mana then pays.
+##
+## NOT A FORK OF ITS OWN, for [method counters_annihilate]'s reason: the
+## mana source left the game with the Sixth Edition rules (1999), as the
+## damage-prevention step did, so it follows that switch — derived, never
+## stored, the same on the referee's game and every seat's view.
+func mana_sources_while_paying() -> bool:
+	return damage_prevention_window
+
+
 ## Read one fork by name (the Options screen and tests address them as
 ## data). Unknown keys return false rather than erroring, so a stale
 ## setting from an older build cannot break a duel.

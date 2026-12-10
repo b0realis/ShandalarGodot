@@ -1186,6 +1186,10 @@ var _cost_source := ""
 ## answers its questions ([method _plan_answers]; bug pass 0.60.19, h1-1).
 var _engine_paying := 0
 
+## Depth of a mana source spell's own payment ([method _play_mana_source],
+## GitHub issue #29): while one is paid for, no further one is planned.
+var _mana_sources_barred := 0
+
 ## The mana a PLAN priced the tap in progress at, -1 when no plan did — set
 ## by [method tap_for_mana_as_planned] for the one call, so a "reveal any
 ## number" source makes what the plan counted on and no more (h4-3).
@@ -11607,7 +11611,195 @@ func _spell_target_specs(data: CardData, mode := 0) -> Array[TargetSpec]:
 ## ManaPlanner.sources]) — how the AI reads an opponent's blocking tax.
 func can_afford_cost(pid: int, cost: ManaCost, usage_keys: Array = [],
 		viewer := -1, excluded: Dictionary = {}) -> bool:
-	return _payment_plan(pid, cost, usage_keys, viewer, excluded) != null
+	if _payment_plan(pid, cost, usage_keys, viewer, excluded) != null:
+		return true
+	# The 1997 mana sources (issue #29): a Dark Ritual in hand counts.
+	return not _mana_sources_for(pid, cost, usage_keys, viewer, excluded).is_empty()
+
+
+# --------------------------------------- the 1997 mana sources (issue #29) --
+#
+# GITHUB ISSUE #29, 2026-12-10: *"With 2 swamps in play and a dark ritual in
+# hand, Paralyze does not prompt to pay during upkeep. It only prompts once
+# you have 4 lands in play."* The question was put only when the lands and
+# the pool could pay, and no payment ever played a Ritual. Under the Fifth
+# Edition rules a payment may draw on a mana source spell from the hand
+# ([method RulesOptions.mana_sources_while_paying] has the 1997 words), so
+# there it counts and is played as part of the payment; under the modern
+# rules it is cast while the trigger waits, as before.
+#
+# WHO: a payment a RESOLUTION asks of a seat that answers its own questions
+# (a person — the local player, a hotseat seat, a LAN guest). The computer
+# keeps paying as it always has: "You may use other mana sources to pay it
+# off, but are not required to" (Duel.hlp, Power Sink's rulings), and no
+# rung of it was ever measured spending a card on a payment. Never inside
+# the computer's search journal ([member undo_log]): that run is the
+# computer's forecast, and the seat's hand is not its to read.
+#
+# WHAT: an instant whose every effect is "add mana" ([AddManaEffect] —
+# Dark Ritual), with no target, no X and no additional cost, that the seat
+# could cast now. Played the 1997 way, at once and unanswerable ("Nothing
+# can interrupt the process of drawing mana from a mana source"): its cost
+# paid by the plan, the cast heard (a cast trigger waits for the
+# resolution to end), its mana added, the card to the graveyard.
+
+## Stand-in floating units for a mana source's mana while a payment is
+## priced: below [constant ManaPlanner.LUMP_UNIT_BASE]'s, so no plan step
+## is mistaken for one of its.
+const MANA_SOURCE_UNIT_BASE := -2000
+
+
+## The mana source spells [param pid] would play, in order, to cover
+## [param cost] where its sources and pool alone cannot — `[]` when none
+## would, or when the 1997 mana sources do not apply here (see above).
+## Pure: the plan is priced over the source rows, never tapped.
+func _mana_sources_for(pid: int, cost: ManaCost, usage_keys: Array,
+		viewer: int, excluded: Dictionary) -> Array[CardInstance]:
+	var none: Array[CardInstance] = []
+	if not rules.mana_sources_while_paying() or _mana_sources_barred > 0 \
+			or _resolving_item == null or undo_log != null:
+		return none
+	if pid < 0 or pid >= players.size() or (viewer >= 0 and viewer != pid):
+		return none
+	var seat := PlayerCommand.decision_seat(self, pid)
+	if seat < 0 or seat >= agents.size() or agents[seat] == null \
+			or not (agents[seat] as DecisionAgent).wants_to_be_asked():
+		return none
+	var spells: Array[CardInstance] = []
+	for inst in players[pid].hand:
+		if _is_mana_source_spell(pid, inst):
+			spells.append(inst)
+	if spells.is_empty():
+		return none
+	# The most mana for the least first, so the fewest cards are spent.
+	spells.sort_custom(func(a: CardInstance, b: CardInstance) -> bool:
+		return _mana_source_gain(pid, a) > _mana_source_gain(pid, b))
+	var rows := _payment_rows(pid, viewer, excluded)
+	var chosen: Array[CardInstance] = []
+	var unit := MANA_SOURCE_UNIT_BASE
+	for inst in spells:
+		var own := _mana_source_cost(pid, inst)
+		var own_plan: Array = []
+		if not ManaPlanner.cost_is_free(own):
+			own_plan = ManaPlanner.plan_from(rows, own, 0, mana_usage_keys(inst.data, inst))
+			if own_plan.is_empty():
+				continue   # cannot be cast from what is left
+		rows = _rows_without(rows, own_plan)
+		for effect in inst.data.spell_effects:
+			for pair in (effect as AddManaEffect).produces:
+				for k in int(pair[1]):
+					rows.append([null, unit, int(pair[0]), 1, 0, "", 0, 0])
+					unit -= 1
+		chosen.append(inst)
+		if not ManaPlanner.plan_from(rows, cost, 0, usage_keys).is_empty():
+			return chosen
+	return none
+
+
+## Is [param inst] a mana source spell [param pid] could play now: an
+## instant in their hand whose every effect adds mana, with no target, no
+## X, no mode and no additional cost, that nothing forbids them to cast?
+func _is_mana_source_spell(pid: int, inst: CardInstance) -> bool:
+	if inst == null or inst.zone != Mtg.Zone.HAND or inst.owner_id != pid \
+			or not inst.is_type(Mtg.CardType.INSTANT):
+		return false
+	var data := inst.data
+	if data.is_modal() or data.cost.has_x or data.spell_effects.is_empty() \
+			or not data.additional_sacrifice.is_empty() or data.life_payment(0) > 0 \
+			or not spell_object_costs(data, 0, pid, inst).is_empty():
+		return false
+	for effect in data.spell_effects:
+		if not (effect is AddManaEffect):
+			return false
+	return _cast_announce_checks(pid, inst) == ""
+
+
+## What [param inst] costs [param pid] to cast now, surcharges included.
+func _mana_source_cost(pid: int, inst: CardInstance) -> ManaCost:
+	var surcharge: int = maxi(spell_surcharge(pid, inst.data), -inst.data.cost.generic)
+	return spell_cost_for(pid, inst.data).minus_generic(-surcharge)
+
+
+## The mana [param inst] adds less the mana it costs — its net gain.
+func _mana_source_gain(pid: int, inst: CardInstance) -> int:
+	var made := 0
+	for effect in inst.data.spell_effects:
+		for pair in (effect as AddManaEffect).produces:
+			made += int(pair[1])
+	return made - _mana_source_cost(pid, inst).mana_value()
+
+
+## [param rows] less what [param plan] spends: a floating unit by itself, a
+## permanent with every row it has (it taps once). Under-reports, never
+## over-reports, a source with an untapped second ability.
+func _rows_without(rows: Array, plan: Array) -> Array:
+	if plan.is_empty():
+		return rows
+	var spent := {}
+	var units := []
+	for step in plan:
+		if step[0] == null:
+			units.append(step)
+		else:
+			spent[(step[0] as CardInstance).id] = true
+	var out: Array = []
+	for row in rows:
+		if row[0] != null:
+			if not spent.has((row[0] as CardInstance).id):
+				out.append(row)
+			continue
+		var used := -1
+		for k in units.size():
+			var step: Array = units[k]
+			if int(step[1]) == int(row[1]) and (step.size() < 3 or int(step[2]) == int(row[2])):
+				used = k
+				break
+		if used >= 0:
+			units.remove_at(used)
+		else:
+			out.append(row)
+	return out
+
+
+## Play [param spells] for [param pid] as mana sources, in order; false
+## the moment one cannot be played (its mana already made stays floating).
+func _play_mana_sources(pid: int, spells: Array[CardInstance]) -> bool:
+	for inst in spells:
+		if not _play_mana_source(pid, inst):
+			return false
+	return true
+
+
+## One mana source spell, the 1997 way: its cost paid by the plan, the cast
+## heard, its mana added at once, the card to its owner's graveyard.
+func _play_mana_source(pid: int, inst: CardInstance) -> bool:
+	if not _is_mana_source_spell(pid, inst):
+		return false
+	var own := _mana_source_cost(pid, inst)
+	_mana_sources_barred += 1
+	_engine_paying += 1
+	var paid := ManaPlanner.cost_is_free(own) \
+		or try_pay(pid, own, mana_usage_keys(inst.data, inst))
+	_engine_paying -= 1
+	_mana_sources_barred -= 1
+	if not paid:
+		return false
+	_rec(players[pid], &"hand")
+	_rec(inst, &"zone")
+	players[pid].hand.erase(inst)
+	inst.zone = Mtg.Zone.STACK
+	_rec(self, &"spells_cast_this_turn")
+	spells_cast_this_turn[pid].append(inst.data)
+	if pid == active_player:
+		_rec(players[pid], &"acted_this_turn")
+		players[pid].acted_this_turn = true
+	dispatch_event(Mtg.EventType.SPELL_CAST, {"instance": inst, "controller": pid})
+	log_line("%s casts %s" % [players[pid].player_name, inst.data.card_name], inst, "cast", pid)
+	for effect in inst.data.spell_effects:
+		effect.resolve(self, inst, pid, null, 0)
+	_spell_to_graveyard(inst)
+	_emit_state()
+	return true
 
 
 ## Attempt to actually pay [param cost]. Returns true and pays, tapping
@@ -11619,7 +11811,14 @@ func try_pay(pid: int, cost: ManaCost, usage_keys: Array = [],
 		excluded: Dictionary = {}) -> bool:
 	var plan: Variant = _payment_plan(pid, cost, usage_keys, -1, excluded)
 	if plan == null:
-		return false
+		# The 1997 mana sources (issue #29): the Ritual is played first, and
+		# the payment is planned again with its mana floating.
+		var sources := _mana_sources_for(pid, cost, usage_keys, -1, excluded)
+		if sources.is_empty() or not _play_mana_sources(pid, sources):
+			return false
+		plan = _payment_plan(pid, cost, usage_keys, -1, excluded)
+		if plan == null:
+			return false
 	# THE SEAT MAY NAME ITS SOURCES (a player's report, 2026-11-30: "Mana
 	# Vault on upkeep — does not let you choose the mana used to untap
 	# it"). A payment a RESOLUTION asks of a seat that marked the card

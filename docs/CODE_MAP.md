@@ -509,6 +509,23 @@ Version 0.70.11, Android version code 70011; `docs/releases/0.70.11.md`,
   `DuelScreen._drop_departed_mana_marks`. Tests:
   `tests/**/test_c1127k_lanmark_*.gd`.
 
+## GitHub issue #29 (2026-12-10) — a Dark Ritual pays a resolution's cost under the 1997 rules
+
+- `RulesOptions.mana_sources_while_paying()`: derived from
+  `damage_prevention_window` (the Fifth/Sixth Edition boundary), as
+  `counters_annihilate()` is; no fork, no settings or LAN change.
+- `MtgGame.can_afford_cost` / `try_pay`: when the sources and pool cannot
+  pay, `_mana_sources_for` prices the seat's mana source spells
+  (`_is_mana_source_spell`: an instant of `AddManaEffect`s only, no target,
+  X or additional cost) over the payment rows (`_rows_without`, stand-in
+  units below `MANA_SOURCE_UNIT_BASE`); `try_pay` plays them first
+  (`_play_mana_sources`, `_play_mana_source`: its cost paid by the plan
+  under `_mana_sources_barred`, the cast heard, the mana added, the card to
+  the graveyard). Only inside a resolution, only for a seat that answers
+  its own questions, never in the computer's search journal (`undo_log`).
+- Help: `HelpPages._page_ruleset`, "Mana sources while paying".
+  Test: `tests/unit/test_issue29_mana_sources_while_paying.gd`.
+
 ## The rules and AI campaign (2026-12-09, after 0.70.31) — questions held in combat, end-step effects on the stack, the Pack 8/9/10 limits, Earthbind's switch, the computer's blocks, spells and pack cards, two housekeeping items
 
 On the owner's "Finish the two small code leftovers … examine and implement" and "Also finish from housekeeping". Seven parts, built side by side and merged. LAN protocol 35 (`SgProtocol`, the companion rules in a declaring seat's view); `SgCompatibility.RULES_REVISION` "sgmanalink-rules-campaign-2026-12-09"; settings `RULES_REVISION` 5 (two forks). ROADMAP, "The rules and AI campaign".
