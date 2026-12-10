@@ -18007,7 +18007,8 @@ func _stack_end_of_combat_pools() -> void:
 		_schedule_pool_trigger(Mtg.EventType.END_OF_COMBAT,
 			MtgGame._destroy_doomed_at_end_of_combat.bind(group["rows"]),
 			"At end of combat, destroy %s." % MtgGame._name_list(group["names"]),
-			group["origin"], group["about"])
+			group["origin"], group["about"],
+			{"rows": group["rows"], "sacrifice": false, "condition": ""})
 	_end_of_combat_doom.clear()
 	_end_of_combat_doom_stamps.clear()
 	_forget_doom_origins("c")
@@ -18052,7 +18053,9 @@ func _stack_end_step_pools() -> void:
 				line += " if they didn't attack this turn" if several else " if it didn't attack this turn"
 		_schedule_pool_trigger(Mtg.EventType.END_STEP_START,
 			MtgGame._doom_at_end_step.bind(group["rows"], String(group["condition"])),
-			line + ".", group["origin"], group["about"])
+			line + ".", group["origin"], group["about"],
+			{"rows": group["rows"], "sacrifice": bool(group["sacrifice"]),
+				"condition": String(group["condition"])})
 	_end_step_doom.clear()
 	_end_step_doom_stamps.clear()
 	_end_step_doom_sacrifice.clear()
@@ -18122,9 +18125,11 @@ static func _doom_condition_holds(doomed: CardInstance, condition: String) -> bo
 ## One pool entry as a one-shot delayed trigger on [param event_type] —
 ## from [param origin]'s source and controller (see [method
 ## _delayed_origin]; [param about], the condemned object, when it has
-## none). It expires with the turn, though it triggers at once.
+## none). It expires with the turn, though it triggers at once. [param
+## doom] (a doom group's `{rows, sacrifice, condition}`, `{}` for a token
+## or an action) rides on the queue entry for [method delayed_doom].
 func _schedule_pool_trigger(event_type: int, on_resolve: Callable, line: String,
-		origin: Dictionary, about: CardInstance) -> void:
+		origin: Dictionary, about: CardInstance, doom := {}) -> void:
 	var source: CardInstance = origin.get("source")
 	if source == null:
 		source = about
@@ -18134,6 +18139,69 @@ func _schedule_pool_trigger(event_type: int, on_resolve: Callable, line: String,
 	var entry := schedule_delayed_trigger(TriggeredAbility.new(event_type, on_resolve, line),
 		controller, source)
 	entry["expires_turn"] = turn_number
+	if not doom.is_empty():
+		entry["doom"] = doom
+
+
+## WHAT A DOOM TRIGGER WILL DO (AI campaign 2026-12-10, fdoom): the objects
+## [param item] — a delayed trigger made from the end-of-combat or end-step
+## doom pool ([method _schedule_pool_trigger]) — destroys or sacrifices as
+## it resolves, read exactly as its resolver reads them: the objects it
+## named (CR 400.7), its intervening "if" (CR 603.4), and a sacrifice only
+## by a sacrificer who controls the object now (CR 701.17a). Returns
+## `{victims: Array[CardInstance], sacrifice: bool}` — "sacrifice" is not
+## destruction, so no regeneration shield answers it (CR 701.15) — or `{}`
+## for any other stack item. Public: the trigger's own line names the
+## objects. Read by the computer's responder (engine/ai/doom_reads.gd).
+func delayed_doom(item: StackItem) -> Dictionary:
+	if item == null or item.kind != Mtg.StackKind.TRIGGER or not item.delayed.has("doom"):
+		return {}
+	var doom: Dictionary = item.delayed["doom"]
+	var rows: Array = doom.get("rows", [])
+	var condition := String(doom.get("condition", ""))
+	var victims: Array[CardInstance] = []
+	for doomed in MtgGame._doomed_still_there(self, rows):
+		if not MtgGame._doom_condition_holds(doomed, condition):
+			continue
+		var sacrificers: Array = []
+		for row in rows:
+			if int(row[0]) == doomed.id:
+				sacrificers = row[2]
+		if not sacrificers.is_empty() and not sacrificers.has(-1) \
+				and not sacrificers.has(doomed.controller_id):
+			continue   # a stolen one stays ([method _doom_at_end_step])
+		victims.append(doomed)
+	return {"victims": victims, "sacrifice": bool(doom.get("sacrifice", false))}
+
+
+## THE DOOM STILL IN ITS POOL (fdoom, as [method delayed_doom]): what the
+## end-of-combat or end-step pool will do to [param inst] when its step
+## begins — `{at: "combat" | "end", sacrifice: bool}` — or `{}` when
+## nothing will (not in a pool, an earlier object of its id, an intervening
+## "if" that is false now, a sacrificer that no longer controls it). Under
+## the 1997 answer the pools run at once as the step begins, so a shield
+## must be up before it; public, as the doom's own log line is.
+func pool_doom_of(inst: CardInstance) -> Dictionary:
+	if not is_present(inst):
+		return {}
+	if _end_of_combat_doom.has(inst.id) \
+			and int(_end_of_combat_doom_stamps.get(inst.id, inst.layer_timestamp)) == inst.layer_timestamp:
+		return {"at": "combat", "sacrifice": false}
+	if not is_doomed_at_end_step(inst):
+		return {}
+	var condition := ""
+	if _end_step_doom_if_attacked.has(inst.id):
+		condition = "attacked"
+	elif _end_step_doom_unless_attacked.has(inst.id):
+		condition = "did_not_attack"
+	if not MtgGame._doom_condition_holds(inst, condition):
+		return {}
+	if _end_step_doom_sacrifice.has(inst.id):
+		var by: Array = _end_step_doom_sacrifice[inst.id]
+		if not by.has(-1) and not by.has(inst.controller_id):
+			return {}
+		return {"at": "end", "sacrifice": true}
+	return {"at": "end", "sacrifice": false}
 
 
 ## The objects of [param rows] ([id, stamp, ...]) that are still the

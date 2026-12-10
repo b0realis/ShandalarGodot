@@ -26,6 +26,14 @@ var responses: Array[Dictionary] = []
 ## line costs [constant THREAT_POINT].
 var threat_rest := -1
 var threat_pow := PackedInt32Array()
+## ONE BODY ON SEVERAL ATTACKERS (campaign 2026-12-10, [member
+## AiProfile.reads_several_blocks]): the defending side's bodies that may
+## block more than one attacker take on further ones in every answer
+## ([method CombatSearch.several_blocks]), as its declaration would. Set by
+## [method AiPlayer._studied_attack] and [method AiPlayer._studied_exchange]
+## (the counterattack's reply copies it); off for the block declaration's own
+## study, which `MultiBlocks.extend` follows in the live declaration.
+var several := false
 ## A point of life lost at or under the next swing's line, in stat points:
 ## more than any one body is worth, so a block that keeps such a point is
 ## made at any price (the owner: "ai should try to block!"), and far below
@@ -92,7 +100,8 @@ func _best_blocks(attack_mask: int, allowance := -1) -> Dictionary:
 	_limit = mini(budget, nodes + (budget if allowance < 0 else allowance))
 	# The answer with no blocks is fixed with the model: kept, read only.
 	var fallbacks: Dictionary = _gtab[-3 if ours_attacks else -4]
-	var fallback_key := Vector2i(attack_mask, chump_threshold)
+	# (The extra blocks read who is free to block: their answer is keyed by it.)
+	var fallback_key := Vector3i(attack_mask, chump_threshold, _free_mask if several else 0)
 	var fallback: Dictionary = fallbacks.get(fallback_key, {})
 	if fallback.is_empty():
 		fallback = _exchange_result(attack_mask, {})
@@ -170,7 +179,9 @@ func _assign(attackers: Array[int], index: int, used: int,
 			if legal_mask & (1 << defender): legal.append(defender)
 		choices = _ordered_gangs(attacker, legal, legal_mask)
 	# Visit promising exchanges first, but score complete assignments. Every
-	# blocker has one shared bit: it cannot answer two attackers at once.
+	# blocker has one shared bit: it cannot answer two attackers at once —
+	# a body that may block several takes its extra attackers when the
+	# complete assignment is scored ([method _several_of]).
 	for gang in (choices as Array):
 		if nodes >= _limit: break
 		var taken := used
@@ -283,8 +294,27 @@ func _exchange_result(mask: int, assignments: Dictionary) -> Dictionary:
 	var attacker_values := model.a_val if ours_attacks else model.d_val
 	var defender_values := model.d_val if ours_attacks else model.a_val
 	var life := _defender_life()
+	# The extra blocks of the defending side's multi-blockers (campaign
+	# 2026-12-10): each such body resolves as one body on several.
+	var extra := _several_of(mask, assignments)
+	var covered := 0
+	for body in extra:
+		covered |= int(extra[body])
+		var fight := model.resolve_several(int(body), int(extra[body]), ours_attacks)
+		var gone := int(fight[0])
+		attacker_dead |= gone
+		for i in count:
+			if gone & (1 << i): value -= attacker_values[i]
+		if bool(fight[1]): defender_dead |= 1 << int(body)
+		damage += int(fight[2])
+		if gone == 0 and bool(fight[1]):   # a throwaway block, as below
+			var unblocked := 0
+			for i in count:
+				if int(extra[body]) & (1 << i): unblocked += int(_outcome_of(i, [], 0)[2])
+			chump_damage += maxi(unblocked - int(fight[2]), 0)
+			chump_value += defender_values[int(body)]
 	for attacker in count:
-		if not (mask & (1 << attacker)): continue
+		if not (mask & (1 << attacker)) or (covered & (1 << attacker)): continue
 		var gang: Array[int] = []
 		var gang_mask := 0
 		for defender in assignments:
@@ -331,6 +361,21 @@ func _exchange_result(mask: int, assignments: Dictionary) -> Dictionary:
 	# result it keeps; every other result is read and dropped at once.
 	return {"value": value, "damage": damage, "blocks": assignments,
 		"attacker_dead": attacker_dead, "defender_dead": defender_dead}
+
+
+## [method CombatSearch.several_blocks] for the answer [param assignments]
+## (defender -> attacker) to the attack [param mask], when [member several]
+## is on and the defending side has such a body; the lethal count
+## ([member damage_only]) asks what the body can stop.
+func _several_of(mask: int, assignments: Dictionary) -> Dictionary:
+	if not several or (model.several_bodies(ours_attacks) & _free_mask) == 0:
+		return {}
+	var gangs := PackedInt64Array()
+	gangs.resize(model.size_ours() if ours_attacks else model.size_theirs())
+	gangs.fill(0)
+	for defender in assignments:
+		gangs[int(assignments[defender])] |= 1 << int(defender)
+	return model.several_blocks(mask, gangs, _free_mask, ours_attacks, damage_only)
 
 
 ## THE 1997 BOARD TERMS (campaign 2026-12-09, A5): what an exchange that
@@ -430,6 +475,7 @@ func _counterattack_value(theirs: int, ours: int, allowance: int) -> float:
 		_reply.counterattack = false
 	var reply := _reply
 	reply.model = model
+	reply.several = several
 	reply.nodes = 0
 	reply.chump_threshold = chump_threshold
 	reply.budget = allowance

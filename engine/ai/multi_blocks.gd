@@ -32,6 +32,12 @@ extends RefCounted
 ## on the best survivor. The blocker's request is `spill_to_last` (see
 ## `MtgGame._collect_damage_requests`), so any division is legal.
 ##
+## [method forecast] (campaign 2026-12-10, [member
+## AiProfile.reads_several_blocks]) is the same choice made for THEIR
+## bodies in front of the attack we are pricing ([method
+## AiPlayer._cohort_value]); the crack-back search and the combat study
+## read it over their model ([method CombatSearch.several_blocks]).
+##
 ## Public information only: both battlefields, both life totals, the
 ## declared attackers. Nothing here reads a hand, a library or the RNG.
 
@@ -173,7 +179,8 @@ static func fight_of(g: MtgGame, pilot, body: CardInstance,
 	for a in targets:
 		shrink += pilot._flank_pair(g, body, a).x
 	var left := body.cur_toughness - body.damage - shrink
-	var immune: bool = body.cur_indestructible or pilot._can_shield(g, body)
+	# (Its shield as [method AiPlayer._shieldable] reads it: ours or theirs.)
+	var immune: bool = body.cur_indestructible or pilot._shieldable(g, body)
 	var growth: Array[Vector2i] = []
 	var hits: Array[int] = []
 	var firsts: Array[bool] = []
@@ -316,6 +323,126 @@ static func split(g: MtgGame, pilot, source: CardInstance, targets: Array,
 			rest = killed[0] if not killed.is_empty() else bodies[0]
 		out[rest.id] = int(out.get(rest.id, 0)) + left
 	return out
+
+
+# ------------------------------------------- their bodies, our attack --
+
+## THEIR BODIES IN FRONT OF OUR ATTACK (campaign 2026-12-10, [member
+## AiProfile.reads_several_blocks]): what [method extend] would add, for
+## the DEFENDER [param defender], to the one-blocker-per-attacker pairing
+## [param blocked] (our attacker id -> their blocker) that [method
+## AiPlayer._cohort_value] prices our attack [param attackers] with —
+## [param blockers] are their untapped bodies. The same choice: a body
+## already on one attacker takes the open attacker that most improves its
+## [method forecast_score] by more than [constant MARGIN], up to its
+## allowance; a body left home takes the best pair it lives through when
+## that beats staying home. Open: nobody blocks it, the body may legally,
+## no "two or more" minimum, not dealt as though unblocked. Returns
+## `{blocker id: Array[CardInstance]}` for every body that changed, to be
+## read with [method fight_of]. Nothing with the switch off.
+static func forecast(g: MtgGame, pilot, defender: int, attackers: Array[CardInstance],
+		blockers: Array[CardInstance], blocked: Dictionary) -> Dictionary:
+	var out := {}
+	if not pilot.profile.reads_several_blocks or attackers.size() < 2:
+		return out
+	var taken := {}   # attacker id -> blocker id
+	for id in blocked:
+		taken[int(id)] = (blocked[id] as CardInstance).id
+	for body in blockers:
+		if not g.is_present(body):
+			continue
+		var allowed: int = g.blocks_allowed(body)
+		if allowed == 1 or allowed == 0 or not COMBAT_READS.reflect_of(body).is_empty():
+			continue
+		var cap := allowed if allowed > 0 else attackers.size()
+		var chosen: Array[CardInstance] = []
+		var skip := false
+		for a in attackers:
+			if int(taken.get(a.id, -1)) == body.id:
+				chosen.append(a)
+				skip = skip or a.cur_damage_as_unblocked or a.cur_damage_as_unblocked_forced
+		if skip or chosen.size() >= cap:
+			continue
+		var open: Array[CardInstance] = []
+		for a in attackers:
+			if taken.has(a.id) or a.cur_min_blockers > 1 \
+					or a.cur_damage_as_unblocked or a.cur_damage_as_unblocked_forced:
+				continue
+			if CombatState.block_illegality(g, body, a, defender, true, pilot.pid) == "":
+				open.append(a)
+		if open.is_empty():
+			continue
+		var before := chosen.size()
+		if chosen.is_empty():
+			chosen = _forecast_pair(g, pilot, defender, body, open, taken, attackers)
+			if chosen.is_empty():
+				continue
+			for a in chosen:
+				open.erase(a)
+		while chosen.size() < cap and not open.is_empty():
+			var best: CardInstance = null
+			var best_value := forecast_score(g, pilot, defender, body, chosen, taken, attackers) + MARGIN
+			for a in open:
+				var trial: Array[CardInstance] = chosen.duplicate()
+				trial.append(a)
+				var value := forecast_score(g, pilot, defender, body, trial, taken, attackers)
+				if value > best_value:
+					best_value = value
+					best = a
+			if best == null:
+				break
+			chosen.append(best)
+			open.erase(best)
+		if chosen.size() == before:
+			continue
+		out[body.id] = chosen
+		for a in chosen:
+			taken[a.id] = body.id
+	return out
+
+
+## [method score] from the DEFENDER [param defender]'s seat: what their
+## [param body] in front of [param targets] is worth to them, the rest of
+## the pairing [param taken] (attacker id -> blocker id) unchanged.
+static func forecast_score(g: MtgGame, pilot, defender: int, body: CardInstance,
+		targets: Array[CardInstance], taken: Dictionary,
+		attackers: Array[CardInstance]) -> float:
+	var fight := fight_of(g, pilot, body, targets)
+	var value := 0.0
+	for a in fight["killed"]:
+		value += _worth(g, pilot, a)
+	if bool(fight["dies"]):
+		value -= _worth(g, pilot, body)
+	var through := int(fight["through"])
+	for a in attackers:
+		if targets.has(a):
+			continue
+		var on := int(taken.get(a.id, -1))
+		if on == -1 or on == body.id:
+			through += maxi(a.cur_power, 0)
+	if through >= g.players[defender].life:
+		return value - LOSS
+	return value - pilot._face_damage_value(g, through, defender)
+
+
+## [method _first_pair] for [method forecast]: the best pair of [param
+## open] attackers their body lives through that beats staying home.
+static func _forecast_pair(g: MtgGame, pilot, defender: int, body: CardInstance,
+		open: Array[CardInstance], taken: Dictionary,
+		attackers: Array[CardInstance]) -> Array[CardInstance]:
+	var none: Array[CardInstance] = []
+	var best: Array[CardInstance] = []
+	var best_value := forecast_score(g, pilot, defender, body, none, taken, attackers) + MARGIN
+	for i in open.size():
+		for j in range(i + 1, open.size()):
+			var pair: Array[CardInstance] = [open[i], open[j]]
+			if bool(fight_of(g, pilot, body, pair)["dies"]):
+				continue
+			var value := forecast_score(g, pilot, defender, body, pair, taken, attackers)
+			if value > best_value:
+				best_value = value
+				best = pair
+	return best
 
 
 # ------------------------------------------------------------- helpers --

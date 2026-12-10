@@ -75,6 +75,53 @@ var wakes_idle_cards := false
 ## (Slivers A v B -1.1 +- 4.9, B v A +0.5 +- 4.9 points, 800 games an arm).
 var weighs_sliver_lords := false
 
+## THE URZA BLOCK'S CARDS PLAYED POORLY (AI campaign 2026-12-10, fcards2;
+## engine/ai/urza_cards.gd). One switch per card, each measured on its own.
+## Off, the pilot plays each card exactly as before.
+##
+## FEND OFF AS A COMBAT TRICK: a spell whose only effect prevents the combat
+## damage one target creature deals (Fend Off, Warning), cast once blocks
+## are declared on the opponent's creature whose damage costs us the most —
+## read off the engine's own damage forecast — when that beats the card.
+## On in every preset (the Apprentice holds no instants, so it never fires
+## there): Fend White against the five starters, 200 games a pairing an
+## arm, Wizard +5.5 to +20.0 points (Big Green +20.0 +- 9.2), Magician +3.5
+## to +14.0; of the games the switch changed, 95 and 82 won, 1 and 5 lost.
+var fends_combat_damage := false
+
+## OKK'S BLOCKS ("can't block unless a creature with greater power also
+## blocks", CR 509.1b): the block plan gives such a body its companion, or
+## is made again without it, so the declaration's repair never trims it and
+## leaves its attacker unblocked; a body left out joins a plan that holds
+## its companion where it blocks and lives. On in every preset: Okk Gruul
+## against the five starters, 0.0 to +3.5 points at Wizard and Magician,
+## none worse; of the games it changed, 22 won and 7 lost (both rungs).
+var blocks_with_companions := false
+
+## SERRA'S HYMN DIVIDED: "prevent the next X damage ... divided as you
+## choose" split between the creatures of ours a sweep or a combat kills at
+## once (each the least share that saves it), the rest onto our own life.
+## On in every preset (the Apprentice makes no response, so it never fires
+## there): Hymn White against the five starters at Wizard, 0.0 to +3.5
+## points, none worse; of the games it changed, 19 won and 7 lost.
+var splits_prevention := false
+
+## A DISCARD INTO AN EMPTY HAND: a spell whose every effect makes a target
+## player discard (Hymn to Tourach) is held while the opponent's hand is
+## empty. The Sorcerer and the Wizard already held it ([member counts_cards]).
+## OFF in every preset: a wash at the Magician (Hymn Black against the five
+## starters, -0.5 to +1.0 points; of the games it changed, 14 won, 12 lost).
+var holds_empty_discards := false
+
+## DONATE WEIGHED ON BOTH SIDES: a toll that kills its controller at the
+## next upkeep (theirs: the game; ours: our life back), the escape the new
+## controller can pay (Force of Nature's {G}{G}{G}{G}, Lord of the Pit's
+## other creature), and the body the opponent gets. On in every preset:
+## Donate UB against the five starters, -0.5 to +1.5 points at Wizard and
+## Magician (inside one game of nothing); of the games it changed, 14 won
+## and 4 lost (both rungs).
+var weighs_gifts := false
+
 ## Probability in [0, 1] that an intended action degrades — a cast skipped,
 ## an attacker left home, a block dropped. Rolled on MtgGame.rng, so a
 ## seeded duel replays the same mistakes.
@@ -1018,6 +1065,46 @@ var counts_own_x_burn := false
 ## the game or wins the card's worth, never out of the reactive game's
 ## held mana. Off, none of it.
 var casts_keyword_tricks := false
+## A LAND STOOD BACK UP IS A LAND TAPPED TWICE (campaign 1210, ftricks T1):
+## does this profile count a permanent's free "untap target land" ability
+## (Ley Druid, Juniper Order Druid, Argothian Elder's two; Earthcraft's
+## creature tap) as mana where it plans a cast? Before, the ability was
+## never used — the cast ranking counted only untapped sources and the
+## ability scorer has no arm for an untap. On
+## ([code]engine/ai/land_untaps.gd[/code]): one more tap of a land per
+## untap, lent to the cast ranking ([method AiPlayer._try_cast_best]) and
+## bought only when the spell it chose cannot be paid without it — an
+## already-tapped land first, else the land is tapped for its mana first
+## and stood back up (the ability uses the stack; the mana waits in the
+## pool, CR 500.4). Never with a creature the defence needs
+## ([method AiPlayer._in_danger]), never one whose attack is lethal, never
+## floating our last life under mana burn. And "untap up to N lands"
+## (Peregrine Drake, Snap…) takes the land whose color the hand waits for.
+## Off, none of it. MEASURED (seed 11, the five starters, 300 games an arm
+## a pair, same-seed pairs): the 1997 Druid (three Ley Druids) +1.5 ±0.9
+## at the Wizard, +1.1 ±0.8 at the Sorcerer, +1.7 ±0.9 at the Magician; a
+## Pack 3/10 druid test deck +6.2 ±1.6 at the Wizard; the untap-up-to pick
+## alone a wash (+0.1). Magician, Sorcerer and Wizard; the Apprentice was
+## not measured.
+var untaps_lands_for_mana := false
+## THE SORCERY KEYWORD PUMPS (campaign 1210, ftricks T2): does this profile
+## cast a sorcery that grants a keyword to a creature (Angelic Blessing,
+## Cloak of Feathers, Fit of Rage, Wind Sail) only for the attack it
+## changes? Before, the generic pricing cast it at our best creature for
+## its printed worth in either main phase — on a summoning-sick body, on
+## one nothing could block, after combat. On
+## ([code]engine/ai/keyword_pumps.gd[/code] `main_pump`): in our first
+## main phase only, each body of ours that will attack tried on the search
+## journal, and cast when the grant makes the swing lethal or sets free a
+## body their blocks would stop or kill and the damage it adds pays for the
+## card; otherwise held (a cantrip — Cloak of Feathers — is cast for its
+## draw after combat, as the generic pricing always cast it). Off, the
+## generic pricing. MEASURED (seed 11, the five starters, 300 games an arm
+## a pair, same-seed pairs): an Angelic Blessing test deck +5.7 ±1.6 at the
+## Wizard, +5.1 ±1.7 at the Sorcerer, +3.1 ±1.8 at the Magician; Wind Sail
+## and Cloak of Feathers +2.2 ±1.4 (Wizard); Fit of Rage +0.8 ±1.1, a wash.
+## Magician, Sorcerer and Wizard; the Apprentice was not measured.
+var times_sorcery_pumps := false
 ## THE THREE READS THE COMBAT MATHS NEVER MADE (2026-09-10): does this
 ## profile see the printed lines that decide a combat without ever
 ## appearing in the damage arithmetic?
@@ -1064,6 +1151,23 @@ var casts_keyword_tricks := false
 ## of the ladder. Nothing here names a card: two printed lines and one
 ## engine field ([member CardInstance.cur_rampage]).
 var reads_gaze := false
+
+## THE DOOM ON THE STACK ANSWERED (AI campaign 2026-12-10, fdoom): under
+## the modern answer of RulesOptions.delayed_effects_at_once a gaze's
+## "destroy that creature at end of combat" and an end step's "destroy /
+## sacrifice it" are delayed triggers on the stack (CR 603.7) — and the
+## responder, which reads a stack item's effects and targets, saw nothing
+## in them. On ([code]engine/ai/doom_reads.gd[/code], [method
+## AiPlayer._save_from_the_stack]): such a trigger of theirs or of ours is
+## read as the destroy (or sacrifice) it is, aimed at the objects it
+## names, and answered as a Terror is — a regeneration shield (ability,
+## then an instant), the bounce of a creature worth one — and what nothing
+## saves gets its last use or an outlet's worth. Off, the pilot passes
+## them as before. Under the 1997 answer nothing is stacked: there the
+## switch raises a shield AHEAD of a known doom instead, in the combat
+## damage step ([method DoomReads.shield_ahead]). Inert at a rung that
+## holds no instants (the Apprentice never responds).
+var answers_dooms := false
 
 ## THE LAND THAT IS A BLOCKER, AND THE ONE OF OURS THAT COULD BE
 ## (2026-09-10): does this profile count a permanent that can animate
@@ -1360,6 +1464,28 @@ var reinforces_blocks := false
 ## Green +2.0); Magician 300 a pair, 55 of 1,500 changed, 3 won and 0
 ## lost; no pair below its null; the control replayed game for game.
 var blocks_several := false
+
+## THE MODEL READS IT TOO (campaign 2026-12-10; CR 509.1b, CR 510.1a): the
+## combat model the computer ATTACKS with lets a body that may block more
+## than one attacker take on several, chosen as [member blocks_several]'s
+## declaration chooses them and its damage divided the same way — their
+## Two-Headed Giant of Foriys in front of our attack, our own in front of
+## their crack-back. Read by the crack-back search's two block plies
+## ([method CombatSearch.several_blocks]), the combat study's attack and
+## exchange readings ([member AiCombatStudy.several]), [method
+## AiPlayer._cohort_value] and [method AiPlayer._damage_through_blocks].
+## Off: every body in the model blocks one attacker, the old pilot exactly.
+##
+## ON FOR EVERY PRESET, measured (Deck Lab, the candidate on seat A, Big
+## Green vs White Knights replaying its null game for game in every run;
+## Packs 8-10 for the pack deck — Wall of Glare, Foriysian Brigade, Mounted
+## Archers, High Ground and the Giant): Wizard, 7,300 paired games over two
+## seeds, 437 ended differently, 43 flipped to a win and 22 away (the pack
+## deck's own side +0.4 points, Goblin Warlord and Kobold Madness attacking
+## into it 14 / 7 and 4 / 1); Magician, 4,200 games, 103 differed, 18 won
+## and 2 lost (Goblin Warlord into the pack deck +3.7 points). With Troll
+## Shaman's four Giants the 1997 boards barely move (59 of 2,400, 3 / 4).
+var reads_several_blocks := false
 
 ## THE GANG'S WIDTH AND ITS POOL (campaign 2026-12-09): how many bodies a
 ## gang block may hold and from how many of the best blockers it is drawn
@@ -2180,9 +2306,14 @@ func apply_overrides(spec: String) -> String:
 static func apprentice() -> AiProfile:
 	var profile := AiProfile.new("Apprentice", 0.35, 0.75, 3, false, 5.0, 0, 0, false)
 	profile.blocks_several = true   # measured: see [member blocks_several]
+	profile.reads_several_blocks = true   # measured: see [member reads_several_blocks]
 	profile.uses_tactical_effects = true
 	profile.forecasts_tactics = true
 	profile.wakes_idle_cards = true
+	profile.fends_combat_damage = true   # measured: see [member fends_combat_damage]
+	profile.blocks_with_companions = true
+	profile.splits_prevention = true
+	profile.weighs_gifts = true
 	profile.breathes_plainly = true
 	profile.minds_the_next_swing = true
 	return profile
@@ -2193,14 +2324,22 @@ static func apprentice() -> AiProfile:
 static func magician() -> AiProfile:
 	var profile := AiProfile.new("Magician", 0.20, 0.60, 4, true, 7.0, 2, 0, false)
 	profile.blocks_several = true
+	profile.reads_several_blocks = true
 	profile.uses_tactical_effects = true
 	profile.forecasts_tactics = true
 	profile.wakes_idle_cards = true
+	profile.fends_combat_damage = true   # measured: see [member fends_combat_damage]
+	profile.blocks_with_companions = true
+	profile.splits_prevention = true
+	profile.weighs_gifts = true
 	profile.ranks_counters = true
 	profile.prices_threats = true
+	profile.untaps_lands_for_mana = true   # measured: see [member untaps_lands_for_mana]
+	profile.times_sorcery_pumps = true     # measured: see [member times_sorcery_pumps]
 	profile.plays_combos = true   # the catalogue's loops; it searches for none
 	profile.breathes_plainly = true
 	profile.minds_the_next_swing = true
+	profile.answers_dooms = true   # measured: see [member answers_dooms]
 	return profile
 
 ## Third difficulty: rarely fumbles, plays a balanced game.
@@ -2213,14 +2352,21 @@ static func sorcerer() -> AiProfile:
 	var profile := AiProfile.new("Sorcerer", 0.08, 0.50, 5, true, 5.5, 3, 1500, true, true, true, true, true, true,
 		true, true, true, true, true, true)
 	profile.blocks_several = true
+	profile.reads_several_blocks = true
 	profile.ranks_counters = true
 	profile.uses_tactical_effects = true
 	profile.forecasts_tactics = true
 	profile.wakes_idle_cards = true
+	profile.fends_combat_damage = true   # measured: see [member fends_combat_damage]
+	profile.blocks_with_companions = true
+	profile.splits_prevention = true
+	profile.weighs_gifts = true
 	profile.holds_x_burn = 3
 	profile.counts_own_x_burn = true
 	profile.prices_threats = true
 	profile.casts_keyword_tricks = true
+	profile.untaps_lands_for_mana = true
+	profile.times_sorcery_pumps = true
 	profile.reads_gaze = true
 	profile.reads_manlands = true
 	profile.tutors_for_the_turn = true
@@ -2245,6 +2391,7 @@ static func sorcerer() -> AiProfile:
 	profile.plays_combos = true
 	profile.combo_search_nodes = 32
 	profile.minds_the_next_swing = true
+	profile.answers_dooms = true
 	return profile
 
 ## Top difficulty: no mistakes at all — it plays the same decision code as
@@ -2253,14 +2400,21 @@ static func wizard() -> AiProfile:
 	var profile := AiProfile.new("Wizard", 0.0, 0.50, 6, true, 5.0, 4, 3000, true, true, true, true, true, true,
 		true, true, true, true, true, true)
 	profile.blocks_several = true
+	profile.reads_several_blocks = true
 	profile.ranks_counters = true
 	profile.uses_tactical_effects = true
 	profile.forecasts_tactics = true
 	profile.wakes_idle_cards = true
+	profile.fends_combat_damage = true   # measured: see [member fends_combat_damage]
+	profile.blocks_with_companions = true
+	profile.splits_prevention = true
+	profile.weighs_gifts = true
 	profile.holds_x_burn = 5
 	profile.counts_own_x_burn = true
 	profile.prices_threats = true
 	profile.casts_keyword_tricks = true
+	profile.untaps_lands_for_mana = true
+	profile.times_sorcery_pumps = true
 	profile.reads_gaze = true
 	profile.reads_manlands = true
 	profile.tutors_for_the_turn = true
@@ -2288,6 +2442,7 @@ static func wizard() -> AiProfile:
 	profile.plays_combos = true
 	profile.combo_search_nodes = 64
 	profile.minds_the_next_swing = true
+	profile.answers_dooms = true
 	return profile
 
 

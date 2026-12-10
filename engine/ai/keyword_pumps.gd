@@ -44,6 +44,21 @@ extends RefCounted
 ## already built: [method AiPlayer._fire_tap_instant] taps their best
 ## untapped creature at their upkeep, so it cannot attack this turn.
 ##
+## THE SORCERY KEYWORD PUMPS ([method main_pump]; campaign 1210, ftricks
+## T2, [member AiProfile.times_sorcery_pumps]). Angelic Blessing, Cloak of
+## Feathers, Fit of Rage, Wind Sail: a sorcery's only moment is a main
+## phase (CR 307.1), and the only main phase a keyword changes anything in
+## is the one BEFORE our attack. They went through the generic pricing —
+## our best creature, the card's printed worth, either main phase: a
+## summoning-sick body, one nothing could block, after combat. Now the
+## evasion arm's reading is made in our first main phase instead, the
+## pump put on the journal as the floating pump it resolves to (not the
+## whole spell — Cloak's draw would read our library's top) on each body
+## that will attack, and the card is cast when the swing becomes lethal or
+## a body their blocks would stop or kill is set free and the damage it
+## adds pays for the card; otherwise it is held — but for a cantrip's
+## card, which our second main phase casts for its draw as it always did.
+##
 ## Fair play: the hand read is our own, every other fact the public board
 ## (docs/fair-play.md). Nothing here names a card; the shapes are
 ## [EffectIntent]'s.
@@ -291,6 +306,140 @@ static func mana_burst(g: MtgGame, pilot, inst: CardInstance, intent: EffectInte
 	if enabled < 3.0:
 		return {}
 	return {"x": 0, "targets": [TargetRef.card(source)], "value": enabled * 0.5 + 1.0}
+
+
+# --------------------------------------------- the sorcery-speed pumps --
+
+## THE SORCERY KEYWORD PUMP, for the cast ranking's sizing ([method
+## AiPlayer._size_and_aim]): `null` for any other card and with the knob
+## off (the generic pricing goes on), `{}` to hold it, `{x, targets,
+## value}` to cast it. Only in our first main phase, aimed at the body (or,
+## for Wind Sail, the two) whose attack it changes most; the worth is
+## [method _pump_worth]'s plus a card drawn, against the card's own
+## ([method Evaluator.card_value], the bar [method _cast] holds the instant
+## arms to).
+static func main_pump(g: MtgGame, pilot, inst: CardInstance, intent: EffectIntent) -> Variant:
+	if not pilot.profile.times_sorcery_pumps or not is_sorcery_pump(inst.data, intent):
+		return null
+	var pid: int = pilot.pid
+	if g.active_player != pid or g.current_step() != Mtg.Step.MAIN1:
+		# No attack of ours is left this turn for it to change. A CANTRIP's
+		# card is not lost with the attack (Cloak of Feathers): after combat
+		# it is the generic pricing's, which casts it for its draw.
+		return null if intent.draws > 0 else {}
+	var foe: int = g.opponent_of(pid)
+	var pumps := _pump_effects(inst.data)
+	var spec: TargetSpec = pumps[0].target_spec
+	var hasty := false
+	for e in pumps:
+		hasty = hasty or (e as PumpEffect).granted_keywords.has(Mtg.Keyword.HASTE)
+	var attackers := _able_attackers(g, pid)
+	var blockers: Array[CardInstance] = pilot._untapped_creatures(g, foe)
+	var now: int = pilot._damage_through_blocks(g, attackers, blockers, foe)
+	var bodies: Array[CardInstance] = []
+	for body in g.players[pid].battlefield:
+		if not body.is_creature() or not spec.is_legal(g, TargetRef.card(body), inst):
+			continue
+		if attackers.has(body) or (hasty and body.summoning_sick and not body.tapped):
+			bodies.append(body)
+	if bodies.is_empty():
+		return {}
+	var best: Array[CardInstance] = []
+	var best_value := 0.0
+	for body in bodies:
+		var value := _pump_worth(g, pilot, pumps, [body], attackers, blockers, now)
+		if value > best_value:
+			best = [body]
+			best_value = value
+	# "One or two target creatures": the best body, then the best second.
+	if maxi(pumps[0].target_max, 1) >= 2 and best.size() == 1:
+		var second: CardInstance = null
+		for body in bodies:
+			if body == best[0]:
+				continue
+			var value := _pump_worth(g, pilot, pumps, [best[0], body], attackers, blockers, now)
+			if value > best_value:
+				second = body
+				best_value = value
+		if second != null:
+			best.append(second)
+	var worth: float = best_value + float(intent.draws) * pilot.profile.w_hand
+	if best.is_empty() or worth < Evaluator.card_value(inst.data):
+		return {}
+	var targets: Array = []
+	for body in best:
+		targets.append(TargetRef.card(body))
+	return {"x": 0, "targets": targets, "value": worth}
+
+
+## Is [param data] a sorcery whose whole job is a keyword pump on a
+## target creature (a card drawn beside it allowed — Cloak of Feathers)?
+static func is_sorcery_pump(data: CardData, intent: EffectIntent) -> bool:
+	if not data.is_type(Mtg.CardType.SORCERY) or data.is_modal() or data.cost.has_x:
+		return false
+	if not intent.pumps or intent.pump_self or intent.pump_keywords.is_empty() \
+			or intent.target_spec == null or intent.target_spec.kind != TargetSpec.Kind.CREATURE:
+		return false
+	for e in data.spell_effects:
+		if e is PumpEffect:
+			if e.self_mode or e.use_x_power:
+				return false
+		elif not (e is DrawEffect and e.target_spec == null):
+			return false
+	return true
+
+
+static func _pump_effects(data: CardData) -> Array[PumpEffect]:
+	var out: Array[PumpEffect] = []
+	for e in data.spell_effects:
+		if e is PumpEffect:
+			out.append(e)
+	return out
+
+
+## Our creatures that may attack this turn, as the board stands.
+static func _able_attackers(g: MtgGame, pid: int) -> Array[CardInstance]:
+	var foe := g.opponent_of(pid)
+	var out: Array[CardInstance] = []
+	for body in g.players[pid].battlefield:
+		if body.is_creature() and CombatState.attack_illegality(g, body, foe) == "":
+			out.append(body)
+	return out
+
+
+## What [param pumps] on [param bodies] do to the coming attack, read on
+## the search journal: the damage it adds through their best blocks
+## ([method AiPlayer._damage_through_blocks] over every body that may then
+## attack, so a haste grant counts), the attack risk it takes off the
+## bodies ([method AiPlayer._attack_risk]), and the game when the swing
+## becomes lethal — the evasion arm's own price ([method _evade]).
+static func _pump_worth(g: MtgGame, pilot, pumps: Array[PumpEffect], bodies: Array,
+		attackers: Array[CardInstance], blockers: Array[CardInstance], now: int) -> float:
+	var pid: int = pilot.pid
+	var foe: int = g.opponent_of(pid)
+	var life: int = g.players[foe].life
+	var risk := 0.0
+	for body in bodies:
+		if attackers.has(body):
+			risk += maxf(pilot._attack_risk(g, body, blockers, foe), 0.0)
+	var nested := g.undo_log != null
+	var mark := g.make_mark()
+	for body in bodies:
+		for e in pumps:
+			g.continuous.add_until_eot_pump(body.id, e.power, e.toughness, e.granted_keywords)
+	g.recalculate()
+	var still: Array[CardInstance] = pilot._untapped_creatures(g, foe)
+	var through: int = pilot._damage_through_blocks(g, _able_attackers(g, pid), still, foe)
+	var left := 0.0
+	for body in bodies:
+		left += maxf(pilot._attack_risk(g, body, still, foe), 0.0)
+	g.unmake_to(mark)
+	if not nested:
+		g.end_search()
+	var value: float = pilot._face_damage_value(g, through - now, foe) + maxf(risk - left, 0.0)
+	if through >= life and now < life:
+		value += LETHAL
+	return value
 
 
 # ---------------------------------------------------------------- helpers --

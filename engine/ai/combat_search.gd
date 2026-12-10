@@ -29,7 +29,10 @@ extends RefCounted
 ##      `_damage_through_blocks` use. Deliberate. The search's job is the
 ##      crack-back; if it re-litigated the forward combat with a second
 ##      model the two halves would disagree about the same board and the
-##      measurement would be of two changes, not one.
+##      measurement would be of two changes, not one. (A body of theirs
+##      that may block several attackers takes on more, as their
+##      declaration would — [method several_blocks], 2026-12-10, in all
+##      three readings at once.)
 ##   3. THEIR crack-back attack (max, theirs) — enumerated over their
 ##      SURVIVORS, all of which untap before their combat, tapped ones
 ##      included. That is the whole premise of the problem.
@@ -82,7 +85,17 @@ extends RefCounted
 ## `_damage_through_blocks` before it — where the defender still answers
 ## one blocker per attacker. That half was built and rejected on
 ## measurement rather than left undone; the numbers are in the ledger row
-## and in docs/ROADMAP.md, "The gang block".
+## and in docs/ROADMAP.md, "The gang block". NARROWED AGAIN 2026-12-10
+## ([member AiProfile.reads_several_blocks]): the OTHER direction — one
+## body on several attackers, a body that may block more than one (CR
+## 509.1b) — is read on both sides, in both plies, by the combat study and
+## by the cohort and lethal readings ([method several_blocks], [method
+## resolve_several]), as the live declaration (`MultiBlocks.extend`)
+## chooses it: a greedy pass over the one-to-one answer, not a search of
+## every many-to-many block, and a body in a gang never takes a second
+## attacker. Ply 4 reads it at full leaves only (a budget-truncated line
+## stays pessimistic), and two tramplers on one body spill as
+## `MultiBlocks.fight_of` reads them, each against the others' damage.
 ##
 ## SIMPLIFIED (docs/ROADMAP.md, "The crack-back search"): neither player's
 ## hand is modelled. Deliberate, and it is a fairness rule rather than a
@@ -288,6 +301,16 @@ var a_max_blockers: PackedInt32Array = PackedInt32Array()
 var d_min_blockers: PackedInt32Array = PackedInt32Array()
 var d_max_blockers: PackedInt32Array = PackedInt32Array()
 
+## ONE BODY ON SEVERAL ATTACKERS (campaign 2026-12-10, [member
+## AiProfile.reads_several_blocks]; CR 509.1b): how many attackers each
+## body may block — 1, N, or -1 for any number ([method
+## MtgGame.blocks_allowed]: Two-Headed Giant of Foriys, Wall of Glare, High
+## Ground...). All 1 with the switch off, and an empty array reads as 1, so
+## the model is the one-attacker-a-body model it always was and [method
+## several_blocks] never fires. Read by [method several_blocks].
+var a_blocks: PackedInt32Array = PackedInt32Array()
+var d_blocks: PackedInt32Array = PackedInt32Array()
+
 var my_life := 20
 var their_life := 20
 
@@ -325,6 +348,8 @@ func size_theirs() -> int:
 func seal() -> void:
 	_n = a_pow.size()
 	_m = d_pow.size()
+	_a_several = _several_rows(a_blocks, _n)
+	_d_several = _several_rows(d_blocks, _m)
 
 
 ## The profile's numbers this model carries (campaign 2026-12-09): the
@@ -617,6 +642,329 @@ func _value_of(blocker: int, ours_attacks: bool) -> float:
 	return d_val[blocker] if ours_attacks else a_val[blocker]
 
 
+# ------------------------------------------ one body on several attackers --
+#
+# Campaign 2026-12-10, [member AiProfile.reads_several_blocks] (CR 509.1b,
+# CR 510.1a). The live declaration lets a body that may block more than one
+# attacker take on several (engine/ai/multi_blocks.gd, `MultiBlocks.extend`)
+# and divides its damage to kill the most worth (`MultiBlocks.split`). The
+# two functions below are the same reading over this model, so the
+# forward combat (ply 2, [AiCombatStudy]'s exchange) and our blocks of the
+# crack-back (ply 4, the study's reply) see what the declaration would do.
+
+## The least an extra block must add, as `MultiBlocks.MARGIN`.
+const SEVERAL_MARGIN := 0.25
+## A point of damage when the defender only asks what it can STOP (the
+## study's `damage_only` lethal count): more than any board is worth.
+const DAMAGE_POINT := 1000.0
+## The kill set is enumerated up to this many attackers, as
+## `MultiBlocks.SUBSET_LIMIT`; above it the body's damage goes by worth.
+const SEVERAL_SUBSET_LIMIT := 8
+
+var _a_several := 0          # our bodies that may block more than one attacker
+var _d_several := 0          # ...and theirs ([method seal])
+var _several_memo: Dictionary = {}   # [method resolve_several], per model
+
+
+## The bodies of a side whose [param rows] say they may block more than one
+## attacker, as a bit mask over [param count] bodies.
+static func _several_rows(rows: PackedInt32Array, count: int) -> int:
+	var mask := 0
+	for i in mini(rows.size(), count):
+		if rows[i] != 1 and rows[i] != 0:
+			mask |= 1 << i
+	return mask
+
+
+static func _count_bits(mask: int) -> int:
+	var n := 0
+	while mask != 0:
+		mask &= mask - 1
+		n += 1
+	return n
+
+
+## The DEFENDING side's bodies that may block more than one attacker — theirs
+## when [param ours_attacks], ours otherwise — as a bit mask (0: the reading
+## cannot fire on this model).
+func several_bodies(ours_attacks: bool) -> int:
+	return _d_several if ours_attacks else _a_several
+
+
+## [param body] — THEIRS when [param ours_attacks], ours otherwise — alone in
+## front of every attacker in the bit mask [param attackers]. Returns `[bit
+## mask of the attackers that die, body dies, damage that gets past]`: the
+## model's restatement of `MultiBlocks.fight_of` and its kill set, so the
+## model and the declaration agree. Each attacker lands its whole power on
+## the body (prevention as [method _raw_onto_blocker] reads it); flanking
+## shrinks the body first (CR 702.25, its toughness at 0 or below kills it
+## whatever shields it, CR 704.5f); first strike both ways (CR 510.4: an
+## attacker the body kills first never strikes; a body struck down first
+## kills nothing, and one regenerated by that damage leaves combat having
+## dealt none, CR 701.15a); the body divides its power to kill the most
+## worth (CR 510.1a — its request spills freely), ties to the cheaper set;
+## a trampler spills what is left over the body's toughness after the
+## others' damage, at its worst for the defender (CR 702.19b). Growth when
+## blocked counts once (one blocker each). Memoised for the model's life.
+func resolve_several(body: int, attackers: int, ours_attacks: bool) -> Array:
+	var key := (body * 2 + (1 if ours_attacks else 0)) * 4294967296 + attackers
+	var known: Variant = _several_memo.get(key)
+	if known != null:
+		return known
+	var pows := a_pow if ours_attacks else d_pow
+	var soaks := a_soak if ours_attacks else d_soak
+	var firsts := a_first if ours_attacks else d_first
+	var immunes := a_immune if ours_attacks else d_immune
+	var tramples := a_trample if ours_attacks else d_trample
+	var targets: Array[int] = []
+	for a in (_n if ours_attacks else _m):
+		if (attackers & (1 << a)) != 0:
+			targets.append(a)
+	var shrink := 0
+	if _flank_count(body, not ours_attacks) == 0:
+		for a in targets:
+			shrink += _flank_count(a, ours_attacks)
+	var left := _soak_of(body, ours_attacks) - shrink
+	var immune := _immune_of(body, ours_attacks) != 0
+	var gone := shrink > 0 and (_tough_of(body, ours_attacks) <= shrink or (left <= 0 and not immune))
+	var hits := PackedInt32Array()
+	var powers := PackedInt32Array()
+	var needs := PackedInt32Array()
+	var assigned := 0
+	var early := 0
+	for a in targets:
+		var grown := _growth_of(a, ours_attacks)
+		var power := maxi(pows[a] + grown, 0)
+		powers.append(power)
+		var hit := power if _raw_onto_blocker(a, body, ours_attacks) > 0 else 0
+		hits.append(hit)
+		assigned += power
+		if firsts[a] != 0:
+			early += hit
+		var need := soaks[a] + grown
+		var finishable := need > 0 and immunes[a] == 0 and _raw_onto(a, body, ours_attacks) > 0
+		needs.append(need if finishable else -1)
+	var own_first := _blocker_first(body, ours_attacks) != 0
+	var gone_early := gone or (not own_first and not immune and early > 0 and early >= left)
+	var knocked := not gone and not own_first and immune and early > 0 and early >= left \
+		and _regen_of_blocker(body, ours_attacks) != 0
+	var killed := 0
+	if not gone_early and not knocked:
+		var points := maxi((d_pow[body] if ours_attacks else a_pow[body]) - shrink, 0)
+		killed = _kill_set(targets, needs, points, ours_attacks)
+	var incoming := early
+	for i in targets.size():
+		var a := targets[i]
+		if firsts[a] != 0:
+			continue
+		if own_first and (killed & (1 << a)) != 0:
+			continue   # dead in the first-strike step before it struck
+		incoming += hits[i]
+	var dies := gone or (not immune and incoming >= left)
+	var through := 0
+	for i in targets.size():
+		var a := targets[i]
+		if tramples[a] == 0:
+			continue
+		if own_first and (killed & (1 << a)) != 0 and firsts[a] == 0:
+			continue
+		if gone_early:
+			through += powers[i]
+			continue
+		var rest := assigned - powers[i]
+		through += maxi(powers[i] - maxi(left - rest, 0), 0)
+	var out := [killed, dies, through]
+	_several_memo[key] = out
+	return out
+
+
+## The attackers among [param targets] that [param points] of the body's
+## damage kills when divided to kill the most worth ([param needs]: what
+## each needs, -1 for one it cannot finish). Ties go to the set that spends
+## fewer points; above [constant SEVERAL_SUBSET_LIMIT] targets, by worth.
+func _kill_set(targets: Array[int], needs: PackedInt32Array, points: int,
+		ours_attacks: bool) -> int:
+	var vals := a_val if ours_attacks else d_val
+	if targets.size() > SEVERAL_SUBSET_LIMIT:
+		var order: Array[int] = []
+		for i in targets.size():
+			order.append(i)
+		order.sort_custom(func(x: int, y: int) -> bool:
+			var wx := vals[targets[x]] if needs[x] > 0 else 0.0
+			var wy := vals[targets[y]] if needs[y] > 0 else 0.0
+			if absf(wx - wy) > 1e-9:
+				return wx > wy
+			return x < y)
+		var budget_left := points
+		var greedy := 0
+		for i in order:
+			if needs[i] > 0 and needs[i] <= budget_left:
+				greedy |= 1 << targets[i]
+				budget_left -= needs[i]
+		return greedy
+	var best_mask := 0
+	var best_worth := 0.0
+	var best_cost := 0
+	for mask in range(1, 1 << targets.size()):
+		var cost := 0
+		var worth := 0.0
+		var ok := true
+		for i in targets.size():
+			if (mask & (1 << i)) == 0:
+				continue
+			if needs[i] <= 0:
+				ok = false
+				break
+			cost += needs[i]
+			worth += vals[targets[i]]
+		if not ok or cost > points:
+			continue
+		if worth > best_worth + 0.000001 \
+				or (is_equal_approx(worth, best_worth) and best_mask != 0 and cost < best_cost):
+			best_worth = worth
+			best_mask = mask
+			best_cost = cost
+	var out := 0
+	for i in targets.size():
+		if (best_mask & (1 << i)) != 0:
+			out |= 1 << targets[i]
+	return out
+
+
+## THE EXTRA BLOCKS: the defending side's bodies that may block more than one
+## attacker — theirs when [param ours_attacks], ours otherwise — take on
+## further attackers of [param attack_mask] the way `MultiBlocks.extend`
+## chooses them for the live declaration. [param gangs] holds, per attacker
+## (the attacking side's index), the bit mask of the defending bodies
+## already blocking it; [param free_mask] the defending bodies that may
+## block at all. Bodies go in index order (battlefield order). A body in a
+## gang, or on an attacker whose damage is dealt as though unblocked, is
+## left alone. A body already on one attacker adds the open attacker that
+## most improves its score ([method _several_score]) by more than [constant
+## SEVERAL_MARGIN], up to its allowance; a body left home takes the best
+## pair it LIVES through when that beats staying home (the plan's refusal of
+## a single block stands). Open: nobody blocks it, the body may legally,
+## no "two or more" minimum, not dealt as though unblocked. [param
+## damage_first]: the defender asks only what it can stop (the lethal
+## count). Returns `{body: bit mask of the attackers it blocks}` for every
+## body that changed; [param gangs] is not written. Public information
+## only, no RNG.
+func several_blocks(attack_mask: int, gangs: PackedInt64Array, free_mask: int,
+		ours_attacks: bool, damage_first := false) -> Dictionary:
+	var out := {}
+	var bodies := several_bodies(ours_attacks) & free_mask
+	if bodies == 0 or _count_bits(attack_mask) < 2:
+		return out
+	var allow := d_blocks if ours_attacks else a_blocks
+	var bypass := a_bypass if ours_attacks else d_bypass
+	var count := _n if ours_attacks else _m
+	var work := gangs.duplicate()
+	for body in (_m if ours_attacks else _n):
+		var bit := 1 << body
+		if (bodies & bit) == 0:
+			continue
+		var cap: int = allow[body]
+		if cap < 0:
+			cap = _count_bits(attack_mask)
+		var current := 0
+		var skip := false
+		for a in count:
+			if (attack_mask & (1 << a)) == 0 or (int(work[a]) & bit) == 0:
+				continue
+			current |= 1 << a
+			if int(work[a]) != bit or (a < bypass.size() and bypass[a] != 0):
+				skip = true   # a gang's, or a blow no block soaks
+		if skip or _count_bits(current) >= cap:
+			continue
+		var open: Array[int] = []
+		for a in count:
+			if (attack_mask & (1 << a)) == 0 or int(work[a]) != 0:
+				continue
+			if (a < bypass.size() and bypass[a] != 0) or gang_bounds(a, ours_attacks).x > 1:
+				continue
+			var legal := block_ours[a * _m + body] if ours_attacks else block_theirs[body * _m + a]
+			if legal != 0:
+				open.append(a)
+		if open.is_empty():
+			continue
+		var chosen := current
+		if chosen == 0:
+			chosen = _several_pair(body, open, work, attack_mask, ours_attacks, damage_first)
+			if chosen == 0:
+				continue
+		while _count_bits(chosen) < cap:
+			var best := -1
+			var best_value := _several_score(body, chosen, work, attack_mask, ours_attacks,
+				damage_first) + SEVERAL_MARGIN
+			for a in open:
+				if (chosen & (1 << a)) != 0:
+					continue
+				var value := _several_score(body, chosen | (1 << a), work, attack_mask,
+					ours_attacks, damage_first)
+				if value > best_value:
+					best_value = value
+					best = a
+			if best < 0:
+				break
+			chosen |= 1 << best
+		if chosen == current:
+			continue
+		out[body] = chosen
+		for a in count:
+			if (chosen & (1 << a)) != 0:
+				work[a] = bit
+	return out
+
+
+## A body left home: the best pair of [param open] attackers it lives through
+## that beats staying home (`MultiBlocks._first_pair`), as a mask; 0 for none.
+func _several_pair(body: int, open: Array[int], work: PackedInt64Array, attack_mask: int,
+		ours_attacks: bool, damage_first: bool) -> int:
+	var best := 0
+	var best_value := _several_score(body, 0, work, attack_mask, ours_attacks, damage_first) \
+		+ SEVERAL_MARGIN
+	for i in open.size():
+		for j in range(i + 1, open.size()):
+			var pair := (1 << open[i]) | (1 << open[j])
+			if bool(resolve_several(body, pair, ours_attacks)[1]):
+				continue
+			var value := _several_score(body, pair, work, attack_mask, ours_attacks, damage_first)
+			if value > best_value:
+				best_value = value
+				best = pair
+	return best
+
+
+## What [param body] in front of [param targets] (nothing else in [param
+## work] changing) is worth to its side (`MultiBlocks.score`): the attackers
+## it kills, less the body if it dies, less the clock-scaled face damage the
+## whole attack still lands — the body's spill plus every attacker nobody
+## else blocks — and the game when that is lethal.
+func _several_score(body: int, targets: int, work: PackedInt64Array, attack_mask: int,
+		ours_attacks: bool, damage_first: bool) -> float:
+	var fight := resolve_several(body, targets, ours_attacks)
+	var vals := a_val if ours_attacks else d_val
+	var pows := a_pow if ours_attacks else d_pow
+	var value := 0.0
+	var through := int(fight[2])
+	for a in (_n if ours_attacks else _m):
+		var bit := 1 << a
+		if (int(fight[0]) & bit) != 0:
+			value += vals[a]
+		if (attack_mask & bit) == 0 or (targets & bit) != 0:
+			continue
+		if (int(work[a]) & ~(1 << body)) == 0:
+			through += pows[a]
+	if bool(fight[1]):
+		value -= d_val[body] if ours_attacks else a_val[body]
+	var life := their_life if ours_attacks else my_life
+	if damage_first:
+		value -= DAMAGE_POINT * float(through)
+	if through >= life:
+		return value - LOSS
+	return value if damage_first else value - _fdv(through, life)
+
+
 # ------------------------------------------------------------- the entry --
 
 ## WHICH of our creatures should attack, as a bitmask over our model
@@ -762,14 +1110,31 @@ func _after_our_attack(attack_mask: int, slice: int) -> float:
 		blocked_by[a] = solo
 	# ONE BLOCKER PER ATTACKER, still, on this side of the table — see
 	# `gang_defence` for the measurement that keeps it here and
-	# docs/ROADMAP.md's ledger row for what lifting it would take.
+	# docs/ROADMAP.md's ledger row for what lifting it would take — except
+	# that a body of theirs that may block several of our attackers takes on
+	# more, as their declaration would (campaign 2026-12-10, [method
+	# several_blocks]).
+	var several := _their_several(attack_mask, blocked_by)
+	var covered := 0
+	for body in several:
+		covered |= int(several[body])
 	# --- resolve our combat on the model.
 	var value := 0.0
 	var through := 0
 	var my_dead := 0        # bitmask over our indices
 	var their_dead := 0
+	for body in several:
+		var fight := resolve_several(int(body), int(several[body]), true)
+		for a in _n:
+			if (int(fight[0]) & (1 << a)) != 0:
+				value -= a_val[a]
+				my_dead |= 1 << a
+		if bool(fight[1]):
+			value += d_val[int(body)]
+			their_dead |= 1 << int(body)
+		through += int(fight[2])
 	for a in _n:
-		if (attack_mask & (1 << a)) == 0:
+		if (attack_mask & (1 << a)) == 0 or (covered & (1 << a)) != 0:
 			continue
 		if not blocked_by.has(a):
 			through += a_pow[a]
@@ -806,6 +1171,25 @@ func _after_our_attack(attack_mask: int, slice: int) -> float:
 	return value + _crack_back(their_live, my_free, slice)
 
 
+## Ply 2's extra blocks: [method several_blocks] over the one-to-one pairing
+## [param blocked_by] (our index -> Array of theirs), their untapped bodies
+## free. Empty when no body of theirs may block more than one attacker.
+func _their_several(attack_mask: int, blocked_by: Dictionary) -> Dictionary:
+	if _d_several == 0:
+		return {}
+	var gangs := PackedInt64Array()
+	gangs.resize(_n)
+	gangs.fill(0)
+	for a in blocked_by:
+		for d in blocked_by[a]:
+			gangs[int(a)] |= 1 << int(d)
+	var free := 0
+	for d in _m:
+		if d_free[d] != 0:
+			free |= 1 << d
+	return several_blocks(attack_mask, gangs, free, true)
+
+
 # ------------------------------------------- plies 3 and 4: the crack-back --
 
 ## Their best counter-swing against the blockers this attack would leave
@@ -839,6 +1223,7 @@ func _crack_back(their_mask: int, my_mask: int, slice: int) -> float:
 		# Alpha-beta: `worst` is the value they have already secured, so a
 		# swing our blocks can push above it can be cut the moment they do.
 		_suffix = _power_after(swing)
+		_begin_several(swing)
 		var score := _assign(swing, 0, free, 0, 0.0, 0, worst, slice)
 		if score < worst:
 			worst = score
@@ -872,6 +1257,7 @@ func _our_best_defence(swing: Array, my_mask: int, cutoff: float,
 	var free := _blockers_of(my_mask)
 	_free_mask = _mask_of(free)
 	_suffix = _power_after(swing)
+	_begin_several(swing)
 	return _assign(swing, 0, free, 0, 0.0, 0, cutoff, slice)
 
 
@@ -925,6 +1311,9 @@ var _resolve_memo: Dictionary = {}     # [method _resolved]
 var _blockable := PackedInt64Array()   # per attacker of theirs: our bodies that may block it
 var _free_mask := 0                    # the bodies of the [method _assign] walk's `free`
 var _suffix := PackedInt32Array()      # [method _power_after] of the walk's swing
+var _several_on := false               # ply 4 reads our extra blocks ([method _several_leaf])
+var _swing_mask := 0                   # ...the swing as a mask over their bodies
+var _leaf_gangs := PackedInt64Array()  # ...and, per attacker of theirs, our bodies on it
 
 
 ## Does [method _blockers_of]'s comparison order every pair of our bodies
@@ -995,6 +1384,8 @@ func _assign(swing: Array, index: int, free: Array, used: int,
 		acc: float, damage: int, cutoff: float, slice: int) -> float:
 	if index >= swing.size():
 		nodes += 1
+		if _several_on:
+			return _several_leaf(acc, damage)   # our extra blocks (campaign 2026-12-10)
 		if damage >= my_life:
 			return -LOSS
 		return acc - _fdv(damage, my_life)
@@ -1029,21 +1420,82 @@ func _assign(swing: Array, index: int, free: Array, used: int,
 			if (dead & (1 << a)) != 0:
 				value -= a_val[a]
 		var score := 0.0
+		if _several_on:
+			_leaf_gangs[d] = mask   # the walk's block, for [method _several_leaf]
 		if nodes >= slice or index + 1 >= swing.size():
 			# The call would end at once — a leaf, or the budget spent and the
 			# rest let through — so its answer is taken here, node and all
 			# (the 20-a-side declaration made a thousand such calls a swing).
 			var rest := damage + int(outcome[2]) + _suffix[index + 1]
 			nodes += 1
-			score = -LOSS if rest >= my_life else value - _fdv(rest, my_life)
+			if _several_on and index + 1 >= swing.size():
+				score = _several_leaf(value, damage + int(outcome[2]))
+			else:
+				score = -LOSS if rest >= my_life else value - _fdv(rest, my_life)
 		else:
 			score = _assign(swing, index + 1, free, used | mask, value,
 				damage + int(outcome[2]), cutoff, slice)
 		if score > best:
 			best = score
 		if best > cutoff:
+			if _several_on:
+				_leaf_gangs[d] = 0
 			return best
+	if _several_on:
+		_leaf_gangs[d] = 0
 	return best
+
+
+## Ready ply 4's extra-block reading for [param swing] (campaign 2026-12-10):
+## on only when one of our free bodies may block more than one attacker and
+## they swing with two or more.
+func _begin_several(swing: Array) -> void:
+	_several_on = (_a_several & _free_mask) != 0 and swing.size() >= 2
+	if not _several_on:
+		return
+	_swing_mask = 0
+	for d in swing:
+		_swing_mask |= 1 << int(d)
+	_leaf_gangs.resize(_m)
+	_leaf_gangs.fill(0)
+
+
+## A FULL leaf of ply 4 with our extra blocks read ([method several_blocks]):
+## the walk's assignment is in [member _leaf_gangs], its value [param acc]
+## and its face damage [param damage]. Each body of ours that takes on more
+## gives back what the walk counted for it — its one block's outcome, the
+## whole power of the attackers it now adds — and is resolved as one body
+## on several ([method resolve_several]). A budget-truncated leaf is never
+## read this way: it stays the pessimistic line.
+func _several_leaf(acc: float, damage: int) -> float:
+	var several := several_blocks(_swing_mask, _leaf_gangs, _free_mask, false)
+	var value := acc
+	var dmg := damage
+	for body in several:
+		var mask: int = several[body]
+		for d in _m:
+			if (mask & (1 << d)) == 0:
+				continue
+			if int(_leaf_gangs[d]) == 0:
+				dmg -= d_pow[d]
+				continue
+			var gang: Array[int] = [int(body)]
+			var old := _resolved(d, gang)
+			if bool(old[0]):
+				value -= d_val[d]
+			if (int(old[1]) & (1 << int(body))) != 0:
+				value += a_val[int(body)]
+			dmg -= int(old[2])
+		var fight := resolve_several(int(body), mask, false)
+		for d in _m:
+			if (int(fight[0]) & (1 << d)) != 0:
+				value += d_val[d]
+		if bool(fight[1]):
+			value -= a_val[int(body)]
+		dmg += int(fight[2])
+	if dmg >= my_life:
+		return -LOSS
+	return value - _fdv(dmg, my_life)
 
 
 ## Every block that may be declared against one attacker, given the bodies

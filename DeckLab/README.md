@@ -634,7 +634,7 @@ DeckLab/deck_lab.sh --deck-a decks/1997/ancients/dracur.deck --deck-b big_green.
 ```
 
 `KNOB` is any `AiProfile` knob (`pays_sacrifices`, `casts_timed_spells`, `counts_cards`, `levels_boards`,
-`paces_draws`, `holds_duplicates`, `animates_to_attack`, `times_sweeps`, `trusts_abyss`, `pumps_to_attack`, `breathes_plainly`, `spends_counters`, `ranks_counters`, `tutors_for_the_turn`, `reads_gaze`, `reads_manlands`, `reads_pumps`, `counters_by_shape`, `reads_lethal_x`, `minds_pain`, `fits_auras`, `holds_repeats`, `feeds_worst`, `spares_own`, `prices_liabilities`, `checks_before_casting`, `reinforces_blocks`, `minds_the_vise`, `runs_loops`, `holds_the_closer`, `counts_the_race`, `reads_race`, `holds_tricks`, `prices_offers`, `pays_the_rent`, `buys_life`, `swaps_life`, `takes_the_turn`, `blocks_several`, `wakes_idle_cards`, `weighs_sliver_lords`, `counts_own_x_burn`, `prices_threats`, `casts_keyword_tricks`, `counter_threshold=4,5,6`, `holds_x_burn=0,3,5`, `crack_back_margin=0,6,10`, `aggression=0.3,0.7`, `w_hand=1.5,2.0,2.5`, `defender_scale=0,0.4`, `ability_bonus=0,0.5`, `gang_limit=2,4`, `gang_pool=4,8`, `life_by_creatures=0.5,1`, `empty_board_penalty=4,8`, `mana_by_color=1,2`, ...); the values read as
+`paces_draws`, `holds_duplicates`, `animates_to_attack`, `times_sweeps`, `trusts_abyss`, `pumps_to_attack`, `breathes_plainly`, `spends_counters`, `ranks_counters`, `tutors_for_the_turn`, `reads_gaze`, `reads_manlands`, `reads_pumps`, `counters_by_shape`, `reads_lethal_x`, `minds_pain`, `fits_auras`, `holds_repeats`, `feeds_worst`, `spares_own`, `prices_liabilities`, `checks_before_casting`, `reinforces_blocks`, `minds_the_vise`, `runs_loops`, `holds_the_closer`, `counts_the_race`, `reads_race`, `holds_tricks`, `prices_offers`, `pays_the_rent`, `buys_life`, `swaps_life`, `takes_the_turn`, `blocks_several`, `reads_several_blocks`, `wakes_idle_cards`, `weighs_sliver_lords`, `counts_own_x_burn`, `prices_threats`, `casts_keyword_tricks`, `answers_dooms`, `fends_combat_damage`, `blocks_with_companions`, `splits_prevention`, `holds_empty_discards`, `weighs_gifts`, `untaps_lands_for_mana`, `times_sorcery_pumps`, `counter_threshold=4,5,6`, `holds_x_burn=0,3,5`, `crack_back_margin=0,6,10`, `aggression=0.3,0.7`, `w_hand=1.5,2.0,2.5`, `defender_scale=0,0.4`, `ability_bonus=0,0.5`, `gang_limit=2,4`, `gang_pool=4,8`, `life_by_creatures=0.5,1`, `empty_board_penalty=4,8`, `mana_by_color=1,2`, ...); the values read as
 the knob's own type, so `pays_sacrifices=maybe` and `counter_threshold=x`
 are refused with exit 2, as is a knob that does not exist. The null is
 `off` for a boolean and the seat-A preset's own value for a number unless
@@ -1171,7 +1171,7 @@ numbers; the pairs they were measured on say what each can fire on.
 `blocks_several` needs a body that may block more than one attacker
 (Troll Shaman's four Two-Headed Giants of Foriys, or Wall of Glare,
 Foriysian Brigade, Mounted Archers with `--packs 8,9,10`); Big Green vs
-White Knights holds none and replays its null. `counts_own_x_burn` moves
+White Knights holds none and replays its null; so does `reads_several_blocks` (2026-12-10), which moves only where one side holds such a body and the other attacks into it (Goblin Warlord into the multi-blocker pack deck). `counts_own_x_burn` moves
 only a deck whose own list's X burn outnumbers its other creature answers
 (Crag Hydra; Mountain Artillery does not lift) and is inert where
 `holds_x_burn` is 0, so sweep it with `--profile-a sorcerer` or the
@@ -1189,6 +1189,26 @@ pair is not a true null — read its counts (Blue Skies vs Mountain
 Artillery: 6 of 300 games moved at `gang_limit=2`, 22 to 56 of 300 at the
 life and empty-board weights; `mana_by_color` replayed, since neither
 deck holds a mana creature), not just its verdict.
+
+The AI campaign of 2026-12-10 added eight switches, each measured on decks
+that hold its cards. `answers_dooms` fires only under the modern answer of
+`delayed_effects_at_once` (the Lab's default rules) or, through its 1997
+shield, under `--rules fifth`, and only for a seat that responds (not the
+Apprentice) with a regenerator facing a gaze or an end-step doom — the
+1997 Troll Shaman or Witch against Forest Dragon, Enchantress or Centaur
+Shaman. `fends_combat_damage`, `blocks_with_companions`,
+`splits_prevention` and `weighs_gifts` need Fend Off (or Warning), Okk,
+Serra's Hymn or Donate in seat A's deck, so `--packs 10` (with 2 and 3
+when the deck holds their cards); `holds_empty_discards` needs Hymn to
+Tourach and an Apprentice or Magician seat, since the Sorcerer and the
+Wizard already hold it (`counts_cards`). `untaps_lands_for_mana` needs a
+free land untapper (Ley Druid in the 1997 Druid; Juniper Order Druid with
+`--packs 3`; Argothian Elder with `--packs 10`) or an "untap up to N lands"
+card (Snap, Peregrine Drake); `times_sorcery_pumps` needs Angelic Blessing,
+Cloak of Feathers or Wind Sail (`--packs 6`) or Fit of Rage (`--packs 8`).
+Big Green vs White Knights, or Control Vanilla White vs Control Vanilla
+Green with the packs on, holds none of them and replayed its null in every
+arm.
 
 A sweep writes `report.txt`, `sweep.json` (everything, including the
 control verdict and each arm's profiles), `sweep.csv` (one row per arm

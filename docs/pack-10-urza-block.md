@@ -335,7 +335,8 @@ the AI's own hand only.
 - `engine/ai/urza_tactics.gd` (board, combat, activations): verse, page and
   fuse counters cashed only when X covers the board or the permanent is
   about to go; Serra's Hymn's prevention only against damage the stack or a
-  blocked combat shows coming, on our own creature; no gift of itself
+  blocked combat shows coming, on our own creature (divided between several
+  since 2026-12-10, `splits_prevention`); no gift of itself
   (Witch Engine); Auras sold for a card only as their host leaves; Lurking
   Evil priced by the life it really costs; cheated-in creatures (Sneak
   Attack, Apprentice Necromancer) only for a lethal or half-the-game
@@ -421,13 +422,15 @@ green-white v black-red +13.0 ± 13.5) used the old control, which moved one
 or two games in a hundred, so they are indicative only.
 
 **Known AI limits** (rules complete; the AI simply does not use these
-well): Fend Off is only cycled, never cast as a combat trick; ~~Outmaneuver
-is never cast and~~ Okk never blocks (the combat planner reads neither, nor
-Defensive Formation's gang blocks, ~~Wall of Glare,~~ Taunting Elf, Viashino
+well): ~~Fend Off is only cycled, never cast as a combat trick~~;
+~~Outmaneuver is never cast and Okk never blocks~~ (the combat planner
+reads ~~neither, nor~~ none of Defensive Formation's gang blocks, ~~Wall of Glare,~~ Taunting Elf, Viashino
 Bey, Angel's Trumpet, Crawlspace, Walking Sponge, Thorn Elemental or the
-block pumps); Serra's Hymn's prevention is never split between creatures;
-Donate gives away only a permanent that hurts its controller (the Tricks
-deck holds none, so it was never cast there); many Temporal Aperture
+block pumps); ~~Serra's Hymn's prevention is never split between creatures~~;
+Donate gives away a permanent that hurts its controller, weighed on both
+sides since 2026-12-10 when its upkeep charges its controller, but Phyrexian
+Negator's drawback (paid only when it is dealt damage) is not read (the
+Tricks deck holds no such permanent, so Donate was never cast there); many Temporal Aperture
 reveals go unplayed (lands after the land drop, modal and X cards the
 free-row reader refuses); Rain of Filth and Bubbling Muck are never cast;
 Repopulate is only cycled; Multani's Presence is not weighed by the counter
@@ -439,7 +442,7 @@ is never a combat response; Show and Tell prices the opponent's choice as
 an average permanent and Ill-Gotten Gains their unseen cards as average
 cards; echo is priced against this turn's cast only; Witch Engine, Goblin
 Welder, Soul Sculptor, ~~Temporal Adept, King Crab,~~ Carrion Beetles, Thran
-Weaponry, Extruder, Mana Leech and Argothian Elder are never activated;
+Weaponry, Extruder, Mana Leech ~~and Argothian Elder~~ are never activated;
 Molten Hydra, Pyromancy and the X of Chimeric Staff and Citanul Flute are
 not sized; the sacrifice outlets (Greater Good, Phyrexian Ghoul, Bloodshot
 Cyclops, Barrin, Martyr's Cause, Plaguelord; Tinker, Crop Rotation and
@@ -455,6 +458,23 @@ before our attack, never our own (`engine/ai/idle_cards.gd`) — both behind
 `wakes_idle_cards`, on at every rung, though the Apprentice, which holds
 no instants, makes only the main-phase return; Wall of Glare blocks several attackers
 when that pays, `blocks_several`, every rung, `engine/ai/multi_blocks.gd`.)
+(2026-12-10, the AI campaign, `engine/ai/urza_cards.gd`: Fend Off and
+Warning are cast as combat tricks once blockers are declared, on the
+opponent's creature whose combat damage costs the most by the engine's
+damage forecast, when that beats the card (`fends_combat_damage`; never
+at the Apprentice, which holds no instants); Okk blocks beside a bigger
+companion, and a plan that cannot give it one is made without it, so it
+no longer costs a block (`blocks_with_companions`; the crack-back search
+and the combat study still read Okk as able to block whenever a bigger
+creature could); Serra's Hymn's prevention is divided between the
+creatures of ours a sweep or a combat kills at once, the least share each
+(`splits_prevention`; the 1997 damage-prevention window still spends it
+one packet at a time); Donate weighs a toll that kills either side at the
+next upkeep, the escape the new controller can pay (Force of Nature's
+{G}{G}{G}{G}, Lord of the Pit's other creature) and the body they get
+(`weighs_gifts`) — all four on at every rung. Argothian Elder untaps two
+lands for the mana a spell in our main phase needs (`untaps_lands_for_mana`,
+Magician, Sorcerer and Wizard, `engine/ai/land_untaps.gd`).)
 
 ## Known engine limits
 

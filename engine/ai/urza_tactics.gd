@@ -53,6 +53,7 @@ extends RefCounted
 
 const TEMPEST_TACTICS := preload("res://engine/ai/tempest_tactics.gd")
 const HOMELANDS_TACTICS := preload("res://engine/ai/homelands_tactics.gd")
+const URZA_CARDS := preload("res://engine/ai/urza_cards.gd")
 
 ## The two printed ways an ability states that its X is the source's own
 ## counters ("where X is the number of verse counters on this
@@ -273,7 +274,10 @@ static func up_to_x_cash(g: MtgGame, pilot, s: CardInstance, e: EffectBase, x: i
 ## answer to damage the board shows coming — the burn on top of the stack,
 ## or a declared combat once the blocks are known: the whole X on the one
 ## target of ours where the forecast says it saves the most (one target
-## absorbs the whole total, CR 601.2d), priced as that forecast's swing.
+## absorbs the whole total, CR 601.2d), priced as that forecast's swing —
+## or, with [member AiProfile.splits_prevention], divided between several of
+## ours that die at once when that forecasts better (urza_cards.gd
+## `hymn_split`).
 static func hymn_cash(g: MtgGame, pilot, s: CardInstance, e: PreventDamageEffect, x: int,
 		window: String) -> Dictionary:
 	if x <= 0 or window != "RESPONSE" or e.target_spec == null:
@@ -303,6 +307,11 @@ static func hymn_cash(g: MtgGame, pilot, s: CardInstance, e: PreventDamageEffect
 		var value: float = HOMELANDS_TACTICS.swing(g, pilot, before, after)
 		if value > 0.0 and (best.is_empty() or value > float(best["value"])):
 			best = {"value": value, "targets": [ref]}
+	# DIVIDED (campaign 2026-12-10, splits_prevention): several of ours dying
+	# at once each get the share that saves them (urza_cards.gd).
+	var split: Dictionary = URZA_CARDS.hymn_split(g, pilot, s, e, x, top, before)
+	if not split.is_empty() and (best.is_empty() or float(split["value"]) > float(best["value"])):
+		best = split
 	return best
 
 

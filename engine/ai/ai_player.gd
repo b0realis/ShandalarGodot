@@ -1166,8 +1166,20 @@ func _planning_key(game: MtgGame, ignored: Array = [], resources := false) -> St
 
 
 func _try_cast_best(game: MtgGame) -> String:
-	var special := ALLIANCES_TACTICS.special_spell(game, self)
+	var special := ALLIANCES_TACTICS.special_spell(game, self) if _lent_units.is_empty() else ""
 	if special != "": return special
+	# THE LAND AN UNTAPPER STANDS BACK UP (campaign 1210, ftricks T1,
+	# [member AiProfile.untaps_lands_for_mana]): the ranking is run with each
+	# untap on offer lent as one more tap of a land, and the untap is bought
+	# below only when the chosen cast needs it ([code]land_untaps.gd[/code]).
+	# Off, or with nothing to lend, the ranking as it was.
+	if _lent_units.is_empty() and not _pool_pass:
+		var lent: Array = LAND_UNTAPS.lend(game, self)
+		if not lent.is_empty():
+			_lent_units = lent
+			var with_lent := _try_cast_best(game)
+			_lent_units = []
+			return with_lent
 	var proposals: Array = []
 	var best: CardInstance = null
 	var best_value := 0.0
@@ -1475,9 +1487,20 @@ func _try_cast_best(game: MtgGame) -> String:
 	var spared_now := _own_target_ids(game, best_targets)
 	if counter_spared.has(best.id):
 		spared_now.merge(_counter_plan_ids(counter_kept, sources))
+	var lent_units := _lent_units   # campaign 1210, ftricks T1: the plan that pays is the real one
+	_lent_units = []
 	var plan := _plan_taps(game, game.spell_cost_for(pid, best.data, best_x, best_mode, best),
 		_generic_x(best.data, best_x) + game.spell_surcharge(pid, best.data),
 		game.mana_usage_keys(best.data, best), spared_now)
+	if plan.is_empty() and not lent_units.is_empty() \
+			and game.cast_refusal(pid, best, best_targets, best_x, best_mode) == "" \
+			and not _free_at(game.spell_cost_for(pid, best.data, best_x, best_mode, best),
+				_generic_x(best.data, best_x) + game.spell_surcharge(pid, best.data)):
+		_action_line.clear()
+		return LAND_UNTAPS.buy(game, self, lent_units, best,
+			game.spell_cost_for(pid, best.data, best_x, best_mode, best),
+			_generic_x(best.data, best_x) + game.spell_surcharge(pid, best.data),
+			game.mana_usage_keys(best.data, best), spared_now)
 	# Revalidate the entire selected choice before spending any source.
 	if game.cast_refusal(pid, best, best_targets, best_x, best_mode) != "" \
 			or (plan.is_empty() and not _free_at(game.spell_cost_for(pid, best.data, best_x, best_mode, best),
@@ -2940,6 +2963,7 @@ const MIRAGE_TACTICS := preload("res://engine/ai/mirage_tactics.gd")
 const TEMPEST_SPELLS := preload("res://engine/ai/tempest_spells.gd")
 const URZA_SPELLS := preload("res://engine/ai/urza_spells.gd")
 const IDLE_CARDS := preload("res://engine/ai/idle_cards.gd")
+const URZA_CARDS := preload("res://engine/ai/urza_cards.gd")
 const CARD_COMBOS := preload("res://engine/ai/card_combos.gd")
 const OWN_GOAL := preload("res://engine/ai/own_goal.gd")
 const SPELL_TIMING := preload("res://engine/ai/spell_timing.gd")
@@ -2947,6 +2971,7 @@ const COMBAT_READS := preload("res://engine/ai/combat_reads.gd")
 const ATTACK_FIRST := preload("res://engine/ai/attack_first.gd")
 const SHRINK_READS := preload("res://engine/ai/shrink_reads.gd")
 const WISH_READS := preload("res://engine/ai/wish_reads.gd")
+const DOOM_READS := preload("res://engine/ai/doom_reads.gd")
 
 
 ## Activate the best-scoring ability that clears the bar for [param moment],
@@ -4453,6 +4478,11 @@ func _own_value(game: MtgGame, inst: CardInstance, as_source := false) -> float:
 	# same 0 the clause gives it at once when the rule is off.
 	if profile.forecasts_tactics and game.sacrifice_clause_pending(inst):
 		return 0.0
+	# ...and so is one a doom trigger on the stack takes whatever we do
+	# (AI campaign 2026-12-10, fdoom; doom_reads.gd `lost_anyway`).
+	if profile.answers_dooms and inst.zone == Mtg.Zone.BATTLEFIELD \
+			and DOOM_READS.lost_anyway(game, self, inst):
+		return 0.0
 	if not inst.is_land():
 		if priced and _dead_weight(game, inst):
 			return 0.0 - toll   # nothing it does is ours until it untaps
@@ -5870,6 +5900,12 @@ func _size_and_aim(game: MtgGame, inst: CardInstance, intent: EffectIntent,
 	if profile.plays_combos:
 		var combo: Variant = CARD_COMBOS.spell_choice(game, self, inst)
 		if combo != null: return combo
+	# THE SORCERY KEYWORD PUMP (campaign 1210, ftricks T2, [member
+	# AiProfile.times_sorcery_pumps]): cast for the attack it changes, in our
+	# first main phase, or held (keyword_pumps.gd `main_pump`); null for any
+	# other card and with the knob off.
+	var sorcery_pump: Variant = KEYWORD_PUMPS.main_pump(game, self, inst, intent)
+	if sorcery_pump != null: return sorcery_pump
 	var portal: Variant = PORTAL_TACTICS.spell_choice(game, self, inst, max_x)
 	if portal != null: return portal
 	var alliances: Variant = ALLIANCES_TACTICS.spell_choice(game, self, inst)
@@ -5884,6 +5920,8 @@ func _size_and_aim(game: MtgGame, inst: CardInstance, intent: EffectIntent,
 	if tempest != null: return tempest
 	var urza: Variant = URZA_SPELLS.spell_choice(game, self, inst, max_x, mode)   # Pack 10
 	if urza != null: return urza
+	var held: Variant = URZA_CARDS.discard_hold(game, self, inst)   # Hymn to Tourach (holds_empty_discards)
+	if held != null: return held
 	if data.card_name == "Dwarven Catapult":
 		return FALLEN_EMPIRES_TACTICS.catapult_choice(game, self, inst, max_x)
 	# ...and worth nothing while they control no land to walk past (bug
@@ -6728,7 +6766,10 @@ func _blast_price(game: MtgGame, n: int) -> float:
 #    permanent that makes two or more (a Sol Ring, a Mana Vault) — and
 #    since campaign 1209r (fai A3, [member AiProfile.casts_keyword_tricks])
 #    that one IS read: `keyword_pumps.gd` `mana_burst`, asked first in
-#    [method _size_tap], when the mana pays for a spell in hand.
+#    [method _size_tap], when the mana pays for a spell in hand. An untap
+#    that costs no card at all — Ley Druid's {T} — is one more land's mana,
+#    and since campaign 1210 ([member AiProfile.untaps_lands_for_mana])
+#    the cast ranking counts it so (`land_untaps.gd`).
 #  * UNTAPPING our own creature for a surprise block — since campaign
 #    1209r (the same knob) read in THEIR declare-attackers step, once the
 #    attack is on the table and before blocks: `keyword_pumps.gd` `_meet`.
@@ -6740,6 +6781,15 @@ const TAP_CARD_BAR := 4.0
 
 ## The keyword pumps and the untap tricks (campaign 1209r, fai A3).
 const KEYWORD_PUMPS := preload("res://engine/ai/keyword_pumps.gd")
+## A land stood back up for its mana (campaign 1210, ftricks T1).
+const LAND_UNTAPS := preload("res://engine/ai/land_untaps.gd")
+## The untaps [method _try_cast_best]'s ranking counts as mana while it
+## runs ([code]land_untaps.gd[/code] `lend`), read by [method _mana_sources]
+## and [method _plan_taps]; empty at every other moment.
+var _lent_units: Array = []
+## The lands picked so far in this "untap up to N lands" resolution
+## (`land_untaps.gd` `pick`): `{"stamp": String, "picked": [[id, color], ...]}`.
+var _untap_picks: Dictionary = {}
 
 
 ## Would tapping [param inst] actually cost its controller something this
@@ -7225,6 +7275,7 @@ func _respond_action(game: MtgGame) -> String:
 		# [method _c2s_last_use]); "" with the gate off.
 		var last := _c2s_last_use(game)
 		if last == "" and profile.forecasts_tactics: last = SPELL_TIMING.respond_own(game, self)   # the regeneration that takes their dying creature (spell_timing.gd)
+		if last == "" and profile.answers_dooms: last = _save_from_the_stack(game, true)   # our own doom on our own permanent (doom_reads.gd)
 		return last
 	if profile.mistake_chance > 0.0 and game.rng.randf() < profile.mistake_chance \
 			and not _fumble_spares_the_pool(game):   # campaign fix-ai-c (w6-6)
@@ -7313,6 +7364,7 @@ func _respond_action(game: MtgGame) -> String:
 		if owed != "":
 			return owed
 		var shield := _combat_regeneration(game)
+		if shield == "" and profile.answers_dooms: shield = DOOM_READS.shield_ahead(game, self)   # the 1997 answer's doom, shielded before its step (doom_reads.gd)
 		if shield != "":
 			return shield
 		var pumped := _combat_self_pumps(game)
@@ -8014,23 +8066,39 @@ func _worth_unblockable(game: MtgGame, _inst: CardInstance) -> Dictionary:
 ## Shield one of ours that the top of the stack is about to destroy or
 ## burn (Terror says "can't be regenerated" — the intent knows, so no
 ## shield is wasted on it), or pump it out of the burn's reach.
-func _save_from_the_stack(game: MtgGame) -> String:
+##
+## A DOOM TRIGGER (AI campaign 2026-12-10, fdoom, [member
+## AiProfile.answers_dooms]; engine/ai/doom_reads.gd) is read as the
+## destroy — or the sacrifice — it is, aimed at the objects it names, and
+## answered by the same arms; [param own_doom] is [method _respond_action]
+## asking about OUR OWN doom on top (Berserk on our attacker). Off, the
+## item is read as before: a trigger has no effects and no targets.
+func _save_from_the_stack(game: MtgGame, own_doom := false) -> String:
 	if game.stack.is_empty():
 		return ""
 	var top: StackItem = game.stack.back()
-	if top.controller == pid:
+	if top.controller == pid and not own_doom:
 		return ""
 	var card_name: String = top.card.data.card_name if top.card != null else ""
 	var intent := EffectIntent.read(top.effects, card_name)
+	var aimed: Array = top.targets
+	var doom: Dictionary = DOOM_READS.read(game, top) if profile.answers_dooms else {}
+	if not doom.is_empty():
+		intent = doom["intent"]
+		aimed = doom["refs"]
+	elif own_doom:
+		return ""
 	if not intent.answers_creatures():
 		return ""
-	for t in top.targets:
+	for t in aimed:
 		if t == null or t.is_player:
 			continue
 		var victim := game.find_instance(t.instance_id)
 		if victim == null or victim.controller_id != pid \
 				or victim.zone != Mtg.Zone.BATTLEFIELD or not victim.is_creature():
 			continue
+		if not doom.is_empty() and _doom_answered(game, victim, intent):
+			continue   # a shield is up, or on its way, for this one
 		# A DIVIDED spell lands its announced share here (bug hunt
 		# 2026-10-21, [method EffectIntent.damage_on]), not its total —
 		# and Fireball its even share (gap review 2026-11-10, r1b-2).
@@ -8042,11 +8110,21 @@ func _save_from_the_stack(game: MtgGame) -> String:
 			continue
 		if intent.bounces:
 			continue   # a shield does nothing against Unsummon
+		# A doom's shield is raised under the 1997 damage window fork too:
+		# that window opens for lethal damage, never for a doom.
 		if not intent.removal_ignores_regeneration \
-				and not game.rules.damage_prevention_window:
+				and (not game.rules.damage_prevention_window or not doom.is_empty()) \
+				and (doom.is_empty() or not DOOM_READS.curse_outweighs(game, self, victim)):
 			var shielded := _shield(game, victim)
 			if shielded != "":
 				return shielded
+			# ...and a doom is no guess: a regeneration instant in hand is
+			# the shield of last resort, a card for a creature worth one
+			# ([method _regenerate]'s own price).
+			if not doom.is_empty():
+				var warded := _regenerate(game, victim)
+				if warded != "":
+					return warded
 		# Burn: a breath of the creature's own, or a Giant Growth that
 		# lifts toughness past the damage.
 		if dealt > 0 and not intent.removes:
@@ -8069,11 +8147,23 @@ func _save_from_the_stack(game: MtgGame) -> String:
 						return _cast_response(game, pump, [TargetRef.card(victim)])
 		# Unsummon our own Djinn out from under the Terror: the card is
 		# kept, the tempo is lost — worth it for a creature worth two.
-		if Evaluator.permanent_value(victim, profile) >= 5.0:
+		if Evaluator.permanent_value(victim, profile) >= 5.0 \
+				and (doom.is_empty() or not victim.is_token):
 			var bounce := _find_bounce_for(game, victim)
 			if bounce != null:
 				return _cast_response(game, bounce, [TargetRef.card(victim)])
+	# What nothing saved still has a last use, or an outlet's worth.
+	if not doom.is_empty():
+		return DOOM_READS.spend(game, self, doom["victims"])
 	return ""
+
+
+## A doom's victim of ours that needs no answer: a shield already up or
+## on its way, against a destruction a shield answers.
+func _doom_answered(game: MtgGame, victim: CardInstance, intent: EffectIntent) -> bool:
+	return not intent.removal_ignores_regeneration \
+		and not victim.regeneration_banned_this_turn \
+		and (victim.regeneration_shields > 0 or _shield_pending(game, victim))
 
 
 ## THE SHADE THAT DIED WITH FOUR SWAMPS UP (2026-09-09, [member
@@ -12168,6 +12258,7 @@ func _studied_exchange(game: MtgGame, attackers: Array[CardInstance],
 	study.budget = 128
 	study.counterattack = false
 	study.damage_only = minimum_damage
+	study.several = profile.reads_several_blocks   # their / our extra blocks (combat_study.gd)
 	study.chump_threshold = profile.chump_threshold
 	study.responses = _study_responses(game, mine, theirs, candidates, opponent, model)
 	return study.blocks((1 << attackers.size()) - 1)
@@ -12191,6 +12282,7 @@ func _studied_attack(game: MtgGame, candidates: Array[CardInstance],
 	for i in model.size_theirs():
 		if model.d_can_attack[i] != 0: reach += model.d_pow[i]
 	study.counterattack = reach >= model.my_life - profile.crack_back_margin
+	study.several = profile.reads_several_blocks   # their / our extra blocks (combat_study.gd)
 	study.responses = _study_responses(game, mine, theirs, candidates, defender, model)
 	var mask := study.best_attack()
 	last_combat_nodes = study.nodes
@@ -12215,7 +12307,9 @@ func _damage_through_blocks(game: MtgGame, candidates: Array[CardInstance],
 	# that stops all of it (Birds on the Angel, Wall on the Wurm, Bears on
 	# the Elves). Still one blocker per attacker, as the model always was;
 	# within it the defender's answer is now the assignment that stops
-	# the MOST damage, found exactly ([method _max_weight_matching]).
+	# the MOST damage, found exactly ([method _max_weight_matching]) — a
+	# body that may block several attackers once per attacker it may take
+	# (campaign 2026-12-10, [method _several_columns]).
 	var hitters: Array[CardInstance] = []
 	var total := 0
 	for inst in candidates:
@@ -12235,10 +12329,49 @@ func _damage_through_blocks(game: MtgGame, candidates: Array[CardInstance],
 					held = mini(held, maxi(blocker.cur_toughness - blocker.damage, 0))
 			row.append(held)
 		stopped.append(row)
-	var through := total - _max_weight_matching(stopped)
+	var through := total - _max_weight_matching(_several_columns(game, hitters, blockers, stopped, defender))
 	if profile.forecasts_tactics:   # a "lethal" count, re-asked of a gang on a trampler (combat_reads.gd)
 		through = COMBAT_READS.through_gangs(game, self, hitters, stopped, total, through, defender)
 	return through
+
+
+## THE MATCHING WITH CAPACITIES (campaign 2026-12-10, [member
+## AiProfile.reads_several_blocks]): [param stopped] (attacker rows x
+## blocker columns) with a copy of a blocker's column for each further
+## attacker it may block ([method _several_allowed], at most one fewer than
+## the attackers), so [method _max_weight_matching] answers the defender's
+## best b-matching of damage stopped. A copy stops a non-trampler's whole
+## power and nothing of a trampler (the body's toughness soaks once) or of
+## a blow dealt as though unblocked. [param stopped] itself with the switch
+## off or no such body.
+func _several_columns(game: MtgGame, hitters: Array[CardInstance],
+		blockers: Array[CardInstance], stopped: Array, defender: int) -> Array:
+	if not profile.reads_several_blocks or hitters.size() < 2:
+		return stopped
+	# The blocks are this turn's when the defender is not the active player.
+	var durable := (game.active_player == pid) == (defender == pid)
+	var copies: Array[int] = []   # the column each copy repeats
+	for j in blockers.size():
+		var allowed := _several_allowed(game, blockers[j], durable)
+		if allowed == 1:
+			continue
+		var extra := allowed - 1 if allowed > 0 else hitters.size() - 1
+		for _c in mini(extra, hitters.size() - 1):
+			copies.append(j)
+	if copies.is_empty():
+		return stopped
+	var out: Array = []
+	for i in hitters.size():
+		var hitter := hitters[i]
+		var whole := not hitter.has_keyword(Mtg.Keyword.TRAMPLE) \
+			and not (hitter.cur_damage_as_unblocked or hitter.cur_damage_as_unblocked_forced)
+		var row: Array[int] = []
+		for held in stopped[i]:
+			row.append(int(held))
+		for j in copies:
+			row.append(int(stopped[i][j]) if whole else 0)
+		out.append(row)
+	return out
 
 
 ## The largest total weight of a matching in the bipartite [param weights]
@@ -12526,6 +12659,7 @@ func _build_combat_model_with(game: MtgGame, mine: Array[CardInstance],
 		search.a_tough.append(inst.cur_toughness)
 		search.a_min_blockers.append(inst.cur_min_blockers)
 		search.a_max_blockers.append(_blocker_cap(game, inst))
+		search.a_blocks.append(_several_allowed(game, inst, game.active_player == pid))
 	search.d_pow.resize(m)
 	search.d_val.resize(m)
 	search.d_free.resize(m)
@@ -12562,6 +12696,7 @@ func _build_combat_model_with(game: MtgGame, mine: Array[CardInstance],
 		search.d_tough.append(inst.cur_toughness)
 		search.d_min_blockers.append(inst.cur_min_blockers)
 		search.d_max_blockers.append(_blocker_cap(game, inst))
+		search.d_blocks.append(_several_allowed(game, inst, game.active_player != pid))
 	var cells := n * m
 	search.block_ours.resize(cells)
 	search.block_theirs.resize(cells)
@@ -12596,6 +12731,22 @@ static func _blocker_cap(game: MtgGame, inst: CardInstance) -> int:
 	if game.max_blockers > 0 and (cap <= 0 or game.max_blockers < cap):
 		cap = game.max_blockers
 	return cap
+
+
+## How many attackers [param inst] may block in the combat model (campaign
+## 2026-12-10, [member AiProfile.reads_several_blocks]; [member
+## CombatSearch.a_blocks]): [method MtgGame.blocks_allowed], -1 for any
+## number — without this turn's grant when its blocks are a turn away
+## ([param durable]: Mounted Archers' paid extra block ends with the turn).
+## 1 with the switch off, and 1 for a body whose own damage comes back,
+## which `MultiBlocks.extend` leaves to combat_reads.gd's reflection pricing.
+func _several_allowed(game: MtgGame, inst: CardInstance, durable: bool) -> int:
+	if not profile.reads_several_blocks or not COMBAT_READS.reflect_of(inst).is_empty():
+		return 1
+	var allowed := game.blocks_allowed(inst)
+	if durable and inst.extra_blocks_this_turn != 0:
+		allowed = -1 if inst.cur_extra_blocks < 0 else 1 + inst.cur_extra_blocks
+	return allowed if allowed != 0 else 1
 
 
 ## The durable half of [method CombatState.attack_illegality]: could
@@ -12793,7 +12944,9 @@ func _face_damage_value(game: MtgGame, dmg: int, defender: int) -> float:
 ## damage stopped, plus our creature when it dies, minus theirs when it
 ## does. Same one-blocker-per-attacker model `_damage_through_blocks`
 ## already uses for the lethal push, so the two agree; gang blocks and
-## their combat tricks are outside it.
+## their combat tricks are outside it. A body of theirs that may block
+## more than one attacker takes on more, as their declaration would
+## ([method _several_in_cohort], [member AiProfile.reads_several_blocks]).
 func _cohort_value(game: MtgGame, group: Array[CardInstance],
 		blockers: Array[CardInstance], defender: int, memo: Variant = null) -> float:
 	if profile.studies_combat:
@@ -12833,8 +12986,12 @@ func _cohort_value(game: MtgGame, group: Array[CardInstance],
 			continue
 		spent[blocker.id] = true
 		blocked[attacker.id] = blocker
-	var value := 0.0
-	var through := 0
+	# ONE BODY ON SEVERAL (campaign 2026-12-10, reads_several_blocks): a
+	# body of theirs that may block more than one of ours takes on more.
+	var extra := _several_in_cohort(game, group, blockers, blocked, defender)
+	var covered: Dictionary = extra[0]
+	var value: float = extra[1]
+	var through: int = extra[2]
 	for attacker in group:
 		# TAPPING INTO AN EXECUTION (2026-09-10, [member
 		# AiProfile.reads_gaze]). [method _attack_risk] is the per-creature
@@ -12847,6 +13004,8 @@ func _cohort_value(game: MtgGame, group: Array[CardInstance],
 		# loop moves on.
 		if profile.reads_gaze and _taps_into_execution(game, attacker, defender):
 			value -= Evaluator.permanent_value(attacker, profile)
+			continue
+		if covered.has(attacker.id):
 			continue
 		if not blocked.has(attacker.id):
 			through += attacker.cur_power
@@ -12861,6 +13020,40 @@ func _cohort_value(game: MtgGame, group: Array[CardInstance],
 		if _dies_memo(game, memo, blocker, attacker):
 			value += Evaluator.permanent_value(blocker, profile)
 	return value + _face_damage_value(game, through, defender)
+
+
+## [method _cohort_value]'s extra blocks (campaign 2026-12-10, [member
+## AiProfile.reads_several_blocks]): their bodies that may block more than
+## one of [param group] take on further attackers over the pairing [param
+## blocked], as `MultiBlocks.forecast` chooses them, and each such body is
+## priced as one body on several (`MultiBlocks.fight_of`). Returns
+## `[covered attacker ids, value, damage through]` — `[{}, 0.0, 0]` with
+## the switch off or no such body.
+func _several_in_cohort(game: MtgGame, group: Array[CardInstance],
+		blockers: Array[CardInstance], blocked: Dictionary, defender: int) -> Array:
+	var covered := {}
+	var value := 0.0
+	var through := 0
+	if not profile.reads_several_blocks or group.size() < 2:
+		return [covered, value, through]
+	var live: Array[CardInstance] = []
+	for attacker in group:
+		if not (profile.reads_gaze and _taps_into_execution(game, attacker, defender)):
+			live.append(attacker)   # an executed attacker is priced on its own
+	var multi = load("res://engine/ai/multi_blocks.gd")
+	var several: Dictionary = multi.forecast(game, self, defender, live, blockers, blocked)
+	for id in several:
+		var body := game.find_instance(int(id))
+		var targets: Array[CardInstance] = several[id]
+		for attacker in targets:
+			covered[attacker.id] = true
+		var fight: Dictionary = multi.fight_of(game, self, body, targets)
+		for attacker in fight["killed"]:
+			value -= Evaluator.permanent_value(attacker, profile)
+		if bool(fight["dies"]):
+			value += Evaluator.permanent_value(body, profile)
+		through += int(fight["through"])
+	return [covered, value, through]
 
 
 ## THE LAND TAX (2026-10-03; Flooded Woodlands, Reclamation —
@@ -13125,6 +13318,7 @@ func _declare_blocks(game: MtgGame) -> String:
 	var plan_free := _priced_blockers_out(game, free, attackers)
 	block_map = _block_choice_once_pumped(game, attackers, plan_free, used) \
 		if COMBAT_READS.breathes(profile) else _block_choice(game, attackers, plan_free, used)   # or the plain breath (combat_reads.gd)
+	block_map = URZA_CARDS.settle_companions(game, self, attackers, plan_free, block_map)   # Okk's companion (blocks_with_companions)
 	var planned: Array = block_map.keys()   # who the passes below may drop (multi_blocks.gd)
 	# Mistake injection: drop one assignment — never the one that keeps us
 	# alive ([method _fumble_spares_block], campaign fix-ai-c).
@@ -13980,6 +14174,9 @@ func _plan_taps(game: MtgGame, cost: ManaCost, x_value: int,
 		usage_keys: Array = [], spared: Dictionary = {}) -> Array:
 	var excluded := _excluded_sources(game)
 	excluded.merge(spared)
+	if not _lent_units.is_empty():   # the cast ranking's lent untaps (campaign 1210, ftricks T1)
+		return ManaPlanner.plan_from(ManaPlanner.sources(game, pid, excluded)
+			+ LAND_UNTAPS.rows(_lent_units), cost, x_value, usage_keys)
 	return ManaPlanner.plan(game, pid, cost, x_value, usage_keys, excluded)
 
 
@@ -13998,8 +14195,11 @@ func _sources_sparing(sources: Array, spared: Dictionary) -> Array:
 ## passed to [method _plan_taps_from], because one "what should I cast?"
 ## pass plans a cost for every card in hand.
 func _mana_sources(game: MtgGame) -> Array:
-	return ManaPlanner.sources(game, pid, _excluded_sources(game),
+	var rows := ManaPlanner.sources(game, pid, _excluded_sources(game),
 		profile.minds_pain)
+	if not _lent_units.is_empty():   # the cast ranking's lent untaps (campaign 1210, ftricks T1)
+		rows.append_array(LAND_UNTAPS.rows(_lent_units))
+	return rows
 
 
 ## THE SOURCE THAT WOULD KILL US, left out of the plan — `{id: true}`,
@@ -16523,6 +16723,17 @@ func answer_card(game: MtgGame, p_pid: int, candidates: Array[CardInstance],
 		var rebuy := _rebuy_pick(game, candidates, null)
 		if rebuy != null:
 			return rebuy
+	# "UNTAP UP TO N LANDS" (campaign 1210, ftricks T1, [member
+	# AiProfile.untaps_lands_for_mana]): our land whose color the hand waits
+	# for, ahead of the engine's biggest-first order (land_untaps.gd `pick`).
+	if p_pid == pid and profile.untaps_lands_for_mana and asked != null and asked.ordered \
+			and prompt.ends_with(LAND_UNTAPS.PICK_PROMPT):
+		var stamp := "%d:%d:%s" % [game.turn_number, game.current_step(), prompt]
+		if String(_untap_picks.get("stamp", "")) != stamp:
+			_untap_picks = {"stamp": stamp, "picked": []}
+		var land: CardInstance = LAND_UNTAPS.pick(game, self, candidates, _untap_picks["picked"])
+		if land != null:
+			return land
 	if asked != null and (asked.adverse or asked.ordered) \
 			and not candidates.is_empty():
 		return candidates[0]

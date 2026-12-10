@@ -51,6 +51,7 @@ extends RefCounted
 const TEMPEST := preload("res://engine/ai/tempest_spells.gd")
 const DAMAGE := preload("res://engine/ai/ice_age_tactics.gd")
 const URZA_TACTICS := preload("res://engine/ai/urza_tactics.gd")
+const URZA_CARDS := preload("res://engine/ai/urza_cards.gd")
 
 ## What a sweep must swing to be cast ([constant AiPlayer.SWEEP_BAR]).
 const SWEEP_BAR := 3.0
@@ -905,6 +906,10 @@ static func flicker(g: MtgGame, pilot, inst: CardInstance, e: EffectBase) -> Dic
 ## of ours): our permanent that is a liability to its controller ([method
 ## AiPlayer._own_value] below nothing) — a Sleeper Agent, a Delusions of
 ## Mediocrity — handed to the opponent. Never anything we would keep.
+## With [member AiProfile.weighs_gifts] a permanent whose upkeep line
+## charges its controller is weighed on both sides instead (urza_cards.gd
+## `gift_value`): the toll that kills them or us at the next upkeep, the
+## escape the new controller can pay, the body they get.
 static func donate(g: MtgGame, pilot, inst: CardInstance, effects: Array) -> Dictionary:
 	if effects.size() < 2 or effects[0].target_spec == null or effects[1].target_spec == null:
 		return {}
@@ -921,7 +926,10 @@ static func donate(g: MtgGame, pilot, inst: CardInstance, effects: Array) -> Dic
 			continue
 		var shed := -float(pilot._own_value(g, body))
 		var toll: float = preload("res://engine/ai/tempest_tactics.gd").toll_per_turn(body.data.triggered_abilities)
-		if toll > 0.0:   # the points off our life, and onto theirs
+		var weighed: Variant = URZA_CARDS.gift_value(g, pilot, body)   # both sides (weighs_gifts)
+		if weighed != null:
+			shed = float(weighed)
+		elif toll > 0.0:   # the points off our life, and onto theirs
 			shed += toll * GIFT_TURNS * (pilot._life_price(g.players[pid].life) \
 				+ pilot._life_price(g.players[g.opponent_of(pid)].life))
 		if shed > 1.0 and (best.is_empty() or shed > float(best["value"])):
@@ -1589,7 +1597,10 @@ static func _discard_forbidden(g: MtgGame, pilot) -> bool:
 ## Pack 10's instant-speed moments ([method AiPlayer._respond_action]): ""
 ## when none fires. In a combat whose blocks are declared — Humble on the
 ## creature of theirs that kills ours, Redeem on our dying creatures, and
-## (A6, [member AiProfile.wakes_idle_cards]) Outmaneuver for a lethal attack.
+## (A6, [member AiProfile.wakes_idle_cards]) Outmaneuver for a lethal attack,
+## and (campaign 2026-12-10, [member AiProfile.fends_combat_damage]) Fend Off
+## or Warning on the creature whose combat damage costs us the most
+## (urza_cards.gd `fend_off`).
 static func respond(g: MtgGame, pilot) -> String:
 	if not pilot.profile.forecasts_tactics:
 		return ""
@@ -1602,6 +1613,11 @@ static func respond(g: MtgGame, pilot) -> String:
 		if pilot._refused.has(str(inst.id)) or pilot._cast_gate(g, inst) != "":
 			continue
 		if not g.casts_at_instant_speed(pid, inst):
+			continue
+		if URZA_CARDS.fends(pilot, inst.data):   # Fend Off's trick (urza_cards.gd, fends_combat_damage)
+			var fended := URZA_CARDS.fend_off(g, pilot, inst)
+			if fended != "":
+				return fended
 			continue
 		for e in inst.data.spell_effects:
 			var done := ""
