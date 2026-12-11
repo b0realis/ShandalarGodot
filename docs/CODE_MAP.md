@@ -509,6 +509,20 @@ Version 0.70.11, Android version code 70011; `docs/releases/0.70.11.md`,
   `DuelScreen._drop_departed_mana_marks`. Tests:
   `tests/**/test_c1127k_lanmark_*.gd`.
 
+## 0.70.32 (2026-12-11) — the rules and AI campaigns since 0.70.31
+
+Version 0.70.32, Android version code 70032; `docs/releases/0.70.32.md`. Its code is the five sections below: the computer's payments and Glyph of Delusion (2026-12-11), the rules-engine campaign and the AI campaign (2026-12-10), GitHub issue #29, and the rules and AI campaign (2026-12-09). LAN protocol 36.
+
+## The computer's payments with every source, floating mana widened, Glyph of Delusion's end (2026-12-11)
+
+On the owner's answers of 2026-12-11. `SgCompatibility.RULES_REVISION` "sgmanalink-payments-and-glyph-2026-12-11"; no LAN protocol or settings change. ROADMAP, "2026-12-11".
+
+- One set of payment rows and answers for every seat: `MtgGame._payment_rows` (= `_priced_rows(ManaPlanner.sources(…))`), `_priced_rows`, `_counted_step` and `tap_for_mana`'s battery branch for any tap a plan priced; `_asking_sources_join` and `_mana_ability_asks` removed. The computer's forecasts: `AiPlayer._upkeep_burn`, `urza_spells._cast_lost`.
+- Floating mana widened: `ManaPlanner._widened_floating`, `_spent_as`, `WIDE_UNIT_BASE`, `source_key`, `_owed_after_floating`; the helpers that strike a plan's floating step (`MtgGame._rows_without`, `AiPlayer._sources_after`); `_plan_with_lump` counts only its own stand-ins.
+- A payment's pool spending: `MtgGame._spend_pool` (Sunglasses of Urza every payment, a North Star charge a spell's only), `try_pay`, `PlayerCommand.pay_by_hand` (judged by `ManaPlanner.pool_covers`); the by-hand chooser's order, `PlayerCommand._counted_as_other`.
+- Glyph of Delusion: `cards/sets/leg/glyph_of_delusion.gd` `_last_glyph_gone`.
+- Tests: `tests/cards/test_c1211_fcpay_computer_payments.gd`, `tests/unit/test_c1211_fcpay_floating.gd`, `tests/cards/test_c1210e_fleft_cards.gd` (the Glyph's end).
+
 ## The rules-engine campaign (2026-12-10) — layer dependencies, the licid's timestamp, two dying replacements, shield riders, phase-out look-back, payments by hand, one "unless they pay", the 1997 potential draws and combat switch, the end-of-phase captions, a prevention test deck
 
 On the owner's "implement/fix all!" (the open items of the duel rules engine). Seven parts, built side by side and merged. LAN protocol 36 (`SgProtocol`: each player's `potential_draws` in the presentation, the `draw` op); `SgCompatibility.RULES_REVISION` "sgmanalink-rules-engine-campaign-2026-12-10"; settings `RULES_REVISION` 6 (`Settings.FORKS_SINCE_REVISION_5`). ROADMAP, "The rules-engine campaign".
@@ -530,16 +544,6 @@ On the owner's "implement/fix all!" (the open items of the duel rules engine). S
 - The end-of-phase captions: `DuelScreen._fe_end_of_phase_name` (`end draw`, `end main`, `end discard`), read by `_phase_status_message`.
 - The combat switch: the fork `RulesOptions.no_window_after_combat_damage` (off under every preset); `MtgGame._combat_window_closed`, `_pass_closed_combat_window`, called at the end of `_open_priority`; `DuelScreen._instant_window_reason`. Both new forks are in `FORKS` / `IMPLEMENTED`, `tools/shandalar_mcp.py` `RULE_WORDS` and the Deck Lab's `--rule` help (`DeckLab/simulate.gd`).
 - Tests: `tests/unit/test_c1210e_flayers_layer_dependency.gd`, `tests/unit/test_c1210e_flayers_licid_timestamp.gd`, `tests/unit/test_c1210e_freplace_phase_look_back.gd`, `tests/cards/test_c1210e_freplace_dying_order.gd`, `tests/cards/test_c1210e_freplace_shield_rider.gd`, `tests/unit/test_c1210e_freplace_aura_bans.gd`, `tests/cards/test_c1210e_fpay_payments.gd`, `tests/cards/test_c1210e_fpay_lan.gd`, `tests/unit/test_c1210e_fpay_could_afford.gd`, `tests/ui/test_c1210e_fpay_switch_screen.gd`, `tests/unit/test_c1210e_funless_helper.gd`, `tests/unit/test_c1210e_funless_ledger.gd` (the card files that may still call `try_pay` themselves), `tests/cards/test_c1210e_funless_cards.gd`, `tests/cards/test_c1210e_fleft_cards.gd`, `tests/cards/test_c1210e_fleft_gaze.gd`, `tests/unit/test_c1210e_fleft_deck.gd`, `tests/unit/test_c1210e_fdraw_fork.gd`, `tests/unit/test_c1210e_fdraw_engine.gd`, `tests/unit/test_c1210e_fdraw_lan.gd`, `tests/unit/test_c1210e_fdraw_saved_rules.gd`, `tests/ai/test_c1210e_fdraw_ai.gd`, `tests/ui/test_c1210e_fdraw_hand.gd`, `tests/ui/test_c1210e_fdraw_hotseat.gd`, `tests/unit/test_c1210e_fphase_windows.gd` (the end of a phase is answered, all three presets; nothing in the untap step), `tests/ui/test_c1210e_fphase_end_of_phase_captions.gd`, `tests/unit/test_c1210e_fphase_combat_windows_fork.gd`, `tests/ui/test_c1210e_fphase_combat_windows_screen.gd`.
-
-## The computer's payments with every source, floating mana widened, Glyph of Delusion's end (2026-12-11)
-
-On the owner's answers of 2026-12-11. `SgCompatibility.RULES_REVISION` "sgmanalink-payments-and-glyph-2026-12-11"; no LAN protocol or settings change. ROADMAP, "2026-12-11".
-
-- One set of payment rows and answers for every seat: `MtgGame._payment_rows` (= `_priced_rows(ManaPlanner.sources(…))`), `_priced_rows`, `_counted_step` and `tap_for_mana`'s battery branch for any tap a plan priced; `_asking_sources_join` and `_mana_ability_asks` removed. The computer's forecasts: `AiPlayer._upkeep_burn`, `urza_spells._cast_lost`.
-- Floating mana widened: `ManaPlanner._widened_floating`, `_spent_as`, `WIDE_UNIT_BASE`, `source_key`, `_owed_after_floating`; the helpers that strike a plan's floating step (`MtgGame._rows_without`, `AiPlayer._sources_after`); `_plan_with_lump` counts only its own stand-ins.
-- A payment's pool spending: `MtgGame._spend_pool` (Sunglasses of Urza every payment, a North Star charge a spell's only), `try_pay`, `PlayerCommand.pay_by_hand` (judged by `ManaPlanner.pool_covers`); the by-hand chooser's order, `PlayerCommand._counted_as_other`.
-- Glyph of Delusion: `cards/sets/leg/glyph_of_delusion.gd` `_last_glyph_gone`.
-- Tests: `tests/cards/test_c1211_fcpay_computer_payments.gd`, `tests/unit/test_c1211_fcpay_floating.gd`, `tests/cards/test_c1210e_fleft_cards.gd` (the Glyph's end).
 
 ## The AI campaign (2026-12-10) — end-of-turn dooms answered, one blocker on several attackers in the combat models, a land stood back up for mana, the sorcery keyword pumps, Fend Off, Okk, Serra's Hymn and Donate
 
@@ -571,7 +575,7 @@ On the owner's "Do all of this" (the 2026-12-09 campaign's list of what the comp
 - Help: `HelpPages._page_ruleset`, "Mana sources while paying".
   Test: `tests/unit/test_issue29_mana_sources_while_paying.gd`.
 
-## The rules and AI campaign (2026-12-09, after 0.70.31) — questions held in combat, end-step effects on the stack, the Pack 8/9/10 limits, Earthbind's switch, the computer's blocks, spells and pack cards, two housekeeping items
+## The rules and AI campaign (2026-12-09, 0.70.32) — questions held in combat, end-step effects on the stack, the Pack 8/9/10 limits, Earthbind's switch, the computer's blocks, spells and pack cards, two housekeeping items
 
 On the owner's "Finish the two small code leftovers … examine and implement" and "Also finish from housekeeping". Seven parts, built side by side and merged. LAN protocol 35 (`SgProtocol`, the companion rules in a declaring seat's view); `SgCompatibility.RULES_REVISION` "sgmanalink-rules-campaign-2026-12-09"; settings `RULES_REVISION` 5 (two forks). ROADMAP, "The rules and AI campaign".
 

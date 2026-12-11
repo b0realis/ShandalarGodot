@@ -23955,6 +23955,10 @@ The owner answered the four questions the rules-engine campaign left open: "1. N
 - **A Karoo beside widened floating mana.** While the planner prices a Karoo whole, its two mana stand in as floating units; a widened floating unit is no longer mistaken for one of them, which would have tapped the Jungle Basin for {R}{G} and burned its {C} where a Forest pays exactly (`_plan_with_lump`; pinned in the same file).
 - **LAN.** `SgCompatibility.RULES_REVISION` is "sgmanalink-payments-and-glyph-2026-12-11"; no protocol or settings change.
 
+## 2026-12-11 — Version 0.70.32
+
+Version 0.70.32 (Android version code 70032), on the owner's "Bump version commit push all": the rules and AI campaign of 2026-12-09, GitHub issue #29, the AI campaign and the rules-engine campaign of 2026-12-10, and the computer's payments with Glyph of Delusion's end of 2026-12-11. Its notes are `docs/releases/0.70.32.md`; LAN protocol 36, so both players need 0.70.32. The Feature Ledger's rows name the commit each change came in.
+
 ## Standing quality gates
 
 - `./run_tests.sh` green on every commit; new code ships with tests.
