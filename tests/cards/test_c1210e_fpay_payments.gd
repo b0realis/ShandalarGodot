@@ -17,7 +17,8 @@ extends GameTest
 ## counters that still pay). Paid by hand, the seat names the Stone and the
 ## colour is the bill's clear pick or a held question; it names the battery
 ## and is asked how many counters, held, the fewest first. A computer
-## seat's payments leave them out exactly as before.
+## seat's payments plan with them too since 2026-12-11, with the same answers
+## (tests/cards/test_c1211_fcpay_computer_payments.gd).
 ##
 ## Seat 0 is the person throughout.
 
@@ -206,13 +207,14 @@ func test_a_persons_toll_reaches_a_fellwar_stone() -> void:
 	assert_eq(g.unanswered_choices.size(), 0, "nothing decided for the player")
 
 
-func test_a_computer_seat_still_leaves_the_stone_out() -> void:
+func test_a_computer_seat_reaches_the_stone_too() -> void:
+	# Campaign 2026-12-11 (fcpay C1): the same rows for every payer.
 	_opponent_lands(["Forest", "Plains"])
 	put_battlefield(0, "Fellwar Stone")
 	for card_name in ["Island", "Swamp", "Mountain"]:
 		put_battlefield(0, card_name)
-	assert_false(g.can_afford_cost(0, ManaCost.parse("{4}")),
-		"the computer's payments are exactly as they were")
+	assert_true(g.can_afford_cost(0, ManaCost.parse("{4}")),
+		"the computer's payments plan with the Stone as a person's do")
 
 
 func test_the_stone_makes_the_colour_the_bill_needs() -> void:
@@ -259,10 +261,12 @@ func test_a_battery_alone_spends_what_the_bill_needs() -> void:
 	assert_eq(g.players[0].mana_pool.total(), 0)
 
 
-func test_a_computer_seat_still_leaves_a_charged_battery_out() -> void:
+func test_a_computer_seat_reaches_a_charged_battery_too() -> void:
+	# Campaign 2026-12-11 (fcpay C1): priced with its counters, as a person's.
 	var battery := put_battlefield(0, "Red Mana Battery")
 	battery.counters["charge"] = 3
-	assert_false(g.can_afford_cost(0, ManaCost.parse("{1}")), "as before")
+	assert_true(g.can_afford_cost(0, ManaCost.parse("{4}")))
+	assert_false(g.can_afford_cost(0, ManaCost.parse("{5}")))
 
 
 # -------------------------------------------------- (b) by hand --

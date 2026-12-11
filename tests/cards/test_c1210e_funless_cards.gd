@@ -10,9 +10,9 @@ extends GameTest
 ## (CR 119.4):
 ##
 ##  * ERRANT MINION ("may pay any amount of mana", Power Leak's twin) took
-##    its ceiling from the spell planner, which counts a source whose tap
-##    would ask (a charge battery) that a triggered payment leaves out, and
-##    knows nothing of the 1997 mana sources (issue #29); and it asked a
+##    its ceiling from the spell planner, which priced a charge battery at
+##    one mana where a triggered payment spends its counters (2026-12-11),
+##    and knows nothing of the 1997 mana sources (issue #29); and it asked a
 ##    list of "Pay {n}" lines where Power Leak and Liege of the Hollows ask
 ##    the number itself.
 ##  * EROSION kept the original's three lines, and still does; but it paid
@@ -111,11 +111,11 @@ func test_errant_minion_with_nothing_payable_is_not_asked() -> void:
 	assert_eq(g.players[1].life, 18)
 
 
-## A charge battery with counters asks how many to remove when it is
-## tapped, so a triggered payment leaves it out (MtgGame._mana_ability_asks)
-## — and so does the ceiling now: no "Pay {n}" is offered that the payment
-## could not make.
-func test_errant_minion_offers_nothing_a_payment_cannot_tap() -> void:
+## The ceiling is what the payment can make, a charged battery's counters
+## included (they join every seat's triggered payment since 2026-12-11,
+## MtgGame._payment_rows): one mana and two counters offer 0 to 3, and the
+## payment spends the fewest counters the amount needs, asking nothing more.
+func test_errant_minion_offers_what_a_charged_battery_pays() -> void:
 	var bears := put_battlefield(1, "Grizzly Bears")
 	_enchant("Errant Minion", bears)
 	var battery := put_battlefield(1, "Black Mana Battery")
@@ -123,9 +123,13 @@ func test_errant_minion_offers_nothing_a_payment_cannot_tap() -> void:
 	var seat := _seat(1)
 	g.dispatch_event(Mtg.EventType.UPKEEP_START, {"player": 1})
 	resolve_stack()
-	assert_eq(seat.asked, [], "the battery cannot pay a triggered payment")
-	assert_eq(g.players[1].life, 18)
-	assert_false(battery.tapped)
+	assert_eq(seat.asked.size(), 1, "the amount, and no count question")
+	if seat.asked.is_empty():
+		return
+	assert_eq(seat.asked[0][1], ["0", "1", "2", "3"])
+	assert_eq(g.players[1].life, 20, "paid the hint's 2, prevented 2")
+	assert_true(battery.tapped)
+	assert_eq(int(battery.counters.get("charge", 0)), 1, "one counter for the second mana")
 
 
 ## Issue #29's 1997 mana sources, as Power Leak and every yes/no toll

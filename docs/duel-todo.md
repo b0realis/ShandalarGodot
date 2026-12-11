@@ -3394,7 +3394,8 @@ naturally"*, before the status changes to Casting. It is the interrupt
 window and nothing else; the engine has one window per spell, 1997's
 Casting, which the bar already calls `Cast %s`, and the owner dropped the
 interrupt tier on 2026-10-28. A second window with no type restriction
-would double every pass for nothing.)
+would double every pass for nothing. The owner, 2026-12-11, asked whether
+interrupt speed should come back for it: "No" — it stays unbuilt.)
 
 ### 6.8 [1997] A damage-prevention / regeneration window — DONE (2026-09-01), in four slices plus the marker and the AI — a RulesOptions fork, and MEASURED
 

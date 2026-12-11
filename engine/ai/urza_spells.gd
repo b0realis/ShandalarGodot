@@ -1373,10 +1373,17 @@ static func _dies_payoff(line: String) -> float:
 
 ## The best card of our hand the mana we have now pays for and the mana
 ## left after paying [param cost] does not: its worth, 0.0 for none.
+## The echo is paid as the engine pays it (campaign 2026-12-11, fcpay C1):
+## from the sources first, and only where they fall short from a charged
+## battery's counters ([method MtgGame._priced_rows], the payment's own
+## pricing) — the fewest the bill still needs, so the cast it costs is
+## priced against what the payment really leaves.
 static func _cast_lost(g: MtgGame, pilot, cost: ManaCost) -> float:
 	var pid: int = pilot.pid
 	var sources: Array = pilot._mana_sources(g)
 	var paid: Array = pilot._plan_taps_from(sources, cost, 0, EchoAbility.USAGE)
+	if paid.is_empty():
+		paid = pilot._plan_taps_from(g._priced_rows(pid, sources), cost, 0, EchoAbility.USAGE)
 	if paid.is_empty():
 		return 0.0
 	var rest := _rows_without(sources, paid)

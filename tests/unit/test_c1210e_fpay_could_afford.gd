@@ -15,8 +15,8 @@ extends GameTest
 ## that spell's mana cost") — the same instance, so one tap.
 ##
 ## NEVER OVER-REPORT: whatever the highlight lights, the auto-cast (the
-## plan, run, then `cast_spell`) casts. Mana already FLOATING keeps its own
-## colour in a plan (the narrowed simplification, pinned below).
+## plan, run, then `cast_spell`) casts. Mana already FLOATING is widened
+## the same way since 2026-12-11 (tests/unit/test_c1211_fcpay_floating.gd).
 
 
 func after_each() -> void:
@@ -212,16 +212,16 @@ func test_what_the_highlight_lights_the_auto_cast_casts() -> void:
 	assert_gt(lit, 20, "the sweep lit enough cases to mean something")
 
 
-# ------------------------------------------- the narrowed simplification --
+# ------------------------------------------------- mana already floating --
 
-func test_mana_already_floating_keeps_its_colour_in_a_plan() -> void:
-	# SIMPLIFIED (narrowed): a floating white paying a red pip while an
-	# untapped Mountain pays the other is the pool's substitution, which
-	# the planner's rows do not carry — under-reported, never over.
+func test_mana_already_floating_is_widened_too() -> void:
+	# Campaign 2026-12-11 (fcpay C2): a floating white pays a red pip while
+	# an untapped Mountain pays the other.
 	_main()
 	put_battlefield(0, "Sunglasses of Urza")
 	put_battlefield(0, "Mountain")
 	add_mana(0, Mtg.ManaColor.W, 1)
 	var data := CardData.new("Two Red", "{R}{R}", Mtg.CardType.CREATURE).pt(1, 1)
 	var two := give_synthetic(0, data)
-	assert_false(g.could_afford(0, two.data, {}, two))
+	assert_true(g.could_afford(0, two.data, {}, two))
+	assert_ok(_auto_cast(two))

@@ -307,6 +307,21 @@ static func _tap_lands(game: MtgGame, victim: int, card: CardInstance, due: Dict
 			return
 
 
+## Is source row [param s] one the seat's wider spending listed again — the
+## same tap counted as a colour it does not make (Sunglasses of Urza's white
+## as red, a North Star charge; [method ManaPlanner._spent_as]), or as the
+## colour a spending rule lets it pay (Celestial Dawn)? [method _choose_step]
+## puts such rows after the source's own, so where two rows tap alike the
+## line the seat reads names the mana the tap makes (fcpay C2).
+static func _counted_as_other(game: MtgGame, pid: int, s: Array) -> bool:
+	if s.size() > 8 or ManaPlanner.source_chooses_color(s):
+		return false
+	var ability := game.mana_ability_for(pid, s[0], int(s[1]))
+	var own := int(ability.dynamic_color.call(game, s[0])) if ability.dynamic_color.is_valid() \
+		else int(ability.produces[0][0])
+	return int(s[2]) != own
+
+
 ## Is source row [param s] the one plan [param step] taps?
 static func _is_step(s: Array, step: Array) -> bool:
 	return s[0] == step[0] and int(s[1]) == int(step[1]) \
@@ -359,6 +374,7 @@ static func _choose_step(game: MtgGame, victim: int, asking: String, rows: Array
 	var owed := ManaPlanner._owed_after_floating(cost, extra, rows, usage)
 	var of_land := {}   # land id -> its rows
 	var order: Array[CardInstance] = [planned]
+	var lent: Array = []   # rows counting a tap as a colour it does not make
 	for s in rows:
 		if s[0] == null:
 			continue
@@ -366,6 +382,11 @@ static func _choose_step(game: MtgGame, victim: int, asking: String, rows: Array
 			of_land[s[0].id] = []
 			if s[0] != planned:
 				order.append(s[0])
+		if _counted_as_other(game, victim, s):
+			lent.append(s)
+		else:
+			of_land[s[0].id].append(s)
+	for s: Array in lent:
 		of_land[s[0].id].append(s)
 	var helps := {}     # land id -> its rows that may be tapped now
 	var lands: Array[CardInstance] = []
@@ -516,11 +537,12 @@ static func chooses_payment(game: MtgGame, pid: int) -> bool:
 static func pay_by_hand(game: MtgGame, pid: int, cost: ManaCost, usage: Array,
 		excluded: Dictionary, plan: Array, serve := Callable()) -> bool:
 	var asking := game.current_resolution_source()
-	var pool := game.players[pid].mana_pool
 	var tapped := false
 	var walk: Array = plan.duplicate()
 	for tap in MAX_TAPS:
-		if pool.can_pay(cost, 0, usage):
+		# Covered, the way the payment then spends the pool — Sunglasses of
+		# Urza's white as red included ([method ManaPlanner.pool_covers]).
+		if ManaPlanner.pool_covers(game, pid, cost, 0, usage):
 			break
 		var rows: Array = game._payment_rows(pid, -1, excluded)
 		if walk.is_empty():

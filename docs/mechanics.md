@@ -181,9 +181,13 @@ person, no longer — a seat that marked the card or has Choose mana by
 hand on at its own table names the sources of every payment a resolution
 asks (`DecisionAgent.wants_payments_by_hand`), and the two asking shapes
 join a person's plan, their questions answered by the plan or, paid by
-hand, asked and held; only a computer seat's payments still leave them
-out. Every "unless [a player] pays" / "you may pay … If you do" card
-pays through `EffectBase.unless_paid`, `paid_amount` or `paid_way`.)
+hand, asked and held. Every "unless [a player] pays" / "you may pay … If you do" card
+pays through `EffectBase.unless_paid`, `paid_amount` or `paid_way`.
+2026-12-11: the computer's payments take them in too, with the same rows
+and answers (`MtgGame._payment_rows`, `_priced_rows`, `_counted_step`);
+Sunglasses of Urza's white-as-red reaches every payment, floating mana
+included (`MtgGame._spend_pool`), and the planner lists floating mana
+widened, one key per unit (`ManaPlanner._widened_floating`).)
 Power Artifact's
 floor is "generic can't go below zero" rather than "not less than one
 mana" — simplified-cards. (2026-10-27: no longer — the printed floor is
@@ -530,7 +534,7 @@ Registration and expiry:
 | Expiry at cleanup (CR 514.2) | Everything floating whose `lasts` is END_OF_TURN is dropped; the longer durations below survive it. | `ContinuousEffects.expire_until_eot` | — |
 | Expiry at end of combat (CR 700.5) | Only entries flagged `until_combat`. | `ContinuousEffects.expire_end_of_combat` | Jade Statue (`2ed/jade_statue.gd`) |
 | Longer durations (CR 611.2b) | Every floating entry carries a `lasts`: END_OF_TURN, END_OF_COMBAT, **UNTIL_UPKEEP_OF** a named player (ended as that upkeep step opens, before its triggers stack) and **INDEFINITE** (only the zone change ends it). | `ContinuousEffects.Duration`, `expire_upkeep_of` | Xenic Poltergeist (`4ed/xenic_poltergeist.gd`), Erhnam Djinn (`arn/erhnam_djinn.gd`), Brine Hag (`leg/brine_hag.gd`) |
-| Durations that end on an EVENT (CR 611.2b, 601.2i, 603.10) | An entry may carry `ends_on` {event_type, predicate}; `Duration.UNTIL_EVENT` lasts until it happens. `dispatch_event` drops matching entries and recalculates before anyone hears the event, so "until a player casts a creature spell" is over as the spell becomes cast, and a trigger on that cast sees the permanent without the effect. | `ContinuousEffects.Duration.UNTIL_EVENT`, `until_spell_cast`, `expire_on_event`, `MtgGame.dispatch_event` | Soul Sculptor (`usg/_opal.gd`) |
+| Durations that end on an EVENT (CR 611.2b, 601.2i, 603.10) | An entry may carry `ends_on` {event_type, predicate}; `Duration.UNTIL_EVENT` lasts until it happens. `dispatch_event` drops matching entries and recalculates before anyone hears the event, so "until a player casts a creature spell" is over as the spell becomes cast, and a trigger on that cast sees the permanent without the effect. | `ContinuousEffects.Duration.UNTIL_EVENT`, `until_spell_cast`, `expire_on_event`, `MtgGame.dispatch_event` | Soul Sculptor (`usg/_opal.gd`), Glyph of Delusion's granted upkeep trigger, over with the last glyph counter (`leg/glyph_of_delusion.gd`, owner ruling 2026-12-11) |
 | Granted ACTIVATED abilities | "That creature gains '&lt;cost&gt;: &lt;effect&gt;'" — a registry entry on the creature, INDEFINITE by default because a grant with no stated duration has none, so it outlives the permanent that granted it. Applied in layer 6 at its own timestamp (pass 6b, since Pack 9): a Humility older than the grant leaves it, a newer one removes it. | `ContinuousEffects.add_granted_activated_ability` | Life Matrix (`leg/life_matrix.gd`) |
 | Zone change forgets (CR 400.7) | Every float keyed to the departing id is dropped — whatever comes back is a new object. Phasing deliberately does NOT call this. | `ContinuousEffects.forget_instance` | — |
 | Static abilities | A `Callable(game, source)` run every pass; tag it `.changing_types()` or `.setting_base_pt()` to move it into an earlier pass, or `.changing_abilities()` to move it into the timestamped layer-6 pass. The tag is the LAYER, so an ability that does two things in two layers is printed as TWO statics (CR 613.1) — Lord of Atlantis's +1/+1 and its islandwalk; Animate Artifact's "is an artifact creature" (`changing_types()`) and its size (`setting_base_pt()`, Pack 9). A static that WRITES a granted ability — a keyword, shroud, protection, an activated ability, a trigger — must carry `.changing_abilities()` (and `.granting_triggers([event types])` for a trigger): an unflagged one runs after layer 6 and would survive even an older Humility. Pack 9 flagged the older grants that lacked it (Energy Flux, Spectral Cloak, Equinox, Torrent of Lava, Deadly Insect, Jolrael's Centaur, the Wards). | `StaticAbility` | Crusade (`2ed/crusade.gd`), Nightmare (`2ed/nightmare.gd`), Blood Moon (`drk/blood_moon.gd`), Flight (`2ed/flight.gd`) |

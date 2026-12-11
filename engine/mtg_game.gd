@@ -2894,9 +2894,12 @@ func tap_for_mana(pid: int, inst: CardInstance, ability_index := 0,
 				% have)
 			count_q.options = labels
 			count_q.hint = have
-			# A tap a PLAN priced while the engine pays for a person (fpay
-			# P1(b), [method _counter_step]): the plan's count, asked nothing.
-			if planned >= 0 and _plan_answers(pid) and ability.bonus_per_counter > 0:
+			# A tap a PLAN priced ([method _counter_step] — the fewest counters
+			# of an automatic payment, or the count a person tapping by hand
+			# named): the plan's count, asked nothing, for every seat (fpay
+			# P1(b); the computer's since fcpay C1). An unpriced tap — a
+			# click, a cast's own plan step — asks as it always did.
+			if planned >= 0 and ability.bonus_per_counter > 0:
 				counters_spent = clampi(ceili(float(planned - ManaPlanner.tap_amount(
 					self, inst, ability, pid)) / ability.bonus_per_counter), 0, have)
 			else:
@@ -11911,15 +11914,12 @@ func _spell_target_specs(data: CardData, mode := 0) -> Array[TargetSpec]:
 # planner's own order pays for it (sacrifice last, then a tap an Aura
 # punishes, then a source that does not untap, painful after painless; the
 # least surplus within those), the 1997 auto-tapper's convenience. The two
-# shapes whose tap would ASK (a colour choice, a charged battery — [method
-# _mana_ability_asks]) join a person's payment, their questions answered
-# by the plan or, paid by hand, asked and held ([method _payment_rows]).
-#
-# SIMPLIFIED (engine-wide, docs/ROADMAP.md): a COMPUTER seat's payment still
-# leaves those two shapes out of its plan — its payments are kept exactly
-# as they were measured (the brief of 2026-12-10), so a Fellwar Stone with
-# two colours on offer or a charged mana battery never pays a computer's
-# upkeep or "unless" cost, and the answer under-reports for it.
+# shapes whose tap would ASK (a colour choice, a charged battery) join every
+# seat's payment, their questions answered by the plan or, a person paying
+# by hand, asked and held ([method _payment_rows]) — the computer's too
+# since campaign 2026-12-11 (fcpay C1): one set of rows and one set of
+# answers for every payer, so `can_afford_cost` tells the computer what its
+# own payment will do.
 
 ## Can [param pid] cover [param cost] right now? (Pure check — the hint
 ## for choose_yes_no offers, and the duel screen's activatable highlight.)
@@ -12046,9 +12046,11 @@ func _mana_source_gain(pid: int, inst: CardInstance) -> int:
 	return made - _mana_source_cost(pid, inst).mana_value()
 
 
-## [param rows] less what [param plan] spends: a floating unit by itself, a
-## permanent with every row it has (it taps once). Under-reports, never
-## over-reports, a source with an untapped second ability.
+## [param rows] less what [param plan] spends: a floating unit by itself —
+## every row of a unit listed widened ([method
+## ManaPlanner._widened_floating], fcpay C2) — a permanent with every row it
+## has (it taps once). Under-reports, never over-reports, a source with an
+## untapped second ability.
 func _rows_without(rows: Array, plan: Array) -> Array:
 	if plan.is_empty():
 		return rows
@@ -12057,6 +12059,8 @@ func _rows_without(rows: Array, plan: Array) -> Array:
 	for step in plan:
 		if step[0] == null:
 			units.append(step)
+			if int(step[1]) <= ManaPlanner.WIDE_UNIT_BASE:
+				spent["unit:%d" % int(step[1])] = true
 		else:
 			spent[(step[0] as CardInstance).id] = true
 	var out: Array = []
@@ -12064,6 +12068,8 @@ func _rows_without(rows: Array, plan: Array) -> Array:
 		if row[0] != null:
 			if not spent.has((row[0] as CardInstance).id):
 				out.append(row)
+			continue
+		if spent.has("unit:%d" % int(row[1])):
 			continue
 		var used := -1
 		for k in units.size():
@@ -12161,13 +12167,14 @@ func try_pay(pid: int, cost: ManaCost, usage_keys: Array = [],
 		# Campaign fix-mana (2026-10-07, w1-1): covered already — a mana
 		# trigger the plan did not price (Mana Flare) made the rest, and
 		# every further tap would only float mana to burn.
-		if players[pid].mana_pool.can_pay(cost, 0, usage_keys):
+		if ManaPlanner.pool_covers(self, pid, cost, 0, usage_keys):
 			break
 		if step[0] == null:
 			continue   # mana already floating — there is nothing to tap
 		taps += 1
-		# A person's charged battery (fpay P1(b)): the fewest counters that
-		# still let the rest pay, and the rest planned afresh after the tap.
+		# A charged battery (fpay P1(b); every seat's since fcpay C1): the
+		# fewest counters that still let the rest pay, and the rest planned
+		# afresh after the tap.
 		var counted := _counted_step(pid, step, cost, usage_keys, excluded)
 		if ManaPlanner.run_step(self, pid, step if counted.is_empty() else counted) != "":
 			break   # the plan went stale — stop before tapping more
@@ -12175,12 +12182,36 @@ func try_pay(pid: int, cost: ManaCost, usage_keys: Array = [],
 			var rest: Variant = _payment_plan(pid, cost, usage_keys, -1, excluded)
 			walk = rest if rest is Array else []
 	_engine_paying -= 1
-	if not players[pid].mana_pool.can_pay(cost, 0, usage_keys):
+	if not _spend_pool(pid, cost, usage_keys):
 		return false   # a tap trigger disturbed the pool — refuse safely
-	players[pid].mana_pool.pay(cost, 0, usage_keys)
 	log_line("%s pays %s" % [players[pid].player_name,
 		cost.text if cost.text != "" else "{0}"])
 	_emit_state()
+	return true
+
+
+## Spend [param cost] from [param pid]'s pool the way the plan's judge
+## counted it ([method ManaPlanner.pool_covers]): with the seat's colour
+## substitutions — Sunglasses of Urza's "spend white mana as though it were
+## red" is every payment's, an upkeep's and an "unless" cost's too (campaign
+## 2026-12-11, fcpay C2; until then a triggered payment spent no white as
+## red) — and, for a SPELL's payment only when nothing else covers it, a
+## waiting North Star charge, spent as [method cast_spell] spends it (the
+## one spell a triggered payment pays for is a 1997 mana source's own cost,
+## [method _play_mana_source]). False, and nothing spent, when the pool
+## cannot cover it.
+func _spend_pool(pid: int, cost: ManaCost, usage_keys: Array) -> bool:
+	var player: MtgPlayer = players[pid]
+	var subs: Array = player.mana_substitutions
+	var wildcard := false
+	if not player.mana_pool.can_pay(cost, 0, usage_keys, subs):
+		if not ManaPlanner.pool_covers(self, pid, cost, 0, usage_keys):
+			return false
+		wildcard = true
+		_rec(player, &"any_color_spells")
+		player.any_color_spells -= 1
+		log_line("%s spends mana as though it were any type (North Star)" % player.player_name)
+	player.mana_pool.pay(cost, 0, usage_keys, subs, wildcard)
 	return true
 
 
@@ -12216,43 +12247,58 @@ func _payment_plan(pid: int, cost: ManaCost, usage_keys: Array = [],
 ## The source rows a triggered payment may use ([method _payment_plan]'s,
 ## and the ones a seat choosing its own sources is offered — [method
 ## PlayerCommand.pay_by_hand]): every row [method ManaPlanner.sources]
-## lists, floating mana first — the plain rows, as the engine pays without
-## Sunglasses or a North Star charge — less, for a seat that is not asked,
-## the sources whose tap would ask ([method _mana_ability_asks]).
+## lists, floating mana first, a charged counter source priced with its
+## counters ([method _priced_rows]). [param excluded] (instance id -> true):
+## sources this payment may not tap — the attackers an attack tax is paid
+## for (review 2026-11-21).
 ##
-## A PERSON'S PAYMENT KEEPS THEM (campaign 2026-12-10, fpay P1(b)). Their
-## questions no longer need a hold the payment cannot give: a colour-choice
-## row names its colour to the tap ([method ManaPlanner.step_of]), which
-## then asks nothing; a charged battery is priced with its counters
-## ([method _counters_priced]) and its count is the plan's — the fewest that
-## still pay ([method _counted_step]) — or, paid by hand, the seat's, asked
-## as a question of the resolution and held ([method
-## PlayerCommand.pay_by_hand]). [method _asking_sources_join] says who.
+## THE SOURCES WHOSE TAP WOULD ASK ARE IN THEM, FOR EVERY SEAT. Two shapes
+## put a question as they are activated (CR 601.2b, 605.1a; both asked in
+## [method tap_for_mana]): a colour CHOICE with several colours on offer
+## (Fellwar Stone's census of an opponent's lands, Reflecting Pool) and a
+## "remove any number of counters" source with counters on it (the mana
+## batteries, the storage lands). They were left out of every triggered
+## payment until 2026-12-10, because the COST hold that would catch such a
+## question re-issues the mana ability alone and the resolution paying for
+## it would be lost. Neither question needs that hold: a colour-choice row
+## names its colour to the tap ([method ManaPlanner.step_of]), which then
+## asks nothing, and a charged battery's count is the plan's — the fewest
+## counters that still let the rest pay ([method _counted_step]) — or, a
+## person paying by hand, the seat's own, asked as a question of the
+## resolution and held ([method PlayerCommand.pay_by_hand]). A person's
+## payment took them in on 2026-12-10 (fpay P1(b)); the computer's, with the
+## same rows and the same answers, on 2026-12-11 (fcpay C1).
+##
+## AND THE SEAT'S WIDER SPENDING (fcpay C2): the rows are the planner's
+## widened ones ([method ManaPlanner._widened_spending]) — Sunglasses of
+## Urza's "spend white mana as though it were red" is every payment's, so a
+## Plains, or a white already floating, pays an echo's {R}. A North Star
+## charge lists its rows for spells only, which a triggered payment is not
+## (a 1997 mana source's own cost aside — [method _spend_pool]).
 func _payment_rows(pid: int, viewer := -1, excluded: Dictionary = {}) -> Array:
-	var src: Array = []
-	var joins := _asking_sources_join(pid, viewer)
-	# [param excluded] (instance id -> true): sources this payment may not
-	# tap — the attackers an attack tax is paid for (review 2026-11-21).
-	for s in ManaPlanner.sources(self, pid, excluded, true, viewer, false):
-		if s[0] != null and _mana_ability_asks(s[0], int(s[1])):
-			if not joins:
-				continue
-			s = _counters_priced(pid, s)
-		src.append(s)
-	return src
+	return _priced_rows(pid, ManaPlanner.sources(self, pid, excluded, true, viewer))
 
 
-## Do the sources whose tap would ask join [param pid]'s payment ([method
-## _payment_rows])? For a seat whose agent wants to be asked — a person:
-## the local player, a hotseat seat, a LAN guest — reading its own board
-## ([param viewer] -1 or [param pid]), never inside the computer's search
-## ([member undo_log]): exactly the seats whose taps the plan answers
-## ([method _plan_answers]). A computer seat's plans are untouched.
-func _asking_sources_join(pid: int, viewer := -1) -> bool:
-	if undo_log != null or (viewer >= 0 and viewer != pid) \
-			or pid < 0 or pid >= agents.size() or agents[pid] == null:
-		return false
-	return (agents[pid] as DecisionAgent).wants_to_be_asked()
+## [param rows] (a [method ManaPlanner.sources] list of [param pid]'s) with
+## every charged counter source priced as a payment spends it ([method
+## _counters_priced]); the same Array, untouched, when none is charged —
+## the cost of a board without one is a field read per row. What the
+## computer's forecasts of a payment plan over too (`AiPlayer._upkeep_burn`,
+## `urza_spells._cast_lost`).
+func _priced_rows(pid: int, rows: Array) -> Array:
+	var out: Array = rows
+	for i in rows.size():
+		var s: Array = rows[i]
+		if s[0] == null or s.size() > 8 or int(s[1]) >= s[0].cur_mana_abilities.size() \
+				or s[0].cur_mana_abilities[int(s[1])].any_number_counter_kind == "":
+			continue
+		var priced := _counters_priced(pid, s)
+		if is_same(priced, s):
+			continue
+		if is_same(out, rows):
+			out = rows.duplicate()
+		out[i] = priced
+	return out
 
 
 ## Is [param inst]'s mana ability [param index], as [param pid] would
@@ -12289,7 +12335,9 @@ func _counters_priced(pid: int, s: Array) -> Array:
 ## rest of [param rows] can still pay [param cost] once its mana floats —
 ## every counter when no smaller count does. [param rows] are the payment's
 ## ([method _payment_rows]); the source's own row in them is priced with
-## all its counters ([method _counters_priced]).
+## all its counters ([method _counters_priced]) — and, under the seat's
+## wider spending, listed once per colour its mana may pay as (fcpay C2), so
+## each of those rows is tried as the mana floating.
 func _fewest_counters(pid: int, inst: CardInstance, index: int, rows: Array,
 		cost: ManaCost, usage_keys: Array) -> int:
 	var ability := mana_ability_for(pid, inst, index)
@@ -12299,18 +12347,19 @@ func _fewest_counters(pid: int, inst: CardInstance, index: int, rows: Array,
 	for s in rows:
 		if s[0] != inst:
 			others.append(s)
-		elif own.is_empty() and int(s[1]) == index:
-			own = s
+		elif int(s[1]) == index:
+			own.append(s)
 	if own.is_empty():
 		return have
 	for count in have + 1:
-		var trial: Array = own.duplicate()
-		trial[3] = int(own[3]) - (have - count) * ability.bonus_per_counter
-		if int(trial[3]) <= 0:
-			continue
-		if not ManaPlanner.plan_from(others + ManaPlanner._row_as_floating(trial),
-				cost, 0, usage_keys).is_empty():
-			return count
+		for row: Array in own:
+			var trial: Array = row.duplicate()
+			trial[3] = int(row[3]) - (have - count) * ability.bonus_per_counter
+			if int(trial[3]) <= 0:
+				continue
+			if not ManaPlanner.plan_from(others + ManaPlanner._row_as_floating(trial),
+					cost, 0, usage_keys).is_empty():
+				return count
 	return have
 
 
@@ -12324,16 +12373,17 @@ func _counter_step(pid: int, inst: CardInstance, index: int, count: int) -> Arra
 		+ count * ability.bonus_per_counter]
 
 
-## [param step] of a PERSON's automatic payment ([method try_pay]) when its
-## source is a charged counter source: the step with the fewest counters
-## that still pay ([method _fewest_counters]), so the engine answering the
-## count for the seat ([method _plan_answers]) spends no more — a battery
-## with three counters pays {4} beside two lands with one. `[]` for every
-## other step and for every seat that is not asked; a step already counted
+## [param step] of an automatic payment ([method try_pay]) when its source
+## is a charged counter source: the step with the fewest counters that
+## still pay ([method _fewest_counters]), which the tap then takes as its
+## count ([method tap_for_mana]) — a battery with three counters pays {4}
+## beside two lands with one. Every seat's: a person's since 2026-12-10,
+## the computer's since 2026-12-11 (fcpay C1), so neither is asked and
+## neither spends more. `[]` for every other step; a step already counted
 ## (four entries, [method PlayerCommand.pay_by_hand]) is left alone.
 func _counted_step(pid: int, step: Array, cost: ManaCost, usage_keys: Array,
 		excluded: Dictionary) -> Array:
-	if not _plan_answers(pid) or step.size() > 3 or step[0] == null \
+	if step.size() > 3 or step[0] == null \
 			or not _counter_source(pid, step[0], int(step[1])):
 		return []
 	var inst: CardInstance = step[0]
@@ -12341,46 +12391,6 @@ func _counted_step(pid: int, step: Array, cost: ManaCost, usage_keys: Array,
 	var count := _fewest_counters(pid, inst, index, _payment_rows(pid, -1, excluded),
 		cost, usage_keys)
 	return _counter_step(pid, inst, index, count)
-
-
-## Would activating [param inst]'s mana ability [param index] put a
-## QUESTION to its controller? A COMPUTER seat's payment ([method
-## _payment_rows]) leaves those sources out, and this is the one rule it
-## keeps of its own; a person's keeps them (campaign 2026-12-10, fpay
-## P1(b) — [method _asking_sources_join]).
-##
-## Why they were left out: a triggered payment runs inside a resolution,
-## and the COST hold that catches such a question ([member _pending_action])
-## re-issues the mana ability ALONE — the resolution it was nested in would
-## be lost. Two shapes ask, both in [method tap_for_mana]: a colour CHOICE
-## (Fellwar Stone's census of what an opponent's lands could make) and a
-## "remove any number of counters" source with counters on it (the mana
-## batteries, the storage lands), whose "how many" is announced with the
-## activation (CR 601.2b). Neither question needs that hold any more: the
-## colour rides the plan step ([method ManaPlanner.step_of]) and the count
-## is the plan's answer for the seat ([method _counted_step]), or the
-## seat's own when it pays by hand, asked and held as a question of the
-## resolution ([method PlayerCommand.pay_by_hand]).
-##
-## For the computer the plan still UNDER-reports them — the safe
-## direction. A battery with no counters on it asks nothing and is planned
-## like any other source, and so is a Stone with ONE colour on offer —
-## [method tap_for_mana] makes it without a question (2026-09-17).
-##
-## NOT IN THIS RULE: the questions Pack 10 E8 put into the tap — a mana
-## trigger's colour (Fertile Ground, Mana Flare on a two-type land) and
-## Metalworker's count. The plan prices each of them (the bonus as the
-## land's colour, the count it needs), so while [method try_pay] runs it
-## the plan's answer is taken and nothing is held ([member _engine_paying],
-## bug pass 0.60.19 h1-1 — they used to be held, and the echo was lost).
-func _mana_ability_asks(inst: CardInstance, index: int) -> bool:
-	if index < 0 or index >= inst.cur_mana_abilities.size():
-		return true
-	var ability: ManaAbility = inst.cur_mana_abilities[index]
-	if ability.color_options.is_valid():
-		return ability.color_options.call(self, inst).size() > 1
-	return ability.any_number_counter_kind != "" \
-		and int(inst.counters.get(ability.any_number_counter_kind, 0)) > 0
 
 
 # ------------------------------------------------------------ cost modifiers --
@@ -12436,13 +12446,12 @@ func can_afford(pid: int, data: CardData, inst: CardInstance = null) -> bool:
 ## spends the floating pool with them, and the planner lists an untapped
 ## white source as red and, while a charge waits, every untapped source
 ## as any colour for a spell ([method ManaPlanner._widened_spending]) —
-## the rows the auto-cast and the computer plan from too.
-##
-## SIMPLIFIED: mana ALREADY FLOATING keeps its own colour in the plan, so a
-## cost that needs a floating white to pay a red pip (or, under a charge,
-## floating mana to pay a pip of another colour) while an untapped source
-## pays the rest is still under-reported. Never over-reported, which is the
-## safe direction for a highlight. (docs/ROADMAP.md)
+## the rows the auto-cast and the computer plan from too. Since 2026-12-11
+## (fcpay C2) mana ALREADY FLOATING is listed the same way, every colour of
+## a unit under one key ([method ManaPlanner._widened_floating]), so a
+## floating white pays a red pip while an untapped Mountain pays the other.
+## Never over-reported: the plan's taps cover what [method cast_spell]
+## then demands (tests/unit/test_c1211_fcpay_floating.gd's sweep).
 func could_afford(pid: int, data: CardData, excluded: Dictionary = {},
 		inst: CardInstance = null) -> bool:
 	if can_afford(pid, data, inst):

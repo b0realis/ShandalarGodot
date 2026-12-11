@@ -101,15 +101,16 @@ func test_the_ceiling_is_what_a_payment_can_reach() -> void:
 	assert_eq(EffectBase.most_payable(g, 1), 0)
 
 
-## A source whose tap would ASK a question (a charge battery with counters
-## on it, MtgGame._mana_ability_asks) is left out of a triggered payment,
-## so it is left out of the ceiling too: an amount the payment could not
-## reach is never offered.
-func test_the_ceiling_leaves_out_a_source_a_payment_cannot_tap() -> void:
+## The ceiling is the payment's own reach, a charged battery's counters
+## included (they join every seat's triggered payment since 2026-12-11,
+## MtgGame._payment_rows): its one mana and two counters reach {3}, and no
+## more is offered.
+func test_the_ceiling_counts_what_a_payment_can_tap() -> void:
 	var battery := put_battlefield(0, "Black Mana Battery")
 	g.add_counters(battery, "charge", 2)
-	assert_false(g.can_afford_cost(0, ManaCost.parse("{1}")), "the premise: try_pay cannot use it")
-	assert_eq(EffectBase.most_payable(g, 0), 0)
+	assert_true(g.can_afford_cost(0, ManaCost.parse("{3}")), "the premise: try_pay can use it")
+	assert_false(g.can_afford_cost(0, ManaCost.parse("{4}")))
+	assert_eq(EffectBase.most_payable(g, 0), 3)
 
 
 func test_any_amount_with_nothing_payable_is_not_asked() -> void:

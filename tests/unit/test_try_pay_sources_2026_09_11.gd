@@ -173,53 +173,50 @@ func test_restricted_mana_still_cannot_pay_an_upkeep() -> void:
 
 # ---------------------------------------- the two shapes that would ASK --
 
-func test_a_source_that_would_ask_is_left_out_of_the_plan() -> void:
+func test_a_source_that_would_ask_pays_with_the_plans_answer() -> void:
 	# A mid-trigger payment has no way to hold a duel open for a question:
 	# the COST hold re-issues the mana ability ALONE and the resolution it
-	# was nested in would be lost. Proven at the site — `tap_for_mana` on a
-	# Fellwar Stone returns "" with `awaiting_choice` set and NO mana made:
-	#
-	#   tap_for_mana -> ''
-	#   awaiting_choice = Fellwar Stone: What kind of mana?
-	#   stone tapped = false ; pool = []
-	#
-	# So `_payment_plan` drops it, and the cost is under-reported rather
-	# than half-paid.
+	# was nested in would be lost — so until 2026-12-10 the Stone was left
+	# out of every triggered payment. It needs no hold: the plan names the
+	# colour the bill needs ([method ManaPlanner.step_of]) and the tap makes
+	# it without a question, for every seat (the computer's since
+	# 2026-12-11, fcpay C1).
 	if CardRegistry.get_card("Fellwar Stone") == null:
 		pass_test("Fellwar Stone not in the pool")
 		return
-	put_battlefield(0, "Fellwar Stone")
+	var stone := put_battlefield(0, "Fellwar Stone")
 	put_battlefield(1, "Forest")          # two colours for it to offer
 	put_battlefield(1, "Island")
-	assert_false(g.can_afford_cost(0, ManaCost.parse("{1}")),
-		"the colour choice keeps it out of a triggered payment")
-	# ...and it is THIS method's rule, not the planner's: the shared
-	# planner still reaches the Stone for a cast.
-	assert_eq(_plan_names(ManaPlanner.plan(g, 0, ManaCost.parse("{1}"), 0)),
-		["Fellwar Stone"])
-	# With ONE colour on offer there is no question to hold anything open
-	# (2026-09-17), so the same Stone pays a triggered cost.
-	g.players[1].battlefield.clear()
-	put_battlefield(1, "Forest")
 	assert_true(g.can_afford_cost(0, ManaCost.parse("{1}")),
-		"one colour is no choice")
-	assert_true(g.try_pay(0, ManaCost.parse("{G}")))
-	assert_null(g.awaiting_choice)
+		"the colour choice no longer keeps it out of a triggered payment")
+	assert_eq(_plan_names(ManaPlanner.plan(g, 0, ManaCost.parse("{1}"), 0)),
+		["Fellwar Stone"], "the shared planner reaches it, as for a cast")
+	assert_false(g.can_afford_cost(0, ManaCost.parse("{R}")), "no colour it cannot make")
+	g.interactive_choices = true
+	assert_true(g.try_pay(0, ManaCost.parse("{U}")))
+	assert_null(g.awaiting_choice, "nothing held")
+	assert_true(stone.tapped)
+	assert_eq(g.players[0].mana_pool.total(), 0)
 
 
-func test_a_charged_battery_is_left_out_and_an_empty_one_is_not() -> void:
+func test_a_charged_battery_pays_with_its_counters() -> void:
 	# "Remove any number of charge counters" is announced with the
-	# activation (CR 601.2b), so a CHARGED battery asks "how many" and a
-	# bare one asks nothing at all.
+	# activation (CR 601.2b): a bare battery asks nothing, a charged one's
+	# count is the plan's — the fewest counters that still pay
+	# (MtgGame._counted_step; every seat's since 2026-12-11, fcpay C1).
 	if CardRegistry.get_card("Blue Mana Battery") == null:
 		pass_test("Blue Mana Battery not in the pool")
 		return
 	var battery := put_battlefield(0, "Blue Mana Battery")
 	assert_true(g.can_afford_cost(0, ManaCost.parse("{1}")),
 		"no counters, no question")
+	assert_false(g.can_afford_cost(0, ManaCost.parse("{2}")))
 	battery.counters["charge"] = 2
-	assert_false(g.can_afford_cost(0, ManaCost.parse("{1}")),
-		"a charged battery would ask how many to spend")
+	assert_true(g.can_afford_cost(0, ManaCost.parse("{3}")), "one mana and two counters")
+	assert_false(g.can_afford_cost(0, ManaCost.parse("{4}")))
+	assert_true(g.try_pay(0, ManaCost.parse("{2}")))
+	assert_eq(int(battery.counters.get("charge", 0)), 1, "one counter for {2}")
+	assert_eq(g.players[0].mana_pool.total(), 0)
 
 
 # ------------------------------------------------- the order, and a cost --

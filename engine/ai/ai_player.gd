@@ -11835,7 +11835,10 @@ func _sources_after(sources: Array, plan: Array) -> Array:
 	for src in sources:
 		if src[0] == null:
 			if int(floating.get(int(src[1]), 0)) > 0:
-				floating[int(src[1])] = int(floating[int(src[1])]) - 1
+				# A unit listed widened is one unit in several colours
+				# (ManaPlanner._widened_floating, fcpay C2): all its rows go.
+				if int(src[1]) > ManaPlanner.WIDE_UNIT_BASE:
+					floating[int(src[1])] = int(floating[int(src[1])]) - 1
 				continue
 		elif spent.has(int(src[0].id)):
 			continue
@@ -18324,12 +18327,21 @@ func _own_life_gain(effects: Array, targets: Array, x_value: int) -> int:
 ## mana-burn rule: seven green for an Uktabi Efreet out of Karoos, each
 ## tapping for {C}{G}. 0 off [member AiProfile.forecasts_tactics], under
 ## the modern rules, or when nothing would be left over.
+##
+## THE PAYMENT'S OWN ROWS (campaign 2026-12-11, fcpay C1): the plan is
+## made over the rows the payment pays from ([method MtgGame._priced_rows] —
+## a charged battery or storage land priced with its counters, as [method
+## MtgGame._payment_rows] prices it), and the burn counted with the counter
+## source at the mana it always makes: the payment spends only the counters
+## the bill still needs ([method MtgGame._counted_step]), so a battery adds
+## no burn of its own. A board without one plans as it always did.
 func _upkeep_burn(game: MtgGame, cost: ManaCost) -> int:
 	if not profile.forecasts_tactics or not game.rules.mana_burn \
 			or ManaPlanner.cost_is_free(cost):
 		return 0
 	var src := ManaPlanner.sources(game, pid)
-	var plan := ManaPlanner.plan_from(src, cost, 0, CumulativeUpkeep.USAGE)
+	var plan := ManaPlanner.plan_from(game._priced_rows(pid, src), cost, 0,
+		CumulativeUpkeep.USAGE)
 	if plan.is_empty():
 		return 0
 	return _burn_left(src, plan, cost.mana_value())

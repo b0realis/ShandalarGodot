@@ -333,3 +333,41 @@ func test_a_glyph_trigger_answers_nothing_once_the_creature_has_left() -> void:
 	assert_eq(bears.zone, Mtg.Zone.HAND)
 	assert_false(bears.counters.has("glyph"), "a new object in the hand (CR 400.7)")
 	assert_eq(_glyph_items(g), 0)
+
+
+## The owner's ruling of 2026-12-11 ("Stop after last counter - card in
+## graveyard, effect stopped!"): the grant ends as its last glyph counter
+## goes — no empty upkeep trigger after it, and the creature untaps.
+static func _has_glyph_ability(inst: CardInstance) -> bool:
+	for ability in inst.cur_triggered_abilities:
+		if ability.text.contains("glyph counter"):
+			return true
+	return false
+
+
+func test_the_glyph_stops_after_its_last_counter() -> void:
+	var bears := _glyphed_bears()
+	assert_true(_has_glyph_ability(bears), "granted")
+	for left in [1, 0]:
+		_to_upkeep_stack_of(0)
+		assert_eq(_glyph_items(g), 1)
+		resolve_stack()
+		assert_eq(int(bears.counters.get("glyph", 0)), left)
+	assert_false(_has_glyph_ability(bears), "the last counter gone: the grant is over")
+	var turn := g.turn_number
+	var guard := 0
+	while not (g.turn_number != turn and g.active_player == 0
+			and g.current_step() == Mtg.Step.DRAW) and guard < 300:
+		assert_eq(_glyph_items(g), 0, "no empty upkeep trigger")
+		_advance_once()
+		guard += 1
+	assert_lt(guard, 300)
+	assert_false(bears.tapped, "untapped: no counter holds it")
+
+
+func test_counters_removed_another_way_end_the_glyph_too() -> void:
+	var bears := _glyphed_bears()
+	g.remove_counters(bears, "glyph", 1)
+	assert_true(_has_glyph_ability(bears), "one counter left: still granted")
+	g.remove_counters(bears, "glyph", 1)
+	assert_false(_has_glyph_ability(bears), "none left: over")

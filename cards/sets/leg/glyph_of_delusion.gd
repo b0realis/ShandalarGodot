@@ -28,9 +28,12 @@ extends CardScript
 ## of the upkeep step). Both keep working after the Glyph is in the
 ## graveyard — unless the creature loses all its abilities after the grant
 ## (MtgGame.glyph_holds; the layer-6 strip for the trigger). Two Glyphs give
-## it the ability twice: two triggers, two counters an upkeep. With no
-## counter left the ability still triggers and removes nothing, as printed
-## (Mindbender Spores' grant does the same). Nothing on the
+## it the ability twice: two triggers, two counters an upkeep. The grant
+## ends as the creature's last glyph counter is removed (the owner's ruling
+## of 2026-12-11: "Stop after last counter - card in graveyard, effect
+## stopped!"; the Oracle text would go on triggering and remove nothing):
+## [method ContinuousEffects.expire_on_event] on the removal that leaves
+## none, [method _last_glyph_gone]. Nothing on the
 ## printed card says the Wall must be yours: any Wall that blocked it
 ## qualifies.
 
@@ -106,11 +109,15 @@ class GlyphOfDelusionEffect extends EffectBase:
 		# step removed the counter itself, as a turn-based rule).
 		var upkeep := TriggeredAbility.new(Mtg.EventType.UPKEEP_START, _glyph_upkeep,
 			UPKEEP_TEXT, _your_upkeep).capturing(_creature_context)
+		# Until its last glyph counter is removed (the owner's ruling of
+		# 2026-12-11): no empty upkeep trigger once the counters are gone.
+		var ends := {"event_type": Mtg.EventType.COUNTERS_REMOVED,
+			"predicate": _last_glyph_gone.bind(victim.id)}
 		game.continuous.add_floating_static(source, StaticAbility.new(
 				_grant_upkeep.bind(victim.id, victim.layer_timestamp, upkeep),
 				UPKEEP_TEXT).changing_abilities() \
 				.granting_triggers([Mtg.EventType.UPKEEP_START]),
-			ContinuousEffects.Duration.INDEFINITE, -1, false, victim.id, {}, stamp)
+			ContinuousEffects.Duration.UNTIL_EVENT, -1, false, victim.id, ends, stamp)
 		game.recalculate()
 
 	func describe() -> String:
@@ -127,6 +134,13 @@ class GlyphOfDelusionEffect extends EffectBase:
 		if game.is_present(inst) and inst.layer_timestamp == stamp:
 			inst.cur_triggered_abilities.append(upkeep)
 
+	## The removal that leaves [param id] with no glyph counter: the grant
+	## is over ([constant ContinuousEffects.Duration.UNTIL_EVENT]).
+	static func _last_glyph_gone(_game: MtgGame, event: GameEvent, id: int) -> bool:
+		var inst: CardInstance = event.data.get("instance", null)
+		return inst != null and inst.id == id and String(event.data.get("kind", "")) == "glyph" \
+			and int(event.data.get("remaining", 1)) <= 0
+
 	## "Your upkeep": the upkeep of the creature's controller — the player
 	## whose creature has the ability.
 	static func _your_upkeep(_game: MtgGame, creature: CardInstance, event: GameEvent) -> bool:
@@ -136,8 +150,8 @@ class GlyphOfDelusionEffect extends EffectBase:
 		return {"timestamp": creature.layer_timestamp, "controller": creature.controller_id}
 
 	## "Remove a glyph counter from this creature" — if it is still the
-	## creature that triggered (CR 400.7) and phased in; with none left,
-	## nothing.
+	## creature that triggered (CR 400.7) and phased in; the last one
+	## removed ends the grant ([method _last_glyph_gone]).
 	static func _glyph_upkeep(game: MtgGame, creature: CardInstance, _event: GameEvent) -> void:
 		if not game.is_present(creature) or creature.layer_timestamp \
 				!= int(game.trigger_context(creature).get("timestamp", -1)):

@@ -395,10 +395,10 @@ static func unless_paid(game: MtgGame, payer: int, cost: ManaCost,
 ## [method MtgGame.can_afford_cost] reaches, probed upward one mana at a
 ## time (affordability of {n} is monotone in n, so the first {n+1} refused
 ## is the ceiling). That is the triggered payment's own reach — floating
-## mana, every source it may tap, a person's 1997 mana sources — and never
-## a source whose tap would ask a question, which the payment leaves out
-## ([method MtgGame._payment_rows]). [param cap] bounds the probe; -1 is
-## none.
+## mana, every source it may tap (a Fellwar Stone, a charged battery's
+## counters — [method MtgGame._payment_rows]), a person's 1997 mana
+## sources — so no amount is offered that the payment could not make.
+## [param cap] bounds the probe; -1 is none.
 static func most_payable(game: MtgGame, payer: int, cap := -1) -> int:
 	var n := 0
 	while (cap < 0 or n < cap) \

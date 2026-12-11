@@ -88,10 +88,11 @@ extends RefCounted
 ## planning its own casts.
 ##
 ## [param widened] — the seat's own WIDER SPENDING (Sunglasses of Urza, a
-## North Star charge) read into the rows ([method _widened_spending]); on by
-## default, so the castable highlight, the auto-cast and the computer all
-## see it. The engine's own payment rows ask for the plain list
-## ([method MtgGame._payment_rows], Word of Command's lands).
+## North Star charge) read into the rows, the untapped sources' ([method
+## _widened_spending]) and the floating units' ([method _widened_floating]);
+## on by default, so the castable highlight, the auto-cast, the computer and
+## the engine's own payments ([method MtgGame._payment_rows], Word of
+## Command's lands) all see it. Off, the plain list.
 static func sources(game: MtgGame, pid: int, excluded: Dictionary = {},
 		mind_pain := true, viewer := -1, widened := true) -> Array:
 	var out: Array = []   # [inst, index, color, amount, rank, key, pain, holds]
@@ -215,12 +216,15 @@ static func sources(game: MtgGame, pid: int, excluded: Dictionary = {},
 					out.append(row)
 	if pool.spend_as_any != 0 or pool.colorless_only != 0:
 		out = _under_spending_rule(out, pool)
-	if widened and (viewer < 0 or viewer == pid):
+	var widen := widened and (viewer < 0 or viewer == pid)
+	if widen:
 		out = _widened_spending(game, pid, out)
 	# Sacrifices last, then a tap an Aura punishes, then a source that does
 	# not untap; painful sources after painless; fewer options first; and
 	# last of all, the source that is holding something back.
 	out.sort_custom(cheapest_source_first)
+	if widen:
+		out = _widened_floating(game, pid, out)
 	return out
 
 
@@ -262,23 +266,19 @@ static func _under_spending_rule(src: Array, pool: ManaPool) -> Array:
 ## [method MtgGame.could_afford] lit nothing they made payable, and the
 ## auto-cast and the computer, planning through the same rows, did not see
 ## it either. Now an untapped source is listed once more for each colour it
-## may pay as: a white one as red (its restriction kept), and while a charge
-## waits every one once per other colour, restricted to SPELLS ("spell", or
-## "spell:" before a key of its own — [method MtgGame.mana_usage_keys]
-## names both), so an ability's or a triggered payment's plan never uses
-## it. Same instance, same [method source_key]: one tap, as a dual land's
-## rows. The tap makes what it always made; the payment spends it through
-## the substitution or the charge ([method ManaPool.can_pay], [method
-## pool_covers]), which pays whatever such a plan counted — one direction,
-## exact match first — so the rows never over-report.
-##
-## WHAT IT LEAVES OUT (the shortcut [method MtgGame.could_afford]'s marker
-## names): mana ALREADY FLOATING keeps its own colour here (its spending is
-## the pool's own answer, [method MtgGame.can_afford]); a cost that needs a
-## floating white to pay a red pip while an untapped source pays the rest is
-## still under-reported, by the highlight, the auto-cast and the computer
-## alike. A coupled or converting row, and a colour-choice row (which names
-## its colour to the tap), keep only their own colours.
+## may pay as ([method _spent_as]): a white one as red (its restriction
+## kept), and while a charge waits every one once per other colour,
+## restricted to SPELLS ("spell", or "spell:" before a key of its own —
+## [method MtgGame.mana_usage_keys] names both), so an ability's or a
+## triggered payment's plan never uses it. Same instance, same [method
+## source_key]: one tap, as a dual land's rows. The tap makes what it
+## always made; the payment spends it through the substitution or the
+## charge ([method ManaPool.can_pay], [method pool_covers]), which pays
+## whatever such a plan counted — one direction, exact match first — so the
+## rows never over-report. Mana already floating is widened the same way
+## after the sort ([method _widened_floating]). A coupled or converting row,
+## and a colour-choice row (which names its colour to the tap), keep only
+## their own colours.
 ##
 ## A seat with neither gets [param src] back untouched.
 static func _widened_spending(game: MtgGame, pid: int, src: Array) -> Array:
@@ -292,29 +292,100 @@ static func _widened_spending(game: MtgGame, pid: int, src: Array) -> Array:
 	for s in src:
 		if s[0] == null or s.size() > 8 or source_chooses_color(s):
 			continue
-		var color := int(s[2])
-		var lent: Array[int] = [color]
-		for sub in subs:
-			var to := int(sub.get("to", 0))
-			if int(sub.get("from", 0)) != color or lent.has(to) \
-					or not pool._pays_own_pip(color):
-				continue
-			lent.append(to)
-			var as_other: Array = s.duplicate()
-			as_other[2] = to
-			out.append(as_other)
-		var key := String(s[5])
-		if not wild or key == ManaPool.NOT_SPELL:
-			continue
-		for other in Mtg.WUBRG:
-			if lent.has(other):
-				continue
-			var any_type: Array = s.duplicate()
-			any_type[2] = other
-			any_type[5] = key if key == "spell" or key.begins_with("spell:") \
-				else ("spell" if key == "" else "spell:" + key)
-			out.append(any_type)
+		out.append_array(_spent_as(s, subs, wild, pool))
 	return out
+
+
+## The rows source row [param s] adds under the seat's wider spending: one
+## per colour its mana may pay as besides its own — through [param subs]
+## (the substitutions, the row's restriction kept) and, with [param wild]
+## (a North Star charge), every other colour restricted to spells.
+## [param pool] answers whether the row's colour pays a pip at all
+## (Celestial Dawn's colourless-only mana substitutes for nothing).
+static func _spent_as(s: Array, subs: Array, wild: bool, pool: ManaPool) -> Array:
+	var out: Array = []
+	var color := int(s[2])
+	var lent: Array[int] = [color]
+	for sub in subs:
+		var to := int(sub.get("to", 0))
+		if int(sub.get("from", 0)) != color or lent.has(to) \
+				or not pool._pays_own_pip(color):
+			continue
+		lent.append(to)
+		var as_other: Array = s.duplicate()
+		as_other[2] = to
+		out.append(as_other)
+	var key := String(s[5])
+	if not wild or key == ManaPool.NOT_SPELL:
+		return out
+	for other in Mtg.WUBRG:
+		if lent.has(other):
+			continue
+		var any_type: Array = s.duplicate()
+		any_type[2] = other
+		any_type[5] = key if key == "spell" or key.begins_with("spell:") \
+			else ("spell" if key == "" else "spell:" + key)
+		out.append(any_type)
+	return out
+
+
+# --- campaign 2026-12-11 fcpay C2: floating mana, widened ---
+
+## The unit index a FLOATING unit the seat may spend widened carries
+## ([method _widened_floating]), counting down from here: below every other
+## stand-in base ([constant LUMP_UNIT_BASE], `MtgGame.MANA_SOURCE_UNIT_BASE`),
+## so [method source_key] knows such a unit by its number alone.
+const WIDE_UNIT_BASE := -5000
+
+
+## MANA ALREADY FLOATING, WIDENED (campaign 2026-12-11, fcpay C2): a floating
+## unit the seat may spend as another colour ([method _spent_as] — a white
+## under Sunglasses of Urza, any unit under a North Star charge, for spells)
+## is listed once per colour, every row of it renumbered to one unit below
+## [constant WIDE_UNIT_BASE] — THE SECOND PLANNER KEY: [method source_key]
+## keys such a unit by that number alone, so a plan spends the unit once,
+## in whichever colour the bill wants (the matching decides it, as it does
+## a dual land's), and every helper that strikes a plan's floating step
+## from a row list strikes the unit's every row. Until then a floating unit
+## kept its own colour in a plan: a floating white and an untapped Mountain
+## for {R}{R} under the Sunglasses lit nothing and planned nothing.
+##
+## Floating rows always sort first ([method cheapest_source_first]: no
+## rank, no pain, no options), so the copies go in right behind them and a
+## unit's own row is always the first of its rows — what [method
+## _owed_after_floating] counts. Mana set aside by a front end
+## ([method ManaPool.is_aside_key]) pays nothing and is left alone. A seat
+## with neither card gets [param src] back untouched.
+static func _widened_floating(game: MtgGame, pid: int, src: Array) -> Array:
+	var player: MtgPlayer = game.players[pid]
+	var subs: Array = player.mana_substitutions
+	var wild := player.any_color_spells > 0
+	if subs.is_empty() and not wild:
+		return src
+	var pool := player.mana_pool
+	var units: Array = []
+	var copies: Array = []
+	var at := 0
+	while at < src.size() and src[at][0] == null:
+		var s: Array = src[at]
+		at += 1
+		var more: Array = [] if s.size() > 8 or ManaPool.is_aside_key(String(s[5])) \
+			else _spent_as(s, subs, wild, pool)
+		if more.is_empty():
+			units.append(s)
+			continue
+		var unit := WIDE_UNIT_BASE - at
+		var own: Array = s.duplicate()
+		own[1] = unit
+		units.append(own)
+		for row: Array in more:
+			row[1] = unit
+			copies.append(row)
+	if copies.is_empty():
+		return src
+	return units + copies + src.slice(at)
+
+# --- end campaign 2026-12-11 fcpay C2 ---
 
 
 ## Does [param pid]'s floating pool cover [param cost] plus [param extra]
@@ -790,7 +861,11 @@ static func _plan_with_lump(src: Array, ordinary: Array, cost: ManaCost,
 		var lumped := 0
 		var made := 0
 		for step in plan:
-			if step[0] == null and int(step[1]) <= LUMP_UNIT_BASE:
+			# Only this source's own stand-ins: a widened floating unit
+			# ([constant WIDE_UNIT_BASE]) and a 1997 mana source's
+			# (`MtgGame.MANA_SOURCE_UNIT_BASE`) count lower still.
+			if step[0] == null and int(step[1]) <= LUMP_UNIT_BASE \
+					and int(step[1]) > LUMP_UNIT_BASE - units.size():
 				lumped += 1
 				made += 1
 				continue
@@ -1574,10 +1649,16 @@ static func source_options(s: Array) -> int:
 	return options
 
 
-## The key a plan tracks a source by — one instance taps once; floating
-## mana of one colour is one bucket.
+## The key a plan tracks a source by — one instance taps once; one unit of
+## floating mana is spent once. A floating unit the seat may spend widened
+## ([method _widened_floating]) is listed once per colour it may pay as, and
+## all those rows share the key of its number alone.
 static func source_key(s: Array) -> String:
-	return "pool:%d:%d:%s" % [int(s[2]), int(s[1]), String(s[5]) if s.size() > 5 else ""] if s[0] == null else "inst:%d" % s[0].id
+	if s[0] != null:
+		return "inst:%d" % s[0].id
+	if int(s[1]) <= WIDE_UNIT_BASE:
+		return "pool:%d" % int(s[1])
+	return "pool:%d:%d:%s" % [int(s[2]), int(s[1]), String(s[5]) if s.size() > 5 else ""]
 
 
 ## The plan step for source row [param s]: `[instance, ability_index]`,
@@ -1701,12 +1782,20 @@ static func payment_pick(options: Array, others: Array, cost: ManaCost, extra: i
 ## floating rows of [param rows] (a null instance) have paid what they can:
 ## `{pips: {colour: count}, generic: count}` — the sum the duel's bar says
 ## (DuelScreen._paying_prompt): a floating colour pays its own pips first,
-## and what is left of it pays generic.
+## and what is left of it pays generic. A unit listed widened ([method
+## _widened_floating]) counts once, in its own colour (its first row).
 static func _owed_after_floating(cost: ManaCost, extra: int, rows: Array,
 		usage_keys: Array) -> Dictionary:
 	var have: Dictionary = {}
+	var seen: Dictionary = {}
 	for s in rows:
-		if s[0] == null and source_usable(s, usage_keys):
+		if s[0] != null:
+			continue
+		var key := source_key(s)
+		if seen.has(key):
+			continue
+		seen[key] = true
+		if source_usable(s, usage_keys):
 			have[int(s[2])] = int(have.get(int(s[2]), 0)) + int(s[3])
 	var pips: Dictionary = {}
 	var spare := 0
