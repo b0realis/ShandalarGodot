@@ -360,6 +360,7 @@ same tournament at `--procs 1` and `--procs 3`).
 | `--progress MODE` | which SHAPE the progress takes: `auto` (a redrawing bar on a terminal, one heartbeat line a minute in a log), `bar` (the bar whatever stderr is), `log` (the lines whatever stderr is — they accumulate, so a long sweep leaves a record of itself), `off` (none, and the banner stays), `json` (for a program: one `{"progress": {done, total, unit, elapsed}}` line a second on stderr — the MCP server's progress notifications). An explicit `--progress` wins over the `off` that `--quiet` implies | `auto` |
 | `--dry-run` | every check a run makes — the decks loaded, the packs enabled, the pairs built — and then THE PLAN as JSON on stdout instead of a game: the decks with their files and sizes, the matchups, the games (or matches) in total, seed, jobs and processes, packs, the output folder and a clock estimate labelled as the guess it is. Exit 0; no folder is made (2026-09-27, [AGENTS.md](../AGENTS.md)) | off |
 | `--record FILTER` | write the engine log of every game the filter admits to `OUT/records/`: `losses` (every game deck A lost), `stalls` (every game that hit the turn limit), `all`. One file a game, `pairP_seedS[_armA][_duelD]_OUTCOME.log`, a `#` header first (`deck_a`, `deck_b`, `pair`, `seed`, `a_on_play`, `outcome`, `turns`, `lines`), then the log the engine kept — what a person reads to see WHY a deck lost, what a program feeds to the next question. The seed in the name replays the game (`--seed S --games 1`). `results.json` / `sweep.json` gain `records{filter,max,written,dir}` (2026-09-27, [what a run leaves](#the-records-and-runjson-2026-09-27)) | off |
+| `--export-decisions DIR` | training data for a decision model (2026-12-11): one JSON line per decision a computer seat made — its own view of the table (its hand; the opponent's hand as a count and only the cards it has shown; library sizes; face-down names only where that seat may look), every legal option (pass, a land, a spell in each payment row it can pay, an activated ability; the creatures that may attack; every legal blocker-attacker pair; a question's answers; keep or mulligan), its pick, and how the game ended for it. One `DIR/pairP_seedS[_armA][_duelD].jsonl` file a game; line 1 is a header (`format: shandalar-decisions`, `version: 1`, `doc`: every field in words, `game`: seed, decks, pilots, rules, winner, turns, records). The pilots are the teachers (`--profile-a/-b`, `wizard` by default). Only decisions with two or more options are written. `results.json` gains `decisions{dir,files,bytes,format,version}`. Off, nothing is built and a seeded run is byte-identical; on, the games are the same games (DeckLab/decision_export.gd) | off |
 | `--record-max N` | at most N logs per run; `0` is no cap. Exact per process, "about N" across `--procs` workers, each of which counts the folder before it writes. A thousand logs is a gigabyte | 50 |
 | `--resume OUT` | finish the run in OUT that was interrupted: its `run.json` says `exit: null` and its `checkpoint.jsonl` holds the games that landed. The line that started it is read back from `run.json`, those games are kept, the rest are played, and the report is written as if nothing had happened. The whole command — anything typed beside it is refused (2026-09-27, [the resume](#the-resume-2026-09-27)) but for `--quiet`, `--no-banner` and `--progress MODE`, which change only how it prints (2026-10-03) | — |
 | `--deck-pool LIST\|DIR` | what `random` draws from (see below) | `decks/` |
@@ -523,8 +524,8 @@ that runs a thousand games.
 | `--format NAME` | require a deck format: `unrestricted`, `wild`, `type1`, `type1.5`, `highlander`. An illegal deck **fails at parse time**, naming the card. Since 2026-09-01 the check counts the deck's `SB:` SIDEBOARD with its maindeck — which is also what keeps a sideboarded deck legal at duel 2, since a one-for-one swap leaves the union of the two piles alone | none |
 | `--group NAME` | when a DIR is expanded, keep only one deck group: `originals`, `ancients`, `planeswalkers`, `coyote_tex`, `kevin_bane`, `other`, `starter`, `tournament`, `community`, `extended_community`, `user` — or `all`, every group at once. The Portal 1997 starters, the Portal Second Age decks and the Playable variants have no value of their own; `--group all` includes them. Since 2026-09-02 a DIR given with `--group` is walked **into its subfolders** — that is how the 312 ported decks under `decks/1997/<group>/`, `decks/tournament/`, `decks/community/` and `decks/extended_community/` ([decks-1997.md](../docs/decks-1997.md)) are reached: `--gauntlet decks/ --group originals` is the 55 enemy decks of the 1997 game, `--group community` the 48 proxy-free community decks. Without `--group` a DIR is its own files only, so the default field is still the five starter decks. A DIR deck that holds proxy cards is skipped with a note on stderr (a named file is never skipped; the loader refuses it and says why) | all |
 | `--mulligan on\|off` | offer the mulligan before turn 1 — since 2026-09-08 the PARIS one (any hand, one card fewer each redraw, until the seat keeps), each seat judged by its pilot (`AiProfile.mulligans`; the plain rule when that knob is off) | **on** — see below |
-| `--rules NAME` | a rules preset: `modern_mana_burn` (the player's default table: modern rules, mana burn on), `modern` (mana burn off) or `fifth` (the 1997 preset: every fork at the 1997 answer except `no_window_after_combat_damage`, which stays off) | **`modern_mana_burn`** — see below |
-| `--rule KEY=on\|off` | override one fork on top of `--rules`; repeatable. Keys: `mana_burn`, `attackers_revocable`, `tapped_artifacts_stop`, `life_checked_at_phase_end`, `pool_empties_on_attack`, `damage_prevention_window`, `free_damage_assignment`, `damage_effects_fixed_order`, `sacrifice_clauses_wait` and `modern_legend_rule` (both off under every preset), `delayed_effects_at_once`, `earthbind_always_grounds`, `potential_draws` (2026-12-10; a person's seat only — the Lab's computer seats draw at once under either answer, so it moves no Lab game) and `no_window_after_combat_damage` (2026-12-10; off under every preset, `fifth` included) | — |
+| `--rules NAME` | a rules preset: `modern_mana_burn` (the player's default table: modern rules, mana burn on), `modern` (mana burn off) or `fifth` (the 1997 preset: every fork at the 1997 answer except `no_window_after_combat_damage` and `shields_before_damage_effects`, which stay off) | **`modern_mana_burn`** — see below |
+| `--rule KEY=on\|off` | override one fork on top of `--rules`; repeatable. Keys: `mana_burn`, `attackers_revocable`, `tapped_artifacts_stop`, `life_checked_at_phase_end`, `pool_empties_on_attack`, `damage_prevention_window`, `free_damage_assignment`, `damage_effects_fixed_order`, `sacrifice_clauses_wait` and `modern_legend_rule` (both off under every preset), `delayed_effects_at_once`, `earthbind_always_grounds`, `potential_draws` (2026-12-10; a person's seat only — the Lab's computer seats draw at once under either answer, so it moves no Lab game) `no_window_after_combat_damage` (2026-12-10; off under every preset, `fifth` included) and `shields_before_damage_effects` (2026-12-11; off under every preset, `fifth` included; it changes a game only beside `damage_effects_fixed_order`, as `--rules fifth --rule shields_before_damage_effects=on`) | — |
 | `--best-of N` | play MATCHES of up to N duels (1, 3 or 5) instead of single duels — the original's `&Best of:` | 0 (`&Free play`) |
 | `--sideboard on\|off` | let each AI seat swap cards with its own sideboard between the duels of a match; needs `--best-of 3` or `5` | off |
 
@@ -646,7 +647,7 @@ DeckLab/deck_lab.sh --deck-a decks/1997/ancients/dracur.deck --deck-b big_green.
 ```
 
 `KNOB` is any `AiProfile` knob (`pays_sacrifices`, `casts_timed_spells`, `counts_cards`, `levels_boards`,
-`paces_draws`, `holds_duplicates`, `animates_to_attack`, `times_sweeps`, `trusts_abyss`, `pumps_to_attack`, `breathes_plainly`, `spends_counters`, `ranks_counters`, `tutors_for_the_turn`, `reads_gaze`, `reads_manlands`, `reads_pumps`, `counters_by_shape`, `reads_lethal_x`, `minds_pain`, `fits_auras`, `holds_repeats`, `feeds_worst`, `spares_own`, `prices_liabilities`, `checks_before_casting`, `reinforces_blocks`, `minds_the_vise`, `runs_loops`, `holds_the_closer`, `counts_the_race`, `reads_race`, `holds_tricks`, `prices_offers`, `pays_the_rent`, `buys_life`, `swaps_life`, `takes_the_turn`, `blocks_several`, `reads_several_blocks`, `wakes_idle_cards`, `weighs_sliver_lords`, `counts_own_x_burn`, `prices_threats`, `casts_keyword_tricks`, `answers_dooms`, `fends_combat_damage`, `blocks_with_companions`, `splits_prevention`, `holds_empty_discards`, `weighs_gifts`, `untaps_lands_for_mana`, `times_sorcery_pumps`, `counter_threshold=4,5,6`, `holds_x_burn=0,3,5`, `crack_back_margin=0,6,10`, `aggression=0.3,0.7`, `w_hand=1.5,2.0,2.5`, `defender_scale=0,0.4`, `ability_bonus=0,0.5`, `gang_limit=2,4`, `gang_pool=4,8`, `life_by_creatures=0.5,1`, `empty_board_penalty=4,8`, `mana_by_color=1,2`, ...); the values read as
+`paces_draws`, `holds_duplicates`, `animates_to_attack`, `times_sweeps`, `trusts_abyss`, `pumps_to_attack`, `breathes_plainly`, `spends_counters`, `ranks_counters`, `tutors_for_the_turn`, `reads_gaze`, `reads_manlands`, `reads_pumps`, `counters_by_shape`, `reads_lethal_x`, `minds_pain`, `fits_auras`, `holds_repeats`, `feeds_worst`, `spares_own`, `prices_liabilities`, `checks_before_casting`, `reinforces_blocks`, `minds_the_vise`, `runs_loops`, `holds_the_closer`, `counts_the_race`, `reads_race`, `holds_tricks`, `prices_offers`, `pays_the_rent`, `buys_life`, `swaps_life`, `takes_the_turn`, `blocks_several`, `reads_several_blocks`, `wakes_idle_cards`, `weighs_sliver_lords`, `counts_own_x_burn`, `prices_threats`, `casts_keyword_tricks`, `answers_dooms`, `fends_combat_damage`, `blocks_with_companions`, `splits_prevention`, `holds_empty_discards`, `weighs_gifts`, `untaps_lands_for_mana`, `times_sorcery_pumps`, `banks_mana`, `banks_storage`, `activates_north_star`, `prices_extra_turns`, `spends_their_mana`, `reads_shown_answers`, `holds_for_shown_answers`, `shields_heads`, `commands_last_answer`, `pumps_before_spells`, `breaths_in_crack_back`, `wakes_tempest_cards`, `hushes_combat_damage`, `reads_negators`, `holds_negators`, `wakes_urza_engines`, `turn_search_nodes=0,48`, `counter_threshold=4,5,6`, `holds_x_burn=0,3,5`, `crack_back_margin=0,6,10`, `aggression=0.3,0.7`, `w_hand=1.5,2.0,2.5`, `defender_scale=0,0.4`, `ability_bonus=0,0.5`, `gang_limit=2,4`, `gang_pool=4,8`, `life_by_creatures=0.5,1`, `empty_board_penalty=4,8`, `mana_by_color=1,2`, ...); the values read as
 the knob's own type, so `pays_sacrifices=maybe` and `counter_threshold=x`
 are refused with exit 2, as is a knob that does not exist. The null is
 `off` for a boolean and the seat-A preset's own value for a number unless
@@ -1222,6 +1223,26 @@ Big Green vs White Knights, or Control Vanilla White vs Control Vanilla
 Green with the packs on, holds none of them and replayed its null in every
 arm.
 
+The AI campaign of 2026-12-11 added seventeen. `banks_mana` needs a mana
+battery and `activates_north_star` North Star in seat A's deck (Battery
+Red, Star Green), `banks_storage` a storage land (`--packs 2`).
+`shields_heads` needs Rock Hydra, and under `--rules fifth` fires only with
+`--rule shields_before_damage_effects=on`; `commands_last_answer` Word of
+Command (`--packs 1`) and fires only at a lethal moment, a few games in
+hundreds; `pumps_before_spells` and `breaths_in_crack_back` a self-pumping
+body beside a spell (Carrion Ants and Blood Lust), and the second also
+reads THEIR pumpers, so a breather deck in seat B moves it.
+`prices_extra_turns` needs Time Walk or Time Warp (`--packs 9`);
+`spends_their_mana` a pumper or a Pestilence in seat B;
+`reads_shown_answers` and `holds_for_shown_answers` an opponent that casts
+an instant creature answer (Big Green casts none, so it is a control).
+`hushes_combat_damage`, `reads_negators`, `holds_negators`,
+`wakes_urza_engines` and `wakes_tempest_cards` fire only on Pack 8–10
+cards: `--packs 8,9,10`, with Control Vanilla White vs Control Vanilla
+Green as the control. `turn_search_nodes` is like `w_hand`: any main phase
+with two casts on offer can move, so read the control's counts; a 40
+Forest v 40 Island pair holds nothing to cast and replayed its null.
+
 A sweep writes `report.txt`, `sweep.json` (everything, including the
 control verdict and each arm's profiles), `sweep.csv` (one row per arm
 and pair) and `games.csv` (every game's seat, result, turns and
@@ -1356,6 +1377,8 @@ Printed to stdout AND written to `--out`:
 - **run.json** — the run about itself, written first with `exit: null`
   and last with the exit (below).
 - **records/** — with `--record`, one engine log per admitted game.
+- **DIR/*.jsonl** — with `--export-decisions DIR`, one file of decision
+  records a game (2026-12-11).
 - **checkpoint.jsonl** — only while the run is running, or after it was
   killed: one line per game that landed, for `--resume` (below).
 
@@ -2261,8 +2284,8 @@ on until they sit down), the deck file written from rows and checked by the engi
 as it is written, and the path rule (whatever a tool writes lies in
 the workspace, `workspace/` beside the door by default, a bare name put
 there, `--elo-file` also allowed the Lab's `decks/ratings.txt`; raw deck
-switches are fenced like a named deck, `user://` paths and `--worker`
-refused; since 2026-11-10 — and a deck in the workspace is named to every tool by its
+switches are fenced like a named deck, `--export-decisions` like `--out`
+(2026-12-11), `user://` paths and `--worker` refused; since 2026-11-10 — and a deck in the workspace is named to every tool by its
 bare file name, `write_deck {file: "mine.deck"}` then `lab {deck_a:
 "mine.deck"}`, the server handing the door the absolute path the door
 would not find on its own; since 0.40.35).
@@ -2289,6 +2312,7 @@ The guide also ships with the release's tools; reading it starts no engine.
 | `tools/shandalar_mcp.py` | the MCP server: every tool above for a program that speaks the Model Context Protocol, the referee's pipe kept as a game across calls, pass-`until` to the next point a player acts, the `delta` view, kept games taken up by `referee_resume` (see above) |
 | `tools/deck_convert.sh` / `tools/deck_convert.gd` | format converter (.deck/.dec ↔ .dck) |
 | `DeckLab/simulate.gd` | the tool: CLI parsing, thread fan-out, reporting |
+| `DeckLab/decision_export.gd` | class DecisionExport: `--export-decisions DIR`, one JSON line per computer decision (the seat's view, every legal option, its pick, the outcome), one `.jsonl` file a game; reads only (2026-12-11) |
 | `DeckLab/sim_stats.gd` | Wilson intervals, matchup summaries (unit-tested) |
 | `DeckLab/svg_charts.gd` | dependency-free SVG charts (bars, histograms, matrix heatmap) |
 | `DeckLab/lab_console.gd` | the terminal side: banner, progress bar, colour, "did you mean" |
@@ -2299,6 +2323,7 @@ The guide also ships with the release's tools; reading it starts no engine.
 | `decks/*.deck` | the shipped five-style gauntlet |
 | `decks/ratings.txt` | the default Elo ledger (created on first rated run) |
 | `tests/tools/test_deck_lab.gd` | component tests |
+| `tests/tools/test_c1211a_fextra_decision_export.gd` | `--export-decisions`: the games unchanged with and without it, every record's fields, a question's record, fair play (the opponent's hand and both libraries changed: the same view and options), the engine's options, the flag, a Lab run's files and `results.json` count |
 | `tests/tools/test_deck_lab_sweep.gd` | the sweep: its flags, the three arms, the control verdict read from the games, a small run end to end (exit 0 and exit 4) |
 | `tests/tools/test_auto_deck_cli.gd` | the AutoDeck CLI: every switch and refusal, the cartesian walk, the seeds, and the promise that a row of `decks.csv` rebuilds its deck |
 | `tests/tools/test_lab_for_machines_2026_09_27.gd` | the two tools as a program drives them: the refusal envelope's shape and kinds, `--dry-run`'s plans (duel, tournament, sweep, AutoDeck) and that a dry run makes no folder |

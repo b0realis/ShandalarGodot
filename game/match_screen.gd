@@ -361,6 +361,11 @@ func _start_duel() -> void:
 	for pid in 2:
 		if _memories[pid] != null:
 			(_memories[pid] as AiMatchMemory).watch(_duel.game)
+			# The seat reads the earlier duels' record for the answers the
+			# opponent showed there (fread R1, AiProfile.reads_shown_answers).
+			var seat: Variant = _duel.game.agents[pid] if pid < _duel.game.agents.size() else null
+			if seat is AiPlayer:
+				(seat as AiPlayer).match_memory = _memories[pid]
 
 
 ## A duel's own config: the match's, with the decks as they stand right

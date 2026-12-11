@@ -98,6 +98,9 @@ static func spell_choice(g: MtgGame, pilot, inst: CardInstance, max_x: int, mode
 		var dogs: Variant = life_race_creature(g, pilot, inst)
 		if dogs != null:
 			return dogs
+		var guns: Variant = preload("res://engine/ai/negator_reads.gd").hold(g, pilot, inst)   # our Negator under their pingers (holds_negators, off)
+		if guns != null:
+			return guns
 	var animator: Variant = card_type_animator(g, pilot, inst)
 	if animator != null:
 		return animator
@@ -1607,10 +1610,21 @@ static func _discard_forbidden(g: MtgGame, pilot) -> bool:
 ## (A6, [member AiProfile.wakes_idle_cards]) Outmaneuver for a lethal attack,
 ## and (campaign 2026-12-10, [member AiProfile.fends_combat_damage]) Fend Off
 ## or Warning on the creature whose combat damage costs us the most
-## (urza_cards.gd `fend_off`).
+## (urza_cards.gd `fend_off`); and first (campaign 2026-12-11, [member
+## AiProfile.hushes_combat_damage]) a prevention ability — Lady Evangela,
+## Horn of Deafening, Safeguard and kin — before or after blocks
+## (hush_reads.gd).
 static func respond(g: MtgGame, pilot) -> String:
 	if not pilot.profile.forecasts_tactics:
 		return ""
+	# The prevention abilities, before and after blocks (campaign
+	# 2026-12-11, hush_reads.gd, hushes_combat_damage).
+	var hushed: String = preload("res://engine/ai/hush_reads.gd").respond(g, pilot)
+	if hushed != "":
+		return hushed
+	var fed: String = preload("res://engine/ai/urza_engines.gd").respond(g, pilot)   # a doomed body fed to an outlet (wakes_urza_engines)
+	if fed != "":
+		return fed
 	var pid: int = pilot.pid
 	var combat := not g.combat.attackers.is_empty() and g.stack.is_empty() \
 		and g.current_step() == Mtg.Step.DECLARE_BLOCKERS and not g.awaiting_blockers
@@ -1706,6 +1720,9 @@ static func redeem(g: MtgGame, pilot, inst: CardInstance, e: EffectBase) -> Stri
 static func option(g: MtgGame, pilot, s: CardInstance, index: int, window: String) -> Variant:
 	if not pilot.profile.forecasts_tactics:
 		return null
+	var weld: Variant = preload("res://engine/ai/urza_engines.gd").weld_option(g, pilot, s, index, window)   # Goblin Welder (wakes_urza_engines)
+	if weld != null:
+		return weld
 	var a: ActivatedAbility = s.cur_activated_abilities[index]
 	if a.activation_zone == Mtg.Zone.HAND:
 		return null

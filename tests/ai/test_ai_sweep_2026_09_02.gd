@@ -394,6 +394,10 @@ func test_a_refused_cast_is_not_replanned_in_the_same_step() -> void:
 	# refused after the taps is remembered for the rest of the step, so a
 	# second priority pass in the same step does not tap for it again.
 	var ai := _wizard(0)
+	# The memo itself (AI campaign 2026-12-11): the Wizard's turn search plays
+	# the Shade out first, sees the engine refuse it and casts the Raiders —
+	# before a land is tapped. The memo still guards every pilot without it.
+	ai.profile.turn_search_nodes = 0
 	var data := CardData.new("Pool Shade", "{B}{B}", Mtg.CardType.CREATURE) \
 		.pt(6, 6).castable_only_when(_only_with_an_empty_pool)
 	var shade := CardInstance.new(data, g._next_instance_id, 0)

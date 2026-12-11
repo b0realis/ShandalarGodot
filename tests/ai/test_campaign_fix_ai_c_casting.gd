@@ -40,6 +40,11 @@ func _ai(on := true) -> AiPlayer:
 	p.mistake_chance = 0.0
 	p.develops_late = false
 	p.forecasts_tactics = on
+	# THE NULL ARM IS THE GATE'S ALONE (AI campaign 2026-12-11): the Wizard's
+	# turn search finds the sweeper-first order by playing it out
+	# (tests/ai/test_c1211a_fsearch_turn_search.gd).
+	if not on:
+		p.turn_search_nodes = 0
 	var ai := AiPlayer.new(0, p)
 	g.set_agent(0, ai)
 	return ai

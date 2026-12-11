@@ -797,7 +797,8 @@ RULE_WORDS = (("mana_burn", "mana burn"),
               ("delayed_effects_at_once", "end-of-turn effects happen at once (1997)"),
               ("earthbind_always_grounds", "Earthbind grounds whatever it enchants (1997)"),
               ("potential_draws", "draws wait in the hand as potential draws (1997)"),
-              ("no_window_after_combat_damage", "no fast effects after combat damage (1997)"))
+              ("no_window_after_combat_damage", "no fast effects after combat damage (1997)"),
+              ("shields_before_damage_effects", "a creature's shields before its other damage effects (1997)"))
 # A journal line that only names the step: `Turn 3 — Wizard — Upkeep.`
 JOURNAL_STEP = re.compile(r"^Turn (\S+) — (.+) — ([^—]+)\.$")
 
@@ -4111,7 +4112,9 @@ class Server:
     # read as a pool — a comma list, a folder or a deck-list file (the gap
     # review, 2026-11-10, r5-1: only the written ones were checked, so a raw
     # `--deck-a /anywhere` reached the door, and the last one wins).
-    WRITE_SWITCHES = ("--out", "--resume", "--elo-file")
+    # `--export-decisions DIR` (2026-12-11) writes a folder of decision
+    # records: a destination like `--out`, fenced the same way.
+    WRITE_SWITCHES = ("--out", "--resume", "--elo-file", "--export-decisions")
     DECK_SWITCHES = ("--deck-a", "--deck-b", "--control-deck-a", "--control-deck-b", "--keep", "--list")
     POOL_SWITCHES = ("--gauntlet", "--matrix", "--field", "--deck-pool")
     # `--worker IN OUT [BEAT]` turns the Lab into a fanned-out run's child,

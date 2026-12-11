@@ -1247,6 +1247,23 @@ class FakeDoorTest(unittest.TestCase):
         self.assertEqual(folder.parent, (self.workspace / "runs").resolve())
         self.assertFalse((self.home / "DeckLab").exists())
 
+    def test_the_decision_records_are_written_only_into_the_workspace(self):
+        """`--export-decisions DIR` (the Lab's decision records, 2026-12-11)
+        is a destination: a raw line naming a folder outside the workspace
+        is refused before the door is asked; one inside passes, absolute."""
+        before = len(self.calls())
+        for argv in (["--deck-a", "a.deck", "--deck-b", "b.deck", "--export-decisions", str(self.home / "x")],
+                     ["--deck-a", "a.deck", "--deck-b", "b.deck", "--export-decisions=decks/x"]):
+            with self.subTest(argv=argv):
+                result = self.client.call("lab", {"argv": argv})
+                self.assertTrue(result["isError"], result)
+                self.assertEqual(result["structuredContent"]["error"]["kind"], "path")
+        self.assertEqual(len(self.calls()), before, "the door was never asked to write there")
+        plan = self.client.payload("lab", {"argv": ["--deck-a", "a.deck", "--deck-b", "b.deck",
+                                                    "--export-decisions", "ws/records"], "dry_run": True})
+        folder = plan["argv"][plan["argv"].index("--export-decisions") + 1]
+        self.assertEqual(Path(folder), (self.workspace / "records").resolve())
+
     def test_convert_deck(self):
         (self.home / "old.dck").write_text("bytes", encoding="utf-8")
         out = self.client.payload("convert_deck", {"input": "old.dck", "output": "ws/old.deck"})

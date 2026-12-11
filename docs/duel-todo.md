@@ -2135,6 +2135,17 @@ Checked and deliberately not filed:
   Fog/source-side prevention checks each recipient too. The same pass fixes
   Whippoorwill's exile as a delayed death trigger rather than a replacement;
   `test_whippoorwill_interactions.gd` pins both clauses and both editions.
+- **Shields before other damage effects (2026-12-11,
+  `RulesOptions.shields_before_damage_effects`, off under every preset)**:
+  under the fixed order a creature's prevention shields come before its
+  counters and before the damage its owner, controller or another creature
+  takes in its place (`MtgGame._shields_first`). The owner, on Rock Hydra
+  under the 1997 fixed order: *"Leave it but lets have a switch in option
+  rules for this!"* — a Custom switch; every preset, the 1997 one
+  included, keeps it off
+  (`tests/unit/test_c1211a_fplay_shields_first_fork.gd`). Open: under the
+  fixed order Rock Hydra's counters still come before protection; the
+  damage-replacement suite's entries (Zhalfirin Crusader) keep their place.
 - **Mana burn** — absent in mage-go. Our `mechanics.md §14` note stands
   as a deliberate era choice.
 - **Split second, snow, Phyrexian, hybrid, scry/surveil, ward,

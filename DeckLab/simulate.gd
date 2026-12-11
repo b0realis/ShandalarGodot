@@ -283,6 +283,16 @@ OPTIONS
                       finished first — the seed in the name says which
                       game each one was, so `--deck-a A --deck-b B --seed
                       S --games 1` replays it.
+  --export-decisions DIR
+                      Training data for a decision model: one JSON line
+                      per decision a computer seat made — its own view of
+                      the table (never the other hand), every legal option
+                      it had, what it picked and how the game ended for
+                      it — one DIR/pair0_seed7.jsonl file a game, opening
+                      with a header line that documents every field
+                      (DeckLab/decision_export.gd). The pilots are the
+                      teachers: --profile-a/-b, wizard unless told. Off,
+                      nothing is built and a seeded run is what it was.
   --resume OUT        Finish a run that was interrupted. OUT is the
                       folder of a run whose run.json says `exit: null`
                       (a run writes it before its first game); the line
@@ -356,8 +366,9 @@ DUEL SETTINGS (everything the battle-setup screen can choose)
                       earthbind_always_grounds, potential_draws (a
                       person's seat only: the Lab's computer seats
                       draw at once under either answer),
-                      no_window_after_combat_damage (off under every
-                      preset).
+                      no_window_after_combat_damage and
+                      shields_before_damage_effects (both off under
+                      every preset).
 
 THE SWEEP (measuring one AI knob the way this project measures every one)
   --sweep KNOB=V1,V2,.. Play the three-pair measurement for one AI profile
@@ -968,6 +979,20 @@ func _main(argv: PackedStringArray) -> int:
 		# games its first half recorded.
 		if _resume_dir == "" and not bool(opts.dry_run):
 			clear_records(String(_duel_opts["record_dir"]))
+	# THE DECISION RECORDS (--export-decisions, 2026-12-11): the folder is
+	# made and emptied of an older run's record files (a resume keeps its
+	# first half's), and rides in the duel options so a worker process
+	# writes exactly as a thread does. Absent, nothing below builds one.
+	if String(opts.get("export_decisions", "")) != "" and not bool(opts.dry_run):
+		var export_dir := ProjectSettings.globalize_path(String(opts.export_decisions))
+		DirAccess.make_dir_recursive_absolute(export_dir)
+		if not DirAccess.dir_exists_absolute(export_dir):
+			return _refuse(1, "cannot create the --export-decisions folder '%s'" % opts.export_decisions,
+				{"kind": "out", "path": opts.export_decisions, "flag": "--export-decisions"})
+		_keep_the_importer_out(export_dir)
+		if _resume_dir == "":
+			DecisionExport.clear(export_dir)
+		_duel_opts["export_dir"] = export_dir
 	# A SWEEP IS ITS OWN RUN FROM HERE: the same decks, loader, fan-out
 	# and per-game records, but three pairs and a verdict where a plain
 	# run has one report (THE SWEEP, towards the foot of this file).
@@ -1290,6 +1315,12 @@ func _main(argv: PackedStringArray) -> int:
 	var records := _records_json(opts)
 	if not records.is_empty():
 		results_json["records"] = records
+	# THE DECISION RECORDS, counted on disk (--export-decisions).
+	if _duel_opts.has("export_dir"):
+		var census := DecisionExport.census(String(_duel_opts["export_dir"]))
+		results_json["decisions"] = {"dir": String(opts.export_decisions),
+			"files": census["files"], "bytes": census["bytes"], "format": DecisionExport.FORMAT,
+			"version": DecisionExport.VERSION}
 	wrote_all = _write(out_dir + "/results.json",
 		JSON.stringify(results_json, "  ") + "\n") and wrote_all
 	wrote_all = _write(out_dir + "/matchups.csv", "\n".join(csv) + "\n") and wrote_all
@@ -2470,6 +2501,9 @@ func _play_duel(seat_decks: Array, seat_profiles: Array, duel_seed: int,
 		if memory != null:
 			memory.pid = pid
 			memory.watch(game)
+			# ...and the seat reads it for the answers the opponent showed in
+			# the match's earlier duels (fread R1, AiProfile.reads_shown_answers).
+			(ai0 if pid == 0 else ai1).match_memory = memory
 	# THE RULES FORKS — the duel screen applies these from Settings; here
 	# they come from --rules / --rule, so a whole pool can be replayed
 	# under the 1997 ruleset instead of the modern one.
@@ -2488,16 +2522,26 @@ func _play_duel(seat_decks: Array, seat_profiles: Array, duel_seed: int,
 	# loop is reproduced here, in its order: the toss winner (seat 0, who
 	# plays first here) keeps or redraws until it keeps — the Paris
 	# mulligan since 2026-09-08, one card fewer each time — then seat 1.
+	# THE DECISION RECORDS (--export-decisions): built only when asked,
+	# listening from before the first decision; otherwise null and the
+	# duel is played exactly as before.
+	var exporter: DecisionExport = null
+	if String(_duel_opts.get("export_dir", "")) != "" and not context.is_empty():
+		exporter = DecisionExport.new(game, _export_meta(context, seat_profiles))
 	game.deal_opening_hands(7)
 	if bool(_duel_opts.get("mulligan", false)):
 		for pid in 2:
 			while game.may_mulligan(pid):
-				if game.agents[pid].choose_mulligan(game, pid):
+				var redraw: bool = game.agents[pid].choose_mulligan(game, pid)
+				if exporter != null:
+					exporter.note_mulligan(pid, redraw)
+				if redraw:
 					game.take_mulligan(pid)
 				else:
 					game.decline_mulligan(pid)
 	game.start_duel(0)
-	var finished := AiPlayer.play_out(game, ai0, ai1)
+	var finished := AiPlayer.play_out(game, ai0, ai1) if exporter == null \
+		else exporter.play_out(ai0, ai1)
 	var out := {
 		"winner": game.winner,
 		"turns": game.turn_number,
@@ -2516,7 +2560,25 @@ func _play_duel(seat_decks: Array, seat_profiles: Array, duel_seed: int,
 		out["fingerprint"] = "\n".join(game.log_lines).md5_text()
 	if String(_duel_opts.get("record", "")) != "" and not context.is_empty():
 		_record_game(game, out, context)
+	if exporter != null:
+		exporter.finish(out, String(_duel_opts["export_dir"]), DecisionExport.file_stem(context))
 	return out
+
+
+## What a game's decision records say of it ([DecisionExport]): the
+## game's names from [param context] ([method _record_context]) turned to
+## SEATS — the decks and the pilots — and the rules it was played under.
+func _export_meta(context: Dictionary, seat_profiles: Array) -> Dictionary:
+	var a_seat := int(context.get("a_seat", 0))
+	var decks := [String(context.get("name_a", "")), String(context.get("name_b", ""))]
+	if a_seat == 1:
+		decks.reverse()
+	var rules := String(_duel_opts.get("rules", ""))
+	var overrides: Dictionary = _duel_opts.get("rule_overrides", {})
+	return {"seed": int(context.get("seed", 0)), "pair": int(context.get("pair", 0)),
+		"duel": int(context.get("duel", 0)), "arm": int(context.get("arm", -1)),
+		"decks": decks, "profiles": [String(seat_profiles[0]), String(seat_profiles[1])],
+		"rules": rules if overrides.is_empty() else "%s %s" % [rules, JSON.stringify(overrides, "", true)]}
 
 
 ## What a game log's header needs to say which game it was: the pair,
@@ -3124,6 +3186,7 @@ const FLAG_HINTS := {
 	"--progress": "--progress auto|bar|log|off|json: auto is a redrawing bar on a terminal and a heartbeat line a minute in a log; bar and log force one shape either way; off keeps the banner; json is one JSON line a second for a program",
 	"--record": "--record losses|stalls|all: write the engine log of every game deck A lost, of every stalled game, or of every game, to OUT/records/ (see --record-max)",
 	"--record-max": "--record-max N: at most N game logs per run, default 50 (0 = no cap; a thousand logs is a gigabyte)",
+	"--export-decisions": "--export-decisions DIR: one JSON line per decision (the deciding seat's view, its legal options, its pick, the outcome), one DIR/<game>.jsonl file a game",
 	"--resume": "--resume OUT: finish the interrupted run in OUT from its run.json and checkpoint.jsonl; takes no other switch but --quiet, --no-banner and --progress",
 }
 
@@ -3217,6 +3280,9 @@ func _parse_args(argv: PackedStringArray) -> Dictionary:
 		# RECORD_FILTERS writes the engine's own log of each game the
 		# filter admits, up to `record_max` files (0 = every one).
 		"record": "", "record_max": RECORD_MAX_DEFAULT,
+		# THE DECISION RECORDS (2026-12-11): "" writes none; a folder
+		# gets one .jsonl file a game ([DecisionExport]).
+		"export_decisions": "",
 		# THE RESUME (2026-09-27): the folder of an interrupted run, ""
 		# for a run of its own. `_main` acts on it before parsing.
 		"resume": "",
@@ -3414,6 +3480,10 @@ func _parse_args(argv: PackedStringArray) -> Dictionary:
 				opts.record_max = value.to_int()
 				if opts.record_max < 0:
 					return {"error": "--record-max must be >= 0 (0 = no cap)"}
+			"--export-decisions":
+				if value.strip_edges() == "":
+					return {"error": "--export-decisions needs a folder  (%s)" % FLAG_HINTS[arg]}
+				opts.export_decisions = value
 			# Read by `_main` before this parser runs (THE RESUME); it is
 			# in the table so that the parser is total over it.
 			"--resume": opts.resume = value

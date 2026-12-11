@@ -468,6 +468,13 @@ meets only the suite's entries. Otherwise the gates, in the order
 15. tracked shields whose prevention has a later consequence (`CardInstance.tracked_prevention`) — Sacred Boon;
 16. the suite's entries that hurt the victim, last — Blind Fury, Lichenthrope, Furnace of Rath;
 
+under the fixed order with the Custom switch "Shields before other damage
+effects" on (2026-12-11, `RulesOptions.shields_before_damage_effects`, off
+under every preset), 14 and 15 move to just before the first of 3, 5, 8, 9
+and 10 the event meets (`MtgGame._shields_first`, `_PAID_GATES`), so Rock
+Hydra's own shields are spent before its heads; an event with none of
+those keeps the order above;
+
 then `MtgGame._mark_creature_damage`: damage is marked, life-on-damage watchers pay out, `DAMAGE_DEALT` fires.
 
 | Mechanic | What it does | CR | Engine | Example |

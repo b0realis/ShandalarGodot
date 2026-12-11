@@ -271,24 +271,35 @@ no measured pairing is significantly worse.
 well): a Sliver lord is cast without weighing the opponent's Slivers it
 also arms (2026-12-09: the weighing is built, `weighs_sliver_lords`, and
 ships off in every preset — a wash both ways in the Sliver mirror,
-−1.1 ± 4.9 and +0.5 ± 4.9 over 800 games an arm); Mounted Archers' extra block and Tempting Licid's lure are not
-read by the combat planner; Altar of Dementia's sacrifice picks the
-cheapest creature, not the doomed one; Excavator, Mogg Cannon, Crazed
-Armodon, Carrionette, Vhati, Fylamarid, Amok, Sword of the Chosen,
+−1.1 ± 4.9 and +0.5 ± 4.9 over 800 games an arm); Mounted Archers' extra block is not
+read by the combat planner, and Tempting Licid's lure is read for lethal only (2026-12-11); Altar of Dementia's sacrifice picks the
+cheapest creature, not the doomed one; Excavator, ~~Mogg Cannon, Crazed
+Armodon, Carrionette,~~ Vhati, Fylamarid, ~~Amok,~~ Sword of the Chosen,
 ~~Tortured Existence,~~ Volrath's Gardens, Volrath's Shapeshifter's discard,
-Flowstone Blade, Phyrexian Splicer and Shaman en-Kor's second ability are
+~~Flowstone Blade,~~ Phyrexian Splicer and Shaman en-Kor's second ability are
 not activated, ~~nor Ephemeron's and Thalakos Scout's discard-cost abilities
 (the AI refuses discard costs outside Fallen Empires and Ice Age)~~
 (2026-12-09: a Pack 8–10 card's discard cost is paid now,
 `engine/ai/idle_cards.gd` behind `wakes_idle_cards`, every rung —
 Tortured Existence trades a creature card up, Ephemeron and Thalakos
 Scout return to hand as a response (not at the Apprentice), Peace of Mind and the
-other generic readings may pay theirs; Amok's discard is still not read);
+other generic readings may pay theirs; ~~Amok's discard is still not read~~);
 Hand to
 Hand, Light of Day, Nature's Revolt, Storm Front, Crossbow Ambush, Leap,
-Ruination, Provoke, Reconnaissance, Peace of Mind, Volrath's Dungeon,
+Ruination, Provoke, Reconnaissance, Peace of Mind, ~~Volrath's Dungeon,~~
 Nausea, Reclaim and Renegade Warlord use the generic readings; Whim of
-Volrath and Fling are deliberately never cast. (The Tempest bug pass
+Volrath and Fling are deliberately never cast. (2026-12-11, the AI
+campaign, `engine/ai/tempest_idle.gd` behind `wakes_tempest_cards`, on at
+every rung: Crazed Armodon's pump and Mogg Cannon's flight are used for
+lethal; Amok and Flowstone Sculpture put their +1/+1 counter on a body in
+a fight, or grow from spare lands; Volrath's Dungeon is fed spare lands,
+and the opponent's is paid off for 5 life; Tempting Licid's lure is hung
+where it makes the attack lethal; Vampire Hounds', Skyshroud Vampire's
+and Canyon Drake's pumps are paid with a card once blocks are known; Mind
+Over Matter taps the blocker in the way of lethal; Mana Leech holds their
+only source of a color, and Carrion Beetles exile their graveyard at their
+end step. The discard costs are paid from the Sorcerer up. Flowstone Blade
+and Carrionette were already used.) (The Tempest bug pass
 taught it the Oaths, Furnace of Rath, Ensnaring Bridge, Jinxed Idol, Spike
 Cannibal, Coffin Queen, Recurring Nightmare and Volrath's Stronghold.)
 

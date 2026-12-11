@@ -152,6 +152,12 @@ func _ready() -> void:
 		bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 		add_child(bg)
 
+	# The season's greeting, over the painting and under everything else
+	# ([ChristmasGreeting]); nothing outside the Christmas weeks.
+	var greeting := ChristmasGreeting.make()
+	if greeting != null:
+		add_child(greeting)
+
 	# Lower-right, clear of the big Magic logo and "The Gathering" text.
 	#
 	# THE COLUMN IS SIZED BY WHAT IT MUST CLEAR. Eight entries at the old
@@ -1541,3 +1547,220 @@ func _tell_missing_files() -> void:
 	var words := CreatureDeck.untold_missing()
 	if words != "":
 		UiChrome.explain_popup(self, CreatureDeck.MISSING_TITLE, words, 560.0)
+
+
+# --- the season's greeting (2026-12-11) ---
+
+## THE CHRISTMAS SWEATER (the owner, 2026-12-11: "On the main menu at the
+## top do one line of knitted christmas sweater pattern and underneath
+## write Merry Christmas"; then: "All three - random selection upon
+## gamestart", the Christmas weeks only, the words "Merry Christmas and
+## Lucky/Happy/Healthy 2027", and a photograph of the sweater to knit it
+## after, with "Merry christmas in bold and red" and the year from the
+## calendar). A band of knitted stitches across the top of the title: on a
+## dark green ground, a red zigzag with yellow and white points along each
+## edge, and between them a white-and-red double line zigzagging from edge
+## to edge, snowflakes in the triangles it opens downward and trees or
+## stars in those it opens upward — and the wish beneath it, bold and red.
+## Shown in the holly card back's weeks and under its switch ([method
+## GameSkin.season], [method GameSkin.seasons_on]). One of three bands and
+## one of three wishes are drawn once a start of the game ([member drawn]);
+## the year is the New Year's by the calendar ([method new_year]). Drawn,
+## not a picture, so the band fits any window width.
+class ChristmasGreeting extends Control:
+	const STITCH := Vector2(5.6, 3.3)
+	## Rows: a three-row zigzag edge, thirteen of the double line and its
+	## motifs, the edge again.
+	const ROWS := 19
+	## The double line's period in stitches, and its height.
+	const PERIOD := 24
+	const HALF := 12
+	## The photograph's yarns, and the dark between the stitches.
+	const YARN := {
+		"g": Color8(30, 58, 40), "r": Color8(214, 92, 80), "w": Color8(236, 230, 216),
+		"y": Color8(222, 194, 100), "o": Color8(190, 36, 36),
+	}
+	const DARK := Color8(12, 26, 18)
+	## 9 x 9 stitches; "#" is knitted in the band's own yarn for it, a
+	## letter in that yarn always ("y" the tree, "o" its baubles, "w" its pot).
+	const MOTIFS := {
+		"flake": ["...#.#...", "#..###..#", ".#.###.#.", "..#####..", "####.####",
+			"..#####..", ".#.###.#.", "#..###..#", "...#.#..."],
+		"tree": ["....y....", "...yyy...", "..yoyyy..", "...yyy...", "..yyyoy..",
+			".yyyyyyy.", ".yoyyyyo.", "yyyyyyyyy", "...www..."],
+		"star": ["....r....", "....r....", "...rrr...", "rrrrrrrrr", ".rrrrrrr.",
+			"..rrrrr..", "..rr.rr..", ".rr...rr.", "r.......r"],
+	}
+	## The three bands: the motifs in the downward triangles in turn, and in
+	## the upward ones, each `[motif, yarn]`.
+	const PATTERNS := [
+		{"down": [["flake", "w"], ["flake", "r"]], "up": [["tree", ""]]},
+		{"down": [["flake", "w"]], "up": [["tree", ""], ["star", ""]]},
+		{"down": [["flake", "r"], ["flake", "w"]], "up": [["star", ""]]},
+	]
+	const WORDS_COLOR := Color8(196, 22, 30)
+	const WISHES := ["Lucky", "Happy", "Healthy"]
+	const FONT_SIZE := 30
+	## The band is knitted at this many times its size and shown smaller.
+	const SUPER := 2.0
+
+	## This start's draw, `[pattern, wish]`; empty until the first title.
+	static var drawn: Array = []
+
+	var pattern: Dictionary = {}
+	## Where the band is knitted ([method _knit]).
+	var _loom: SubViewport
+
+	## The greeting for today, or null outside the Christmas weeks or with
+	## the seasonal switch off.
+	static func make() -> ChristmasGreeting:
+		if GameSkin.season() != "christmas" or not GameSkin.seasons_on():
+			return null
+		if drawn.is_empty():
+			var rng := RandomNumberGenerator.new()
+			rng.randomize()
+			drawn = [rng.randi_range(0, PATTERNS.size() - 1), rng.randi_range(0, WISHES.size() - 1)]
+		var greeting := ChristmasGreeting.new()
+		greeting.build(int(drawn[0]), WISHES[int(drawn[1])])
+		return greeting
+
+	## The wish's line for [param wish] in the New Year of [param date].
+	static func words(wish: String, date: Dictionary) -> String:
+		return "Merry Christmas and %s %d" % [wish, new_year(date)]
+
+	## The year the Christmas weeks run into: December's next one, January's
+	## own.
+	static func new_year(date: Dictionary) -> int:
+		var year := int(date.get("year", 0))
+		return year + 1 if int(date.get("month", 0)) == 12 else year
+
+	func build(index: int, wish: String) -> void:
+		pattern = PATTERNS[clampi(index, 0, PATTERNS.size() - 1)]
+		name = "ChristmasGreeting"
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		set_anchors_preset(Control.PRESET_TOP_WIDE)
+		# KNITTED ONCE, SHOWN AS ONE PICTURE: two thousand stitches drawn
+		# every frame would cost a handheld its title, so they are drawn
+		# once, at twice the size (smooth edges once shown at size), into a
+		# picture the band then shows — and again only when the width does.
+		_loom = SubViewport.new()
+		_loom.name = "Loom"
+		_loom.disable_3d = true
+		_loom.transparent_bg = false
+		_loom.render_target_update_mode = SubViewport.UPDATE_ONCE
+		var cloth := Control.new()
+		cloth.name = "Cloth"
+		cloth.draw.connect(_draw_band.bind(cloth))
+		_loom.add_child(cloth)
+		add_child(_loom)
+		var band := TextureRect.new()
+		band.name = "Band"
+		band.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		band.texture = _loom.get_texture()
+		band.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		band.stretch_mode = TextureRect.STRETCH_SCALE
+		band.set_anchors_preset(Control.PRESET_TOP_WIDE)
+		band.offset_bottom = ROWS * STITCH.y
+		add_child(band)
+		band.resized.connect(_knit.bind(band, cloth))
+		var date := Time.get_date_dict_from_system()
+		if not GameSkin.season_date.is_empty():
+			date.merge(GameSkin.season_date, true)
+		var line := Label.new()
+		line.name = "Words"
+		line.text = words(wish, date)
+		line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		line.set_anchors_preset(Control.PRESET_TOP_WIDE)
+		line.offset_top = band.offset_bottom + 2.0
+		line.offset_bottom = line.offset_top + FONT_SIZE + 12.0
+		# Bold and red (the owner): the title face made heavier, no shadow.
+		var face: Font = GameSkin.font("font_title")
+		var bold := FontVariation.new()
+		bold.base_font = face if face != null else ThemeDB.fallback_font
+		bold.variation_embolden = 0.9
+		line.add_theme_font_override("font", bold)
+		line.add_theme_font_size_override("font_size", FONT_SIZE)
+		line.add_theme_color_override("font_color", WORDS_COLOR)
+		add_child(line)
+
+	## Knit the band again for [param band]'s width, at [constant SUPER]
+	## times its size.
+	func _knit(band: Control, cloth: Control) -> void:
+		var want := Vector2i(ceili(band.size.x * SUPER), ceili(ROWS * STITCH.y * SUPER))
+		if want.x <= 0 or want == _loom.size:
+			return
+		_loom.size = want
+		cloth.size = Vector2(want)
+		cloth.queue_redraw()
+		_loom.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+	## The yarn of the stitch at [param row], [param col].
+	func yarn(row: int, col: int) -> Color:
+		if row <= 2 or row >= ROWS - 3:
+			# The edge: a zigzag of red, a yellow or white point in each valley.
+			var z := row if row <= 2 else ROWS - 1 - row
+			var m := posmod(col, 4)
+			if (z == 0 and m == 0) or (z == 1 and (m == 1 or m == 3)) or (z == 2 and m == 2):
+				return YARN["r"]
+			if z == 2 and m == 0:
+				return YARN["y"] if posmod(col / 4, 2) == 0 else YARN["w"]
+			return YARN["g"]
+		var r := row - 3
+		if r == _line(col):
+			return YARN["w"]
+		if r == _line(col - 1):
+			return YARN["r"]
+		var down := roundi(float(col) / PERIOD)
+		var dx := col - down * PERIOD
+		if absi(dx) <= 4 and r <= 8:
+			return _motif(pattern["down"][posmod(down, pattern["down"].size())], r, dx)
+		var up := roundi(float(col - HALF) / PERIOD)
+		var ux := col - HALF - up * PERIOD
+		if absi(ux) <= 4 and r >= 4:
+			return _motif(pattern["up"][posmod(up, pattern["up"].size())], r - 4, ux)
+		return YARN["g"]
+
+	## The row of the double line's white at [param col]: the floor at every
+	## [constant PERIOD]th stitch, the top half way between.
+	static func _line(col: int) -> int:
+		return absi(posmod(col, PERIOD) - HALF)
+
+	static func _motif(pick: Array, r: int, dx: int) -> Color:
+		var stitch := String(MOTIFS[pick[0]][r])[dx + 4]
+		if stitch == ".":
+			return YARN["g"]
+		return YARN[pick[1]] if stitch == "#" else YARN[stitch]
+
+	func _draw_band(cloth: Control) -> void:
+		cloth.draw_rect(Rect2(Vector2.ZERO, cloth.size), DARK)
+		var step := STITCH * SUPER
+		var cols := int(ceil(cloth.size.x / step.x)) + 1
+		for row in ROWS:
+			for col in cols:
+				# A knitter's hand: each stitch a shade lighter or darker.
+				var shade := 0.93 + 0.12 * float((row * 7919 + col * 104729) % 97) / 96.0
+				_stitch(cloth, Vector2(col * step.x, row * step.y), step,
+					yarn(row, col) * Color(shade, shade, shade))
+
+	## One stitch, a V of two slanted legs, each with its light and the
+	## shadow between them.
+	static func _stitch(band: Control, at: Vector2, step: Vector2, color: Color) -> void:
+		var w := step.x
+		var h := step.y
+		var mid := at.x + w / 2.0
+		var g := w * 0.08
+		var light := color.lightened(0.2)
+		var dark := color.darkened(0.4)
+		for side in [-1.0, 1.0]:
+			var outer: float = mid + side * (w / 2.0 - g)
+			var leg := PackedVector2Array([Vector2(outer, at.y), Vector2(mid, at.y + h * 0.45),
+				Vector2(mid, at.y + h * 1.12), Vector2(outer, at.y + h * 0.72)])
+			band.draw_colored_polygon(leg, color)
+			var rim := leg.duplicate()
+			rim.append(leg[0])
+			band.draw_polyline(rim, color, 1.0, true)
+			band.draw_line(Vector2(outer - side * g, at.y + h * 0.12),
+				Vector2(mid - side * g, at.y + h * 0.55), light, maxf(1.0, w * 0.1), true)
+		band.draw_line(Vector2(mid, at.y + h * 0.5), Vector2(mid, at.y + h * 1.08), dark,
+			maxf(1.0, w * 0.06), true)

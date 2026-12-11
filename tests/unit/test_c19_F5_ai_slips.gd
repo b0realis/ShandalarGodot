@@ -175,6 +175,10 @@ func test_the_library_still_puts_back_for_a_wheel_it_casts() -> void:
 	# The control: their hand at three, the swing after the put-back is 1,
 	# and the wheel is cast in the same main phase.
 	var ai := _library_draw(["Wheel of Fortune", "Gray Ogre"], 2)
+	# The put-back reading alone (AI campaign 2026-12-11): the Wizard's turn
+	# search prices the Gray Ogre's body above a Wheel that refills their
+	# hand too, and casts the Ogre.
+	ai.profile.turn_search_nodes = 0
 	var life := g.players[0].life
 	_through_our_draw_step()
 	assert_eq(g.players[0].life, life, "both cards put back")

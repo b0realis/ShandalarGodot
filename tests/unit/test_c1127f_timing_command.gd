@@ -325,7 +325,11 @@ func test_a_hidden_hand_changes_nothing() -> void:
 
 func test_a_revealed_hand_is_read_for_what_it_is() -> void:
 	# All of it on the table and nothing in it that could hurt them: kept.
+	# (The Wizard's turn search is off here: this file sets the DERIVED
+	# `hand_revealed` by hand, and the search's unmake rebuilds the derived
+	# layer, which no static here holds up — AI campaign 2026-12-11.)
 	var ai := _ai()
+	ai.profile.turn_search_nodes = 0
 	give_hand(1, "Counterspell")
 	give_hand(1, "Giant Growth")   # no Forest
 	put_battlefield(1, "Island")
@@ -335,6 +339,7 @@ func test_a_revealed_hand_is_read_for_what_it_is() -> void:
 	# Their Terror and their Angel, revealed: worth the creature.
 	before_each()
 	ai = _ai()
+	ai.profile.turn_search_nodes = 0
 	give_hand(1, "Terror")
 	put_battlefield(1, "Swamp")
 	put_battlefield(1, "Swamp")

@@ -61,6 +61,21 @@ var _action_completed: Array = []
 var _action_context := ""
 var last_action_nodes := 0
 var last_combat_nodes := 0
+## WHAT THE OPPONENT HAS SHOWN (AI campaign 2026-12-11, fread R1): the names
+## of the instant-speed creature answers the other seat has CAST in this
+## duel (name -> true), kept from the game's public event stream ([method
+## _note_shown]) and cleared when a new game is prepared
+## (engine/ai/shown_answers.gd). Events are not raised during a search, so
+## a look-ahead never writes here.
+var shown_answers: Dictionary = {}
+## The creature cards held one turn by [member AiProfile.holds_for_shown_answers]:
+## instance id -> the turn it was held (fread R1).
+var shown_holds: Dictionary = {}
+## A match's record of what the opponent showed in its earlier duels, handed
+## to the seat by the match (the Deck Lab's matches, [MatchScreen]); null in
+## free play (fread R1).
+var match_memory: AiMatchMemory = null
+var _shown_game := 0
 
 
 func prepare(game: MtgGame, seat: int) -> void:
@@ -86,6 +101,24 @@ func prepare(game: MtgGame, seat: int) -> void:
 	_cast_after.clear()
 	_guard_stamp = ""
 	_guard_seen.clear()
+	# WHAT THE OPPONENT HAS SHOWN (fread R1): a new game starts with nothing
+	# shown; the seat listens to the game's public events from here on.
+	if _shown_game != game.get_instance_id():
+		_shown_game = game.get_instance_id()
+		shown_answers.clear()
+		shown_holds.clear()
+	if not game.event_occurred.is_connected(_note_shown):
+		game.event_occurred.connect(_note_shown)
+
+
+## The game's public event stream, heard for [member shown_answers] (fread
+## R1): a spell the other seat casts that answers a creature at instant
+## speed. A spell on the stack is seen by both seats (CR 601.2a).
+func _note_shown(event: GameEvent) -> void:
+	if event.type != Mtg.EventType.SPELL_CAST:
+		return
+	SHOWN_ANSWERS.note(shown_answers, pid, event.data.get("instance"),
+		int(event.data.get("controller", -1)))
 
 
 func _study_cast_bonus(game: MtgGame, inst: CardInstance, value: float) -> float:
@@ -266,9 +299,13 @@ func act(game: MtgGame) -> String:
 	# ...and the pilot that holds none still has the spell whose only moment
 	# is a combat (spell_timing.gd `respond`; "" off forecasts_tactics).
 	else:
-		var timed: String = SPELL_TIMING.respond(game, self)
+		var timed := ""
+		if profile.pumps_before_spells and game.stack.is_empty():
+			timed = _combat_planned_pumps(game)   # the plan's breaths before the spells (campaign 1211a, fplay P3)
+		if timed == "": timed = SPELL_TIMING.respond(game, self)
 		if timed == "": timed = COMBAT_READS.ambush(game, self)   # bodies made for one block (combat_reads.gd)
 		if timed == "": timed = COMBAT_READS.breathe(game, self)   # the breaths of a declared combat (combat_reads.gd)
+		if timed == "": timed = HEAD_SHIELDS.respond(game, self, true)   # a Rock Hydra's shields in the fight (head_shields.gd)
 		if timed != "":
 			_guard_seen[position] = true
 			return timed
@@ -339,6 +376,15 @@ static func play_out(game: MtgGame, ai0: AiPlayer, ai1: AiPlayer,
 
 # ============================================================== main phase --
 
+## THE TURN SEARCH (AI campaign 2026-12-11, fsearch; [member
+## AiProfile.turn_search_nodes]; engine/ai/turn_search.gd): the main phase's
+## casts and activations tried on the search journal before one is made.
+const TURN_SEARCH := preload("res://engine/ai/turn_search.gd")
+## Its hook into [method _try_cast_best] (turn_search.gd `steer`): `{}` while
+## no search runs — then the ranking casts its own pick, as it always has.
+var _turn_steer: Dictionary = {}
+
+
 func _main_phase_action(game: MtgGame) -> String:
 	if _try_play_land(game):
 		return "played a land"
@@ -364,6 +410,12 @@ func _main_phase_action(game: MtgGame) -> String:
 	var channelled := _lethal_life_mana(game)
 	if channelled != "":
 		return channelled
+	var starred: String = MANA_STORES.star_first(game, self)   # North Star for the card only it pays (mana_stores.gd)
+	if starred != "":
+		return starred
+	var searched: String = TURN_SEARCH.main_action(game, self)   # "" off, or nothing to choose (turn_search.gd)
+	if searched != "":
+		return searched
 	var cast := _try_cast_best(game)
 	if cast != "":
 		return cast
@@ -1188,7 +1240,7 @@ func _try_cast_best(game: MtgGame) -> String:
 	var best_mode := 0
 	# Nothing in this ranking loop taps a land, so the available mana
 	# sources are the same for every candidate: build them once.
-	var sources := _mana_sources(game)
+	var sources: Array = MANA_STORES.spell_rows(game, self, _mana_sources(game))   # a charged battery's store, for spells (mana_stores.gd)
 	# Mana kept open for the held instant that has a job tonight (mage-go's
 	# `canCastWhileReserving`, `heuristic.go`): a sorcery-speed cast that
 	# would tap us out of it must be worth half again as much.
@@ -1249,6 +1301,8 @@ func _try_cast_best(game: MtgGame) -> String:
 			and row_cost.mana_value() == 0 and surcharge <= 0
 		if plan.is_empty() and not _free_at(row_cost, surcharge) and not x_only:
 			continue
+		if SHOWN_ANSWERS.holds(game, self, inst):
+			continue   # fragile to a shown answer, held one turn (fread R1, holds_for_shown_answers)
 		if _pain_kills(game, sources, plan):
 			continue   # the plan's taps together are the last life (2026-10-03)
 		if not inst.data.cost.has_x \
@@ -1292,7 +1346,8 @@ func _try_cast_best(game: MtgGame) -> String:
 				and not _lethal_burn(game, intent, max_x) \
 				and not volley.has(inst.id) \
 				and not _finishes_damaged(game, inst, intent) \
-				and not (_pool_pass and _plan_spends_pool(plan)):
+				and not (_pool_pass and _plan_spends_pool(plan)) \
+				and not TURN_SEARCH.releases(self, inst):   # the turn search's pre-combat removal (turn_search.gd)
 			continue
 		# Dark Ritual is worth exactly what it lets us cast this turn.
 		if inst.data.card_name == "High Tide" and not FALLEN_EMPIRES_TACTICS.high_tide_enables(game, self, inst, sources):
@@ -1324,6 +1379,7 @@ func _try_cast_best(game: MtgGame) -> String:
 		value += URZA_SPELLS.cast_adjustment(game, self, inst, sources)
 		value += IDLE_CARDS.cast_adjustment(game, self, inst)   # a Sliver lord's grant to both tables (A6)
 		value -= OWN_GOAL.stretch_charge(game, self, inst)   # a rung that does not mind the Rack (own_goal.gd, 2026-11-27)
+		value -= SHOWN_ANSWERS.exposure(game, self, inst, value)   # the shown answer behind their open mana (fread R1)
 		if profile.forecasts_tactics and _aims_at_own_fragile(game, targets):
 			continue   # our own Skulking Ghost would be sacrificed (Pack 8)
 		if not _cost_spares_targets(game, inst, targets, mode, x):
@@ -1481,6 +1537,17 @@ func _try_cast_best(game: MtgGame) -> String:
 		best_x = picked["x"]
 		best_mode = picked["mode"]
 		best_targets = picked["targets"]
+	# THE TURN SEARCH (campaign 2026-12-11, fsearch): the ranking handed to the
+	# search, or the search's move made in place of the pick (turn_search.gd).
+	if not _turn_steer.is_empty():
+		var steered: Dictionary = TURN_SEARCH.steer(self, ranked,
+			{"card": best, "x": best_x, "mode": best_mode, "targets": best_targets})
+		if steered.is_empty():
+			return ""
+		best = steered["card"]
+		best_x = int(steered["x"])
+		best_mode = int(steered["mode"])
+		best_targets = steered["targets"]
 	# The sources the kept counter pays with stay untapped when the ranking
 	# priced this cast around them (campaign 2026-10-12 f-aiA, b5-1).
 	best_x = OWN_GOAL.x_under_toll(game, self, best, best_x)   # tolls: no X into the Void unpaid (own_goal.gd)
@@ -1979,7 +2046,8 @@ func _ranking_gates_refuse(game: MtgGame, inst: CardInstance) -> bool:
 	if not _sacrifice_fodder_ok(game, inst):
 		return true
 	return MIRAGE_TACTICS.flash_creature_waits(game, self, inst) \
-		or MIRAGE_TACTICS.trick_aura_waits(game, self, inst)
+		or MIRAGE_TACTICS.trick_aura_waits(game, self, inst) \
+		or SHOWN_ANSWERS.holds(game, self, inst)   # fread R1
 
 
 ## w1-6: would [param aura], hung on [param host], animate a non-creature
@@ -2023,11 +2091,12 @@ func _animates_to_nothing(aura: CardData, host: CardInstance) -> bool:
 ## body straight off again ([method _answered_on_arrival]) — a Prodigal
 ## Sorcerer's ping, a Rod of Ruin, an Orcish Artillery. Their hand is not
 ## looked at. The note's other clause — a guessed Lightning Bolt behind
-## open red mana, gated on [AiMatchMemory] having seen that colour deal
-## damage — is NOT built, and the reason is structural rather than a
-## preference: `AiMatchMemory` belongs to the sideboard, no `AiPlayer`
-## carries one, and free play has none at all, so the clause would be
-## inert in the very runs that measure it (docs/ai-difficulty.md §5).
+## open red mana — is not a veto here. Since 2026-12-11 (AI campaign,
+## fread R1) it is a HEDGE in the cast ranking, read from the answers the
+## opponent has SHOWN (the seat's own per-duel memory, [member
+## shown_answers], and a match's [AiMatchMemory]) and the mana they have
+## open: it prices a fragile creature's cast down and never refuses one
+## (engine/ai/shown_answers.gd, [member AiProfile.reads_shown_answers]).
 ##
 ## AND THE SWING THEIR CREATURES MAKE NEXT TURN IS NOT COUNTED, because
 ## the body is not on the table to block it: with no instance to hand,
@@ -2963,6 +3032,7 @@ const MIRAGE_TACTICS := preload("res://engine/ai/mirage_tactics.gd")
 const TEMPEST_SPELLS := preload("res://engine/ai/tempest_spells.gd")
 const URZA_SPELLS := preload("res://engine/ai/urza_spells.gd")
 const IDLE_CARDS := preload("res://engine/ai/idle_cards.gd")
+const TEMPEST_IDLE := preload("res://engine/ai/tempest_idle.gd")
 const URZA_CARDS := preload("res://engine/ai/urza_cards.gd")
 const CARD_COMBOS := preload("res://engine/ai/card_combos.gd")
 const OWN_GOAL := preload("res://engine/ai/own_goal.gd")
@@ -2972,6 +3042,13 @@ const ATTACK_FIRST := preload("res://engine/ai/attack_first.gd")
 const SHRINK_READS := preload("res://engine/ai/shrink_reads.gd")
 const WISH_READS := preload("res://engine/ai/wish_reads.gd")
 const DOOM_READS := preload("res://engine/ai/doom_reads.gd")
+const MANA_STORES := preload("res://engine/ai/mana_stores.gd")
+const HEAD_SHIELDS := preload("res://engine/ai/head_shields.gd")
+const DOOMED_BLOCKS := preload("res://engine/ai/doomed_blocks.gd")   # fread R2 (spends_their_mana)
+const SHOWN_ANSWERS := preload("res://engine/ai/shown_answers.gd")   # fread R1 (reads_shown_answers)
+const HUSH_READS := preload("res://engine/ai/hush_reads.gd")
+const NEGATOR_READS := preload("res://engine/ai/negator_reads.gd")
+const URZA_ENGINES := preload("res://engine/ai/urza_engines.gd")
 
 
 ## Activate the best-scoring ability that clears the bar for [param moment],
@@ -3373,6 +3450,8 @@ func _ability_option(game: MtgGame, inst: CardInstance, index: int, moment: int)
 	var tactical := EffectIntent.tactical_effect(ability.effects) if profile.uses_tactical_effects else null
 	var expansion: Variant = IDLE_CARDS.option(game, self, inst, index, Moment.keys()[moment])   # Pack 8–10 idle cards (A6)
 	if expansion == null:
+		expansion = TEMPEST_IDLE.option(game, self, inst, index, Moment.keys()[moment])   # the Tempest cards played plainly (tempest_idle.gd)
+	if expansion == null:
 		expansion = FALLEN_EMPIRES_TACTICS.option(game, self, inst, index, Moment.keys()[moment])
 	if expansion == null:
 		expansion = ICE_AGE_TACTICS.option(game, self, inst, index, Moment.keys()[moment])
@@ -3386,6 +3465,8 @@ func _ability_option(game: MtgGame, inst: CardInstance, index: int, moment: int)
 		expansion = URZA_SPELLS.option(game, self, inst, index, Moment.keys()[moment])   # Pack 10
 	if expansion == null:
 		expansion = MIRAGE_TACTICS.option(game, self, inst, index, Moment.keys()[moment])
+	if expansion == null:
+		expansion = MANA_STORES.option(game, self, inst, index, Moment.keys()[moment])   # a battery's charge, North Star (mana_stores.gd)
 	if expansion == null:
 		expansion = preload("res://engine/ai/second_age_tactics.gd").option(game, self, inst, index)
 	if expansion == null and ability.record_mana_spent:
@@ -3452,6 +3533,8 @@ func _ability_option(game: MtgGame, inst: CardInstance, index: int, moment: int)
 		var victim := _best_victim(game, inst, intent, 0)
 		if victim != null:
 			value = Evaluator.permanent_value(victim, profile) + 1.0
+			if profile.reads_negators and not _kills_by_damage(game, inst, intent, victim, 0):
+				value = NEGATOR_READS.toll(game, self, intent.damage, victim, false, inst) + 1.0   # it lives: their Negator's toll (negator_reads.gd)
 			targets = [TargetRef.card(victim)]
 		elif _spec_allows_player(intent.target_spec, game, inst, opponent):
 			targets = [TargetRef.player(opponent)]
@@ -4171,9 +4254,15 @@ func _best_victim(game: MtgGame, source: CardInstance, intent: EffectIntent,
 	var best: CardInstance = null
 	var best_value := 0.0
 	for inst in game.players[game.opponent_of(pid)].battlefield:
+		var toll := 0.0   # their Negator's sacrifices for the damage (negator_reads.gd, reads_negators)
 		if inst.is_creature():
-			if not _kills_by_damage(game, source, intent, inst, x_value):
+			var killed := _kills_by_damage(game, source, intent, inst, x_value)
+			if intent.damage_at(x_value) > 0 and not (intent.removes or intent.bounces):
+				toll = NEGATOR_READS.toll(game, self, intent.damage_at(x_value), inst, killed, source)
+			if not killed and toll <= 0.0:
 				continue
+			if not killed:
+				toll -= _victim_value(game, inst)   # it lives: only the toll is taken
 		elif not (intent.removes or intent.bounces):
 			continue
 		if inst.cur_indestructible and intent.removes:
@@ -4182,7 +4271,7 @@ func _best_victim(game: MtgGame, source: CardInstance, intent: EffectIntent,
 			continue
 		if _escapes_on_demand(game, inst):
 			continue   # campaign fix-ai-a (w6-11): Blinking Spirit bounces in response
-		var value := _victim_value(game, inst)
+		var value := _victim_value(game, inst) + toll
 		if value > best_value:
 			best = inst
 			best_value = value
@@ -6016,9 +6105,20 @@ func _size_and_aim(game: MtgGame, inst: CardInstance, intent: EffectIntent,
 	# which Evaluator.card_value — a reading of the printed card — has no
 	# way to see. Both arms sit UNDER the pace guards above, which are
 	# paces_draws' and stay in front of them.
-	if profile.runs_loops and not _choice_modal(data):
+	# THE TURN PRICED BELOW THE WIZARD (AI campaign 2026-12-11, fread R3,
+	# AiProfile.prices_extra_turns): the extra-turn arm alone, at any rung;
+	# the wheel and the returner's premium stay the loop's.
+	if (profile.runs_loops or profile.prices_extra_turns) and not _choice_modal(data):
 		if intent.extra_turns > 0:
-			var worth := maxf(_cast_value(game, inst, [], max_x),
+			# A TARGETED turn (Time Warp) is aimed at our own seat (the same
+			# switch): with no target the engine refused the cast and the
+			# Wizard never cast a Time Warp.
+			var aimed: Array = []
+			if profile.prices_extra_turns and intent.target_spec != null:
+				aimed = [TargetRef.player(pid)]
+				if not game.target_legal_at(intent.target_spec, aimed[0], inst, 0):
+					return {}
+			var worth := maxf(_cast_value(game, inst, aimed, max_x),
 				_extra_turn_value(game, intent.extra_turns))
 			# ...and a turn taken with a Regrowth in hand is a card that
 			# comes BACK rather than a card spent, which is added to
@@ -6027,9 +6127,10 @@ func _size_and_aim(game: MtgGame, inst: CardInstance, intent: EffectIntent,
 			# the TURN. It is also the whole of the loop's order: it is
 			# what puts the Walk ahead of the Regrowth beside it in the
 			# same main step, on a board where the turn alone would not.
-			if _returner_in_hand(game, inst):
+			if profile.runs_loops and _returner_in_hand(game, inst):
 				worth += profile.w_hand
-			return {"x": max_x, "targets": [], "value": worth}
+			return {"x": max_x, "targets": aimed, "value": worth}
+	if profile.runs_loops and not _choice_modal(data):
 		if intent.wheels > 0:
 			# A wheel our own library cannot pay for is the draw from an
 			# empty library (CR 704.5b) and loses the game on the spot.
@@ -7280,6 +7381,17 @@ func _respond_action(game: MtgGame) -> String:
 	if profile.mistake_chance > 0.0 and game.rng.randf() < profile.mistake_chance \
 			and not _fumble_spares_the_pool(game):   # campaign fix-ai-c (w6-6)
 		return ""   # a fumbled reaction is no reaction
+	# THE PLAN'S BREATHS BEFORE THE SPELLS (campaign 2026-12-11, fplay P3;
+	# [member AiProfile.pumps_before_spells]). A block or an attack was
+	# declared on breaths; with the stack empty they are bought before any
+	# arm below may cast a spell with their mana (0.70.18 put them ahead of
+	# our abilities only). The spells then judge the board the breaths
+	# made. With their spell on the stack, the answers to it come first.
+	if profile.pumps_before_spells and game.stack.is_empty() \
+			and not game.combat.attackers.is_empty():
+		var owed_first := _combat_planned_pumps(game)
+		if owed_first != "":
+			return owed_first
 	# THE COUNTER FIRST (gap review 2026-11-10, r1b-1; forecasts_tactics):
 	# ahead of EVERY per-set special-spell arm below — Portal / Second Age,
 	# Alliances, Ice Age and Homelands alike. Each arm ran first and spent
@@ -7343,6 +7455,8 @@ func _respond_action(game: MtgGame) -> String:
 	if profile.forecasts_tactics and not game.combat.attackers.is_empty():
 		var planned := _combat_planned_pumps(game)
 		if planned != "": return planned
+	var heads := HEAD_SHIELDS.respond(game, self)   # a Rock Hydra's shields (head_shields.gd)
+	if heads != "": return heads
 	var expansion := _try_activate(game, Moment.RESPONSE)
 	if expansion != "": return expansion
 	if profile.uses_tactical_effects:
@@ -7414,7 +7528,10 @@ func _respond_action(game: MtgGame) -> String:
 	# for — the counter for the threat, the Fog for the lethal swing, the
 	# Bolt for the end step — and a general caster that ran first would
 	# spend the mana they are waiting on.
-	return _cast_in_window(game)
+	var window := _cast_in_window(game)
+	if window == "" and profile.commands_last_answer:
+		window = SPELL_TIMING.command_last(game, self)   # the last answer, after every other (spell_timing.gd)
+	return window
 
 
 ## The opponent's end step: everything still in hand or open that would
@@ -7435,6 +7552,9 @@ func _end_of_their_turn(game: MtgGame) -> String:
 	var diamond := MIRAGE_TACTICS.lion_eye_action(game, self, Moment.SINK)
 	if diamond != "":
 		return diamond
+	var banked: String = MANA_STORES.bank(game, self)   # a storage land left standing banks again (mana_stores.gd)
+	if banked != "":
+		return banked
 	var sunk := _try_activate(game, Moment.SINK)
 	if sunk != "":
 		return sunk
@@ -8815,6 +8935,8 @@ func _damage_after_prevention(hitter: CardInstance, victim: CardInstance,
 				or victim.cur_prevent_combat_damage_taken \
 				or victim.cur_prevent_all_damage_taken:
 			return 0
+		if HUSH_READS.silenced(self, hitter):
+			return 0   # its combat damage prevented this turn (hush_reads.gd, hushes_combat_damage)
 	return maxi(hitter.cur_power + hitter_bonus.x, 0)
 
 
@@ -9158,7 +9280,11 @@ func _taps_into_execution(game: MtgGame, inst: CardInstance, defender: int) -> b
 ## cost of the crack-back matrix, exactly as [method _gaze_kills]'s is:
 ## [method _dies_to] is asked n x m times per declaration and nearly every
 ## creature in the pool has no activated ability at all.
-func _pump_reach(game: MtgGame, inst: CardInstance) -> Vector2i:
+## [param capped] false (AI campaign 2026-12-11, fread R2, [member
+## AiProfile.spends_their_mana]) drops the third cap only: the breath an
+## UNBLOCKED attacker puts into our face is not a kill-or-survive answer
+## (doomed_blocks.gd `face_reach`).
+func _pump_reach(game: MtgGame, inst: CardInstance, capped := true) -> Vector2i:
 	# ONE GATE, ONE STORY. Every reader of this reaches it through here,
 	# so the null cannot be moved by a caller that forgot its own check —
 	# and [method _dies_to] keeps one anyway, because it asks this once
@@ -9212,7 +9338,8 @@ func _pump_reach(game: MtgGame, inst: CardInstance) -> Vector2i:
 	if ability.max_per_turn > 0:
 		times = mini(times,
 			maxi(ability.max_per_turn - source.ability_uses_at(index), 0))
-	times = mini(times, _pump_cap(game, inst, bonus))
+	if capped:
+		times = mini(times, _pump_cap(game, inst, bonus))
 	return bonus * maxi(times, 0)
 
 
@@ -11995,6 +12122,7 @@ func _declare_attacks(game: MtgGame) -> String:
 	var defender := game.opponent_of(pid)
 	var candidates := _attack_candidates(game, defender)
 	var attackers := _attack_declaration(game, candidates, defender)
+	attackers = TEMPEST_IDLE.lured_attack(game, self, attackers, candidates, defender)   # a lure that makes the swing lethal (tempest_idle.gd)
 	attackers = COMBAT_READS.under_locks(game, self, attackers, defender)   # the one attack a body held tapped has (combat_reads.gd)
 	attackers = COMBAT_READS.reflect_attacks(game, self, attackers, defender)   # no attack whose own damage comes back lethal (combat_reads.gd)
 	# Mistake injection: a fumbling AI leaves a good attacker home.
@@ -12277,6 +12405,9 @@ func _studied_attack(game: MtgGame, candidates: Array[CardInstance],
 	for card in game.players[defender].battlefield:
 		if card.is_creature(): theirs.append(card)
 	if not _study_supported(game, mine, theirs, defender): return {}
+	# Their pumpers' breaths on their turn are the crack-back search's to read
+	# (campaign 2026-12-11, fplay P4): the flat study would grow them now too.
+	if not _crack_back_breaths(game, theirs).is_empty(): return {}
 	var model := _build_combat_model(game, mine, theirs, candidates, defender)
 	var study := AiCombatStudy.new(model)
 	study.budget = maxi(1, profile.combat_search_nodes)
@@ -12525,12 +12656,15 @@ func _search_hold_back_with(game: MtgGame, candidates: Array[CardInstance],
 		return chosen        # a capability the bottom of the ladder does not have
 	if chosen.is_empty():
 		return chosen
+	# THEIR BREATHS ON THEIR TURN (campaign 2026-12-11, fplay P4): what their
+	# pumpers add once every land of theirs has untapped ({} with the knob off).
+	var breaths := _crack_back_breaths(game, game.players[defender].battlefield)
 	var reach := 0
 	for inst in game.players[defender].battlefield:
 		if inst.is_creature() and not inst.has_keyword(Mtg.Keyword.DEFENDER) \
 				and not (profile.forecasts_tactics
 					and MIRAGE_TACTICS.phases_out_before_attacking(inst)):
-			reach += maxi(inst.cur_power, 0)
+			reach += maxi(inst.cur_power, 0) + int(breaths.get(inst.id, 0))
 	# Their phased-out creatures swing too: back at their untap step
 	# (Pack 8, forecasts_tactics).
 	var returning: Array[CardInstance] = []
@@ -12555,6 +12689,13 @@ func _search_hold_back_with(game: MtgGame, candidates: Array[CardInstance],
 		return chosen        # the move mask is a 64-bit int; keep it honest
 	var search := _build_combat_model_with(game, mine, theirs, candidates, defender, memo)
 	search.budget = profile.combat_search_nodes
+	if profile.breaths_in_crack_back:
+		for j in theirs.size():
+			search.d_pow[j] += int(breaths.get(theirs[j].id, 0))
+		search.no_block_line = true
+		for inst in candidates:
+			if chosen.has(inst.id) and inst.cur_must_be_blocked:
+				search.no_block_line = false   # a Lure: there is no unblocked line
 	var cohort_mask := 0
 	for i in mine.size():
 		if chosen.has(mine[i].id):
@@ -12566,6 +12707,62 @@ func _search_hold_back_with(game: MtgGame, candidates: Array[CardInstance],
 	for i in mine.size():
 		if (mask & (1 << i)) != 0:
 			out.append(mine[i].id)
+	return out
+
+
+## THEIR BREATHS ON THEIR TURN (campaign 2026-12-11, fplay P4;
+## [member AiProfile.breaths_in_crack_back]), `{instance id: power}` for the
+## creatures of [param theirs] that pump themselves for mana: the power each
+## can add when it swings back, with every mana source of theirs untapped
+## (they untap first) and the activations their colours pay for split among
+## their pumpers, as [method _pump_reach] splits one pool. Read under the
+## journal and put back; their hand is not read. [method _pump_reach] reads
+## the mana open NOW, for the fight in front of us — this is the next turn's.
+func _crack_back_breaths(game: MtgGame, theirs: Array) -> Dictionary:
+	var out := {}
+	if not profile.breaths_in_crack_back:
+		return out
+	var rows: Array = []
+	for inst: CardInstance in theirs:
+		if not inst.is_creature() or inst.controller_id == pid or inst.phased_out \
+				or (inst.cur_activated_abilities.is_empty() and inst.attachments.is_empty()):
+			continue
+		var best := _cheapest_pump_of(game, inst)
+		if not best.is_empty() and Vector2i(best["bonus"]).x > 0:
+			rows.append([inst, best])
+	if rows.is_empty():
+		return out
+	var who: int = (rows[0][0] as CardInstance).controller_id
+	var nested := game.undo_log != null
+	var mark := game.make_mark()
+	for perm in game.players[who].battlefield:
+		if perm.tapped:
+			game._rec(perm, &"tapped")
+			perm.tapped = false
+		if perm.summoning_sick:
+			game._rec(perm, &"summoning_sick")
+			perm.summoning_sick = false
+	var src := ManaPlanner.sources(game, who, {}, true, pid)
+	for row in rows:
+		var inst: CardInstance = row[0]
+		var best: Dictionary = row[1]
+		var source: CardInstance = best["source"]
+		var ability: ActivatedAbility = source.cur_activated_abilities[int(best["index"])]
+		var surcharge := _ability_extra(game, who, source, ability)
+		var payable := 0
+		var total: ManaCost = ability.cost
+		while payable < 20 and not ManaPlanner.plan_from(src, total,
+				surcharge * (payable + 1)).is_empty():
+			payable += 1
+			total = _combined_cost(total, ability.cost)
+		var times := payable / rows.size()
+		if ability.max_per_turn > 0:
+			times = mini(times, ability.max_per_turn)
+		if times > 0:
+			out[inst.id] = Vector2i(best["bonus"]).x * times
+	game.unmake_to(mark)
+	if not nested:
+		game.end_search()
 	return out
 
 
@@ -13322,6 +13519,7 @@ func _declare_blocks(game: MtgGame) -> String:
 	block_map = _block_choice_once_pumped(game, attackers, plan_free, used) \
 		if COMBAT_READS.breathes(profile) else _block_choice(game, attackers, plan_free, used)   # or the plain breath (combat_reads.gd)
 	block_map = URZA_CARDS.settle_companions(game, self, attackers, plan_free, block_map)   # Okk's companion (blocks_with_companions)
+	block_map = NEGATOR_READS.settle_blocks(game, self, attackers, plan_free, block_map)   # their Negator's toll (reads_negators)
 	var planned: Array = block_map.keys()   # who the passes below may drop (multi_blocks.gd)
 	# Mistake injection: drop one assignment — never the one that keeps us
 	# alive ([method _fumble_spares_block], campaign fix-ai-c).
@@ -13526,6 +13724,12 @@ func _block_choice(game: MtgGame, attackers: Array[CardInstance],
 			and _study_supported(game, free, attackers, game.opponent_of(pid)):
 		var model := _build_combat_model(game, free, attackers, [], game.opponent_of(pid))
 		for i in free.size(): model.a_free[i] = 1
+		# THE BODY THEIR TABLE SWEEPS ANYWAY (AI campaign 2026-12-11, fread
+		# R2, [member AiProfile.spends_their_mana]): lost on defence for
+		# nothing (doomed_blocks.gd).
+		if profile.spends_their_mana:
+			for i in free.size():
+				if DOOMED_BLOCKS.swept_anyway(game, self, free[i]): model.a_val[i] = 0.0
 		var study := AiCombatStudy.new(model)
 		study.ours_attacks = false
 		study.counterattack = false
@@ -13552,6 +13756,9 @@ func _block_choice(game: MtgGame, attackers: Array[CardInstance],
 	var me := game.players[pid]
 	var trial: Dictionary = {}
 	var through := _damage_after_value_blocks(game, attackers, free, shares, false, trial)
+	# THE PUMPED HIT (fread R2, [member AiProfile.spends_their_mana]): an
+	# unblocked attacker lands its breath too (doomed_blocks.gd).
+	through += DOOMED_BLOCKS.unblocked_reach(game, self, attackers, trial)
 	var desperate: bool = me.life - through <= profile.chump_threshold
 	var lethal_swing := through >= me.life
 	# THE NEXT SWING (campaign 2026-12-08, [member
@@ -14085,16 +14292,32 @@ func _best_block_for(game: MtgGame, attacker: CardInstance,
 	# 1.7) Safe block: the blocker lives through the hit and the hit was
 	#      worth stopping (two or more, or we are in the red). Not for a
 	#      trampler, whose surplus lands on us anyway.
+	var breath := DOOMED_BLOCKS.face_reach(game, self, attacker)   # fread R2
 	if attacker.cur_power >= 2 or desperate:
 		for blocker in legal:
 			if not tramples and not _dies_to(game, blocker, attacker, Vector2i.ZERO, grown):
 				return [blocker.id]
+	#      ...and (fread R2, [member AiProfile.spends_their_mana]) a hit the
+	#      breath their open mana puts into our face unblocked makes worth
+	#      stopping — a 0/1 Frozen Shade behind four Swamps is four — with a
+	#      body that lives through the printed hit, priced as the chump is
+	#      when their breath could kill it (doomed_blocks.gd).
+	elif attacker.cur_power + breath >= 2 and not tramples:
+		var spent: Array[int] = DOOMED_BLOCKS.breath_block(game, self, attacker, legal, breath, grown)
+		if not spent.is_empty():
+			return spent
 	# 1.9) A blocker of ours gone at end of turn anyway blocks for nothing
 	#      (combat_reads.gd `throwaway_block`; Waylay's Knights).
 	if profile.forecasts_tactics:
 		var thrown: Array[int] = COMBAT_READS.throwaway_block(game, self, attacker, legal)
 		if not thrown.is_empty():
 			return thrown
+	# 1.95) ...and so does one their table sweeps whenever they like
+	#      (fread R2, [member AiProfile.spends_their_mana]; doomed_blocks.gd).
+	if profile.spends_their_mana:
+		var doomed: Array[int] = DOOMED_BLOCKS.doomed_block(game, self, attacker, legal)
+		if not doomed.is_empty():
+			return doomed
 	# 2) Value trade: we both die, their creature was worth at least ours.
 	var trade_margin := _trade_margin(game)
 	for blocker in legal:
@@ -14137,7 +14360,7 @@ func _best_block_for(game: MtgGame, attacker: CardInstance,
 			if Evaluator.permanent_value(blocker, profile) < Evaluator.permanent_value(cheapest, profile):
 				cheapest = blocker
 		if not lethal_swing:
-			var stopped := attacker.cur_power
+			var stopped := attacker.cur_power + breath   # + its breath (fread R2)
 			if tramples:
 				stopped = mini(stopped,
 					_absorbed_by(game, cheapest, attacker, shares))
@@ -14180,6 +14403,8 @@ func _plan_taps(game: MtgGame, cost: ManaCost, x_value: int,
 	if not _lent_units.is_empty():   # the cast ranking's lent untaps (campaign 1210, ftricks T1)
 		return ManaPlanner.plan_from(ManaPlanner.sources(game, pid, excluded)
 			+ LAND_UNTAPS.rows(_lent_units), cost, x_value, usage_keys)
+	if profile.banks_mana and usage_keys.has("spell"):   # a spell's plan spends the store, the fewest counters (mana_stores.gd)
+		return MANA_STORES.spell_plan(game, self, cost, x_value, usage_keys, excluded)
 	return ManaPlanner.plan(game, pid, cost, x_value, usage_keys, excluded)
 
 
@@ -14448,6 +14673,8 @@ func _plan_and_pay(game: MtgGame, cost: ManaCost, extra := 0,
 		if _burn_kills(game, rows, ManaPlanner.plan_from(rows, cost, extra, usage_keys),
 				cost.mana_value() + extra):
 			return false
+	if profile.banks_mana and MANA_STORES.charged_store(game, pid):   # the fewest counters (mana_stores.gd)
+		return MANA_STORES.pay(game, self, cost, extra, usage_keys, excluded)
 	return ManaPlanner.plan_and_pay(game, pid, cost, extra, usage_keys, excluded)
 
 
@@ -15055,10 +15282,18 @@ func _pick_for_spec(game: MtgGame, source: CardInstance, spec: TargetSpec,
 			if harmful and not fragile and _escapes_on_demand(game, inst):
 				continue
 			# Don't waste damage — fixed or X — on what it can't kill.
+			# ...unless it costs them permanents (their Negator,
+			# negator_reads.gd, reads_negators): then the toll is its worth.
+			var toll := 0.0
 			if harmful and intent != null and intent.damage_at(x_value) > 0 \
-					and inst.is_creature() and not fragile \
-					and not _kills_by_damage(game, source, intent, inst, x_value):
-				continue
+					and inst.is_creature() and not fragile:
+				var killed := _kills_by_damage(game, source, intent, inst, x_value)
+				if not (intent.removes or intent.bounces):
+					toll = NEGATOR_READS.toll(game, self, intent.damage_at(x_value), inst, killed, source)
+				if not killed and toll <= 0.0:
+					continue
+				if not killed:
+					toll -= _victim_value(game, inst)   # it lives: only the toll is taken
 			# ...and don't waste a TAP on what it costs nothing to tap.
 			if intent != null and intent.is_tap_utility() \
 					and not _tap_denies_something(game, inst):
@@ -15098,7 +15333,7 @@ func _pick_for_spec(game: MtgGame, source: CardInstance, spec: TargetSpec,
 			# Their permanents by what taking them costs THEM (a Stone
 			# Rain on the only Swamp, not the fourth Mountain); ours by
 			# the flat board scale.
-			var value := _victim_value(game, inst) if harmful \
+			var value := _victim_value(game, inst) + toll if harmful \
 				else Evaluator.permanent_value(inst, profile)
 			if value > best_value:
 				best = inst
@@ -15998,6 +16233,9 @@ func answer_option(game: MtgGame, p_pid: int, prompt: String, options: Array[Str
 	if p_pid == pid and prompt == WISH_READS.PICK_PROMPT:
 		var wished: int = WISH_READS.answer(game, self, options)
 		if wished >= 0: return wished
+	if p_pid == pid:   # Flowstone Sculpture's counter or keyword, Mana Leech let go (tempest_idle.gd)
+		var sculpted: int = TEMPEST_IDLE.answer(game, self, prompt, options)
+		if sculpted >= 0: return sculpted
 	# THE VAULT'S QUESTION (2026-09-26, [member AiProfile.takes_the_turn]):
 	# "Skip this turn to untap X?" is put by the engine's turn-based hold
 	# ([method MtgGame._begin_turn]) with the 1997 one-in-five as its
@@ -16048,6 +16286,9 @@ func answer_option(game: MtgGame, p_pid: int, prompt: String, options: Array[Str
 	if p_pid == pid and profile.forecasts_tactics:   # which shield is spent, a weapon kept tapped (combat_reads.gd)
 		var read: int = COMBAT_READS.answer(game, self, prompt, options, hint)
 		if read >= 0: return read
+	if p_pid == pid and profile.banks_mana and prompt.begins_with("Untap "):   # a storage land banks or untaps (mana_stores.gd)
+		var stored: int = MANA_STORES.untap_answer(game, self, options)
+		if stored >= 0: return stored
 	return super(game, p_pid, prompt, options, hint)
 
 
@@ -16081,6 +16322,13 @@ func _damage_order_pick(game: MtgGame, options: Array[String], hint: int) -> int
 	var best := clampi(hint, 0, outcomes.size() - 1)
 	for i in outcomes.size():
 		if MtgGame.damage_order_better(outcomes[i], outcomes[best]):
+			best = i
+		# THE BIGGER BODY ON A TIE (campaign 2026-12-11, fplay P1;
+		# [member AiProfile.shields_heads]): a Rock Hydra's shields before
+		# its heads keep it a 3/3 where the hint leaves a 1/1 with shields
+		# that end at the cleanup.
+		elif profile.shields_heads and not MtgGame.damage_order_better(outcomes[best], outcomes[i]) \
+				and int(outcomes[i].get("toughness", 0)) > int(outcomes[best].get("toughness", 0)):
 			best = i
 	return best
 
@@ -16716,6 +16964,8 @@ func answer_card(game: MtgGame, p_pid: int, candidates: Array[CardInstance],
 		if not owns_plains: return null
 	var named: CardInstance = SPELL_TIMING.named_source(game, self, p_pid, candidates, asked)   # the source a shield was cast against (spell_timing.gd)
 	if named != null: return named
+	var fodder: CardInstance = URZA_ENGINES.fodder_pick(game, self, p_pid, candidates)   # the doomed body an outlet eats (urza_engines.gd)
+	if fodder != null: return fodder
 	# A "SOURCE OF YOUR CHOICE" (Pack 8's shields, the Circles): never a
 	# source that cannot deal damage — the audit saw Reflect Damage name a
 	# Mountain (mirage_tactics.gd `pick_damage_source`).

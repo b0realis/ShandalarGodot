@@ -48,6 +48,12 @@ extends GameTest
 func _ai(number: int, seat := 0) -> AiPlayer:
 	var profile := AiProfile.wizard()
 	profile.holds_x_burn = number
+	# THE NULL ARM IS THIS KNOB'S ALONE (AI campaign 2026-12-11): the Wizard's
+	# turn search finds the two-card chain on a creature by itself, which is
+	# what the null here pins the pilot NOT doing; at the rungs the hold rules
+	# the search's lines too (tests/ai/test_c1211a_fsearch_turn_search.gd).
+	if number == 0:
+		profile.turn_search_nodes = 0
 	var ai := AiPlayer.new(seat, profile)
 	g.set_agent(seat, ai)
 	return ai

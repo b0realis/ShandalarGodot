@@ -469,7 +469,8 @@ const RULES_REVISION := 6
 ## `damage_effects_fixed_order`. Nor does the tenth (2026-11-30,
 ## `modern_legend_rule`): every preset answers it OFF too. Nor does
 ## `no_window_after_combat_damage` (2026-12-10): every preset, the 1997 one
-## included, answers it OFF, so it joins no migration list.
+## included, answers it OFF, so it joins no migration list. Nor does
+## `shields_before_damage_effects` (2026-12-11), for the same reason.
 ##
 ## A file with no fork stored at all is not looked at: the built-in
 ## defaults apply and nothing is written now. But the marker goes into

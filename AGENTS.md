@@ -147,7 +147,8 @@ worker processes, `--packs 1,3|all|none`, `--profile-a/-b NAME[:knob=v]`,
 `modern_mana_burn`, the player's table, since 0.50.16), `--format
 unrestricted|wild|type1|type1.5|highlander`, `--group NAME` (one deck
 group of an expanded folder — `tournament` is the good decks), `--top N`,
-`--record losses|stalls|all` (`--record-max N`, default 50), `--out DIR`,
+`--record losses|stalls|all` (`--record-max N`, default 50),
+`--export-decisions DIR` (training records; see Decision models), `--out DIR`,
 `--resume OUT` (below). `--help` lists every switch; the tables it is read from are the
 parser's own, so the help is never behind the code.
 
@@ -155,7 +156,8 @@ Files in `--out` after exit 0: `report.txt` (= stdout), **`results.json`**,
 `matchups.csv`, `winrates.svg`, `turns.svg`, **`run.json`**; tournament
 adds `standings.csv` and `top.txt`; a sweep writes `report.txt`,
 **`sweep.json`**, `sweep.csv`, `games.csv`, `run.json` instead; with
-`--record`, a `records/` folder of game logs.
+`--record`, a `records/` folder of game logs; with `--export-decisions
+DIR`, one `.jsonl` file of decision records a game in DIR.
 
 `results.json`: `mode`, `games_per_matchup`, `seed`, `profile_a`,
 `profile_b`, `lives`, `ante`, `mulligan`, `rules`, `rule_overrides`,
@@ -163,8 +165,9 @@ adds `standings.csv` and `top.txt`; a sweep writes `report.txt`,
 `deck_b`, `games`, `a_wins`, `b_wins`, `stalled`, (`draws` when any),
 `winrate{low,mid,high}` (Wilson 95%), `winrate_on_play`,
 `winrate_on_draw`, `avg_turns`, `median_turns`. Present only when used:
-`best_of`/`sideboard`, `field`, `challenge`, and for a tournament
-`standings[]`, `gauntlet[]`, `rated:false`.
+`best_of`/`sideboard`, `field`, `challenge`,
+`decisions{dir,files,bytes,format,version}` (`--export-decisions`), and for
+a tournament `standings[]`, `gauntlet[]`, `rated:false`.
 
 `sweep.json`: `knob`, `values`, `null`, `games_per_arm`, `seed`,
 `matchups[]` and `control{}` each with `arms[]` (`value`, `null`,
@@ -1011,7 +1014,8 @@ release's console executable gets the switch itself); a path a tool writes —
 bare name is put there; `--elo-file` may also name the Lab's
 `decks/ratings.txt`), or the tool refuses with `kind: "path"` (since
 2026-11-10; raw deck switches in `argv` / `extra_args` are fenced like
-a named deck, and `user://` paths and `--worker` are refused); a deck a tool
+a named deck, `--export-decisions` like `--out` (2026-12-11), and
+`user://` paths and `--worker` are refused); a deck a tool
 names (`check_deck`, `lab`, `autodeck`'s `keep`, the referee's seats)
 passes as typed when the door will find it — an absolute path, a path
 under the checkout or under `decks/` — and a bare name that is a file or
@@ -1140,8 +1144,13 @@ accepted as the pick. In Python: `systemone_request(obs, menu)` and
 to a model's context length, or asking `score`/`noul` questions, is the
 model user's to take further. Training data for such a model is possible
 with `--trace` (every decision, its options and the pick, then the winner);
-a dataset export and Wizard teacher labels are an open, unbuilt request
-(ROADMAP, 0.50.13).
+a dataset with teacher labels comes from the Deck Lab:
+`--export-decisions DIR` (2026-12-11, `DeckLab/decision_export.gd`) writes
+one JSON line per decision a computer seat makes — its own view of the
+table, every legal option, its pick and the game's outcome for it, one
+`.jsonl` file a game with a header that documents every field — the Lab's
+own pilots (`--profile-a/-b`, the Wizard by default) as teachers. It
+reads only: a seeded run plays the same games with it on.
 
 ## Deck convert — `./tools/deck_convert.sh INPUT OUTPUT`
 
@@ -1157,7 +1166,7 @@ that would not write — the reason on stderr). No JSON envelope here yet.
 tool inside the game binary (what a release's `deck_lab.sh`,
 `auto_deck.sh`, `lab_query.sh` and `referee.sh` are), and
 `--verify-pack-1` … `--verify-pack-5`, `--verify-pack-8`,
-`--verify-pack-9` and `--verify-pack-10`; the LAN protocol is 34 at 0.70.27 (`SgProtocol.VERSION`;
+`--verify-pack-9` and `--verify-pack-10`; the LAN protocol is 37 since 2026-12-11 (36 at 0.70.32; `SgProtocol.VERSION`;
 `docs/sgmanalink-*.md`). Headless soaks and audits live under `tools/*.gd`
 (`./tools/duel_soak.sh --help`). `./run_tests.sh` is the gate:
 trust its exit code, not the printed tally.

@@ -71,8 +71,12 @@ extends RefCounted
 ## the `draw` command (no fields) a guest sends to draw one — and the table
 ## rules carry the new fork `no_window_after_combat_damage`. A 35 guest
 ## refused the view over the unknown key, so the version moved.
-const VERSION := 36
-const SUBPROTOCOL := "sgmanalink-local-v36"
+## 37 (2026-12-11, the AI campaign): the table rules and each seat's
+## `presentation.rules` carry the new fork `shields_before_damage_effects`
+## ("Shields before other damage effects"). A 36 guest refused the exact-key
+## table rules over the unknown key, so the version moved.
+const VERSION := 37
+const SUBPROTOCOL := "sgmanalink-local-v37"
 ## THE OPEN TABLE (2026-09-18): a table is hosted with a deck rule — "own"
 ## (everyone brings a deck) or "fixed" (the host's deck is dealt to both).
 const DECK_RULES := ["own", "fixed"]

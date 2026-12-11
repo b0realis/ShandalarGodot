@@ -26,6 +26,14 @@ of that hand: the computer's count of what you can pay — a blocking tax, a
 spell tax, the mana a counter must beat — takes only the Guides you have
 revealed, while the rules themselves still let you exile a hidden one.
 
+A spell you have cast is public too. The computer may remember the instant
+answers you have cast this duel, or in an earlier duel of the match — a
+Lightning Bolt, a Terror — and hedge a creature cast against them while
+your open mana could pay for one again: it prefers a creature that
+survives, and never refuses the cast on a guess. It remembers only what
+you cast, never what you hold (`reads_shown_answers`, built 2026-12-11 and
+off in every preset: measured a wash).
+
 The game's existing **card-naming menus** use registered decklists for both
 human and computer players. That shared naming rule is not a peek into the
 current hand. Naming hints count permitted information and leave unseen
@@ -55,6 +63,14 @@ constant. Observations, evaluation, targets, X values, combat choices and
 saved-plan reuse must remain unchanged. Public changes and actual reveals
 must be able to change the answer. Tests also check that speculative study
 leaves the real game and its random stream untouched.
+
+The Wizard's search of its own main phase (2026-12-11) plays its candidate
+lines on the engine's undo journal with you passing, answers any question
+put to you with a plain agent rather than your seat's pilot, and runs on
+its own random stream seeded from public facts. A line during which any
+hidden card is shown to it — Word of Command looking at your hand — is
+dropped rather than scored (`MtgGame._probe_reveals`), so a look a spell
+grants inside the search never decides the real move.
 
 The computer submits plays through the same rules APIs as the human player.
 The rules engine can refuse its casts, payments, attacks and blocks too.

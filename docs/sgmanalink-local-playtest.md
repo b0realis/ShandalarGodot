@@ -1,7 +1,7 @@
 # SGManalink LAN playtest
 
 Development source: `main`, version **0.50.37** (2026-10-27: now 0.50.61,
-protocol 30; 2026-11-06: 0.70.0, protocol 31; 2026-11-17: protocol 32; 2026-11-30: protocol 33, a seat's own `mana_mark` op and `presentation.mana_marks`; 2026-12-08: 0.70.27, protocol 34, a waiting cast paid by hand: `submit`'s optional `hand`, the `spend` op and `presentation.draft.aside`; 2026-12-09: protocol 35, a declaring seat's companion rules, `presentation.companions`, so a lone Okk is refused on the guest's screen). A desktop LAN full-pool duel
+protocol 30; 2026-11-06: 0.70.0, protocol 31; 2026-11-17: protocol 32; 2026-11-30: protocol 33, a seat's own `mana_mark` op and `presentation.mana_marks`; 2026-12-08: 0.70.27, protocol 34, a waiting cast paid by hand: `submit`'s optional `hand`, the `spend` op and `presentation.draft.aside`; 2026-12-09: protocol 35, a declaring seat's companion rules, `presentation.companions`, so a lone Okk is refused on the guest's screen; 2026-12-10: protocol 36, 0.70.32, the 1997 potential draws, `presentation.players[i].potential_draws` and the `draw` op, and the table rules' `no_window_after_combat_damage`; 2026-12-11: protocol 37, the table rules' `shields_before_damage_effects`). A desktop LAN full-pool duel
 milestone, not the public Internet release. No Nakama, account service, central
 directory or MElo is required. Offline duels, hotseat, demonstration and Deck
 Builder retain their existing code paths.
@@ -31,7 +31,7 @@ The offline AI-versus-AI demo by itself does not test LAN networking.
 ## Two computers on the same network
 
 Use matching **0.50.37 development builds** (2026-10-27: matching builds of
-the same version, protocol 30; 0.70.0 uses protocol 31, later builds 32, 0.70.18 as folded on 2026-11-30 33, and 0.70.27 34) and enabled packs on both computers. The older
+the same version, protocol 30; 0.70.0 uses protocol 31, later builds 32, 0.70.18 as folded on 2026-11-30 33, 0.70.27 34, 0.70.32 36, and builds since 2026-12-11 37) and enabled packs on both computers. The older
 0.20.0 release does not contain this LAN milestone.
 
 1. Open the main-menu globe on both computers. In **Identity**, enter a name

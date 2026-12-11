@@ -75,6 +75,25 @@ var wakes_idle_cards := false
 ## (Slivers A v B -1.1 +- 4.9, B v A +0.5 +- 4.9 points, 800 games an arm).
 var weighs_sliver_lords := false
 
+## THE TEMPEST CARDS PLAYED PLAINLY (AI campaign 2026-12-11, ftmp;
+## engine/ai/tempest_idle.gd): the Tempest names the idle cards left, with
+## Mana Leech and Carrion Beetles — a pump or a +1/+1 counter paid with a
+## card once blocks are known (Vampire Hounds, Skyshroud Vampire, Canyon
+## Drake, Flowstone Sculpture, Amok), the counter from a spare land at the
+## mana sink, Mind Over Matter tapping the blocker in the way of the attack,
+## Volrath's Dungeon fed with spare lands (and the opponent's paid off), Mana
+## Leech holding their scarcest land, Carrion Beetles at their end step,
+## and Tempting Licid's lure hung and attacked with for lethal; from the
+## same 2026-10 list, Crazed Armodon's pump and Mogg Cannon's flight for
+## lethal. Off, the pilot plays them exactly as before. Public board, their
+## hand's size and our own hand only. On in every preset: four Tempest decks
+## against the five starters, Wizard against Wizard, 200 games a pairing an
+## arm, every one of the 20 deltas 0.0 to +3.5 points (none worse); of the
+## 606 games the switch changed, 67 won and 8 lost. Magician (black, green)
+## -0.5 to +1.0, 13 won and 5 lost; Apprentice (green) a wash, 1 and 1 —
+## on there too, a lethal lure left unhung being a malfunction.
+var wakes_tempest_cards := false
+
 ## THE URZA BLOCK'S CARDS PLAYED POORLY (AI campaign 2026-12-10, fcards2;
 ## engine/ai/urza_cards.gd). One switch per card, each measured on its own.
 ## Off, the pilot plays each card exactly as before.
@@ -121,6 +140,46 @@ var holds_empty_discards := false
 ## Magician (inside one game of nothing); of the games it changed, 14 won
 ## and 4 lost (both rungs).
 var weighs_gifts := false
+
+## THE PREVENTION ABILITIES (AI campaign 2026-12-11, furza U1;
+## engine/ai/hush_reads.gd): an activated ability whose one effect prevents
+## the combat damage target creature deals this turn (Lady Evangela, Horn of
+## Deafening, Safeguard, Songstitcher, Benalish Missionary, Resistance
+## Fighter, Gossamer Chains — read by shape) was never activated. On: after
+## blocks, on the opponent's creature in the combat whose damage costs us the
+## most, the activation tried on the engine's own forecast; before blocks, in
+## their attack, on an attacker a blocker of ours kills and dies to (hushed,
+## it is blocked for nothing). The block and attack predicates read a hushed
+## creature as dealing nothing ([method AiPlayer._damage_after_prevention]).
+## Off, none of it.
+var hushes_combat_damage := false
+
+## PHYREXIAN NEGATOR'S DRAWBACK (AI campaign 2026-12-11, furza U2;
+## engine/ai/negator_reads.gd): "Whenever this creature is dealt damage,
+## sacrifice that many permanents", read by its line. On: damage aimed at
+## their Negator is worth the permanents they sacrifice for it (a ping is a
+## permanent, a Bolt three) in the burn and ping target pickers; a free body
+## of ours blocks their attacking Negator when its toll and the trample it
+## stops outweigh the body. Off, none of it.
+var reads_negators := false
+
+## OUR OWN NEGATOR UNDER THEIR GUNS (the same campaign, U2;
+## NegatorReads.hold): our Phyrexian Negator held in hand while the opponent
+## controls a repeatable damage ability that reaches it. Its own switch
+## because it is the one reading here that holds a card back. OFF in every
+## preset: a wash against Mountain Artillery's guns read by a toll-reading
+## opponent (Negator Black 34.0% -> 34.3%, 300 games an arm, seed 121108).
+var holds_negators := false
+
+## THE URZA BLOCK'S ACTIVATIONS NEVER USED (AI campaign 2026-12-11, furza
+## U3; engine/ai/urza_engines.gd, hush_reads.gd): Goblin Welder swaps our
+## cheapest artifact for the best artifact card in our graveyard, or their
+## best for the worst in theirs; Soul Sculptor takes their creature out of a
+## declared combat when the forecast pays; a creature of ours that their
+## spell on the stack kills is fed to an outlet that pays by its power
+## (Greater Good's cards, Bloodshot Cyclops's shot) instead of dying for
+## nothing. Off, none of it.
+var wakes_urza_engines := false
 
 ## Probability in [0, 1] that an intended action degrades — a cast skipped,
 ## an attacker left home, a block dropped. Rolled on MtgGame.rng, so a
@@ -1087,6 +1146,52 @@ var casts_keyword_tricks := false
 ## alone a wash (+0.1). Magician, Sorcerer and Wizard; the Apprentice was
 ## not measured.
 var untaps_lands_for_mana := false
+## THE MANA KEPT FOR LATER (AI campaign 2026-12-11, fmana M1;
+## [code]engine/ai/mana_stores.gd[/code]): does this profile bank mana in
+## a mana battery or a storage land and spend the store on spells? Before,
+## no battery was ever charged, a charged one was tapped as a plain {1}
+## that spent every counter (the rest floated), and a storage land banked
+## two counters on the engine's hint, untapped and sat. On: a battery is
+## charged with mana nothing else wants at the opponent's end step (a
+## pilot that never acts there, in its second main phase); a spell's plan
+## counts a battery's counters and every payment spends the fewest
+## counters that let the rest pay (more only to leave a land for the next
+## card this main phase). Off, none of it. The storage lands are
+## [member banks_storage]'s. MEASURED (seed 11, a Battery Red test deck —
+## four Red Mana Batteries — against the five starters, 100 games a pair,
+## same-seed pairs): Wizard 47.2% -> 49.6%, 12 games flipped to a win and
+## none to a loss of 500 (the 1997 rules: 47.8% -> 50.0%, 11 against 0);
+## Magician 48.8% -> 51.0%, 16 against 5; Apprentice a wash, 59.8% -> 59.6%,
+## 7 against 8. On in every preset: a battery never charged is a card that
+## never does its work. The Sorcerer was not measured on its own.
+var banks_mana := false
+## THE STORAGE LANDS BANKED (the same campaign, fmana M1; Fallen Empires'
+## Bottomless Vault, Dwarven Hold, Hollow Trees, Icatian Store, Sand Silos):
+## does this profile, beside [member banks_mana], untap a storage land at the
+## engine's two counters only when the hand can spend its stock this turn
+## (banking otherwise), tap one left standing at their end step for nothing
+## so it banks again, and spend the fewest of its counters? Off, the land
+## follows the engine's hint (bank below two counters, untap at two) and a
+## payment spends every counter, as before. MEASURED (seed 11, a Hold Red
+## test deck — four Dwarven Holds — against the five starters, 100 games a
+## pair, Wizard): 46.2% -> 45.0%, 7 games flipped to a win against 13 (a
+## first cut that untapped only for a single card the stock cast: 43.0%, 17
+## against 33). The hint's own banking was already sound: OFF in every
+## preset.
+var banks_storage := false
+## NORTH STAR (the same campaign, fmana M2): does this profile activate
+## North Star ("{4}, {T}: for one spell this turn, you may spend mana as
+## though it were mana of any type") for a card of our hand that only the
+## charge pays, when that card is worth the four mana — before the cast
+## ranking when it beats every card the plain mana pays, else once nothing
+## plain is cast? Before, it was never activated. Off, never. MEASURED
+## (seed 11, a Star Green test deck — Big Green's core, three North Stars,
+## six off-color bombs — against the five starters, 100 games a pair): Wizard
+## 8.8% -> 10.4%, 8 games flipped to a win and none to a loss (the 1997
+## rules: 9.0% -> 10.2%, 6 against 0); Magician 11.6% -> 11.8%, 1 against 0;
+## Apprentice 19.4% -> 20.0%, 3 against 0. On in every preset (the Sorcerer
+## was not measured on its own).
+var activates_north_star := false
 ## THE SORCERY KEYWORD PUMPS (campaign 1210, ftricks T2): does this profile
 ## cast a sorcery that grants a keyword to a creature (Angelic Blessing,
 ## Cloak of Feathers, Fit of Rage, Wind Sail) only for the attack it
@@ -1391,6 +1496,30 @@ var reads_lethal_x := false
 ## [method Evaluator.position_score]'s own terms per candidate
 ## (`docs/forge/casting.md` §6.4).
 var checks_before_casting := false
+
+## THE ANSWER THEY HAVE SHOWN, BEHIND THE MANA THEY HAVE OPEN (AI campaign
+## 2026-12-11, fread R1; ledger duel-039; the casting note P8's second
+## clause, never built as a veto): does this profile price a creature cast
+## down when an instant-speed answer the opponent has CAST in this duel (or
+## in a match's earlier duels) would take it as it arrives and their open
+## mana pays for that answer (engine/ai/shown_answers.gd)? Half of what the
+## trade would lose, never more than half of the cast's value — so a
+## survivor of the same worth goes first and a fragile creature alone is
+## still cast. Public information only (docs/fair-play.md: open mana is a
+## public threat, not proof): what was cast, and their untapped sources;
+## never their hand. Nothing shown, no hedge. OFF in every preset: a wash
+## at the Sorcerer and the Wizard (White Knights and Big Green against
+## Mountain Artillery, Black-Red Raiders and Blue Skies, 200 games a pairing
+## an arm: 84 of 2400 games changed, 6 flipped to a win against 3).
+var reads_shown_answers := false
+
+## ...and HOLD such a creature one turn when casting it now buys nothing
+## (fread R1): no haste, no arrival trigger, not in danger — on our own
+## turn and once per card, so it is never held twice. OFF in every preset:
+## it LOSES at the Wizard (-1.8 and -3.2 +- 5.6 on the decks above; 13
+## games flipped to a win against 43) — the tempo of a creature held a turn
+## costs more than the Bolt it dodges.
+var holds_for_shown_answers := false
 ## SAFE BLOCK, THEN FINISH IT (2026-09-10): once the block ladder has put
 ## a body in front of an attacker and the attacker LIVED, does this
 ## profile come back with a second body that finishes it?
@@ -1446,6 +1575,23 @@ var checks_before_casting := false
 ## AiPlayer._dies_to], [method AiPlayer._shieldable] — is one the ladder
 ## above it already asks.
 var reinforces_blocks := false
+
+## THIS BODY DIES EITHER WAY, SO SPEND THEIR MANA, NOT MY LIFE (AI campaign
+## 2026-12-11, fread R2; ledger duel-041): the block option between the
+## safe block and the chump (engine/ai/doomed_blocks.gd). Their attacker's
+## BREATH is counted as the damage it lands unblocked — by the panic line,
+## by the safe block's "worth stopping" (a 0/1 Frozen Shade behind four
+## Swamps is a four-point hit, so a body that lives through its printed hit
+## stands in front of it and makes them spend the mana) and by the chump's
+## price; it needs [member reads_pumps] to see a breath at all. And a body
+## of ours their table's repeatable "damage to each creature" (Pestilence)
+## kills whenever they like blocks for nothing, in the ladder and in the
+## combat study. Public information only: their battlefield and their
+## untapped mana sources. OFF in every preset: a wash at the Wizard (Big
+## Green and White Knights against Vampire Lord, Warlock, Centaur Shaman,
+## Lord of Fate and Nether Fiend, 200 games a pairing an arm: -0.3 +- 3.6
+## and +0.2 +- 3.0; 8 games flipped to a win against 9).
+var spends_their_mana := false
 
 ## ONE BODY ON TWO ATTACKERS (campaign 2026-12-09; CR 509.1b): a body an
 ## effect lets block more than one attacker — Two-Headed Giant of Foriys,
@@ -2007,6 +2153,25 @@ var plays_combos := false
 ## else.
 var combo_search_nodes := 0
 
+## THE TURN SEARCH (AI campaign 2026-12-11, fsearch; engine/ai/turn_search.gd):
+## the NODE budget of a search of our own main phase — the casts the ranking
+## would make (and the activation it would make) tried first in turn on the
+## search journal, each line played on by the pilot's own heuristic and scored
+## by the position it ends in (plus, in the first main phase, the attack the
+## combat study finds there); the move whose line ends best is made. One node
+## is one engine action with the stack settled behind it. A count, never a
+## clock (a fuse abandons a pathological search). 0 is off: the ranking's own
+## pick, exactly as before. In the first main phase it also tries the removal
+## instant the ranking holds for their turn on the creatures that could block,
+## credited back what the instant does on its own, so it is cast now only for
+## the attack it opens. 48 at the Wizard, 0 below (not measured there):
+## Wizard v Wizard over the five starters, 100 games a pairing an arm, the
+## knob on seat A, seed 90000 — +2.5 points (52.1% v 49.6%, 2,000 games an
+## arm; of the 959 games it changed 104 won, 54 lost); every deck but White
+## Knights (-0.5) ahead, Mountain Artillery +6.2. Under the 1997 rules a
+## wash (-0.1 over 720 games). Every control PASS, no stall.
+var turn_search_nodes := 0
+
 
 ## THE CLOSER HELD UNTIL THE BOARD IS LOCKED — the finisher rule of
 ## docs/ROADMAP.md's "THE DECK, THIRD PASS" §6, built whole and shipping
@@ -2205,6 +2370,23 @@ var swaps_life := false
 ## AiPlayer._turn_is_dead]). Sorcerer and Wizard.
 var takes_the_turn := false
 
+## THE EXTRA TURN PRICED BELOW THE WIZARD (AI campaign 2026-12-11, fread
+## R3; ledger duel-040): does this profile price an extra-turn SPELL (Time
+## Walk, Time Warp, Temporal Manipulation) as the turn it buys — the draw,
+## the land drop and the attack again ([method AiPlayer._extra_turn_value])
+## — rather than for its printed worth? Until now only [member runs_loops]
+## (the Wizard) did, together with the loop's two other readings (a wheel's
+## swing, the returner's premium), which stay that switch's. On, the arm
+## also AIMS a targeted extra turn at its own seat: Time Warp came out of it
+## with no target and was never cast. A turn that ends in our own loss
+## (Final Fortune) keeps its own role reading (portal_tactics.gd).
+## On at the Magician, the Sorcerer and the Wizard: Walk Skies (Blue Skies
+## with four Time Walks) against the five starters, 400 games a pairing an
+## arm (seed 1211; the Sorcerer also seed 2211) — Magician +0.3 +- 3.0, 8
+## games flipped to a win against 1; Sorcerer +0.2 and +0.3 +- 2.9, 13
+## against 4. Off at the Apprentice.
+var prices_extra_turns := false
+
 ## THE NEXT SWING (campaign 2026-12-08; the owner: "if computer is
 ## approaching life that is sum of potential attackers, ai should try to
 ## block!"): the life this combat leaves us is set against the power their
@@ -2218,6 +2400,43 @@ var takes_the_turn := false
 ## EVERY profile — surviving the next swing is basic play, not a layer of
 ## strength; a knob only so the Deck Lab can run the null.
 var minds_the_next_swing := false
+
+## THE WEAKNESSES SEEN IN PLAY (AI campaign 2026-12-11, fplay; docs/ROADMAP.md,
+## 0.70.18 "Left" and the 2026-11-30 player report). One switch per item.
+##
+## ROCK HYDRA'S SHIELD (engine/ai/head_shields.gd): a body whose damage eats
+## its counters buys its own "prevent the next 1 damage" shield, one at a
+## time, when the declared combat or their damage spell would take a head or
+## the body, and the CR 616.1 order question keeps the bigger body on a tie
+## (the shields before the heads; [method AiPlayer._damage_order_pick]).
+## Under the 1997 fixed order the heads go first and it buys none, unless
+## the table plays `RulesOptions.shields_before_damage_effects`. Off, the
+## {R} is never used, as before.
+var shields_heads := false
+
+## WORD OF COMMAND, THE LAST ANSWER (spell_timing.gd `command_last`): their
+## spell on the stack or the declared combat about to kill us, by the
+## table's own forecast, and every other answer declined — the command goes
+## into their hidden hand (they hold a card and have open mana, both
+## public). A hidden hand is otherwise still kept for their upkeep. Off, as
+## before.
+var commands_last_answer := false
+
+## THE PLAN'S BREATHS BEFORE THE SPELLS ([method AiPlayer._respond_action]):
+## in a declared combat with the stack empty, the breaths a block or an
+## attack was declared on ([method AiPlayer._combat_planned_pumps]) are
+## bought before any spell arm may spend their mana. Off, the spell arms
+## run first, as before.
+var pumps_before_spells := false
+
+## PUMPING BODIES IN THE CRACK-BACK ([method AiPlayer._search_hold_back_with],
+## [member CombatSearch.no_block_line]): the crack-back search counts what
+## their pumpers can add on their turn (every mana source of theirs
+## untapped, the pool split among them) and reads the defender's other
+## answer to our attack — no block at all — where it kills us on the swing
+## back. Read only where the crack-back is searched ([member
+## combat_search_nodes]). Off, as before.
+var breaths_in_crack_back := false
 
 
 func _init(p_name := "Custom", p_mistakes := 0.0, p_aggression := 0.5,
@@ -2310,12 +2529,20 @@ static func apprentice() -> AiProfile:
 	profile.uses_tactical_effects = true
 	profile.forecasts_tactics = true
 	profile.wakes_idle_cards = true
+	profile.banks_mana = true             # measured: see [member banks_mana]
+	profile.activates_north_star = true   # measured: see [member activates_north_star]
+	profile.wakes_tempest_cards = true   # measured: see [member wakes_tempest_cards]
 	profile.fends_combat_damage = true   # measured: see [member fends_combat_damage]
 	profile.blocks_with_companions = true
 	profile.splits_prevention = true
 	profile.weighs_gifts = true
 	profile.breathes_plainly = true
 	profile.minds_the_next_swing = true
+	profile.shields_heads = true
+	profile.pumps_before_spells = true
+	profile.hushes_combat_damage = true
+	profile.reads_negators = true
+	profile.wakes_urza_engines = true
 	return profile
 
 ## Second difficulty: reactive play switches on, but the high counter
@@ -2328,6 +2555,7 @@ static func magician() -> AiProfile:
 	profile.uses_tactical_effects = true
 	profile.forecasts_tactics = true
 	profile.wakes_idle_cards = true
+	profile.wakes_tempest_cards = true   # measured: see [member wakes_tempest_cards]
 	profile.fends_combat_damage = true   # measured: see [member fends_combat_damage]
 	profile.blocks_with_companions = true
 	profile.splits_prevention = true
@@ -2335,11 +2563,20 @@ static func magician() -> AiProfile:
 	profile.ranks_counters = true
 	profile.prices_threats = true
 	profile.untaps_lands_for_mana = true   # measured: see [member untaps_lands_for_mana]
+	profile.banks_mana = true             # measured: see [member banks_mana]
+	profile.activates_north_star = true   # measured: see [member activates_north_star]
 	profile.times_sorcery_pumps = true     # measured: see [member times_sorcery_pumps]
 	profile.plays_combos = true   # the catalogue's loops; it searches for none
 	profile.breathes_plainly = true
 	profile.minds_the_next_swing = true
 	profile.answers_dooms = true   # measured: see [member answers_dooms]
+	profile.shields_heads = true
+	profile.commands_last_answer = true
+	profile.pumps_before_spells = true
+	profile.prices_extra_turns = true   # measured: see [member prices_extra_turns]
+	profile.hushes_combat_damage = true
+	profile.reads_negators = true
+	profile.wakes_urza_engines = true
 	return profile
 
 ## Third difficulty: rarely fumbles, plays a balanced game.
@@ -2357,6 +2594,7 @@ static func sorcerer() -> AiProfile:
 	profile.uses_tactical_effects = true
 	profile.forecasts_tactics = true
 	profile.wakes_idle_cards = true
+	profile.wakes_tempest_cards = true   # measured: see [member wakes_tempest_cards]
 	profile.fends_combat_damage = true   # measured: see [member fends_combat_damage]
 	profile.blocks_with_companions = true
 	profile.splits_prevention = true
@@ -2366,6 +2604,8 @@ static func sorcerer() -> AiProfile:
 	profile.prices_threats = true
 	profile.casts_keyword_tricks = true
 	profile.untaps_lands_for_mana = true
+	profile.banks_mana = true             # measured: see [member banks_mana]
+	profile.activates_north_star = true   # measured: see [member activates_north_star]
 	profile.times_sorcery_pumps = true
 	profile.reads_gaze = true
 	profile.reads_manlands = true
@@ -2392,6 +2632,14 @@ static func sorcerer() -> AiProfile:
 	profile.combo_search_nodes = 32
 	profile.minds_the_next_swing = true
 	profile.answers_dooms = true
+	profile.shields_heads = true
+	profile.commands_last_answer = true
+	profile.pumps_before_spells = true
+	profile.breaths_in_crack_back = true
+	profile.prices_extra_turns = true   # measured: see [member prices_extra_turns]
+	profile.hushes_combat_damage = true
+	profile.reads_negators = true
+	profile.wakes_urza_engines = true
 	return profile
 
 ## Top difficulty: no mistakes at all — it plays the same decision code as
@@ -2405,6 +2653,7 @@ static func wizard() -> AiProfile:
 	profile.uses_tactical_effects = true
 	profile.forecasts_tactics = true
 	profile.wakes_idle_cards = true
+	profile.wakes_tempest_cards = true   # measured: see [member wakes_tempest_cards]
 	profile.fends_combat_damage = true   # measured: see [member fends_combat_damage]
 	profile.blocks_with_companions = true
 	profile.splits_prevention = true
@@ -2414,6 +2663,8 @@ static func wizard() -> AiProfile:
 	profile.prices_threats = true
 	profile.casts_keyword_tricks = true
 	profile.untaps_lands_for_mana = true
+	profile.banks_mana = true             # measured: see [member banks_mana]
+	profile.activates_north_star = true   # measured: see [member activates_north_star]
 	profile.times_sorcery_pumps = true
 	profile.reads_gaze = true
 	profile.reads_manlands = true
@@ -2443,6 +2694,15 @@ static func wizard() -> AiProfile:
 	profile.combo_search_nodes = 64
 	profile.minds_the_next_swing = true
 	profile.answers_dooms = true
+	profile.shields_heads = true
+	profile.commands_last_answer = true
+	profile.pumps_before_spells = true
+	profile.breaths_in_crack_back = true
+	profile.prices_extra_turns = true   # measured: see [member prices_extra_turns]
+	profile.hushes_combat_damage = true
+	profile.reads_negators = true
+	profile.wakes_urza_engines = true
+	profile.turn_search_nodes = 48   # measured: see [member turn_search_nodes]
 	return profile
 
 

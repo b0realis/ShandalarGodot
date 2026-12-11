@@ -89,6 +89,10 @@ func test_null_arm_casts_the_ankh_as_before() -> void:
 
 func test_the_ankh_deck_casts_its_ankh_early() -> void:
 	var ai := _ai()
+	# The tolls reading alone (AI campaign 2026-12-11): the Wizard's turn
+	# search, the Ankh and the Atog tied on the ranking, takes the Atog's
+	# body over the Ankh's future tolls, which its leaf cannot see.
+	ai.profile.turn_search_nodes = 0
 	var names: Array[String] = []
 	for row in [["Atog", 4], ["Serendib Efreet", 4], ["Lightning Bolt", 4],
 			["Chain Lightning", 4], ["Black Vise", 4], ["Ankh of Mishra", 4],

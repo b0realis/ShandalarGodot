@@ -29,6 +29,9 @@ func after_each() -> void:
 
 func _cast_with(profile: AiProfile) -> Array:
 	profile.mistake_chance = 0.0
+	# The action planner's own bills (AI campaign 2026-12-11): the Wizard's
+	# turn search asks the ranking again for every line it tries.
+	profile.turn_search_nodes = 0
 	var ai := CountingAi.new(0, profile)
 	g.set_agent(0, ai)
 	for i in 15:

@@ -695,6 +695,13 @@ var awaiting_choice: PlayerChoice = null
 var _probing := false
 ## Presentation-only scratch during preflight, not rules state or an AI input.
 var _probe_information: Array = []
+## How many hidden cards a probe or a search has been SHOWN ([method
+## reveal_information] while [member _probing]) — journaled, so a search
+## reads it before it unmakes and the game never keeps it. The turn search
+## (engine/ai/turn_search.gd, AI campaign 2026-12-11) drops a line that saw
+## any: its outcome would hang on a hand or a library the seat may not read
+## before the card that shows it resolves (Word of Command).
+var _probe_reveals := 0
 ## True while [method forecast_damage] runs (the bug campaign c12, h3-2).
 ## The forecast reads the PUBLIC board, so a face-down Illusionary Mask
 ## creature stays the nameless 2/2 everyone sees: [method turn_face_up]
@@ -4159,6 +4166,9 @@ func cast_spell(pid: int, inst: CardInstance, targets: Array = [], x_value := 0,
 	# goes on ABOVE it (see [member _waiting_triggers]).
 	_freeze_stack()
 	if wildcard:
+		# Journaled (campaign 2026-12-11): a look-ahead that casts with the
+		# charge gives it back when it is undone.
+		_rec(players[pid], &"any_color_spells")
 		players[pid].any_color_spells -= 1
 		log_line("%s spends mana as though it were any type (North Star)"
 			% players[pid].player_name)
@@ -6942,6 +6952,46 @@ func _creature_damage_gates(packet: DamagePacket, inst: CardInstance,
 	for gate in candidates:
 		if _creature_damage_gate_applies(packet, inst, gate):
 			out.append(gate)
+	if rules.damage_effects_fixed_order and rules.shields_before_damage_effects:
+		return _shields_first(out)
+	return out
+
+
+## The gates that make a creature or its side PAY for damage a shield could
+## stop: its counters (Rock Hydra), the life its owner or controller gives in
+## its place (Personal Incarnation, Jade Monolith, Blood of the Martyr), the
+## creature that takes it instead.
+const _PAID_GATES := [&"martyr", &"counters", &"monolith", &"incarnation", &"creature_redirect"]
+
+## [member RulesOptions.shields_before_damage_effects] (AI campaign
+## 2026-12-11, fplay): under the fixed order, [param gates] with the
+## creature's prevention pools moved to just before the first gate that
+## makes it pay ([constant _PAID_GATES]) — the 1997 damage prevention step,
+## where a shield was spent before the damage was dealt. A list with no such
+## gate, or no pool, is handed back as it is.
+static func _shields_first(gates: Array[Dictionary]) -> Array[Dictionary]:
+	var at := -1
+	for i in gates.size():
+		if _PAID_GATES.has(StringName(gates[i]["kind"])):
+			at = i
+			break
+	if at < 0:
+		return gates
+	var shields: Array[Dictionary] = []
+	var rest: Array[Dictionary] = []
+	for i in range(at, gates.size()):
+		var kind := StringName(gates[i]["kind"])
+		if kind == &"pool" or kind == &"tracked_pool":
+			shields.append(gates[i])
+		else:
+			rest.append(gates[i])
+	if shields.is_empty():
+		return gates
+	var out: Array[Dictionary] = []
+	for i in at:
+		out.append(gates[i])
+	out.append_array(shields)
+	out.append_array(rest)
 	return out
 
 
@@ -17666,6 +17716,8 @@ func record_choice(choice: PlayerChoice, seat_wanted_it := false) -> void:
 func reveal_information(viewer: int, title: String, names: Array) -> void:
 	if viewer not in [-1, 0, 1]: return
 	if _probing:
+		_rec(self, &"_probe_reveals")
+		_probe_reveals += 1
 		_probe_information.append({"viewer": viewer, "title": title, "cards": names.duplicate()})
 	else:
 		information_revealed.emit(viewer, title, names.duplicate())
@@ -22688,7 +22740,7 @@ func damage_order_question() -> Dictionary:
 
 ## THE LOOK-AHEAD FOR THE CR 616.1 QUESTION being put right now (see
 ## [method damage_order_question]; `[]` when none): for each line, in the
-## order offered, `{pick, label, damage, gone}` — the damage that would
+## order offered, `{pick, label, damage, gone, toughness}` — the damage that would
 ## finally land on the AFFECTED player or creature if that effect were
 ## applied first and every later question were answered as well as it can
 ## be ([method damage_order_better]: the creature kept on the battlefield
@@ -22714,7 +22766,10 @@ func damage_order_question() -> Dictionary:
 ## it costs is limited ([method damage_life_loss]). Life gained on the way (Reverse
 ## Damage) is not damage and is not netted. A creature that leaves the
 ## battlefield during the walk (Rock Hydra shedding its last counter) is
-## `gone`, with 0 damage.
+## `gone`, with 0 damage. `toughness` is a creature's toughness after the
+## walk (0 for a player, or a creature gone): a Rock Hydra that kept its
+## heads against one that spent its shields (campaign 2026-12-11, fplay P1;
+## read by the computer's tie-break, [member AiProfile.shields_heads]).
 func damage_order_outcomes() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var question := _c2o_question
@@ -22726,7 +22781,8 @@ func damage_order_outcomes() -> Array[Dictionary]:
 	for i in labels.size():
 		var best := _c2o_best(question, [i], budget)
 		out.append({"pick": i, "label": String(labels[i]),
-			"damage": int(best["damage"]), "gone": bool(best["gone"])})
+			"damage": int(best["damage"]), "gone": bool(best["gone"]),
+			"toughness": int(best.get("toughness", 0))})
 	return out
 
 
@@ -22807,6 +22863,7 @@ func _c2o_trial(question: Dictionary, picks: Array, hint_after: bool,
 				else:
 					result["damage"] = maxi(0, inst.damage - before
 						+ (packet.remaining() if verdict < 0 else 0))
+					result["toughness"] = inst.cur_toughness
 	result["open"] = int(trial["open"])
 	unmake_to(mark)
 	if not nested:

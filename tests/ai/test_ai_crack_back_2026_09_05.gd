@@ -335,7 +335,9 @@ func test_the_model_carries_no_field_that_could_hold_a_hidden_card() -> void:
 		# weights, and the two battlefields' creature counts — public.
 		"gang_limit": true, "gang_pool": true, "life_by_creatures": true,
 		"empty_board_penalty": true, "mana_by_color": true,
-		"my_creatures": true, "their_creatures": true}
+		"my_creatures": true, "their_creatures": true,
+		# Campaign 2026-12-11 (fplay P4): a switch, read off the profile.
+		"no_block_line": true}
 	for p in model.get_property_list():
 		if (int(p["usage"]) & PROPERTY_USAGE_SCRIPT_VARIABLE) == 0:
 			continue

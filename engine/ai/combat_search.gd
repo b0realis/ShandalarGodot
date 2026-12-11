@@ -179,6 +179,19 @@ var d_mana: PackedFloat32Array = PackedFloat32Array()
 ## Both measured +0.1 on the win rate, so the direction is what decides.
 var gang_defence := true
 
+## THE DEFENDER'S OTHER ANSWER (campaign 2026-12-11, fplay P4;
+## [member AiProfile.breaths_in_crack_back]). Ply 2 is the greedy
+## one-blocker model, and it may have a body chump our attacker where the
+## defender would rather take the whole hit and swing back for the game:
+## a Carrion Ants grown to 4/5 at our 3 life against two Grizzly Bears.
+## With this on, the attack is also read with NO block at all, and where
+## that line kills us on the swing back (and leaves them alive) it is the
+## one priced. Only the line that loses the game is taken, so every other
+## reading of ply 2 stands. The caller leaves it off when an attacker of ours
+## must be blocked (a Lure): there is no such line. `false` is the model as
+## it was.
+var no_block_line := false
+
 
 # ------------------------------------------------------------- the model --
 #
@@ -1168,7 +1181,36 @@ func _after_our_attack(attack_mask: int, slice: int) -> float:
 	for d in _m:
 		if (their_dead & (1 << d)) == 0 and d_can_attack[d] != 0:
 			their_live |= 1 << d
-	return value + _crack_back(their_live, my_free, slice)
+	var total := value + _crack_back(their_live, my_free, slice)
+	if no_block_line and (not blocked_by.is_empty() or not several.is_empty()) \
+			and total > -LOSS * 0.5:
+		total = minf(total, _unblocked_line(attack_mask, slice))
+	return total
+
+
+## [member no_block_line]: [param attack_mask] with no block at all — every
+## attacker's power to their face, nobody dead, and their whole board
+## swinging back at the bodies left home. The value when that line kills
+## us (and not them), INF otherwise.
+func _unblocked_line(attack_mask: int, slice: int) -> float:
+	var through := 0
+	for a in _n:
+		if (attack_mask & (1 << a)) == 0:
+			continue
+		through += a_pow[a]
+	if through >= their_life:
+		return INF
+	var my_free := 0
+	for a in _n:
+		if a_free[a] == 0 or ((attack_mask & (1 << a)) != 0 and a_vigilant[a] == 0):
+			continue
+		my_free |= 1 << a
+	var their_live := 0
+	for d in _m:
+		if d_can_attack[d] != 0:
+			their_live |= 1 << d
+	var line := _fdv(through, their_life) + _crack_back(their_live, my_free, slice)
+	return line if line <= -LOSS * 0.5 else INF
 
 
 ## Ply 2's extra blocks: [method several_blocks] over the one-to-one pairing

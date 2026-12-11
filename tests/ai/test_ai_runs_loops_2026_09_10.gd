@@ -38,6 +38,9 @@ func _on() -> AiProfile:
 func _off() -> AiProfile:
 	var profile := AiProfile.wizard()
 	profile.runs_loops = false
+	# The turn's own switch (AI campaign 2026-12-11, fread R3), on at the
+	# Wizard too: off with it, or the null arm still prices the Walk.
+	profile.prices_extra_turns = false
 	return profile
 
 

@@ -2220,6 +2220,62 @@ static func _command_now(g: MtgGame, pilot) -> String:
 	return pilot._cast_response(g, word, [ref])
 
 
+## THE LAST ANSWER (campaign 2026-12-11, fplay P2;
+## [member AiProfile.commands_last_answer]) — the last arm of
+## [method AiPlayer._respond_action], after every other answer declined.
+## A hidden hand is kept for their upkeep ([method _command_now]): with
+## nothing shown, a forced play is worth a card by how many they hold and
+## how much mana could pay for one ([method COMMAND.moment]), which is most
+## when their lands have just untapped. But their spell on top of the stack,
+## or the declared combat once the blocks are known, about to kill us — the
+## table's own forecast — leaves no upkeep to wait for: the command goes
+## into the hidden hand, looked at by the card's own rule as it resolves
+## ([method COMMAND.pick] then forces the play that saves us, if they hold
+## one). Only with a card in their hand and mana open on their side, both
+## public; nothing of the hand is read to decide it.
+static func command_last(g: MtgGame, pilot) -> String:
+	if not pilot.profile.forecasts_tactics:
+		return ""
+	var pid: int = pilot.pid
+	var word: CardInstance = null
+	for inst in g.players[pid].hand:
+		if inst.is_type(Mtg.CardType.INSTANT) and is_command(inst.data) \
+				and not pilot._refused.has(str(inst.id)):
+			word = inst
+			break
+	if word == null:
+		return ""
+	var foe: int = g.opponent_of(pid)
+	var them: MtgPlayer = g.players[foe]
+	if them.hand.is_empty() or (not g.stack.is_empty() and g.stack.back().controller == pid):
+		return ""
+	var open: int = them.mana_pool.total()
+	for perm in them.battlefield:
+		if not perm.tapped and not perm.phased_out and not perm.cur_mana_abilities.is_empty() \
+				and not (perm.is_creature() and perm.summoning_sick):
+			open += 1
+	if open <= 0:
+		return ""
+	var ref := TargetRef.player(foe)
+	if not g.target_legal_at(word.data.spell_effects[0].target_spec, ref, word, 0, []):
+		return ""
+	var extra: int = g.spell_surcharge(pid, word.data)
+	if pilot._plan_taps_from(pilot._mana_sources(g), word.data.cost, extra,
+			g.mana_usage_keys(word.data, word)).is_empty() \
+			and not pilot._free_at(word.data.cost, extra):
+		return ""
+	if pilot._cast_gate(g, word) != "":
+		return ""
+	var after: Dictionary = {}
+	if not g.stack.is_empty():
+		after = forecast_stack(g, pilot, null, [])
+	elif COMMAND._fight(g):
+		after = combat_baseline(g, pilot)
+	if after.is_empty() or int(after["end"]) >= 0:
+		return ""
+	return pilot._cast_response(g, word, [ref])
+
+
 ## The pilot's `answer_*` while an object of its own commands the other
 ## seat (command_reads.gd): [] / -1 / [] when the question is not the
 ## command's — which is every question of a game without such a card, told

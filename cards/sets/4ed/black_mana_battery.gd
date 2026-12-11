@@ -13,15 +13,17 @@ extends CardScript
 ## Program/prompts.txt:566: "How many counters do you wish to spend for
 ## additional mana? (max: %d)" — through the same hold that asks a human
 ## which body a sacrifice cost eats, and each counter removed adds one
-## more mana. The heuristic spends them all: the battery is discharged
-## only when the mana is wanted. Both abilities tap, so the battery either
-## charges or fires each turn, never both.
+## more mana. The heuristic's hint spends them all; the computer's own
+## payments name the fewest counters that let the rest pay, and the charge
+## declares the `ai_role` `battery_charge`, which the computer reads to bank
+## mana it would otherwise lose (engine/ai/mana_stores.gd). Both abilities
+## tap, so the battery either charges or fires each turn, never both.
 
 
 func build() -> CardData:
 	return CardData.new("Black Mana Battery", "{4}", Mtg.CardType.ARTIFACT) \
 		.activated(ActivatedAbility.new(
-			"{2}", true, [ChargeEffect.new()],
+			"{2}", true, [ChargeEffect.new().with_ai_role(&"battery_charge")],
 			"{2}, {T}: Put a charge counter on Black Mana Battery.")) \
 		.mana(ManaAbility.new(Mtg.ManaColor.B).with_any_number_of_counters("charge")) \
 		.oracle("{2}, {T}: Put a charge counter on this artifact.\n{T}, Remove any "

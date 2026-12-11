@@ -429,7 +429,9 @@ Bey, Angel's Trumpet, Crawlspace, Walking Sponge, Thorn Elemental or the
 block pumps); ~~Serra's Hymn's prevention is never split between creatures~~;
 Donate gives away a permanent that hurts its controller, weighed on both
 sides since 2026-12-10 when its upkeep charges its controller, but Phyrexian
-Negator's drawback (paid only when it is dealt damage) is not read (the
+Negator's drawback (paid only when it is dealt damage) is ~~not read~~
+read since 2026-12-11 by burn, pings and blocks (`reads_negators`), though
+Donate does not price it (the
 Tricks deck holds no such permanent, so Donate was never cast there); many Temporal Aperture
 reveals go unplayed (lands after the land drop, modal and X cards the
 free-row reader refuses); Rain of Filth and Bubbling Muck are never cast;
@@ -440,13 +442,17 @@ with an almost empty hand and three spare mana; Gamble's tutor is the
 generic one; Reprocess eats only what its own hint names; Last-Ditch Effort
 is never a combat response; Show and Tell prices the opponent's choice as
 an average permanent and Ill-Gotten Gains their unseen cards as average
-cards; echo is priced against this turn's cast only; Witch Engine, Goblin
-Welder, Soul Sculptor, ~~Temporal Adept, King Crab,~~ Carrion Beetles, Thran
-Weaponry, Extruder, Mana Leech ~~and Argothian Elder~~ are never activated;
+cards; echo is priced against this turn's cast only; Witch Engine
+(deliberately: it would give itself away), ~~Goblin Welder, Soul Sculptor,
+Temporal Adept, King Crab, Carrion Beetles, Thran Weaponry,~~ Extruder~~,
+Mana Leech and Argothian Elder~~ are never activated;
 Molten Hydra, Pyromancy and the X of Chimeric Staff and Citanul Flute are
-not sized; the sacrifice outlets (Greater Good, Phyrexian Ghoul, Bloodshot
-Cyclops, Barrin, Martyr's Cause, Plaguelord; Tinker, Crop Rotation and
-Raze's costs) take the generic pick, and Storage Matrix, Thran Turbine,
+not sized; the sacrifice outlets (~~Greater Good,~~ Phyrexian Ghoul, ~~Bloodshot
+Cyclops,~~ Barrin, Martyr's Cause, Plaguelord; Tinker, Crop Rotation and
+Raze's costs) take the generic pick (partly fixed 2026-12-11: Greater Good
+and Bloodshot Cyclops eat a creature the opponent's spell is about to
+kill; for Tinker, Crop Rotation and Raze the cheapest pick was already the
+right one), and Storage Matrix, Thran Turbine,
 Smokestack, Powder Keg's fuse, Body Snatcher, Karmic Guide, Academy Rector,
 Iridescent Drake, Goblin Lackey, Hidden Stag and Argothian Wurm answer
 with the card's defaults. (2026-12-09, the rules and AI campaign:
@@ -475,6 +481,19 @@ next upkeep, the escape the new controller can pay (Force of Nature's
 (`weighs_gifts`) — all four on at every rung. Argothian Elder untaps two
 lands for the mana a spell in our main phase needs (`untaps_lands_for_mana`,
 Magician, Sorcerer and Wizard, `engine/ai/land_untaps.gd`).)
+(2026-12-11, the AI campaign, each on at every rung: Goblin Welder swaps
+our cheapest artifact for the best artifact card in our graveyard, or
+their best for the worst in theirs, and Greater Good and Bloodshot Cyclops
+are fed a creature the opponent's spell is about to kill
+(`wakes_urza_engines`, `engine/ai/urza_engines.gd`); Soul Sculptor takes
+their creature out of a fight, and Lady Evangela, Horn of Deafening,
+Safeguard and their kin prevent the combat damage that costs the most
+(`hushes_combat_damage`, `engine/ai/hush_reads.gd`; neither at the
+Apprentice, which holds no instants); burn, pings and blocks read
+Phyrexian Negator's toll (`reads_negators`, `engine/ai/negator_reads.gd`;
+holding our own Negator back under their guns, `holds_negators`, is built
+and ships off, a wash); Mana Leech and Carrion Beetles are used
+(`wakes_tempest_cards`). Thran Weaponry was already used since 0.70.18.)
 
 ## Known engine limits
 
