@@ -40,6 +40,13 @@ all as s30's flight to the Spell Chain (`spell_flight.gd`). What is left
 is 2.5's engine half, the payable X bound computed in the engine rather
 than the UI (`docs/duel-todo.md` §2.5, "STILL OPEN").)
 
+(2026-12-15: that half is closed. The X window's `(max: %d)` is
+`MtgGame.max_x`, asked by the local screen and by the LAN referee; the
+castable mark and the computer's own count are untouched, the owner's
+pick "B: X window only" — `docs/duel-todo.md` §2.5. And §2.14's hover
+dwell is built behind `Showcase on hover:` in Duel Screen Options, default
+at once; the 1997 number is 500 ms after the pointer last moved.)
+
 | # | Item | §2 says | **VERIFIED** | Tag |
 |---|---|---|---|---|
 | 2.1 | The arrows | DONE | **DONE** — `target_arrows.gd`, 16 tests | [1997] |
@@ -508,6 +515,12 @@ A mini-menu opens where you clicked; s30's centred full-screen chooser is
      `MaxXValue` field for combat-damage assignment
      (`interactive/game_helpers.go:154-161`, `MaxXValue: totalPower`).
      Do not copy that; keep ours a single-purpose helper.
+   - **BUILT 2026-12-15** as `MtgGame.max_x(pid, card, ability_index,
+     mode, excluded, rows, target_count)`: the bill at each X is the
+     engine's own (`spell_payment`, `ability_payment`), a charged counter
+     source counts its counters, a bill that comes to nothing is paid, and
+     a share of X only certain colors may pay is judged by the pool that
+     will pay it. The X window only; `tests/unit/test_c1215_px_x_bound.gd`.
 
 ### The design
 
@@ -1527,6 +1540,15 @@ p.117's *"pauses long enough"* means the original had a dwell. A
 that strobes as the pointer crosses a row — but it is a behaviour change,
 so ship it separately with the owner's sign-off.
 
+**BUILT 2026-12-15, with the owner's sign-off, as a choice.** The 1997
+program waited 500 ms after the pointer last moved (`Magic.exe` 0x478050;
+a one-shot timer restarted by every mouse movement). `Showcase on hover:`
+in Duel Screen Options offers `At once` (the default, the game as it
+was), `After a short pause` (0.2 s) and `After half a second (1997)`;
+setting `duel_hover_pause_ms`. A click, the right-button look, a drawn
+card and the keys never wait (`CardPreview.hover_card`;
+`tests/ui/test_c1215_px_hover_pause.gd`; `docs/duel-todo.md` §2.14).
+
 ### Test plan
 
 `tests/ui/test_duel_screen.gd`:
@@ -1751,5 +1773,5 @@ pattern (stage the exact board, capture, tear down).
 | **2.8** end-of-duel | **Close as done**; move the "next draw" remainder to §6.4 | Landed on the twenty-eighth pass |
 | **2.10** ⟷ **§6.15** | **Merge** | Both are `@CUECARD_SMALLCARD`; §6.15 lists four missing states, 2.10 lists the borders — one component, one pass |
 | **2.14** graveyard hover | **Blocked on §1.2** | Graveyards are not interactive; the hover comes free once they are |
-| — | **New item: the hand's revolving scroll** `[1997]`, S, UI | Manual p.114; our ▲/▼ collapse instead of scrolling. Re-frames §3.6 |
+| — | **New item: the hand's revolving scroll** `[1997]`, S, UI | Manual p.114; our ▲/▼ collapse instead of scrolling. Re-frames §3.6. **BUILT 2026-12-15**: a hand larger than fits above the foot of the screen is listed as many as fit and the arrows turn the list; a hand that fits keeps the fold (`StackHand.room_for`, `turn`; `docs/duel-todo.md` §3.6) |
 | — | **New item: the Showcase must show printed P/T** `[1997]`, S, UI | Manual p.114/p.118; folded into 2.9 above, but it is a fidelity *defect*, not a feature |

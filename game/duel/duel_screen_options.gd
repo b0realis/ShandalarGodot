@@ -16,7 +16,7 @@ extends RefCounted
 ## stays the 1997 panel, its nineteen strings and nothing added; this
 ## window only carries a door onto it at its foot.
 ##
-## WHAT IT HOLDS — four switches, each a [Settings] key of ours (so ours
+## WHAT IT HOLDS — five switches, each a [Settings] key of ours (so ours
 ## in spelling, as `bar_frame` is), each read where it acts:
 ##  - **Name targets and X in the duel log** ([constant LOG_TARGETS_KEY],
 ##    on) — [method DuelLogText.details], read by the log window, the
@@ -41,6 +41,18 @@ extends RefCounted
 ##    commits (k3-2). The key is a [Controls] action like every other duel
 ##    key, rebindable — here, in this window, and not on the Options
 ##    screen's list ([constant Controls.PANEL_ACTIONS]).
+##  - **Showcase on hover** ([constant HOVER_PAUSE_KEY], at once) — how
+##    long the pointer rests on a card before the Showcase shows it: at
+##    once, after a short pause, or after the 1997 game's own half second
+##    ([member CardPreview.hover_pause_ms], campaign 2026-12-15).
+##
+## AND TWO MORE, OF THREE WAYS EACH (campaign 2026-12-15), under `Shown on
+## the table:` — both off unless chosen, their keys and words kept by the
+## windows they switch:
+##  - **Mana Burn! window** ([constant ManaBurnWindow.STYLE_KEY]: `Off` /
+##    `Window (1997)` / `Short notice`) — [ManaBurnWindow].
+##  - **Coin flips from cards** ([constant CoinFlipShow.STYLE_KEY]: `Log
+##    only` / `Window (1997)` / `Short notice`) — [CoinFlipShow].
 
 ## The window's title line.
 const TITLE := "Duel Screen Options"
@@ -85,6 +97,20 @@ const UI_SCALE_TIP := "The Situation Bar, the dialogs and questions, the Pause w
 ## press (k3-2: attackers that are final cannot be taken back, so one stray
 ## press there may not commit them all).
 const ATTACK_ALL_TIP := "While you choose attackers, the key puts every creature that can attack into the attack, and Done sends it. Where attackers are final (the 1997 rule), the first press asks on the Situation Bar and a second press commits them."
+
+## SHOWCASE ON HOVER (campaign 2026-12-15, X2): how long the pointer rests
+## on a card before the Showcase shows it. 0, the default, is at once — the
+## game as it was. 500 is the 1997 game's own wait (`Magic.exe`, the cue-card
+## timer: half a second after the pointer last moved — [CardPreview]); 200
+## is a short one of ours, enough that the large card no longer runs through
+## every card the pointer crosses. A click, a right-click look and the keys
+## show a card at once whatever is chosen.
+const HOVER_PAUSE_KEY := "duel_hover_pause_ms"
+const HOVER_PAUSE_DEFAULT := 0
+const HOVER_PAUSE_LABEL := "Showcase on hover"
+const HOVER_PAUSES: Array[int] = [0, 200, 500]
+const HOVER_PAUSE_WORDS: Array[String] = ["At once", "After a short pause", "After half a second (1997)"]
+const HOVER_PAUSE_TIP := "When the pointer comes onto a card, the Showcase shows it at once, or only when the pointer has rested there. A click, a right-click look and the keys show a card at once either way."
 
 ## The door onto the 1997 panel at the window's foot.
 const DUEL_OPTIONS_DOOR := "Duel Options..."
@@ -135,6 +161,18 @@ static func attack_all_key() -> bool:
 
 static func set_attack_all_key(on: bool) -> void:
 	Settings.set_value(ATTACK_ALL_KEY, on)
+
+
+## The hover's wait in milliseconds — one of [constant HOVER_PAUSES];
+## anything else stored reads as the default.
+static func hover_pause_ms() -> int:
+	var raw: Variant = Settings.get_value(HOVER_PAUSE_KEY, HOVER_PAUSE_DEFAULT)
+	var want := int(raw) if (raw is float or raw is int) else HOVER_PAUSE_DEFAULT
+	return want if HOVER_PAUSES.has(want) else HOVER_PAUSE_DEFAULT
+
+
+static func set_hover_pause_ms(value: int) -> void:
+	Settings.set_value(HOVER_PAUSE_KEY, value if HOVER_PAUSES.has(value) else HOVER_PAUSE_DEFAULT)
 
 
 ## "115%" for 1.15.
@@ -202,7 +240,7 @@ const SLIDERS: Array[Vector2i] = [Vector2i(3, 15), Vector2i(8, 6), Vector2i(13, 
 ## OriginalDialog.closed] tells the screen to redress. [param on_door]
 ## opens the 1997 panel (the screen closes this one first).
 static func window(on_door: Callable = Callable()) -> OriginalDialog:
-	var dialog := OriginalDialog.create(TITLE, Vector2(460, 330),
+	var dialog := OriginalDialog.create(TITLE, Vector2(460, 364),
 		"panel_dark_stone")
 	var box := dialog.body()
 
@@ -233,6 +271,23 @@ static func window(on_door: Callable = Callable()) -> OriginalDialog:
 	scale_row.add_child(scales)
 	box.add_child(scale_row)
 
+	var hover_row := HBoxContainer.new()
+	hover_row.add_theme_constant_override("separation", 10)
+	var hover_label := OriginalDialog.label(HOVER_PAUSE_LABEL + ":", 14)
+	hover_label.tooltip_text = HOVER_PAUSE_TIP
+	hover_label.mouse_filter = Control.MOUSE_FILTER_PASS
+	hover_row.add_child(hover_label)
+	var pauses := OptionButton.new()
+	pauses.name = "HoverPause"
+	for i in HOVER_PAUSES.size():
+		pauses.add_item(HOVER_PAUSE_WORDS[i], i)
+	pauses.selected = maxi(0, HOVER_PAUSES.find(hover_pause_ms()))
+	pauses.tooltip_text = HOVER_PAUSE_TIP
+	pauses.item_selected.connect(func(index: int) -> void:
+		set_hover_pause_ms(HOVER_PAUSES[index]))
+	hover_row.add_child(pauses)
+	box.add_child(hover_row)
+
 	var attack_row := HBoxContainer.new()
 	attack_row.add_theme_constant_override("separation", 10)
 	attack_row.add_child(_check(ATTACK_ALL_LABEL, attack_all_key(), set_attack_all_key,
@@ -240,10 +295,61 @@ static func window(on_door: Callable = Callable()) -> OriginalDialog:
 	attack_row.add_child(KeyCapture.create(ATTACK_ALL_ACTION))
 	box.add_child(attack_row)
 
+	_add_table_notice_rows(dialog)   # campaign 2026-12-15: Mana Burn!, coin flips
+
 	if on_door.is_valid():
 		dialog.add_button(DUEL_OPTIONS_DOOR).pressed.connect(on_door)
 	dialog.add_button("OK").pressed.connect(dialog.dismiss)
 	return dialog
+
+
+# --- campaign 2026-12-15: the Mana Burn! window and a card's coin flip ---
+## The heading over the two rows, and the rows the window grows by.
+const TABLE_NOTICES_HEADING := "Shown on the table:"
+const TABLE_NOTICES_ROWS := 102.0
+
+
+## TWO SWITCHES OF THREE WAYS EACH, both off unless chosen (the game as it
+## was): [constant ManaBurnWindow.LABEL] — `Off` / `Window (1997)` /
+## `Short notice` — and [constant CoinFlipShow.LABEL] — `Log only` /
+## `Window (1997)` / `Short notice`. Each writes its key as it is touched
+## and is read when the next burn or flip happens. The window grows by
+## their rows and stays centred.
+static func _add_table_notice_rows(dialog: OriginalDialog) -> void:
+	var box := dialog.body()
+	box.add_child(OriginalDialog.label(TABLE_NOTICES_HEADING, 14, true))
+	box.add_child(_choice_row(ManaBurnWindow.LABEL, ManaBurnWindow.STYLE_LABELS,
+		ManaBurnWindow.STYLES.find(ManaBurnWindow.style()),
+		func(index: int) -> void: ManaBurnWindow.set_style(ManaBurnWindow.STYLES[index]),
+		ManaBurnWindow.TIP, "ManaBurnWindow"))
+	box.add_child(_choice_row(CoinFlipShow.LABEL, CoinFlipShow.STYLE_LABELS,
+		CoinFlipShow.STYLES.find(CoinFlipShow.stored_style()),
+		func(index: int) -> void: CoinFlipShow.set_stored_style(CoinFlipShow.STYLES[index]),
+		CoinFlipShow.TIP, "CardCoinFlips"))
+	dialog.size.y += TABLE_NOTICES_ROWS
+	dialog.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_KEEP_SIZE)
+
+
+## A label and its list of choices on one row; [param write] takes the
+## chosen index.
+static func _choice_row(text: String, choices: Array[String], chosen: int,
+		write: Callable, tip: String, node_name: String) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	var label := OriginalDialog.label(text + ":", 14)
+	label.tooltip_text = tip
+	label.mouse_filter = Control.MOUSE_FILTER_PASS
+	row.add_child(label)
+	var list := OptionButton.new()
+	list.name = node_name
+	for i in choices.size():
+		list.add_item(choices[i], i)
+	list.selected = maxi(0, chosen)
+	list.tooltip_text = tip
+	list.item_selected.connect(func(index: int) -> void: write.call(index))
+	row.add_child(list)
+	return row
+# --- end campaign 2026-12-15 ---
 
 
 static func _check(text: String, on: bool, write: Callable, tip: String,

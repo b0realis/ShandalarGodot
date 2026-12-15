@@ -361,6 +361,7 @@ same tournament at `--procs 1` and `--procs 3`).
 | `--dry-run` | every check a run makes — the decks loaded, the packs enabled, the pairs built — and then THE PLAN as JSON on stdout instead of a game: the decks with their files and sizes, the matchups, the games (or matches) in total, seed, jobs and processes, packs, the output folder and a clock estimate labelled as the guess it is. Exit 0; no folder is made (2026-09-27, [AGENTS.md](../AGENTS.md)) | off |
 | `--record FILTER` | write the engine log of every game the filter admits to `OUT/records/`: `losses` (every game deck A lost), `stalls` (every game that hit the turn limit), `all`. One file a game, `pairP_seedS[_armA][_duelD]_OUTCOME.log`, a `#` header first (`deck_a`, `deck_b`, `pair`, `seed`, `a_on_play`, `outcome`, `turns`, `lines`), then the log the engine kept — what a person reads to see WHY a deck lost, what a program feeds to the next question. The seed in the name replays the game (`--seed S --games 1`). `results.json` / `sweep.json` gain `records{filter,max,written,dir}` (2026-09-27, [what a run leaves](#the-records-and-runjson-2026-09-27)) | off |
 | `--export-decisions DIR` | training data for a decision model (2026-12-11): one JSON line per decision a computer seat made — its own view of the table (its hand; the opponent's hand as a count and only the cards it has shown; library sizes; face-down names only where that seat may look), every legal option (pass, a land, a spell in each payment row it can pay, an activated ability; the creatures that may attack; every legal blocker-attacker pair; a question's answers; keep or mulligan), its pick, and how the game ended for it. One `DIR/pairP_seedS[_armA][_duelD].jsonl` file a game; line 1 is a header (`format: shandalar-decisions`, `version: 1`, `doc`: every field in words, `game`: seed, decks, pilots, rules, winner, turns, records). The pilots are the teachers (`--profile-a/-b`, `wizard` by default). Only decisions with two or more options are written. `results.json` gains `decisions{dir,files,bytes,format,version}`. Off, nothing is built and a seeded run is byte-identical; on, the games are the same games (DeckLab/decision_export.gd) | off |
+| `--cards` | which cards the won games had (2026-12-15): each seat's kept opening hand, its later draws and what it cast or played, with the game turn of the first time, are counted, and the run writes `cards.csv` — one row per card of each deck of each matchup: `deck, against, card, copies, games, winrate`, then the deck's games and win rate where the card was in the opening hand (`opening_*`), seen at all (`seen_*`, with its Wilson interval), never seen (`unseen_*`, and `seen_minus_unseen`), played (`played_*`), and `first_turn_avg`, `first_turn_median`. The report prints the same table for the deck under test: a duel's deck A, a gauntlet's deck A over all its opponents (also the file's first table, `against` = `all N opponents`), a tournament's best deck over the gauntlet (a tournament's file has one table a deck: `the gauntlet` for a field deck, `the field` for a gauntlet deck); a matrix gets the file and a line naming it. A `--sweep` writes the table per arm (`pair,value,arm` first) and adds six cells a game to `games.csv` — `a_opening,a_drawn,a_played,b_opening,b_drawn,b_played`: `Name*copies`, and `Name*times@first turn` for the plays, cards by name joined by `\|`, a match's duels by `+`, and `\| * @ + %` inside a name as `%7C %2A %40 %2B %25`. A match (`--best-of`) counts its DUELS, each with its own winner, and a card that came in from the sideboard has `copies` 0. Only decided games count. A card that reached the hand without a draw (a tutor, a Regrowth) counts only when it is played; a spell cast by another hand than its owner's is not its deck's play; `random` has no list and no table. Games are added up as they land — threads, `--procs`, `--resume` — so the file is the same at any job or process count and a run of any length holds tables, not games. Off, nothing is counted and a seeded run is byte-identical; on, the games are the same games (DeckLab/card_census.gd) | off |
 | `--record-max N` | at most N logs per run; `0` is no cap. Exact per process, "about N" across `--procs` workers, each of which counts the folder before it writes. A thousand logs is a gigabyte | 50 |
 | `--resume OUT` | finish the run in OUT that was interrupted: its `run.json` says `exit: null` and its `checkpoint.jsonl` holds the games that landed. The line that started it is read back from `run.json`, those games are kept, the rest are played, and the report is written as if nothing had happened. The whole command — anything typed beside it is refused (2026-09-27, [the resume](#the-resume-2026-09-27)) but for `--quiet`, `--no-banner` and `--progress MODE`, which change only how it prints (2026-10-03) | — |
 | `--deck-pool LIST\|DIR` | what `random` draws from (see below) | `decks/` |
@@ -1082,6 +1083,7 @@ turns, stalled, drawn and a fingerprint, and nothing about which card was
 cast when — so "the median turn at which the loop first runs", which both
 `docs/AI-next-wave.md` and casting P5 ask for, cannot be read from a
 sweep as the Lab stands.
+*(2026-12-15: it can now. With `--cards`, `cards.csv` gives each arm the median turn every card is first cast (`first_turn_median`), and each game's `a_played` cell in `games.csv` holds that game's own first turns — the turn the last of the three pieces was first cast is a line of script away.)*
 **ITS FOOTPRINT GREW ON 2026-09-10**, when the knob took THE FINISHER
 (`docs/ai-difficulty.md` §1, the Angel): it now also fires where a
 permanent on EITHER side declares an upkeep appetite the creature about
@@ -1249,6 +1251,7 @@ and pair) and `games.csv` (every game's seat, result, turns and
 fingerprint, which is what the verdict was read from and what a later run
 can be diffed against). It never touches the Elo ledger: a candidate
 pilot is not the shipped one, and its games are not rating games.
+With `--cards` it also writes `cards.csv`, each arm's table for both decks of every pair, and each row of `games.csv` ends in six more cells (2026-12-15).
 
 **AND `games.csv` IS HOW AN ENGINE CHANGE IS MEASURED, which has no knob
 and therefore no arm to switch off** (2026-09-11, the planner's
@@ -1379,12 +1382,18 @@ Printed to stdout AND written to `--out`:
 - **records/** — with `--record`, one engine log per admitted game.
 - **DIR/*.jsonl** — with `--export-decisions DIR`, one file of decision
   records a game (2026-12-11).
+- **cards.csv** — with `--cards` (2026-12-15), in every mode: per card, the
+  deck's win rate in the games where it was in the opening hand, seen at
+  all, never seen and played, and the turn it was first played. The report
+  carries the same table for the deck under test; a sweep's `games.csv`
+  gains six cells a game.
 - **checkpoint.jsonl** — only while the run is running, or after it was
   killed: one line per game that landed, for `--resume` (below).
 
 `results.json`, `matchups.csv` and the SVGs are read by other tooling and
-their shape does not move; the reading paragraphs above are report.txt
-and stdout only. A `--sweep` writes its own set instead — `report.txt`,
+their shape does not move; `--cards` adds nothing to them, and a sweep's
+`games.csv` keeps its thirteen columns first; the reading paragraphs above
+are report.txt and stdout only. A `--sweep` writes its own set instead — `report.txt`,
 `sweep.json`, `sweep.csv`, `games.csv`, and `run.json` too — described under
 [the sweep](#the-sweep--one-knob-three-pairs-one-run-2026-09-06).
 
@@ -1411,7 +1420,7 @@ one game: `--seed S --games 1` on the same two decks, same settings.
 **run.json.** Written LAST, into `--out`, at every exit that made the
 folder — 0, 1, and the sweep's 4 — so a program that finds the folder
 finds the run's own account of itself first: `tool`, `version` and the
-checkout's `git` commit (empty in a release), the `argv` as typed,
+checkout's `git` commit (empty in a release; a linked worktree's `.git` file is followed since 2026-12-15), the `argv` as typed,
 `mode`, `seed`, `packs` and `packs_on`, `out`, `started` (UTC) and
 `elapsed_seconds`, `exit`, the `files` written, a sweep's
 `control_pass`, and **`next`** — `{why, argv}`, the line that would
@@ -2285,7 +2294,9 @@ as it is written, and the path rule (whatever a tool writes lies in
 the workspace, `workspace/` beside the door by default, a bare name put
 there, `--elo-file` also allowed the Lab's `decks/ratings.txt`; raw deck
 switches are fenced like a named deck, `--export-decisions` like `--out`
-(2026-12-11), `user://` paths and `--worker` refused; since 2026-11-10 — and a deck in the workspace is named to every tool by its
+(2026-12-11), `--cards` needs no fence (it names no file: `cards.csv` goes
+into the run's own `--out`; the `lab` tool takes `cards: true`), `user://`
+paths and `--worker` refused; since 2026-11-10 — and a deck in the workspace is named to every tool by its
 bare file name, `write_deck {file: "mine.deck"}` then `lab {deck_a:
 "mine.deck"}`, the server handing the door the absolute path the door
 would not find on its own; since 0.40.35).
@@ -2313,6 +2324,7 @@ The guide also ships with the release's tools; reading it starts no engine.
 | `tools/deck_convert.sh` / `tools/deck_convert.gd` | format converter (.deck/.dec ↔ .dck) |
 | `DeckLab/simulate.gd` | the tool: CLI parsing, thread fan-out, reporting |
 | `DeckLab/decision_export.gd` | class DecisionExport: `--export-decisions DIR`, one JSON line per computer decision (the seat's view, every legal option, its pick, the outcome), one `.jsonl` file a game; reads only (2026-12-11) |
+| `DeckLab/card_census.gd` | the card census behind `--cards`: the listener (a duel's kept hands, draws and plays; reads only), the tables games are folded into as they land, `cards.csv`, the report's block and a sweep's six `games.csv` cells (2026-12-15) |
 | `DeckLab/sim_stats.gd` | Wilson intervals, matchup summaries (unit-tested) |
 | `DeckLab/svg_charts.gd` | dependency-free SVG charts (bars, histograms, matrix heatmap) |
 | `DeckLab/lab_console.gd` | the terminal side: banner, progress bar, colour, "did you mean" |
@@ -2324,6 +2336,8 @@ The guide also ships with the release's tools; reading it starts no engine.
 | `decks/ratings.txt` | the default Elo ledger (created on first rated run) |
 | `tests/tools/test_deck_lab.gd` | component tests |
 | `tests/tools/test_c1211a_fextra_decision_export.gd` | `--export-decisions`: the games unchanged with and without it, every record's fields, a question's record, fair play (the opponent's hand and both libraries changed: the same view and options), the engine's options, the flag, a Lab run's files and `results.json` count |
+| `tests/tools/test_c1215_plab_cards.gd` | `--cards`: what the listener counts, the tables' arithmetic and CSV, off = the run it was and on = the same games, a sweep's six cells and per-arm tables, a match's duels, a gauntlet, a tournament, a matrix and `random`, a census leaving its record once it is added up, worker processes (a slice in-process and two real children), a resume |
+| `tests/tools/test_c1215_plab_git_sha.gd` | `LabConsole.git_sha` in a plain checkout and in a linked worktree: a detached HEAD, a loose and a packed branch, a relative pointer, what is not a checkout |
 | `tests/tools/test_deck_lab_sweep.gd` | the sweep: its flags, the three arms, the control verdict read from the games, a small run end to end (exit 0 and exit 4) |
 | `tests/tools/test_auto_deck_cli.gd` | the AutoDeck CLI: every switch and refusal, the cartesian walk, the seeds, and the promise that a row of `decks.csv` rebuilds its deck |
 | `tests/tools/test_lab_for_machines_2026_09_27.gd` | the two tools as a program drives them: the refusal envelope's shape and kinds, `--dry-run`'s plans (duel, tournament, sweep, AutoDeck) and that a dry run makes no folder |

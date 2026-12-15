@@ -4305,6 +4305,7 @@ the −3.9 is recovered.
   each way; `runs_loops` was read on those and the reading is in §4. A
   per-card census would be a change to `DeckLab/simulate.gd`, which is
   not this pass's.
+  *(2026-12-15: `--cards` puts it there — the median turn each card is first cast, per arm, in `cards.csv`, and each game's first turns in `games.csv`. The measurement itself has not been re-run.)*
 - **THE HORIZON: WHAT `counts_the_race` BROUGHT, AND WHAT IT REFUSED TO
   INVENT** (2026-09-10). Four rows of that day ended by naming this one as
   the thing they lacked — the land sweep's rebuild, the wall that blocks

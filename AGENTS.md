@@ -148,7 +148,8 @@ worker processes, `--packs 1,3|all|none`, `--profile-a/-b NAME[:knob=v]`,
 unrestricted|wild|type1|type1.5|highlander`, `--group NAME` (one deck
 group of an expanded folder — `tournament` is the good decks), `--top N`,
 `--record losses|stalls|all` (`--record-max N`, default 50),
-`--export-decisions DIR` (training records; see Decision models), `--out DIR`,
+`--export-decisions DIR` (training records; see Decision models),
+`--cards` (the card census: `cards.csv`, below), `--out DIR`,
 `--resume OUT` (below). `--help` lists every switch; the tables it is read from are the
 parser's own, so the help is never behind the code.
 
@@ -157,7 +158,8 @@ Files in `--out` after exit 0: `report.txt` (= stdout), **`results.json`**,
 adds `standings.csv` and `top.txt`; a sweep writes `report.txt`,
 **`sweep.json`**, `sweep.csv`, `games.csv`, `run.json` instead; with
 `--record`, a `records/` folder of game logs; with `--export-decisions
-DIR`, one `.jsonl` file of decision records a game in DIR.
+DIR`, one `.jsonl` file of decision records a game in DIR; with `--cards`,
+`cards.csv` (and six more columns in a sweep's `games.csv`).
 
 `results.json`: `mode`, `games_per_matchup`, `seed`, `profile_a`,
 `profile_b`, `lives`, `ante`, `mulligan`, `rules`, `rule_overrides`,
@@ -175,6 +177,27 @@ a tournament `standings[]`, `gauntlet[]`, `rated:false`.
 against the null arm, and on the control pair `verdict{pass,...}`),
 **`control_pass`** (false ⇒ exit 4). Read `delta.clear` before quoting
 `delta.points`.
+
+`cards.csv` (`--cards`, 2026-12-15, `DeckLab/card_census.gd`): one row per
+card of each deck of each matchup — `deck`, `against`, `card`, `copies`
+(in the main list; 0 for a card that came in from the sideboard), `games`
+(decided games; duels in a match), `winrate`, `opening_games`,
+`opening_winrate` (the card was in the kept opening hand), `seen_games`,
+`seen_winrate`, `seen_ci_low`, `seen_ci_high` (in that hand or drawn
+later; Wilson 95%), `unseen_games`, `unseen_winrate`, `seen_minus_unseen`,
+`played_games`, `played_winrate` (cast, or played as a land),
+`first_turn_avg`, `first_turn_median` (the game turn of the first play). A
+rate over no games is an empty cell. A gauntlet's first table is deck A
+against `all N opponents`; a tournament has one table a deck, `against`
+being `the gauntlet` for a field deck and `the field` for a gauntlet deck;
+a sweep's rows begin `pair,value,arm`. A sweep's `games.csv` gains
+`a_opening,a_drawn,a_played,b_opening,b_drawn,b_played` after its thirteen
+columns: `Name*copies`, and `Name*times@first turn` for the plays, cards
+in name order joined by `|`, a match's duels by `+`, with `%7C %2A %40 %2B
+%25` for `| * @ + %` inside a name. `run.json`'s `files` names
+`cards.csv`; `results.json` and `sweep.json` do not change; a `--dry-run`
+plan says `"cards": true`. Off by default; a seeded run plays the same
+games either way.
 
 Invariants: a `--sweep` needs both `--control-deck-*`; `--no-elo` on any
 mined or experimental field (the ledger `decks/ratings.txt` is the
@@ -248,7 +271,7 @@ the one file to read first:
 | Key | Meaning |
 |---|---|
 | `tool` | `deck_lab` or `auto_deck` |
-| `version`, `git` | the project version and the checkout's commit (`""` in a release) |
+| `version`, `git` | the project version and the checkout's commit (`""` in a release; a linked worktree is followed) |
 | `argv[]` | the line as typed, without the program name |
 | `mode`, `seed`, `packs`, `packs_on`, `out`, `started` (UTC, `...Z`), `elapsed_seconds` | the run's particulars |
 | `exit` | the code the process exits with — `0`, `1`, or the sweep's `4`; `null` while the run is unfinished (see `--resume`) |
@@ -1014,7 +1037,8 @@ release's console executable gets the switch itself); a path a tool writes —
 bare name is put there; `--elo-file` may also name the Lab's
 `decks/ratings.txt`), or the tool refuses with `kind: "path"` (since
 2026-11-10; raw deck switches in `argv` / `extra_args` are fenced like
-a named deck, `--export-decisions` like `--out` (2026-12-11), and
+a named deck, `--export-decisions` like `--out` (2026-12-11),
+`--cards` needs no fence (it names no file: `cards.csv` goes into the run's own `--out`; the `lab` tool takes `cards: true`), and
 `user://` paths and `--worker` are refused); a deck a tool
 names (`check_deck`, `lab`, `autodeck`'s `keep`, the referee's seats)
 passes as typed when the door will find it — an absolute path, a path
@@ -1166,7 +1190,7 @@ that would not write — the reason on stderr). No JSON envelope here yet.
 tool inside the game binary (what a release's `deck_lab.sh`,
 `auto_deck.sh`, `lab_query.sh` and `referee.sh` are), and
 `--verify-pack-1` … `--verify-pack-5`, `--verify-pack-8`,
-`--verify-pack-9` and `--verify-pack-10`; the LAN protocol is 37 since 2026-12-11 (36 at 0.70.32; `SgProtocol.VERSION`;
+`--verify-pack-9` and `--verify-pack-10`; the LAN protocol is 38 since 2026-12-15 (37 since 2026-12-11, 36 at 0.70.32; `SgProtocol.VERSION`;
 `docs/sgmanalink-*.md`). Headless soaks and audits live under `tools/*.gd`
 (`./tools/duel_soak.sh --help`). `./run_tests.sh` is the gate:
 trust its exit code, not the printed tally.

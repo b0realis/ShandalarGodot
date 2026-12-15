@@ -209,16 +209,19 @@ func test_mana_burn_without_life_loss_is_silent() -> void:
 		assert_eq(_cue(Mtg.EventType.MANA_BURN, payload), "")
 
 
-func test_tapping_for_an_ABILITY_taps_audibly_too() -> void:
-	# The original plays WAV_TAP from all three of its tap-to-pay paths:
-	# charging mana (`engine.c:1204`, `:1403`) and playing an ability
-	# (`:1917`). We had only the mana half, so a Prodigal Sorcerer pinging
-	# was silent until its damage landed.
+func test_tapping_for_MANA_taps_and_an_ABILITY_is_a_fast_effect() -> void:
+	# WAV_TAP is the MANA sound and nothing else: the program's three tap
+	# sites are `charge_mana`, `autotap_mana_source` and the mana branch of
+	# `activate`, whose other branch plays WAV_FASTFX for every activation
+	# that is not a mana tap — tap in its cost or not (2026-12-15, the
+	# owner's pick; `tests/unit/test_c1215_plich_sound_cues.gd` has the
+	# rest). Until then this test pinned `sfx_tap` on a tapping ability, on
+	# a misreading of `engine.c:1917` (Manalink's mana path).
 	assert_eq(_cue(Mtg.EventType.TAPPED_FOR_MANA,
 		{"instance": _inst("Forest")}), "sfx_tap")
-	assert_eq(_cue(Mtg.EventType.ABILITY_ACTIVATED, {"taps": true}), "sfx_tap")
-	assert_eq(_cue(Mtg.EventType.ABILITY_ACTIVATED, {"taps": false}), "",
-		"an ability paid for with mana alone does not tap anything")
+	assert_eq(_cue(Mtg.EventType.ABILITY_ACTIVATED, {"taps": true}), "sfx_fast_effect_tap")
+	assert_eq(_cue(Mtg.EventType.ABILITY_ACTIVATED, {"taps": false}), "sfx_fast_effect",
+		"an ability paid for with mana alone is a fast effect too")
 
 
 func test_the_rest_of_the_1997_vocabulary_is_where_it_was() -> void:

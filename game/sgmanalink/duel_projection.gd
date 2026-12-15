@@ -6,6 +6,9 @@ extends MtgGame
 
 signal action_requested(action: Dictionary)
 var _damage_effect_labels: Array = [[], []]
+## The Lich Register's number for each seat (local seat first), as the
+## referee counted it (`presentation.players[i].lich_cards`).
+var lich_cards: Array[int] = [0, 0]
 var seat := 0
 var locked := false
 var view: Dictionary = {}
@@ -45,6 +48,35 @@ func _init() -> void:
 func player_damage_effects(pid: int) -> Array[String]:
 	var out: Array[String] = []
 	out.assign(_damage_effect_labels[pid])
+	return out
+
+
+## THE EFFECT CARDS AT A LAN TABLE (campaign 2026-12-15): this game runs no
+## rules, so what lasts on a permanent and what a seat's spells left
+## waiting are the referee's own notes, carried in the view as strings
+## ([method SgViewProtocol.effect_rows]) and answered here in the engine's
+## shape ([method MtgGame.effect_notes_on], [method
+## MtgGame.effect_notes_loose]) for the same screen code.
+var _loose_effects: Array = [[], []]
+
+
+func effect_notes_on(inst: CardInstance) -> Array[Dictionary]:
+	if inst == null or inst.zone != Mtg.Zone.BATTLEFIELD or inst.face_down:
+		return []
+	return _notes_of(inst.get_meta(SgCardPresentation.EFFECTS_META, []), inst.id, inst.controller_id)
+
+
+func effect_notes_loose(pid: int) -> Array[Dictionary]:
+	if pid < 0 or pid >= _loose_effects.size():
+		return []
+	return _notes_of(_loose_effects[pid], -1, pid)
+
+
+static func _notes_of(rows: Array, host: int, player: int) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for row in rows:
+		out.append({"kind": &"wire", "title": String(row[0]), "text": String(row[1]),
+			"source": String(row[2]), "host": host, "player": player})
 	return out
 
 
@@ -113,6 +145,9 @@ func ingest(room: Dictionary) -> void:
 	if players.is_empty():
 		players = [MtgPlayer.new(0, "", 20), MtgPlayer.new(1, "", 20)]
 	for key in SgDuelPresentation.RULES: rules.set(key, presentation.rules[key])
+	# The effect cards' notes with no permanent under them, seat by seat.
+	for remote in 2:
+		_loose_effects[local_seat(remote)] = (presentation.seat_effects[remote] as Array).duplicate(true)
 	# Both land-drop containers are rebuilt from the view every present, the
 	# way the host's own recalculation rebuilds them, so a grant that has
 	# left the battlefield never lingers as a stale allowance here.
@@ -130,6 +165,7 @@ func ingest(room: Dictionary) -> void:
 		if presentation.players[remote].unlimited_lands: unlimited_land_plays[pid] = true
 		p.hand_revealed = presentation.players[remote].hand_revealed
 		p.potential_draws = int(presentation.players[remote].potential_draws)
+		lich_cards[pid] = int(presentation.players[remote].lich_cards)
 		_damage_effect_labels[pid] = presentation.players[remote].damage_effects.duplicate()
 		p.deck_names.assign(room.deck.cards if pid == 0 and not room.deck.is_empty() else [])
 		p.mana_pool.clear()

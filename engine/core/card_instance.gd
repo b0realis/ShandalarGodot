@@ -224,6 +224,14 @@ var regenerations_this_turn := 0
 ## "shield"), `label` what the choice shows, `wanted` that the default
 ## answer prefers it.
 var regeneration_draws: Dictionary = {}
+## Which card's spell or ability raised each shield, by shield index like
+## [member regeneration_draws]: its name, or "" for a face-down source
+## (campaign 2026-12-15, `Show invisible effects` — [EffectNotes] reads it;
+## no rule does). Written only by [method MtgGame.add_regeneration_shield],
+## so a shield with no entry is one nothing resolving raised — a
+## permanent's own standing rule (Clergy of the Holy Nimbus), which no
+## effect card is drawn for.
+var regeneration_sources: Dictionary = {}
 
 ## "This creature can't be regenerated this turn" (Hurr Jackal,
 ## Whippoorwill). MtgGame.destroy ignores every shield while this is set;
@@ -1546,6 +1554,7 @@ func clear_battlefield_state() -> void:
 	regeneration_shields = 0
 	regenerations_this_turn = 0
 	regeneration_draws.clear()
+	regeneration_sources.clear()
 	destruction_shields = 0
 	damage_eats_counters = ""
 	damage_all_redirect_to = -1

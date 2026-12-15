@@ -3418,6 +3418,11 @@ class Server:
                         "control_deck_b": prop("string", "the sweep's control pair, deck B"),
                         "record": prop("string", "keep the engine's log of some games: `losses`, `stalls` or `all`"),
                         "record_max": prop("integer", "at most this many recorded games (default 50)"),
+                        "cards": prop("boolean", "count the cards each seat saw and played: the run "
+                                      "also writes `cards.csv` (per card, the deck's win rate in the "
+                                      "games where it was in the opening hand, seen, never seen and "
+                                      "played, and the turn it was first played) and a sweep's "
+                                      "`games.csv` gains six cells a game; the games are the same games"),
                         "out": out,
                         "rated": prop("boolean", "update the Elo ledger, the Lab's own `decks/ratings.txt` "
                                        "(default false: `--no-elo`)"),
@@ -4114,6 +4119,8 @@ class Server:
     # `--deck-a /anywhere` reached the door, and the last one wins).
     # `--export-decisions DIR` (2026-12-11) writes a folder of decision
     # records: a destination like `--out`, fenced the same way.
+    # `--cards` (2026-12-15) names no file: its `cards.csv` goes into the
+    # run's own `--out`, which is fenced already, so it has no entry here.
     WRITE_SWITCHES = ("--out", "--resume", "--elo-file", "--export-decisions")
     DECK_SWITCHES = ("--deck-a", "--deck-b", "--control-deck-a", "--control-deck-b", "--keep", "--list")
     POOL_SWITCHES = ("--gauntlet", "--matrix", "--field", "--deck-pool")
@@ -4205,7 +4212,7 @@ class Server:
     LAB_FLAGS = ("deck_a", "deck_b", "gauntlet", "matrix", "field", "deck_pool", "group", "games",
                  "seed", "jobs", "procs", "packs", "profile_a", "profile_b", "top", "best_of",
                  "sideboard", "rules", "format", "lives", "mulligan", "sweep", "null",
-                 "control_deck_a", "control_deck_b", "record", "record_max")
+                 "control_deck_a", "control_deck_b", "record", "record_max", "cards")
     LAB_DECKS = ("deck_a", "deck_b", "control_deck_a", "control_deck_b")
     # `deck_pool` is a pool like these (`--deck-pool LIST|DIR`): fenced as
     # one deck, the items of a comma list went through unchecked (2026-11-10).

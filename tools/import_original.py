@@ -324,14 +324,22 @@ MANIFEST: dict[str, list[str]] = {
     # names each card's set in these files' own words (`Arabian`,
     # `Antiquities`, `Legends`, `Dark`), and colours every land `Grey`.
     # Fallen Empires and Ice Age have a frame and no card in the 1997
-    # game; the packs' lands wear them. Not imported, each for want of a
-    # card to wear it: `Cardbk_Special.pic` and `Cardbk_Legends.pic`.
+    # game; the packs' lands wear them. Not imported, for want of a card
+    # to wear it: `Cardbk_Legends.pic`. (`Cardbk_Special.pic` is the
+    # effect card's — its own row, below the set land frames.)
     "card_frame_land_arn":   ["Cardbk_Arabiannightsland.pic"],
     "card_frame_land_atq":   ["Cardbk_Antiquitiesland.pic"],
     "card_frame_land_leg":   ["Cardbk_Legendsland.pic"],
     "card_frame_land_drk":   ["Cardbk_Darklandsland.pic"],
     "card_frame_land_fem":   ["Cardbk_Fallenempiresland.pic"],
     "card_frame_land_ice":   ["Cardbk_Iceageland.pic"],
+    # THE EFFECT CARD'S FRAME (campaign 2026-12-15, `Show invisible
+    # effects`): `Cardbk_Special.pic`, the orange-yellow marble the 1997
+    # game drew its effect and damage cards in (`Duel.hlp`: "the temporary
+    # yellow cards") — the same 228x325 and the same palette as the frames
+    # above. Worn by `EffectCards.FRAME_KEY`; a skin without it draws the
+    # effect card in a flat yellow.
+    "card_frame_special":    ["Cardbk_Special.pic"],
     # ------------------------------------- THE LIFE REGISTER, BOTH FACES --
     # `Duel.hlp`, topic **Duelist's Face**: *"When the Life Register flips
     # around to show a face, one of two things is the case. Either you have
@@ -373,14 +381,25 @@ MANIFEST: dict[str, list[str]] = {
     # face has its own key below. Swapping these two rows puts the old look
     # back.
     #
-    # `Life_Liched.pic` (the LICH REGISTER — `Duel.hlp` has a topic for it)
-    # is surveyed and NOT imported: Lich is not in our card pool, so the
-    # substitute register has nothing to substitute for. §6.5 tracks it.
     "life_panel_white":      ["Life_Whitepatt.pic"],
     "life_panel_blue":       ["Life_Bluepatt.pic"],
     "life_panel_black":      ["Life_Blackpatt.pic"],
     "life_panel_red":        ["Life_Redpatt.pic"],
     "life_panel_green":      ["Life_Greenpatt.pic"],
+    # THE LICH REGISTER (2026-12-15) — `Duel.hlp` has a topic for it: with
+    # Lich in play "the Life Register becomes superfluous. In its place, we
+    # substitute the Lich Register." `Life_Liched.pic` is its ground, ONE
+    # for every colour: 120x88 like the fifteen above, no palette of its
+    # own (it takes `DuelPalAll.tr` like them), 68 colours, a rotting skull
+    # with lit eyes on black. It has NO one-pixel frame line (the others
+    # all carry one in index 0, 412 pixels; this file uses neither index 0
+    # nor 255) — the program paints it over the register's own ground,
+    # frame and all (`%s\LIFE_liched.pic`, the life window's WM_PAINT in
+    # the Magic.exe the Manalink sources patch, 0x49796e). Lich is in the
+    # card pool (`cards/sets/2ed/lich.gd`); `game/duel/lich_register.gd`
+    # is what wears it. It was surveyed and left out until then, on the
+    # stale grounds that the pool had no Lich.
+    "life_liched":           ["Life_Liched.pic"],
     # THE DUELIST'S FACE — the register's other side (manual p.119: *"You
     # can right-click on either life register and select Flip to Face if
     # you'd rather see your opponent's face."*).
@@ -718,6 +737,11 @@ MANIFEST: dict[str, list[str]] = {
     "spell_chain_panel":     ["Winbk_Spellchain.pic"],
     "message_panel":         ["Winbk_Telluser.pic"],
     "big_card_panel":        ["Winbk_Bigcard.pic"],
+    # The Mana Burn! window's own picture (2026-12-15): a burst of fire,
+    # 260x170, the ground dialog 243 of the 1997 game draws its two lines
+    # on (game/duel/mana_burn_window.gd). A bare-index file with neither
+    # index 0 nor 255 in it, so the duel palette paints every pixel.
+    "mana_burn_panel":       ["Winbk_Manaburn.pic"],
     # SURVEYED AND DELIBERATELY NOT IMPORTED (2026-08-31) — opened with
     # PIL, one by one, so the next pass need not guess again:
     #   Winbk_Attackrats.pic      142x210  SIX 71x35 frames (image+mask) of
@@ -728,9 +752,8 @@ MANIFEST: dict[str, list[str]] = {
     #                                      wand on green) — the Spell Chain's
     #                                      own window icon. Ours has no
     #                                      minimise yet (duel-todo.md §6.5)
-    #   Winbk_Manaburn.pic        260x170  an illustration, not chrome: the
-    #                                      mana-burn flash. We have no mana
-    #                                      burn (docs/glossary-1997.md §2)
+    #   (Winbk_Manaburn.pic, the mana-burn flash, stood here until
+    #    2026-12-15: it is `mana_burn_panel` above now.)
     #   Winbk_Questmanaselection   36x57   one grey beveled CELL of the
     #     .pic                             mana-question grid
     #   Winbk_Fireball.pic        545x410  the X-spell dialog's red spiral.
@@ -1302,6 +1325,28 @@ MANIFEST: dict[str, list[str]] = {
     # (defs.h:2230; produce_mana.c:1463-1474). Keep the same installed
     # folder-first policy as the other cues; no original bytes in source.
     "sfx_mana_burn.wav":     duel_sound("ManaBurn.wav"),
+    # SIX MORE OF THE PROGRAM'S OWN CUES (2026-12-15), each named for the
+    # event its call sites in the Magic.exe the Manalink sources patch say
+    # it belongs to (`play_sound_effect` at 0x435f50; `game/duel/
+    # duel_audio.gd` has every address). With `sfx_counter` and
+    # `sfx_shuffle` above, which were imported and waited for an event:
+    #   WAV_REGEN   = 26  a creature is actually regenerated
+    #   WAV_CONTROL = 41  control of a permanent is taken
+    #   WAV_FASTFX  = 38  every activated ability that is not a mana tap
+    #   WAV_DESTROY = 23  a creature card is removed from the game — the
+    #                     rfg sound "despite its name" (above); and
+    #                     Tormod's Crypt emptying a graveyard
+    #   WAV_CHANGEC = 39  a colour is changed (the Laces)
+    #   WAV_CHANGET = 40  a text is changed (Magical Hack, Sleight of Mind)
+    # A skin made before these rows is silent at those moments, except
+    # that a tapping ability keeps the tap sound it had
+    # (`DuelAudio.FALLBACK`).
+    "sfx_regen.wav":         duel_sound("Regen.wav"),
+    "sfx_control.wav":       duel_sound("Control.wav"),
+    "sfx_fast_effect.wav":   duel_sound("FastFX.wav"),
+    "sfx_exile.wav":         duel_sound("Destroy.wav"),
+    "sfx_color_change.wav":  duel_sound("ChangeC.wav"),
+    "sfx_text_change.wav":   duel_sound("ChangeT.wav"),
     # `EndPhase.wav` IS DELIBERATELY NOT IMPORTED, and this note is here so
     # that nobody adds it back on the strength of the enum.
     #

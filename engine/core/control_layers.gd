@@ -106,8 +106,10 @@ static func refresh(g: MtgGame, cleanup := false) -> bool:
 			var leash := -1
 			var tapped := false
 			var capped := false
+			var held := false   # some control effect applies (else it goes back)
 			for e in effects:
 				if not _applies(g, e): continue
+				held = true
 				pid = int(e.pid)
 				if e.kind == "aura": pid = g.find_instance(int(e.source)).controller_id
 				if e.kind == "leash":
@@ -119,7 +121,7 @@ static func refresh(g: MtgGame, cleanup := false) -> bool:
 			victim.leash_needs_tapped = tapped
 			victim.leash_power_capped = capped
 			if not victim.phased_out and victim.controller_id != pid and not victim.cur_cant_change_control:
-				g._set_controller(victim, pid)
+				g._set_controller(victim, pid, not held)
 				changed = true
 				repeat = true
 			if effects.is_empty() and victim.controller_id == pid:

@@ -421,10 +421,20 @@ FAMILIES: list[tuple[str, str, str]] = [
      "land in card_frame_land_black. Name, cost, text and art "
      "are drawn on top at fixed anchors, so the layout must match the "
      "1997 frame: art window at the top, text box below."),
+    ("Cards", "card_frame_special",
+     "The yellow frame of an effect card (Show invisible effects, "
+     "Ctrl+I): the 1997 game's own frame for its effect cards, laid out "
+     "like the frames above. A skin without it draws an effect card in a "
+     "flat yellow."),
 
     ("The life panels", "life_panel_",
      "Each duelist's life plaque at the table's edge, in the deck's "
      "colour; the life total is printed on it."),
+    ("The life panels", "life_liched",
+     "The Lich Register: the life plaque of a player with Lich in play, "
+     "whatever the deck's colour; the number of cards that player has in "
+     "play is printed on it. Without it such a player keeps the colour's "
+     "own plaque and the life total."),
     ("The life panels", "duelist_face_",
      "The portrait's frame beside the life plaque, one per colour."),
 
@@ -456,6 +466,10 @@ FAMILIES: list[tuple[str, str, str]] = [
      "The one-line message strip at the bottom of the table."),
     ("Windows and panels", "big_card_panel",
      "Behind the enlarged card."),
+    ("Windows and panels", "mana_burn_panel",
+     "The Mana Burn! window's picture (a burst of fire), drawn whole at "
+     "one and a half times its size with the window's two lines on it; "
+     "its middle rows are the short notice's strip."),
     ("Windows and panels", "mana_pool_panel",
      "The mana pool window's ground."),
     ("Windows and panels", "spell_chain_panel",
@@ -648,7 +662,12 @@ FAMILIES: list[tuple[str, str, str]] = [
      "Sound effects. The names say when they play: sfx_tap, sfx_untap, "
      "sfx_draw, sfx_shuffle, sfx_summon, sfx_attack, sfx_block, "
      "sfx_damage, sfx_kill (a creature dies), sfx_buried (another "
-     "permanent to the graveyard), sfx_sacrifice (a sacrifice), sfx_counter, "
+     "permanent to the graveyard), sfx_sacrifice (a sacrifice), sfx_counter "
+     "(a counter put on a card), sfx_regen (a creature regenerated), "
+     "sfx_control (control of a permanent taken), sfx_fast_effect (an "
+     "ability used that is not a mana tap), sfx_exile (a creature removed "
+     "from the game, a graveyard emptied), sfx_color_change, "
+     "sfx_text_change, "
      "sfx_discard, sfx_end_turn, sfx_life_loss, sfx_mana_burn "
      "(life lost to unspent mana), sfx_button, sfx_toss "
      "(the coin), sfx_win and sfx_lose (the fanfares), one sfx_cast_* "

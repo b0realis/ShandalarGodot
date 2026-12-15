@@ -80,15 +80,64 @@ extends Node
 ##    behaviour the original's slot mixer had (see [GameAudio]).
 ##
 ## ------------------------------------------------------------------------
-## STILL UNPLAYED, catalogued rather than forgotten
+## THE EIGHT CUES OF 2026-12-15, each read out of the program itself
 ## ------------------------------------------------------------------------
-## `Destroy.wav` (which `deck.c:1158` records is *"the rfg sound effect,
-## despite its name"*), `Regen.wav`, `Control.wav`, `ChangeC/ChangeT.wav`,
-## `EndPhase.wav`, `FastFX.wav`, `Counter.wav`. Every one of them needs an
-## engine event we do not dispatch. `Kill.wav`, `Sacrfice.wav` and
-## `EndTurn.wav` play since the polish pass of 2026-10-28, each where the
-## Shandalar 1.3 decompilation plays it ([method death_sound_key], the
-## CLEANUP_START row of [method cue_for]). `LifeGain.wav` is **not** a 1997 sound at all —
+## The MicroProse `Magic.exe` the Manalink sources patch
+## (`shandalar-src/Magic.exe`; `play_sound_effect` at 0x435f50) names every
+## moment by its call site. It is the last MicroProse build, not Shandalar
+## 1.3's — nothing here was checked against 1.3.
+##
+##  * `Regen.wav` — one site, `regenerate_target` (0x4c5a5e): the instant a
+##    creature is actually regenerated (death mark off, tapped, sound), not
+##    when the ability is paid for. Ours: REGENERATED, which is dispatched
+##    at the replacement itself.
+##  * `Control.wav` — the shared body of the control enchantments
+##    (0x4b664e) and four cards' own: as the effect resolves and the
+##    permanent changes sides. Control going BACK is silent there (Manalink
+##    added that sound later and says so). Ours: CONTROL_CHANGED unless it
+##    `reverted`.
+##  * `Fastfx.wav` — the tail of `activate` (0x434685-0x4346a8): a mana
+##    source tapped for mana plays `Tap.wav`, EVERY OTHER activation
+##    `Fastfx.wav`, tap in its cost or not, once the cost is paid and the
+##    activation is on the chain. `Tap.wav`'s three sites are all mana
+##    (`charge_mana`, `autotap_mana_source`, that branch). So a Prodigal
+##    Sorcerer's ping is the fast-effect sound and never the tap. We played
+##    the tap on a tapping ability and nothing on any other until this
+##    pass, on a misreading: `engine.c:1917`, cited for it, is Manalink's
+##    `force_activation_for_mana` — the mana path.
+##  * `Counter.wav` — eight sites, all of them a counter being PUT on a
+##    card (`add_1_1_counters`, `add_special_counter(s)`, four cards);
+##    taking one off is silent. Ours: COUNTERS_ADDED.
+##  * `Destroy.wav` — *"the rfg sound effect, despite its name"*
+##    (`deck.c:1158`): `put_card_in_exile` (0x477f8f) for a card whose
+##    printed type is a creature, which only a permanent reaches (a card
+##    not in play is killed with code 3, 0x4779f0), and Tormod's Crypt as
+##    it empties a graveyard (0x40c183). Ours: [method exile_sound_key].
+##  * `Changec.wav` — the Laces' body, Distorting Lens, Alchor's Tomb, on
+##    resolution. Ours: COLOR_CHANGED.
+##  * `Changet.wav` — Magical Hack, Sleight of Mind, on resolution. Ours:
+##    TEXT_CHANGED.
+##  * `Shuffle.wav` — `shuffle` itself (0x479c09), so every shuffle of the
+##    duel, and the mulligan dialog. Ours: LIBRARY_SHUFFLED; the opening
+##    shuffle is still the screen's own.
+##
+## A COUNTERED SPELL HAS NO SOUND. Counterspell kills its target with
+## `kill_card`, which turns the kill code into 3 for a card not yet in play
+## — and `kill_card_guts` plays nothing for 3. What is heard then is the
+## counterspell's own `Interupt.wav`, rule 1. SPELL_COUNTERED stays mute.
+##
+## ------------------------------------------------------------------------
+## NOT PLAYED, and why
+## ------------------------------------------------------------------------
+## `Untap.wav` has no call site in the program at all. `EndPhase.wav` has
+## two, both before the "Multiplayer duel error" box: no phase plays it,
+## which is also the owner's ruling (a phase makes no noise by itself).
+## The twelve Astral cards' own sounds (`Aswanjag.wav` and kin, each
+## played by its card as it resolves) are not imported — the owner's pick,
+## 2026-12-15. `Kill.wav`, `Sacrfice.wav` and `EndTurn.wav` play since the
+## polish pass of 2026-10-28, each where the Shandalar 1.3 decompilation
+## plays it ([method death_sound_key], the CLEANUP_START row of
+## [method cue_for]). `LifeGain.wav` is **not** a 1997 sound at all —
 ## `Duelsounds/sounds.txt` credits it as a Manalink addition, and
 ## `WAV_LIFEGAIN = 79` sits above `WAV_HIGHEST_EXE = 68` in the enum.
 ##
@@ -167,12 +216,25 @@ func play(key: String) -> void:
 ## importer with the 1997 death sounds, and a skin made before that has
 ## only `Buried.wav` — a creature's death plays that rather than nothing
 ## until the player imports again.
-const FALLBACK := {"sfx_kill": "sfx_buried", "sfx_sacrifice": "sfx_buried"}
+##
+## `sfx_fast_effect_tap` borrows the tap (2026-12-15): `Fastfx.wav` joined
+## the importer then, and until that day an ability with a tap in its cost
+## played `Tap.wav` and any other ability nothing. A skin made before it
+## goes on sounding exactly so; one made since plays the fast-effect sound
+## for both ([constant SAME_FILE]).
+const FALLBACK := {"sfx_kill": "sfx_buried", "sfx_sacrifice": "sfx_buried",
+	"sfx_fast_effect_tap": "sfx_tap"}
+
+## A cue that has no file of its own and plays another cue's: the two
+## fast-effect cues are one 1997 sound, told apart only so that
+## [constant FALLBACK] can give an older skin its tap back.
+const SAME_FILE := {"sfx_fast_effect_tap": "sfx_fast_effect"}
 
 
-## The sample for [param key], or its [constant FALLBACK]'s, or null.
+## The sample for [param key] (its [constant SAME_FILE]'s, when it has
+## none of its own), or its [constant FALLBACK]'s, or null.
 static func stream_for(key: String) -> AudioStream:
-	var stream := GameSkin.sound(key)
+	var stream := GameSkin.sound(String(SAME_FILE.get(key, key)))
 	if stream == null and FALLBACK.has(key):
 		stream = GameSkin.sound(String(FALLBACK[key]))
 	return stream
@@ -271,13 +333,39 @@ static func cue_for(event: GameEvent) -> String:
 		Mtg.EventType.TAPPED_FOR_MANA:
 			return "sfx_tap"               # WAV_TAP, engine.c:1204
 		Mtg.EventType.ABILITY_ACTIVATED:
-			# THE OTHER HALF OF WAV_TAP. The original plays it from all
-			# three of its tap-to-pay paths — charging mana
-			# (`engine.c:1204`, `:1403`) and playing an ability
-			# (`engine.c:1917`, which dispatches EVENT_TAPPED_TO_PLAY_ABILITY
-			# beside it). We had only the mana half, so a Prodigal Sorcerer
-			# pinging was silent until its damage landed.
-			return "sfx_tap" if bool(event.data.get("taps", false)) else ""
+			# WAV_FASTFX, the "fast effect" (the class doc): every
+			# activation that is not a mana tap, once its cost is paid and
+			# it is on the chain — which is when this event is dispatched.
+			# A MANA ability keeps WAV_TAP (the program's three tap sites
+			# are all mana); it is only announced at all when a trigger
+			# listens (MtgGame.tap_for_mana), a land's by TAPPED_FOR_MANA.
+			var taps := bool(event.data.get("taps", false))
+			if event.data.get("ability") is ManaAbility:
+				return "sfx_tap" if taps else ""
+			return "sfx_fast_effect_tap" if taps else "sfx_fast_effect"
+		Mtg.EventType.REGENERATED:
+			# WAV_REGEN: the creature is actually saved (the event is the
+			# replacement itself, never the shield being bought).
+			return "sfx_regen"
+		Mtg.EventType.CONTROL_CHANGED:
+			# WAV_CONTROL: taken by an effect. Going back when the effect
+			# ends is silent in the program.
+			return "" if bool(event.data.get("reverted", false)) else "sfx_control"
+		Mtg.EventType.COUNTERS_ADDED:
+			return "sfx_counter"           # WAV_COUNTER: put on, never taken off
+		Mtg.EventType.CARD_EXILED:
+			return exile_sound_key(event)
+		Mtg.EventType.COLOR_CHANGED:
+			# WAV_CHANGEC. Not for a copy on the chain: Fork's copy is red
+			# by Fork's own text, which the program does not sound.
+			var painted: CardInstance = event.data.get("instance")
+			if painted != null and painted.is_copy:
+				return ""
+			return "sfx_color_change"
+		Mtg.EventType.TEXT_CHANGED:
+			return "sfx_text_change"       # WAV_CHANGET
+		Mtg.EventType.LIBRARY_SHUFFLED:
+			return "sfx_shuffle"           # WAV_SHUFFLE, every shuffle
 		Mtg.EventType.BECAME_UNTAPPED:
 			# A PHASE MAKES NO NOISE BY ITSELF (the owner, 2026-09-03).
 			# This fired once per permanent during the UNTAP STEP: nobody
@@ -355,6 +443,29 @@ static func death_sound_key(event: GameEvent) -> String:
 	if printed != null and (printed.types & Mtg.CardType.CREATURE) != 0:
 		return "sfx_kill"              # WAV_KILL
 	return "sfx_buried"                # WAV_BURIED
+
+
+## WHICH CARD GOING INTO EXILE SOUNDS `Destroy.wav` (2026-12-15; the class
+## doc has the two call sites). From the BATTLEFIELD: a card whose printed
+## type is a creature, a token too — the program tests the type before it
+## asks whether the card is a token. From a GRAVEYARD: any card — the
+## program's only graveyard removal is Tormod's Crypt, which sounds
+## whatever it empties. From a hand, a library or the chain: nothing (the
+## program never comes that way, and a card exiled face down would be
+## told by its sound).
+static func exile_sound_key(event: GameEvent) -> String:
+	var from_zone := int(event.data.get("from_zone", -1))
+	if from_zone == Mtg.Zone.GRAVEYARD:
+		return "sfx_exile"
+	if from_zone != Mtg.Zone.BATTLEFIELD:
+		return ""
+	var inst: CardInstance = event.data.get("instance")
+	if inst == null:
+		return ""
+	var printed: CardData = inst.printed_data if inst.printed_data != null else inst.data
+	if printed != null and (printed.types & Mtg.CardType.CREATURE) != 0:
+		return "sfx_exile"             # WAV_DESTROY
+	return ""
 
 
 ## Which sound a spell makes, by CARD TYPE (`engine.c:1784-1802`).

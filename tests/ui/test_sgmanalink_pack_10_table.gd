@@ -141,9 +141,10 @@ func test_protocol_31_and_the_urza_block_rules_revision() -> void:
 	# (2026-12-08) with the mana a seat chooses by hand (issue #24); 35
 	# (2026-12-09) with the companion rules in a declaring seat's view; 36
 	# (2026-12-10) with the 1997 potential draws and the new combat fork; 37
-	# (2026-12-11) with the shields-first fork in the table rules.
-	assert_eq(SgProtocol.VERSION, 37)
-	assert_eq(SgProtocol.SUBPROTOCOL, "sgmanalink-local-v37")
+	# (2026-12-11) with the shields-first fork in the table rules; 38
+	# (2026-12-15) with the duel-screen campaign's view additions.
+	assert_eq(SgProtocol.VERSION, 38)
+	assert_eq(SgProtocol.SUBPROTOCOL, "sgmanalink-local-v38")
 	# The revision moved on 2026-11-30: fixes folded into 0.70.18 without a
 	# version bump (the modern legend rule switch among them), so two 0.70.18
 	# builds from before and after are told apart at a table. And again on
@@ -153,8 +154,10 @@ func test_protocol_31_and_the_urza_block_rules_revision() -> void:
 	# choices, payments by hand, two new forks). And on 2026-12-11 (the
 	# computer's payments with every source, floating mana widened, Glyph of
 	# Delusion ending with its last counter). And with the AI campaign of
-	# 2026-12-11 (the computer's new play and the shields-first fork).
-	assert_eq(SgCompatibility.RULES_REVISION, "sgmanalink-ai-campaign-2026-12-11")
+	# 2026-12-11 (the computer's new play and the shields-first fork). And
+	# with the duel-screen campaign of 2026-12-15 (Power Artifact on an X
+	# ability, the X window's bound at the referee, Take back mana).
+	assert_eq(SgCompatibility.RULES_REVISION, "sgmanalink-duel-screen-campaign-2026-12-15")
 	assert_true(SgCompatibility.valid_stamp(SgCompatibility.stamp()), "the stamp's rules text fits the wire")
 	assert_true(SgProtocol.subprotocols().has("sgmanalink-local-v30"),
 		"the last protocol is still named, so a 30 build is told, not hung up on")

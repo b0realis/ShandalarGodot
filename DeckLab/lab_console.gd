@@ -121,21 +121,41 @@ static func version() -> String:
 
 ## The checkout's commit for `run.json` (2026-09-27), read from
 ## `.git/HEAD` as a file — no `git` process is started — or "" outside
-## a checkout: a release carries no `.git`, and a worktree's `.git` is
-## a pointer file this does not follow. Every read checks the file is
+## a checkout: a release carries no `.git`. Every read checks the file is
 ## there first; `get_file_as_string` on a path that is not is an engine
 ## error.
-static func git_sha() -> String:
-	var head := _text_of("res://.git/HEAD")
+##
+## A LINKED WORKTREE IS FOLLOWED (2026-12-15). There `.git` is a FILE
+## holding `gitdir: <the worktree's own folder under the main checkout's
+## .git/worktrees/>`. HEAD is in that folder; a branch and `packed-refs`
+## are in the main `.git`, which the folder's `commondir` file names
+## (relative to the folder). Until this, a run from a worktree wrote
+## `"git": ""`. [param root] is the checkout to read, for the tests.
+static func git_sha(root := "res://") -> String:
+	var git := root.path_join(".git")
+	var common := git
+	if FileAccess.file_exists(git):
+		var pointer := _text_of(git)
+		if not pointer.begins_with("gitdir:"):
+			return ""
+		git = pointer.trim_prefix("gitdir:").strip_edges()
+		if git.is_relative_path():
+			git = root.path_join(git).simplify_path()
+		common = git
+		var shared := _text_of(git.path_join("commondir"))
+		if shared != "":
+			common = shared if shared.is_absolute_path() else git.path_join(shared).simplify_path()
+	var head := _text_of(git.path_join("HEAD"))
 	if head == "":
 		return ""
 	if not head.begins_with("ref: "):
 		return head
 	var ref := head.trim_prefix("ref: ").strip_edges()
-	var direct := _text_of("res://.git/" + ref)
-	if direct != "":
-		return direct
-	for line in _text_of("res://.git/packed-refs").split("\n"):
+	for folder in [git, common]:
+		var direct := _text_of(String(folder).path_join(ref))
+		if direct != "":
+			return direct
+	for line in _text_of(common.path_join("packed-refs")).split("\n"):
 		if line.ends_with(" " + ref):
 			return line.get_slice(" ", 0)
 	return ""

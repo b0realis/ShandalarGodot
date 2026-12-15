@@ -1379,6 +1379,26 @@ class FakeDoorTest(unittest.TestCase):
                                           "dry_run": True})
         self.assertEqual(off["argv"][off["argv"].index("--mulligan") + 1], "off")
 
+    def test_lab_cards_is_a_switch_that_names_no_file(self):
+        # 2026-12-15: `cards` is the Lab's `--cards`. Off unless asked for;
+        # it takes no value and names no path — `cards.csv` goes into the
+        # run's own `--out`, which is fenced already — so the fence has no
+        # entry for it and a raw line carries it through as typed.
+        tools = self.client.ask("tools/list")["result"]["tools"]
+        spec = {t["name"]: t for t in tools}["lab"]["inputSchema"]["properties"]["cards"]
+        self.assertEqual(spec["type"], "boolean")
+        self.assertIn("cards.csv", spec["description"])
+        base = {"deck_a": "a.deck", "deck_b": "b.deck", "dry_run": True}
+        self.assertNotIn("--cards", self.client.payload("lab", base)["argv"], "off unless asked for")
+        self.assertNotIn("--cards", self.client.payload("lab", {**base, "cards": False})["argv"])
+        on = self.client.payload("lab", {**base, "cards": True})["argv"]
+        self.assertTrue(on[on.index("--cards") + 1].startswith("--"), "a toggle: the next word is another switch")
+        raw = self.client.payload("lab", {"argv": ["--deck-a", "a.deck", "--deck-b", "b.deck", "--cards", "--dry-run"]})
+        self.assertEqual(raw["argv"][:6], ["--deck-a", "a.deck", "--deck-b", "b.deck", "--cards", "--dry-run"])
+        self.assertIn("cards", mcp.Server.LAB_FLAGS)
+        self.assertNotIn("--cards", mcp.Server.WRITE_SWITCHES + mcp.Server.DECK_SWITCHES + mcp.Server.POOL_SWITCHES,
+                         "it names no file, so it is not one of the fenced switches")
+
     def test_lab_run_and_results(self):
         out = self.client.payload("lab", {"deck_a": "a.deck", "deck_b": "b.deck", "games": 20, "out": "ws/run1", "limit": 2})
         self.assertEqual(out["exit"], 0)

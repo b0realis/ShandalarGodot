@@ -1210,6 +1210,20 @@ const CHOOSE_MANA := "choose_mana_by_hand"
 static func choose_mana_by_hand() -> bool:
 	return bool(get_value(CHOOSE_MANA, false))
 
+## `[QoL]` `Take back mana`, the last row of the Options screen (the owner,
+## 2026-12-15: "put on/off switch in options at the bottom"): a click on a
+## land just tapped untaps it and takes its mana back, and Cancel gives back
+## the lands tapped for the spell it cancels — only for a tap that did
+## nothing but add mana, while that mana is still in the pool and nothing
+## else has happened ([ManaTakeback]). Off by default: 1997 had no undo. A
+## local table's only (the computer, a hotseat); an SGManalink table plays
+## as with it off.
+const TAKE_BACK_MANA := "take_back_mana"
+
+## Whether a mana tap may be taken back ([constant TAKE_BACK_MANA]).
+static func take_back_mana() -> bool:
+	return bool(get_value(TAKE_BACK_MANA, false))
+
 ## Seconds between AI actions in vs-AI play (demo mode has its own knob
 ## on the battle-setup screen).
 static func ai_pace() -> float:

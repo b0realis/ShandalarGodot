@@ -177,7 +177,19 @@ damage step's since the rules and AI campaign. 2026-12-10: §6.20's timing
 windows are settled by the rules-engine campaign — §6.20d built as a
 rules fork, §6.20h already the engine's with its captions built, the
 untap step without a window in either rule set (§6.17), and `Trying to
-cast` left unbuilt as the interrupt window (§6.7).) §1 (all six), §2, §3, §4, §6 and §9's Tier 1
+cast` left unbuilt as the interrupt window (§6.7). 2026-12-15: the
+duel-screen campaign went through the screen's open items with the owner,
+each shown from the running game before it was built. Built: the block
+check before Done (§3.4), the X bound in the engine (§2.5), the hover
+pause (§2.14), the hand's revolving scroll (§3.6), eight more sound cues
+(§3.8), the Territory menu's `Done` / `Cancel` and double-click and the
+effect cards of `Show invisible effects` (§6.3), the Lich Register and the
+Situation Bar put away under a centre window (§6.5), `Take back mana`
+(§6.11), the Mana Burn! window (§6.13), a card's coin flip (§6.4, the
+coin toss), the life registers' and mana pools' cue cards (§6.15). Not
+built, by the owner's rulings: the Advanced layout (§6.4), a second
+full-card entry on the card menu (§6.12), `Edit deck...` between duels
+(§6.21).) §1 (all six), §2, §3, §4, §6 and §9's Tier 1
 are stamped; §6.8 — the damage-prevention window, the largest 1997 rules
 structure the project lacked — was built the same day as a `RulesOptions`
 fork and measured at scale.
@@ -186,7 +198,7 @@ fork and measured at scale.
 
 | § | Why it stays open |
 |---|---|
-| 3.4 | Menace pre-flight would mean first inventing the restriction it pre-flights. No card in our pool has menace. Revisit only if one arrives. **Since then (checked 2026-10-13):** the optional packs carry menace — Goblin War Drums (Pack 2), Imposing Visage (Pack 3), Gorilla War Cry (Pack 5) — and the engine has the rule: `CardInstance.cur_min_blockers`, which `MtgGame.declare_blockers` enforces by refusing "…must be blocked by at least N creatures". The screen still has no pre-flight of its own on Done; the engine's refusal is what the player sees. |
+| 3.4 | Menace pre-flight would mean first inventing the restriction it pre-flights. No card in our pool has menace. Revisit only if one arrives. **Since then (checked 2026-10-13):** the optional packs carry menace — Goblin War Drums (Pack 2), Imposing Visage (Pack 3), Gorilla War Cry (Pack 5) — and the engine has the rule: `CardInstance.cur_min_blockers`, which `MtgGame.declare_blockers` enforces by refusing "…must be blocked by at least N creatures". The screen still has no pre-flight of its own on Done; the engine's refusal is what the player sees. **BUILT 2026-12-15** (the duel-screen campaign): count plates on such attackers, the Situation Bar's count, and a Done that answers a short block before anything is sent and keeps the blocks — §3.4. |
 | 3.9 | (Built 2026-10-28, 0.50.65: targets and X named by the log's readers, Duel Screen Options.) The stack's description reaching the message bar. Verified WORSE than the item claimed: `StackItem.description` carries neither targets nor X, so there was never anything to forward. Weighed twice more (§6.10, §6.8) and still not cheap; it needs a naming function plus two description sites, and every test that reads the log. **The two sites are `MtgGame.cast_spell` (the `SIMPLIFIED:` marker, `"%s casts %s"`) and `MtgGame.activate_ability` (`"%s activates %s: %s"`) — re-found 2026-09-11, because `docs/ROADMAP.md`'s row for it still cites the line numbers they had before the engine grew past them, and a row that points at the wrong line is how the next pass loses an hour.** |
 | 9.8 | `auto-cast` / `Don't Auto Tap` / `locked land`. Blocked behind `@MENU_MANAPOOL`'s per-mana spends, which our one-call `cast_spell` has no half-paid state to spend into — a held-open payment of §1.3's shape. **BUILT 2026-09-03 without that payment:** the left double-click auto-cast (`DuelScreen._auto_cast`) and the per-card `Don't auto tap this card` tick (`DuelScreen._no_auto_tap`). Only the per-mana spends stay grey. |
 
@@ -258,7 +270,7 @@ earned. What the probe printed, verbatim:
 | § | The probe | What it printed |
 |---|---|---|
 | 3.3 | opponent's lone Lightning Bolt on the chain, click Counterspell | `mode=TARGETING  prompt="Select target spell."` — no auto-cast |
-| 3.4 | `Mtg.Keyword.keys()` | no `MENACE`; eleven keywords, none a blocker-count restriction (2026-10-13: fifteen now, still no `MENACE` — menace is the `cur_min_blockers` count, see §3.4) |
+| 3.4 | `Mtg.Keyword.keys()` | no `MENACE`; eleven keywords, none a blocker-count restriction (2026-10-13: fifteen now, still no `MENACE` — menace is the `cur_min_blockers` count, see §3.4; 2026-12-15: the check before Done is built) |
 | 3.6 | `H` pressed with the stack hand on screen | `collapsed=false` — the key does nothing |
 | 3.7 | NORMAL mode, human holds priority | `done.modulate=(1,1,1,1)` — unlit |
 | 3.9 | a spell on the chain, then read the bar | item description `"Black Wizard casts Lightning Bolt"`, bar `"Upkeep Phase"` |
@@ -994,7 +1006,7 @@ Three things are worth the ink:
 Pinned by `tests/ui/test_spell_flight.gd` (12 tests) and verified in
 motion under `xvfb` — hand slot → chain slot → graveyard plate.
 
-### 2.5 [1997] The ability chooser and the X chooser are bare Godot widgets — DONE (verified 2026-09-01, heading audit)
+### 2.5 [1997] The ability chooser and the X chooser are bare Godot widgets — DONE (verified 2026-09-01, heading audit); the X bound's home is the engine since 2026-12-15
 
 Both are `OriginalDialog`s now (`duel_screen.gd`'s `_x_dialog`
 and the mode chooser), captured by the tour as `shot_dialog_x.png` and
@@ -1025,6 +1037,41 @@ Fireball at two or more targets was a guaranteed refusal. Fixed inside
 both — but the arithmetic is still in `game/`, which is exactly the
 argument this paragraph makes. The X dialog is now the 1997 one
 (`@DIALOG_FIREBALL`), so what is left here is only the bound's home.
+
+**CLOSED 2026-12-15 (the duel-screen campaign): the bound's home is the
+engine.** The X window's `(max: %d)` is `MtgGame.max_x`, at the local
+table (`DuelScreen._x_budget`) and at the LAN referee for both seats of
+its table (`SgPayment.budget`, capped at the view's 1000). Measured first:
+the two windows, the double-click and the computer were tried on forty
+hand-built boards and on every {X} spell and {X} ability of the whole
+pool over boards of odd mana. They agreed with a real cast almost
+everywhere (Sunglasses of Urza, a North Star charge, Fellwar Stone, the
+taxes, Mana Flare, Mishra's Workshop, Drain Life, the storage lands), and
+were apart in three places, all read by the one function now: a charged
+Mana Battery was counted as one mana (two Mountains and a Red Mana Battery
+with three counters, Disintegrate: every bound said 2, a real cast takes
+5); a bill that comes to nothing read as unpayable at the local table
+(Shifting Wall under Helm of Awakening: `(max: 0)` locally, 6 at a LAN
+table and in truth); and Soul Burn's X under a North Star charge or
+Celestial Dawn was offered though every cast of it was refused. The first
+two are repaired; for the third the window now offers what the pool pays.
+The owner's pick was "B: X window only": the castable mark
+(`MtgGame.could_afford`) and the computer's own count
+(`ManaPlanner.max_affordable_x`) are untouched, so a charged battery
+counts for an X spell's window and not yet for the castable mark of an
+ordinary spell, and the computer's X is still one short under a floored
+reduction (Heartstone). What 1997 says of the number is only what the
+double-click puts in — *"ALL of the mana you have available in your pool
+and from land sources"* (`Duel.hlp`, **Hands** and **Spells**) — so
+Channel's life is not counted in `(max: %d)`: it is paid from the
+territory menu, as before. LEFT OPEN: Soul Burn's X under a North Star
+charge or Celestial Dawn is refused by the pool (`ManaPool.can_pay`)
+though the cards' text ("as though it were mana of any type") would pay
+it — a fault in the pool's payment, not in the bound. Found on the way
+and fixed: Power Artifact reduces an {X} ability (Aladdin's Lamp), never
+below one mana. `tests/unit/test_c1215_px_x_bound.gd`,
+`tests/ui/test_c1215_px_x_window.gd`, `tests/ui/test_c1215_px_lan.gd`,
+`tests/cards/test_c1215_px_power_artifact.gd`.
 
 ### 2.6 [s30] Pacing is one flat delay, not per-event dwell — DONE (2026-09-01)
 
@@ -1279,7 +1326,7 @@ under, so the rows now stand one `ROW_Z_STEP` apart and every floating
 thing starts above the ladder (see `docs/ROADMAP.md`, "THE PLAYTEST OF
 v0.18.0-dev"). Pinned by `tests/ui/test_squeeze_column.gd`.
 
-### 2.14 [s30] Hover-examine has no top-of-stack fallback — DONE (2026-09-01), AND THE 1997 RULE IT WAS MISSING
+### 2.14 [s30] Hover-examine has no top-of-stack fallback — DONE (2026-09-01), AND THE 1997 RULE IT WAS MISSING; the hover pause 2026-12-15
 
 s30's hover chain ends with: if nothing is hovered, show the TOP STACK
 ITEM (`duel.go:1930-1954`), so the card currently resolving is always the
@@ -1313,6 +1360,32 @@ know about.
 
 Pinned by `tests/ui/test_showcase.gd`.
 
+**"PAUSES LONG ENOUGH" — THE HOVER PAUSE, BUILT 2026-12-15 (the
+duel-screen campaign).** The help prints no number; the program has it.
+The 1997 game waited **500 ms after the pointer last moved**, fixed, not
+a setting: the cue-card class's set-up stores 500 (`Magic.exe` 0x478050;
+nothing else writes it), every mouse movement kills the timer and starts
+it again as a one-shot, and when it fires the window under the pointer is
+sent the hover message — which shows the cue card and, unless the layout
+is Advanced, sends the card to the Showcase. So one pause drove both the
+cue card and the large card. While a cue card was up, moving more than 20
+px inside the same window asked again at once (the 20 is stored beside
+the 500). s30 has no delay. Ours showed the card the instant the pointer
+entered it, and still does unless chosen otherwise: `Showcase on hover:`
+in Duel Screen Options — `At once` (the default), `After a short pause`
+(0.2 s, ours: the large card no longer runs through every card the
+pointer crosses) and `After half a second (1997)`; setting
+`duel_hover_pause_ms` (0, 200, 500). The wait counts from the pointer's
+last movement, as in 1997. It waits for the pointer coming onto a card on
+the table, in a hand, in the Spell Chain and in an opened graveyard; it
+never waits for a click, the right-button look (§2.15), a card you draw,
+the pad's and the keys' cursor, the top of the chain coming back or a
+question's lines; leaving a card before the wait is over shows nothing
+and the Showcase keeps what it had. The owner's pick: the three-way row,
+default at once. A setting of the machine it is on; nothing travels at a
+LAN table. `CardPreview.hover_card`, `hover_back`, `hover_ended`;
+`tests/ui/test_c1215_px_hover_pause.gd`.
+
 ### 2.15 [s30] No right-click / long-press "just look at it" — DONE (2026-09-01), AND IT IS [1997], NOT [s30]
 
 `duel.go:1909-1928` loads the preview for whatever is under the cursor
@@ -1345,6 +1418,13 @@ stays face down.
 `@MENU_SMALLCARD`, the card mini-menu (§6.12) — these two gestures are
 shortcuts PAST that menu, not replacements for it, and building them the
 other way round would put the menu's entry point out of reach.
+
+(2026-12-15: the right DOUBLE click is the Advanced layout's gesture only.
+Read from the program: under Advanced a single right click on a table
+card waits for the double-click time before its menu opens, and a right
+double-click calls the hidden Showcase; under Standard the menu opens at
+once, so the double click never arrives — which is why only the Advanced
+name of the menu entry carries `R DblClk`. See §6.4 and §6.12.)
 
 Pinned by `tests/ui/test_showcase.gd`.
 
@@ -1422,7 +1502,7 @@ all s30's, and each one load-bearing:
 Pinned by `tests/ui/test_auto_target.gd` (5 tests, including the Terror
 guard and the one-of-each case).
 
-### 3.4 [s30] Menace pre-flight on Done — NOT BUILT, AND DELIBERATELY (verified 2026-09-01)
+### 3.4 [s30] Menace pre-flight on Done — BUILT 2026-12-15 as the block check before Done (it stood NOT BUILT, AND DELIBERATELY, from 2026-09-01 until the cards arrived)
 
 Pressing Done with a menace attacker blocked by fewer than two creatures
 should flash `"Menace: must be blocked by 2 or more creatures!"`, drop
@@ -1459,6 +1539,56 @@ the icon map's omission and `test_menace_is_not_badged` still hold. What
 is still not built is this item itself: Done sends the declaration and
 `_on_confirm` reports the engine's refusal, with no pre-flight of its own.
 
+**BUILT 2026-12-15 (the duel-screen campaign) — plates, the "you must"
+frame, the bar's count, and a Done that answers before sending.** While a
+seat chooses blockers, every attacker that "can't be blocked except by N
+or more creatures" wears a count plate: `needs 2` before a blocker is on
+it, `1 of 2` while the block is short, nothing once it has enough
+(`BlockNeedMarks`; the numbers are the card's, `needs 3` for a creature
+that asks for three). A short attacker wears the manual's color for "you
+must" (p.128, `MiniCard.Highlight.MANDATORY`), and the Situation Bar keeps
+the count in 1997's own forms: `Combat phase: Choose blockers. Hurloon
+Minotaur needs 2 blockers (1 so far).`, and with a blocker in hand `Block
+which attacker? Hurloon Minotaur needs 2 blockers (1 so far).` Done over a
+short block answers in red — `Illegal block. Hurloon Minotaur must be
+blocked by at least 2 creatures.` — sends nothing and keeps the lineup
+(`DuelScreen._block_check_stops_done`). The creature's tooltip carries
+`It can't be blocked except by 2 or more creatures.`, also outside combat,
+which matters when another card grants the rule (War Drums: the
+Minotaur's own text says nothing). A face-down attacker is not named: `A
+face-down creature needs 2 blockers (1 so far).`
+
+The same check covers the other whole-lineup refusals, which were also
+told only after sending: the companion rule (Okk, Monstrous Hound), the
+group rule (Mogg Flunkies, Orcish Conscripts), "can't be blocked by more
+than one creature", Caverns of Despair, Lure and a blocker under orders.
+Their lights stay as they were; only the short block gets a plate and a
+standing sentence, because only it is a half-made state the player is in
+the middle of. The refusal now comes before "Pay for blocker?" is asked.
+One engine question, `CombatDeclaration.whole_block_refusal`, is asked by
+the local screen and by the network referee before it declares, and
+`MtgGame.declare_blockers` counts short blocks with the same function
+(`block_needs`, `short_block_error`).
+
+Mark B (the plates) and Done 1 (Done answers) were the owner's picks over
+the frame alone, a dark Done and the reference remake's dropping of the
+short blocks; no switch — it changes no rule and no legal play. There is
+no 1997 way: the 1997 pool has no such card. s30's way is the one this
+item opened with: nothing shown before Done, the red line, the short
+blocks dropped.
+
+LAN the same: the count rides `presentation.cards[].flags.cur_min_blockers`
+(protocol 38), a seat's Done answers a short block and Okk's rule itself
+and sends nothing, every other whole-lineup refusal is the referee's in
+the same words, and — a defect found on the way, true of every
+whole-declaration refusal — a refused block declaration no longer empties
+the seat's pencilled lineup. Not built, for a ruling: a refused ATTACK
+declaration still empties a LAN seat's attack lineup; under the 1997 rule
+a named attacker cannot be taken back, so a kept, refused lineup could not
+be mended. `tests/unit/test_c1215_pblock_block_check.gd`,
+`tests/ui/test_c1215_pblock_block_screen.gd`,
+`tests/ui/test_c1215_pblock_lan.gd`.
+
 ### 3.5 [s30] Pending attackers/blockers are not cleared when the step moves under us — DONE (2026-08-31)
 
 `duel.go:1629-1656` clears `pendingAttackers` the moment the declare-
@@ -1473,7 +1603,7 @@ in it. Pinned by `tests/ui/test_combat_window.gd`.
 Related: `duel.go:1193-1197` drops targeting mode when the card being
 targeted no longer has any legal action.
 
-### 3.6 [1997] Hand collapse has no keyboard or header-click route — DONE (2026-09-01)
+### 3.6 [1997] Hand collapse has no keyboard or header-click route — DONE (2026-09-01); the revolving scroll 2026-12-15
 
 StackHand's ▲/▼ zones do it (`stack_hand.gd:129-156`). s30 also binds
 `H` and a click anywhere on the hand header (`duel.go:1672-1706`), and
@@ -1506,6 +1636,22 @@ window is a revolving scroll. Ours keeps the fold on those zones for now,
 because nothing else claims them and the pile has no maximum size to
 scroll past; **the revolving scroll is unbuilt and is not tracked
 anywhere else — it belongs to a future §2 item.**
+
+**THE REVOLVING SCROLL IS BUILT (2026-12-15, the duel-screen campaign;
+always on, the owner's pick).** The window's maximum is what fits between
+its title bar and the foot of the screen where it stands
+(`StackHand.room_for`; never fewer than three). A hand larger than that —
+16 or more cards at the default place — used to run past the foot of the
+screen with its last card, the only one drawn whole, cut. Now the window
+lists as many as fit, ending at the hand's newest card, and the 1997
+arrows turn the list (`StackHand.turn`): ▼ sends the top card to the
+bottom, ▲ brings the bottom card back, and every card can be brought to
+the last, whole place. The mouse wheel over the window turns it too, a
+pad's right stick is the wheel, and while there is something to scroll
+the two arrows are hop targets for a pad's D-pad. The title keeps the
+whole count, as the help says. A card drawn brings the list back to its
+rest. A hand that fits has nothing to scroll, and there the arrows keep
+s30's fold. `tests/ui/test_c1215_pwin_bar_and_hand.gd`.
 
 Pinned by five new tests at the foot of `tests/ui/test_stack_hand.gd`,
 one of which drives the `H` key through the real duel screen.
@@ -1545,7 +1691,7 @@ kept.
 
 Pinned by `tests/ui/test_situation_bar.gd`.
 
-### 3.8 [s30] Missing sound cues — DONE (2026-09-01), AND THE MAP WE HAD WAS WRONG
+### 3.8 [s30] Missing sound cues — DONE (2026-09-01), AND THE MAP WE HAD WAS WRONG; eight more cues 2026-12-15
 
 We map engine events to per-colour cast, summon, tap, attack, damage,
 dies, end-of-turn and win/lose (`duel_screen.gd:216-238`). s30 derives its
@@ -1609,6 +1755,57 @@ sound effect, despite its name"*), `Kill.wav`, `Regen.wav`,
 `Cancel.wav`. Each needs an engine event we do not dispatch yet.
 `LifeGain.wav` is **not** a 1997 sound — `Duelsounds/sounds.txt` credits
 it as a Manalink addition, and there is no `WAV_LIFEGAIN` in the enum.
+
+**EIGHT OF THEM PLAY SINCE 2026-12-15 (the duel-screen campaign; the
+owner's pick: all eight), each at the moment the program plays it.** The
+moments were read from the call sites of `play_sound_effect` in the
+MicroProse `Magic.exe` the Manalink sources patch — the last MicroProse
+build, not Shandalar 1.3's; nothing here was checked against 1.3.
+
+| Sound | Skin key | Our event | Plays | Does not play |
+|---|---|---|---|---|
+| `Regen.wav` | `sfx_regen` | `REGENERATED` | the creature is actually saved | the shield bought; a shield never used |
+| `Control.wav` | `sfx_control` | `CONTROL_CHANGED` | an effect takes the permanent | it goes back when the effect ends (`reverted`) |
+| `Fastfx.wav` | `sfx_fast_effect` (and `sfx_fast_effect_tap`) | `ABILITY_ACTIVATED` | every activated ability that is not a mana ability, once its cost is paid and it is on the chain | a mana ability (keeps `Tap.wav`) |
+| `Counter.wav` | `sfx_counter` | `COUNTERS_ADDED` | counters put on a permanent | counters taken off |
+| `Destroy.wav` | `sfx_exile` | `CARD_EXILED` | a creature card (a token too) exiled from play; any card exiled from a graveyard | exile from a hand, a library or the chain |
+| `Changec.wav` | `sfx_color_change` | `COLOR_CHANGED` | `set_color` and the until-end-of-turn color effect | a copy on the chain (Fork's red copy) |
+| `Changet.wav` | `sfx_text_change` | `TEXT_CHANGED` | `change_text` | |
+| `Shuffle.wav` | `sfx_shuffle` | `LIBRARY_SHUFFLED` | every shuffle in the duel, a mulligan's too | the opening shuffle (still the screen's own) |
+
+The engine announces the five new events once the change is complete
+(`MtgGame._tell_table`) and never inside the computer's search; no game
+state was added. Three corrections to this section's own record:
+
+- **`Tap.wav` is the MANA sound only.** §3.8b's *"`Tap.wav` when a
+  permanent taps to pay for an ABILITY (`engine.c:1917`)"* is wrong: that
+  line is Manalink's `force_activation_for_mana`, the mana path. The
+  program's three tap sites are all mana, and the tail of its `activate`
+  plays `Fastfx.wav` for EVERY other activation, tap in its cost or not.
+  So a Prodigal Sorcerer's ping is the fast-effect sound and never the
+  tap. A skin made before this day has no `sfx_fast_effect.wav` and goes
+  on sounding as it did — the tap on an ability with a tap in its cost,
+  nothing on any other (`DuelAudio.FALLBACK`, `SAME_FILE`).
+- **A countered spell has no sound in 1997.** Counterspell kills its
+  target with a kill code the program plays nothing for; what is heard is
+  the counterspell's own cast sound, rule 1 above. `SPELL_COUNTERED` stays
+  mute.
+- **`Untap.wav` has no call site in the program at all**, and
+  `EndPhase.wav` has two, both before the multiplayer error box: no phase
+  plays it, which is also the owner's ruling that a phase makes no noise
+  by itself.
+
+Decided on the way: "taken, not going home" is read from the control
+effects themselves, not from who owns the card (an owner taking their own
+creature back with an effect sounds); Tormod's Crypt on an EMPTY
+graveyard is silent here, where 1997 sounds it regardless; four pack
+cards that repaint themselves straight through the continuous effects
+stay silent; the reshuffle after a refused arrival is not announced. Not
+built, outside the eight: a mana ability of a creature or an artifact
+(Llanowar Elves, Sol Ring) is silent unless a trigger listens, where 1997
+plays `Tap.wav` for every mana source; `Cancel.wav` is still unplayed.
+`tests/unit/test_c1215_plich_sound_cues.gd`; LAN: the nine cue names
+cross in the view (`SgDuelPresentation.CUES`, protocol 38).
 
 Pinned by `tests/ui/test_duel_sound.gd` (12 tests, including one that
 asserts no spell may ever borrow a land sound again, and one that loads
@@ -1674,7 +1871,9 @@ the opening deal is one `Draw.wav` rather than fourteen.
 untap step (`WAV_UNTAP`, one sweep per step thanks to the frame
 coalesce); `Tap.wav` when a permanent taps to pay for an ABILITY, not
 only for mana (`engine.c:1917` — a Prodigal Sorcerer pinging used to be
-silent until its damage landed); `Shuffle.wav` at the duel's opening
+silent until its damage landed; **wrong, corrected 2026-12-15**: that line
+is Manalink's mana path, `Tap.wav` is the mana sound only, and an ability
+that is not a mana ability plays `Fastfx.wav` — §3.8, the eight cues); `Shuffle.wav` at the duel's opening
 (`functions.c:9121-9127`, which plays it and then runs the exe's own
 shuffle animation — ours since 2026-12-05 behind Options → Shuffle
 animation, on unless switched off since 0.70.28 (opt-in before): `ShuffleFan`); `Discard.wav` on the
@@ -2152,7 +2351,11 @@ Checked and deliberately not filed:
   planeswalkers** — all out of era, none implemented in mage-go either.
 - **Undo/rollback** — mage-go's is a shallow TUI convenience
   (`interactive/types.go:118-127`), not a rules-level rollback. §5.1 plus
-  §5.2 is the model to copy, not that.
+  §5.2 is the model to copy, not that. (2026-12-15: the one player undo we
+  have is `Take back mana`, a plain mana tap taken back, off by default —
+  §6.11. It is built on neither rewind tool: `GameSnapshot` and the search
+  journal are whole-state tools and would roll back hidden draws and
+  random results.)
 
 ---
 
@@ -2504,7 +2707,7 @@ and the hand's question follows it. Entries 5-8 now carry `, drawing %d`
 (ours) so the count is said. Manalink 3's `%s will mulligan to %d` /
 `%s keeps %s hand of %d` (`UIStrings.txt:551-556`) are still not ported.
 
-### 6.3 [1997] The Territory menu — the duel's master control — DONE (2026-09-01; the `Go to:` list 2026-08-31). Two entries stay greyed, both with a reason
+### 6.3 [1997] The Territory menu — the duel's master control — DONE (2026-09-01; the `Go to:` list 2026-08-31; `Done` / `Cancel`, the double-click and `Show invisible effects` 2026-12-15). Nothing stays greyed
 
 `UIStrings.txt:908` `@MENU_TERRITORY`, 25 entries: a right-click menu on
 your own territory, and the original's home for nearly everything on our
@@ -2566,6 +2769,8 @@ Items worth their own lines:
   (`\tDblClk`) is not wired: the command is, the shortcut is not. Same
   for `Ctrl+T` / `Ctrl+I` / `Ctrl+U`, whose commands do not exist yet.
   (2026-10-27: the three Ctrl keys are bound since 2026-09-02, §6.3a.)
+  (2026-12-15: the double-click is built — below, "WHAT THE 1997
+  EXECUTABLE BUILDS".)
 
 **THE REST OF THE TABLE WENT LIVE 2026-09-01.** What landed, and what one
 of them proved:
@@ -2603,6 +2808,51 @@ of them proved:
   stay that way for a while: *"toggles the appearance of those effect
   cards (the temporary yellow cards that pop up all the time) that are not
   normally displayed."* Our engine has no effect-card objects to show.
+  **LIVE since 2026-12-15, AND THE PREMISE WAS HALF WRONG.** In 1997 the
+  yellow effect cards were ALWAYS on the table: the executable hides a
+  card only when its status carries the "invisible" bit and the option is
+  off, and the card data titles 120 cards' effect cards (`PowerUp Effect`
+  38, `Ability Effect` 13, `Combat Effect` 9, `Weakness Effect` 9 …). `Show
+  invisible effects` added a SECOND family: the bookkeeping cards of
+  permanent effects, titled `Invisible Effect` (Gaea's Liege, Keldon
+  Warlord, Kormus Bell, Living Lands, Nightmare, Plague Rats, Angry Mob,
+  People of the Woods; Titania's Song's legacy) — the eight cards whose
+  functions set the bit, so two independent sources agree. The option is
+  off on a fresh 1997 install. `Duel.hlp`, topic **Effect Card**: *"This
+  card represents the result of a card effect. It is for information only;
+  neither player can interact with an Effect Card. If an effect affects a
+  particular card, the card to which the Effect Card is attached is the
+  one which has been affected by that effect. A brief reminder of what
+  effect has affected the card is listed on the Effect Card."* An effect
+  card was the same small card in the special frame
+  (`Cardart/Cardbk_Special.pic`), wearing its SOURCE's picture and titled
+  with the source's Effect Title, standing behind the affected card as an
+  Aura does; one with no card under it (Fog, a Rukh waiting for the end of
+  the turn) lay in its controller's territory. 1997 made no effect card
+  for Regeneration or the Circles of Protection: it had no shields.
+  BUILT as the FIRST family behind the switch — the owner's pick: the 1997
+  effect cards with the 1997 titles, the first slice, off by default — and
+  the second family not built. With the switch on, each lasting effect a
+  spell or ability left on a permanent is a yellow card behind it in its
+  fan, in the 1997 frame, wearing its source's picture: pumps (`PowerUp
+  Effect`), weakenings (`Weakness Effect`), abilities granted until end of
+  turn or combat (`Ability Effect`; unblockable and must-attack read as
+  1997's `Combat Effect`), regeneration shields a spell or ability raised
+  (`Regeneration Effect`, ours), destruction and sacrifice at end of turn
+  (`Death Effect`), and delayed triggers, which stand at the top of their
+  seat's territory under their source's name. Read on the large card:
+  `Effect — Giant Growth` and a line such as "Grizzly Bears gains +3/+3
+  until end of turn." Four doors, one state (`ShowInvisibleEffectCards`):
+  this menu's and the small card's entry, Ctrl+I, and a sixth button under
+  the large card (the owner: "For the effect cards lets also have a button
+  for them in the layout under the big card."), whose tooltip is `Show
+  invisible effects (Ctrl+I)`. A player's shields stay with the portrait's
+  shield chip; a shield a permanent keeps up by its own rule (Clergy of
+  the Holy Nimbus) gets no card. LAN: the view carries the notes as
+  strings (protocol 38) and a seat's screen draws the same cards.
+  `EffectNotes`, `EffectCards`, `EffectCardLayer`; the kinds left for
+  later are in `docs/ROADMAP.md`, "Duel-screen simplifications still to
+  lift".
 - **`Help...` — LISTED AND GREY** (§6.20l) — **LIVE since 2026-10-13**
   (f-minihelp): the territory's mini help, §6.20l.
 
@@ -2615,6 +2865,54 @@ which is why the table lives with the settings rather than in either menu.
 
 Pinned by `tests/ui/test_territory_menu.gd` and
 `tests/ui/test_card_menus.gd`.
+
+**WHAT THE 1997 EXECUTABLE BUILDS — read 2026-12-15 (the duel-screen
+campaign), and it corrects this section.** From the 1997 executable's
+territory window procedure (`wndproc_TerritoryClass` in the Manalink
+function list): the menu was emptied and rebuilt on every open. Top to
+bottom: `Done`, then `Cancel` (each only while the Situation Bar had that
+button; the words are `@BUTTONLABELS`, which is why `@MENU_TERRITORY`
+holds neither), ONE `Go to:` line whose label is picked from the fourteen
+strings by the phase in progress, a rule, ONE Arrange line (`Arrange your
+cards\tDblClk` on your territory, `Arrange opponent's cards\tDblClk` on
+the other), `Duel Options...`, the three toggles with ticks, a rule,
+`Minimize`, `Save game...`, `Help...`, a rule, `Concede` as a submenu
+holding `Yes, I'm sure`. Nothing was greyed; what did not apply was left
+out. A left double-click on the territory window sent it its own Arrange
+command. So:
+
+- the fourteen `Go to:` lines and the two Arrange lines side by side are
+  OURS, kept on purpose (the reading route to every stop Run to reaches,
+  and either half arranged from either menu) — the 1997 menu was twelve
+  rows where ours is twenty-six;
+- "the original greys what it cannot offer, it does not shorten its menu"
+  (the old header of `territory_menu.gd`, and §6.12's reasoning) is wrong:
+  the original left out what did not apply. Listing and greying what our
+  game cannot offer yet is our rule;
+- "`DblClk` … is not wired" is no longer true.
+
+**BUILT 2026-12-15, the owner's picks: `Done` and `Cancel` as 1997, and
+the double-click to Arrange.** `Done` and `Cancel` head our menu only
+while the Situation Bar offers them, under the bar's own word (`Begin` at
+the beginning of your combat), and they are the bar's two doors and
+nothing else, so they can never disagree with the buttons: `Done` passes
+once in a quiet phase (the bar's button is the single pass by an earlier
+ruling; Return keeps the standing Done), declares attackers or blocks,
+confirms a discard or a division; `Cancel` drops a spell being aimed or
+paid for, or clears a lineup. The seat's special payments follow the two
+entries when there are any. A double-click on the empty ground of a
+territory arranges that territory's cards, and again lets them go
+(`Arrange your cards: on` / `off`, `Arrange opponent's cards: on` /
+`off`); the Arrange line of the half the menu was called on wears
+`DblClk`. It does not arrange on a card (a card keeps its own
+double-click), when only the second click lands on the ground, across two
+territories, under a window or the coin toss, or slower than half a
+second. `DblClk` stands one column left of the `Ctrl+` keys: the menu
+widget puts only real keys in its key column. No LAN change: the entries
+call the bar's doors, which a LAN screen already answers through the
+referee, and arranging is the screen's own display. `DuelScreen.
+_add_bar_entries`, `_bar_entry_chosen`, `_territory_left_press`;
+`tests/ui/test_c1215_pblock_territory_menu.gd`.
 
 #### 6.3a THE DESIGN (2026-09-02) — binding `Ctrl+T` / `Ctrl+I` / `Ctrl+U`, the three accelerators the table carries and we do not honour — BUILT 2026-09-02
 
@@ -2687,6 +2985,9 @@ Silently, not with a refusal string — §6.11's button contract is about
 actions the player asked the engine for; this is a display switch, and the
 menu's own grey is the message. (If a `_set_prompt` line is wanted later,
 it belongs on the menu entry too, not only here.)
+(2026-12-15: `Ctrl+I` is live — it turns the effect cards on and off,
+§6.3 — and no command of the three is dark any more; the gate stays for
+the next one that is.)
 
 **3. What happens when a dialog is open.** Three cases, and they are
 already distinguished by code that exists:
@@ -2753,7 +3054,7 @@ the menu label change, four tests.
 
 **Not in this item:** the `\tDblClk` gesture on the two `Arrange` entries,
 which is a different problem (a double-click on a territory already means
-something) and stays recorded in §6.3 as unwired.
+something) and stays recorded in §6.3 as unwired. (Built 2026-12-15: §6.3.)
 
 ### 6.4 [1997] The Duel Options panel — DONE (2026-09-01)
 
@@ -2831,6 +3132,8 @@ expose what already works:
 - **`Layout: Standard | Advanced`** is not cosmetic: `option_Layout == 2`
   changes the card gesture from right-click to right-DOUBLE-click
   (`src/functions/dialog.c:737-740`), and opens a temporary **Showcase**.
+  (Corrected 2026-12-15: those lines are Manalink's own dialog hook, not
+  1997's rule — see "WHAT 1997's ADVANCED LAYOUT WAS" below.)
 - **`See next draws at end of duel`** pairs with `UIStrings.txt:527`
   `@DIALOG_ENDDUEL` = `%s next draw:` / `Your next draw:` — the end screen
   shows the card you would have drawn.
@@ -2962,6 +3265,38 @@ is called for the seat you are sitting in, so Heads is that seat winning.
 The decompilation was not checked out on the machine that built this, so
 the mapping could not be read back from `004492ad`.
 
+**A CARD'S COIN FLIP — BUILT 2026-12-15 (the duel-screen campaign).**
+1997, read from the program and its text tables: every card's flip went
+through the same window as the opening toss — `coin_flip(player, title,
+1)` — with the card's displayed name as the title, and the window came up
+whatever `ShowCoinFlips` said (every card caller passes 1; the option
+took away the movie only, and with the movie off the result line appears
+after one second). It stayed until a key or a click, fifteen seconds at
+most; the end of the movie did not close it. The player called the flip
+first: `Call the coin flip:` / `Heads.` / `Tails.` (`@BOTTLE_SULEIMAN`,
+`@GOBLIN_ARTISANS`; `@MIJAE_DJINN` and `@YDWEN_EFREET` hold the two faces
+alone). Mana Clash has `Your flip` / `Opponent flip` and `Repeating since
+a tails came up.` (`@MANACLASH`), and Pandora's Box passes one of its own
+two lines by player. Ours until now: `MtgGame.flip_coin` logged the flip
+and nothing was drawn. Built: `Coin flips from cards` in Duel Screen
+Options — `Log only` (the default: the game as it was), `Window (1997)`,
+`Short notice`; setting `duel_card_coin_flips` (`off`, `window`,
+`notice`). The window stands in the flipping player's territory with the
+card's name, whose flip it is (`Your flip`, or the other player's name),
+our turning coin and the result; a run of flips (Mana Clash) stays in one
+window with a tally; one press ends the turning and a second closes the
+window; the table's redraw and the sounds wait for each coin, since the
+engine resolves a flip and its result in one call; with `Show coin flip
+animations` off the coin is shown already down. The short notice is a
+line over the Situation Bar. The engine tells the table each flip
+(`Mtg.EventType.COIN_FLIPPED`: the seat, the answer, the name of the card
+resolving) — no rule reads it, and the flips of a seed are the same with
+it. LAN: a flip crosses in the view as a `coin` event (protocol 38) and
+each seat's screen shows it as its own switch says. NOT built, on the
+owner's word: calling the flip. The 1997 movie stays the opening toss's.
+`CoinFlipShow`, `DuelTableNotices`; `tests/unit/test_c1215_pwin_coin_event.gd`,
+`tests/ui/test_c1215_pwin_coin_window.gd`, `tests/ui/test_c1215_pwin_lan_seat.gd`.
+
 **THE TWO LISTS ARE THE ORIGINAL'S OWN FILE NAMING**, which is how the
 labels map to art: `Program/DuelArt/Terr_<Colour><Type>.bmp`, where the
 three types are `Pict` (Line drawing), `Patt` (Pattern) and `Mana` (Mana
@@ -2975,6 +3310,68 @@ which is what `tools/import_original.py` already used to settle
 the space — a screen-layout milestone, not a switch. The original greys
 what it cannot offer rather than shortening its menu (`Duel.hlp`,
 **Territory**), which is the call §6.1 already made for the Help entries.
+(2026-12-15: the original's Territory menu left out what did not apply
+and greyed nothing, §6.3; listing and greying is our own rule.)
+
+**WHAT 1997's ADVANCED LAYOUT WAS — read 2026-12-15 from the program's
+own layout routine; NOT BUILT, the owner's ruling.** Neither the help nor
+the manual says where a single window goes, so the layout function of
+`Magic.exe` was read and run on its own numbers (the copy the Manalink
+sources' addresses name; the function carries one Manalink patch at its
+head, a card-width global that is no part of the window rectangles). It
+is called when the main window is sized and again when the Duel Options
+window closes, so in 1997 the change applied at once, mid-duel. Its two
+branches at 640x480:
+
+| window | Standard | Advanced |
+|---|---|---|
+| Oppon Life | 0,0 80x60 | 0,180 80x60 |
+| Oppon Mana | 80,0 80x120 | 0,0 80x120 |
+| Oppon Library | 0,60 40x60 | 0,120 40x60 |
+| Oppon Graveyard | 40,60 40x60 | 40,120 40x60 |
+| Full-size card (the Showcase) | 0,120 160x240, shown | 0,0 192x288, HIDDEN |
+| Player Library | 0,360 40x60 | 0,300 40x60 |
+| Player Graveyard | 40,360 40x60 | 40,300 40x60 |
+| Player Mana | 80,360 80x120 | 0,360 80x120 |
+| Player Life | 0,420 80x60 | 0,240 80x60 |
+| Phase Display / Attack Phase Display | 160,0 26x480 | 80,0 26x480 |
+| Oppon Territory | 186,0 454x240 | 106,0 534x240 |
+| Player Territory | 186,240 454x240 | 106,240 534x240 |
+| TellUser (the Situation Bar) | 186,230 454x21 | 106,230 534x21 |
+| Oppon Face / Player Face | 0,0 and 0,360, 160x120 | 0,180 and 0,240, 80x60 |
+
+So the left block HALVES, from a quarter of the screen to an eighth; each
+seat's windows stand in ONE column — mana pool at the screen's corner,
+library and graveyard, life register at the middle, the two registers
+meeting at the seam; the Phase Bar follows it left; and each territory
+widens from 454 to 534 of 640 pixels (+17.6%). The hands, the Attack
+window and the Spell Chain float as before. Under Standard the Duelist's
+Face is 160x120, the whole corner block; under Advanced it is the life
+register's 80x60.
+
+The Showcase is hidden and CALLED. Its size is 35% x 60% of the screen cut
+to the card's 2:3 — 192x288 at 640x480, LARGER than the Standard one — at
+the screen's top-left corner, over the opponent's column and the left end
+of the Situation Bar. Shown, it stays TWELVE seconds (the help's "a few
+seconds"), longer while the pointer rests on it, and a click sends it
+away. What calls it: the card menu's `Show full card` and a right double
+click; a single right click on a table card waits for the double-click
+time before its menu opens (under Standard the menu opens at once, so
+there the double click never arrives). RESTING THE POINTER ON A CARD DOES
+NOT call it — the hover fills the Showcase only when the layout is not
+Advanced. In a question's card window the rule is hover under Standard
+and a RIGHT CLICK under Advanced; what the game shows by itself (a drawn
+card) reaches only a Showcase that is already up. That corrects this
+section's "`option_Layout == 2` changes the card gesture from right-click
+to right-DOUBLE-click (`src/functions/dialog.c:737-740`)", which
+describes Manalink's own dialog hook.
+
+Shown to the owner from the running game beside Standard (our board would
+grow from 914 to 1054 pixels of 1280, about one more creature a row), with
+the hidden Showcase and its call: "current layout is quite optimized!",
+then "Drop it". `Advanced` stays listed and greyed (`DuelOptions.layout`,
+the `SIMPLIFIED` marker; `docs/ROADMAP.md`, "`Advanced` layout is listed
+and greyed").
 
 **THE SECOND MARKER IS LIFTED (2026-09-02) — all nine choices now have
 their own art, and the claim that stood here was wrong.** It read: *"Only
@@ -3055,7 +3452,7 @@ Pinned by `tests/ui/test_duel_options.gd` and
 `tests/ui/test_territory_ground.gd` (11 tests), and captured as
 `shot_duel_options.png` on the screenshot tour.
 
-### 6.5 [1997] Windows we do not have: the Combat Bar, the Attack window, the Duelist's Face — PARTLY DONE (2026-08-31)
+### 6.5 [1997] Windows we do not have: the Combat Bar, the Attack window, the Duelist's Face — PARTLY DONE (2026-08-31); the Lich Register and the bar under a centre window 2026-12-15
 
 **The Combat Bar and the Combat window are BUILT** — `game/duel/combat_bar.gd`
 and `game/duel/combat_window.gd`; see `docs/duel-screen-design.md`
@@ -3084,7 +3481,7 @@ DRAW and announced it as a win for seat 2; it now says
 Still open in this item: the **Lich Register** (`Life_Liched.pic` is
 surveyed but not imported; Lich IS in our card pool — `cards/sets/2ed/lich.gd`
 — so a Lich'd player's register has something to show: corrected
-2026-10-24), the Spell Chain's own title bar and minimise (built 2026-10-28, 0.50.65), and
+2026-10-24; **BUILT 2026-12-15**, below), the Spell Chain's own title bar and minimise (built 2026-10-28, 0.50.65), and
 `Opp Hand (N)` → `Opponent`.
 
 **CORRECTION, recorded because this file said otherwise.** The Combat Bar
@@ -3193,9 +3590,61 @@ Lich Register is its own named part; `@CUECARD_LIFE` (`:678`) carries
 Lich state. (`Target %s` / `Target yourself` confirms the life panel as the
 player-target click, which we already do — `duel_screen.gd:515`.)
 
+**THE LICH REGISTER IS BUILT (2026-12-15, the duel-screen campaign; no
+switch).** `Duel.hlp`, topic **Lich Register**: *"When a player has the
+enchantment Lich in play, the Life Register becomes superfluous. In its
+place, we substitute the Lich Register. This notes how many cards you have
+in play, including the Lich card itself. ... Poison counters, if the
+player has accumulated any, are still displayed (and they can still end
+the duel). You can still right-click on this alternate register and select
+Flip to Face to see the player's face."* THE TWO 1997 SOURCES DISAGREE
+ABOUT THE NUMBER: the MicroProse `Magic.exe` the Manalink sources patch
+paints the register's own ground, then `Duelart/LIFE_liched.pic` over the
+whole window, then the poison counters — and skips both draws of the
+number while the player is Lich'd. So the help's count is not drawn by
+that program. That is the last MicroProse build, not Shandalar 1.3's;
+which build the help describes is not known. Shown both — the picture
+alone, and the picture with the cards in play — the owner took the second:
+under a Lich the life total means nothing and the count is the number
+that ends the duel. Ours: a player with a permanent named Lich on their
+side wears the Lich picture (`Life_Liched.pic`, 120x88 like the other
+register grounds, skin key `life_liched`) and on it the number of cards
+they have in play — nontoken permanents, the cards a point of damage can
+take, the Lich itself among them; poison counters still show; `Flip over
+to face` still works; the dying total does not count down over a Lich
+register. Without the picture in the skin (no skin, or one made before
+this day) the register stays the life register it was. LAN: the number is
+the referee's count (`presentation.players[i].lich_cards`, protocol 38),
+because a seat's view does not say which permanents are tokens.
+`LichRegister`, `DuelScreen._dress_life_panel`;
+`tests/ui/test_c1215_plich_register.gd`, `tests/ui/test_c1215_plich_lan.gd`.
+The register's cue cards are §6.15.
+
 **The Situation Bar** *"sits between the two territories"* and *"moves so
 as to always remain visible"* (`Duel.hlp`); ours is pinned at
 `offset_left = 372` (`duel_screen.gd:1697`).
+
+**THE BAR'S REAL 1997 RULE, and ours (2026-12-15, the duel-screen
+campaign).** Read from the bar's seating routine in `Magic.exe`
+(`0x49E800`, run each time the bar's text is set): with the Spell Chain
+window visible the bar's top-left goes to the chain window's bottom-left;
+else with the Attack window visible, to the bottom-left of its
+`AttackSwordShield` child; else to the left edge of the opponent's
+territory, centred on its bottom edge (the seam). Nothing else moves it;
+the bar is also resized to its sentence and its one or two buttons each
+time. Ours stays on the seam and the other windows answer the same
+problem: the chain steps round it, the log ends above it, an open pile
+follows issue #20 (over the bar while looked at, the bar over it on its
+own row while targeting). What still covered it was the X window — the
+sentence hidden and the bar's Done sticking out at the window's left —
+and the "You select" windows. Tried in our layout, 1997's own rule puts
+the bar over the opponent's creature row, and moving the bar beside a
+centre window adds nothing the window does not already say. So since
+2026-12-15 the bar is PUT AWAY while the X window or a "You select"
+window (a spell's modes, a card's question, the library's list) stands on
+its seat, and comes back with the window — the owner's pick
+(`DuelTableNotices.window_on_bar`, `bar_is_away`;
+`tests/ui/test_c1215_pwin_bar_and_hand.gd`).
 
 ### 6.6 [1997] The spell chain's captions are all wrong — DONE (2026-09-01, forty-second pass)
 
@@ -3986,7 +4435,7 @@ and X, which it still does not. Nothing here forwarded it a single field.
 Pinned by `tests/unit/test_illegal_target.gd` (14 tests, plus 3 for
 §6.3's concede) and two more in `tests/ui/test_duel_prompts.gd`.
 
-### 6.11 [1997] The button contract, and the missing Cancel — DONE (2026-08-31; heading stamped 2026-09-01)
+### 6.11 [1997] The button contract, and the missing Cancel — DONE (2026-08-31; heading stamped 2026-09-01); `Take back mana` 2026-12-15
 
 `UIStrings.txt:172` `@DIALOGBUTTONS` = `OK` / `Cancel` / `Done`;
 `:178` `@BUTTONLABELS` = `Cancel` / `Done`.
@@ -4019,6 +4468,99 @@ Still open here: the counted-targeting WORDING below. Ours says
 is `@PROMPT_GRABMANA`'s form; the `@TARGET_COUNT` forms are a different
 pair of sentences.
 
+**1997 HAD NO UNDO, AND SAID SO THREE TIMES — and `Take back mana`
+(2026-12-15, the duel-screen campaign).** `Duel.hlp`, read out of the
+install, three sentences quoted exactly:
+
+1. **A canceled spell keeps its mana, and the mana burns.** Glossary,
+   under *Fizzle*: *"DO NOT CONFUSE A FIZZLE WITH A CANCEL! In the
+   computer game, you can change your mind before you finish paying the
+   casting cost of a spell and decide not to use that spell after all;
+   this is canceling the spell. The spell remains in your hand, but any
+   mana in your mana pool is still there (since drawing mana from a mana
+   source is a separate action from the casting of the spell). If this
+   mana is not used before the end of the phase, it will cause mana
+   burn."* `DuelScreen._on_cancel` already behaved this way.
+2. **An attacker is final.** Topic *Combat*: *"Be careful! Once you have
+   added a creature to the attack line up, there is no way to change your
+   mind and remove it."* (the manual's p.86, which
+   `RulesOptions.attackers_revocable` cites).
+3. **A blocker is final too.** Same topic: *"As with declaring attackers,
+   be careful. If you put in a blocker, but then change your mind about
+   it, there is no way for you to remove it from the skirmish line."*
+   The sentence itself was quoted nowhere in our docs or code (§6.5
+   names the blocker in passing): `DuelScreen._on_cancel` says blockers
+   are not forked because manual p.86 is about the attack declaration, and
+   `attackers_revocable` forks the attackers only. So under the 1997
+   preset our blocks are looser than 1997's. Not changed; for a ruling.
+
+The 1997 string tables hold no "Undo" or "take back" for the duel, and
+s30 has no player undo either (§5). Of three candidates for an honest
+undo, two were already in the game — Cancel before a cost is paid (the
+ladder of §3.2), and taking attackers and blockers back before Done
+(attackers under the modern presets only) — and one was missing: a mana
+tap. A click on a tapped land answered `Forest is already tapped`, the
+mana sat in the pool until the step or phase ended, and it burned: mana
+burn is on in the default preset, so a slip of the hand cost a life and a
+canceled half-paid spell as many as the lands tapped for it.
+
+BUILT, `[QoL]`, off by default because 1997 did not allow it: `Take back
+mana`, the last row of the main Options screen (the owner: "Build it but
+put on/off switch in options at the bottom", then "Main Options screen";
+setting `take_back_mana`). The one thing that qualifies: **a mana tap
+that did nothing but add mana, taken back while that mana is still in
+the pool and nothing else has happened.** Two doors: click the land you
+tapped again — it untaps, its mana leaves the pool, and the bar says
+`Forest untapped. Its mana is taken back.` (any of the lands tapped, in
+any order; the same for an Elf or a Sol Ring; on a pad or the keys it is
+the same press that taps the card) — and Cancel gives back the lands
+tapped by hand for the spell it cancels: `Canceled. The mana you tapped
+for it is taken back.` Lands tapped before the spell was started stay
+tapped; click them. There is no Undo button and no Ctrl+Z.
+
+It leaks nothing: such a tap showed nobody a draw, a reveal or a random
+result. It cheats no rule: nothing was paid, no trigger fired, no step
+passed, nobody received priority in between. "Nothing else happened" is
+decided by LOOKING, not by a list of cards (`ManaTakeback.stamp`): every
+count a rule can move — turn, step, priority, the stack, the object and
+packet counters, the random stream, the log, waiting triggers, questions
+asked, each seat's life, poison and zone sizes, every permanent's damage,
+counters, face and controller — is read before and after the tap and
+again at the take-back. Refused in red, as every refusal: `That mana is
+spent.` (in the same step, the pool no longer holds what it held), `Too
+late: the game has moved on.` (the step has ended or anything else
+happened; at a hotseat table another seat's tap in between), and `City of
+Brass stays tapped: tapping it did more than add mana.` — the same
+sentence for a pain land's colored tap, Manabarbs, Psychic Venom and a
+masked creature turned face up by its tap. An ability that pays anything
+but {T} (Black Lotus's sacrifice, a mana battery's counters) is refused
+before the tap. Wild Growth and Mana Flare: the tap stands — their bonus
+is said in the duel log, and a log line cannot be unwritten; the Forest
+beside a Wild Growth one still goes back. A tap that first asks a
+question (Fellwar Stone's color among several) is not noted and stands. A
+card with an activated ability of its own (Mishra's Factory) keeps its
+menu on a click; its tap still goes back with a canceled spell or on a
+click while a spell waits for mana. Never the opponent's lands, never a
+land the game tapped to pay for a spell that was cast, never after Done.
+
+Local tables only: the computer (which never uses it and learns nothing
+from it — no tap can be taken back once priority has passed) and a
+hotseat, each seat its own taps. Never at an SGManalink table: a seat's
+second click on a tapped land is refused at its own screen exactly as
+with the switch off, and nothing new goes over the wire. The record
+writes `tap`, `mana`, then the state and an `untap` line — MPN's own
+kinds, nothing new in the notation; Past Games folds it. Measured: every
+mana ability of every permanent in the base pool tapped through the
+take-back's door on a fresh table — 58 go back and leave the game
+identical under the whole-state differ, 21 stand, none is offered and
+then leaves anything behind. `ManaTakeback`,
+`MtgGame.take_back_mana_tap`, `DuelScreen._takeback_click`,
+`_takeback_for_canceled`; `tests/unit/test_c1215_pundo_takeback_rule.gd`,
+`tests/unit/test_c1215_pundo_takeback_pain_land.gd`,
+`tests/ui/test_c1215_pundo_takeback_screen.gd`,
+`tests/ui/test_c1215_pundo_takeback_seats.gd`,
+`tests/ui/test_c1215_pundo_takeback_record.gd`.
+
 Counted targeting composes from a `@TARGET_COUNT` section that survives
 only in the compiled `Text.res` (`src/functions/targets.c:1382-1451`):
 `%s (%d of %d)` and `%s (%d of up to %d)`. Ours says `choose %s (%d of %d)`
@@ -4047,6 +4589,27 @@ our "Auto-tap mana" wishlist entry (`docs/duel-screen-design.md §5`) is a
 `Show full card\tR DblClk` is the right-double-click examine (§2.15), and
 what it opens is the **Showcase**.
 
+**`View in full card` IS NOT A SECOND COMMAND (read 2026-12-15 from the
+program's card window procedure).** The 1997 card menu had ONE entry that
+put the card in the Showcase, and it carried one of two NAMES: `View in
+full card` under the Standard layout, `Show full card    R DblClk` under
+the Advanced one — the double click is named only where the menu waits
+for it (§6.4). The menu never listed both, and `Original type` was
+appended only for a card whose type had changed, so the 1997 menu was at
+most seven entries: [`Original type`] / the one full-card entry / `Don't
+auto tap this card` (your lands only) / the three `Show …` toggles /
+`Help...`. `Duel.hlp`, **Territory**, describes the one entry under its
+Advanced name and says what each layout does with it: *"Show full card
+displays the card in the Showcase. (When you're using the Advanced Layout,
+this opens a temporary Showcase in which to display the card. You can also
+double-right-click to perform the same function.)"* So there is nothing
+`View in full card` did that `Show full card` does not, and the row below
+("`View in full card` needs the Advanced Layout") had it the wrong way
+round: it is the STANDARD layout's name of the live entry. Ours lists the
+string table's eight lines as eight entries, `Show full card` live and
+`View in full card` grey. Shown to the owner as 1997's one entry named by
+the layout: the card menu stays "as today" (2026-12-15).
+
 `@MENU_GRAVEYARD` (`:901`): `View the graveyard` / `View exiled cards` /
 `View both antes` / `Help...` — §1.2 and the ante view, from the original.
 
@@ -4071,7 +4634,9 @@ column, which is exactly our `ManaPool` restricted pool.
 **BUILT** as `game/duel/card_menu.gd`, which carries every remaining table
 verbatim plus the wiring in `DuelScreen`. Each menu is COMPLETE and greys
 what we cannot offer — `Duel.hlp`, **Territory**: *"Depending on the
-situation, one or more of these options is available."*
+situation, one or more of these options is available."* (2026-12-15: by
+the executable the original left out what did not apply and greyed
+nothing — §6.3; complete-and-greyed is our own rule.)
 
 **THE ITEM LISTED SIX MENUS AND THERE ARE TEN LEFT.**
 `Program/UIStrings.txt:841-947` holds **fourteen** `@MENU_` tables, and the
@@ -4087,7 +4652,7 @@ What each one does now:
 
 | Table | State |
 |---|---|
-| `@MENU_SMALLCARD` | LIVE — `Original type` and `Show full card` both dock the card in the Showcase, plus the three display toggles. `View in full card` needs the Advanced Layout (§6.4), `Don't auto tap this card` needs an auto-tap — live since 2026-09-03, a tick kept in `DuelScreen._no_auto_tap` that the double-click auto-cast (`DuelScreen._auto_cast`) skips, `Help...` needs §6.20l — live since 2026-10-13 (the mini help, f-minihelp). |
+| `@MENU_SMALLCARD` | LIVE — `Original type` and `Show full card` both dock the card in the Showcase, plus the three display toggles. `View in full card` needs the Advanced Layout (§6.4) — wrong way round, corrected 2026-12-15: it is the Standard layout's NAME of the one full-card entry, see above; ours keeps it listed and grey, the owner's "as today" — and `Show invisible effects` is live since 2026-12-15 (§6.3). `Don't auto tap this card` needs an auto-tap — live since 2026-09-03, a tick kept in `DuelScreen._no_auto_tap` that the double-click auto-cast (`DuelScreen._auto_cast`) skips, `Help...` needs §6.20l — live since 2026-10-13 (the mini help, f-minihelp). |
 | `@MENU_LIBRARY` | LIVE — `Count library cards` prints `Your library: N cards` in the Situation Bar, the count `Duel.hlp` says the pile deliberately does not show. |
 | `@MENU_HAND` | Listed; it is `Help...` and nothing else, so the whole menu was grey. It answers the gesture rather than swallowing it. Live since 2026-10-13: the hand's mini help (f-minihelp, §6.20l). |
 | `@MENU_MANAPOOL` | Listed, all seven spends grey — see below. |
@@ -4120,7 +4685,7 @@ modelled (`ManaPool`'s restricted pool); only the command is missing.
 
 Pinned by `tests/ui/test_card_menus.gd` (17 tests).
 
-### 6.13 [1997] Mana burn is 1997 behaviour — DONE (2026-08-31) — a RulesOptions fork
+### 6.13 [1997] Mana burn is 1997 behaviour — DONE (2026-08-31) — a RulesOptions fork; the Mana Burn! window 2026-12-15
 
 `UIStrings.txt:582` `@DIALOG_MANABURN`:
 ```
@@ -4138,6 +4703,31 @@ Restore it as an **option**, not a hard revert — Manalink's own players
 voted with that config line. Note the era's extra emptyings, from
 `Duel.hlp`: the pool clears at the end of each phase *"and at the beginning
 and end of an attack"*.
+
+**THE MANA BURN! WINDOW IS BUILT (2026-12-15, the duel-screen campaign).**
+1997, read from the program: dialog template 243 — a popup with a thin
+border, NO BUTTONS and two centred lines, `Mana Burn!` and the loss
+(`You lose %d life` for the player, `%s loses %d life` otherwise) — on a
+picture of its own, `Winbk_Manaburn.pic` (260x170, a burst of fire), the
+letters in palette entry 154 (pale yellow) over a dark twin two pixels
+down and right. `ManaBurn.wav` plays as it opens; a 3000 ms timer, any
+key or any mouse button ends it; one window per burned player, modal, and
+the life is taken after the window has gone. Ours until now: the sound
+and the log line. Built: `Mana Burn! window` in Duel Screen Options —
+`Off` (the default: the game as it was), `Window (1997)`, `Short notice`;
+setting `duel_mana_burn_window` (`off`, `window`, `notice`). The window
+stands in the burned player's territory at one and a half times the
+picture's size (the owner's pick: drawn in the middle of the table it lay
+across the Situation Bar and the opponent's hand bar), with the 1997
+words, a thin dark edge round the letters in place of the doubled copy,
+for three seconds or until any key, click or pad button; both seats
+burned on one boundary get a window each. The short notice is one line
+over the Situation Bar. A burn that ends the duel is told on the strip.
+The picture is the skin's `mana_burn_panel`; until a skin carries it the
+window is a plain dark red panel with the same words. LAN: a burn crosses
+in the view as a `burn` event (protocol 38) and each seat's screen shows
+it as its own switch says. `ManaBurnWindow`, `DuelTableNotices`;
+`tests/ui/test_c1215_pwin_burn_window.gd`, `tests/ui/test_c1215_pwin_lan_seat.gd`.
 
 ### 6.14 [1997] The X-spell dialog is a divided-damage dial — SPLIT IN TWO, BOTH DONE (2026-09-01) — because it is TWO widgets
 
@@ -4238,7 +4828,7 @@ Pinned by `tests/ui/test_x_dialog.gd` (11 tests), plus the divided loop's
 own in `tests/ui/test_situation_bar.gd` and
 `tests/ui/test_stack_hand.gd`.
 
-### 6.15 [1997] Card and panel state vocabulary — the cue cards — PARTLY DONE (2026-08-31)
+### 6.15 [1997] Card and panel state vocabulary — the cue cards — PARTLY DONE (2026-08-31); the life registers' and the mana pools' BUILT 2026-12-15
 
 **The `@CUECARD_SMALLCARD` half is done and shipped with §2.10** — it was
 the same item, and the small card now draws and names eight of the ten
@@ -4281,6 +4871,30 @@ columns including `amount of Artifact`. `@CUECARD_OTHER` (`:667`) names
 `Minimized attack window`, `Minimized spell chain`, `%s library`,
 `Your library`, `%s graveyard`, `Your graveyard`, `Scrollbar`,
 `Scroll thumb`.
+
+**`@CUECARD_LIFE` AND `@CUECARD_MANAPOOL` ARE BUILT (2026-12-15, the
+duel-screen campaign), under `Show cue cards` like the others.** The 1997
+life window picks one of eight lines by whose register it is, whether the
+player is Lich'd and whether there are poison counters; the pool window
+one of seven per seat by the row under the pointer. Ours, verbatim: `Your
+life points`, `Your life points and poison counters`, `Your life points
+(you are Lich'd)`, `Your life points and poison counters (you are
+Lich'd)`, and for the other player `Cromer's life points`, `… and poison
+counters`, `… (opponent is Lich'd)`; `Your mana pool: amount of Black`
+(Blue, Green, Red, White, Colorless) and `Cromer's mana pool: amount of
+Red`, a hint per row of the pool panel. THE NAME: 1997 fills `%s` with
+the opponent's bare name; ours wears its possessive, as the graveyard's
+hint already does (the owner's pick). The `Artifact` row has no panel row
+of its own here: mana only artifacts may be paid with is counted on the
+Colorless row. Ours where 1997 has no line: under a Lich'd register's
+hint, `Cards in play: N` (what the Lich Register counts), and `Life: N`
+while that player's life is above 0 — a player who took someone else's
+Lich never paid its price, and the life total matters again the moment
+the Lich is gone; and at a private hotseat table, where both registers
+are named and nobody is "the opponent", a named Lich'd register says
+`(Lich'd)`. At an open hotseat table the lower seat is "Your", as the
+graveyard's hint has it. `RegisterCues`, `ManaPoolCue`,
+`DuelScreen._life_cue`, `_pool_cue_at`; `tests/ui/test_c1215_plich_register.gd`.
 
 The whole `@CUECARD_*` family (`:667-839`) is per-element hover help,
 switched by the `Show cue cards` option — including per-card counter names
@@ -4407,7 +5021,10 @@ are still genuinely missing rather than merely generic: several of these
 are MODAL (Mindbomb's four outcomes, Power Leak's three, Urza's Avenger's
 five) and would need a `PlayerChoice.Kind` richer than a yes/no, and the
 coin-flip cards need `@DIALOG_COINFLIP` (`UIStrings.txt:593`) = `Coin flip
-results: Heads` / `Coin flip results: Tails`, which we never show.
+results: Heads` / `Coin flip results: Tails`, which we never show. (2026-12-15:
+a card's flip is shown on the table when `Coin flips from cards` is set
+to the window — §6.4, the coin toss; the call, `Call the coin flip:`, is
+not built.)
 
 ### 6.19 [1997] Ante is visible throughout the duel — DONE (2026-09-01)
 
@@ -4973,6 +5590,52 @@ latin-1 grep is inconvenient; quote it from `Program/UIStrings.txt`.**
 seven places where `Program/UIStrings.txt` itself is lightly Manalinked
 and `s30/assets/text/Uistrings.txt` is the cleaner 1997 copy.
 
+#### `&Edit deck...` between the duels of a match — what 1997 did; NOT BUILT, the owner's ruling (2026-12-15)
+
+Examined and shown in the duel-screen campaign; the facts are kept here.
+
+- The between-duels window's buttons, `@DIALOG_ENDEXP1DUEL_BUTTONS`
+  (`Uistrings.txt:564-571`, six entries): `Side&board...`,
+  `Side&board...`, `&Edit deck...`, `&Save match`, `&Save gauntlet`,
+  `&Save tournament`. One window served a match, a gauntlet and a
+  sealed-deck tournament, and `Edit deck...` stood beside `Sideboard...`.
+- Why it was there, `@DIALOG_ENDEXP1DUEL` entry 6 (`:580`): *"Your deck
+  size (%1!d! cards) is below the minimum (%2!d! cards). You must edit
+  your deck before you can play the next duel."* and
+  `@DIALOG_ENDEXP1DUEL_MATCHPROGRESS` entries 1–2 (`:555-556`): `FORFEIT
+  (your deck is below min size)`, `OPPONENT FORFEIT (deck too small)`. A
+  match played for ante shrinks the loser's deck; below the minimum the
+  player had to edit the deck or forfeit. The minimum is the Deck
+  Builder's own, `@TOOFEWCARDS` (`Menus.txt:287`): *"Your deck must have
+  at least 40 cards to be used in the duel."* The sealed-deck
+  tournament's ladder has the same entry and the same rule
+  (`@SEALEDDECK_LADDERSCREEN`, `:126-131`).
+- Which cards: ONLY THE MATCH'S OWN. The decompiled Deck Builder
+  (Manalink's build of the same DLL, the second-rank source) has a mode
+  for exactly this, `DBFLAGS_EDITDECK`: it reads the caller's own card
+  array, lists only the cards of that array that are not in the deck,
+  shows how many copies remain outside, writes the array back on closing,
+  and gives the deck a blank title and no Deck Info window. No card from
+  outside the match could come in. So 1997's `Edit deck...` is
+  sideboarding done in the Deck Builder: the deck on the surface, the
+  rest of what you brought in the list below.
+- Not known: what the two `Side&board...` entries did that `Edit deck...`
+  did not (`Magic.exe`'s handler of that window is not in the
+  decompilation), and whether `Edit deck...` was shown always or only
+  when the deck was short. The manual does not describe the window.
+
+Ours: `MatchScreen` lists `Edit deck...` disabled beside `Sideboard...`
+(a list window of our own; its rule, ours and marked so, is that the deck
+goes back at the size it came out). Our matches do not shrink a deck by
+ante between duels, so 1997's "below the minimum" case cannot arise here
+by ante. Where a match exists: Magic Battle's Best of 3 and 5 and each
+round of a Gauntlet run; not free play, the adventure or a LAN table.
+Shown to the owner three ways — the 1997 way (the builder over the
+match's own cards, the deck not smaller than it began), any card (ours),
+or as it is — the owner ruled "C: leave it grey": `Sideboard...` already
+moves the same cards, and the round trip adds the builder's view and no
+new power.
+
 ---
 
 ## 7. Out of scope — the adventure layer
@@ -5103,15 +5766,15 @@ original's name and there is nothing to rename later.
 | the settings panel | **Duel Options** (window title) / the **Dueling Options** window (prose) | manual p.113 | §6.4 |
 | context help | **Dueling Help** — context-sensitive on the object right-clicked | manual p.14 | §6.20l — our mini help since 2026-10-13 |
 | the opponent's portrait | **Duelist's Face**, reached by **Flip to Face** on the Life Register | manual p.119 | §6.5 |
-| the Lich display | **Lich Register** | `Duel.cnt:697` | §6.5 |
+| the Lich display | **Lich Register** — BUILT 2026-12-15 as `LichRegister` | `Duel.cnt:697` | §6.5 |
 | exile | the original's **"out of play" area** in USER TEXT only — keep `Mtg.Zone.EXILE` in code, because "removed from play" reads as "left the battlefield" to a modern player | manual p.118 | — |
 | the damage object | **damage marker** — a clickable yellow card, and the thing prevention targets | manual p.119 | §6.20b |
 | the pending draw | **potential draw**, labelled `Draw a card` in the hand — BUILT as the rules fork `potential_draws` (2026-12-10), `PotentialDrawCards` | manual p.130 | §6.20d |
-| hidden continuous effects | **effect cards**, revealed by **Show Invisible Effects** | manual p.112 | §6.3 |
+| the lasting effects of spells and abilities | **effect cards** — ALWAYS shown in 1997; **Show Invisible Effects** added the bookkeeping family (`Invisible Effect`). BUILT 2026-12-15 as `EffectCards` / `EffectNotes`: the first family, shown by the switch (corrected: this row said "hidden continuous effects, revealed by Show Invisible Effects") | manual p.112, `Duel.hlp` topic *Effect Card* | §6.3 |
 | the instance id display | **ID tags**, toggled by **Show ID Tags** | manual p.112 | §6.3 |
 | the Showcase's text toggle | **Expand** | manual p.117 | §6.12 |
 | the printed-characteristics view | **Original Type** | manual p.113 | §6.12 |
-| the two layouts | **Standard Layout** / **Advanced Layout** | manual p.113 | §6.4 |
+| the two layouts | **Standard Layout** / **Advanced Layout** — Advanced not built, the owner's ruling of 2026-12-15 | manual p.113 | §6.4 |
 | the restore button in the Phase Bar's centre band | **window icon** | manual p.122 | §6.5 |
 | the engine, in log lines and refusals | the **referee** — the manual's own word | manual p.112 | — |
 

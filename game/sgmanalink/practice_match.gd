@@ -145,7 +145,23 @@ func _on_event(event: GameEvent) -> void:
 				"kind": "dies" if event.type == Mtg.EventType.DIES else "draw",
 				"card": _handle(viewer, card), "sacrificed": bool(event.data.get("sacrificed", false))})
 			if visual_events[viewer].size() > 64: visual_events[viewer].pop_front()
+	_tell_table_notice(event, not cue.is_empty())
 	_retire_hidden()
+
+
+## A MANA BURN AND A CARD'S COIN FLIP REACH BOTH SEATS (campaign
+## 2026-12-15): public facts each seat's screen may show in a window of its
+## own ([SgDuelPresentation.table_notice]). A flip has no sound, so it
+## takes a serial of its own — a seat tells a new event from an old one by
+## its serial, and orders its sounds against its flips by them.
+func _tell_table_notice(event: GameEvent, has_cue: bool) -> void:
+	var notice := SgDuelPresentation.table_notice(event)
+	if notice.is_empty(): return
+	if not has_cue: _cue_serial += 1
+	notice["serial"] = _cue_serial
+	for viewer in 2:
+		visual_events[viewer].append(notice.duplicate())
+		if visual_events[viewer].size() > 64: visual_events[viewer].pop_front()
 
 
 func _on_state_changed() -> void:
@@ -334,6 +350,10 @@ func _cards(pid: int, list: Array) -> Array:
 			"shield": "" if card.prevention <= 0 or card.prevention_source == null \
 				else card.prevention_source.card_name,
 			"text_effects": [] if masked else _text_effects(card),
+			# The effect cards' notes (`Show invisible effects`): what
+			# lasts on this permanent, said in strings. Public; a masked
+			# face carries none ([EffectNotes] names no face-down card).
+			"effects": [] if masked else SgViewProtocol.effect_rows_of(game.effect_notes_on(card)),
 			"attached": attached,
 			"abilities": [] if masked else _abilities(card),
 			"actions": [] if masked else SgDuelActions.options(card, pid, game),
@@ -738,6 +758,11 @@ func _act(pid: int, action: Dictionary) -> String:
 				if not blocks.has(blocker.id): blocks[blocker.id] = []
 				if blocks[blocker.id].has(attacker.id): return "Block selected twice."
 				blocks[blocker.id].append(attacker.id)
+			# The whole lineup is answered before any cost is asked, in the
+			# local screen's words ([method DuelScreen._block_check_stops_done];
+			# campaign 2026-12-15, pblock B1): the seat keeps its lineup.
+			var whole: String = SgDuelPresentation.DECLARATION.whole_block_refusal(game, pid, blocks)
+			if whole != "": return "Illegal block. %s." % whole
 			return game.declare_blockers(pid, blocks)
 		"damage":
 			if not game.awaiting_damage_assignment:

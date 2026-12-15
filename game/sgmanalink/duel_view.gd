@@ -61,6 +61,12 @@ func _thinks_here() -> bool:
 	return false
 
 
+## The Lich Register's number is the referee's count: this seat's view does
+## not say which permanents are tokens ([SgDuelProjection.lich_cards]).
+func _cards_in_play(pid: int) -> int:
+	return projection.lich_cards[pid] if pid >= 0 and pid < projection.lich_cards.size() else 0
+
+
 func _ready() -> void:
 	# Never run the parent's local _new_game/setup. Wait for the filtered view.
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -920,6 +926,26 @@ func _must_block_now(inst: CardInstance) -> bool:
 	return not projection._block_matrix.get(projection.handle(inst.id), {}).is_empty()
 
 
+## THE BLOCK CHECK AT A NETWORKED SEAT (campaign 2026-12-15, pblock B1).
+## The seat has no engine: Done answers from what it is sent, before
+## anything goes out — a companion rule (the referee's rows, Okk) and a
+## short block (`cur_min_blockers`, the plates' own count), in the engine's
+## order — and the referee asks the engine about the rest of the lineup
+## before it declares (SgPracticeMatch, the `block` op): the same sentence
+## either way.
+func _whole_block_refusal() -> String:
+	var why := projection.companion_refusal("block", _block_map.keys())
+	return why if why != "" else DECLARATION.short_block_error(game, _block_map)
+
+
+## "" from this seat's declaration is "sent": the pencilled blocks stay
+## until the referee's next view takes the declaration ([method _refresh]
+## drops them when the view leaves `block`) or its refusal comes back over
+## a lineup that is still there ([method show_notice]).
+func _declaration_awaits_answer() -> bool:
+	return true
+
+
 ## Heat Wave's life tax on the pencilled blocks (Pack 8): the referee's
 ## rows, priced as it will charge them, so the shared block lineup refuses
 ## a block the seat cannot pay for and notes what the rest cost.
@@ -1307,22 +1333,59 @@ func _opening_answer(answer: int) -> void:
 
 func _present_cues() -> void:
 	for item in projection.presentation.cues:
-		if _last_cue >= 0 and int(item.serial) > _last_cue: _play_sfx(item.cue)
+		if _last_cue >= 0 and int(item.serial) > _last_cue: _play_cue(String(item.cue), int(item.serial))
 	var cues: Array = projection.presentation.cues
 	_last_cue = maxi(_last_cue, int(cues.back().serial)) if not cues.is_empty() else maxi(_last_cue, 0)
+
+
+## One sound of the referee's — at once, or, a card's coin still in the
+## air on this screen, when the flip before it has landed. The serial the
+## referee gave it says which flip that is ([member DuelTableNotices.stamp]):
+## a view's flips are presented before its sounds.
+func _play_cue(cue: String, serial: int) -> void:
+	if _table_notices == null:
+		_play_sfx(cue)
+		return
+	_table_notices.stamp = serial
+	if not _table_notices.hold_call(_play_sfx.bind(cue)): _play_sfx(cue)
+	_table_notices.stamp = -1
+
+
+## A burn or a card's coin flip the referee told this seat (campaign
+## 2026-12-15): shown as this screen's own switches say. The seat is the
+## referee's; the screen numbers its own seat 0.
+func _present_table_notice(event: Dictionary) -> void:
+	if _table_notices == null: return
+	var seat := projection.local_seat(int(event.seat))
+	if event.kind == "burn": _table_notices.note_burn(seat, int(event.amount))
+	else: _table_notices.note_flip(seat, bool(event.won), String(event.card))
 
 
 func _present_visual_events() -> void:
 	for event in projection.presentation.events:
 		if int(event.serial) <= _last_visual_event or _last_visual_event < 0: continue
+		# Whatever this event starts on the screen takes the referee's
+		# serial for its place among a card's coin flips.
+		if _table_notices != null: _table_notices.stamp = int(event.serial)
+		if event.kind in ["burn", "coin"]:
+			_present_table_notice(event)
+			continue
 		var card := game.find_instance(projection.local_id(event.card))
 		if card == null: continue
 		if event.kind == "draw" and card.owner_id == 0 and game.turn_number > 0:
 			_card_preview.show_card(card)
 		elif event.kind == "dies":
 			game.event_occurred.emit(GameEvent.new(Mtg.EventType.DIES, {"instance": card, "sacrificed": event.sacrificed}))
+	if _table_notices != null: _table_notices.stamp = -1
 	var events: Array = projection.presentation.events
 	_last_visual_event = maxi(_last_visual_event, int(events.back().serial)) if not events.is_empty() else maxi(_last_visual_event, 0)
+
+
+
+## The connection badge stands at the strip's left end, so the strip's six
+## buttons close up beside it ([method DuelScreen._strip_is_shared]).
+func _strip_is_shared() -> bool:
+	return true
 
 
 func _build_network_controls() -> void:
@@ -1333,8 +1396,9 @@ func _build_network_controls() -> void:
 		rows.get_parent().resized.connect(_refit_network_combat, CONNECT_DEFERRED)
 	_network_badge = Button.new()
 	_network_badge.text = "Online"
-	# The strip's left end, beside five buttons (2026-11-11): its longest
-	# word, "Tournament", fits at the strip's label size.
+	# The strip's left end, beside the strip's buttons (five since
+	# 2026-11-11, six closed up into the same width since 2026-12-15): its
+	# longest word, "Tournament", fits at the strip's label size.
 	_network_badge.custom_minimum_size = Vector2(DuelScreen.STRIP_LEFT_ROOM, 30)
 	OriginalDialog.dress_bar_button(_network_badge)
 	_network_badge.add_theme_font_size_override("font_size", DuelScreen.STRIP_LABEL_FONT)

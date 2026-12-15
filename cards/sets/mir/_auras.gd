@@ -372,8 +372,7 @@ class HostRegenerate extends RegenerateEffect:
 		var i := g.find_instance(int(g.cost_paid("_source_attached_to", -1)))
 		if not g.is_present(i) or i.layer_timestamp != int(g.cost_paid("_source_attached_timestamp", -2)):
 			return
-		g._rec(i, &"regeneration_shields")
-		i.regeneration_shields += 1
+		g.add_regeneration_shield(i)
 		g.log_line("%s gives %s a regeneration shield (%d)" % [source.data.card_name, i.data.card_name, i.regeneration_shields], source)
 	func describe() -> String:
 		return "regenerate enchanted creature"

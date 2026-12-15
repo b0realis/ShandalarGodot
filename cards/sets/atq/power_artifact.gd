@@ -18,6 +18,17 @@ extends CardScript
 ## floor on the whole cost, so {1}{U} still loses its generic and a {2}
 ## ability only falls to {1}; nothing the Aura touches ever becomes free.
 ##
+## AN {X} IN THE COST (campaign 2026-12-15): the reduction comes off the
+## TOTAL cost, and an {X} is part of it (CR 601.2f, 602.2b) — Aladdin's
+## Lamp's or Candelabra of Tawnos' "{X}, {T}" for X = 4 costs {2} under this
+## Aura, and for X = 1 still {1}. A rewritten copy can only cheapen the
+## generic mana PRINTED in a cost, and "{X}" prints none, so such an ability
+## paid full price. Its mana is known only as it is paid, so those abilities
+## are left as printed here and reduced at payment instead, by the engine's
+## floored ability reduction (CardData.with_ability_cost_reduction — the
+## mechanism Heartstone's identical sentence uses), which counts the X and
+## keeps the same one-mana floor.
+##
 ## That does NOT disarm the card. Basalt Monolith's "{3}: Untap this
 ## artifact" becomes {1} while the Monolith still taps for {C}{C}{C}, so
 ## the classic loop nets two mana a cycle exactly as it did in 1997 — the
@@ -34,7 +45,16 @@ func build() -> CardData:
 		.enchants(TargetSpec.new(TargetSpec.Kind.PERMANENT, "target artifact", _is_artifact)) \
 		.static_ability(StaticAbility.new(_discount_the_host,
 			"Enchanted artifact's activated abilities cost {2} less to activate.")) \
+		.with_ability_cost_reduction(2, _hosts_x_ability, 1) \
 		.oracle("Enchant artifact\nEnchanted artifact's activated abilities cost {2} less to activate. This effect can't reduce the mana in that cost to less than one mana.")
+
+
+## Is [param ability] an ability of the artifact [param modifier] (this
+## Aura) enchants whose cost carries an {X} — the ones the static below
+## leaves as printed, reduced at payment with the X counted?
+static func _hosts_x_ability(_game: MtgGame, _pid: int, source: CardInstance,
+		ability: ActivatedAbility, modifier: CardInstance) -> bool:
+	return modifier.attached_to == source.id and ability.cost != null and ability.cost.has_x
 
 
 static func _discount_the_host(game: MtgGame, source: CardInstance) -> void:
@@ -45,7 +65,8 @@ static func _discount_the_host(game: MtgGame, source: CardInstance) -> void:
 		return
 	var cheaper: Array[ActivatedAbility] = []
 	for ability in host.cur_activated_abilities:
-		cheaper.append(ability.discounted(2, 1))
+		# An {X} cost is reduced as it is paid ([method _hosts_x_ability]).
+		cheaper.append(ability if ability.cost.has_x else ability.discounted(2, 1))
 	host.cur_activated_abilities = cheaper
 	var cheaper_mana: Array[ManaAbility] = []
 	for mana in host.cur_mana_abilities:

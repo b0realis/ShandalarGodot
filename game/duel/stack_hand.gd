@@ -31,14 +31,24 @@ extends Control
 ## does not occlude anything"* (the owner, 2026-09-27). It used to be a
 ## static plate nailed into a row of the opponent's half.
 ##
-## SIMPLIFIED: the ▲/▼ painted into the 1997 sheet are SCROLL arrows, not
-## a fold. `Duel.hlp`, topic **Hands**: *"Each window has a maximum size.
-## If there are too many cards in your hand to display all at once, use
-## the scroll arrows at the top to see the rest. This is a **revolving**
-## scroll, which means that the top cards cycle to the bottom."* Our pile
-## has no maximum size and simply grows, so there is nothing to scroll
-## past; the fold is s30's idea and borrows the zones until the revolving
-## scroll exists. Ledgered in `docs/ROADMAP.md`.
+## THE ▲/▼ PAINTED INTO THE 1997 SHEET ARE SCROLL ARROWS, AND THEY SCROLL
+## (campaign 2026-12-15). `Duel.hlp`, topic **Hands**: *"Each window has
+## a maximum size. If there are too many cards in your hand to display all
+## at once, use the scroll arrows at the top to see the rest. This is a
+## **revolving** scroll, which means that the top cards cycle to the
+## bottom."* The window's maximum here is what fits between its title bar
+## and the foot of the screen where it stands ([method room_for]); a hand
+## larger than that used to run off the screen, the last card — the only
+## one drawn whole — cut. Now the window lists as many as fit, ending at
+## the hand's newest card, and the arrows turn the list ([method turn]):
+## ▼ sends the top card to the bottom, ▲ brings the bottom card back, and
+## every card can be brought to the last, whole place. The mouse wheel
+## over the window turns it too (a pad's right stick is the wheel), and
+## while there is something to scroll the two arrows are hop targets for
+## a pad's D-pad. The title keeps the whole count.
+##
+## `[QoL]` With a hand that fits there is nothing to scroll, and there the
+## arrows keep the fold s30 gave them: ▲ folds, ▼ unfolds.
 
 # ---------------------------------------------------------------- geometry --
 # Measured off assets/original/hand_panel_red.png (the 1997 Hand_Red.pic,
@@ -277,6 +287,7 @@ func populate(hand: Array, hidden: bool, click_cb: Callable,
 	# s30's collapsed marker — not on a bar that withholds its list anyway.
 	var suffix := " [+]" if _pile.collapsed and not withheld else ""
 	_title.text = "%s (%d)%s" % [title_word, hand.size(), suffix]
+	listed = _revolved(listed, listed_hidden)   # a full window lists what fits
 	_pile.populate(listed, listed_hidden, click_cb, highlight_cb)
 	custom_minimum_size = Vector2(WIDTH,
 		TITLE_HEIGHT + _pile.pile_height(listed.size(), listed_hidden) + FOOT)
@@ -295,6 +306,8 @@ func _on_title_input(event: InputEvent) -> void:
 			# Bar ends toggle the pile (the painted ▲/▼ arrows); the
 			# middle is the drag handle.
 			var local_x: float = event.position.x
+			# (A full window's two ends are its scroll arrows, which lie
+			# over these zones and take the press: [method _mark_arrows].)
 			if local_x < ARROW_ZONE:
 				_set_collapsed(true)
 				return
@@ -321,6 +334,7 @@ func _on_title_input(event: InputEvent) -> void:
 				# the 1997 gesture intact and costs the s30 one nothing.
 				if _drag_moved:
 					_remember_position()
+					_refit()   # another place, another room under it
 				else:
 					toggle_collapsed()
 			_dragging = false
@@ -384,6 +398,7 @@ func _set_collapsed(value: bool) -> void:
 ## `_ready`.)
 func _ready() -> void:
 	get_viewport().size_changed.connect(_clamp_on_screen)
+	get_viewport().size_changed.connect(_refit)
 
 
 func _clamp_on_screen() -> void:
@@ -392,3 +407,170 @@ func _clamp_on_screen() -> void:
 	var view := get_viewport_rect().size
 	position.x = clampf(position.x, 0.0, maxf(0.0, view.x - size.x))
 	position.y = clampf(position.y, 0.0, maxf(0.0, view.y - TITLE_HEIGHT))
+
+# ------------------------------------------- the revolving scroll (1997) --
+# See the class doc. The list the window shows is a turn of the hand: as
+# many cards as fit, going round. At rest it ends with the hand's last
+# card, so the card just drawn is the one drawn whole, as in a window that
+# holds its whole hand.
+
+## The pad layer's mark for a control its D-pad may hop to — the literal
+## of `PadControls.TARGET_META` (an autoload's constant is not named from
+## a script the tools load without the autoloads).
+const PAD_TARGET := "pad_target"
+## A hand is listed whole below this many cards wherever the window
+## stands: a window dragged to the foot of the screen still shows three.
+const LEAST_LISTED := 3
+
+## How far the list is turned from its rest: ▼ adds one, ▲ takes one.
+var _turn := 0
+## Does the hand hold more than the window lists where it stands?
+var _over_full := false
+## How many the hand held when it was last listed: a card more is a card
+## drawn, and the list goes back to its rest to show it.
+var _listed_of := 0
+## How many of them the window listed.
+var _listed_fit := 0
+## The two arrows as the pad's hop targets, over the painted ones.
+var _arrows: Array[Control] = []
+
+
+## The row the window may reach down to: the foot of the screen it stands
+## on (its parent's rectangle; the viewport's without one).
+func _foot() -> float:
+	var holder := get_parent() as Control
+	if holder != null and holder.size.y > 0.0:
+		return holder.get_global_rect().end.y
+	return get_viewport_rect().size.y
+
+
+## How many of [param count] cards the window lists where it stands: what
+## fits between its title bar and the foot of the screen, and never fewer
+## than [constant LEAST_LISTED].
+func room_for(count: int, hidden: bool) -> int:
+	if not is_inside_tree():
+		return count
+	var room := _foot() - global_position.y - TITLE_HEIGHT - FOOT
+	var fits := count
+	while fits > LEAST_LISTED and _pile.pile_height(fits, hidden) > room:
+		fits -= 1
+	return fits
+
+
+## The cards the window lists: the hand whole, or — more than fit — a turn
+## of it ([method listed_from]).
+func _revolved(listed: Array, hidden: bool) -> Array:
+	if listed.size() > _listed_of:
+		_turn = 0
+	_listed_of = listed.size()
+	_listed_fit = room_for(listed.size(), hidden)
+	_over_full = _listed_fit < listed.size()
+	_mark_arrows()
+	if not _over_full:
+		_turn = 0
+		return listed
+	_turn = posmod(_turn, listed.size())
+	return listed_from(listed, _listed_fit, _turn)
+
+
+## [param fits] cards of [param hand] going round it, turned [param by]
+## from the rest — the rest ends on the hand's last card. Pure.
+static func listed_from(hand: Array, fits: int, by: int) -> Array:
+	var out: Array = []
+	var count := hand.size()
+	if count == 0:
+		return out
+	for i in mini(fits, count):
+		out.append(hand[posmod(count - fits + by + i, count)])
+	return out
+
+
+## The scroll, a notch a step: +1 (▼) sends the top card to the bottom of
+## the list, -1 (▲) brings the bottom card back to the top. Nothing when
+## the hand fits.
+func turn(steps: int) -> void:
+	if not _over_full or steps == 0:
+		return
+	_turn += steps
+	populate(_hand, _hidden, _click_cb, _highlight_cb)
+
+
+## Is the hand larger than the window, so that its arrows scroll?
+func is_scrolling() -> bool:
+	return _over_full
+
+
+## How far the list is turned from its rest.
+func turned() -> int:
+	return _turn
+
+
+## The window moved or the screen changed size: list again when a
+## different number of cards fits.
+func _refit() -> void:
+	if not is_inside_tree() or _listed_of == 0:
+		return
+	var withheld := _hidden and bar_only_when_hidden
+	if room_for(_listed_of, _hidden and not withheld) != _listed_fit:
+		populate(_hand, _hidden, _click_cb, _highlight_cb)
+
+
+## THE WHEEL OVER A FULL WINDOW TURNS IT: a notch down is ▼, a notch up ▲.
+## Read before the cards under the pointer (each takes the mouse for its
+## own clicks), and only with the pointer on this window.
+func _input(event: InputEvent) -> void:
+	if not _over_full or not (event is InputEventMouseButton) or not event.pressed:
+		return
+	var wheel := event as InputEventMouseButton
+	if wheel.button_index != MOUSE_BUTTON_WHEEL_DOWN and wheel.button_index != MOUSE_BUTTON_WHEEL_UP:
+		return
+	if not is_visible_in_tree() or not _pointer_is_here(wheel.position):
+		return
+	get_viewport().set_input_as_handled()
+	turn(1 if wheel.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1)
+
+
+## Is the pointer on this window and on nothing lying over it?
+func _pointer_is_here(at: Vector2) -> bool:
+	if not get_global_rect().has_point(at):
+		return false
+	var under := get_viewport().gui_get_hovered_control()
+	return under == null or under == self or is_ancestor_of(under)
+
+
+## While there is something to scroll, the title bar's two ends — the
+## painted ▲ and ▼ — are the scroll arrows: a control each, over the
+## zones that fold a hand that fits, taking the press for a turn of the
+## list and marked as the pad's hop targets (a hop lands on one and A
+## presses it). Put away when the hand fits again.
+func _mark_arrows() -> void:
+	if _arrows.is_empty():
+		if not _over_full:
+			return
+		for right: bool in [false, true]:
+			var arrow := Control.new()
+			arrow.name = "ScrollDown" if right else "ScrollUp"
+			arrow.mouse_filter = Control.MOUSE_FILTER_STOP
+			arrow.gui_input.connect(_on_arrow_input.bind(1 if right else -1))
+			arrow.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+			arrow.tooltip_text = "Send the top card to the bottom" if right \
+				else "Bring the bottom card back to the top"
+			arrow.set_anchors_preset(Control.PRESET_RIGHT_WIDE if right else Control.PRESET_LEFT_WIDE)
+			arrow.offset_left = -ARROW_ZONE if right else 0.0
+			arrow.offset_right = 0.0 if right else ARROW_ZONE
+			_title_bg.add_child(arrow)
+			_arrows.append(arrow)
+	for arrow in _arrows:
+		arrow.visible = _over_full
+		if _over_full:
+			arrow.set_meta(PAD_TARGET, true)
+		elif arrow.has_meta(PAD_TARGET):
+			arrow.remove_meta(PAD_TARGET)
+
+
+## A press on a scroll arrow (a mouse button, a finger, the pad's A): one
+## turn its way.
+func _on_arrow_input(event: InputEvent, steps: int) -> void:
+	if event is InputEventMouseButton and event.pressed \
+			and event.button_index == MOUSE_BUTTON_LEFT:
+		turn(steps)

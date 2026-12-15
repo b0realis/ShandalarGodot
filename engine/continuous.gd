@@ -383,6 +383,21 @@ func _phased(instance_id: int) -> bool:
 	return phased_out_check.is_valid() and bool(phased_out_check.call(instance_id))
 
 
+## WHICH CARD MADE A FLOATING EFFECT (campaign 2026-12-15, `Show invisible
+## effects`): the name of the card whose spell or ability is resolving now,
+## "" for none — and "" for a face-down source, whose name the table may not
+## say. MtgGame hands this in (`func() -> String`,
+## [method MtgGame.floating_effect_source]); the adders the effect cards
+## read ([EffectNotes]: pumps, keyword, landwalk, protection and rampage
+## grants) stamp it on their row as `src`. A name only: public, journaled
+## with the row it rides on, read by no rule and by no computer player.
+var source_check: Callable = Callable()
+
+
+func _src() -> String:
+	return String(source_check.call()) if source_check.is_valid() else ""
+
+
 ## The next layer-6 timestamp (CR 613.7). Monotonic for the life of the
 ## game, so two entries can never tie and the sort needs no tie-break.
 func _stamp() -> int:
@@ -414,7 +429,7 @@ func add_until_eot_pump(instance_id: int, power: int, toughness: int,
 	if _phased(instance_id): return   # CR 702.26e
 	_rec(&"_floating")
 	_floating.append({
-		"instance_id": instance_id,
+		"instance_id": instance_id, "src": _src(),
 		"power": power, "toughness": toughness,
 		"keywords": keywords.duplicate(),
 		"until_combat": until_end_of_combat,
@@ -483,7 +498,7 @@ func add_until_eot_landwalk(instance_id: int, types: Array,
 	if _phased(instance_id): return   # CR 702.26e
 	_rec(&"_landwalk_grants")
 	_landwalk_grants.append({
-		"instance_id": instance_id, "types": types.duplicate(),
+		"instance_id": instance_id, "src": _src(), "types": types.duplicate(),
 		"until_combat": until_end_of_combat,
 		"lasts": lasts, "lasts_pid": lasts_pid,
 		"ts": _stamp(),
@@ -496,7 +511,7 @@ func add_until_eot_rampage(instance_id: int, amount: int,
 	if _phased(instance_id): return   # CR 702.26e
 	_rec(&"_rampage_grants")
 	_rampage_grants.append({
-		"instance_id": instance_id, "amount": amount,
+		"instance_id": instance_id, "src": _src(), "amount": amount,
 		"until_combat": until_end_of_combat,
 		"ts": _stamp(),   # Pack 9 E5: layer 6 in timestamp order (CR 613.7)
 	})
@@ -521,7 +536,7 @@ func add_until_eot_protection(instance_id: int, colors: int,
 	if _phased(instance_id): return   # CR 702.26e
 	_rec(&"_protection_grants")
 	_protection_grants.append({
-		"instance_id": instance_id, "colors": colors,
+		"instance_id": instance_id, "src": _src(), "colors": colors,
 		"until_combat": until_end_of_combat,
 		"ts": _stamp(),   # Pack 9 E5: layer 6 in timestamp order (CR 613.7)
 	})
@@ -537,7 +552,7 @@ func add_until_eot_keywords(instance_id: int, keywords: Array,
 		list.append(int(k))
 	_rec(&"_keyword_grants")
 	_keyword_grants.append({
-		"instance_id": instance_id, "keywords": list,
+		"instance_id": instance_id, "src": _src(), "keywords": list,
 		"until_combat": until_end_of_combat,
 		"ts": _stamp(),
 	})

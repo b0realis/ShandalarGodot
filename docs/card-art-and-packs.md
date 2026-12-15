@@ -231,6 +231,18 @@ adventure's places show their choices under the 1997 pictures. A skin
 from an earlier version still works, with plain buttons there: take the
 new `original_skin.zip`, or build yours again with **Build from a 1997
 install...** under Options > Skin.
+Since 2026-12-15 a skin holds nine more files of the 1997 game: three
+pictures — `life_liched.png` (the Lich register, 120 x 88, from
+`Life_Liched.pic`), `card_frame_special.png` (the effect cards' yellow
+frame, 228 x 325, from `Cardbk_Special.pic`) and `mana_burn_panel.png`
+(the Mana Burn! window, 260 x 170, from `Winbk_Manaburn.pic`) — and six
+sounds, `sfx_regen.wav`, `sfx_control.wav`, `sfx_fast_effect.wav`,
+`sfx_exile.wav`, `sfx_color_change.wav` and `sfx_text_change.wav`. All are
+optional: a skin built before that day still works — a Lich'd player
+keeps the life register, an effect card is a flat yellow card, the Mana
+Burn! window is a plain dark red panel, and the duel sounds as it did.
+Build yours again the same way to bring them in; the released skin ZIPs
+carry them from the first release after that day.
 
 ## Web differs from desktop
 

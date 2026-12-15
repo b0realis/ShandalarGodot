@@ -60,6 +60,7 @@ func present(hand: Array, deciding: bool, shown: bool, showcase: CardPreview,
 
 func _ready() -> void:
 	get_viewport().size_changed.connect(_clamp_on_screen)
+	get_viewport().size_changed.connect(_refit)   # a full window lists what fits
 
 
 func populate(hand: Array, hidden: bool, click_cb: Callable,

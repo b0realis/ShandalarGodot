@@ -159,7 +159,9 @@ class DeathRelay extends RefCounted:
 
 ## Face-down rendering: the original card back when the 1997 skin is
 ## imported, a plain dark frame otherwise. A face-down widget shows no
-## name, no art, no mana stripes, no tooltip and no state overlay.
+## name, no art, no mana stripes, no tooltip and no state overlay — and,
+## being a fact about the permanent and not about the card, that it is
+## TAPPED: the turn, the dark bar and the mark ([method wants_rotation]).
 ##
 ## TWO DIFFERENT QUESTIONS REACH THIS ONE FLAG, and the builder answers
 ## both before it sets it:
@@ -1239,6 +1241,12 @@ func refresh() -> void:
 		# face-down card tells the table nothing about itself.
 		for state in _overlays:
 			(_overlays[state] as TextureRect).visible = false
+		# ...EXCEPT THAT IT IS TAPPED, which is public (campaign 2026-12-15,
+		# X3): a tapped face-down permanent wears the dark bar and the mark
+		# every other tapped card wears, and turns ([method wants_rotation]).
+		if _tap_wash != null and instance != null and wants_rotation():
+			_tap_wash.visible = true
+			_tap_mark.visible = true
 		# ...through [method _apply_style], which is the one door: it
 		# routes a face-down card to the back for itself, so the frame
 		# cannot be re-derived face-up by a later `set_highlight`.
@@ -1896,9 +1904,20 @@ func _refresh_phased(states: Array[int]) -> void:
 ## Should this widget render sideways (1997 tapped rotation)? The parent
 ## decides WHERE — see the block below — but WHETHER is the card's own
 ## question, and so is the turn itself ([method tap_turn]).
+##
+## A FACE-DOWN PERMANENT TURNS TOO (campaign 2026-12-15, X3). This refused a
+## face-down widget, written that way when nothing could set the flag, and
+## a tapped masked creature looked exactly like an untapped one. Being
+## tapped is public about a face-down permanent — CR 708.2 hides its
+## characteristics, not its status — so the card back turns like any other
+## card and wears the dark bar and [constant TAPPED_MARK] with it ([method
+## refresh]; the owner's pick). It is rare: the engine turns an Illusionary
+## Mask creature face up the moment it would BECOME tapped, so the case
+## left is one that ENTERS tapped (the opponent's Kismet, Root Maze). A
+## hidden hand's card and a card exiled face down are backs too, and no
+## permanent: the zone answers for them.
 func wants_rotation() -> bool:
-	return instance.zone == Mtg.Zone.BATTLEFIELD and instance.tapped \
-		and not face_down
+	return instance.zone == Mtg.Zone.BATTLEFIELD and instance.tapped
 
 
 ## Is this widget the one that TURNS when its card taps? The parent
@@ -1943,10 +1962,10 @@ func _refresh_status(states: Array[int]) -> void:
 		# CardPile.OVERLAP] pixels, so it moved into the TITLE BAR
 		# ([method shows_tap_mark]) where a covered card still shows it.
 		# Every tapped permanent wears it there now — turned or flat,
-		# piled or loose — and the only card that does not is a FACE-DOWN
-		# one, which draws no status line either ([method refresh] hides
-		# the whole face: a card back tells the table nothing about
-		# itself). One mark, one place, never two.
+		# piled or loose, and a FACE-DOWN one too since 2026-12-15 (being
+		# tapped is public; [method wants_rotation]). A face-down card
+		# draws no status line ([method refresh] hides the rest of the
+		# face). One mark, one place, never two.
 		#
 		# "Card is not controlled by owner" is the one state in
 		# `@CUECARD_SMALLCARD` with no art in the original's set, so it is
@@ -2234,6 +2253,8 @@ func _frame_color() -> Color:
 ## Frame tint for a card (STATIC — StackHand strips and the CardPreview
 ## reuse the same identity colors).
 static func frame_color(d: CardData) -> Color:
+	if EffectCards.is_effect(d):
+		return EffectCards.YELLOW   # an effect card: the manual's "yellow 'card'"
 	match _chosen_frame(d):
 		"white": return FRAME_COLORS[Mtg.ManaColor.W]
 		"blue": return FRAME_COLORS[Mtg.ManaColor.U]
@@ -2385,6 +2406,8 @@ static func _land_frame_key(d: CardData) -> String:
 
 
 static func frame_skin_key(d: CardData) -> String:
+	if EffectCards.is_effect(d):
+		return EffectCards.FRAME_KEY   # the 1997 effect card's own frame
 	var chosen := _chosen_frame(d)
 	if chosen in ["white", "blue", "black", "red", "green", "gold", "artifact"]:
 		return "card_frame_" + chosen
@@ -3150,6 +3173,7 @@ static func shadow_badge() -> Texture2D:
 ## combat if able" (Watchdog, Invasion Plans) or "blocks this turn if
 ## able" (Provoke), CR 509.1c. Read off the live values, so a grant or a
 ## loss until end of turn is what the line says. Empty off the battlefield.
+## And the blocker count a creature asks for (CR 509.1b; 2026-12-15).
 func combat_notes() -> Array[String]:
 	var out: Array[String] = []
 	if instance == null or instance.zone != Mtg.Zone.BATTLEFIELD or instance.face_down:
@@ -3162,6 +3186,11 @@ func combat_notes() -> Array[String]:
 		out.append(MUST_BLOCK_NOTE)
 	elif instance.must_block_this_turn_any:
 		out.append(MUST_BLOCK_TURN_NOTE)
+	# The blocker COUNT a creature asks for (campaign 2026-12-15, pblock B1;
+	# Goblin War Drums and kin, CR 509.1b) — granted by another card as a
+	# rule, so the creature's own text does not say it.
+	if instance.is_creature() and instance.cur_min_blockers > 1:
+		out.append(MIN_BLOCKERS_NOTE % instance.cur_min_blockers)
 	return out
 
 
@@ -3169,6 +3198,7 @@ const SHADOW_NOTE := "Shadow: it can block or be blocked by only creatures with 
 const BLOCKS_SHADOW_NOTE := "It can block creatures with shadow as though it had shadow."
 const MUST_BLOCK_NOTE := "It blocks each combat if able."
 const MUST_BLOCK_TURN_NOTE := "It blocks this turn if able."
+const MIN_BLOCKERS_NOTE := "It can't be blocked except by %d or more creatures."
 
 
 ## Does this permanent regenerate ITSELF? There is no regeneration

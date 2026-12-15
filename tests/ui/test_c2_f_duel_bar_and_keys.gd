@@ -243,8 +243,13 @@ func test_the_menu_accelerator_follows_a_rebinding() -> void:
 		"F5", "the menu names the key that now toggles ID tags")
 
 
-func test_a_dark_toggle_names_no_key() -> void:
-	assert_eq(DuelOptions.menu_toggle_accelerator("ShowInvisibleEffectCards"), KEY_NONE)
+func test_no_toggle_is_dark_and_a_stranger_names_no_key() -> void:
+	# None of the three is dark since `Show invisible effects` went live
+	# (2026-12-15): it names its key like the other two, and a key that is
+	# no toggle's names none.
+	assert_eq(OS.get_keycode_string(DuelOptions.menu_toggle_accelerator("ShowInvisibleEffectCards")),
+		"Ctrl+I")
+	assert_eq(DuelOptions.menu_toggle_accelerator("NoSuchToggle"), KEY_NONE)
 
 
 func test_the_log_buttons_name_the_bound_key() -> void:

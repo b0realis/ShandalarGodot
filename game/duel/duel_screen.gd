@@ -171,6 +171,9 @@ var _prompt_label: Label
 ## playtests): the one panel the graveyard view is kept UNDER — drawn
 ## under it by z, picked after it by tree order ([method _open_graveyard]).
 var _situation_bar: PanelContainer = null
+## The Mana Burn! window, a card's coin flip, and the bar put away under a
+## centre window ([DuelTableNotices], campaign 2026-12-15).
+var _table_notices: DuelTableNotices = null
 var _life_buttons: Array[Button] = []
 var _poison_labels: Array[Label] = []   # venom-green clock on the life panel
 ## One poison counter per counter on the life register, under its number
@@ -921,6 +924,7 @@ func _new_game() -> void:
 	_placements.clear()
 	_no_auto_tap.clear()
 	_choose_mana.clear()
+	_takeback = ManaTakeback.new()   # 2026-12-15: a new duel has no tap to take back
 	_chain_held.clear()   # campaign 2026-12-02, duel F1
 	_humans.clear()
 	for pid in 2:
@@ -1148,6 +1152,9 @@ func _sees_private_log(seat: int) -> bool:
 func _on_game_over(winner_id: int) -> void:
 	if ThinkGate.hold(_on_game_over.bind(winner_id)):
 		return
+	# A flip that ended the duel: the verdict waits for its coin to land.
+	if _table_notices != null and _table_notices.hold_call(_on_game_over.bind(winner_id)):
+		return
 	# The window's close is the game's own again (smoothness 2026-12-07,
 	# duel 6): a duel over is finished and saved by the close, as before.
 	_claim_window_close(false)
@@ -1330,8 +1337,8 @@ func _run_death_countdown() -> void:
 	var dying: Array[int] = []
 	for pid in 2:
 		if game.players[pid].life <= 0 and _last_life[pid] > game.players[pid].life \
-				and not _life_countdown.has(pid):
-			dying.append(pid)
+				and not _life_countdown.has(pid) and not _lich_register_up(pid):
+			dying.append(pid)   # a Lich Register shows no life total to fall
 	if dying.is_empty():
 		return
 	var tween := create_tween().set_parallel(true)
@@ -1536,6 +1543,10 @@ func _play_music() -> void:
 ## plus the Showcase's own rule about a drawn card.
 func _on_game_event(event: GameEvent) -> void:
 	if ThinkGate.hold(_on_game_event.bind(event)):
+		return
+	# A card's coin, a mana burn — and anything told while a coin has yet
+	# to land, which waits for it ([method DuelTableNotices.take_event]).
+	if _table_notices != null and _table_notices.take_event(event, _on_game_event.bind(event)):
 		return
 	if _audio != null:
 		_audio.on_event(event)
@@ -2313,7 +2324,8 @@ func _damage_player_seat() -> int:
 # only difference is the verb.
 
 ## Which register art each panel is currently wearing: -1 not dressed yet,
-## 0 the register's wallpaper, 1 the face. Kept so the styleboxes are
+## 0 the register's wallpaper, 1 the face, 2 the Lich picture
+## ([LichRegister]). Kept so the styleboxes are
 ## rebuilt on a FLIP rather than on every refresh — this runs twice per
 ## redraw and the panel is otherwise unchanged for whole turns at a time.
 var _face_dressed: Array[int] = [-1, -1]
@@ -2352,6 +2364,8 @@ func _can_flip(pid: int) -> bool:
 ## returns immediately unless the side actually changed.
 func _dress_life_panel(pid: int, face_up: bool) -> void:
 	var want := 1 if face_up else 0
+	if not face_up and _lich_register_up(pid):
+		want = 2   # the Lich Register ([LichRegister])
 	if _face_dressed[pid] == want:
 		return
 	var life: Button = _life_buttons[pid]
@@ -2359,9 +2373,17 @@ func _dress_life_panel(pid: int, face_up: bool) -> void:
 		return
 	var color: String = config.panel_colors[pid]
 	var art := DuelistFace.portrait(color) if face_up else DuelistFace.register(color)
+	if want == 2:
+		art = LichRegister.picture()
 	if art == null:
 		# No 1997 skin: the flat button stays, and _can_flip has already
-		# made sure nothing offered to turn it over.
+		# made sure nothing offered to turn it over. A skin with the Lich
+		# picture and not this side's (a skin may hold any part of the
+		# set) must not leave the Lich picture on a register that is one no
+		# longer.
+		if _face_dressed[pid] == 2:
+			for state in ["normal", "hover", "pressed", "focus"]:
+				life.remove_theme_stylebox_override(state)
 		_face_dressed[pid] = want
 		return
 	var box := StyleBoxTexture.new()
@@ -2392,6 +2414,75 @@ func _fit_life_panel(pid: int) -> void:
 		var box := life.get_theme_stylebox(state) as StyleBoxTexture
 		if box != null and box.texture != null:
 			box.region_rect = DuelistFace.shown_region(box.texture.get_size(), life.size)
+
+
+# ------------------------------------------ THE LICH REGISTER (§6.5) --
+#
+# `Duel.hlp`, topic Lich Register: a player with Lich in play gets the Lich
+# picture in place of the life register's wallpaper, and on it the number
+# of cards they have in play ([LichRegister] has the sources and the
+# owner's pick of 2026-12-15).
+
+## Is [param pid]'s register the Lich Register right now? Only with a skin
+## that has the Lich picture: without it the register stays the life
+## register it was, number and all.
+func _lich_register_up(pid: int) -> bool:
+	return game != null and LichRegister.is_liched(game, pid) \
+		and LichRegister.picture() != null
+
+
+## What the register's number side reads: the life total, or under the
+## Lich Register the cards in play.
+func _register_text(pid: int) -> String:
+	if _lich_register_up(pid):
+		return str(_cards_in_play(pid))
+	return str(_shown_life(pid))
+
+
+## The Lich Register's number for [param pid] ([method LichRegister.
+## cards_in_play]). A LAN table's screen is told it by the referee instead
+## ([SgDuelView]): a seat's view does not say which permanents are tokens.
+func _cards_in_play(pid: int) -> int:
+	return LichRegister.cards_in_play(game, pid)
+
+
+# ------------------------- THE REGISTERS' CUE CARDS (§6.15, [RegisterCues]) --
+
+## The name that fills a cue card's `%s` for [param pid]'s register or
+## pool, or "" for the viewer's own ("Your ..."). The rule
+## [method _grave_tooltip] follows: the other duelist's name wears its
+## possessive, and at a private hotseat table both are named.
+func _cue_whose(pid: int) -> String:
+	if pid == _human_seat() and not config.private_hotseat():
+		return ""
+	return config.seat_name(pid) + "'s"
+
+
+## `@CUECARD_LIFE` for [param pid]'s register, or "" with `Show cue cards`
+## off. Under a Lich two lines of our own follow 1997's: the cards in play
+## — what the Lich Register counts — and, for a player who took the Lich
+## from another and so never paid its price, the life total the register
+## no longer shows (it matters again the moment the Lich is bounced).
+func _life_cue(pid: int) -> String:
+	if game == null or not DuelOptions.toggle("ShowCueCards"):
+		return ""
+	var liched := LichRegister.is_liched(game, pid)
+	var line := RegisterCues.life(_cue_whose(pid), game.players[pid].poison > 0, liched,
+		config.private_hotseat())
+	if liched:
+		line += "\n" + RegisterCues.CARDS_IN_PLAY % _cards_in_play(pid)
+		if game.players[pid].life > 0:
+			line += "\n" + RegisterCues.LIFE_UNDER_A_LICH % game.players[pid].life
+	return line
+
+
+## `@CUECARD_MANAPOOL` for the row of [param pid]'s pool under [param at]
+## (the panel's own coordinates), or "" with `Show cue cards` off.
+func _pool_cue_at(at: Vector2, pid: int) -> String:
+	if game == null or not DuelOptions.toggle("ShowCueCards"):
+		return ""
+	var row := clampi(int((at.y - POOL_ROW_TOP) / POOL_ROW_STEP), 0, POOL_ROWS.size() - 1)
+	return RegisterCues.pool(_cue_whose(pid), POOL_ROWS[row])
 
 
 func _on_life_input(event: InputEvent, pid: int) -> void:
@@ -3268,13 +3359,15 @@ func _offers_foreign_ability(seat: int, inst: CardInstance) -> bool:
 
 
 func _click_permanent(inst: CardInstance) -> void:
+	if _takeback_click(inst.controller_id, inst):   # 2026-12-15: a tap taken back
+		return
 	if game.may_tap_foreign_land(_table_actor(), inst):
 		_open_ability_menu(inst, true)
 		return
 	var mana_count := inst.cur_mana_abilities.size()
 	var ability_count := inst.cur_activated_abilities.size()
 	if mana_count == 1 and ability_count == 0:
-		_report(game.tap_for_mana(inst.controller_id, inst))
+		_report(_tap_noted(inst.controller_id, inst))
 		_flush_refresh()   # r1-1
 	elif mana_count + ability_count > 0:
 		_open_ability_menu(inst)
@@ -3305,6 +3398,8 @@ func _open_payment_bracket() -> void:
 
 
 func _tap_for_payment(inst: CardInstance) -> void:
+	if _takeback_click(_pending_pid, inst, true):   # 2026-12-15: a tap taken back
+		return
 	var mana_count := inst.cur_mana_abilities.size()
 	if mana_count == 0:
 		return
@@ -3320,19 +3415,112 @@ func _tap_for_payment(inst: CardInstance) -> void:
 			if not color_pick.is_empty():
 				chosen = int(color_pick[2])
 		_open_payment_bracket()
-		_report(game.tap_for_mana(_pending_pid, inst, 0, chosen))
+		_report(_tap_noted(_pending_pid, inst, 0, chosen))
 		_flush_refresh()   # r1-1: the waiting cast retried before the click returns
 		return
 	var pick := _payment_pick(inst)
 	if not pick.is_empty():
 		_open_payment_bracket()
-		_report(game.tap_for_mana(_pending_pid, inst, int(pick[1]),
+		_report(_tap_noted(_pending_pid, inst, int(pick[1]),
 			int(pick[2]) if ManaPlanner.source_chooses_color(pick) else -1))
 		_flush_refresh()
 		return
 	_open_ability_menu(inst, true)
 	# Permanents with nothing to activate: click is a no-op (hover shows
 	# the card's oracle text via tooltip).
+
+
+# --- 2026-12-15 (campaign 1215, U1): TAKING A MANA TAP BACK ---------------
+# `[QoL]`, Options' `Take back mana` (off; the owner: "put on/off switch in
+# options at the bottom"). 1997 had no undo: a land tapped by a slip kept
+# its mana until the phase ended and burned, and a canceled spell kept the
+# mana tapped for it (`Duel.hlp`, Fizzle: "any mana in your mana pool is
+# still there … it will cause mana burn"). With the switch on:
+#  - a click on a land you tapped untaps it and takes its mana back
+#    ([method _takeback_click]) — the press that tapped it, so the keys and
+#    a pad reach it as they reach the tap;
+#  - Cancel gives back the lands tapped for the spell or ability it
+#    cancels ([method _takeback_for_canceled]).
+# Only for a tap that did nothing but add mana, while that mana is still in
+# the pool and nothing else has happened: [ManaTakeback] decides, and its
+# three refusals are said in red on the bar. A person's own taps at this
+# table only (the computer never takes a tap back; each hotseat seat its
+# own). NOT AT AN SGMANALINK TABLE: the referee taps there and the wire
+# has no word for a take-back, so host and guest play as with the switch
+# off ([method _network_opponent]).
+
+## This table's plain taps.
+var _takeback := ManaTakeback.new()
+## The cast the taps below were made for (its card's id), and those taps.
+var _takeback_cast := -1
+var _takeback_for_cast: Array[int] = []
+
+## The bar's word when Cancel gave a canceled cast's taps back.
+const TAKEBACK_CANCELED := "Canceled. The mana you tapped for it is taken back."
+
+
+## Is the take-back on at this table: Options' switch, and a local table?
+func _takeback_on() -> bool:
+	return game != null and not _network_opponent() and Settings.take_back_mana()
+
+
+## [method MtgGame.tap_for_mana] for a click of this screen — noted by
+## [ManaTakeback] when the take-back is on, the engine's own call when not.
+func _tap_noted(pid: int, inst: CardInstance, index := 0, chosen := -1) -> String:
+	if not _takeback_on():
+		return game.tap_for_mana(pid, inst, index, chosen)
+	var why := _takeback.tap(game, pid, inst, index,
+		game.tap_for_mana.bind(pid, inst, index, chosen))
+	if why == "" and _pending_card != null:
+		if _takeback_cast != _pending_card.id:
+			_takeback_cast = _pending_card.id
+			_takeback_for_cast.clear()
+		_takeback_for_cast.append(inst.id)
+	return why
+
+
+## A click on a tapped source [param pid] tapped for mana: it goes back, or
+## the bar says why it stays. False when the click is not a take-back's —
+## the switch is off, the card is untapped, its tap was never this seat's
+## to take back, or (outside a cast's payment, [param paying]) the card has
+## an ability of its own to offer, whose menu the click opens as always
+## (Mishra's Factory) — and the click goes on as it always did.
+func _takeback_click(pid: int, inst: CardInstance, paying := false) -> bool:
+	if not _takeback_on() or not inst.tapped or inst.zone != Mtg.Zone.BATTLEFIELD \
+			or (not paying and not inst.cur_activated_abilities.is_empty()):
+		return false
+	if _takeback.stands(game, pid, inst):
+		_report(ManaTakeback.NOT_PLAIN % inst.data.card_name)
+		return true
+	if not _takeback.sources(pid).has(inst.id):
+		return false
+	var why := _takeback.take_back(game, pid, inst)
+	if why != "":
+		_report(why)
+	else:
+		_note(ManaTakeback.TAKEN % inst.data.card_name)
+	_flush_refresh()
+	return true
+
+
+## CANCEL GIVES A CAST'S TAPS BACK: the sources tapped for the canceled
+## cast of card [param card_id] that can still go back are untapped, newest
+## first, and the bar says so. Taps made before the cast began stay (a
+## click takes each back).
+func _takeback_for_canceled(pid: int, card_id: int) -> void:
+	if not _takeback_on() or card_id < 0 or card_id != _takeback_cast:
+		return
+	var back := 0
+	var offered := _takeback.offers(game, pid)
+	for i in range(_takeback_for_cast.size() - 1, -1, -1):
+		var inst := game.find_instance(_takeback_for_cast[i])
+		if inst != null and offered.has(inst.id) and _takeback.take_back(game, pid, inst) == "":
+			back += 1
+	_takeback_cast = -1
+	_takeback_for_cast.clear()
+	if back > 0:
+		_note(TAKEBACK_CANCELED)
+# --- end 2026-12-15 (campaign 1215, U1) ---
 
 
 ## Move the pending cast/activation forward: collect the next target, or
@@ -3607,7 +3795,9 @@ func _pending_is_reachable() -> bool:
 	# {C} per life point, paid from the territory menu while the cast waits
 	# ([method _special_actions]) — the Channel-Fireball play. Reachability
 	# only: no auto-tap ever pays life.
-	var src := _pending_payment_sources()
+	# An {X} action's sources as its window counted them ([method
+	# _pending_x_sources]): the X it offered waits for its mana.
+	var src := _pending_x_sources()
 	if not _network_opponent() and game.players[_pending_pid].life_for_mana:
 		for unit in mini(game.players[_pending_pid].life, 40):
 			src.append([null, unit, Mtg.ManaColor.C, 1, false, "", 0, 0])
@@ -3700,6 +3890,29 @@ func _pending_payment_sources(excluded: Dictionary = {}) -> Array:
 	var sources := ManaPlanner.sources(game, _pending_pid, excluded)
 	return sources.filter(func(row: Array) -> bool:
 		return row[0] == null or not _pending_mana_conflicts(row[0], int(row[1])))
+
+
+## [method _pending_payment_sources] as the payment of an {X} action plans
+## over them (campaign 2026-12-15, X1): a charged counter source — a mana
+## battery — priced with its counters ([method MtgGame.priced_rows]), the
+## list the X window's `(max: %d)` was counted over ([method _x_budget]),
+## so an X the window offered can wait for its mana and the double-click
+## can tap for it. An action with no X in its cost: the list as it is, the
+## game as it was — the owner's pick was the X window only.
+func _pending_x_sources(excluded: Dictionary = {}) -> Array:
+	var rows := _pending_payment_sources(excluded)
+	return game.priced_rows(_pending_pid, rows) if _pending_has_x() else rows
+
+
+## Does the pending action carry an X the window asks for — a spell's
+## ([method _pending_wants_x]) or an activated ability's {X}?
+func _pending_has_x() -> bool:
+	if _pending_card == null:
+		return false
+	if _pending_ability_index >= 0:
+		return _pending_ability_index < _pending_card.cur_activated_abilities.size() \
+			and _pending_card.cur_activated_abilities[_pending_ability_index].cost.has_x
+	return _pending_wants_x()
 
 
 func _has_payment_mana(inst: CardInstance) -> bool:
@@ -4060,26 +4273,29 @@ func _auto_x_budget() -> int:
 
 ## THE ONE X BUDGET, shared by the window and the double-click so the two
 ## can never disagree about what a point of X costs: the largest X whose
-## bill [member _pending_pid] can pay from everything [ManaPlanner] can
-## see — floating mana first, then every untapped source it can plan a
-## tap for — minus [param excluded], in the window's units: X times the
-## {X} symbols printed (`per_x`), the mana X itself takes.
+## bill [member _pending_pid] can pay from the mana floating and every
+## untapped source a tap can be planned for — minus [param excluded] — in
+## the window's units: X times the {X} symbols printed (`per_x`), the mana
+## X itself takes.
 ##
-## It plans the whole cost at each candidate, rather than counting sources,
-## because the coloured pips compete with X for the same lands: six
-## Mountains pay Disintegrate's {R} out of one of them and leave five for
-## X, and only a plan can say so.
+## THE ENGINE WORKS IT OUT ([method MtgGame.max_x], campaign 2026-12-15,
+## docs/duel-todo.md §2.5): the bound this screen searched for itself was
+## one of two — the LAN referee kept another — and the two were apart from
+## each other and from the cast. One function answers both windows now, so
+## `(max: %d)` is what [method MtgGame.cast_spell] then takes: a charged
+## mana battery counts its counters, a bill that comes to nothing is paid
+## (Shifting Wall under a Helm of Awakening read `(max: 0)` here), and
+## Soul Burn's black-or-red X is not offered where the pool will not pay it.
 ##
-## THE BILL IS THE ENGINE'S (Pack 9 bug pass): [method
-## MtgGame.spell_payment] for the CHOSEN payment row, [method
-## MtgGame.ability_payment] for an ability. It priced the printed cost plus
-## the flat surcharge, so a BUYBACK row's {3} (and Memory Crystal's
-## discount on it) went uncounted — Fanning the Flames on four Mountains
-## pre-filled X = 3 that the buyback row cannot pay — and Heartstone's
-## floored reduction too: two lands pay a creature's {X} at X = 3, and the
-## window stopped at 2 (Skeleton Scavengers could not regenerate).
+## It still plans the whole cost at each candidate, rather than counting
+## sources, because the coloured pips compete with X for the same lands:
+## six Mountains pay Disintegrate's {R} out of one of them and leave five
+## for X. The bill is the engine's ([method MtgGame.spell_payment] for the
+## CHOSEN payment row, [method MtgGame.ability_payment] for an ability), so
+## a buyback row's {3} and Heartstone's floored reduction are in it (Pack 9
+## bug pass), and there is no ceiling but the mana (a player's report,
+## 2026-11-30).
 func _x_budget(excluded: Dictionary) -> int:
-	var src := _pending_payment_sources(excluded)
 	var per_x := 1
 	if _pending_ability_index >= 0:
 		if _pending_ability_index >= _pending_card.cur_activated_abilities.size():
@@ -4087,45 +4303,8 @@ func _x_budget(excluded: Dictionary) -> int:
 		per_x = maxi(_pending_card.cur_activated_abilities[_pending_ability_index].cost.x_count, 1)
 	else:
 		per_x = maxi(_pending_card.data.cost.x_count, 1)
-	# NO CEILING BUT THE MANA (a player's report, 2026-11-30: "Generic
-	# mana used to cast X-spell is limited to 40"): this counted X up to 40
-	# and stopped, on the belief that no board made more — Tolarian Academy,
-	# Mana Vault, High Tide and Channel do. Whether an X is payable only
-	# gets harder as X grows, so the largest one is found by doubling, then
-	# halving between the last X that paid and the first that did not: a
-	# few dozen plans for any board, where counting one by one took X of them.
-	if not _x_pays(src, 1):
-		return 0
-	var good := 1
-	var bad := 2
-	while bad <= X_SEARCH_LIMIT and _x_pays(src, bad):
-		good = bad
-		bad *= 2
-	if bad > X_SEARCH_LIMIT:
-		return good * per_x
-	while bad - good > 1:
-		var mid := (good + bad) / 2
-		if _x_pays(src, mid):
-			good = mid
-		else:
-			bad = mid
-	return good * per_x
-
-
-## Where [method _x_budget]'s doubling stops: past any mana a board makes,
-## a bound on the search only.
-const X_SEARCH_LIMIT := 1 << 20
-
-
-## Can [param src] pay the pending card's cost at X = [param x]? The
-## engine's own bill ([method MtgGame.spell_payment],
-## [method MtgGame.ability_payment]) planned by [ManaPlanner].
-func _x_pays(src: Array, x: int) -> bool:
-	var bill: Dictionary = game.ability_payment(_pending_pid, _pending_card,
-		_pending_ability_index, x) if _pending_ability_index >= 0 \
-		else game.spell_payment(_pending_pid, _pending_card.data, x, 1,
-			_pending_card, _pending_mode)
-	return not ManaPlanner.plan_from(src, bill["cost"], int(bill["extra"]), bill["usage"]).is_empty()
+	return game.max_x(_pending_pid, _pending_card, _pending_ability_index,
+		_pending_mode, excluded, _pending_payment_sources(excluded)) * per_x
 
 
 ## The X of a REPEATED additional cost (Taste of Paradise's *"pay an
@@ -4138,7 +4317,7 @@ func _x_pays(src: Array, x: int) -> bool:
 ## budget, and seven Forests bought "3 additional payments" of a ten-mana
 ## bill the auto-tapper could not meet.
 func _repeat_budget(budget: int, excluded: Dictionary) -> int:
-	var src := _pending_payment_sources(excluded)
+	var src := _pending_x_sources(excluded)
 	var repeat_count := 0
 	while repeat_count <= budget:
 		var payment := game.spell_payment(_pending_pid, _pending_card.data,
@@ -4184,8 +4363,15 @@ func _auto_tap_for_pending() -> void:
 	else:
 		payment = game.ability_payment(_pending_pid, _pending_card,
 			_pending_ability_index, _pending_x)
-	var tap_plan := ManaPlanner.plan_from(_pending_payment_sources(_no_auto_tap),
+	var rows := _pending_x_sources(_no_auto_tap)
+	var tap_plan := ManaPlanner.plan_from(rows,
 		payment["cost"], int(payment["extra"]), payment["usage"])
+	if _pending_has_x():
+		# A charged battery the X was counted with (campaign 2026-12-15, X1)
+		# spends the fewest counters that pay, unasked — as the engine's own
+		# payments spend it ([method MtgGame.counted_plan]).
+		tap_plan = game.counted_plan(_pending_pid, tap_plan, rows,
+			payment["cost"], int(payment["extra"]), payment["usage"])
 	_open_payment_bracket()   # campaign w7-5: the taps' triggers wait for the cast
 	if not ManaPlanner.run_plan(game, _pending_pid, tap_plan,
 			payment["cost"], int(payment["extra"]), payment["usage"],
@@ -5401,7 +5587,8 @@ func _block_life_fee(blocks: Dictionary) -> int:
 ## after the prompt so the bar keeps the 1997 sentence it stands on.
 func _block_cost_note() -> String:
 	var owed := _block_life_fee(_block_map)
-	return "" if owed <= 0 else " (Blocking costs %d life.)" % owed
+	return ("" if owed <= 0 else " (Blocking costs %d life.)" % owed) \
+		+ _block_need_note()   # pblock B1: and what a short block still needs
 
 
 ## Why [param blocker] can block NONE of the declared attackers, or "" when
@@ -5495,6 +5682,106 @@ func _blocks_left_for(blocker: CardInstance) -> int:
 	return allowed - taken
 
 
+# --- campaign 2026-12-15 pblock B1: the block check before Done ---
+## THE BLOCK IS CHECKED BEFORE IT IS SENT ([QoL]; the 1997 pool has no such
+## card, so the original has no mark or word for it). An attacker that
+## "can't be blocked except by two or more creatures" (Goblin War Drums and
+## kin, [member CardInstance.cur_min_blockers]) with one blocker on it was
+## refused only by the engine, after Done. Now the screen says it while the
+## lineup is made: a count plate on every such attacker ([BlockNeedMarks]:
+## `needs 2`, then `1 of 2`), the manual's "you must" frame on one that is
+## short ([method _highlight_for]), the count on the Situation Bar
+## ([method _block_need_note]) — and Done over a lineup the engine would
+## refuse WHOLE answers with its reason and sends nothing
+## ([method _block_check_stops_done]): the short block, and with it Okk's
+## and Mogg Flunkies' rules, "can't be blocked by more than one creature",
+## Caverns of Despair, Lure and a blocker under orders, which were all told
+## only by the refusal. The lineup stays, as it does for a blocker left in
+## hand.
+var _block_need_marks: BlockNeedMarks = null
+
+
+## The rows of [method CombatDeclaration.block_needs] for the pencilled
+## lineup — `[attacker id, blockers on it, blockers it needs]`; empty
+## outside the seat's own block declaration.
+func _block_needs() -> Array:
+	if game == null or mode != Mode.BLOCKERS or not game.awaiting_blockers:
+		return []
+	return DECLARATION.block_needs(game, _block_map)
+
+
+## The first row of [method _block_needs] with a blocker on it and too few,
+## or `[]`.
+func _short_block() -> Array:
+	for row: Array in _block_needs():
+		if int(row[1]) > 0 and int(row[1]) < int(row[2]):
+			return row
+	return []
+
+
+func _is_short_of_blockers(attacker_id: int) -> bool:
+	for row: Array in _block_needs():
+		if int(row[0]) == attacker_id:
+			return int(row[1]) > 0 and int(row[1]) < int(row[2])
+	return false
+
+
+## " <Attacker> needs N blockers (M so far)." after the bar's standing
+## sentence while a pencilled block is short, else "" — the count in
+## `@PROMPT_GRABMANA`'s own form (`%s(%d so far)`). A face-down attacker is
+## not named (CR 708.2).
+func _block_need_note() -> String:
+	var row := _short_block()
+	if row.is_empty():
+		return ""
+	var attacker := game.find_instance(int(row[0]))
+	return " %s needs %d blockers (%d so far)." % [
+		"A face-down creature" if attacker == null or attacker.face_down
+			else attacker.data.card_name, int(row[2]), int(row[1])]
+
+
+## Done over a lineup that would be refused whole: say why, behind the
+## original's `Illegal block.` (`@PROMPT_DEFENDWHOM` entry 2), and keep the
+## lineup. True when Done must not send.
+func _block_check_stops_done() -> bool:
+	var why := _whole_block_refusal()
+	if why == "":
+		return false
+	_report("Illegal block. %s." % why)
+	return true
+
+
+## The engine's verdict on the whole pencilled lineup
+## ([method CombatDeclaration.whole_block_refusal]). A networked seat has
+## no engine: it answers the short block from the count it is sent, and
+## the referee asks the same question of the rest (SgDuelView).
+func _whole_block_refusal() -> String:
+	return DECLARATION.whole_block_refusal(game, game.block_chooser(), _block_map)
+
+
+## Is "" from a declaration only "sent", with the answer still to come? A
+## networked seat's (SgDuelView): its pencilled blocks then stay until the
+## referee's next view takes the declaration or refuses it — cleared on
+## "sent", a refused lineup was gone before the refusal was read.
+func _declaration_awaits_answer() -> bool:
+	return false
+
+
+## The count plates over the attackers that need more than one blocker
+## ([BlockNeedMarks]); the layer is built the first time one is needed.
+func _update_block_need_marks() -> void:
+	var rows := _block_needs()
+	if _block_need_marks == null:
+		if rows.is_empty():
+			return
+		_block_need_marks = BlockNeedMarks.new()
+		_block_need_marks.board_root = self
+		_block_need_marks.z_index = 36   # over the arrows (35), under the chain (80)
+		add_child(_block_need_marks)
+	_block_need_marks.show_needs(rows)
+# --- end campaign 2026-12-15 pblock B1 ---
+
+
 func _on_confirm() -> void:
 	match mode:
 		Mode.ATTACKERS:
@@ -5529,10 +5816,12 @@ func _on_confirm() -> void:
 				_report("%s is not blocking. Press Done again to declare." % (
 					held.data.card_name if held != null else "That creature"))
 				return
+			if _block_check_stops_done():   # pblock B1: told before it is sent
+				return
 			_arm_tax_payment(game.block_chooser())
 			var err := game.declare_blockers(
 				game.block_chooser(), _block_map)
-			if err == "":
+			if err == "" and not _declaration_awaits_answer():   # pblock B1
 				_block_map = {}
 				_selected_blocker = -1
 				mode = Mode.NORMAL
@@ -5585,8 +5874,13 @@ func _on_cancel() -> void:
 			# in the pool — the original's does too, and it empties at the
 			# end of the step (CR 500.4) with a burn if the ruleset has
 			# one.
+			# ...unless Options' `Take back mana` is on (2026-12-15): then
+			# the lands tapped for the canceled cast go back with it.
+			var canceled_pid := _pending_pid
+			var canceled_card := _pending_card.id if _pending_card != null else -1
 			_clear_pending()
 			_set_prompt("")
+			_takeback_for_canceled(canceled_pid, canceled_card)
 		Mode.ATTACKERS:
 			# NOT UNDER THE 1997 ANSWER. `attackers_revocable = false`
 			# (manual p.86) makes a named attacker final, and clearing the
@@ -9186,7 +9480,7 @@ func _on_ability_chosen(id: int) -> void:
 			return   # the other seat's mana is its controller's (campaign w5-7)
 		if mode == Mode.PAYING:
 			_open_payment_bracket()   # campaign w7-5
-		_report(game.tap_for_mana(int(_ability_menu.get_meta("actor", inst.controller_id)), inst, id))
+		_report(_tap_noted(int(_ability_menu.get_meta("actor", inst.controller_id)), inst, id))
 		_flush_refresh()   # r1-1: the mana drawn (and a waiting cast retried) now
 		return
 	if bool(_ability_menu.get_meta("mana_only", false)):
@@ -9374,6 +9668,11 @@ func _refresh() -> void:
 	if _thinking:
 		_state_dirty = true
 		return
+	# A card's coin has yet to land: the table keeps the moment before the
+	# flip, and is drawn when it has ([method DuelTableNotices.holds_table]).
+	if _table_notices != null and _table_notices.holds_table():
+		_state_dirty = true
+		return
 	# campaign 2026-10-12 f-duel (r1-1): this redraw reads the engine as it
 	# stands now, so an end-of-frame redraw already asked for is not needed
 	# unless something announces itself after this line.
@@ -9383,6 +9682,7 @@ func _refresh() -> void:
 	var perf_start := PerfLog.now()
 	_settle_hotseat_priority()
 	_sync_hotseat()
+	_effect_cards_on = EffectCards.shown()   # `Show invisible effects`, read once a redraw
 	_sync_window_close()   # smoothness 2026-12-07, duel 6
 	_note_chain_held()   # campaign 2026-12-02, duel F1
 	_show_waiting_reveals()
@@ -9488,7 +9788,8 @@ func _refresh() -> void:
 		# The original's huge life NUMERAL (s30 drawLife: 64px text) —
 		# through _shown_life, which lets the dying total COUNT DOWN
 		# instead of jumping (§2.7).
-		_life_buttons[pid].text = "" if face_up else str(_shown_life(pid))
+		_life_buttons[pid].text = "" if face_up else _register_text(pid)
+		_life_buttons[pid].tooltip_text = _life_cue(pid)
 		# The life this refresh painted, remembered so the death animation
 		# knows where to count DOWN FROM. It is one refresh behind the
 		# engine by construction: MtgGame deals the lethal damage, then
@@ -9625,7 +9926,9 @@ func _refresh() -> void:
 	_rebuild_hand(1, _hand_rows[0])
 	_rebuild_hand(0, _hand_rows[1])
 	_update_arrows()
+	_update_block_need_marks()   # pblock B1
 	_update_damage_markers()
+	_update_effect_cards()
 	_repopulate_graveyard()
 	PerfLog.span("screen refresh", perf_start)
 	# LAST: a standing Run to / Done order takes the duel as far as it can.
@@ -10150,6 +10453,8 @@ func _on_territory_input(event: InputEvent, pid: int) -> void:
 	var mb := event as InputEventMouseButton
 	if mb.button_index == MOUSE_BUTTON_RIGHT:
 		_open_territory_menu(pid, mb.global_position)
+	elif mb.button_index == MOUSE_BUTTON_LEFT:
+		_territory_left_press(mb, pid)   # pblock B2: DblClk arranges
 
 
 ## `Duel.hlp`, topic **Territory**: *"When you right-click on either
@@ -10160,6 +10465,7 @@ func _open_territory_menu(pid: int, at: Vector2) -> void:
 		return
 	_territory_menu_pid = pid
 	_territory_menu.clear()
+	_add_bar_entries(_territory_menu)   # pblock B2: Done / Cancel
 	# THE SEAT'S OWN PAYMENTS head the menu when it has any (H1-F1, [method
 	# _special_actions]) — the one door to them that every one shares.
 	_territory_specials = _special_actions(_special_seat())
@@ -10182,6 +10488,8 @@ func _open_territory_menu(pid: int, at: Vector2) -> void:
 			_territory_menu.set_item_checked(
 				_territory_menu.get_item_index(id),
 				_arranged[_menu_seat() if i == 0 else 1 - _menu_seat()])
+			if i == _arrange_entry_of_clicked_half():
+				_wear_dblclk(_territory_menu, id)   # pblock B2
 		elif entry.has("toggle"):
 			_territory_menu.add_check_item(TerritoryMenu.rest_label(entry), id)
 			_territory_menu.set_item_checked(
@@ -10241,6 +10549,8 @@ func _concede_seat() -> int:
 
 
 func _on_territory_menu_chosen(id: int) -> void:
+	if _bar_entry_chosen(id):   # pblock B2
+		return
 	if id >= SPECIAL_BASE:
 		var at := id - SPECIAL_BASE
 		if at < _territory_specials.size():
@@ -10262,6 +10572,105 @@ func _on_territory_menu_chosen(id: int) -> void:
 		6: _minimize_window()
 		7: _open_mini_help(HelpPages.MINI_TERRITORY, _menu_anchor(_territory_menu))   # f-minihelp
 		8: _ask_to_concede()
+
+
+# --- campaign 2026-12-15 pblock B2: Done / Cancel on the Territory menu, DblClk ---
+## THE TERRITORY MENU'S `Done` AND `Cancel`, AND THE DOUBLE-CLICK THAT
+## ARRANGES ([1997]). `Duel.hlp`, topic **Territory**, lists both among the
+## mini-menu's options (*"Cancel is a convenient way to cancel a spell or
+## effect. You can sometimes use the Cancel button on the Situation Bar for
+## the same effect."*), and topic **Situation Bar** says the buttons are the
+## same commands (*"Clicking either is the same as selecting the option of
+## the same name from the mini-menu"*). They are not in `@MENU_TERRITORY`
+## because the 1997 executable takes their words from the bar's own table,
+## `@BUTTONLABELS` (`Cancel`, `Done`), and puts them at the HEAD of the
+## menu, `Done` first, each only while the bar offers that button (its
+## territory window builds the menu anew on every open; [TerritoryMenu]
+## has the reading). So do ours: [method _done_applies] and
+## [method _can_cancel] are the bar's two bits, the entries wear the bar's
+## own words (`Begin` at the beginning of combat) and go through the bar's
+## own two doors, so a menu entry and its button can never disagree. Our
+## Done button is the single pass (§6.20a), and so is the entry; Return
+## keeps the manual's standing Done.
+##
+## The original's double-click on a territory sent the menu's own Arrange
+## command for the territory under the pointer: [method
+## _territory_left_press].
+const BAR_DONE_ID := 150
+const BAR_CANCEL_ID := 151
+## The last plain left press on a territory's empty ground: seat and time.
+var _territory_press_pid := -1
+var _territory_press_ms := 0
+const TERRITORY_DOUBLE_MS := 500
+
+
+func _add_bar_entries(menu: PopupMenu) -> void:
+	if _done_applies() and not _pass_button.disabled:
+		menu.add_item(_pass_button.text, BAR_DONE_ID)
+	if _cancel_button != null and _can_cancel():
+		menu.add_item(_cancel_button.text, BAR_CANCEL_ID)
+
+
+## The bar's own two commands, through the bar's own doors.
+func _bar_entry_chosen(id: int) -> bool:
+	if id == BAR_DONE_ID:
+		_on_done()
+		return true
+	if id == BAR_CANCEL_ID:
+		_on_escape()
+		return true
+	return false
+
+
+## Which of the two Arrange entries (0 yours, 1 the opponent's) arranges
+## the territory the open menu was called on.
+func _arrange_entry_of_clicked_half() -> int:
+	return 0 if _territory_menu_pid == _menu_seat() else 1
+
+
+## `DblClk` after entry [param id], where the 1997 table writes it after a
+## tab — on the Arrange line of the territory the menu was called on, the
+## one a double-click there arranges. A PopupMenu sets only KEYS in its
+## accelerator column and gives no row's place to draw in, so the word is
+## spaced out until it ends where the menu's longest plain line ends
+## (measured with the menu's own face): one column left of the `Ctrl+`
+## keys, and the menu no wider for it.
+func _wear_dblclk(menu: PopupMenu, id: int) -> void:
+	var at := menu.get_item_index(id)
+	var font := menu.get_theme_font("font")
+	var size := menu.get_theme_font_size("font_size")
+	var label := menu.get_item_text(at)
+	var widest := 0.0
+	for spec in DuelOptions.MENU_TOGGLES:
+		widest = maxf(widest, font.get_string_size(String(spec["label"]),
+			HORIZONTAL_ALIGNMENT_LEFT, -1, size).x)
+	var text := label + "  " + TerritoryMenu.DOUBLE_CLICK
+	for n in range(3, 80):
+		var longer := label + " ".repeat(n) + TerritoryMenu.DOUBLE_CLICK
+		if font.get_string_size(longer, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x > widest:
+			break
+		text = longer
+	menu.set_item_text(at, text)
+
+
+## A left press on a territory's empty ground. The second of two, both on
+## the same territory's ground within [constant TERRITORY_DOUBLE_MS],
+## arranges it (or lets it go again): `Duel.hlp`, **Territory**, *"(You can
+## also double-click on a territory to do this.)"* BOTH presses must land
+## on the ground: the engine calls a press "double" by time and distance
+## alone, whichever control took the first, and a land tapped a moment ago
+## may have moved from under the pointer. A touch's double tap and the
+## pad pointer's double press come as the same event (TouchControls,
+## PadControls).
+func _territory_left_press(mb: InputEventMouseButton, pid: int) -> void:
+	var now := Time.get_ticks_msec()
+	var doubled := mb.double_click and _territory_press_pid == pid \
+		and now - _territory_press_ms <= TERRITORY_DOUBLE_MS
+	_territory_press_pid = -1 if doubled else pid
+	_territory_press_ms = now
+	if doubled:
+		_arrange_seat(pid, not _arranged[pid])
+# --- end campaign 2026-12-15 pblock B2 ---
 
 
 # ------------------------------------------- THE SEAT'S SPECIAL ACTIONS --
@@ -11523,6 +11932,8 @@ func leave_question_open() -> bool:
 func _question_holds_duel() -> bool:
 	if leave_question_open():
 		return true
+	if _table_notices != null and _table_notices.holds_duel():
+		return true   # the 1997 Mana Burn! window, a card's coin window (campaign 2026-12-15)
 	return _concede_dialog != null and is_instance_valid(_concede_dialog) \
 		and not _concede_dialog.is_queued_for_deletion()
 
@@ -12402,6 +12813,8 @@ func _screen_options_door() -> void:
 func _on_screen_options_closed() -> void:
 	_screen_options_dialog = null
 	_apply_ui_scale()
+	if _card_preview != null:   # `Showcase on hover:`
+		_card_preview.hover_pause_ms = DuelScreenOptions.hover_pause_ms()
 	if duel_log_is_open():
 		_close_duel_log()
 		_open_duel_log()
@@ -13506,7 +13919,7 @@ func _slot_key(cards: Array) -> Array:
 	return [&"card", inst, inst.zone, inst.phased_out,
 		_shield_ghost_data(inst) if on_table else null,
 		_chosen_ghost_data(inst) if on_table else null,
-		_text_change_ghost_data(inst), attached]
+		_fan_reminders(inst), attached]
 
 
 ## Lay [param slots] — each the cards of one slot — into [param container]
@@ -14169,10 +14582,11 @@ func _make_card(inst: CardInstance, chain_item: StackItem = null) -> MiniCard:
 	# (the original's examine behavior; the last card persists).
 	w.mouse_entered.connect(func() -> void:
 		if _card_preview != null and _widget_shows_face(w, inst):
-			_card_preview.show_card(inst))
+			_card_preview.hover_card(inst))   # waits where the player chose a hover pause
 	w.mouse_exited.connect(func() -> void:
 		if _card_preview == null:
 			return
+		_card_preview.hover_ended()   # a hover still waiting is dropped
 		if not _card_preview.docked:
 			_card_preview.visible = false
 			return
@@ -14691,8 +15105,7 @@ func _placement_span(inst: CardInstance) -> Rect2:
 ## read off the instance because the span is wanted before any widget
 ## exists.
 func _turned_on_table(inst: CardInstance) -> bool:
-	return inst != null and inst.zone == Mtg.Zone.BATTLEFIELD \
-		and inst.tapped and not inst.face_down
+	return inst != null and inst.zone == Mtg.Zone.BATTLEFIELD and inst.tapped
 
 
 ## [param local] pulled back until the whole of [param inst]'s widget sits
@@ -14801,7 +15214,7 @@ func _fan_steps(inst: CardInstance) -> int:
 	return inst.attachments.size() \
 		+ (1 if _chosen_ghost_data(inst) != null else 0) \
 		+ (1 if _shield_ghost_data(inst) != null else 0) \
-		+ _text_change_ghost_data(inst).size()
+		+ _fan_reminders(inst).size()
 
 
 ## The current text-changing effects, including Pack 3's Circle rewrite. UI
@@ -14856,6 +15269,126 @@ func _text_change_ghost_data(inst: CardInstance) -> Array[CardData]:
 			_text_change_ghosts[key] = data
 		out.append(_text_change_ghosts[key])
 	return out
+
+
+# --- `Show invisible effects` (Ctrl+I): the 1997 effect cards ----------
+# (campaign 2026-12-15; [EffectCards], [EffectNotes], [EffectCardLayer])
+#
+# With the switch on, each lasting effect on a permanent is a yellow card
+# behind it in its fan — the outermost reminders there, outside the text
+# changes — and a delayed trigger with no permanent under it stands in its
+# seat's territory. With it off (the default) none of this runs and the
+# table is what it was before effect cards were built.
+
+## The effect cards' definitions, by [method EffectCards.key_of], so a
+## redraw hands the same object back and a kept slot stays kept.
+var _effect_ghosts: Dictionary = {}
+var _effect_layer: EffectCardLayer = null
+## The switch as the redraw in progress read it ([method _refresh]): the
+## fan asks several times a card, and with the switch off each must cost a
+## test and nothing more.
+var _effect_cards_on := false
+## The reserve strip's sixth button ([method EffectCards.button]).
+var _effect_cards_button: Button = null
+
+
+func _effect_data(card: Dictionary) -> CardData:
+	var key := EffectCards.key_of(card)
+	if not _effect_ghosts.has(key):
+		_effect_ghosts[key] = EffectCards.build_data(card)
+	return _effect_ghosts[key]
+
+
+## The effect cards standing behind [param inst], innermost first; none
+## while the switch is off.
+func _effect_ghost_data(inst: CardInstance) -> Array[CardData]:
+	var out: Array[CardData] = []
+	if not _effect_cards_on or game == null:
+		return out
+	if inst == null or inst.zone != Mtg.Zone.BATTLEFIELD:
+		return out
+	for card in EffectCards.cards(game.effect_notes_on(inst)):
+		out.append(_effect_data(card))
+	return out
+
+
+## The reminder cards of [param inst]'s fan that are no attachment and no
+## shield: its text changes, then its effect cards outside them.
+func _fan_reminders(inst: CardInstance) -> Array[CardData]:
+	var out := _text_change_ghost_data(inst)
+	out.append_array(_effect_ghost_data(inst))
+	return out
+
+
+## The node name of reminder [param at] of [param reminders]: a text
+## change's as it always was, an effect card's counted among its own.
+func _reminder_name(reminders: Array[CardData], at: int) -> String:
+	if not EffectCards.is_effect(reminders[at]):
+		return "TextChangeGhost%d" % at
+	var first := at
+	while first > 0 and EffectCards.is_effect(reminders[first - 1]):
+		first -= 1
+	return EffectCards.FAN_NAME % (at - first)
+
+
+## One effect card with no permanent under it, for [EffectCardLayer].
+func _effect_loose_card(card: Dictionary, pid: int) -> Control:
+	var data := _effect_data(card)
+	return _ghost_card(data, CardInstance.new(data, -1, pid), EffectCards.LOOSE_NAME)
+
+
+## AN EFFECT CARD IS READ, NEVER PLAYED — and it must be readable without
+## a mouse. So, unlike the other reminders: the pad's D-pad hops onto what
+## is seen of it (`PadControls.TARGET_META`, by its literal as elsewhere in
+## this file), the keys can stand on it, and standing on it shows it on the
+## large card as resting the pointer on it does.
+func _dress_effect_card(ghost: MiniCard, ghost_inst: CardInstance) -> void:
+	ghost.art_override = EffectCards.art_for(EffectCards.source_of(ghost_inst.data))
+	ghost.refresh()
+	# The face read afresh is an enabled one ([method MiniCard.refresh]):
+	# an effect card never presses.
+	ghost.disabled = true
+	ghost.set_meta("pad_target", true)
+	ghost.focus_mode = Control.FOCUS_ALL
+	ghost.focus_entered.connect(func() -> void:
+		if _card_preview != null:
+			_card_preview.show_card(ghost_inst))
+
+
+## THE KEYS WALK UP INTO THE FAN: from [param host] Up stands on its
+## innermost effect card, Up again on the next, Down comes back. The
+## cards lie under their host, so the engine's own nearest-neighbor walk
+## would not find them.
+func _link_effect_cards(host: MiniCard, wrap: Control) -> void:
+	var below: Control = host
+	var at := 0
+	while true:
+		var card := wrap.get_node_or_null(EffectCards.FAN_NAME % at) as Control
+		if card == null:
+			break
+		below.focus_neighbor_top = below.get_path_to(card)
+		card.focus_neighbor_bottom = card.get_path_to(below)
+		below = card
+		at += 1
+
+
+func _update_effect_cards() -> void:
+	if _effect_cards_button != null \
+			and _effect_cards_button.button_pressed != EffectCards.shown():
+		_effect_cards_button.set_pressed_no_signal(EffectCards.shown())
+	if _effect_layer == null:
+		return
+	_effect_layer.halves = [
+		_half_rows[0].get_parent() if _half_rows[0] != null else null,
+		_half_rows[1].get_parent() if _half_rows[1] != null else null]
+	_effect_layer.bar = _situation_bar
+	_effect_layer.rebuild(game)
+
+
+## The strip's button was pressed: it wrote the switch itself.
+func _on_effect_cards_toggled(_pressed: bool) -> void:
+	_refresh()
+# --- end effect cards ---
 
 
 ## The ghost cards built for the choices on the table, by chooser and
@@ -14958,10 +15491,15 @@ func _ghost_card(data: CardData, inst: CardInstance, node_name: String) -> MiniC
 	# board under the fan is what a click there means.
 	ghost.disabled = true
 	ghost.set_meta(GHOST_META, true)
+	if EffectCards.is_effect(data):
+		_dress_effect_card(ghost, ghost_inst)
 	ghost.mouse_filter = Control.MOUSE_FILTER_PASS
 	ghost.mouse_entered.connect(func() -> void:
 		if _card_preview != null:
-			_card_preview.show_card(ghost_inst))
+			_card_preview.hover_card(ghost_inst))   # a hover like any card's: it waits where a pause is chosen
+	ghost.mouse_exited.connect(func() -> void:
+		if _card_preview != null:
+			_card_preview.hover_ended())
 	return ghost
 
 
@@ -15015,7 +15553,7 @@ func _make_widget(inst: CardInstance, chain_item: StackItem = null) -> Control:
 		else null
 	var chosen := _chosen_ghost(inst) if inst.zone == Mtg.Zone.BATTLEFIELD \
 		else null
-	var changes := _text_change_ghost_data(inst)
+	var changes := _fan_reminders(inst)
 	if (not inst.attachments.is_empty() or ghost != null or chosen != null or not changes.is_empty()) \
 			and inst.zone in [Mtg.Zone.BATTLEFIELD, Mtg.Zone.STACK]:
 		var attached: Array[CardInstance] = []
@@ -15083,7 +15621,7 @@ func _make_widget(inst: CardInstance, chain_item: StackItem = null) -> Control:
 		# the host; the short-lived shield remains the outermost reminder.
 		for j in range(changes.size() - 1, -1, -1):
 			var out := float(inner + attached.size() + j + 1)
-			var reminder := _ghost_card(changes[j], inst, "TextChangeGhost%d" % j)
+			var reminder := _ghost_card(changes[j], inst, _reminder_name(changes, j))
 			reminder.position = corner + Vector2(AURA_PEEK.x * out, -AURA_PEEK.y * out)
 			wrap.add_child(reminder)
 		for j in range(attached.size() - 1, -1, -1):
@@ -15102,6 +15640,7 @@ func _make_widget(inst: CardInstance, chain_item: StackItem = null) -> Control:
 		if result == w:
 			w.size = MiniCard.SIZE
 		wrap.add_child(result)
+		_link_effect_cards(w, wrap)   # the keys walk up into the fan
 		# ...and that is the whole of it: nothing inside a card carries a
 		# z (`MiniCard._build_face`), so the host, added last, covers its
 		# attachments' rings and names by child order alone — and a card
@@ -15201,6 +15740,9 @@ func _highlight_for(inst: CardInstance) -> int:
 				# An attacker that MUST be blocked (Lure) is the defender's
 				# mandatory case.
 				if inst.cur_must_be_blocked:
+					return MiniCard.Highlight.MANDATORY
+				# ...and one still short of the blockers it needs (pblock B1).
+				if _is_short_of_blockers(inst.id):
 					return MiniCard.Highlight.MANDATORY
 				return MiniCard.Highlight.TARGET_LEGAL
 			# A BLOCKER UNDER ORDERS (Pack 9 — Watchdog's and Invasion
@@ -15390,20 +15932,69 @@ func _block_refusal(blocker: CardInstance, attacker: CardInstance, defender: int
 ## THE RESERVE STRIP'S ROW (2026-11-11, when the fifth button came): the
 ## [param k]-th button from the right, [constant STRIP_GAP] apart and
 ## [constant STRIP_GAP] from the column's inner edge, riding 4px under the
-## large card. Five 38px faces leave the strip's left end
+## large card. Five 38px faces left the strip's left end
 ## ([constant STRIP_LEFT_ROOM]) to a test duel's `Restart test` and a LAN
 ## table's connection badge, both at [constant STRIP_LABEL_FONT].
+##
+## SIX SHARE THE ROW (2026-12-15, when the sixth came — the effect cards'
+## button): six 38px faces 4px apart reach 252px in from the right, which a
+## strip with nothing at its left end holds as it is. Beside a left tenant
+## ([method _strip_is_shared]) they would leave it 44px, so there the six
+## close up into the very width the five had: [constant STRIP_TIGHT_FACE]
+## wide and [constant STRIP_TIGHT_GAP] apart, the stone's side margins
+## taken in to [constant STRIP_TIGHT_MARGIN] so a 24px glyph still stands
+## whole on a 33px face (with the skin and without it).
 const STRIP_GAP := 4.0
 const STRIP_LEFT_ROOM := 82.0
 const STRIP_LABEL_FONT := 12
+const STRIP_TIGHT_FACE := 33.0
+const STRIP_TIGHT_GAP := 2.0
+const STRIP_TIGHT_MARGIN := 4.0
+## The stone faces [method _tighten_strip_button] takes in.
+const STRIP_BOXES: Array[StringName] = [&"normal", &"hover", &"pressed",
+	&"hover_pressed", &"disabled"]
+
+
+## Does something stand at the strip's left end — a test duel's `Restart
+## test` here, a LAN table's connection badge in [SgDuelView]?
+func _strip_is_shared() -> bool:
+	return config != null and config.is_test()
+
+
+## The pitch of the strip's buttons: `[face width, gap]`.
+func _strip_pitch() -> Vector2:
+	if _strip_is_shared():
+		return Vector2(STRIP_TIGHT_FACE, STRIP_TIGHT_GAP)
+	return Vector2(ArrangeButton.FACE.x, STRIP_GAP)
+
 
 func _place_on_strip(btn: Control, k: int) -> void:
+	var pitch := _strip_pitch()
+	if _strip_is_shared():
+		_tighten_strip_button(btn)
 	btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	btn.offset_left = -(ArrangeButton.FACE.x + STRIP_GAP) * k
-	btn.offset_right = btn.offset_left + ArrangeButton.FACE.x
+	btn.offset_left = -(pitch.x + pitch.y) * k
+	btn.offset_right = btn.offset_left + pitch.x
 	btn.offset_top = 4.0
 	btn.offset_bottom = 4.0 + ArrangeButton.FACE.y
 	_qol_reserve.add_child(btn)
+
+
+## A strip button made [constant STRIP_TIGHT_FACE] wide: its own copies of
+## the stone faces, the side margins taken in, so its glyph is not what
+## keeps it wide.
+func _tighten_strip_button(btn: Control) -> void:
+	btn.custom_minimum_size.x = STRIP_TIGHT_FACE
+	if not (btn is Button):
+		return
+	for state in STRIP_BOXES:
+		var box := btn.get_theme_stylebox(state)
+		if box == null:
+			continue
+		var narrow: StyleBox = box.duplicate()
+		narrow.content_margin_left = STRIP_TIGHT_MARGIN
+		narrow.content_margin_right = STRIP_TIGHT_MARGIN
+		btn.add_theme_stylebox_override(state, narrow)
 
 
 # ================================================================= UI build --
@@ -15496,6 +16087,12 @@ func _build_ui() -> void:
 	_show_no_auto_tap = NoAutoTapMark.shown()
 	_no_auto_tap_button = NoAutoTapMark.button(_on_no_auto_tap_toggled)
 	_place_on_strip(_no_auto_tap_button, 5)
+	# THE EFFECT CARDS, the sixth tenant (the owner, 2026-12-15): *"For the
+	# effect cards lets also have a button for them in the layout under the
+	# big card."* One state with `Show invisible effects` on the menus and
+	# Ctrl+I ([EffectCards]); pressed while the effect cards are shown.
+	_effect_cards_button = EffectCards.button(_on_effect_cards_toggled)
+	_place_on_strip(_effect_cards_button, 6)
 	# A TEST says so, and offers its restart, at the strip's left.
 	if config != null and config.is_test():
 		_build_test_strip()
@@ -15727,6 +16324,15 @@ func _build_ui() -> void:
 	add_child(_damage_markers)
 	move_child(_damage_markers, _arrows.get_index() + 1)
 
+	# THE EFFECT CARDS WITH NO PERMANENT UNDER THEM (`Show invisible
+	# effects`), in their seat's territory: over the rows' cards, under the
+	# Combat window (z 30) and the arrows.
+	_effect_layer = EffectCardLayer.new()
+	_effect_layer.make_card = _effect_loose_card
+	_effect_layer.z_index = FREE_LAYER_Z
+	add_child(_effect_layer)
+	move_child(_effect_layer, _arrows.get_index())
+
 	# THE SPELL FLIGHT (§2.4), above everything the board draws — a card
 	# in the air is in front of the table it is crossing, including the
 	# hand window it just left (z 60).
@@ -15874,6 +16480,9 @@ func _build_ui() -> void:
 	msg_row.add_child(_prompt_label)
 	add_child(msg_panel)
 	_situation_bar = msg_panel
+	_table_notices = DuelTableNotices.new()   # campaign 2026-12-15: burns, coins, the bar under a window
+	_table_notices.screen = self
+	add_child(_table_notices)
 	# ...and never past the screen's edge (0.50.65 bug campaign, k3-4).
 	msg_row.minimum_size_changed.connect(_fit_prompt)
 	resized.connect(_fit_prompt)
@@ -15895,6 +16504,7 @@ func _build_ui() -> void:
 	# screenshots) — every hover renders here and the last card PERSISTS.
 	_card_preview = CardPreview.new()
 	_card_preview.docked = true
+	_card_preview.hover_pause_ms = DuelScreenOptions.hover_pause_ms()   # `Showcase on hover:`
 	_preview_dock.add_child(_card_preview)
 	# Nothing examined yet: the slot holds a face-down card back rather
 	# than a black hole (the owner's note) — the first hover replaces it.
@@ -16572,7 +17182,9 @@ func _seat_portrait_block(pid: int, name_above: bool) -> Control:
 ## symbols (B U G R W X, 30px rows — s30's drawManaPool order) with the
 ## live counts beside them. Letter rows when the skin is absent.
 func _mana_column(pid: int) -> Control:
-	var holder := Control.new()
+	var holder := ManaPoolCue.new()
+	# `@CUECARD_MANAPOOL`: a hover hint per row ([ManaPoolCue]).
+	holder.cue = _pool_cue_at.bind(pid)
 	# `@MENU_MANAPOOL` (§6.12) — complete; its seven spends are greyed
 	# except while a cast paid by hand waits for its mana (issue #24,
 	# [method _open_mana_menu]), when a left click on a row spends too.
@@ -16909,8 +17521,8 @@ func _on_control(event: InputEvent) -> void:
 		# bare T stays free, which the exact match keeps.
 		_accelerate_toggle("ShowIDTagsOnCards")
 	elif Controls.pressed(event, "duel_invisible"):
-		# `Show invisible effects\tCtrl+I` — dark, so it does
-		# nothing, through the same gate the menu obeys.
+		# `Show invisible effects\tCtrl+I` — the effect cards
+		# ([EffectCards]), through the same gate the menu obeys.
 		_accelerate_toggle("ShowInvisibleEffectCards")
 	elif Controls.pressed(event, "duel_sickness"):
 		# `Show all cards' summoning sickness\tCtrl+U`.

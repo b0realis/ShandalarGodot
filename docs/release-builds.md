@@ -107,6 +107,13 @@ DOWNLOADS/original_skin_realesrgan-anime_2x.zip --reuse <the last hi-res
 zip>` (`--reuse` takes each 2x picture that still matches instead of
 upscaling it again). Check it with `tools/skin_catalogue.py --check`, add
 its line to `SHA256SUMS`, and upload it from the machine that made the skin.
+(2026-12-15: the skin gained nine files — `life_liched.png`,
+`card_frame_special.png`, `mana_burn_panel.png` and six `sfx_*.wav`,
+`docs/skin-catalogue.txt` lists 601 named files — so the next release's
+`original_skin.zip` must be built from an import made with the current
+`tools/import_original.py`, and the hi-res zip from that one with
+`--reuse`: only the three new pictures go through the upscaler, the
+sounds are copied. A skin without them works; each thing falls back.)
 
 ## The offline Web package
 

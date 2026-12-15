@@ -725,13 +725,15 @@ func _on_card_hover(inst: CardInstance, card: Variant) -> void:
 	# note says it closed, by the one door it did not shut. The board's own
 	# hover already asks this question (`DuelScreen._make_widget`).
 	if _may_look(inst):
-		preview.show_card(inst)
+		preview.hover_card(inst)   # waits where the player chose a hover pause
 	else:
-		preview.show_back()
+		preview.hover_back()   # the same wait
 
 
 func _on_card_leave(card: Variant = null) -> void:
 	if is_instance_valid(card):
 		card.hovered = false
+	if preview != null:
+		preview.hover_ended()   # a hover still waiting is dropped
 	if preview != null and not preview.docked:
 		preview.visible = false

@@ -73,8 +73,7 @@ const ACTIONS: Array[Dictionary] = [
 	{"name": "duel_id_tags", "label": "Show ID tags",
 		"tip": "The Duel Options toggle, from the keyboard."},
 	{"name": "duel_invisible", "label": "Show invisible effects",
-		"tip": "The Duel Options toggle, from the keyboard — not available yet: the menus grey it too.",
-		"available": false},
+		"tip": "The Duel Options toggle, from the keyboard: the yellow effect cards on and off."},
 	{"name": "duel_sickness", "label": "Show summoning sickness",
 		"tip": "The Duel Options toggle, from the keyboard."},
 	{"name": "duel_screenshot", "label": "Screenshot",
@@ -550,8 +549,9 @@ static func is_menu_key(event: InputEvent) -> bool:
 
 
 ## Whether the listed [param action] does something yet. A row whose
-## command is still dark (`Show invisible effects`, greyed on the duel's
-## menus as well) is listed but not offered for rebinding (b6-5).
+## command is still dark (an entry `"available": false` — greyed on the
+## duel's menus as well) is listed but not offered for rebinding (b6-5).
+## None is dark since `Show invisible effects` went live (2026-12-15).
 static func available(action: String) -> bool:
 	for entry in ACTIONS:
 		if String(entry["name"]) == action:

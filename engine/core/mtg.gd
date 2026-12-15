@@ -240,7 +240,11 @@ enum EventType {
 	                      ## are complete before announcement; not DAMAGE_DEALT.
 	STATE_CHECK,          ## Engine-only state-trigger polling (CR 603.8).
 	LIFE_LOST,            ## data: {player, amount}; damage, costs and other loss.
-	CONTROL_CHANGED,     ## data: {instance, from_controller, to_controller}.
+	CONTROL_CHANGED,     ## data: {instance, from_controller, to_controller,
+	                     ## reverted} — `reverted`: no control effect holds
+	                     ## it any more and it went back to the controller
+	                     ## it had before them (a Control Magic destroyed),
+	                     ## rather than being taken by an effect.
 	COUNTERS_REMOVED,    ## data: {instance, kind, removed, remaining}.
 	REGENERATED,         ## data: {instance, controller}; actual replacement, not shield creation.
 	BECOMES_BLOCKED,     ## data: {instance, controller}; once on unblocked -> blocked.
@@ -348,6 +352,44 @@ enum EventType {
 	                     ## countered (it stays on the stack), and not for a
 	                     ## fizzle: a spell whose targets are all illegal does
 	                     ## not resolve (CR 608.2b) — it is not countered.
+	# THE TABLE'S EVENTS (campaign 2026-12-15): the five below are announced
+	# for the table — the 1997 game has a sound for each ([DuelAudio]) — by
+	# MtgGame._tell_table, once the change is complete. No card listens for
+	# one yet; inside a probe, where the table does not listen either, they
+	# are not built unless a trigger subscribes.
+	COUNTERS_ADDED,      ## data: {instance, kind, added, total} — MtgGame.
+	                     ## add_counters put `added` counters of `kind` on a
+	                     ## permanent (`total` of that kind now). One event
+	                     ## per call, after the recalculation and the
+	                     ## state-based check it ends with. The mirror of
+	                     ## COUNTERS_REMOVED. Not for poison (a player's).
+	CARD_EXILED,         ## data: {instance, owner, from_zone, token} — a card
+	                     ## went into exile from `from_zone` (a Mtg.Zone),
+	                     ## whatever sent it: one event per card, after it
+	                     ## is there. A `token` exiled from the battlefield
+	                     ## is announced too, though it then ceases to exist
+	                     ## (CR 111.7).
+	COLOR_CHANGED,       ## data: {instance, colors, until_eot} — an effect
+	                     ## gave a spell or permanent the colors `colors`
+	                     ## (a Mtg.ManaColor mask): MtgGame.set_color, and
+	                     ## ChangeColorEffect's until-end-of-turn half.
+	TEXT_CHANGED,        ## data: {instance, kind, until_eot} — MtgGame.
+	                     ## change_text rewrote a card's text (`kind` as
+	                     ## CardInstance.text_changes keeps it).
+	LIBRARY_SHUFFLED,    ## data: {player} — `player`'s library was shuffled
+	                     ## during the duel: a search, a mulligan, a
+	                     ## Timetwister. Not the opening shuffle (MtgGame.
+	                     ## setup), which is before anyone sits down.
+	COIN_FLIPPED,        ## data: {player, won, source} — MtgGame.flip_coin
+	                     ## flipped a coin for `player` (CR 705): `won` is the
+	                     ## flip's answer, `source` the name of the card whose
+	                     ## spell or ability is resolving ("" outside a
+	                     ## resolution). One event per flip, as it is flipped —
+	                     ## before whatever the flip decides. FOR THE TABLE
+	                     ## ONLY (the duel screen's coin window; a LAN
+	                     ## seat's view): no rule reads it and nothing listens
+	                     ## for it on the battlefield. Like every event, never
+	                     ## announced inside a search or a probe.
 }
 
 ## What kind of object a StackItem is.

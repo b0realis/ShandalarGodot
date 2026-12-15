@@ -41,8 +41,7 @@ class RegenerateHostEffect extends EffectBase:
 		# it: note the old value, as RegenerateEffect does (bug hunt
 		# 2026-10-21 — an unmade search move left the shield on the real
 		# creature).
-		game._rec(host, &"regeneration_shields")
-		host.regeneration_shields += 1
+		game.add_regeneration_shield(host)
 		game.log_line("%s gains a regeneration shield (%d)" % [
 			host.data.card_name, host.regeneration_shields])
 

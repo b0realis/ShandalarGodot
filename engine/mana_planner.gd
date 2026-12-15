@@ -93,8 +93,14 @@ extends RefCounted
 ## on by default, so the castable highlight, the auto-cast, the computer and
 ## the engine's own payments ([method MtgGame._payment_rows], Word of
 ## Command's lands) all see it. Off, the plain list.
+##
+## [param as_made] — every row as the mana its tap MAKES: neither the wider
+## spending above nor the seat's spending rule (Celestial Dawn, [method
+## _under_spending_rule]) relists it. Off for every plan; on for the one
+## reader that fills a pool with what the taps would leave floating and asks
+## the pool ([method MtgGame.max_x], campaign 2026-12-15).
 static func sources(game: MtgGame, pid: int, excluded: Dictionary = {},
-		mind_pain := true, viewer := -1, widened := true) -> Array:
+		mind_pain := true, viewer := -1, widened := true, as_made := false) -> Array:
 	var out: Array = []   # [inst, index, color, amount, rank, key, pain, holds]
 	# Mana already floating (a resolved Dark Ritual) is a source that costs
 	# nothing to "tap": a null instance the executors skip. Without it the
@@ -214,9 +220,9 @@ static func sources(game: MtgGame, pid: int, excluded: Dictionary = {},
 						for n in ability.produces.size(): row[8].outputs[n][2] = row[5]
 				if not row.is_empty():
 					out.append(row)
-	if pool.spend_as_any != 0 or pool.colorless_only != 0:
+	if not as_made and (pool.spend_as_any != 0 or pool.colorless_only != 0):
 		out = _under_spending_rule(out, pool)
-	var widen := widened and (viewer < 0 or viewer == pid)
+	var widen := widened and not as_made and (viewer < 0 or viewer == pid)
 	if widen:
 		out = _widened_spending(game, pid, out)
 	# Sacrifices last, then a tap an Aura punishes, then a source that does

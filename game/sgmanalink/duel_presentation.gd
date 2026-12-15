@@ -11,17 +11,23 @@ extends RefCounted
 ## Watchdog, Invasion Plans, Provoke) light a blocker that owes a block,
 ## and `cur_blocks_shadow` (Heartwood Dryad) is said on its tooltip; all
 ## three are public facts about cards on the table.
+## `cur_min_blockers` (campaign 2026-12-15, pblock B1 — "can't be blocked
+## except by N or more creatures", CR 509.1b: Goblin War Drums and kin):
+## the count a seat's screen needs for the plates on such attackers, the
+## Situation Bar's count and Done's answer to a short block before it is
+## sent ([method DuelScreen._block_needs]); public like the rest.
 const FLAGS := ["cur_extra_blocks", "extra_blocks_this_turn", "cur_cant_attack",
 	"cur_attacks_as_if_hasty", "cur_must_be_blocked", "must_attack_this_turn",
 	"cur_indestructible", "cur_skips_untap", "skip_next_untap", "skip_untaps",
 	"phased_out", "phased_indirectly", "cur_must_block", "must_block_this_turn_any",
-	"cur_blocks_shadow"]
+	"cur_blocks_shadow", "cur_min_blockers"]
 ## The engine's whole-declaration checks (no class_name).
 const DECLARATION := preload("res://engine/core/combat_declaration.gd")
 ## The rows of [constant FLAGS] that carry a COUNT rather than a yes/no.
 ## `-1` is "any number" on either block permission — the static one and
 ## Blaze of Glory's grant for the turn.
-const COUNTED_FLAGS := ["cur_extra_blocks", "extra_blocks_this_turn", "skip_untaps"]
+const COUNTED_FLAGS := ["cur_extra_blocks", "extra_blocks_this_turn", "skip_untaps",
+	"cur_min_blockers"]
 ## The rules forks every seat's view carries — exactly the implemented ones,
 ## in their order. It was a hand-kept copy of the first seven, so the
 ## eighth (`damage_effects_fixed_order`, 2026-10-12) reached no guest and
@@ -38,7 +44,50 @@ const CUES := ["sfx_cast", "sfx_land", "sfx_draw", "sfx_tap", "sfx_attack",
 	"sfx_block", "sfx_life_loss", "sfx_damage", "sfx_mana_burn", "sfx_buried", "sfx_discard",
 	"sfx_summon", "sfx_cast_artifact", "sfx_cast_enchantment", "sfx_cast_sorcery",
 	"sfx_cast_interrupt", "sfx_cast_instant", "sfx_land_grey",
-	"sfx_kill", "sfx_sacrifice", "sfx_end_turn"]
+	"sfx_kill", "sfx_sacrifice", "sfx_end_turn",
+	# The eight cues of 2026-12-15 (the fast effect has two keys, see
+	# DuelAudio.SAME_FILE).
+	"sfx_regen", "sfx_control", "sfx_fast_effect", "sfx_fast_effect_tap",
+	"sfx_counter", "sfx_exile", "sfx_color_change", "sfx_text_change",
+	"sfx_shuffle"]
+
+
+## THE EVENTS A SEAT'S VIEW CARRIES (`events`), by `kind`, each with the
+## `serial` that tells a new one from an old one:
+##   `draw`, `dies`  `card` (the viewer's handle), `sacrificed`;
+##   `burn`          `seat` (0 or 1, the referee's), `amount` (1 to
+##                   [constant MAX_BURN]) — unspent mana burned that seat;
+##   `coin`          `seat`, `won`, `card` (the name of the card whose
+##                   spell or ability flipped, "" when none; display text
+##                   of [constant MAX_COIN_CARD] characters at most).
+## The last two since the campaign of 2026-12-15: every key is required,
+## nothing else is accepted (SgViewProtocol.presentation), and a seat's
+## screen shows them as its own switches say ([DuelTableNotices]).
+const EVENT_KEYS := {
+	"draw": ["serial", "kind", "card", "sacrificed"],
+	"dies": ["serial", "kind", "card", "sacrificed"],
+	"burn": ["serial", "kind", "seat", "amount"],
+	"coin": ["serial", "kind", "seat", "won", "card"],
+}
+const MAX_BURN := 1000000
+const MAX_COIN_CARD := 128
+
+
+## The `burn` or `coin` event [param event] is for a seat's view, without
+## its serial — or `{}` for any other event. Public: a burn is a life loss
+## both seats see, and a flip's card is the spell or ability resolving.
+static func table_notice(event: GameEvent) -> Dictionary:
+	var seat := int(event.data.get("player", -1))
+	if seat < 0 or seat > 1: return {}
+	if event.type == Mtg.EventType.MANA_BURN:
+		var amount := int(event.data.get("amount", 0))
+		if amount <= 0: return {}
+		return {"kind": "burn", "seat": seat, "amount": mini(amount, MAX_BURN)}
+	if event.type == Mtg.EventType.COIN_FLIPPED:
+		var card := str(event.data.get("source", "")).left(MAX_COIN_CARD)
+		if not SgViewProtocol.text(card, MAX_COIN_CARD): card = ""
+		return {"kind": "coin", "seat": seat, "won": bool(event.data.get("won", false)), "card": card}
+	return {}
 
 
 static func object_handle(match_state: SgPracticeMatch, pid: int, kind: String, id: int) -> String:
@@ -240,6 +289,12 @@ static func build(m: SgPracticeMatch, pid: int, view: Dictionary) -> Dictionary:
 		# the other seat's never cross.
 		"mana_marks": m.mana_mark_handles(pid)}
 	for key in RULES: result.rules[key] = g.rules.get(key)
+	# THE EFFECT CARDS' NOTES WITH NO PERMANENT UNDER THEM (campaign
+	# 2026-12-15, `Show invisible effects`): each seat's waiting delayed
+	# triggers as rows of strings, seat 0's first — public, the same at
+	# both seats. (A permanent's own ride on its card, `effects`.)
+	result["seat_effects"] = [SgViewProtocol.effect_rows_of(g.effect_notes_loose(0)),
+		SgViewProtocol.effect_rows_of(g.effect_notes_loose(1))]
 	var window_open := g.awaiting_damage_prevention or g.awaiting_regeneration
 	for seat in 2:
 		var p := g.players[seat]
@@ -254,7 +309,12 @@ static func build(m: SgPracticeMatch, pid: int, view: Dictionary) -> Dictionary:
 			"damage_effects": g.player_damage_effects(seat),
 			# The 1997 potential draws waiting in the seat's hand — public
 			# (RulesOptions.potential_draws), shown at both seats.
-			"potential_draws": p.potential_draws})
+			"potential_draws": p.potential_draws,
+			# THE LICH REGISTER'S NUMBER (2026-12-15): the seat's nontoken
+			# permanents, counted here because a view's cards do not say
+			# which are tokens ([LichRegister], DuelScreen._cards_in_play).
+			# Public: every card it counts is on the table.
+			"lich_cards": mini(LichRegister.cards_in_play(g, seat), SgProtocol.MAX_CARDS)})
 		# The PHASED-OUT permanents lie on the table too (Pack 8, CR 702.26):
 		# public, and rows of their own for the two phasing flags.
 		var visible: Array = p.battlefield + p.graveyard + p.exile + p.ante + p.phased_out

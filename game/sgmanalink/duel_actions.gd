@@ -586,8 +586,11 @@ func autopay(pid: int, excluded: Dictionary, count: int) -> String:
 		sources_out = source_excluded(draft.card, draft.card.cur_activated_abilities[draft.index], excluded)
 	# The full source list: a Fellwar Stone the seat did not mark `Don't
 	# auto tap this card` makes the colour the plan priced (2026-11-11).
-	var plan := ManaPlanner.plan_from(ManaPlanner.sources(game, pid, sources_out),
-		due.cost, int(due.extra), due.usage)
+	var rows := draft_rows(ManaPlanner.sources(game, pid, sources_out))
+	var plan := ManaPlanner.plan_from(rows, due.cost, int(due.extra), due.usage)
+	# A charged battery the X was counted with (campaign 2026-12-15, X1)
+	# spends the fewest counters that pay, unasked (MtgGame.counted_plan).
+	if draft_has_x(): plan = game.counted_plan(pid, plan, rows, due.cost, int(due.extra), due.usage)
 	# THE ANNOUNCEMENT BRACKET (whole-game campaign 2026-10-07, w7-5): the
 	# seat is paying for its announced spell or ability (CR 601.2g), so
 	# what its mana abilities trigger — City of Brass, Manabarbs — waits
@@ -615,9 +618,31 @@ func payment_reachable() -> bool:
 	if due.is_empty(): return true
 	if SgPayment.can_pay_now(game, draft.pid, due, draft.kind): return true
 	# The mana set aside is the seat's to give (issue #24): in reach.
-	var sources := ManaPlanner.sources(game, draft.pid)
+	var sources := draft_rows(ManaPlanner.sources(game, draft.pid))
 	sources.append_array(aside_rows(game.players[draft.pid].mana_pool))
 	return not ManaPlanner.plan_from(sources, due.cost, int(due.extra), due.usage).is_empty()
+
+
+## Does the announced action carry an X its window asked for — a spell's
+## {X} or repeated additional cost, an ability's {X} ([method auto_prepare]'s
+## own test)?
+func draft_has_x() -> bool:
+	if draft.is_empty() or draft.card == null: return false
+	if draft.kind == "spell":
+		return row_cost(game, draft.pid, draft.card, int(draft.mode)).has_x \
+			or not draft.card.data.repeated_additional_cost.is_empty()
+	return draft.kind == "ability" and int(draft.index) < draft.card.cur_activated_abilities.size() \
+		and draft.card.cur_activated_abilities[int(draft.index)].cost.has_x
+
+
+## [param rows] (ManaPlanner.sources' list) as the payment of the announced
+## action plans over them (campaign 2026-12-15, X1): for an {X} action a
+## charged counter source — a mana battery — priced with its counters, the
+## list its X window's `(max: %d)` was counted over (SgPayment.budget), so
+## the X the window offered can wait for its mana and be auto-paid. Any
+## other action: the rows as they are, the table as it was.
+func draft_rows(rows: Array) -> Array:
+	return game.priced_rows(draft.pid, rows) if draft_has_x() else rows
 
 
 # ------------------------------- THE MANA CHOSEN BY HAND (protocol 34) --

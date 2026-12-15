@@ -293,6 +293,24 @@ OPTIONS
                       (DeckLab/decision_export.gd). The pilots are the
                       teachers: --profile-a/-b, wizard unless told. Off,
                       nothing is built and a seeded run is what it was.
+  --cards             WHICH CARDS THE WON GAMES HAD. Each seat's kept
+                      opening hand, its later draws and what it cast or
+                      played (with the turn of the first time) are
+                      counted, and the run writes cards.csv: one row per
+                      card of each deck of each matchup, with the deck's
+                      win rate in the games where the card was in the
+                      opening hand, seen at all, never seen and played,
+                      and the median turn it was first played. The
+                      report gains the same table for the deck under
+                      test; a --sweep's cards.csv has it per arm, and its
+                      games.csv gains six cells a game (a_opening,
+                      a_drawn, a_played and the same for b: Name*copies,
+                      Name*times@turn, joined by |). A gauntlet adds the
+                      deck's table over all its opponents, a tournament
+                      writes one table per deck over everybody it played,
+                      a match (--best-of) counts its duels. The games are
+                      the same games; off, nothing is counted and every
+                      file is what it was.
   --resume OUT        Finish a run that was interrupted. OUT is the
                       folder of a run whose run.json says `exit: null`
                       (a run writes it before its first game); the line
@@ -457,6 +475,7 @@ WHAT GOES WHERE
            matrix.svg             — matrix mode (unless --no-svg).
            report.txt, sweep.json, sweep.csv, games.csv — a --sweep
                                   (the last is every game's fingerprint).
+           cards.csv              — with --cards, in every mode.
            The Elo ledger lives at --elo-file and persists across runs.
 
 EXIT CODES
@@ -993,6 +1012,16 @@ func _main(argv: PackedStringArray) -> int:
 		if _resume_dir == "":
 			DecisionExport.clear(export_dir)
 		_duel_opts["export_dir"] = export_dir
+	# THE CARD CENSUS (--cards, 2026-12-15): rides in the duel options so
+	# a worker process counts exactly as a thread does; the tables are
+	# this process's ([method _land_cards]). Absent, nothing is counted.
+	if bool(opts.get("cards", false)):
+		_duel_opts["cards"] = true
+		_cards_on = true
+		_cards_by_deck = mode == "tournament"
+		_cards_pairs = pairs
+		_cards_cells = not opts.sweep.is_empty()
+		_cards_book = {}
 	# A SWEEP IS ITS OWN RUN FROM HERE: the same decks, loader, fan-out
 	# and per-game records, but three pairs and a verdict where a plain
 	# run has one report (THE SWEEP, towards the foot of this file).
@@ -1271,6 +1300,19 @@ func _main(argv: PackedStringArray) -> int:
 			SimStats.percent(stats.winrate.low).strip_edges(),
 			SimStats.percent(stats.winrate.high).strip_edges(),
 			stats.games])
+	# THE CARDS (--cards): the block for the deck under test; cards.csv
+	# holds every table ([method _cards_outputs]).
+	var cards_out := {}
+	if _cards_on:
+		var best_deck := -1
+		if mode == "tournament":
+			for row in tournament.standings:
+				if int(row.stats.games) > 0:
+					best_deck = field_paths.find(String(row.file))
+					break
+		cards_out = _cards_outputs(mode, decks, pairs, contestants, best_deck,
+			"games" if opts.best_of == MatchState.FREE_PLAY else "duels")
+		report.append_array(cards_out.report)
 	if not elo_lines.is_empty():
 		report.append("")
 		report.append_array(elo_lines)
@@ -1325,6 +1367,9 @@ func _main(argv: PackedStringArray) -> int:
 		JSON.stringify(results_json, "  ") + "\n") and wrote_all
 	wrote_all = _write(out_dir + "/matchups.csv", "\n".join(csv) + "\n") and wrote_all
 	var chart_names := PackedStringArray(["report.txt", "results.json", "matchups.csv"])
+	if not cards_out.is_empty():
+		wrote_all = _write(out_dir + "/" + CardCensus.CSV_FILE, String(cards_out.csv)) and wrote_all
+		chart_names.append(CardCensus.CSV_FILE)
 	if mode == "tournament":
 		wrote_all = _write(out_dir + "/standings.csv",
 			tournament.standings_csv) and wrote_all
@@ -1565,6 +1610,9 @@ static func checkpoint_records(path: String, run_id := "") -> Dictionary:
 			continue
 		if run_id != "" and entry.has("run") and String(entry.run) != run_id:
 			continue
+		# A kept game's card census (--cards) waits here until the run
+		# knows its tasks; packed, it waits small ([method CardCensus.pack]).
+		CardCensus.pack(entry.record)
 		out[task_key(entry)] = entry.record
 	return out
 
@@ -1577,6 +1625,7 @@ func _pending() -> PackedInt32Array:
 		var key := task_key(_tasks[i])
 		if _reused.has(key):
 			_results[i] = _reused[key]
+			_land_cards(i)
 		else:
 			pending.append(i)
 	return pending
@@ -1736,6 +1785,9 @@ func _plan_of(mode: String, opts: Dictionary, decks: Array[DeckList], pairs: Arr
 		plan["sideboard"] = opts.sideboard
 	if _is_unfair_run(opts):
 		plan["challenge"] = "unfair-current-hand"
+	# Present only when asked for, like the keys above.
+	if bool(opts.get("cards", false)):
+		plan["cards"] = true
 	return plan
 
 
@@ -1864,6 +1916,7 @@ func _play_pending(opts: Dictionary, jobs: int, unit: String) -> float:
 func _run_one_game(index: int) -> void:
 	_results[index] = _play_task(_tasks[index])
 	_checkpoint_record(index)
+	_land_cards(index)
 	# THE ONLY LOCK IN THE RUN, held for one increment per game — and a
 	# game is a tenth of a second of work, so the contention is nil. It
 	# exists so the main thread can draw a progress bar; it touches
@@ -2117,6 +2170,7 @@ func _take_slice(slice: Dictionary) -> bool:
 	for i in (records as Array).size():
 		_results[lo + i] = (records as Array)[i]
 		_checkpoint_record(lo + i)
+		_land_cards(lo + i)
 	slice["landed"] = true
 	return true
 
@@ -2473,6 +2527,11 @@ func _play_task(task: Dictionary) -> Dictionary:
 	}
 	if duel.has("fingerprint"):
 		record["fingerprint"] = duel["fingerprint"]
+	if duel.has("cards"):
+		var won := -1
+		if not record["stalled"] and not record["drawn"]:
+			won = 1 if record["a_won"] else 0
+		record["cards"] = [CardCensus.entry(won, duel["cards"], a_seat)]
 	return record
 
 
@@ -2539,6 +2598,10 @@ func _play_duel(seat_decks: Array, seat_profiles: Array, duel_seed: int,
 					game.take_mulligan(pid)
 				else:
 					game.decline_mulligan(pid)
+	# THE CARD CENSUS (--cards): from the kept hands on, so the opening
+	# hand is the one that was kept; null and unbuilt otherwise.
+	var card_census: CardCensus = CardCensus.new(game) \
+		if bool(_duel_opts.get("cards", false)) else null
 	game.start_duel(0)
 	var finished := AiPlayer.play_out(game, ai0, ai1) if exporter == null \
 		else exporter.play_out(ai0, ai1)
@@ -2549,6 +2612,8 @@ func _play_duel(seat_decks: Array, seat_profiles: Array, duel_seed: int,
 		"drawn": finished and game.is_draw,
 		"rng": game.rng,
 	}
+	if card_census != null:
+		out["cards"] = card_census.finish()
 	# THE FINGERPRINT OF A GAME, for a sweep's control: the engine's own
 	# audit trail — every mutation helper writes a `log_line`, none of
 	# them a timestamp or an instance id — hashed. Two seeded games whose
@@ -2591,6 +2656,138 @@ static func _record_context(task: Dictionary, a_seat: int, duel: int) -> Diction
 		"name_a": String(task.get("name_a", "deck A")),
 		"name_b": String(task.get("name_b", "deck B")),
 		"arm": int(task.get("arm", -1)), "duel": duel}
+
+
+# ------------------------------------------------- the card census --
+
+## THE CARD CENSUS (`--cards`, 2026-12-15) — [CardCensus] in
+## DeckLab/card_census.gd listens to each duel; this is the run's half.
+##
+## ADDED UP AS THE GAMES LAND. A game record carries its duels' entries
+## (`cards`) only as far as the place it lands in the process that writes
+## the report: a thread's own game ([method _run_one_game]), a worker's
+## slice ([method _take_slice]) and a checkpointed game a resume takes
+## as played ([method _pending]) — each AFTER the checkpoint has the
+## record whole, so a resume can add the same games up again. There
+## [method _land_cards] folds the entries into the run's tables and
+## takes them off the record, so a run of any length holds tables and
+## not games. A sweep keeps each game's six games.csv cells instead, as
+## UTF-8 bytes. A worker process folds nothing: its records go home whole.
+##
+## THE TABLES are keyed `arm/pair/side` (arm -1 outside a sweep; side 0
+## is deck A) — or, in a tournament, by DECK (`d<index>`): a thousand
+## decks against forty-three are 43,000 pairs but 1,043 decks, and a
+## field deck's cards are read over the whole gauntlet anyway.
+const CardCensus := preload("res://DeckLab/card_census.gd")
+## What a tournament's cards.csv says a field deck, and a gauntlet deck,
+## played against.
+const CARDS_VS_GAUNTLET := "the gauntlet"
+const CARDS_VS_FIELD := "the field"
+var _cards_on := false
+var _cards_cells := false
+var _cards_by_deck := false
+var _cards_pairs: Array = []
+var _cards_book: Dictionary = {}
+var _cards_lock := Mutex.new()
+
+
+static func _cards_key_of(arm: int, pair: int, side: int) -> String:
+	return "%d/%d/%d" % [arm, pair, side]
+
+
+## The table under [param key], empty when no game reached it.
+func _cards_table(key: String) -> Dictionary:
+	return _cards_book.get(key, CardCensus.new_table())
+
+
+## Fold the record at [param index] into the run's tables and take its
+## entries off it (see THE CARD CENSUS above). From any thread.
+func _land_cards(index: int) -> void:
+	if not _cards_on:
+		return
+	var record: Variant = _results[index]
+	if not (record is Dictionary) or not (record as Dictionary).has("cards"):
+		return
+	var task: Dictionary = _tasks[index]
+	var entries: Variant = record["cards"]
+	var keys: Array = []
+	for side in 2:
+		if _cards_by_deck:
+			keys.append("d%d" % int(_cards_pairs[int(task.get("pair", 0))][side]))
+		else:
+			keys.append(_cards_key_of(int(task.get("arm", -1)), int(task.get("pair", 0)), side))
+	var cells := PackedByteArray()
+	if _cards_cells:
+		cells = CardCensus.game_cells(entries).to_utf8_buffer()
+	_cards_lock.lock()
+	if entries is Array:
+		for side in 2:
+			if not _cards_book.has(keys[side]):
+				_cards_book[keys[side]] = CardCensus.new_table()
+			for duel in entries:
+				CardCensus.fold(_cards_book[keys[side]], duel, side)
+	_cards_lock.unlock()
+	(record as Dictionary).erase("cards")
+	if _cards_cells:
+		record["card_cells"] = cells
+
+
+## A sweep game's six games.csv cells, commas and all; "" without --cards,
+## and six empty cells for a game that carried no census.
+func _card_cells_of(record: Dictionary) -> String:
+	if not _cards_on:
+		return ""
+	var cells: Variant = record.get("card_cells")
+	if cells is PackedByteArray:
+		return (cells as PackedByteArray).get_string_from_utf8()
+	return CardCensus.game_cells(null)
+
+
+## A plain run's card tables as `{report, csv}`: cards.csv whole, and the
+## report's block for the deck under test — the duel's deck A, a
+## gauntlet's deck A over all its opponents, a tournament's best deck
+## ([param best_deck], its index) over the gauntlet; a matrix has no deck
+## under test and gets a line naming the file. [param duel_unit] is what
+## a row counts, `games` or `duels`. A side that is the `random` field
+## has no list of its own and no table.
+func _cards_outputs(mode: String, decks: Array[DeckList], pairs: Array,
+		contestants: int, best_deck: int, duel_unit: String) -> Dictionary:
+	var lines := PackedStringArray([CardCensus.CSV_COLUMNS])
+	var report := PackedStringArray()
+	if mode == "tournament":
+		for i in decks.size():
+			var table := _cards_table("d%d" % i)
+			if int(table.games) == 0:
+				continue
+			var against := CARDS_VS_GAUNTLET if i < contestants else CARDS_VS_FIELD
+			var table_rows := CardCensus.rows(table, decks[i].cards)
+			lines.append_array(CardCensus.csv_lines(table_rows, "", decks[i].deck_name, against))
+			if i == best_deck:
+				report = CardCensus.reading(decks[i].deck_name, against, table_rows, duel_unit)
+	else:
+		if mode == "gauntlet" and pairs.size() > 1 and not decks[0].cards.is_empty():
+			var all := CardCensus.new_table()
+			for pair_index in pairs.size():
+				CardCensus.merge(all, _cards_table(_cards_key_of(-1, pair_index, 0)))
+			var against_all := "all %d opponents" % pairs.size()
+			var all_rows := CardCensus.rows(all, decks[0].cards)
+			lines.append_array(CardCensus.csv_lines(all_rows, "", decks[0].deck_name, against_all))
+			report = CardCensus.reading(decks[0].deck_name, against_all, all_rows, duel_unit)
+		for pair_index in pairs.size():
+			for side in 2:
+				var deck: DeckList = decks[pairs[pair_index][side]]
+				if deck.cards.is_empty():
+					continue
+				var other: DeckList = decks[pairs[pair_index][1 - side]]
+				var table_rows := CardCensus.rows(
+					_cards_table(_cards_key_of(-1, pair_index, side)), deck.cards)
+				lines.append_array(CardCensus.csv_lines(table_rows, "", deck.deck_name, other.deck_name))
+				if mode != "matrix" and pair_index == 0 and side == 0 and report.is_empty():
+					report = CardCensus.reading(deck.deck_name, other.deck_name, table_rows, duel_unit)
+	if report.is_empty():
+		report.append("")
+		report.append("the cards (--cards): %s holds the table of every deck." % CardCensus.CSV_FILE)
+	return {"report": report, "csv": "\n".join(lines) + "\n"}
 
 
 ## The folder under --out that game logs are written to.
@@ -2743,6 +2940,7 @@ func _run_one_match(task: Dictionary) -> Dictionary:
 	var duels := 0
 	var stalled := false
 	var fingerprints := PackedStringArray()
+	var card_entries: Array = []
 	while not state.is_over():
 		var a_seat := 0 if a_on_play else 1
 		var seat_decks := [deck_cards[0], deck_cards[1]] if a_seat == 0 \
@@ -2761,10 +2959,16 @@ func _run_one_match(task: Dictionary) -> Dictionary:
 		if not duel["finished"]:
 			# A stalled duel cannot be scored, so neither can the match.
 			stalled = true
+			if duel.has("cards"):
+				card_entries.append(CardCensus.entry(-1, duel["cards"], a_seat))
 			break
 		var deck_winner := -1
 		if not duel["drawn"] and int(duel["winner"]) >= 0:
 			deck_winner = 0 if int(duel["winner"]) == a_seat else 1
+		# The card census counts DUELS: each with its own winner.
+		if duel.has("cards"):
+			card_entries.append(CardCensus.entry(
+				-1 if deck_winner < 0 else 1 - deck_winner, duel["cards"], a_seat))
 		state.record(deck_winner)
 		if deck_winner >= 0:
 			a_on_play = deck_winner == 1
@@ -2789,6 +2993,8 @@ func _run_one_match(task: Dictionary) -> Dictionary:
 	# between them shows in the next duel's log, so nothing is lost.
 	if not fingerprints.is_empty():
 		record["fingerprint"] = "+".join(fingerprints)
+	if not card_entries.is_empty():
+		record["cards"] = card_entries
 	return record
 
 
@@ -3201,6 +3407,7 @@ const TOGGLE_HINTS := {
 	"--quiet": "--quiet: no banner and no progress bar — the report still prints",
 	"--no-banner": "--no-banner: keep the progress bar, drop the artwork",
 	"--dry-run": "--dry-run: print the plan as JSON on stdout and play nothing",
+	"--cards": "--cards: count the cards each seat saw and played, and write cards.csv (a sweep's games.csv gains six columns)",
 }
 
 
@@ -3283,6 +3490,8 @@ func _parse_args(argv: PackedStringArray) -> Dictionary:
 		# THE DECISION RECORDS (2026-12-11): "" writes none; a folder
 		# gets one .jsonl file a game ([DecisionExport]).
 		"export_decisions": "",
+		# THE CARD CENSUS (2026-12-15): off counts nothing ([CardCensus]).
+		"cards": false,
 		# THE RESUME (2026-09-27): the folder of an interrupted run, ""
 		# for a run of its own. `_main` acts on it before parsing.
 		"resume": "",
@@ -3346,6 +3555,8 @@ func _parse_args(argv: PackedStringArray) -> Dictionary:
 					opts.no_banner = true
 				"--dry-run":
 					opts.dry_run = true
+				"--cards":
+					opts.cards = true
 			i += 1
 			continue
 		if not FLAG_HINTS.has(arg):
@@ -4303,7 +4514,7 @@ func _run_sweep(opts: Dictionary, decks: Array[DeckList], pairs: Array,
 			arm_rows.append({"label": arm_label(arm),
 				"profile_a": arm.profile_a, "profile_b": arm.profile_b})
 		var total: int = arms.size() * pairs.size() * int(opts.games)
-		return _plan({
+		var sweep_plan := {
 			"tool": "deck_lab", "mode": "sweep",
 			"knob": sweep.knob, "values": Array(sweep.values), "null": opts.sweep_null,
 			"arms": arm_rows, "pairs": Array(pair_names),
@@ -4317,7 +4528,10 @@ func _run_sweep(opts: Dictionary, decks: Array[DeckList], pairs: Array,
 			"rated": false, "format": opts.format,
 			"rules": opts.rules, "out": out_dir,
 			"estimate": LabConsole.estimate(total),
-		})
+		}
+		if bool(opts.get("cards", false)):
+			sweep_plan["cards"] = true
+		return _plan(sweep_plan)
 	print("Deck Lab (sweep): %s = %s   null: %s   pilots: %s vs %s" % [
 		sweep.knob, ", ".join(sweep.values), opts.sweep_null,
 		opts.profile_a, opts.profile_b])
@@ -4394,6 +4608,10 @@ func _run_sweep(opts: Dictionary, decks: Array[DeckList], pairs: Array,
 	# ---- report ----
 	var report := _sweep_report(opts, sweep, arms, decks, pairs, control_pair,
 		stats, verdicts, elapsed, unit)
+	if _cards_on:
+		report.append("")
+		report.append("the cards (--cards): %s holds each arm's table for both decks of every pair; games.csv holds each game's six cells."
+			% CardCensus.CSV_FILE)
 	var report_text := "\n".join(report)
 	print("\n" + report_text)
 	_stall_warning(every_stats, opts, unit)
@@ -4464,7 +4682,8 @@ func _run_sweep(opts: Dictionary, decks: Array[DeckList], pairs: Array,
 	# control's rows for a value and for the null, sorted, must be the
 	# same file but for the value column.
 	var games := PackedStringArray()
-	games.append("pair,deck_a,deck_b,value,arm,game,seed,a_on_play,a_won,turns,stalled,drawn,fingerprint")
+	games.append("pair,deck_a,deck_b,value,arm,game,seed,a_on_play,a_won,turns,stalled,drawn,fingerprint"
+		+ (CardCensus.GAME_COLUMNS if _cards_on else ""))
 	for i in _tasks.size():
 		var task: Dictionary = _tasks[i]
 		var arm: Dictionary = arms[task.arm]
@@ -4476,9 +4695,22 @@ func _run_sweep(opts: Dictionary, decks: Array[DeckList], pairs: Array,
 			arm.value, "null" if arm.is_null else "candidate",
 			task.game, task.seed, task.a_on_play, record.a_won, int(record.turns),
 			record.stalled, record.get("drawn", false),
-			record.get("fingerprint", "")])
+			record.get("fingerprint", "")] + _card_cells_of(record))
 	wrote_all = _write(out_dir + "/games.csv", "\n".join(games) + "\n") and wrote_all
 	var written := PackedStringArray(["report.txt", "sweep.json", "sweep.csv", "games.csv"])
+	if _cards_on:
+		var card_lines := PackedStringArray(["pair,value,arm," + CardCensus.CSV_COLUMNS])
+		for pair_index in pairs.size():
+			for arm_index in arms.size():
+				var lead := "%s,%s,%s," % ["control" if pair_index == control_pair else "test",
+					arms[arm_index].value, "null" if arms[arm_index].is_null else "candidate"]
+				for side in 2:
+					var deck: DeckList = decks[pairs[pair_index][side]]
+					card_lines.append_array(CardCensus.csv_lines(
+						CardCensus.rows(_cards_table(_cards_key_of(arm_index, pair_index, side)), deck.cards),
+						lead, deck.deck_name, decks[pairs[pair_index][1 - side]].deck_name))
+		wrote_all = _write(out_dir + "/" + CardCensus.CSV_FILE, "\n".join(card_lines) + "\n") and wrote_all
+		written.append(CardCensus.CSV_FILE)
 	if int(sweep_records.get("written", 0)) > 0:
 		written.append(RECORDS_DIR + "/")
 	var run := {"mode": "sweep", "seed": int(opts.seed), "elapsed_seconds": elapsed,

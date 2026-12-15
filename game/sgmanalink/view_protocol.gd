@@ -139,7 +139,7 @@ static func cards(value: Variant) -> bool:
 			"power", "toughness", "print_power", "print_toughness", "tapped", "sick", "damage",
 			"attacking", "blocking", "playable",
 			"creature", "owner", "controller", "masked", "types", "colors", "keywords", "subtypes", "counters",
-			"protection", "landwalk", "rampage", "prevention", "regeneration", "chosen", "shield", "attached", "abilities", "actions", "exile_playable", "zone_playable", "text_effects", "warded"] + (["printing"] if card.has("printing") else [])) \
+			"protection", "landwalk", "rampage", "prevention", "regeneration", "chosen", "shield", "attached", "abilities", "actions", "exile_playable", "zone_playable", "text_effects", "warded", "effects"] + (["printing"] if card.has("printing") else [])) \
 			or not SgProtocol.short_text(card.id, 16) or not card_name(card.name) \
 			or not text(card.rules, 4096) \
 			or not text(card.shield, 128) \
@@ -150,6 +150,7 @@ static func cards(value: Variant) -> bool:
 			or not SgProtocol.indices(card.keywords, 64) or not SgProtocol.names(card.subtypes, 64) \
 			or not SgProtocol.names(card.landwalk, 64) or not counters(card.counters) or not options(card.actions) \
 			or not text_effects(card.text_effects) or (card.masked and not card.text_effects.is_empty()) \
+			or not effect_rows(card.effects) or (card.masked and not card.effects.is_empty()) \
 			or not abilities(card.abilities) or (card.masked and not card.abilities.is_empty()):
 			return false
 		for key in ["land", "tapped", "sick", "attacking", "playable", "creature", "masked", "exile_playable", "zone_playable", "warded"]:
@@ -177,6 +178,53 @@ static func cards(value: Variant) -> bool:
 		# referee can be in; the board would draw a reminder for nothing.
 		if card.shield != "" and int(card.prevention) <= 0: return false
 	return true
+
+
+## THE EFFECT CARDS' NOTES (campaign 2026-12-15, `Show invisible
+## effects`): rows `[title, text, source]` — what an effect card is titled,
+## what it says, and the name of the card whose picture it wears ("" when
+## that may not be said). Strings only, as the shield chip's lines are: no
+## id, no Callable. On a card (`effects`, the lasting effects on that
+## permanent) and for each seat (`presentation.seat_effects[seat]`, that
+## seat's delayed triggers with no permanent under them). At most
+## [constant EFFECT_ROWS] rows, each line bounded; a masked card carries
+## none.
+const EFFECT_ROWS := 16
+const EFFECT_TITLE := 64
+const EFFECT_TEXT := 512
+
+
+static func effect_rows(value: Variant) -> bool:
+	if not value is Array or value.size() > EFFECT_ROWS:
+		return false
+	for row in value:
+		if not row is Array or row.size() != 3 \
+				or not text(row[0], EFFECT_TITLE) or row[0].is_empty() \
+				or not text(row[1], EFFECT_TEXT) or row[1].is_empty() \
+				or not (literal_empty(row[2]) or card_name(row[2])):
+			return false
+	return true
+
+
+static func literal_empty(value: Variant) -> bool:
+	return value is String and value.is_empty()
+
+
+## The referee's side of [method effect_rows]: [param notes]
+## ([method MtgGame.effect_notes_on], [method MtgGame.effect_notes_loose])
+## as rows the check above takes — cut to the bounds rather than refused,
+## so a long line can never cost a guest the whole view.
+static func effect_rows_of(notes: Array) -> Array:
+	var rows: Array = []
+	for note in notes:
+		if rows.size() == EFFECT_ROWS:
+			break
+		var row := [String(note.get("title", "")).left(EFFECT_TITLE),
+			String(note.get("text", "")).left(EFFECT_TEXT),
+			String(note.get("source", "")).left(128)]
+		if effect_rows([row]):
+			rows.append(row)
+	return rows
 
 
 static func text_effects(value: Variant) -> bool:
@@ -545,17 +593,44 @@ static func special_rows(value: Variant) -> bool:
 	return true
 
 
+## One entry of a view's `events`: a known kind with exactly that kind's
+## keys ([constant SgDuelPresentation.EVENT_KEYS]), each of its own type and
+## inside its bounds. A burn's amount and a flip's card are another
+## computer's: a whole number from 1 to [constant
+## SgDuelPresentation.MAX_BURN], and display-safe text of [constant
+## SgDuelPresentation.MAX_COIN_CARD] characters at most (it may be empty).
+static func table_event(event: Variant) -> bool:
+	if not event is Dictionary or not event.get("kind") is String \
+			or not SgDuelPresentation.EVENT_KEYS.has(event.kind) \
+			or not SgProtocol.exact(event, SgDuelPresentation.EVENT_KEYS[event.kind]) \
+			or not SgProtocol.integer(event.serial, 1): return false
+	match String(event.kind):
+		"draw", "dies":
+			return SgProtocol.short_text(event.card, 16) and event.sacrificed is bool
+		"burn":
+			return SgProtocol.integer(event.seat, 0, 1) \
+				and SgProtocol.integer(event.amount, 1, SgDuelPresentation.MAX_BURN)
+		"coin":
+			return SgProtocol.integer(event.seat, 0, 1) and event.won is bool \
+				and event.card is String and text(event.card, SgDuelPresentation.MAX_COIN_CARD)
+	return false
+
+
 static func presentation(value: Variant) -> bool:
 	if not value is Dictionary or not SgProtocol.exact(value, ["priority", "toss", "order", "rules", "cues",
 		"cards", "players", "chain", "packets", "bands", "blocks", "blocked", "attackable", "blockable", "events",
 		"assignment", "targets", "prevention", "regeneration", "doomed", "draft", "respond", "floating",
 		"untap_capped", "block_taxes", "phase_holds", "attack_companions", "special_rows",
-		"mana_marks", "companions"]): return false
+		"mana_marks", "companions", "seat_effects"]): return false
 	# Pack 9 (protocol 28): rows shaped like the block matrix, and the
 	# special actions' kinds and cards.
 	if not block_matrix(value.attack_companions) or not special_rows(value.special_rows): return false
 	# Rules campaign 2026-12-09: the declaring seat's companion requirements.
 	if not companion_rows(value.companions): return false
+	# Campaign 2026-12-15: each seat's effect-card notes with no permanent
+	# under them ([method effect_rows]), seat 0's first.
+	if not value.seat_effects is Array or value.seat_effects.size() != 2 \
+			or not effect_rows(value.seat_effects[0]) or not effect_rows(value.seat_effects[1]): return false
 	for key in ["priority", "toss"]:
 		if not SgProtocol.integer(value[key], 0, 1): return false
 	for key in ["order", "prevention", "regeneration", "respond", "floating", "untap_capped"]:
@@ -576,13 +651,13 @@ static func presentation(value: Variant) -> bool:
 			and cue.cue not in DuelAudio.LAND_SOLO_SOUNDS.values(): return false
 	if value.events.size() > 64: return false
 	for event in value.events:
-		if not event is Dictionary or not SgProtocol.exact(event, ["serial", "kind", "card", "sacrificed"]) \
-			or not SgProtocol.integer(event.serial, 1) or event.kind not in ["draw", "dies"] \
-			or not SgProtocol.short_text(event.card, 16) or not event.sacrificed is bool: return false
+		if not table_event(event): return false
 	for player in value.players:
 		if not player is Dictionary or not SgProtocol.exact(player, ["poison", "lands", "extra_lands",
-			"unlimited_lands", "hand_revealed", "color", "damage_effects", "potential_draws"]) \
+			"unlimited_lands", "hand_revealed", "color", "damage_effects", "potential_draws",
+			"lich_cards"]) \
 			or not SgProtocol.integer(player.potential_draws, 0, SgProtocol.MAX_CARDS) \
+			or not SgProtocol.integer(player.lich_cards, 0, SgProtocol.MAX_CARDS) \
 			or not SgProtocol.integer(player.poison) or not SgProtocol.integer(player.lands) \
 			or not SgProtocol.integer(player.extra_lands) or not player.unlimited_lands is bool \
 			or not player.hand_revealed is bool or not labels(player.damage_effects, 64) \

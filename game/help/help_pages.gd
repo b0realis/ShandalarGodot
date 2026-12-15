@@ -92,6 +92,7 @@ const SRC_COUNTER := "counter" ## `row` — one counter stone off the 1997 strip
 const SRC_DRAWN := "drawn"     ## no texture: the game draws this in code.
 const SRC_SHADOW := "shadow"   ## the shadow badge, which [MiniCard] paints itself.
 const SRC_NO_AUTO_TAP := "no_auto_tap"   ## the Don't auto tap mark ([NoAutoTapMark]).
+const SRC_EFFECT_CARD := "effect_card"   ## the effect cards' button picture ([EffectCards]).
 
 
 ## The reference, in reading order: the newcomer's primer first, then the
@@ -259,8 +260,14 @@ static func _page_table() -> Dictionary:
 			_icon("Mana pool", "Mana produced but not spent appears beside your life register. Click a player's life register when a spell asks you to target that player.", {"src": SRC_MANA, "sym": "G"}, "{G}"),
 			_icon("Phase Bar", "The highlighted icon shows the current phase. Add a red Stop where you want the duel to wait for you.", {"src": SRC_PHASE, "slot": 3}, "Phase"),
 		]},
+		# THE REGISTERS' CUE CARDS AND THE LICH REGISTER (campaign 2026-12-15:
+		# RegisterCues, ManaPoolCue, LichRegister).
+		_text("Rest the pointer on a life register or on a row of a mana pool for its cue card: whose life points or mana pool it is, and which mana the row counts. With Lich in play the register shows the Lich and the number of cards you have in play; poison counters still show, and you can still flip the register over to the face. Show cue cards, in the Duel Options, turns these hints off."),
 		_heading("The prompt tells you what to do next"),
 		_text("The Situation Bar asks for attackers, blockers, targets or mana. Done completes the current choice. Cancel abandons a choice when that is still allowed."),
+		# THE TERRITORY MENU'S DONE AND CANCEL, THE DOUBLE-CLICK THAT ARRANGES
+		# (campaign 2026-12-15: DuelScreen._add_bar_entries, _territory_left_press).
+		_text("Right-click the empty ground of a territory for its menu. Done and Cancel head the menu while the Situation Bar offers them; they are the bar's own buttons. Double-click the empty ground of a territory to arrange its cards, and again to let them go."),
 		_text("When your opponent ends a phase, the bar asks Fast Effects?...end main (end draw or end discard at the end of those phases). A fast effect you use then keeps the phase going, and your opponent may act again before it ends."),
 		_text("A question that takes a color or colors (Dream Coat, Prismatic Lace, Shyft) ticks each color you click; Done. answers with all you ticked."),
 		_text("In a window that lists choices (a question, a tutor's list of your library, a spell's modes), Up and Down walk the lines and Enter takes the one that is lit. The large card on the window's left shows the card of the name under the pointer, or of the line you are on. A list of more than 40 lines has a search line on top: type part of a name, and only the lines that hold it stay; Enter takes the first of them."),
@@ -277,6 +284,8 @@ static func _page_table() -> Dictionary:
 		_text("The Pause window offers three buttons: Return to game, Concede duel (it asks first, and a conceded duel counts as a loss), and one way out named for where it goes: Quit to battle menu in Magic Battle, and Quit to main menu in a Gauntlet, an adventure or at a LAN table. Over a test it offers Return to game, Restart test and Quit and edit."),
 		_heading("Hand, library and graveyard"),
 		_text("Your hand holds cards you can play. The face-down library supplies draws. Click either graveyard to inspect discarded cards; the menu also gives access to exile."),
+		# THE HAND WINDOW'S REVOLVING SCROLL (campaign 2026-12-15: StackHand.turn).
+		_text("A hand window that would run past the foot of the screen lists what fits; its two arrows (and the mouse wheel over it) turn the list round the hand. The title bar still counts every card."),
 		# THE 1997 POTENTIAL DRAWS (RulesOptions.potential_draws,
 		# PotentialDrawCards): the fork's own Options text, said for the hand.
 		_text("Under the 1997 rules (Potential draws, in Options, under Rules), the cards you draw in your draw phase wait in your hand face down, titled Draw a card. Click one to draw it: both players may use fast effects before and after each draw, and any you leave are drawn before the phase ends. Your opponent sees how many wait."),
@@ -297,6 +306,19 @@ static func _page_table() -> Dictionary:
 		_text("In AI-versus-AI games, both players have matching draggable hand stacks. Both hands stay openly visible throughout the duel, including responses and turn changes. Watching a hand does not let you play its cards."),
 		_heading("Duel Screen Options"),
 		_text("The button with three sliders under the large card opens Duel Screen Options: Name targets and X in the duel log; Colorblind-safe mana colors (a mana symbol for each color on the small cards in place of the stripes); UI scale (the Situation Bar, the dialogs and questions, the Pause window, the menus and the duel log at 100%%, 115%%, 130%% or 150%%; the cards keep their size, and so do the coin toss and the opening hand's window); and the Attack-all key: while you choose attackers, %s puts every creature that can attack into the attack, and Done sends it — where attackers are final (the 1997 rule), the first press asks on the Situation Bar and a second press commits them. Its Duel Options... button opens the 1997 Duel Options." % Controls.key_text("duel_attack_all")),
+		# THE THREE CHOICES OF 2026-12-15 (DuelScreenOptions.HOVER_PAUSE_LABEL,
+		# ManaBurnWindow.LABEL, CoinFlipShow.LABEL), in the window's own words.
+		_text("Three more rows are choices. Showcase on hover: At once, After a short pause or After half a second (1997). When the pointer comes onto a card, the Showcase shows it at once, or only when the pointer has rested there; a click, a right-click look and the keys show a card at once either way. At once unless you choose otherwise."),
+		_text("Mana Burn! window: Off, Window (1997) or Short notice. When unspent mana burns, the window stands in the burned player's territory for three seconds, or until any key, click or pad button; the short notice is one line over the Situation Bar. Off unless you choose it."),
+		_text("Coin flips from cards: Log only, Window (1997) or Short notice. The window names the card and whose flip it is, turns the coin and keeps a tally of a run; one press ends the turning, a second closes it. With Show coin flip animations off the coin is shown already down. Log only unless you choose it."),
+		# THE EFFECT CARDS (campaign 2026-12-15: EffectCards, EffectCardLayer).
+		_heading("Show invisible effects"),
+		_text("Show invisible effects, on the table's and a card's right-click menu, shows the effect cards: each lasting effect a spell or ability left on a card stands behind that card as a yellow card, titled by its kind and wearing the picture of the card it came from. Rest the pointer on one to read it on the large card. A delayed effect with no card under it stands at the top of its player's territory."),
+		_text("Effect cards are for information only. They are off until you turn them on: the menu entry%s, or the button with the small yellow card under the large card." % _or_key("duel_invisible")),
+		# THE EIGHT SOUNDS AND THE THREE PICTURES OF 2026-12-15 (DuelAudio.cue_for;
+		# the skin keys life_liched, card_frame_special, mana_burn_panel).
+		_heading("Sounds and pictures from your 1997 game"),
+		_text("Eight more moments of a duel have their 1997 sounds: a creature regenerating, control of a card taken, an ability used that is not a mana tap, a counter put on a card, a creature exiled from play or a card exiled from a graveyard, a color changed, a card's text changed, and a library shuffled. Six of those sounds, the Lich picture, the effect cards' yellow frame and the Mana Burn! picture come from your copy of the 1997 game: a skin built before they were added plays without them, so build your skin again to bring them in."),
 	]}
 
 
@@ -313,6 +335,7 @@ static func _page_mana() -> Dictionary:
 		_text("{X} is an amount you choose while casting. {T} is a tap cost: turn that permanent sideways to pay it."),
 		_heading("Spend it before it empties"),
 		_text("Under plain Modern rules, mana does not carry into the next step. The 1997 timing option empties pools at phase boundaries instead: the upkeep and the draw are a phase each, and combat is one, so mana made during an attack lasts until combat is over. Mana burn is on by default, with the 1997 timing: lose 1 life for each unspent mana when the pool empties. You can change either option in Options, under Rules."),
+		_text("Tapped a land by mistake? With Take back mana switched on in Options, click it again to untap it and take its mana back (see Paying manually, under Casting spells and the Spell Chain)."),
 	]}
 
 
@@ -383,6 +406,9 @@ static func _page_casting() -> Dictionary:
 		_text("The Spell Chain hangs down the left of the battlefield under its title, which counts the objects on it. The newest, which resolves first, shows whole, its tan band saying who put it there; the older ones lie under it showing only their names, as a pile of lands does. Rest the pointer on a name, or reach it with the keys, to lift that card whole and see what it aims at. The same ability of the same card used again and again in a row, aimed alike, stands as one card marked ×2, ×3 and so on, the mark counting down as they resolve."),
 		_heading("Paying manually"),
 		_text("When the prompt asks for mana, click your mana sources to pay. A tap ability cannot use an already-tapped permanent. Cancel before submitting if you want to abandon the spell."),
+		# TAKING A MANA TAP BACK (campaign 2026-12-15: Settings.TAKE_BACK_MANA,
+		# ManaTakeback; the Options screen's last row, off by default).
+		_text("Take back mana, in Options (its last row, off unless you turn it on), lets you take a mana tap back: click a land you just tapped to untap it and take its mana back, and Cancel also untaps the lands you tapped for the spell you cancel. It works only while that mana is still in your pool and nothing else has happened, and only for a tap that did nothing but add mana: City of Brass, whose tap also deals damage to you, stays tapped. With it off, as in 1997, a tapped land stays tapped and a canceled spell's mana stays in your pool. It works at your own table only: a LAN table plays as with it off."),
 		_text("Choose mana by hand, in Options, makes a single click on a spell or ability wait for the mana you choose, as in 1997, even when your mana pool could pay: tap lands, or click a color in your mana pool to pay with one of its mana (double-click the color for all of it, or right-click the pool for Spend 1 mana). A double-click on the card still pays automatically. Without the switch, mana already in your pool pays first. Shift+click a spell or ability to choose its mana once, whatever the switch says. Both work at a LAN table too."),
 		_text("While a spell waits for its mana, clicking a dual land, Birds of Paradise or City of Brass taps it for the color the cost still needs; you are asked only when the choice is really yours. Fellwar Stone and Reflecting Pool make the color the cost still needs too, and so does automatic mana payment; a Stone or Pool you marked Don't auto tap this card asks for its color whenever you tap it."),
 		_text("Don't auto tap this card, on a card's right-click menu, keeps that mana source out of automatic mana payment until you choose it again; you can still tap the card yourself. The button with a struck-through tap arrow under the large card shows which of your cards wear the mark."),
@@ -402,6 +428,9 @@ static func _page_combat() -> Dictionary:
 			["Grizzly Bears", "2 · Choose blockers", "Click your blocker, then the attacker it should block. Repeat, then Done. Several creatures can block the same attacker."],
 			["Will-o'-the-Wisp", "3 · Use fast effects before damage", "After blocks are declared, use instants and activated abilities. With modern damage timing, buy regeneration now: click the creature, select its regeneration ability, and pay the cost."],
 		]),
+		# THE BLOCK CHECK BEFORE DONE (campaign 2026-12-15: BlockNeedMarks,
+		# DuelScreen._block_check_stops_done).
+		_text("An attacker that can't be blocked except by two or more creatures wears a count while you choose blockers: needs 2, then 1 of 2, and nothing once it has enough. The Situation Bar keeps the count, and Done over a block that is still short answers in red and keeps your blocks, so you can add the missing blocker or take the block away."),
 		_heading("4 · Assign and deal damage"),
 		_text("When asked to divide damage, each click assigns one point. Cyan (ice-blue) dagger counts show the points assigned so far, including earlier groups. This is a damage preview, not a counter. Once all assignments are complete, damage is dealt; red damage counts show the damage actually marked on surviving creatures."),
 		_text("The division is free: put each point on whichever blocker you like, in any order. With Free combat damage division switched off in Options, the 2009-2024 order applies: give the first blocker lethal damage before the next. Trample can put excess damage on the defending player after blockers have lethal assigned."),
@@ -970,7 +999,8 @@ static func _page_icons_small_card() -> Dictionary:
 				+ "tapped creature can neither attack nor block. Under the "
 				+ "1997 rule Tapped artifacts stop working (Options, Rules), "
 				+ "a tapped non-creature artifact's continuous effects stop "
-				+ "as well.",
+				+ "as well. A face-down card that is tapped lies sideways "
+				+ "and carries the (T) too.",
 				{"src": SRC_DRAWN}, MiniCard.TAPPED_MARK),
 			_icon("An aura steps out from behind the card",
 				"Every enchantment attached to a card is drawn as a WHOLE "
@@ -979,6 +1009,15 @@ static func _page_icons_small_card() -> Dictionary:
 				+ "itself on top. Each one is separately hoverable and "
 				+ "clickable, so you can read any of them in the Showcase.",
 				{"src": SRC_DRAWN}, "aura"),
+			_icon("A yellow card behind the card — an effect card",
+				"With Show invisible effects on, each lasting effect a "
+				+ "spell or ability left on a card stands behind it as a "
+				+ "yellow card, titled by its kind, such as PowerUp Effect, "
+				+ "and wearing the picture of the card it came from. Rest "
+				+ "the pointer on it to read it on the large card. It is for "
+				+ "information only. The button with this picture, under the "
+				+ "large card, turns the effect cards on and off.",
+				{"src": SRC_EFFECT_CARD}, "effect", 34.0),
 			_icon("A yellow name",
 				"The card's name is drawn YELLOW when you could cast or use "
 				+ "it right now, and WHITE when you could not. It also "
@@ -1460,6 +1499,11 @@ static func _page_icons_table() -> Dictionary:
 				+ "minimised the Combat window from its top-right corner. "
 				+ "Click it to bring the window back.",
 				{"src": SRC_TEXTURE, "key": "attack_min"}, "▭", 28.0),
+			_icon("A count on an attacker",
+				"An attacker that can't be blocked except by two or more "
+				+ "creatures wears a count while you choose blockers: needs "
+				+ "2, then 1 of 2, and nothing once it has enough.",
+				{"src": SRC_DRAWN}, "needs 2"),
 		]},
 		_heading("Card set icons"),
 		_text("Every card shows which set it came from, at the right-hand "
@@ -1988,6 +2032,8 @@ static func icon_texture(spec: Dictionary) -> Texture2D:
 			return MiniCard.shadow_badge()
 		SRC_NO_AUTO_TAP:
 			return NoAutoTapMark.texture()
+		SRC_EFFECT_CARD:
+			return EffectCards.glyph()
 		SRC_STRIPE:
 			return MiniCard.stripe_texture(int(spec.get("color", 0)))
 		SRC_SPRITE:
@@ -2196,14 +2242,16 @@ static func mini(subject: String) -> Dictionary:
 	match subject:
 		MINI_TERRITORY:
 			return _mini("Territory", "The lower territory is yours and the "
-				+ "upper one is your opponent's. On this menu, the Go to "
-				+ "entries run the duel forward to the phase they name, "
-				+ "stopping early if something needs you; Arrange sorts that "
-				+ "territory's cards "
-				+ "without changing the duel; Duel Options changes how the "
-				+ "table looks; Concede gives up the duel once you confirm. "
-				+ "Payments that belong to no card's ability appear at the top "
-				+ "of the menu when you can make one.", "The Dueling Table")
+				+ "upper one is your opponent's. On this menu, Done and "
+				+ "Cancel are the Situation Bar's own buttons, listed while "
+				+ "it offers them; the Go to entries run the duel forward to "
+				+ "the phase they name, stopping early if something needs "
+				+ "you; Arrange sorts that territory's cards, as a "
+				+ "double-click on its empty ground does; Duel Options "
+				+ "changes how the table looks; Concede gives up the duel "
+				+ "once you confirm. Payments that belong to no card's "
+				+ "ability are listed when you can make one.",
+				"The Dueling Table")
 		MINI_CARD:
 			return _mini("The small card", "Hover over a card to read it in "
 				+ "the Showcase, or choose Show full card. Hold the right "
@@ -2264,7 +2312,9 @@ static func mini(subject: String) -> Dictionary:
 				+ "creatures, and the creatures blocking them, line up in this "
 				+ "window. Minimize shrinks it to an icon just under the "
 				+ "Combat Bar so you can see the board underneath; Restore, or a "
-				+ "click on that icon, brings it back.", "Icons — around the table")
+				+ "click on that icon, brings it back. An attacker that can't "
+				+ "be blocked except by two or more creatures wears a count: "
+				+ "needs 2, then 1 of 2.", "Icons — around the table")
 		MINI_SPELL_CHAIN:
 			# The casting page's own three sentences, read rather than copied.
 			return _mini("Spell Chain", _example_text(_page_casting(),
@@ -2296,7 +2346,9 @@ static func mini(subject: String) -> Dictionary:
 				+ "a spell asks you to target a player, click that player's "
 				+ "life register or use the Target entries on this menu. Flip "
 				+ "over to face turns the register round to show the duelist; "
-				+ "Flip back to lifepoints turns it back.", "The Dueling Table")
+				+ "Flip back to lifepoints turns it back. With Lich in play "
+				+ "the register shows the Lich and the number of cards you "
+				+ "have in play.", "The Dueling Table")
 		MINI_GRAVEYARD:
 			return _mini("Graveyard", "Used spells, discarded cards and "
 				+ "destroyed permanents go to their owner's graveyard; exile, "

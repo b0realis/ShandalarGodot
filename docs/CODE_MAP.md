@@ -485,7 +485,9 @@ Version 0.70.11, Android version code 70011; `docs/releases/0.70.11.md`,
 - `engine/ai/ai_player.gd` `_ownership_ransom`: a ransom for a card already
   exiled (Bronze Tablet) is declined.
 - `game/duel/duel_screen.gd` `_x_budget`, `_x_pays`, `X_SEARCH_LIMIT`: the X
-  window's largest payable X, with no ceiling but the mana.
+  window's largest payable X, with no ceiling but the mana. (2026-12-15:
+  the bound is the engine's, `MtgGame.max_x`; `_x_pays` and
+  `X_SEARCH_LIMIT` are gone.)
 - `engine/legend_rule.gd` (`LegendRule`): the modern legend rule under its
   switch (`RulesOptions.modern_legend_rule`, off in every preset): groups
   by controller and name, the held "Keep which …?" question, the computer's
@@ -508,6 +510,24 @@ Version 0.70.11, Android version code 70011; `docs/releases/0.70.11.md`,
   `SgDuelView._toggle_choose_mana`; `HumanAgent.asks_for_mana`;
   `DuelScreen._drop_departed_mana_marks`. Tests:
   `tests/**/test_c1127k_lanmark_*.gd`.
+
+## The duel-screen campaign (2026-12-15) — the block check before Done, the Territory menu's Done and Cancel, Take back mana, the Lich register and the registers' hints, eight sounds, the X window's bound, the hover pause, a tapped face-down card, the effect cards, the Mana Burn! window, coin flips from cards, the bar under a centre window, the hand's scroll, the Deck Lab's card census
+
+On the owner's "go through all and show me each how it would look and play before final implementation" (the duel screen's open items of the Feature Ledger): each item was shown from the running game and built only as the owner picked. Seven parts, built side by side and merged; no version bump (the game is 0.70.32) and no settings revision. LAN protocol 38 (`SgProtocol`: five additions to a seat's view in one bump, listed in the header of `game/sgmanalink/protocol.gd`); `SgCompatibility.RULES_REVISION` "sgmanalink-duel-screen-campaign-2026-12-15". Nine new skin files (`life_liched.png`, `card_frame_special.png`, `mana_burn_panel.png` and six `sfx_*.wav`; `tools/import_original.py`, `game/skin.gd` `SIZES`, `game/skin_builder/skin_recipes.gd`, `tools/skin_catalogue.py`). ROADMAP, "2026-12-15 — The duel-screen campaign".
+
+- **The block check before Done.** `game/duel/block_need_marks.gd` — class `BlockNeedMarks`: the count plates over attackers that need two or more blockers while a seat at the screen chooses blockers (`needs 2` / `1 of 2`); rows from `CombatDeclaration.block_needs`. `engine/core/combat_declaration.gd`: `block_needs`, `short_block_error`, `whole_block_refusal` — the one whole-lineup question, asked by the local screen's Done and by the network referee before it declares; `MtgGame.declare_blockers` counts short blocks with the same function, and a face-down attacker is not named. `game/duel/duel_screen.gd`: `_block_needs`, `_short_block`, `_is_short_of_blockers`, `_block_need_note` (the Situation Bar's count), `_block_check_stops_done` (Done answers in red and keeps the blocks), `_whole_block_refusal`, `_declaration_awaits_answer`, `_update_block_need_marks`; hooks in `_highlight_for` (the "you must" frame), `_block_cost_note`, `_on_confirm` and `_refresh`. `game/duel/mini_card.gd`: `MIN_BLOCKERS_NOTE`, the tooltip's line. LAN: `SgDuelPresentation.FLAGS` / `COUNTED_FLAGS` carry `cur_min_blockers`; `SgDuelView._whole_block_refusal` and `_declaration_awaits_answer` (a refused block declaration no longer empties the seat's lineup); `SgPracticeMatch._act` answers a whole lineup on the `block` op before any cost is asked.
+- **The Territory menu's `Done` and `Cancel`, and the double-click that arranges.** `game/duel/duel_screen.gd`: `_add_bar_entries` and `_bar_entry_chosen` (`BAR_DONE_ID`, `BAR_CANCEL_ID`: the bar's own two doors, listed only while the bar offers them), `_arrange_entry_of_clicked_half`, `_wear_dblclk`, `_territory_left_press` (`TERRITORY_DOUBLE_MS`); hooks in `_open_territory_menu`, `_on_territory_menu_chosen` and `_on_territory_input`. `game/duel/territory_menu.gd`: `DOUBLE_CLICK`, and the header's account of what the 1997 executable builds.
+- **Take back mana.** `engine/core/mana_takeback.gd` — class `ManaTakeback`: a mana tap that did nothing but add mana, taken back while that mana is still in the pool and nothing else has happened — the stamp of everything a rule can move (`stamp`), the notes per seat (`tap`, `sources`, `offers`), the refusals (`refusal`, `stands`; `TAKEN`, `SPENT`, `TOO_LATE`, `NOT_PLAIN`), `take_back`, `pays_more_than_a_tap`. `engine/mtg_game.gd`: `take_back_mana_tap` (the mutation; refused inside a search or a probe; told to the record and the screen as an untap through `event_occurred`, offered to no trigger). `engine/core/mana_pool.gd`: `by_home`, `holds_rows`, `withdraw_rows`. `game/duel/duel_screen.gd`: `_takeback_on`, `_tap_noted` (the four click sites), `_takeback_click`, `_takeback_for_canceled`, `TAKEBACK_CANCELED`; hooks in `_click_permanent`, `_tap_for_payment` and `_on_cancel`. `game/settings.gd`: `TAKE_BACK_MANA`, `take_back_mana()` (off). `game/options_screen.gd`: the screen's last row, `TakeBackMana`. Never at an SGManalink table; nothing new goes over the wire.
+- **The Lich register and the registers' hints.** `game/duel/lich_register.gd` — class `LichRegister`: who is Lich'd, the cards in play (nontoken permanents), the picture (skin key `life_liched`). `game/duel/register_cues.gd` — class `RegisterCues`: the 1997 cue cards of the life registers and the mana pools (`@CUECARD_LIFE`, `@CUECARD_MANAPOOL`), under `Show cue cards`. `game/duel/mana_pool_cue.gd` — class `ManaPoolCue`: the pool panel's holder, with a hint per row. `game/duel/duel_screen.gd`: `_dress_life_panel` (wears the Lich picture), `_lich_register_up`, `_register_text`, `_cards_in_play`, `_life_cue`, `_pool_cue_at`, `_cue_whose`; `_run_death_countdown` leaves a Lich register alone. LAN: `presentation.players[i].lich_cards`, counted by the referee (`SgViewProtocol.presentation`, `SgDuelProjection.lich_cards`, `SgDuelView._cards_in_play`).
+- **Eight sounds.** `engine/core/mtg.gd`: five events appended to `Mtg.EventType` — `COUNTERS_ADDED`, `CARD_EXILED`, `COLOR_CHANGED`, `TEXT_CHANGED`, `LIBRARY_SHUFFLED` — and `CONTROL_CHANGED` gained `reverted`. `engine/mtg_game.gd`: `_tell_table` (announces them once the change is complete, never inside a search), `_announce_exiled`, `announce_color_change`, `_set_controller`'s `reverted`; `engine/core/control_layers.gd` and `engine/effects/change_color_effect.gd` say theirs. `game/duel/duel_audio.gd`: `cue_for`'s new rows (`sfx_regen`, `sfx_control`, `sfx_fast_effect` / `sfx_fast_effect_tap`, `sfx_counter`, `sfx_exile`, `sfx_color_change`, `sfx_text_change`, `sfx_shuffle`), `exile_sound_key`, `FALLBACK` and `SAME_FILE` (a skin made before the campaign sounds as it did). LAN: `SgDuelPresentation.CUES` holds the nine cue names.
+- **The X window's bound.** `engine/mtg_game.gd`: `max_x` (the largest X a seat could pay, from the floating mana and every source a payment may tap: a charged mana battery counts its counters, a bill that comes to nothing is paid, a share of X only certain colors may pay is judged by the pool), `_x_is_payable`, `_x_tapped_out_pools`, `priced_rows`, `counted_plan`, `_store_floating`. `engine/mana_planner.gd`: `sources`' `as_made`. `game/duel/duel_screen.gd`: `_x_budget` asks it (`_x_pays` and `X_SEARCH_LIMIT` are gone); `_pending_x_sources` and `_pending_has_x` (an {X} action's rows priced with a charged battery's counters, so the X the window offered can wait for its mana and be paid automatically), read by `_pending_is_reachable`, `_repeat_budget` and `_auto_tap_for_pending`. `game/sgmanalink/payment.gd`: `SgPayment.budget` asks it for both seats of a LAN table (capped at the view's 1000); `game/sgmanalink/duel_actions.gd`: `draft_has_x`, `draft_rows`. The castable mark (`MtgGame.could_afford`) and the computer's count (`ManaPlanner.max_affordable_x`) read as they did. `cards/sets/atq/power_artifact.gd`: `_hosts_x_ability` — an {X} ability is reduced as it is paid, never below one mana.
+- **The hover pause.** `game/duel/card_preview.gd`: `hover_pause_ms`, `hover_clock`, `hover_card`, `hover_back`, `hover_ended`, `hover_is_waiting` (the wait counts from the pointer's last movement). `game/duel/duel_screen_options.gd`: `HOVER_PAUSE_KEY` (`duel_hover_pause_ms`), `HOVER_PAUSES` (0, 200, 500), `HOVER_PAUSE_WORDS`, `hover_pause_ms()`, `set_hover_pause_ms`, the row `HoverPause`. Callers: `DuelScreen._make_card`, `CardPile._on_card_hover` (`game/duel/card_pile.gd`), `GraveyardView._on_card_hover` (`game/duel/graveyard_view.gd`).
+- **A tapped face-down card is turned.** `game/duel/mini_card.gd`: `wants_rotation` no longer refuses a face-down permanent, and `refresh` shows its dark bar and `(T)`; `DuelScreen._turned_on_table` says the same for the slot.
+- **The effect cards (`Show invisible effects`, Ctrl+I).** `engine/effect_notes.gd` — class `EffectNotes`: the duel's lasting effects read out as one-line notes (title, text, source, host, player) for the effect cards; the first slice; writes nothing (`all`, `on_permanent`, `loose`; the 1997 titles `POWER_UP`, `WEAKNESS`, `ABILITY`, `COMBAT`, `DEATH`, and `REGENERATION`, ours). `game/duel/effect_cards.gd` — class `EffectCards`: the 1997 effect card on the duel screen — the yellow reminder card's definition and picture (skin key `card_frame_special`), the switch (`ShowInvisibleEffectCards`), the strip's sixth button and its glyph (`button`, `button_tip`, `glyph`). `game/duel/effect_card_layer.gd` — class `EffectCardLayer`: the effect cards with no permanent under them, stood in their seat's territory. `engine/mtg_game.gd`: `effect_notes_on`, `effect_notes_loose`, `floating_effect_source`, `add_regeneration_shield` (the one door for a spell's or an ability's shield; `RegenerateEffect` and three card files use it); `engine/core/card_instance.gd`: `regeneration_sources`; `engine/continuous.gd`: `source_check` and the `src` stamp on the rows the effect cards read. `game/duel/duel_screen.gd`: `_fan_reminders` (in `_fan_steps`, `_slot_key`, `_make_widget`), `_effect_ghost_data`, `_effect_data`, `_effect_loose_card`, `_dress_effect_card`, `_link_effect_cards`, `_update_effect_cards`, `_on_effect_cards_toggled`; the strip's six buttons (`_place_on_strip`, `_strip_is_shared`, `_strip_pitch`, `_tighten_strip_button`, `STRIP_TIGHT_FACE`). `game/duel/duel_options.gd`: the toggle is live; `game/input/controls.gd`: `duel_invisible` is offered for rebinding; `game/records/mpn_duel_table.gd` hides the button on a replay. LAN: every card's `effects` and `presentation.seat_effects` (`SgViewProtocol.effect_rows`, `effect_rows_of`; `SgCardPresentation.EFFECTS_META`; `SgDuelProjection.effect_notes_on`, `effect_notes_loose`).
+- **The Mana Burn! window, coin flips from cards, the bar under a centre window.** `game/duel/mana_burn_window.gd` — class `ManaBurnWindow`: the 1997 Mana Burn! window (the picture `mana_burn_panel`, `@DIALOG_MANABURN`'s words, three seconds or a press) and its short notice; the switch's key and words (`STYLE_KEY` `duel_mana_burn_window`). `game/duel/coin_flip_show.gd` — class `CoinFlipShow`: a card's coin flip shown on the table (the window with the card's name, the turning coin, a run's tally; the short notice); a state machine on its own clock; the switch's key and words (`STYLE_KEY` `duel_card_coin_flips`). `game/duel/duel_table_notices.gd` — class `DuelTableNotices`: the duel screen's side of both — what holds the duel and the table's redraw, the events kept until a coin lands, where the windows stand — and the Situation Bar put away under a centre window (`window_on_bar`, `bar_is_away`). `engine/core/mtg.gd`: `COIN_FLIPPED`; `MtgGame.flip_coin` dispatches it. `game/duel/duel_screen_options.gd`: `_add_table_notice_rows`, `_choice_row`. `game/duel/duel_screen.gd`: one hook each in `_on_game_event`, `_on_game_over`, `_refresh` and `_question_holds_duel`. LAN: two more kinds of `presentation.events`, `burn` and `coin` (`SgDuelPresentation.EVENT_KEYS`, `table_notice`; `SgViewProtocol.table_event`; `SgPracticeMatch._tell_table_notice`; `SgDuelView._present_table_notice`, `_play_cue`).
+- **The hand's revolving scroll.** `game/duel/stack_hand.gd`: `room_for`, `listed_from`, `turn`, `is_scrolling`, `turned`, `_refit`, `_mark_arrows`, `_on_arrow_input`, `LEAST_LISTED`; the `SIMPLIFIED` marker is gone. `game/duel/hotseat_hand.gd` lists again when the window changes size.
+- **The Deck Lab's card census.** `DeckLab/card_census.gd` — the card census (preloaded as `CardCensus`, no `class_name`): Deck Lab `--cards`. The listener reads `MtgGame.event_occurred` from the kept opening hands on (`CARD_DRAWN`, `SPELL_CAST`, `LAND_PLAYED`; a card counts for its owner's deck; copies and tokens do not). The static half holds the tables (`new_table`, `fold`, `merge`, `rows`), `cards.csv` (`csv_lines`), the report's block (`reading`), a sweep's six `games.csv` cells (`game_cells`, `cell_name`) and `pack` for a census read back from a checkpoint. `DeckLab/simulate.gd`: the `--cards` toggle, `_land_cards` (a record's census is folded and dropped where the record lands: `_run_one_game`, `_take_slice`, `_pending`), `_cards_outputs`, `_card_cells_of`. `DeckLab/lab_console.gd`: `git_sha(root)` follows a linked worktree's `.git` file (`gitdir:`, then `commondir`). `tools/shandalar_mcp.py`: the `lab` tool's `cards`.
+- Tests, one file a behavior (`tests/*/test_c1215_*.gd`, `tools/test_c1215_*.py`): `tests/unit/test_c1215_pblock_block_check.gd`, `tests/ui/test_c1215_pblock_block_screen.gd`, `tests/ui/test_c1215_pblock_lan.gd`, `tests/ui/test_c1215_pblock_territory_menu.gd`; `tests/unit/test_c1215_pundo_takeback_rule.gd` (every mana ability of the base pool through the take-back's door), `tests/unit/test_c1215_pundo_takeback_pain_land.gd`, `tests/ui/test_c1215_pundo_takeback_screen.gd`, `tests/ui/test_c1215_pundo_takeback_seats.gd`, `tests/ui/test_c1215_pundo_takeback_record.gd`; `tests/ui/test_c1215_plich_register.gd`, `tests/ui/test_c1215_plich_lan.gd`, `tests/unit/test_c1215_plich_lan_view.gd`, `tests/unit/test_c1215_plich_sound_cues.gd`, `tools/test_c1215_plich_skin_keys.py`; `tests/unit/test_c1215_px_x_bound.gd`, `tests/ui/test_c1215_px_x_window.gd`, `tests/ui/test_c1215_px_lan.gd`, `tests/ui/test_c1215_px_hover_pause.gd`, `tests/ui/test_c1215_px_face_down_turn.gd`, `tests/cards/test_c1215_px_power_artifact.gd`; `tests/unit/test_c1215_pfx_effect_notes.gd`, `tests/unit/test_c1215_pfx_effect_wire.gd`, `tests/ui/test_c1215_pfx_effect_cards.gd`, `tests/ui/test_c1215_pfx_effect_cards_lan.gd`, `tests/ui/test_c1215_pfx_effect_button.gd`, `tools/test_c1215_pfx_skin_key.py`; `tests/unit/test_c1215_pwin_coin_event.gd`, `tests/ui/test_c1215_pwin_burn_window.gd`, `tests/ui/test_c1215_pwin_coin_window.gd`, `tests/ui/test_c1215_pwin_bar_and_hand.gd`, `tests/ui/test_c1215_pwin_lan_seat.gd`; `tests/tools/test_c1215_plab_cards.gd`, `tests/tools/test_c1215_plab_git_sha.gd`, `tools/test_shandalar_mcp.py` (`test_lab_cards_is_a_switch_that_names_no_file`). Updated: the tests that pinned `Show invisible effects` grey (`tests/ui/test_territory_menu.gd`, `tests/ui/test_card_menus.gd`, `tests/ui/test_c2_f_duel_bar_and_keys.gd`, `tests/ui/test_c2_f_shell_controls.gd`), the tap sound on a tapping ability (`tests/ui/test_duel_sound.gd`), an upright face-down card (`tests/ui/test_mini_card.gd`) and protocol 37 (`tests/ui/test_sgmanalink_open_tables_2026_09_18.gd`, `tests/ui/test_sgmanalink_pack_10_table.gd`).
 
 ## GitHub issue #30 (2026-12-15) — the old interrupts under the Instant chip
 
@@ -7094,8 +7114,9 @@ of the tools-for-a-program pass (0.40.29).
   `_sweep_next_step` (deltas not clear → four times the games; a moved
   control → `null`); `argv_without` strips the changing flags from the
   run's own argv so the rest rides along.
-- `DeckLab/lab_console.gd`: `git_sha` (HEAD, a ref or packed-refs; `""`
-  outside a checkout) via `_text_of` (guarded — a missing file is not
+- `DeckLab/lab_console.gd`: `git_sha` (HEAD, a ref or packed-refs; a linked
+  worktree's `.git` file followed since 2026-12-15; `""` outside a
+  checkout) via `_text_of` (guarded — a missing file is not
   an engine error).
 - `DeckLab/auto_deck_cli.gd`: `next_step_argv` (the Lab line as words:
   `--field OUT [--field KEPT] --gauntlet decks/ --group tournament
@@ -11452,6 +11473,15 @@ shandalar/
 │   │                          name them. A DIR whose decks all lie in
 │   │                          subfolders is refused with the count and
 │   │                          the `--group NAME` that walks into them
+│   ├── card_census.gd       the card census — Deck Lab --cards: listens
+│   │                          to a duel (each seat's kept opening hand,
+│   │                          later draws, casts and land plays with the
+│   │                          turn of the first; reads only, a search is
+│   │                          never heard), folds each game into per-deck
+│   │                          tables as it lands, and writes cards.csv,
+│   │                          the report's block and a sweep's six
+│   │                          games.csv cells. Preloaded by simulate.gd,
+│   │                          no class_name (2026-12-15)
 │   ├── decision_export.gd   class DecisionExport — Deck Lab
 │   │                          --export-decisions DIR: one JSON line per
 │   │                          computer decision (the deciding seat's view,
@@ -16185,6 +16215,13 @@ shandalar/
 │       │                      player's own (it was a static plate in a
 │       │                      row of the opponent's half, title_plate(),
 │       │                      the fortieth pass — retired).
+│       │                      THE REVOLVING SCROLL (2026-12-15): a hand
+│       │                      larger than fits between the title bar and
+│       │                      the foot of the screen is listed as many as
+│       │                      fit, ending at its newest card, and ▲/▼
+│       │                      (the wheel and a pad too) turn the list —
+│       │                      room_for, listed_from, turn; a hand that
+│       │                      fits keeps the fold on the same arrows
 │       ├── fullscreen_card.gd class FullscreenCard — [QoL] on-by-default
 │       │                      (since 0.50.26; off before)
 │       │                      full-screen reader attached only to the
@@ -16565,9 +16602,18 @@ shandalar/
 │       │                      the 1997 fast-forward that Run to did not
 │       │                      cover — plus the rest of the table, live or
 │       │                      greyed, and the `Concede` / `Yes, I'm sure`
-│       │                      confirmation. Only `Show invisible effects`
-│       │                      is still dark (`Help...` opens the mini
-│       │                      help since 2026-10-13, mini_help.gd).
+│       │                      confirmation. `Help...` opens the mini
+│       │                      help since 2026-10-13 (mini_help.gd).
+│       │                      Since 2026-12-15 `Show invisible effects`
+│       │                      is live (effect_cards.gd), `Done` and
+│       │                      `Cancel` head the menu while the Situation
+│       │                      Bar offers them, and DOUBLE_CLICK
+│       │                      (`DblClk`) is written after the Arrange
+│       │                      line of the territory clicked: a
+│       │                      double-click on its empty ground arranges
+│       │                      it. The header records what the 1997
+│       │                      executable builds: one `Go to:` line, one
+│       │                      Arrange line, nothing greyed.
 │       │                      `Save game...` is deliberately absent
 │       │                      (manual p.112: Duel only)
 │       ├── card_menu.gd     class CardMenu — the OTHER `@MENU_*` tables
@@ -16577,9 +16623,11 @@ shandalar/
 │       │                      the item's own table omitted (@MENU_ATTACK
 │       │                      / @MENU_MINIMIZEDATTACK, @MENU_SPELLCHAIN /
 │       │                      @MENU_MINIMIZEDSPELLCHAIN). Every table
-│       │                      verbatim and complete, `live` per entry,
-│       │                      because the original greys what it cannot
-│       │                      offer rather than shortening its menu.
+│       │                      verbatim and complete, `live` per entry:
+│       │                      ours lists and greys what our game cannot
+│       │                      offer yet (the original left out what did
+│       │                      not apply and greyed nothing — read from
+│       │                      the executable, 2026-12-15).
 │       │                      `build()` fills a PopupMenu, turning a row
 │       │                      with a `toggle` key into a check item over
 │       │                      DuelOptions.MENU_TOGGLES. Since 2026-10-13:
@@ -16620,6 +16668,17 @@ shandalar/
 │       │                      before. MANA_BURN now carries positive
 │       │                      {player, amount} life loss after both pools
 │       │                      clear; sfx_mana_burn plays ManaBurn.wav.
+│       │                      EIGHT MORE CUES (2026-12-15), each at the
+│       │                      moment the 1997 program plays it: Regen
+│       │                      (a creature actually saved), Control (taken
+│       │                      by an effect, not going back), Fastfx
+│       │                      (every activation that is not a mana tap),
+│       │                      Counter (counters put on), Destroy (the
+│       │                      exile sound: exile_sound_key), Changec,
+│       │                      Changet, Shuffle (every shuffle in the
+│       │                      duel). FALLBACK / SAME_FILE keep an older
+│       │                      skin sounding as it did. A countered spell
+│       │                      stays silent, as in 1997
 │       │                      Search probes never emit the cue. Engine
 │       │                      regressions: tests/unit/test_mana_burn.gd
 │       ├── duel_log.gd      class DuelLog — THE DUEL LOG (L), [QoL]

@@ -5,6 +5,11 @@ extends RefCounted
 ## only for a named card already disclosed in the seat-filtered, validated DTO.
 
 
+## Where a projected card keeps the effect cards' notes its view carried
+## (rows `[title, text, source]`, [method SgViewProtocol.effect_rows]).
+const EFFECTS_META := &"sg_effects"
+
+
 static func make(card: Dictionary, seat: int, zone: int, existing: CardInstance = null) -> CardInstance:
 	var data: CardData = CardRegistry.get_card(card.name) if CardRegistry.has_card(card.name) else null
 	if data == null or card.masked:
@@ -73,5 +78,8 @@ static func make(card: Dictionary, seat: int, zone: int, existing: CardInstance 
 			effect.to = int(effect.to)
 			if effect.has("from"): effect.from = int(effect.from)
 	instance.set_meta("sg_text_effects", effects)
+	# The effect cards' notes for this permanent, as the view carried them
+	# ([method SgDuelProjection.effect_notes_on]).
+	instance.set_meta(EFFECTS_META, (card.effects as Array).duplicate(true))
 	instance.set_meta("sg_handle", card.id)
 	return instance

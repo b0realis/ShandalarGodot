@@ -516,6 +516,60 @@ func _take(color: int, due: int, usage_keys: Array) -> int:
 	return due - spent
 
 
+# ---------------------------- A MANA TAP TAKEN BACK (2026-12-15, [QoL]) --
+#
+# [ManaTakeback] takes out of the pool exactly the mana one tap put in.
+# It reads and writes the pool BY HOME: mana set aside for a cast paid by
+# hand ([constant ASIDE]) is still the tap's mana, wherever it waits.
+
+## The pool as `{home: {color: count}}`, "" being the open pool; mana set
+## aside counts under the bucket it came from, empty entries left out.
+func by_home() -> Dictionary:
+	var out := {}
+	for color in _mana:
+		if int(_mana[color]) > 0:
+			out[""] = out.get("", {})
+			out[""][color] = int(_mana[color])
+	for key in _restricted:
+		var name := String(key)
+		var home := _aside_home(name) if is_aside_key(name) else name
+		for color in _restricted[key]:
+			if int(_restricted[key][color]) > 0:
+				out[home] = out.get(home, {})
+				out[home][color] = int(out[home].get(color, 0)) + int(_restricted[key][color])
+	return out
+
+
+## Does the pool still hold every `[home, color, amount]` of [param rows]?
+func holds_rows(rows: Array) -> bool:
+	var held := by_home()
+	for row in rows:
+		if int((held.get(String(row[0]), {}) as Dictionary).get(int(row[1]), 0)) < int(row[2]):
+			return false
+	return true
+
+
+## Take [param rows] (`[home, color, amount]`) out of the pool: the mana
+## still set aside first, then its home bucket. The caller has asked
+## [method holds_rows].
+func withdraw_rows(rows: Array) -> void:
+	for row in rows:
+		var left := int(row[2])
+		for key in [_aside_key(String(row[0])), String(row[0])]:
+			if key != "" and not _restricted.has(key):
+				continue
+			var bucket: Dictionary = _mana if key == "" else _restricted[key]
+			var take := mini(left, int(bucket.get(int(row[1]), 0)))
+			if take <= 0:
+				continue
+			bucket[int(row[1])] = int(bucket[int(row[1])]) - take
+			if int(bucket[int(row[1])]) <= 0:
+				bucket.erase(int(row[1]))
+			if key != "" and bucket.is_empty():
+				_restricted.erase(key)
+			left -= take
+
+
 func _to_string() -> String:
 	var parts := PackedStringArray()
 	for c in _mana:

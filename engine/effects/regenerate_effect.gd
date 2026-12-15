@@ -24,12 +24,13 @@ func target_creature(desc: String = "", filter: Callable = Callable()) -> Regene
 	return self
 
 
-## Increments CardInstance.regeneration_shields on the affected permanent.
-## Written directly rather than through an MtgGame helper because a shield
-## is inert bookkeeping — nothing triggers on gaining one, and the rules
-## consequence happens later, inside MtgGame.destroy. Note this is the
-## classic pre-emptive shield: it must resolve BEFORE the lethal damage, so
-## a creature that already died cannot be saved retroactively.
+## One more regeneration shield on the affected permanent, through
+## [method MtgGame.add_regeneration_shield] (journaled, and the card that
+## raised it remembered by name for the effect cards). A shield is inert
+## bookkeeping — nothing triggers on gaining one, and the rules consequence
+## happens later, inside MtgGame.destroy. Note this is the classic
+## pre-emptive shield: it must resolve BEFORE the lethal damage, so a
+## creature that already died cannot be saved retroactively.
 func resolve(game: MtgGame, source: CardInstance, _controller: int, target: TargetRef,
 		_x_value: int = 0) -> void:
 	var affected := source
@@ -39,8 +40,7 @@ func resolve(game: MtgGame, source: CardInstance, _controller: int, target: Targ
 		return   # died (or phased out, CR 702.26e) before the shield resolved
 	if target_spec == null and source.layer_timestamp != int(game.cost_paid("_source_timestamp", source.layer_timestamp)):
 		return
-	game._rec(affected, &"regeneration_shields")
-	affected.regeneration_shields += 1
+	game.add_regeneration_shield(affected)
 	game.log_line("%s gains a regeneration shield (%d)" % [
 		affected.data.card_name, affected.regeneration_shields])
 

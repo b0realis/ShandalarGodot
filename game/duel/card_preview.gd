@@ -959,6 +959,8 @@ var same_face_hits := 0
 
 
 func show_back() -> void:
+	if _hover_waiting:
+		hover_ended()
 	_face_key = []
 	var art := GameSkin.texture("card_back")
 	if art != null:
@@ -999,6 +1001,8 @@ func show_back() -> void:
 ## cast, before any spells and effects changed it"* (`Duel.hlp`,
 ## **Territory**); it used to show the copy (the bug campaign c12, h4-7).
 func show_card(inst: CardInstance, printing_set := "", printed := false) -> void:
+	if _hover_waiting:
+		hover_ended()   # shown at once: a hover still waiting gives way
 	_back.visible = false
 	_shown = inst
 	_shown_printing_set = printing_set
@@ -1039,6 +1043,11 @@ func show_card(inst: CardInstance, printing_set := "", printed := false) -> void
 		else (packs.art_texture(d.card_name, shown_set) if packs != null else null)
 	if art == null:
 		art = GameSkin.card_art(d.card_name)
+	# AN EFFECT CARD ([EffectCards]) wears the picture of the card its
+	# effect came from, as the 1997 effect card did; none when that card
+	# may not be named.
+	if EffectCards.is_effect(d):
+		art = EffectCards.art_for(EffectCards.source_of(d))
 	var face_key: Array = [inst, d, printing_set,
 		printed, choice_id, changed, _text_expanded, CardRegistry.revision,
 		GameSkin.texture(frame_key), art, docked]
@@ -1048,6 +1057,8 @@ func show_card(inst: CardInstance, printing_set := "", printed := false) -> void
 	_face_key = face_key
 	_name_label.text = d.card_name
 	_type_label.text = String(changed["type"]) if changed.get("type_changed", false) else _type_line(d)
+	if EffectCards.is_effect(d):
+		_type_label.text = EffectCards.type_line(d)   # `Effect — Giant Growth`
 	# THE ONE-LINE LADDERS. The original condenses its title and type-line
 	# faces to fit; we step the size down instead, and only for the names
 	# and type lines long enough to need it.
@@ -1087,6 +1098,8 @@ func show_card(inst: CardInstance, printing_set := "", printed := false) -> void
 	_set_suffix.text = "" if _set_icon.visible \
 		else GameSkin.set_label_suffix(shown_set)
 	_set_suffix.visible = _set_suffix.text != ""
+	if EffectCards.is_effect(d):
+		_set_text.visible = false   # an effect card is of no set
 	_oracle.text = d.oracle_text if d.oracle_text != "" else "(no rules text)"
 	_oracle.emphasis = []
 	# Flavor, in italics under the rules (a card made in the card creator).
@@ -1627,3 +1640,110 @@ static func _printed_power_toughness(d: CardData) -> String:
 	if d.power == 0 and d.toughness == 0 and not d.static_abilities.is_empty():
 		return "*/*"
 	return "%d/%d" % [d.power, d.toughness]
+
+
+# --- the hover pause (campaign 2026-12-15, X2) ---
+#
+# THE 1997 SHOWCASE WAITED FOR THE POINTER TO REST. `Duel.hlp`, topic
+# **Showcase**: *"Whenever the mouse cursor PAUSES LONG ENOUGH over a card
+# in play, in a visible hand, or even in a graveyard, that card is displayed
+# here."* How long is in the program itself: the cue-card filter starts a
+# 500 ms one-shot timer on every mouse movement, and when it runs out sends
+# the window under the pointer the hover message that fills the Showcase
+# (`Magic.exe`: the 500 stored at 0x478050, `SetTimer` at 0x478638, the
+# hover message 0x437 sent at 0x478919). So: half a second after the pointer
+# last MOVED — a pointer crossing a row of cards changes nothing.
+#
+# Ours shows the card the moment the pointer enters it, and still does
+# unless the player chooses a wait: [member hover_pause_ms], 0 by default,
+# set by the duel screen from its own options ([DuelScreenOptions],
+# `Showcase on hover:`). Only a HOVER waits: a click, a right-press look, a
+# drawn card, the pad's cursor and the top-of-chain fallback call [method
+# show_card] and show at once.
+
+## How long the pointer must rest on a card before a hover shows it, in
+## milliseconds. 0: at once. Set by the screen that owns this Showcase.
+var hover_pause_ms := 0
+
+## The clock the wait is read on, in milliseconds — the engine's own
+## ([method Time.get_ticks_msec]) unless a test hands in one it can turn.
+var hover_clock: Callable = Callable()
+
+var _hover_inst: CardInstance = null
+var _hover_is_back := false
+var _hover_waiting := false
+var _hover_due_ms := 0
+
+
+## The pointer came onto [param inst]: show it — at once, or when the
+## pointer has rested for [member hover_pause_ms].
+func hover_card(inst: CardInstance) -> void:
+	_hover_begin(inst, false)
+
+
+## The pointer came onto a card this viewer may not see: the card back,
+## after the same wait.
+func hover_back() -> void:
+	_hover_begin(null, true)
+
+
+## The pointer left the card it was on: a hover still waiting is dropped.
+func hover_ended() -> void:
+	_hover_waiting = false
+	_hover_inst = null
+	set_process(false)
+	set_process_input(false)
+
+
+## Is a hover waiting for the pointer to rest?
+func hover_is_waiting() -> bool:
+	return _hover_waiting
+
+
+func _hover_now() -> int:
+	return int(hover_clock.call()) if hover_clock.is_valid() else Time.get_ticks_msec()
+
+
+func _hover_begin(inst: CardInstance, back: bool) -> void:
+	if hover_pause_ms <= 0 or not is_inside_tree():
+		hover_ended()
+		if back:
+			show_back()
+		else:
+			show_card(inst)
+		return
+	_hover_inst = inst
+	_hover_is_back = back
+	_hover_waiting = true
+	_hover_due_ms = _hover_now() + hover_pause_ms
+	set_process(true)
+	set_process_input(true)
+
+
+func _notification(what: int) -> void:
+	# Nothing waits until a hover does: no per-frame or per-event work.
+	if what == NOTIFICATION_READY:
+		set_process(_hover_waiting)
+		set_process_input(_hover_waiting)
+
+
+func _input(event: InputEvent) -> void:
+	# The 1997 rule: the wait counts from the pointer's LAST movement.
+	if _hover_waiting and event is InputEventMouseMotion:
+		_hover_due_ms = _hover_now() + hover_pause_ms
+
+
+func _process(_delta: float) -> void:
+	if not _hover_waiting:
+		set_process(false)
+		return
+	if _hover_now() < _hover_due_ms:
+		return
+	var inst := _hover_inst
+	var back := _hover_is_back
+	hover_ended()
+	if back:
+		show_back()
+	elif inst != null:
+		show_card(inst)
+# --- end the hover pause ---

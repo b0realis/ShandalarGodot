@@ -120,9 +120,10 @@ const TERRITORY_TYPES: Array[Dictionary] = [
 
 ## The five toggles (entries 5-9), each with the registry value it writes
 ## and its 1997 default. `live` is false for one we list but cannot yet
-## honour — the original greys what it cannot offer rather than shortening
-## its menu (`Duel.hlp`, **Territory**), and [TerritoryMenu] already
-## follows that rule.
+## honour: it is listed and grey, as [TerritoryMenu] lists what it cannot
+## offer. (The 1997 Territory menu itself left such an entry out — read
+## from the executable, 2026-12-15, docs/duel-todo.md §6.3; listing it
+## grey is our own rule, kept so a player sees what exists.)
 const TOGGLES: Array[Dictionary] = [
 	# `ShowCoinFlips` is the one entry in this table whose stored value is
 	# NOT a plain bool any more — see [method coin_flip_style]. The
@@ -157,7 +158,9 @@ const TOGGLES: Array[Dictionary] = [
 ##    or effect."*
 ##  - **Show Invisible Effects** — *"toggles the appearance of those effect
 ##    cards (the temporary yellow cards that pop up all the time) that are
-##    not normally displayed."*
+##    not normally displayed."* In 1997 the effect cards were always on the
+##    table and this showed a second, bookkeeping family; here it shows the
+##    effect cards themselves ([EffectCards] says why), since 2026-12-15.
 ##  - **Show all cards' summoning sickness** — no help entry of its own,
 ##    and the KEY is what explains it: `ShowAllCardsSummonSickness`. It is
 ##    not an on/off switch for the spiral (which is how `docs/duel-todo.md`
@@ -176,7 +179,7 @@ const MENU_TOGGLES: Array[Dictionary] = [
 	{"label": "Show ID tags", "accel": "Ctrl+T", "key": "ShowIDTagsOnCards",
 		"default": false, "live": true, "action": "duel_id_tags"},
 	{"label": "Show invisible effects", "accel": "Ctrl+I",
-		"key": "ShowInvisibleEffectCards", "default": false, "live": false,
+		"key": "ShowInvisibleEffectCards", "default": false, "live": true,
 		"action": "duel_invisible"},
 	{"label": "Show all cards' summoning sickness", "accel": "Ctrl+U",
 		"key": "ShowAllCardsSummonSickness", "default": false, "live": true,

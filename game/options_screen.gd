@@ -226,6 +226,24 @@ func _ready() -> void:
 	_flush_when_the_drag_ends(pace)
 	content.add_child(pace)
 
+	# `[QoL]` TAKING A MANA TAP BACK, the screen's last row (the owner,
+	# 2026-12-15: "put on/off switch in options at the bottom"). Off unless
+	# chosen ([method Settings.take_back_mana]); the next click reads it.
+	var take_back := CheckButton.new()
+	take_back.name = "TakeBackMana"
+	take_back.text = "Take back mana"
+	take_back.tooltip_text = "Click a land you just tapped to untap it and " \
+		+ "take its mana back. Cancel also untaps the lands you tapped for " \
+		+ "the spell you cancel. Only while the mana is still in your pool " \
+		+ "and nothing else has happened, and only for a tap that did " \
+		+ "nothing but add mana. Off: as in 1997, a tapped land stays " \
+		+ "tapped. At your own table only: a LAN table plays as with this off."
+	take_back.button_pressed = Settings.take_back_mana()
+	take_back.toggled.connect(func(on: bool) -> void:
+		Settings.set_value(Settings.TAKE_BACK_MANA, on))
+	UiChrome.shadowed_button(take_back)
+	content.add_child(take_back)
+
 	var back := UiChrome.menu_button("Back", Vector2(200, 42))
 	back.pressed.connect(func() -> void:
 		get_tree().change_scene_to_file("res://game/main.tscn"))

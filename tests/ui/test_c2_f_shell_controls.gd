@@ -11,7 +11,8 @@ extends GutTest
 ##  * r2-10: binding a listed action to a digit took that digit off the
 ##    numbered choice answers for good.
 ##  * b6-5: `Show invisible effects` was offered for rebinding although
-##    its command does nothing yet.
+##    its command did nothing yet. (It does since 2026-12-15, and is
+##    offered again.)
 ##  * b1-8: ArkOS's Select types F10, a key no text field types, which
 ##    opens the duel's pause menu and the Deck Builder's menu like Q.
 
@@ -173,18 +174,20 @@ func test_a_file_that_lost_a_digit_gets_it_back() -> void:
 
 # ------------------------------------------------------------- b6-5 --
 
-func test_show_invisible_effects_is_listed_but_not_offered() -> void:
+func test_show_invisible_effects_is_listed_and_offered() -> void:
+	# b6-5 greyed the row while its command did nothing. It does since
+	# 2026-12-15 (the effect cards, [EffectCards]): offered like its kin.
 	var entry: Dictionary = {}
 	for one in Controls.ACTIONS:
 		if one["name"] == "duel_invisible":
 			entry = one
-	assert_false(Controls.available("duel_invisible"), "the command does nothing yet")
+	assert_true(Controls.available("duel_invisible"), "the command is live")
 	assert_true(Controls.available("duel_id_tags"))
-	assert_string_contains(String(entry["tip"]), "not available yet")
+	assert_false(String(entry["tip"]).contains("not available"))
 	await _options()
 	for slot in ["Key_duel_invisible", "Pad_duel_invisible"]:
 		var button := _named(slot) as Button
-		assert_true(button.disabled, "%s is greyed" % slot)
+		assert_false(button.disabled, "%s is offered" % slot)
 	assert_false((_named("Key_duel_id_tags") as Button).disabled)
 
 

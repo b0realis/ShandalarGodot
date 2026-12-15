@@ -247,16 +247,17 @@ func test_a_creature_is_marked_either_way() -> void:
 	assert_true(card._sick_spiral.visible)
 
 
-func test_show_invisible_effects_is_listed_and_greyed() -> void:
-	# We have no effect cards — the original's "temporary yellow cards
-	# that pop up all the time" are objects our engine does not model —
-	# so the entry is shown and dark rather than dropped.
-	assert_false(DuelOptions.menu_toggle_live("ShowInvisibleEffectCards"))
+func test_show_invisible_effects_is_listed_and_live() -> void:
+	# The original's "temporary yellow cards that pop up all the time" are
+	# drawn since 2026-12-15 ([EffectCards]), so the entry that was shown
+	# dark is a live check item, off at first.
+	assert_true(DuelOptions.menu_toggle_live("ShowInvisibleEffectCards"))
 	var bear := _put(0, "Grizzly Bears")
 	screen._open_card_menu(bear, Vector2.ZERO)
 	var at := screen._card_menu.get_item_index(5)
 	assert_eq(screen._card_menu.get_item_text(at), "Show invisible effects")
-	assert_true(screen._card_menu.is_item_disabled(at))
+	assert_false(screen._card_menu.is_item_disabled(at))
+	assert_false(screen._card_menu.is_item_checked(at), "off by default")
 	screen._card_menu.hide()
 
 
@@ -297,16 +298,18 @@ func test_ctrl_t_flips_the_id_tag_setting() -> void:
 	assert_eq(screen._card_menu.get_item_accelerator(at),
 		(KEY_MASK_CTRL | KEY_U) as Key, "and advertises the key it honours")
 	assert_eq(screen._card_menu.get_item_accelerator(
-		screen._card_menu.get_item_index(5)), KEY_NONE,
-		"the dark entry advertises nothing")
+		screen._card_menu.get_item_index(5)), (KEY_MASK_CTRL | KEY_I) as Key,
+		"and so does `Show invisible effects`, live since 2026-12-15")
 	screen._card_menu.hide()
 
 
-func test_ctrl_i_does_nothing_while_the_command_is_dark() -> void:
-	assert_false(DuelOptions.menu_toggle_live("ShowInvisibleEffectCards"))
+func test_ctrl_i_flips_the_effect_cards() -> void:
+	assert_true(DuelOptions.menu_toggle_live("ShowInvisibleEffectCards"))
+	assert_false(DuelOptions.toggle("ShowInvisibleEffectCards"), "off at first")
 	screen._unhandled_key_input(_key(KEY_I, true))
-	assert_false(DuelOptions.toggle("ShowInvisibleEffectCards"),
-		"the keyboard is not a back door into a setting the menu greys")
+	assert_true(DuelOptions.toggle("ShowInvisibleEffectCards"), "on")
+	screen._unhandled_key_input(_key(KEY_I, true))
+	assert_false(DuelOptions.toggle("ShowInvisibleEffectCards"), "and off again")
 
 
 func test_a_bare_t_does_not_flip_anything() -> void:

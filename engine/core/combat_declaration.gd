@@ -940,3 +940,76 @@ static func _forced_score(blocker: CardInstance, a: CardInstance, attacker_side:
 	if attacker_side: score = -score
 	if a.cur_min_blockers > 1: score -= 10
 	return score
+
+
+
+# --- campaign 2026-12-15 pblock B1: the block check before Done ---
+## THE BLOCKERS EACH "CAN'T BE BLOCKED EXCEPT BY N OR MORE CREATURES"
+## ATTACKER HAS AND NEEDS (CR 509.1b, menace's rule: Goblin War Drums and
+## kin raise [member CardInstance.cur_min_blockers]) under the blocks
+## [param blocks] (blocker id -> attacker id or ids): one row
+## `[attacker id, blockers on it, blockers it needs]` per attacking creature
+## that needs more than one, in the combat's own order. Counted per attacker
+## named, never through a band. Reads only, and only what a networked seat
+## is sent (the attackers and that one count), so a screen may ask it on
+## every redraw — the plates and the Situation Bar's count are these rows.
+static func block_needs(g: MtgGame, blocks: Dictionary) -> Array:
+	var out: Array = []
+	for attacker_id in g.combat.attackers:
+		var a := g.find_instance(int(attacker_id))
+		if a == null or a.cur_min_blockers <= 1: continue
+		var on := 0
+		for against: Variant in blocks.values():
+			if (against as Array if against is Array else [against]).has(int(attacker_id)): on += 1
+		out.append([a.id, on, a.cur_min_blockers])
+	return out
+
+
+## The refusal for the first attacker of [method block_needs] with one or
+## more blockers but fewer than it needs, or "" — the one sentence
+## [method MtgGame.declare_blockers], the duel screen and a networked seat
+## all say. A face-down attacker is not named (CR 708.2).
+static func short_block_error(g: MtgGame, blocks: Dictionary) -> String:
+	for row: Array in block_needs(g, blocks):
+		if int(row[1]) > 0 and int(row[1]) < int(row[2]):
+			var a := g.find_instance(int(row[0]))
+			return "%s must be blocked by at least %d creatures" % [
+				MtgGame.FACE_DOWN_NAME if a.face_down else a.data.card_name, int(row[2])]
+	return ""
+
+
+## WHAT [method MtgGame.declare_blockers] WOULD REFUSE ABOUT THE WHOLE
+## LINEUP [param block_map] of [param chooser], asked BEFORE it is declared
+## and before any cost is asked: the cap on blocking creatures (Caverns of
+## Despair), the group and companion rules and "can't be blocked by more
+## than one creature" ([method block_error]), an attacker short of blockers
+## ([method short_block_error]) and the block requirements — Lure, a
+## blocker under orders ([method must_block_error]) — in its words and its
+## order, or "". The duel screen's Done and the network referee ask it, so
+## a person's lineup is answered whole and kept; the declaration itself is
+## still judged by `declare_blockers`. "" as well where that has an answer
+## of its own to give (not the time, another chooser, a blocker or attacker
+## that is gone) and under Camouflage, whose piles are no declaration.
+## Like the declaration it judges characteristics as they are now
+## ([method MtgGame.recalculate]); it asks nothing and declares nothing.
+static func whole_block_refusal(g: MtgGame, chooser: int, block_map: Dictionary) -> String:
+	if g.game_over or not g.awaiting_blockers or chooser != g.block_chooser() \
+			or g.camouflage_this_turn:
+		return ""
+	g.recalculate()
+	var pid := g.opponent_of(g.active_player)
+	var declared := {}
+	for id in block_map:
+		var blocker := g.find_instance(int(id))
+		if not g.is_present(blocker) or blocker.controller_id != pid: return ""
+		var against: Array = []
+		for target: Variant in (block_map[id] as Array if block_map[id] is Array else [block_map[id]]):
+			if not g.combat.attackers.has(int(target)) or g.find_instance(int(target)) == null: return ""
+			if not against.has(int(target)): against.append(int(target))
+		if not against.is_empty(): declared[int(id)] = against
+	if g.max_blockers > 0 and declared.size() > g.max_blockers:
+		return "no more than %d creatures can block each combat" % g.max_blockers
+	var why := block_error(g, declared)
+	if why == "": why = short_block_error(g, declared)
+	return why if why != "" else must_block_error(g, pid, declared)
+# --- end campaign 2026-12-15 pblock B1 ---

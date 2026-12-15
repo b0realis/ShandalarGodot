@@ -2,6 +2,7 @@ class_name SgPayment
 extends RefCounted
 ## Referee-only payment estimates. One source enumeration per decision; no
 ## client simulation. X costs in this engine grow monotonically with X.
+## The X bound itself is the engine's (MtgGame.max_x, campaign 2026-12-15).
 
 const OC := preload("res://engine/additional_object_costs.gd")
 
@@ -17,14 +18,12 @@ static func budget(g: MtgGame, pid: int, card: CardInstance, kind: String, index
 		return 0
 	if kind == "spell" and card.data.additional_life_is_x:
 		return clampi(g.players[pid].life, 0, 1000)
-	var low := 0
-	var high := 1000
-	while low < high:
-		var middle := (low + high + 1) / 2
-		var cost := due(g, pid, card, kind, index, middle, count, mode)
-		if can_pay_now(g, pid, cost, kind) \
-			or not ManaPlanner.plan_from(sources, cost.cost, cost.extra, cost.usage).is_empty(): low = middle
-		else: high = middle - 1
+	# THE ENGINE'S BOUND (campaign 2026-12-15, X1 — MtgGame.max_x): the one
+	# the local X window prints, so the two tables can no longer be apart
+	# (a charged mana battery counts its counters at both; Soul Burn's
+	# black-or-red X is offered at neither where the pool will not pay it).
+	# 1000 is the most the view carries (SgViewProtocol's budget field).
+	var low := mini(g.max_x(pid, card, index if kind == "ability" else -1, mode, {}, sources, count), 1000)
 	# X COUNTS OBJECTS (Pack 8 — Infernal Harvest's Swamps, Haunting Misery's
 	# creature cards, Firestorm's discards): it costs no mana, so the mana
 	# search above finds no bound at all. The bound is how many of those

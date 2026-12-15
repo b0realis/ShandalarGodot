@@ -464,8 +464,7 @@ All three ruled on 2026-10-21 and carried out in 0.50.45.
   — the packet records its source's controller,
   `MtgGame.packet_source_controller`; Reflect Damage, Eye for an Eye and the
   Visions rider read it.)*
-- **engine-4:** each side-effect mana tap inside a search now records about
-  170 journal rows (roughly 20 µs); not measured in a deck run.
+- **engine-4:** each side-effect mana tap inside a search records 179 journal rows (the card 107, the game's tables 40, the players 32). *Measured on 2026-12-15 and left as it is:* about 80 µs to record and 26 µs to take back on a busy desk; in whole games the three shipped decks that hold the most such lands (9 to 11 of them) make 4.5 to 5.8 such taps a game inside searches — 1.5 to 2.1% of the journal's rows and at most 0.15% of a game's time — and 279 of the 332 shipped decks hold no such card at all. Recording less per card would win that 0.15% at the price of the place the Gem Bazaar fault lived. *(As written on 2026-10-21: "about 170 journal rows (roughly 20 µs); not measured in a deck run.")*
 - **ai-1:** `AiPlayer._ranking_gates_refuse` repeats the gate list of
   `_try_cast_best` and can drift from it; X spells are not counted; under
   mana burn only the first 8 eligible cards are weighed.

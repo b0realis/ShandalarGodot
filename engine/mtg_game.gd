@@ -1541,6 +1541,7 @@ func take_mulligan(pid: int) -> String:
 		p.library.append(inst)
 	p.hand.clear()
 	_shuffle(p.library)
+	_tell_table(Mtg.EventType.LIBRARY_SHUFFLED, {"player": pid})
 	draw_cards(pid, count)
 	mulligans_taken[pid] += 1
 	# `@DIALOG_MULLIGAN` entry 7, Program/UIStrings.txt:499 — with the
@@ -3229,6 +3230,45 @@ func _after_mana_tap() -> void:
 			and _hold_trigger_targets(priority_player):
 		return
 	_emit_state()
+
+
+## A MANA TAP TAKEN BACK (`[QoL]`, 2026-12-15 — [ManaTakeback], which
+## decides WHETHER: the tap did nothing but add mana, that mana is still in
+## the pool and nothing has happened since). This is the mutation alone:
+## [param inst] untaps, [param rows] (`[home, color, amount]`, what the tap
+## added) leave [param pid]'s pool, and the seat's "tapped a land for mana
+## this turn" mark goes back to [param land_mark]. "" or a refusal, with
+## nothing changed.
+##
+## NOT AN UNTAP IN THE RULES' SENSE: no trigger hears it ([method
+## dispatch_event] is not called) — the tap is withdrawn, not answered. The
+## record and the screen are told it as a public fact, an untap of the
+## card ([signal event_occurred]; `taken_back` in the event's data), so a
+## recorded duel shows the tap and its going back.
+##
+## NEVER INSIDE A SEARCH OR A PROBE: only a person at the screen takes a
+## tap back; a computer seat plans its taps and has no use for it. With the
+## journal open or the game probing it is refused, so the search journal
+## never sees it and has nothing of it to undo.
+func take_back_mana_tap(pid: int, inst: CardInstance, rows: Array, land_mark: bool) -> String:
+	if game_over:
+		return "the game is over"
+	if undo_log != null or _probing:
+		return "not while the computer is thinking"
+	if pid < 0 or pid >= players.size() or inst == null \
+			or inst.zone != Mtg.Zone.BATTLEFIELD or not inst.tapped:
+		return "that card is not tapped"
+	var pool: ManaPool = players[pid].mana_pool
+	if rows.is_empty() or not pool.holds_rows(rows):
+		return ManaTakeback.SPENT
+	pool.withdraw_rows(rows)
+	inst.tapped = false
+	players[pid].tapped_land_for_mana_this_turn = land_mark
+	event_occurred.emit(GameEvent.new(Mtg.EventType.BECAME_UNTAPPED,
+		{"instance": inst, "controller": inst.controller_id, "taken_back": true}))
+	_recalculate_for_tap_change()
+	_emit_state()
+	return ""
 
 
 ## Is [param pid] forbidden to cast or play [param data] right now? ""
@@ -5833,16 +5873,11 @@ func declare_blockers(chooser: int, block_map: Dictionary) -> String:
 	var block_life: int = load("res://engine/core/combat_declaration.gd").block_life_fee(self, declared_blocks)
 	if block_life > 0 and players[pid].life < block_life:
 		return "not enough life for all blocking costs (%d life)" % block_life
-	for attacker_id in combat.attackers:
-		var attacker := find_instance(attacker_id)
-		if attacker == null or attacker.cur_min_blockers <= 1:
-			continue
-		var assigned := 0
-		for against in declared_blocks.values():
-			if against.has(attacker_id):
-				assigned += 1
-		if assigned > 0 and assigned < attacker.cur_min_blockers:
-			return "%s must be blocked by at least %d creatures" % [attacker.data.card_name, attacker.cur_min_blockers]
+	# "Can't be blocked except by N or more creatures" (CR 509.1b): the
+	# count the duel screen shows while the lineup is made (campaign
+	# 2026-12-15 pblock B1, CombatDeclaration.short_block_error).
+	var short_why: String = load("res://engine/core/combat_declaration.gd").short_block_error(self, declared_blocks)
+	if short_why != "": return short_why
 	# BLOCK REQUIREMENTS (CR 509.1c): "All creatures able to block it do
 	# so" (Lure, and the narrowed Lures — Marble Priest's Walls, Trumpeting
 	# Armodon's chosen creature), "blocks each combat / this turn if able"
@@ -9267,6 +9302,12 @@ func destroy(inst: CardInstance, can_regenerate := true) -> void:
 		for index in inst.regeneration_draws:
 			if int(index) != selected: remaining[int(index) - (1 if int(index) > selected else 0)] = inst.regeneration_draws[index]
 		inst.regeneration_draws = remaining
+		# ...and its source's name goes with the shield that was used.
+		_rec(inst, &"regeneration_sources")
+		var named := {}
+		for index in inst.regeneration_sources:
+			if int(index) != selected: named[int(index) - (1 if int(index) > selected else 0)] = inst.regeneration_sources[index]
+		inst.regeneration_sources = named
 		_rec(inst, &"regenerations_this_turn")
 		inst.regenerations_this_turn += 1
 		if undo_log != null:
@@ -9461,6 +9502,8 @@ func counter_spell(inst: CardInstance, destination: int = Mtg.Zone.GRAVEYARD,
 	else:
 		_land_in_graveyard(inst)
 	_emit_state()
+	if destination == Mtg.Zone.EXILE:
+		_announce_exiled(inst, Mtg.Zone.STACK)
 	_announce_countered(inst, caster)
 
 
@@ -9478,6 +9521,19 @@ func _announce_countered(inst: CardInstance, caster: int) -> void:
 	dispatch_event(Mtg.EventType.SPELL_COUNTERED, {"instance": inst,
 		"controller": caster, "owner": inst.owner_id, "is_copy": inst.is_copy,
 		"destination": -1 if inst.is_copy else inst.zone})
+
+
+## THE TABLE'S EVENTS (campaign 2026-12-15): [param type] with [param data]
+## for something no card listens for so far and the table does — the 1997
+## game has a sound for it ([method DuelAudio.cue_for]). Inside a probe
+## nobody is listening ([signal event_occurred] is not emitted there), so
+## the event is not even built unless a trigger subscribes to its type:
+## [method add_counters] runs thousands of times in a search. Called once
+## the change is complete — a listener may read the whole table.
+func _tell_table(type: int, data: Dictionary) -> void:
+	if _probing and not has_trigger_listener(type) and not _delayed_listens(type):
+		return
+	dispatch_event(type, data)
 
 
 ## An AURA is leaving the battlefield: unhook it from its host's
@@ -9602,6 +9658,18 @@ func exile_permanent(inst: CardInstance) -> void:
 	inst.restore_printed_identity()
 	recalculate()
 	check_state_based_actions()
+	_announce_exiled(inst, Mtg.Zone.BATTLEFIELD, was_token)
+
+
+## [constant Mtg.EventType.CARD_EXILED] for the table: [param inst] has
+## just gone into exile from [param from_zone] — called by each door into
+## exile once the card is there ([param token]: a token exiled from the
+## battlefield, which has ceased to exist).
+func _announce_exiled(inst: CardInstance, from_zone: int, token := false) -> void:
+	if inst == null:
+		return
+	_tell_table(Mtg.EventType.CARD_EXILED, {"instance": inst,
+		"owner": inst.owner_id, "from_zone": from_zone, "token": token})
 
 
 ## Condemn a creature to destruction at the end of this combat
@@ -9943,6 +10011,7 @@ func exile_top_of_library(pid: int, face_down := true, viewer := -1) -> CardInst
 	log_line("%s exiles %s from the top of their library" % [players[pid].player_name,
 		"a card face down" if face_down else inst.data.card_name])
 	_emit_state()
+	_announce_exiled(inst, Mtg.Zone.LIBRARY)
 	return inst
 
 
@@ -9960,6 +10029,7 @@ func exile_from_hand(inst: CardInstance, face_down := false, viewer := -1) -> vo
 	# the statics that read one follow at once (CR 611.3a; bug pass h5-2).
 	_refresh_after_hand_change()
 	_emit_state()
+	_announce_exiled(inst, Mtg.Zone.HAND)
 
 
 ## Put an AURA from anywhere onto the battlefield attached to
@@ -10145,6 +10215,7 @@ func exile_from_graveyard(inst: CardInstance) -> void:
 	players[inst.owner_id].exile.append(inst)
 	log_line("%s is exiled from the graveyard" % inst.data.card_name)
 	_emit_state()
+	_announce_exiled(inst, Mtg.Zone.GRAVEYARD)
 
 
 ## Tap / untap a permanent by effect (Icy Manipulator, Twiddle-style).
@@ -10288,11 +10359,55 @@ func _init() -> void:
 	# instance-keyed ContinuousEffects adder registers nothing for a
 	# phased-out instance (ContinuousEffects.phased_out_check).
 	continuous.phased_out_check = _instance_phased_out
+	# Which card's resolution made a floating effect — its name, stamped
+	# on the row for the effect cards (ContinuousEffects.source_check).
+	continuous.source_check = floating_effect_source
 
 
 func _instance_phased_out(instance_id: int) -> bool:
 	var inst := find_instance(instance_id)
 	return inst != null and inst.phased_out
+
+
+## THE CARD WHOSE SPELL OR ABILITY IS RESOLVING NOW, by name — what a
+## lasting effect it leaves behind is said to come from (campaign
+## 2026-12-15, `Show invisible effects`: [EffectNotes]). "" when nothing is
+## resolving (a static's own write, a turn-based action), and "" for a
+## FACE-DOWN source: its name is the one thing the table may not say
+## (CR 708.2), and an effect card is drawn for both seats.
+func floating_effect_source() -> String:
+	if _resolving_item != null and _resolving_item.card != null \
+			and _resolving_item.card.face_down:
+		return ""
+	return _resolving_source
+
+
+## ONE MORE REGENERATION SHIELD on [param inst] (CR 701.15), journaled, and
+## the card that raised it remembered by name for the effect cards
+## ([member CardInstance.regeneration_sources], [method
+## floating_effect_source]). The one door a spell's or an ability's shield
+## comes through; a static that only keeps a shield standing writes the
+## count itself and leaves no name.
+func add_regeneration_shield(inst: CardInstance) -> void:
+	_rec(inst, &"regeneration_shields")
+	_rec(inst, &"regeneration_sources")
+	inst.regeneration_sources[inst.regeneration_shields] = floating_effect_source()
+	inst.regeneration_shields += 1
+
+
+## THE LASTING EFFECTS ON [param inst], said one line each — what its
+## effect cards show ([EffectNotes.on_permanent]). Public, presentation
+## only: no Callable, no hidden identity and no engine id crosses the LAN
+## boundary; a remote projection overrides this with what its view carried.
+func effect_notes_on(inst: CardInstance) -> Array[Dictionary]:
+	return EffectNotes.on_permanent(self, inst)
+
+
+## The lasting effects with no permanent under them that seat [param pid]'s
+## spells and abilities left waiting ([EffectNotes.loose]); overridden by a
+## remote projection like [method effect_notes_on].
+func effect_notes_loose(pid: int) -> Array[Dictionary]:
+	return EffectNotes.loose(self, pid)
 
 
 ## Every phased-out permanent — both seats' when [param pid] is -1, else
@@ -11541,6 +11656,7 @@ func pick_from_library(pid: int, filter: Callable, prompt: String) -> CardInstan
 		log_line("%s searches their library and finds nothing" % p.player_name)
 		_shuffle(p.library)
 		_emit_state()
+		_tell_table(Mtg.EventType.LIBRARY_SHUFFLED, {"player": pid})
 		return null
 	p.library.erase(chosen)
 	# Private: the caller decides where it goes next, and that move says
@@ -11550,6 +11666,7 @@ func pick_from_library(pid: int, filter: Callable, prompt: String) -> CardInstan
 		"%s searches their library and finds a card" % p.player_name)
 	_shuffle(p.library)
 	_emit_state()
+	_tell_table(Mtg.EventType.LIBRARY_SHUFFLED, {"player": pid})
 	return chosen
 
 
@@ -11667,6 +11784,8 @@ func search_library(pid: int, filter: Callable, prompt: String,
 		_rec(p, &"library")
 		_shuffle(p.library)
 	_emit_state()
+	if shuffle_after:
+		_tell_table(Mtg.EventType.LIBRARY_SHUFFLED, {"player": pid})
 
 
 ## Discard [param pid]'s whole hand (Wheel of Fortune). An effect's
@@ -11768,6 +11887,7 @@ func shuffle_hand_and_graveyard_into_library(pid: int) -> void:
 	_shuffle(p.library)
 	log_line("%s shuffles hand and graveyard into their library" % p.player_name)
 	_emit_state()
+	_tell_table(Mtg.EventType.LIBRARY_SHUFFLED, {"player": pid})
 
 
 ## Move a creature card from a graveyard to its owner's hand (Raise Dead).
@@ -12510,6 +12630,282 @@ func could_afford(pid: int, data: CardData, excluded: Dictionary = {},
 		+ targeting_surcharge_floor(pid, data, inst)
 	return not ManaPlanner.plan(self, pid, spell_cost_for(pid, data), surcharge,
 		mana_usage_keys(data), excluded).is_empty()
+
+
+# --- the X limit worked out by the engine (campaign 2026-12-15, X1) ---
+## THE LARGEST X [param pid] COULD PAY for [param card] — the spell in its
+## payment row [param mode] with [param target_count] targets, or its
+## activated ability [param ability_index] (>= 0) — from the mana floating
+## and every source a payment may tap, less [param excluded] (`Don't auto
+## tap this card`). In points of X, not mana. 0 when not even X = 1 is
+## payable, or the ability has gone.
+##
+## ONE HOME FOR A PERSON'S BOUND (docs/duel-todo.md §2.5). The X window's
+## `(max: %d)` was worked out twice — by the local screen
+## (`DuelScreen._x_budget`) and by the LAN referee for both seats of its
+## table (`SgPayment.budget`) — and the two were apart from each other and
+## from what [method cast_spell] takes in three places, all read here:
+##  * A CHARGED COUNTER SOURCE COUNTS ITS COUNTERS: the rows are priced as
+##    the engine's own payments price them ([method _priced_rows] — a mana
+##    battery with three counters is four mana, not one);
+##  * A BILL THAT COMES TO NOTHING IS PAID: [method ManaPlanner.plan_from]
+##    answers `[]` for "nothing to tap" and for "cannot be paid" alike, so a
+##    Shifting Wall under a Helm of Awakening — {X} less {1}: X = 1 costs
+##    nothing — read as unpayable at the local table and its window stopped
+##    at 0. The pool's own test is asked first ([method ManaPool.can_pay]);
+##  * A SHARE OF X ONLY CERTAIN COLOURS MAY PAY (Soul Burn's "spend only
+##    black and/or red mana on X") is judged by the pool that will pay it
+##    ([method _x_tapped_out_pools]): the planner's widened rows let a North
+##    Star charge or Celestial Dawn pay that share with any mana, the pool
+##    does not, and the window offered an X every cast of which was refused.
+## The bill at each X is the engine's own ([method spell_payment],
+## [method ability_payment]), as it was for both callers.
+##
+## NOT the castable mark ([method could_afford]) and NOT the computer's own
+## count ([method ManaPlanner.max_affordable_x]): the owner's pick of
+## 2026-12-15 was the X window only, so both read as they did.
+##
+## [param rows]: the caller's own source rows ([method ManaPlanner.sources]'
+## list, unpriced), when it has taken some out — the duel screen leaves out
+## what the pending activation itself needs untapped. Null: every source.
+func max_x(pid: int, card: CardInstance, ability_index := -1, mode := 0,
+		excluded: Dictionary = {}, rows: Variant = null, target_count := 1) -> int:
+	if card == null or pid < 0 or pid >= players.size():
+		return 0
+	if ability_index >= card.cur_activated_abilities.size():
+		return 0
+	var listed: Array = rows if rows is Array else ManaPlanner.sources(self, pid, excluded)
+	var ask := {"pid": pid, "card": card, "ability": ability_index, "mode": mode,
+		"targets": maxi(target_count, 1), "rows": _priced_rows(pid, listed), "excluded": excluded}
+	if not _x_is_payable(ask, 1):
+		return 0
+	# Whether an X is payable only gets harder as X grows: double, then halve.
+	var good := 1
+	var bad := 2
+	while bad <= MAX_X_SEARCH and _x_is_payable(ask, bad):
+		good = bad
+		bad *= 2
+	if bad > MAX_X_SEARCH:
+		return good
+	while bad - good > 1:
+		var mid := (good + bad) / 2
+		if _x_is_payable(ask, mid):
+			good = mid
+		else:
+			bad = mid
+	return good
+
+
+## Where [method max_x]'s doubling stops: past any mana a board makes.
+const MAX_X_SEARCH := 1 << 20
+
+
+## Can the seat of [param ask] ([method max_x]'s question) pay the engine's
+## bill at X = [param x]?
+func _x_is_payable(ask: Dictionary, x: int) -> bool:
+	var pid := int(ask["pid"])
+	var card: CardInstance = ask["card"]
+	var ability_index := int(ask["ability"])
+	var bill: Dictionary = ability_payment(pid, card, ability_index, x) if ability_index >= 0 \
+		else spell_payment(pid, card.data, x, int(ask["targets"]), card, int(ask["mode"]))
+	var cost: ManaCost = bill["cost"]
+	var extra := int(bill["extra"])
+	var usage: Array = bill["usage"]
+	var payer := players[pid]
+	var wild := ability_index < 0 and payer.any_color_spells > 0
+	# Nothing left to tap for — a bill that comes to nothing, or one the
+	# floating mana already covers — is a paid one: the pool's own test, the
+	# one [method cast_spell] asks.
+	if payer.mana_pool.can_pay(cost, extra, usage, payer.mana_substitutions, wild):
+		return true
+	if ManaPlanner.plan_from(ask["rows"], cost, extra, usage).is_empty():
+		return false
+	if cost.restricted_x_mask == 0:
+		return true
+	if not ask.has("pools"):
+		ask["pools"] = _x_tapped_out_pools(pid, ask["rows"], ask["excluded"], cost.restricted_x_mask)
+	for pool: ManaPool in ask["pools"]:
+		if pool.can_pay(cost, extra, usage, payer.mana_substitutions, wild):
+			return true
+	return false
+
+
+## The most source combinations [method _x_tapped_out_pools] walks.
+const MAX_X_POOLS := 729
+
+
+## THE POOL AS IT WOULD STAND WITH EVERY SOURCE OF [param rows] TAPPED — one
+## [ManaPool] for each way the sources that make one colour or another
+## (a dual land, a Fellwar Stone) could be tapped, holding the mana the taps
+## really MAKE ([method ManaPlanner.sources] with `as_made`, priced), not
+## what the seat's wider spending lets a plan count it as. What [method
+## _x_is_payable] asks [method ManaPool.can_pay] of when part of a bill may
+## be paid only in certain colours ([member ManaCost.restricted_x_mask]): the
+## pool spends that share in those colours alone, whatever a North Star
+## charge, Sunglasses of Urza or Celestial Dawn let other mana pay as.
+##
+## Mana a source makes only by spending mana or counters of its own (a
+## converter, a counter-fuelled ability) is left out: a floor, never more
+## than the taps make. Past [constant MAX_X_POOLS] combinations each source
+## is tapped for a colour of [param mask] when it has one, else its first.
+func _x_tapped_out_pools(pid: int, rows: Array, excluded: Dictionary, mask: int) -> Array:
+	var allowed := {}
+	for s in rows:
+		if s[0] != null:
+			allowed["%s|%d" % [ManaPlanner.source_key(s), int(s[1])]] = true
+	var groups := {}
+	var order: Array = []
+	for s in _priced_rows(pid, ManaPlanner.sources(self, pid, excluded, true, -1, false, true)):
+		if s[0] == null:
+			continue   # floating: in the pool already
+		if s.size() > 8 and (s[8] as Dictionary).get("cost") != null:
+			continue
+		var key := ManaPlanner.source_key(s)
+		if not allowed.has("%s|%d" % [key, int(s[1])]):
+			continue
+		if not groups.has(key):
+			groups[key] = []
+			order.append(key)
+		(groups[key] as Array).append(s)
+	var combos := 1
+	for key in order:
+		combos *= (groups[key] as Array).size()
+		if combos > MAX_X_POOLS:
+			break
+	var picks: Array = []   # each: one row per source
+	if combos > MAX_X_POOLS:
+		var one: Array = []
+		for key in order:
+			var options: Array = groups[key]
+			var best: Array = options[0]
+			for option: Array in options:
+				if (int(ManaPlanner._row_outputs(option)[0][0]) & mask) != 0:
+					best = option
+					break
+			one.append(best)
+		picks.append(one)
+	else:
+		for combo in combos:
+			var rest := combo
+			var one: Array = []
+			for key in order:
+				var options: Array = groups[key]
+				one.append(options[rest % options.size()])
+				rest /= options.size()
+			picks.append(one)
+	var floating := players[pid].mana_pool
+	var pools: Array = []
+	for one: Array in picks:
+		var pool := ManaPool.new()
+		pool._mana = floating._mana.duplicate()
+		pool._restricted = floating._restricted.duplicate(true)
+		pool.spend_as_any = floating.spend_as_any
+		pool.colorless_only = floating.colorless_only
+		for row: Array in one:
+			for output in ManaPlanner._row_outputs(row):
+				if int(output[1]) <= 0:
+					continue
+				if String(output[2]) == "":
+					pool.add(int(output[0]), int(output[1]))
+				else:
+					pool.add_restricted(int(output[0]), int(output[1]), String(output[2]))
+		pools.append(pool)
+	return pools
+
+
+## The source rows [param rows] ([method ManaPlanner.sources]' list) with
+## every charged counter source priced as a payment spends it ([method
+## _priced_rows]): the rows [method max_x] counted, for a front end that
+## plans the payment of the X it offered over the same list.
+func priced_rows(pid: int, rows: Array) -> Array:
+	return _priced_rows(pid, rows)
+
+
+## A tap [param plan] made over [param rows] (priced: [method priced_rows])
+## for [param cost] plus [param extra], with every CHARGED COUNTER SOURCE it
+## taps made to spend the fewest counters that still let the rest pay — each
+## store in the plan's order, the ones before it counted as their mana
+## already floating. A store's step names that count ([method
+## _counter_step]), which the tap takes without asking; the stores tap
+## first and the rest of the bill is planned again from what is left and
+## their mana, because the plan handed in counted each store in full. What
+## the engine's own payments do one step at a time ([method _counted_step])
+## and the computer's spells do ([code]engine/ai/mana_stores.gd[/code]), for
+## a person's bill with an X in it. The same Array when the plan taps no
+## store, or should the rest not plan.
+func counted_plan(pid: int, plan: Array, rows: Array, cost: ManaCost, extra: int,
+		usage_keys: Array) -> Array:
+	var stores: Array = []
+	for step in plan:
+		if step[0] != null and step.size() <= 3 and _counter_source(pid, step[0], int(step[1])):
+			stores.append(step)
+	if stores.is_empty():
+		return plan
+	var left: Array = rows
+	var made: Array = []    # the counted stores' mana, as rows already floating
+	var fixed: Array = []
+	for n in stores.size():
+		var inst: CardInstance = stores[n][0]
+		var index := int(stores[n][1])
+		var ability := mana_ability_for(pid, inst, index)
+		var have := int(inst.counters.get(ability.any_number_counter_kind, 0))
+		var own: Array = []
+		var head: Array = []
+		var tail: Array = []
+		for s in left:
+			if s[0] == null:
+				head.append(s)
+			elif s[0] != inst:
+				tail.append(s)
+			elif int(s[1]) == index:
+				own.append(s)
+		var count := have
+		var floating: Array = []
+		for k in have + 1:
+			for row: Array in own:
+				var trial: Array = row.duplicate()
+				trial[3] = int(row[3]) - (have - k) * ability.bonus_per_counter
+				if int(trial[3]) <= 0:
+					continue
+				var as_floating := _store_floating(trial, n)
+				if not ManaPlanner.plan_from(head + made + as_floating + tail, cost, extra,
+						usage_keys).is_empty():
+					count = k
+					floating = as_floating
+					break
+			if not floating.is_empty():
+				break
+		if floating.is_empty() and not own.is_empty():
+			floating = _store_floating(own[0], n)
+		fixed.append(_counter_step(pid, inst, index, count))
+		made.append_array(floating)
+		left = head + tail
+	var floating_first: Array = []
+	var untapped: Array = []
+	for s in left:
+		if s[0] == null:
+			floating_first.append(s)
+		else:
+			untapped.append(s)
+	var rest := ManaPlanner.plan_from(floating_first + made + untapped, cost, extra, usage_keys)
+	if rest.is_empty():
+		return plan
+	return fixed + rest
+
+
+## Source row [param s]'s mana as rows already floating ([method
+## ManaPlanner._row_as_floating]), numbered apart for store [param n] of a
+## [method counted_plan] so two stores' mana are never one unit to a plan.
+func _store_floating(s: Array, n: int) -> Array:
+	var out := ManaPlanner._row_as_floating(s)
+	for i in out.size():
+		out[i][1] = ManaPlanner.PICKED_UNIT_BASE + (n + 1) * COUNTED_UNIT_SPAN + i
+	return out
+
+
+## The unit numbers [method counted_plan] keeps apart for each store's mana.
+const COUNTED_UNIT_SPAN := 10000
+# --- end the X limit worked out by the engine ---
 
 
 ## Is [param refusal] the "you have not paid for it yet" answer — the one
@@ -13997,6 +14393,7 @@ func _spell_to_graveyard(inst: CardInstance, buyback := false) -> void:
 		_enter_exile(inst)
 		players[inst.owner_id].exile.append(inst)
 		log_line("%s is exiled" % inst.data.card_name, inst)
+		_announce_exiled(inst, Mtg.Zone.STACK)
 		return
 	if inst.is_copy:
 		if undo_log != null:
@@ -14766,6 +15163,7 @@ func _land_in_graveyard(inst: CardInstance, from_controller := -1) -> bool:
 		inst.face_down = false
 		home.exile.append(inst)
 		log_line("%s is exiled instead of being put into a graveyard" % inst.data.card_name, inst)
+		_announce_exiled(inst, from_zone)
 		return false
 	_enter_graveyard(inst)
 	home.graveyard.append(inst)
@@ -14852,6 +15250,7 @@ func exile_library_card(inst: CardInstance) -> void:
 	players[inst.owner_id].exile.append(inst)
 	log_line("%s is exiled from the library" % inst.data.card_name)
 	_emit_state()
+	_announce_exiled(inst, Mtg.Zone.LIBRARY)
 
 
 func library_card_to_hand(inst: CardInstance) -> void:
@@ -15044,6 +15443,18 @@ func set_color(inst: CardInstance, color_mask: int) -> void:
 	recalculate()
 	check_state_based_actions()
 	_emit_state()
+	announce_color_change(inst, color_mask, false)
+
+
+## An effect has just given [param inst] the colors [param color_mask]:
+## [constant Mtg.EventType.COLOR_CHANGED] for the table. [method set_color]
+## says so itself; an effect that paints through [member continuous]
+## (ChangeColorEffect's until-end-of-turn half) calls this once it is done.
+func announce_color_change(inst: CardInstance, color_mask: int, until_eot: bool) -> void:
+	if inst == null:
+		return
+	_tell_table(Mtg.EventType.COLOR_CHANGED,
+		{"instance": inst, "colors": color_mask, "until_eot": until_eot})
 
 
 ## TEXT-CHANGING effects (CR 613 layer 3, indefinite): Magical Hack's
@@ -15072,14 +15483,23 @@ func change_text(inst: CardInstance, kind: String, from_value: Variant,
 	recalculate()
 	check_state_based_actions()
 	_emit_state()
+	_tell_table(Mtg.EventType.TEXT_CHANGED,
+		{"instance": inst, "kind": kind, "until_eot": until_eot})
 
 
 ## Flip a coin (CR 705). True = the flipping player WON the flip. Uses
-## game.rng, so a seeded game reproduces every flip exactly.
+## game.rng, so a seeded game reproduces every flip exactly. Announced as
+## [constant Mtg.EventType.COIN_FLIPPED] before the caller acts on it.
 func flip_coin(pid: int) -> bool:
 	var won := (rng.randi() % 2) == 0
 	log_line("%s flips a coin: %s" % [
 		players[pid].player_name, "wins the flip" if won else "loses the flip"])
+	# The table is told, as it is told of a mana burn (campaign 2026-12-15):
+	# a public fact, for the coin's window and a LAN seat's view. No rule
+	# reads it; dispatch_event keeps it from the screen inside a search or a
+	# probe as it keeps every event.
+	dispatch_event(Mtg.EventType.COIN_FLIPPED,
+		{"player": pid, "won": won, "source": _resolving_source})
 	return won
 
 
@@ -15275,7 +15695,7 @@ func came_under_control_since_last_upkeep(inst: CardInstance) -> bool:
 
 
 ## Physical move used only after evaluating all active control effects.
-func _set_controller(inst: CardInstance, new_pid: int) -> void:
+func _set_controller(inst: CardInstance, new_pid: int, reverted := false) -> void:
 	# A phased-out permanent never changes control (CR 702.26d) — moving it
 	# would also append it to a battlefield array while it is parked.
 	if not is_present(inst) or inst.controller_id == new_pid:
@@ -15313,8 +15733,11 @@ func _set_controller(inst: CardInstance, new_pid: int) -> void:
 		combat.forget(inst.id)
 	log_line("%s gains control of %s" % [
 		players[new_pid].player_name, inst.data.card_name])
+	# `reverted`: no control effect holds it any more (ControlLayers.refresh)
+	# — it goes back rather than being taken, which the table tells apart.
 	dispatch_event(Mtg.EventType.CONTROL_CHANGED,
-		{"instance": inst, "from_controller": previous, "to_controller": new_pid})
+		{"instance": inst, "from_controller": previous, "to_controller": new_pid,
+			"reverted": reverted})
 
 
 ## EXCHANGE control of two battlefield permanents (CR 701.10) — Juxtapose,
@@ -15435,10 +15858,13 @@ func add_counters(inst: CardInstance, kind: String, count := 1) -> void:
 			return
 	_rec(inst, &"counters")
 	inst.counters[kind] = int(inst.counters.get(kind, 0)) + count
+	var total := int(inst.counters[kind])
 	log_line("%s gets %d %s counter(s) (now %d)" % [
 		inst.data.card_name, count, kind, inst.counters[kind]])
 	recalculate()
 	check_state_based_actions()
+	_tell_table(Mtg.EventType.COUNTERS_ADDED,
+		{"instance": inst, "kind": kind, "added": count, "total": total})
 
 
 ## The most [param kind] counters [param inst] may have
@@ -15500,6 +15926,7 @@ func shuffle_graveyard_into_library(pid: int) -> void:
 	_shuffle(p.library)
 	log_line("%s shuffles their graveyard into their library" % p.player_name)
 	_emit_state()
+	_tell_table(Mtg.EventType.LIBRARY_SHUFFLED, {"player": pid})
 
 
 ## Shuffle [param pid]'s hand into their library (Winds of Change — the
@@ -15518,6 +15945,7 @@ func shuffle_hand_into_library(pid: int) -> void:
 	_shuffle(p.library)
 	log_line("%s shuffles their hand into their library" % p.player_name)
 	_emit_state()
+	_tell_table(Mtg.EventType.LIBRARY_SHUFFLED, {"player": pid})
 
 
 ## Shuffle [param pid]'s library where it stands (Natural Selection's "you
@@ -15528,6 +15956,7 @@ func shuffle_library(pid: int) -> void:
 	_shuffle(p.library)
 	log_line("%s shuffles their library" % p.player_name)
 	_emit_state()
+	_tell_table(Mtg.EventType.LIBRARY_SHUFFLED, {"player": pid})
 
 
 ## Move a selected library card without visiting another zone or exposing
@@ -20110,6 +20539,7 @@ func _finish_cleanup() -> void:
 		inst.exile_instead_of_dying = false
 		inst.regeneration_shields = 0   # shields last one turn (CR 701.15)
 		inst.regeneration_draws.clear()
+		inst.regeneration_sources.clear()
 		inst.regenerations_this_turn = 0
 		inst.destruction_shields = 0    # Pyramids' shield is this-turn too
 		inst.damage_all_redirect_to = -1   # Reverberation is this-turn only
@@ -21455,6 +21885,7 @@ func exile_spell_from_stack(spell: CardInstance, counter_kind := "",
 		log_line("%s is exiled" % spell.data.card_name, spell)
 	snapshot["exile_entry"] = spell.exile_entry
 	_emit_state()
+	_announce_exiled(spell, Mtg.Zone.STACK)
 	return snapshot
 
 

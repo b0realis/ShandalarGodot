@@ -8,10 +8,27 @@ extends RefCounted
 ## `Duel.hlp`, topic **Territory**: *"The largest areas of the dueling
 ## table are your territory and your opponent's territory… When you
 ## right-click on either territory, a mini-menu pops open. **Depending on
-## the situation, one or more of these options is available.**"* That last
-## sentence is why this class carries the whole table and marks which
-## entries are live: the original greys what it cannot offer, it does not
-## shorten its menu.
+## the situation, one or more of these options is available.**"*
+##
+## WHAT THE 1997 EXECUTABLE BUILDS (read 2026-12-15, campaign pblock: the
+## territory window's own procedure, `wndproc_TerritoryClass` in the
+## Manalink source's function list). The menu is emptied and built anew on
+## every open, top to bottom: `Done`, then `Cancel` — each only while the
+## Situation Bar has that button, in the bar's own words (`@BUTTONLABELS`,
+## which is why this table holds neither) — ONE `Go to:` line named after
+## the next phase, a rule, ONE Arrange line for the territory clicked,
+## `Duel Options...`, the three `Show ...` toggles, a rule, `Minimize`,
+## `Save game...`, `Help...`, a rule, and `Concede` with `Yes, I'm sure` as
+## its submenu. NOTHING IS GREYED: what does not apply is left out. A
+## double-click on a territory sends that territory's own Arrange command.
+##
+## OURS KEEPS MORE ON THE MENU, on purpose: all fourteen `Go to:` lines
+## (the reading route to every stop **Run to** reaches, below) and both
+## Arrange lines (either half from either menu). An entry our game cannot
+## offer YET is listed and greyed, so the feature reads as missing rather
+## than the menu as short — our rule, not the original's. `Done` and
+## `Cancel` head it as in 1997, only while the bar offers them
+## ([method DuelScreen._add_bar_entries]).
 ##
 ## `Duel Options...` (entry 17) became live on 2026-09-01 — see
 ## [DuelOptions], which carries `@DIALOG_DUELOPTIONS`'s own nineteen
@@ -26,8 +43,8 @@ extends RefCounted
 ##
 ## THE REST OF THE TABLE went live on 2026-09-01: **Concede** and its
 ## confirmation, **Minimize**, and two of the three display toggles.
-## `Show invisible effects` stays greyed — we have no invisible effect
-## cards — on §6.1's own precedent. `Help...` went live on 2026-10-13: the
+## `Show invisible effects` stayed greyed until 2026-12-15, when the effect
+## cards were built ([EffectCards]). `Help...` went live on 2026-10-13: the
 ## territory's MINI HELP ([DuelMiniHelp]), a small panel over the table;
 ## the full Help screen stays the main menu's (it closes to the title).
 ##
@@ -43,7 +60,14 @@ extends RefCounted
 ## that advertises a shortcut it does not honour is worse than one that
 ## stays quiet. The three `Ctrl+` keys ARE honoured since 2026-09-02
 ## (§6.3a) and are drawn back on as real accelerators by the screen
-## ([method DuelOptions.menu_toggle_accelerator]); `DblClk` is still not.
+## ([method DuelOptions.menu_toggle_accelerator]); the double-click is
+## honoured since 2026-12-15 ([method DuelScreen._territory_left_press])
+## and [constant DOUBLE_CLICK] is written back after the Arrange line of
+## the territory the menu was called on.
+
+## The gesture the table writes after the two Arrange entries
+## (`UIStrings.txt:924-925`, after the tab).
+const DOUBLE_CLICK := "DblClk"
 
 ## Which strip a destination sits on, and where. `half` is filled in by the
 ## caller: every `Go to:` runs inside the turn in progress, exactly as

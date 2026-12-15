@@ -550,14 +550,16 @@ func _on_card_hover(inst: CardInstance, face: Variant) -> void:
 	# own card back worth nothing. The board's lone cards already ask this
 	# question on their way into the preview (`DuelScreen._make_widget`).
 	if inst.face_down:
-		preview.show_back()
+		preview.hover_back()   # the same wait
 	else:
-		preview.show_card(inst)
+		preview.hover_card(inst)   # waits where the player chose a hover pause
 
 
 func _on_card_leave(face: Variant = null) -> void:
 	if is_instance_valid(face):
 		face.hovered = false
+	if preview != null:
+		preview.hover_ended()   # a hover still waiting is dropped
 	# The centered examine popup clears when the pointer leaves; a docked
 	# preview (if a layout ever docks one again) persists.
 	if preview != null and not preview.docked:

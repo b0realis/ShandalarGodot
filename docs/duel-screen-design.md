@@ -3956,6 +3956,65 @@ the damage marker's own pink.
 Tests: `tests/ui/test_counter_marks.gd` (12) and
 `tests/ui/test_pending_damage.gd` (3).
 
+## 5f. The duel-screen campaign of 2026-12-15 — what changed on this screen
+
+The owner went through the screen's open items one by one, each shown
+from the running game before it was built; `docs/ROADMAP.md` ("2026-12-15
+— The duel-screen campaign") carries the record and `docs/duel-todo.md`
+the 1997 sources, section by section. What a reader of THIS file needs to
+know:
+
+- **The reserve strip under the large card holds SIX buttons.** The sixth
+  is the effect cards' switch (`EffectCards.button`, a small yellow card,
+  pressed while they are shown). In an ordinary duel the five keep their
+  size and place and the sixth stands at their left; beside a left tenant
+  (a test duel's `Restart test`, a LAN table's badge) the six close up
+  into the width the five had (`DuelScreen._strip_is_shared`,
+  `_strip_pitch`, `STRIP_TIGHT_FACE`). The strip does not wear the UI
+  scale.
+- **Effect cards stand in a permanent's fan, like Auras** (`Show invisible
+  effects`, off by default): `DuelScreen._fan_reminders` adds them to the
+  fan's steps, and `EffectCardLayer` floats the ones with no permanent
+  under them at the top of their seat's territory, one card in from the
+  Spell Chain's lane. For information only: no click, hover reads them on
+  the large card.
+- **Count plates float over attackers** that need two or more blockers
+  while a seat chooses blockers (`BlockNeedMarks`), and Done answers a
+  short or otherwise illegal lineup before anything is sent.
+- **Two windows of the table's own**: the Mana Burn! window and a card's
+  coin flip, each in the territory of the player it concerns and each
+  behind a three-way row of Duel Screen Options, off by default
+  (`ManaBurnWindow`, `CoinFlipShow`, `DuelTableNotices`). The 1997 windows
+  hold the duel while they stand.
+- **The Situation Bar is put away** while the X window or a "You select"
+  window stands on its seat (`DuelTableNotices.window_on_bar`); it stays
+  on the seam otherwise, and an open pile keeps the rule of issue #20.
+- **The hand window lists what fits** above the foot of the screen and
+  its 1997 arrows turn the list (`StackHand.room_for`, `turn`); a hand
+  that fits keeps the fold.
+- **The Showcase may wait for the pointer to rest** (`Showcase on hover:`
+  in Duel Screen Options, default at once; `CardPreview.hover_card`).
+  Every hover site calls `hover_card` / `hover_back` / `hover_ended`
+  rather than `show_card`; a click, the right-button look, a draw and the
+  keys still call `show_card` and never wait.
+- **The life register may be the Lich register**, and the registers and
+  the mana pool's rows wear their 1997 cue cards (`LichRegister`,
+  `RegisterCues`, `ManaPoolCue`).
+- **A second click on a land just tapped may untap it** (`Take back
+  mana`, Options, off by default; `DuelScreen._takeback_click`), and
+  Cancel then gives back a canceled spell's lands. Never at a LAN table.
+- **The Territory menu is headed by `Done` and `Cancel`** while the bar
+  offers them, and a double-click on a territory's empty ground arranges
+  it (`DuelScreen._add_bar_entries`, `_territory_left_press`).
+- **A tapped face-down card turns** and wears the dark bar and `(T)`
+  (`MiniCard.wants_rotation`).
+- **The X window's `(max: N)` is the engine's** (`MtgGame.max_x`), the
+  same number at a local table and at the LAN referee.
+- **Not built, by the owner's rulings**: the Advanced layout ("current
+  layout is quite optimized!", "Drop it"), a renamed full-card entry on
+  the card menu ("as today"), `Edit deck...` between the duels of a match
+  ("C: leave it grey").
+
 ## 6. What the duel screen must NEVER do
 
 - Mutate game state directly (it calls MtgGame's public API, full stop).

@@ -58,15 +58,15 @@ func test_the_rest_of_the_table_is_present_and_mostly_greyed() -> void:
 	assert_eq(TerritoryMenu.CONCEDE_CONFIRM, "Yes, I'm sure")
 
 
-func test_only_one_entry_is_still_greyed() -> void:
-	# What is left: `Show invisible effects` (we have no effect cards to
-	# show). `Help...` (§6.20l) opens the duel's mini help since 2026-10-13.
-	# Everything else in the table is live.
+func test_no_entry_is_greyed_any_more() -> void:
+	# The last one was `Show invisible effects`, greyed until the effect
+	# cards were built (2026-12-15, [EffectCards]). `Help...` (§6.20l) opens
+	# the duel's mini help since 2026-10-13. The whole table is live.
 	var dark: Array = []
 	for entry in TerritoryMenu.REST:
 		if not TerritoryMenu.rest_is_live(entry):
 			dark.append(TerritoryMenu.rest_label(entry))
-	assert_eq(dark, ["Show invisible effects"])
+	assert_eq(dark, [])
 
 
 func test_save_game_is_deliberately_absent() -> void:
@@ -145,7 +145,11 @@ func test_the_menu_carries_the_whole_table() -> void:
 	var menu := screen._territory_menu
 	var seen: Array = []
 	for i in menu.item_count:
-		if not menu.is_item_separator(i):
+		# The Situation Bar's own Done / Cancel head the menu while the bar
+		# offers them (2026-12-15, test_c1215_pblock_territory_menu.gd);
+		# they are the bar's words, not the table's.
+		if not menu.is_item_separator(i) and menu.get_item_id(i) not in [
+				DuelScreen.BAR_DONE_ID, DuelScreen.BAR_CANCEL_ID]:
 			seen.append(menu.get_item_text(i))
 	assert_eq(seen.size(),
 		TerritoryMenu.GO_TO.size() + TerritoryMenu.REST.size())
@@ -166,8 +170,8 @@ func test_the_unbuilt_entries_are_shown_disabled() -> void:
 		if menu.is_item_separator(i):
 			continue
 		var text := menu.get_item_text(i)
-		var dark := text == "Show invisible effects"
-		assert_eq(menu.is_item_disabled(i), dark, text)
+		# `Show invisible effects` was the last grey entry (2026-12-15).
+		assert_false(menu.is_item_disabled(i), text)
 	screen._territory_menu.hide()
 
 

@@ -1240,8 +1240,9 @@ func test_the_status_line_never_carries_the_tap_mark_again() -> void:
 	# It sat there until 2026-09-03 at `offset_top = 21`, off the bottom of
 	# every covered pile row, and the branch that could still put it there
 	# ("tapped but not showing the title-bar mark") is now unreachable:
-	# every face-up tapped permanent shows the bar, and a FACE-DOWN one
-	# draws no status line at all.
+	# every tapped permanent shows the bar — a face-down one too since
+	# 2026-12-15, being tapped is public — and a FACE-DOWN one draws no
+	# status line at all.
 	MiniCard._turn_book.clear()
 	var land := put_battlefield(0, "Mountain")
 	land.tapped = true
@@ -1251,9 +1252,11 @@ func test_the_status_line_never_carries_the_tap_mark_again() -> void:
 	down.instance.tapped = true
 	down.face_down = true
 	down.refresh()
-	assert_false(down.shows_tap_mark(), "no name band, so no bar to letter")
+	assert_true(down.shows_tap_mark(),
+		"a tapped card back wears the bar and the mark (campaign 2026-12-15, X3)")
 	assert_false(down._status_label.visible,
-		"and a card back tells the table nothing about itself")
+		"and no status line: the rest of the face stays hidden")
+	assert_false(down._status_label.text.contains(MiniCard.TAPPED_MARK))
 
 
 func test_the_name_gives_way_to_the_mark_and_takes_the_room_back() -> void:
@@ -1297,14 +1300,30 @@ func test_only_a_permanent_on_the_table_is_ever_marked() -> void:
 	in_hand.tapped = true     # nonsense in hand, and drawn as nonsense too
 	assert_false(_flat(in_hand)._tap_mark.visible,
 		"a card in hand has no tapped state to show")
+	# A FACE-DOWN PERMANENT IS MARKED TOO (campaign 2026-12-15, X3): being
+	# tapped is public (CR 708.2 hides what the card is, not its status).
+	# This pinned the opposite — "a face-down card tells the table nothing
+	# about itself" — from the days nothing could set the flag.
 	var land := put_battlefield(0, "Mountain")
 	land.tapped = true
 	var down := _flat(land)
 	down.face_down = true
 	down.refresh()
-	assert_false(down._tap_mark.visible,
-		"a face-down card tells the table nothing about itself")
+	assert_true(down._tap_mark.visible, "a tapped card back is marked")
+	assert_true(down._tap_wash.visible)
+	assert_false(down._name_label.visible, "and still tells the table nothing else")
+	land.tapped = false
+	down.refresh()
+	assert_false(down._tap_mark.visible, "untapped, the back is bare again")
 	assert_false(down._tap_wash.visible)
+	# A back that is no permanent — a hidden hand's card — is never marked.
+	var hidden := give_hand(1, "Mountain")
+	hidden.tapped = true
+	var back := _flat(hidden)
+	back.face_down = true
+	back.refresh()
+	assert_false(back._tap_mark.visible)
+	assert_false(back.wants_rotation())
 
 
 # ------------------------------------------------------------- helpers --

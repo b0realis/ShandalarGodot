@@ -281,9 +281,11 @@ func test_protocol_21_carries_the_deck_rule_and_refuses_the_old_host_shape() -> 
 	# (2026-11-30): the `mana_mark` op and the seat's `mana_marks`. 34
 	# (2026-12-08): a submit's `hand`, the `spend` op and the draft's `aside`.
 	# 35 (2026-12-09): the companion rules. 36 (2026-12-10): the potential
-	# draws and the `draw` op. 37 (2026-12-11): the shields-first fork.
-	assert_eq(SgProtocol.VERSION, 37)
-	assert_eq(SgProtocol.SUBPROTOCOL, "sgmanalink-local-v37")
+	# draws and the `draw` op. 37 (2026-12-11): the shields-first fork. 38
+	# (2026-12-15): the duel screen's block counts, effect cards, Lich
+	# register, burn and coin events and nine sound cues.
+	assert_eq(SgProtocol.VERSION, 38)
+	assert_eq(SgProtocol.SUBPROTOCOL, "sgmanalink-local-v38")
 	assert_eq(SgLanDiscovery.MAX_PACKET, 16384, "room for the certificate inside an open advert")
 	var message := func(action: Dictionary) -> Dictionary:
 		return {"v": SgProtocol.VERSION, "type": "command", "seq": 1, "room": "", "revision": 0, "action": action}

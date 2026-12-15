@@ -35,7 +35,7 @@ func _ready() -> void:
 	_chain_box.under_band_changed.connect(func(_count: int) -> void:
 		_dress_chain_head())
 	for control in [_situation_bar, _arrange_button, _expand_button, _log_button,
-		_screen_options_button, _combat_window, _combat_bar, _window_icon]:
+		_screen_options_button, _effect_cards_button, _combat_window, _combat_bar, _window_icon]:
 		if control != null: control.hide()
 	for hand in _hand_rows: hand.hide()
 	_flight.queue_free()

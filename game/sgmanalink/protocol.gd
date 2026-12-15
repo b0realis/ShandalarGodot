@@ -75,8 +75,27 @@ extends RefCounted
 ## `presentation.rules` carry the new fork `shields_before_damage_effects`
 ## ("Shields before other damage effects"). A 36 guest refused the exact-key
 ## table rules over the unknown key, so the version moved.
-const VERSION := 37
-const SUBPROTOCOL := "sgmanalink-local-v37"
+## 38 (2026-12-15, the duel-screen campaign), five additions to a seat's
+## view, one bump: each row of `presentation.cards[].flags` carries
+## `cur_min_blockers` (a count, required: the blockers an attacker that
+## "can't be blocked except by N or more creatures" needs), so a seat's own
+## screen shows the count plates and answers a short block before it is
+## sent, and the referee answers a whole block lineup before it declares
+## it (`Illegal block. ….`) on the existing `block` op; every card carries
+## `effects` and the presentation `seat_effects` (the effect cards' notes
+## of `Show invisible effects`, rows `[title, text, source]` of strings, at
+## most 16 a card or a seat — [method SgViewProtocol.effect_rows]);
+## `presentation.players[i].lich_cards` (required: the Lich register's
+## number, counted by the referee, who alone knows the tokens);
+## `presentation.events` tells a mana burn and a card's coin flip as two
+## more kinds, `burn` (`seat`, `amount`) and `coin` (`seat`, `won`,
+## `card`), each with a `serial` of its own; and nine more sound cue
+## names ([constant SgDuelPresentation.CUES]: regenerate, control change,
+## the fast effect's two, counter, removed from game, color change, text
+## change, shuffle). A 37 guest refused the view over the unknown keys, so
+## the version moved.
+const VERSION := 38
+const SUBPROTOCOL := "sgmanalink-local-v38"
 ## THE OPEN TABLE (2026-09-18): a table is hosted with a deck rule — "own"
 ## (everyone brings a deck) or "fixed" (the host's deck is dealt to both).
 const DECK_RULES := ["own", "fixed"]
