@@ -22,11 +22,14 @@
 # 2026-10-27) — those run on a desk that has imported it. The log's first
 # lines count and name the ones left out, and the gate runs the rest.
 #
-# THE RUNNER IS PINNED to ubuntu-24.04 (2026-10-13): the image the gate
-# has been green on ("Image: ubuntu-24.04" in the log of run 38360118334,
-# 0.50.21): the Godot download, the headless suite and the tools job were
-# tested there. ubuntu-latest moves to Ubuntu 26 from 2026-10-19; move
-# the pin when a run there is green.
+# THE RUNNER IS PINNED to ubuntu-26.04 (2026-12-15): the image the gate
+# is green on ("Image: ubuntu-26.04" in the log of the trial run
+# 49451616556, every job: the Godot download, the headless suite over the
+# eight shards, the tools job and the offline Web job with Playwright's
+# Chromium). It was ubuntu-24.04 from 2026-10-13 to then. A pin, not
+# ubuntu-latest: the image changes when this line does, after a trial run
+# on a branch (`gh workflow run gate.yml --ref <branch>`), never under a
+# release.
 # upload-artifact is v7 (Node 24); v5 ran on the deprecated Node 20.
 name: Gate
 
@@ -48,7 +51,7 @@ env:
 jobs:
   gut:
     name: GUT shard ${{ matrix.shard }} of 8
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 56
     strategy:
       fail-fast: false
@@ -115,7 +118,7 @@ jobs:
 
   tools-and-boot:
     name: Python tools and the boot smoke
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
@@ -168,7 +171,7 @@ jobs:
   # Playwright installs (`--channel chromium`), where a desk uses Chrome.
   web-offline:
     name: Offline Web service worker
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     env:
       NODE_VERSION: 24.21.0

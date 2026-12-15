@@ -20,6 +20,7 @@
 # job deploy-pages asked for the artifact a third of a second after the
 # upload and, four runs in a row, was told there was none; the second job's
 # own runner gives the upload time to be listed.
+# The runner is ubuntu-26.04 since 2026-12-15, with the gate's (gate.yml).
 name: Pages
 
 on:
@@ -39,7 +40,7 @@ concurrency:
 
 jobs:
   build:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v5
       - uses: actions/configure-pages@v6
@@ -49,7 +50,7 @@ jobs:
 
   deploy:
     needs: build
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

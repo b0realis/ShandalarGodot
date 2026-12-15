@@ -24010,6 +24010,10 @@ Every computer change is behind its own `AiProfile` switch and was measured in t
 
 A player's report: in the card selection screen (the Nomad's bazaar, a town's trade, a castle's pick) Dark Ritual appeared only when the Interrupt chip was on, though its type line reads Instant, and Black + Instant did not find it; the same for Sacrifice, Deathlace and every other old interrupt. The cause: those lists read each card's type from the 1997 program's card table (`adventure_cards.json`, with the skin), which still types them as interrupts, while this game has no interrupt tier and plays them as instants (the Deck Builder dropped its Interrupts filter for that reason). Now the Instant chip takes both 1997 type bits and the Interrupt chip is gone (`CardTradePane.TYPE_CHIPS`); sorted by type, an old interrupt sorts with the instants. A town that trades fast effects already took both. The cards' 1997 prices and the computer's card values, which read the same table, are unchanged. `tests/ui/test_issue30_instant_chip.gd`.
 
+## 2026-12-15 — The CI runner moves to Ubuntu 26.04
+
+The gate and the site workflow were pinned to `ubuntu-24.04` on 2026-10-13, with a note to move the pin once a run on Ubuntu 26 was green; `ubuntu-latest` has pointed there since 2026-10-19. On the owner's "first do the CI move": a trial run of the whole gate on `ubuntu-26.04` from a branch (run 49451616556: the eight GUT shards, the Python tools and the boot smoke, the offline Web job) was green, so the pin in `.github/workflows/gate.yml` and `.github/workflows/pages.yml` is now `ubuntu-26.04`. Nothing in the game changes. The next move goes the same way: a trial run on a branch first.
+
 ## Standing quality gates
 
 - `./run_tests.sh` green on every commit; new code ships with tests.
