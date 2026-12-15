@@ -364,6 +364,8 @@ func _face(dto: Dictionary, zone: int) -> CardInstance:
 	card.zone = zone if not _seen.has(id) else retained_zone
 	card.owner_id = local_seat(int(dto.owner))
 	card.controller_id = local_seat(int(dto.controller))
+	# This seat's own face-down permanent is the card it is (protocol 39).
+	SgCardPresentation.look(card, dto, card.controller_id == 0)
 	card.revealed_in_hand = card.owner_id != 0 and zone == Mtg.Zone.HAND
 	card.exile_playable_by = 0 if dto.exile_playable else -1
 	card.set_meta("sg_handle", dto.id)

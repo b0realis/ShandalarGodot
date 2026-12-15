@@ -529,9 +529,23 @@ func target_label(target: TargetRef, pid: int) -> String:
 	if card.zone == Mtg.Zone.HAND and card.owner_id != pid \
 		and not card.revealed_in_hand and not game.players[card.owner_id].hand_revealed:
 		return "Card no longer in a public zone"
-	return "%s — %s%s" % ["Face-down creature" if card.face_down else card.data.card_name,
+	return "%s — %s%s" % [card_words(card, pid),
 		"yours" if card.controller_id == pid else "opponent's",
 		" (tapped)" if card.tapped else ""]
+
+
+## What seat [param pid]'s lists call [param card]: its name — but a
+## face-down card has none (CR 708.2), except to the seat that controls it
+## on the table, which may look at it (CR 708.5, protocol 39) and reads it
+## in the local screen's words for its own ([constant
+## DuelScreen.FACE_DOWN_OWN_LINE]: `Serra Angel (face down)`). Every caller
+## words a line for the one seat it is sent to.
+static func card_words(card: CardInstance, pid: int) -> String:
+	if not card.face_down: return card.data.card_name
+	if card.zone == Mtg.Zone.BATTLEFIELD and card.controller_id == pid \
+			and SgViewProtocol.card_name(card.data.card_name):
+		return DuelScreen.FACE_DOWN_OWN_LINE % card.data.card_name
+	return DuelScreen.FACE_DOWN_LINE
 
 
 ## [param hand]: the seat chooses this cast's mana (protocol 34, issue #24

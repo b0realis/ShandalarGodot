@@ -1,7 +1,7 @@
 # SGManalink LAN playtest
 
 Development source: `main`, version **0.50.37** (2026-10-27: now 0.50.61,
-protocol 30; 2026-11-06: 0.70.0, protocol 31; 2026-11-17: protocol 32; 2026-11-30: protocol 33, a seat's own `mana_mark` op and `presentation.mana_marks`; 2026-12-08: 0.70.27, protocol 34, a waiting cast paid by hand: `submit`'s optional `hand`, the `spend` op and `presentation.draft.aside`; 2026-12-09: protocol 35, a declaring seat's companion rules, `presentation.companions`, so a lone Okk is refused on the guest's screen; 2026-12-10: protocol 36, 0.70.32, the 1997 potential draws, `presentation.players[i].potential_draws` and the `draw` op, and the table rules' `no_window_after_combat_damage`; 2026-12-11: protocol 37, the table rules' `shields_before_damage_effects`; 2026-12-15: protocol 38, five additions to a seat's view — `cur_min_blockers` in each card's flags, each card's `effects` and `presentation.seat_effects`, `presentation.players[i].lich_cards`, the `burn` and `coin` kinds of `presentation.events`, and nine more sound cue names). A desktop LAN full-pool duel
+protocol 30; 2026-11-06: 0.70.0, protocol 31; 2026-11-17: protocol 32; 2026-11-30: protocol 33, a seat's own `mana_mark` op and `presentation.mana_marks`; 2026-12-08: 0.70.27, protocol 34, a waiting cast paid by hand: `submit`'s optional `hand`, the `spend` op and `presentation.draft.aside`; 2026-12-09: protocol 35, a declaring seat's companion rules, `presentation.companions`, so a lone Okk is refused on the guest's screen; 2026-12-10: protocol 36, 0.70.32, the 1997 potential draws, `presentation.players[i].potential_draws` and the `draw` op, and the table rules' `no_window_after_combat_damage`; 2026-12-11: protocol 37, the table rules' `shields_before_damage_effects`; 2026-12-15: protocol 38, five additions to a seat's view — `cur_min_blockers` in each card's flags, each card's `effects` and `presentation.seat_effects`, `presentation.players[i].lich_cards`, the `burn` and `coin` kinds of `presentation.events`, and nine more sound cue names; the follow-up round of the same day: protocol 39, a card row's optional `look` — the name of the seat's own face-down permanent, written only in its controller's view). A desktop LAN full-pool duel
 milestone, not the public Internet release. No Nakama, account service, central
 directory or MElo is required. Offline duels, hotseat, demonstration and Deck
 Builder retain their existing code paths.
@@ -31,7 +31,7 @@ The offline AI-versus-AI demo by itself does not test LAN networking.
 ## Two computers on the same network
 
 Use matching **0.50.37 development builds** (2026-10-27: matching builds of
-the same version, protocol 30; 0.70.0 uses protocol 31, later builds 32, 0.70.18 as folded on 2026-11-30 33, 0.70.27 34, 0.70.32 36, builds since 2026-12-11 37, and builds since 2026-12-15 38) and enabled packs on both computers. The older
+the same version, protocol 30; 0.70.0 uses protocol 31, later builds 32, 0.70.18 as folded on 2026-11-30 33, 0.70.27 34, 0.70.32 36, builds since 2026-12-11 37, builds since 2026-12-15 38, and builds since the follow-up round of that day 39) and enabled packs on both computers. The older
 0.20.0 release does not contain this LAN milestone.
 
 1. Open the main-menu globe on both computers. In **Identity**, enter a name
@@ -183,6 +183,27 @@ Screen Options say; the eight new sounds; and a turned, marked tapped
 face-down card. The X window's limit is the same engine number as at a local
 table. Take back mana is a local table's only: a LAN table plays as with it
 off, and nothing of it goes over the wire.
+
+Since protocol 39 (2026-12-15, the follow-up round) you may look at your own
+face-down permanent, as at a local table (an Illusionary Mask creature): it
+stays a card back on the table, the Showcase shows the card on hover, on the
+right-press, by Show full card and by a click while it is phased out, and
+your own questions and target lists name it, as in `Serra Angel (face down)
+— yours`. The referee writes the card's name (`look`) only in the view of
+the seat that controls the card; your opponent's view is what it was
+(`Face-down creature`). In the same build a refused attack declaration no
+longer empties your attack lineup: the Situation Bar says the referee's
+refusal, your attackers stay chosen and can be taken back — under the 1997
+rule too, where the bar adds `Attackers may be taken back.` That is the
+seat's own screen; nothing of it is on the wire. Soul Burn's X and Primitive
+Justice's extra targets are paid as the cards say under Sunglasses of Urza,
+a North Star charge and Celestial Dawn, and the Situation Bar's sum while
+paying counts that share (`SgCompatibility.RULES_REVISION`
+"sgmanalink-spend-as-shares-2026-12-15"). The Try out menu is never offered
+at a LAN table. The hand window's home against the right edge with your
+lands and artifacts beside it, its scrollbar for a long hand, and the
+Situation Bar's notices in their own pale yellow are the seat's own screen
+and the same as at a local table.
 
 Territory colours use the same deck-based palette as local setup. This is a
 single public cosmetic value fixed when the duel starts, not an opposing deck

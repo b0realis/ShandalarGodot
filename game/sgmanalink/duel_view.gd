@@ -228,7 +228,7 @@ func _toggle_choose_mana(inst: CardInstance) -> void:
 	if handle.is_empty(): return
 	var on := not _choose_mana.has(inst.id)
 	# Said first: a refusal, whenever it comes, is said over it.
-	_report("%s: %s" % [CHOOSE_MANA_ENTRY, inst.data.card_name] if on
+	_note("%s: %s" % [CHOOSE_MANA_ENTRY, inst.data.card_name] if on
 		else "%s: pays its costs automatically" % inst.data.card_name)
 	var error := projection.send({"op": "mana_mark", "card": handle, "on": on})
 	if not error.is_empty(): _report(error)
@@ -395,6 +395,7 @@ func _refresh() -> void:
 		_selected_blocker = -1
 		_discard_picks.clear()
 		_damage_picks.clear()
+	_prune_attack_lineup()
 	super._refresh()
 	# A bot's new spell to the docked Showcase, as at a local table (h4-1).
 	if game.game_over: _pace_chain_ids.clear()
@@ -735,6 +736,7 @@ func flash_host_note(message: String) -> void:
 
 
 func show_notice(message: String) -> void:
+	var answered := _awaiting_ack   # this seat's own op was in flight
 	_awaiting_ack = false
 	# NOT SENT IS NOT REFUSED (gap review 2026-11-10, R4-3). The lobby
 	# refuses on the spot while the connection is down or busy
@@ -770,6 +772,13 @@ func show_notice(message: String) -> void:
 		_choice_picks = PackedInt32Array()
 		_close_choice_overlay()
 		_build_choice_overlay(game.awaiting_choice)
+	# A REFUSED ATTACK DECLARED NOTHING (campaign 2026-12-15b, flan L1):
+	# the pencilled lineup stayed ([method _declaration_awaits_answer]) and
+	# is the seat's to mend under every rules preset
+	# ([method DuelScreen._attack_refused_words]). Not sent is not refused.
+	if answered and _sent_op == "attack_bands" and mode == Mode.ATTACKERS \
+			and message != SgLocalClient.NOT_CONNECTED:
+		message = _attack_refused_words(message)
 	_report(message)
 
 
@@ -938,12 +947,40 @@ func _whole_block_refusal() -> String:
 	return why if why != "" else DECLARATION.short_block_error(game, _block_map)
 
 
-## "" from this seat's declaration is "sent": the pencilled blocks stay
-## until the referee's next view takes the declaration ([method _refresh]
-## drops them when the view leaves `block`) or its refusal comes back over
-## a lineup that is still there ([method show_notice]).
+## "" from this seat's declaration is "sent": the pencilled blocks — and,
+## since the campaign of 2026-12-15b (flan L1), the pencilled attackers and
+## their bands — stay until the referee's next view takes the declaration
+## ([method _refresh] drops them when the view leaves `block` or `attack`)
+## or its refusal comes back over a lineup that is still there
+## ([method show_notice]).
 func _declaration_awaits_answer() -> bool:
 	return true
+
+
+## A KEPT LINEUP HOLDS ONLY WHAT THE TABLE HOLDS (flan L1). The attack
+## lineup now lives across the views that answer a declaration, and a view
+## is another computer's: a pencilled attacker it no longer shows as this
+## seat's creature on the table leaves the lineup and its band, so what is
+## left can still be declared.
+func _prune_attack_lineup() -> void:
+	if mode != Mode.ATTACKERS or _selected_attackers.is_empty(): return
+	for id: int in _selected_attackers.duplicate():
+		var card := game.find_instance(id)
+		if card != null and card.zone == Mtg.Zone.BATTLEFIELD and card.controller_id == 0 \
+				and not card.phased_out and card.is_creature():
+			continue
+		_selected_attackers.erase(id)
+		_unband(id)
+		if _band_candidate == id: _band_candidate = -1
+
+
+## THE CONTROLLER'S LOOK AT A NETWORKED SEAT (protocol 39, CR 708.5): this
+## seat's own face-down permanent whose card the referee named in this
+## seat's view ([method SgCardPresentation.look]). One person sits at this
+## screen, so there is no "who is looking" to ask as at a hotseat; the other
+## seat's face-down card has no name here at all.
+func _controller_may_look(inst: CardInstance) -> bool:
+	return inst != null and inst.controller_id == 0 and inst.has_meta(SgCardPresentation.LOOK_META)
 
 
 ## Heat Wave's life tax on the pencilled blocks (Pack 8): the referee's

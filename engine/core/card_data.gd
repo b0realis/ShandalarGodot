@@ -1371,6 +1371,7 @@ static func sum_costs(a: ManaCost, b: ManaCost) -> ManaCost:
 	out.x_count = a.x_count + b.x_count
 	out.restricted_x_mask = a.restricted_x_mask if a.restricted_x_mask != 0 else b.restricted_x_mask
 	out.restricted_x_amount = a.restricted_x_amount + b.restricted_x_amount
+	out.restricted_x_additional = a.restricted_x_additional or b.restricted_x_additional
 	for c in a.colored:
 		out.colored[c] = int(out.colored.get(c, 0)) + int(a.colored[c])
 	for c in b.colored:

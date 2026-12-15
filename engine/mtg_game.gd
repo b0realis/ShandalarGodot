@@ -3479,6 +3479,10 @@ func mana_usage_keys(data: CardData, inst: CardInstance = null) -> Array:
 		keys.append("creature")
 	for key in keys.duplicate():
 		if key != "spell": keys.append("spell:" + String(key))
+	# The rows a North Star charge lists pay for a spell, and name their own
+	# key so a plan can leave them out of an additional cost (campaign
+	# 2026-12-15b, ManaPlanner.CHARGE_KEY).
+	keys.append(ManaPlanner.CHARGE_KEY)
 	return keys
 
 ## Public characteristics only. This answers what a chosen land could
@@ -12654,10 +12658,16 @@ func could_afford(pid: int, data: CardData, excluded: Dictionary = {},
 ##    nothing — read as unpayable at the local table and its window stopped
 ##    at 0. The pool's own test is asked first ([method ManaPool.can_pay]);
 ##  * A SHARE OF X ONLY CERTAIN COLOURS MAY PAY (Soul Burn's "spend only
-##    black and/or red mana on X") is judged by the pool that will pay it
-##    ([method _x_tapped_out_pools]): the planner's widened rows let a North
-##    Star charge or Celestial Dawn pay that share with any mana, the pool
-##    does not, and the window offered an X every cast of which was refused.
+##    black and/or red mana on X"): the planner's widened rows let a North
+##    Star charge, Sunglasses of Urza or Celestial Dawn pay that share, the
+##    pool did not, and the window offered an X every cast of which was
+##    refused. The campaign first held the bound to that pool with a second
+##    judge (the pool as it would stand with every source tapped); its
+##    follow-up made the pool pay the share as the cards say ([method
+##    ManaPool.can_pay]), so plan and pool agree and the second judge is
+##    gone — it had become a floor that left out what a converter makes (a
+##    Swamp, four Islands and a Celestial Prism: 0, where the Prism's black
+##    pays X = 1).
 ## The bill at each X is the engine's own ([method spell_payment],
 ## [method ability_payment]), as it was for both callers.
 ##
@@ -12676,7 +12686,7 @@ func max_x(pid: int, card: CardInstance, ability_index := -1, mode := 0,
 		return 0
 	var listed: Array = rows if rows is Array else ManaPlanner.sources(self, pid, excluded)
 	var ask := {"pid": pid, "card": card, "ability": ability_index, "mode": mode,
-		"targets": maxi(target_count, 1), "rows": _priced_rows(pid, listed), "excluded": excluded}
+		"targets": maxi(target_count, 1), "rows": _priced_rows(pid, listed)}
 	if not _x_is_payable(ask, 1):
 		return 0
 	# Whether an X is payable only gets harder as X grows: double, then halve.
@@ -12718,99 +12728,7 @@ func _x_is_payable(ask: Dictionary, x: int) -> bool:
 	# one [method cast_spell] asks.
 	if payer.mana_pool.can_pay(cost, extra, usage, payer.mana_substitutions, wild):
 		return true
-	if ManaPlanner.plan_from(ask["rows"], cost, extra, usage).is_empty():
-		return false
-	if cost.restricted_x_mask == 0:
-		return true
-	if not ask.has("pools"):
-		ask["pools"] = _x_tapped_out_pools(pid, ask["rows"], ask["excluded"], cost.restricted_x_mask)
-	for pool: ManaPool in ask["pools"]:
-		if pool.can_pay(cost, extra, usage, payer.mana_substitutions, wild):
-			return true
-	return false
-
-
-## The most source combinations [method _x_tapped_out_pools] walks.
-const MAX_X_POOLS := 729
-
-
-## THE POOL AS IT WOULD STAND WITH EVERY SOURCE OF [param rows] TAPPED — one
-## [ManaPool] for each way the sources that make one colour or another
-## (a dual land, a Fellwar Stone) could be tapped, holding the mana the taps
-## really MAKE ([method ManaPlanner.sources] with `as_made`, priced), not
-## what the seat's wider spending lets a plan count it as. What [method
-## _x_is_payable] asks [method ManaPool.can_pay] of when part of a bill may
-## be paid only in certain colours ([member ManaCost.restricted_x_mask]): the
-## pool spends that share in those colours alone, whatever a North Star
-## charge, Sunglasses of Urza or Celestial Dawn let other mana pay as.
-##
-## Mana a source makes only by spending mana or counters of its own (a
-## converter, a counter-fuelled ability) is left out: a floor, never more
-## than the taps make. Past [constant MAX_X_POOLS] combinations each source
-## is tapped for a colour of [param mask] when it has one, else its first.
-func _x_tapped_out_pools(pid: int, rows: Array, excluded: Dictionary, mask: int) -> Array:
-	var allowed := {}
-	for s in rows:
-		if s[0] != null:
-			allowed["%s|%d" % [ManaPlanner.source_key(s), int(s[1])]] = true
-	var groups := {}
-	var order: Array = []
-	for s in _priced_rows(pid, ManaPlanner.sources(self, pid, excluded, true, -1, false, true)):
-		if s[0] == null:
-			continue   # floating: in the pool already
-		if s.size() > 8 and (s[8] as Dictionary).get("cost") != null:
-			continue
-		var key := ManaPlanner.source_key(s)
-		if not allowed.has("%s|%d" % [key, int(s[1])]):
-			continue
-		if not groups.has(key):
-			groups[key] = []
-			order.append(key)
-		(groups[key] as Array).append(s)
-	var combos := 1
-	for key in order:
-		combos *= (groups[key] as Array).size()
-		if combos > MAX_X_POOLS:
-			break
-	var picks: Array = []   # each: one row per source
-	if combos > MAX_X_POOLS:
-		var one: Array = []
-		for key in order:
-			var options: Array = groups[key]
-			var best: Array = options[0]
-			for option: Array in options:
-				if (int(ManaPlanner._row_outputs(option)[0][0]) & mask) != 0:
-					best = option
-					break
-			one.append(best)
-		picks.append(one)
-	else:
-		for combo in combos:
-			var rest := combo
-			var one: Array = []
-			for key in order:
-				var options: Array = groups[key]
-				one.append(options[rest % options.size()])
-				rest /= options.size()
-			picks.append(one)
-	var floating := players[pid].mana_pool
-	var pools: Array = []
-	for one: Array in picks:
-		var pool := ManaPool.new()
-		pool._mana = floating._mana.duplicate()
-		pool._restricted = floating._restricted.duplicate(true)
-		pool.spend_as_any = floating.spend_as_any
-		pool.colorless_only = floating.colorless_only
-		for row: Array in one:
-			for output in ManaPlanner._row_outputs(row):
-				if int(output[1]) <= 0:
-					continue
-				if String(output[2]) == "":
-					pool.add(int(output[0]), int(output[1]))
-				else:
-					pool.add_restricted(int(output[0]), int(output[1]), String(output[2]))
-		pools.append(pool)
-	return pools
+	return not ManaPlanner.plan_from(ask["rows"], cost, extra, usage).is_empty()
 
 
 ## The source rows [param rows] ([method ManaPlanner.sources]' list) with
@@ -13123,6 +13041,10 @@ func _spell_payment_base(pid: int, data: CardData, x_value := 0,
 		surcharge += data.extra_cost_per_target * maxi(target_count - 1, 0)
 	if data.extra_target_color_mask != 0:
 		total_cost = total_cost.plus_colored(data.extra_target_color_mask, maxi(target_count - 1, 0))
+		# "As an additional cost to cast this spell, you may pay {1}{R}
+		# and/or {1}{G}" (Primitive Justice): no part of the mana cost, so a
+		# North Star charge does not pay it (campaign 2026-12-15b).
+		total_cost.restricted_x_additional = true
 	return {
 		"cost": total_cost,
 		"extra": x_paid + surcharge,
@@ -23689,3 +23611,226 @@ func sacrifice_clause_pending(inst: CardInstance) -> bool:
 			return true
 	return false
 # --- end campaign 2026-10-13 f-sac ---
+
+# --- campaign 2026-12-15b: the Try out doors ---
+## THE TRY OUT DOORS (`[QoL]`, ours): the Territory menu's `Try out` block
+## ([DuelTryMenu]) changes a running duel by hand — a named card into play or
+## into a hand, a draw, a life total, mana, an untap, the duel's end — in a
+## Test hands duel and, with the Duel Screen Options row on, in a free-play
+## duel of one person against the computer. `[1997]` had the same thing as
+## a developers' menu the shipped program kept locked (`Put a specific card
+## IN PLAY (your/oppon's territory)`, `Put a specific card into your/oppon's
+## HAND`, `DRAW a card into your/oppon's hand`, a prompt `Set player lives
+## to:`, `Win`, `Tie (draw)`).
+##
+## EACH ENTRY IS ONE DOOR HERE, "" or a refusal with nothing changed (rule
+## 3), and each changes the game as a real change would: its `Try out:` line
+## in the log, then the helpers every effect uses (so the events go out and
+## the listeners hear them), then [method _try_out_settle] — the state-based
+## check, a human seat's held trigger targets, the state for the table.
+##
+## WHEN ([method try_out_refusal]): only in a duel that has begun and is not
+## over, with nothing under way — no held question or declaration, no
+## resolution or half-announced cast, and NEVER INSIDE A SEARCH: the doors
+## refuse while the search journal ([member undo_log]) is open or a probe
+## runs, so nothing here is journaled and nothing here needs undoing. The
+## screen waits for the computer's thinking to end before it calls one.
+## WHERE is the screen's to say ([method DuelTryMenu.table_refusal]: never at
+## a network table, never in a duel that counts for anything).
+##
+## A CARD COMES FROM OUTSIDE THE GAME, as Ring of Ma'rûf's does ([method
+## put_new_card_into_hand]): new, owned by the seat, written into its cards.
+## INTO PLAY IT ARRIVES AS A CARD DOES ([method _put_on_battlefield]): it is
+## summoning sick, its "enters with" counters are on it, what radiates on
+## arrivals applies (Kismet), and its enters-the-battlefield abilities
+## trigger and go on the stack — the player who had priority keeps it and
+## may answer them. THE SIMPLEST HONEST RULE FOR WHAT CANNOT SIMPLY ARRIVE
+## ([method try_out_play_refusal]): a card that is not a permanent, an Aura
+## (it would arrive enchanting nothing), and a card that chooses, copies or
+## pays as it enters (Clone, Mox Diamond: outside a resolution the engine
+## would answer for the player) are refused with "put it into the hand and
+## cast it" — which the same menu and `Add mana` make two clicks.
+##
+## SET LIFE SETS THE NUMBER: not a gain and not a loss, so nothing that
+## watches either hears it (as a Test hands position's life totals).
+
+## The reason a duel ended by `Win`, `Lose` or `Tie (draw)` gives the log.
+const TRY_OUT_REASON := "try out"
+## The life totals `Set life...` takes.
+const TRY_OUT_LIFE_MAX := 999
+## The mana `Add mana` gives, and the log's word for each.
+const TRY_OUT_MANA := {
+	Mtg.ManaColor.W: "white", Mtg.ManaColor.U: "blue", Mtg.ManaColor.B: "black",
+	Mtg.ManaColor.R: "red", Mtg.ManaColor.G: "green", Mtg.ManaColor.C: "colorless",
+}
+
+
+## Why no Try out door may act now; "" when one may. See the block above.
+func try_out_refusal() -> String:
+	if players.size() != 2 or turn_number < 1 or mulligan_open:
+		return "the duel has not begun"
+	if game_over:
+		return "the duel is already over"
+	if undo_log != null or _probing:
+		return "the computer is thinking"
+	var busy := _act_precheck(0)
+	if busy != "":
+		return busy
+	if awaiting_damage_prevention:
+		return "waiting for damage prevention to be answered"
+	if awaiting_regeneration:
+		return "waiting for regeneration to be answered"
+	if _resolving_item != null or _resolving_source != "" or _turn_source != "" \
+			or _stack_frozen or _announcing != -1 or is_paying_cost():
+		return "wait until this has resolved"
+	return ""
+
+
+## [method try_out_refusal], then the seat.
+func _try_out_seat_refusal(pid: int) -> String:
+	var refused := try_out_refusal()
+	if refused != "":
+		return refused
+	return "" if pid >= 0 and pid < players.size() else "no such player"
+
+
+## Why [param card_name] cannot be put straight into play; "" when it can
+## (the block above: "what cannot simply arrive"). The picker greys these.
+func try_out_play_refusal(card_name: String) -> String:
+	var data := _known_card(card_name)
+	if data == null:
+		return "no such card"
+	if not data.is_permanent_type():
+		return "%s is not a permanent: put it into the hand and cast it" % data.card_name
+	if data.is_aura():
+		return "%s is an Aura: put it into the hand and cast it" % data.card_name
+	if data.as_enters.is_valid() or not data.enters_as_copy.is_empty() \
+			or data.entry_payment.is_valid():
+		return "%s makes a choice as it enters: put it into the hand and cast it" % data.card_name
+	return ""
+
+
+## A NEW CARD named [param card_name] onto [param pid]'s battlefield, arriving
+## as a card does.
+func try_out_put_into_play(pid: int, card_name: String) -> String:
+	var refused := _try_out_seat_refusal(pid)
+	if refused == "":
+		refused = try_out_play_refusal(card_name)
+	if refused != "":
+		return refused
+	var data := _known_card(card_name)
+	var inst := CardInstance.new(data, _next_instance_id, pid)
+	# What bars the arrival (Worms of the Earth, a card's own entry
+	# condition) is asked BEFORE the card exists in the game: a refused
+	# arrival is put back where it came from, and this one came from nowhere.
+	var barred := entry_refused(inst, pid)
+	if barred != "":
+		return barred
+	_next_instance_id += 1
+	_instances[inst.id] = inst
+	players[pid].deck_names.append(data.card_name)
+	log_line("Try out: %s is put into play on %s's side." % [data.card_name,
+		players[pid].player_name])
+	_put_on_battlefield(inst, pid)
+	_try_out_settle()
+	return ""
+
+
+## A NEW CARD named [param card_name] into [param pid]'s hand. The line names
+## the card whoever's hand it is: the person at the table chose it.
+func try_out_put_into_hand(pid: int, card_name: String) -> String:
+	var refused := _try_out_seat_refusal(pid)
+	if refused != "":
+		return refused
+	if _known_card(card_name) == null:
+		return "no such card"
+	log_line("Try out: %s is put into %s's hand." % [_known_card(card_name).card_name,
+		players[pid].player_name])
+	put_new_card_into_hand(pid, card_name)
+	_try_out_settle()
+	return ""
+
+
+## [param pid] draws a card — a draw like any other: what replaces draws
+## applies, what watches them hears it, an empty library loses.
+func try_out_draw(pid: int) -> String:
+	var refused := _try_out_seat_refusal(pid)
+	if refused != "":
+		return refused
+	log_line("Try out: %s draws a card." % players[pid].player_name)
+	draw_cards(pid, 1)
+	_try_out_settle()
+	return ""
+
+
+## [param pid]'s life total becomes [param life] (1 to
+## [constant TRY_OUT_LIFE_MAX]; `Win` and `Lose` end the duel).
+func try_out_set_life(pid: int, life: int) -> String:
+	var refused := _try_out_seat_refusal(pid)
+	if refused != "":
+		return refused
+	if life < 1 or life > TRY_OUT_LIFE_MAX:
+		return "a life total from 1 to %d" % TRY_OUT_LIFE_MAX
+	log_line("Try out: %s's life is set to %d." % [players[pid].player_name, life])
+	_rec(players[pid], &"life")
+	players[pid].life = life
+	_refresh_after_life_change()
+	_try_out_settle()
+	return ""
+
+
+## One mana of [param color] (a [constant TRY_OUT_MANA] key) into
+## [param pid]'s pool, which empties when pools do.
+func try_out_add_mana(pid: int, color: int) -> String:
+	var refused := _try_out_seat_refusal(pid)
+	if refused != "":
+		return refused
+	if not TRY_OUT_MANA.has(color):
+		return "no such mana"
+	log_line("Try out: %s gets one %s mana." % [players[pid].player_name,
+		String(TRY_OUT_MANA[color])])
+	players[pid].mana_pool.add(color, 1)
+	_try_out_settle()
+	return ""
+
+
+## Every tapped permanent [param pid] controls untaps, as by an effect.
+func try_out_untap_all(pid: int) -> String:
+	var refused := _try_out_seat_refusal(pid)
+	if refused != "":
+		return refused
+	log_line("Try out: %s's cards untap." % players[pid].player_name)
+	for inst in players[pid].battlefield.duplicate():
+		if inst.tapped:
+			untap_permanent(inst)
+	_try_out_settle()
+	return ""
+
+
+## The duel ends now: [param winner] wins (0 or 1), or -1 for a draw —
+## through the engine's own loss and draw, so everything after a duel's end
+## runs as after any other.
+func try_out_end(winner_id: int) -> String:
+	var refused := try_out_refusal()
+	if refused != "":
+		return refused
+	if winner_id < -1 or winner_id >= players.size():
+		return "no such player"
+	log_line("Try out: the duel is ended.")
+	if winner_id < 0:
+		draw_game(TRY_OUT_REASON)
+	else:
+		_lose(opponent_of(winner_id), TRY_OUT_REASON)
+	return ""
+
+
+## After a door: the continuous effects, then what happens whenever a player
+## would receive priority ([method _resume_priority]) — the state-based
+## check, a human seat's held trigger targets, the state for the table. The
+## player who had priority keeps it, and every pass so far is forgotten.
+func _try_out_settle() -> void:
+	if game_over:
+		return
+	recalculate()
+	_resume_priority(priority_player)
+# --- end the Try out doors ---

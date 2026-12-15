@@ -520,7 +520,10 @@ A mini-menu opens where you clicked; s30's centred full-screen chooser is
      engine's own (`spell_payment`, `ability_payment`), a charged counter
      source counts its counters, a bill that comes to nothing is paid, and
      a share of X only certain colors may pay is judged by the pool that
-     will pay it. The X window only; `tests/unit/test_c1215_px_x_bound.gd`.
+     will pay it (since the follow-up round of the same day the pool pays
+     that share as the cards say, and the bound is the pool's own test,
+     then the plan: `tests/cards/test_c1215b_fpool_spend_as.gd`). The X
+     window only; `tests/unit/test_c1215_px_x_bound.gd`.
 
 ### The design
 
@@ -1773,5 +1776,5 @@ pattern (stage the exact board, capture, tear down).
 | **2.8** end-of-duel | **Close as done**; move the "next draw" remainder to §6.4 | Landed on the twenty-eighth pass |
 | **2.10** ⟷ **§6.15** | **Merge** | Both are `@CUECARD_SMALLCARD`; §6.15 lists four missing states, 2.10 lists the borders — one component, one pass |
 | **2.14** graveyard hover | **Blocked on §1.2** | Graveyards are not interactive; the hover comes free once they are |
-| — | **New item: the hand's revolving scroll** `[1997]`, S, UI | Manual p.114; our ▲/▼ collapse instead of scrolling. Re-frames §3.6. **BUILT 2026-12-15**: a hand larger than fits above the foot of the screen is listed as many as fit and the arrows turn the list; a hand that fits keeps the fold (`StackHand.room_for`, `turn`; `docs/duel-todo.md` §3.6) |
+| — | **New item: the hand's revolving scroll** `[1997]`, S, UI | Manual p.114; our ▲/▼ collapse instead of scrolling. Re-frames §3.6. **BUILT 2026-12-15**: a hand larger than fits above the foot of the screen is listed as many as fit and the arrows turn the list; a hand that fits keeps the fold (`StackHand.room_for`, `turn`; `docs/duel-todo.md` §3.6). Changed the same day on the owner's pick: the list stops at its two ends under a slim scrollbar (`StackHand.scroll`; `turn` is gone), a `[QoL]` departure from 1997's revolving scroll |
 | — | **New item: the Showcase must show printed P/T** `[1997]`, S, UI | Manual p.114/p.118; folded into 2.9 above, but it is a fidelity *defect*, not a feature |

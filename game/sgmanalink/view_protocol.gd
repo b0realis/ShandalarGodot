@@ -116,8 +116,24 @@ static func room(value: Variant) -> bool:
 		or not game(value.game) or not SgProtocol.names(value.deck_names, 2) or value.deck_names.size() != 2 \
 		or not deck(value.deck):
 		return false
+	# Protocol 39: a look is the view's own seat's and nobody else's.
+	if not own_looks(value.game, int(value.seat)): return false
 	return value.game.is_empty() or value.game.mode != "damage" or value.game.actor != value.seat \
 		or not value.game.damage_request.is_empty()
+
+
+## THE CONTROLLER'S LOOK IS ITS OWN (protocol 39, CR 708.5): in a view made
+## for [param seat], every card that carries a `look` is one that seat
+## controls. [param view] has passed [method game], which keeps a look on
+## the table and on its controller's side ([method linked_cards]); the
+## room names the seat the view is for.
+static func own_looks(view: Dictionary, seat: int) -> bool:
+	if view.is_empty(): return true
+	for player in view.players:
+		for zone in ["battlefield", "phased_out"]:
+			for card in player[zone]:
+				if card.has("look") and int(card.controller) != seat: return false
+	return true
 
 
 ## A face's live activated abilities: a cost string and a regeneration
@@ -139,7 +155,7 @@ static func cards(value: Variant) -> bool:
 			"power", "toughness", "print_power", "print_toughness", "tapped", "sick", "damage",
 			"attacking", "blocking", "playable",
 			"creature", "owner", "controller", "masked", "types", "colors", "keywords", "subtypes", "counters",
-			"protection", "landwalk", "rampage", "prevention", "regeneration", "chosen", "shield", "attached", "abilities", "actions", "exile_playable", "zone_playable", "text_effects", "warded", "effects"] + (["printing"] if card.has("printing") else [])) \
+			"protection", "landwalk", "rampage", "prevention", "regeneration", "chosen", "shield", "attached", "abilities", "actions", "exile_playable", "zone_playable", "text_effects", "warded", "effects"] + (["printing"] if card.has("printing") else []) + (["look"] if card.has("look") else [])) \
 			or not SgProtocol.short_text(card.id, 16) or not card_name(card.name) \
 			or not text(card.rules, 4096) \
 			or not text(card.shield, 128) \
@@ -156,6 +172,11 @@ static func cards(value: Variant) -> bool:
 		for key in ["land", "tapped", "sick", "attacking", "playable", "creature", "masked", "exile_playable", "zone_playable", "warded"]:
 			if not card[key] is bool:
 				return false
+		# THE CONTROLLER'S LOOK (protocol 39, CR 708.5): the name of a
+		# face-down card, so only a masked row may carry one, and a card
+		# name as `name` is one. Where it may lie and whose it may be:
+		# [method linked_cards], [method own_looks].
+		if card.has("look") and (not card.masked or not card_name(card.look)): return false
 		# A zone permission (protocol 31) names a card its seat can see.
 		if card.masked and card.zone_playable: return false
 		# A masked face carries no ward: the board badges nothing on a
@@ -341,6 +362,13 @@ static func linked_cards(value: Dictionary) -> bool:
 		objects[row.id] = true
 	for id in objects:
 		if index.has(id): return false
+	# Protocol 39: a look rides a PERMANENT (phased out too), in the list of
+	# the seat that controls it — never a card of a hand, a pile or the
+	# stack alone.
+	for entry in index.values():
+		if not entry.card.has("look"): continue
+		var side := str(int(entry.card.controller))
+		if entry.zone != "battlefield/" + side and entry.zone != "phased_out/" + side: return false
 	for row in value.presentation.cards:
 		if not index.has(row.id): return false
 	for entry in index.values():

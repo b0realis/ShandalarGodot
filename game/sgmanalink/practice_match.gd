@@ -363,6 +363,10 @@ func _cards(pid: int, list: Array) -> Array:
 			# top under Temporal Aperture (MtgGame.can_play_from_zone). The
 			# permission, not the moment: `playable` says whether now.
 			"zone_playable": false if masked else game.can_play_from_zone(pid, card)})
+		# THE CONTROLLER'S LOOK (protocol 39, CR 708.5): only this row, in
+		# this seat's view, names the card under the mask ([method _look]).
+		var look := _look(pid, card)
+		if look != "": out.back()["look"] = look
 		if masked and card.zone != Mtg.Zone.BATTLEFIELD:
 			var hidden: Dictionary = out.back()
 			hidden.name = "Face-down card"
@@ -373,6 +377,26 @@ func _cards(pid: int, list: Array) -> Array:
 			hidden.land = false
 			hidden.creature = false
 	return out
+
+
+## THE CONTROLLER'S LOOK (protocol 39; CR 708.5: "You may look at ...
+## face-down permanents you control at any time"): the name of [param card]
+## for seat [param pid]'s view, or "" — a face-down PERMANENT (phased out
+## too: CR 702.26 is no zone change) that [param pid] controls now, whoever
+## owns it, as the local screen has it ([method DuelScreen
+## ._controller_may_look]). The name is all that crosses: the seat's own
+## catalogue supplies the card, and its table keeps the card back. Every
+## other seat's row of the same card is the nameless face it always was:
+## the name under a mask is written to a view here and in that same seat's
+## own labels ([method SgDuelActions.card_words]), nowhere else. A name
+## the wire's check would refuse is not sent ([method SgViewProtocol
+## .card_name]): a refused view cuts the seat off.
+func _look(pid: int, card: CardInstance) -> String:
+	if card == null or not card.face_down or card.zone != Mtg.Zone.BATTLEFIELD \
+			or card.controller_id != pid or card.data == null:
+		return ""
+	var known := card.data.card_name
+	return known if SgViewProtocol.card_name(known) else ""
 
 
 ## PROTECTION FROM ARTIFACTS, as the board's badge asks it: the two

@@ -15,10 +15,21 @@ extends RefCounted
 ## Colored requirement counts, keyed by Mtg.Color flag. Never mutated after
 ## parse.
 var colored: Dictionary = {}
-## Soul Burn's X: actual mana types, NOT hybrid symbols or "as though"
-## color permissions. The printed cost remains unchanged.
+## A SHARE OF THE COST ONLY CERTAIN COLOURS MAY PAY — Soul Burn's "Spend
+## only black and/or red mana on X", Primitive Justice's "{1}{R} and/or
+## {1}{G}" a target: [member restricted_x_amount] mana of the colours in
+## [member restricted_x_mask]. Not hybrid symbols: the printed cost remains
+## unchanged. Mana the payer may spend AS THOUGH it were one of those
+## colours pays it too (Sunglasses of Urza, Celestial Dawn, a North Star
+## charge — [method ManaPool.can_pay]), and what the mana really was stays
+## what the payment records (CR 609.4b).
 var restricted_x_mask := 0
 var restricted_x_amount := 0
+## The share above is an ADDITIONAL cost (Primitive Justice's), no part of
+## the mana cost (Soul Burn's X is): North Star's charge — "to pay that
+## spell's mana cost. (Additional costs are still paid normally.)" — does
+## not reach it. Set by [method MtgGame.spell_payment].
+var restricted_x_additional := false
 
 ## Generic portion of the cost (the number in {2} etc.). Payable by any mana.
 var generic: int = 0
@@ -88,6 +99,7 @@ func minus_generic(n: int) -> ManaCost:
 	out.text = text
 	out.restricted_x_mask = restricted_x_mask
 	out.restricted_x_amount = restricted_x_amount
+	out.restricted_x_additional = restricted_x_additional
 	for c in colored:
 		out.colored[c] = colored[c]
 	if out.generic != generic:
@@ -120,6 +132,7 @@ func plus_colored(color: int, n: int) -> ManaCost:
 	out.text = text
 	out.restricted_x_mask = restricted_x_mask
 	out.restricted_x_amount = restricted_x_amount
+	out.restricted_x_additional = restricted_x_additional
 	for c in colored:
 		out.colored[c] = colored[c]
 	if n > 0 and (color & (color - 1)) != 0:

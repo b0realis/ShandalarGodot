@@ -88,7 +88,7 @@ func test_a_rules_fork_written_as_a_word() -> void:
 func test_text_and_positions_of_the_wrong_kind_are_the_defaults() -> void:
 	_boot_with("hand_style=2\nhand_stack_pos=5\nopp_hand_stack_pos=Vector2i(10, 20)")
 	assert_eq(Settings.hand_style(), "stack")
-	assert_eq(Settings.hand_stack_pos(), Vector2(1062, 412))
+	assert_eq(Settings.hand_stack_pos(), Vector2(1120, 412))   # the hand window's home (2026-12-15)
 	assert_eq(Settings.opp_hand_stack_pos(), Vector2(10, 20), "whole-number position, read as one")
 
 

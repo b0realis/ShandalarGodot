@@ -42,10 +42,12 @@ var _restricted: Dictionary = {}
 ## THE SEAT'S SPENDING RULE (Celestial Dawn: "You may spend white mana as
 ## though it were mana of any color. You may spend other mana only as
 ## though it were colorless mana."), as two Mtg.ManaColor masks: mana of a
-## colour in [member spend_as_any] may pay a coloured pip of ANY colour;
-## mana of a colour in [member colorless_only] may pay only GENERIC mana
-## (and a {C} pip) — never a coloured pip, not even its own, and never a
-## restricted "X of these colours" share. DERIVED: reset to 0 by every
+## colour in [member spend_as_any] may pay a coloured pip of ANY colour,
+## and so a share only certain colours may pay (Soul Burn's X — [method
+## _share_payers]); mana of a colour in [member colorless_only] may pay
+## only GENERIC mana (and a {C} pip) — never a coloured pip, not even its
+## own, and never a restricted "X of these colours" share. DERIVED: reset
+## to 0 by every
 ## [method ContinuousEffects.recalculate] and rebuilt by the static that
 ## imposes it ([method MtgGame.set_mana_spending_rule]); 0 / 0 is the
 ## ordinary pool. Living on the pool means every payment honours it —
@@ -78,6 +80,51 @@ func _rule_payers(pip: int) -> Array[int]:
 		elif (color & spend_as_any) != 0 and (color & colorless_only) == 0:
 			out.append(color)
 	return out
+
+
+# --- campaign 2026-12-15b fpool: a restricted share, spent "as though" ---
+
+## The key of [method pay]'s record that counts the mana spent on a
+## restricted share ([member ManaCost.restricted_x_mask]) which the seat's
+## spending rule let pay as ANY colour (Celestial Dawn's white): the payer
+## chose which of the share's colours it stood for. Primitive Justice
+## reads it ("for each additional {1}{G} you paid"); the colour keys beside
+## it name what the mana really was, which is all Soul Burn reads.
+const SPENT_AS_ANY := 0
+
+
+## May mana of [param color] be spent as though it were any colour under
+## the seat's spending rule (Celestial Dawn's white)?
+func _spends_as_any(color: int) -> bool:
+	return (color & spend_as_any) != 0 and (color & colorless_only) == 0
+
+
+## THE MANA THAT PAYS A RESTRICTED SHARE "AS THOUGH" it were one of the
+## colours in [param mask], besides those colours themselves — in the order
+## it is spent: the colours [param substitutions] lend to a colour of the
+## mask (Sunglasses of Urza: "You may spend white mana as though it were
+## red mana" pays Soul Burn's black-and/or-red X with white), then the
+## colours the seat's spending rule lets pay any colour (Celestial Dawn:
+## "You may spend white mana as though it were mana of any color"). Mana
+## the rule lets pay only generic lends nothing. CR 609.4b: such an effect
+## "affects only how the player may pay a cost" — a card's "spend only …
+## mana on X" is exactly that — and "doesn't change what mana was actually
+## spent". North Star's charge is not read here: it is [method pay]'s
+## `any_color`.
+func _share_payers(mask: int, substitutions: Array) -> Array[int]:
+	var out: Array[int] = []
+	for sub in substitutions:
+		var from := int(sub["from"])
+		if (int(sub["to"]) & mask) == 0 or out.has(from) or not _pays_own_pip(from):
+			continue
+		out.append(from)
+	if spend_as_any != 0 and (mask & ~Mtg.ManaColor.C) != 0:
+		for color in Mtg.WUBRG:
+			if _spends_as_any(color) and not out.has(color):
+				out.append(color)
+	return out
+
+# --- end campaign 2026-12-15b fpool ---
 
 
 ## Add [param amount] mana of [param color] to the pool.
@@ -168,6 +215,16 @@ func _spendable(usage_keys: Array) -> Dictionary:
 ## [param substitutions] is a list of {"from": color, "to": color} the payer
 ## may apply (Sunglasses of Urza); [param any_color] lets ANY mana pay a
 ## coloured pip (North Star).
+##
+## A SHARE ONLY CERTAIN COLOURS MAY PAY ([member ManaCost.restricted_x_mask]
+## — Soul Burn's X, Primitive Justice's extra targets) is paid by those
+## colours, then by the mana the payer may spend as though it were one of
+## them ([method _share_payers]: [param substitutions], the seat's
+## spending rule). [param any_color] pays it with any mana when it is part
+## of the mana cost, and leaves it as it is when it is an additional cost
+## ([member ManaCost.restricted_x_additional]) — North Star's own words.
+## Until 2026-12-15 the share was paid in its own colours whatever the
+## three cards said, and every Soul Burn they should have paid was refused.
 func can_pay(cost: ManaCost, x_value: int = 0, usage_keys: Array = [],
 		substitutions: Array = [], any_color: bool = false) -> bool:
 	var avail := _spendable(usage_keys)
@@ -176,6 +233,12 @@ func can_pay(cost: ManaCost, x_value: int = 0, usage_keys: Array = [],
 		pool_total += int(avail[c])
 	if any_color and cost.restricted_x_amount == 0:
 		return pool_total >= cost.mana_value() + x_value
+	if any_color and not cost.restricted_x_additional:
+		# The charge reaches the whole mana cost, its restricted X included.
+		var pips := 0
+		for c in cost.colored:
+			pips += int(cost.colored[c])
+		return pool_total >= pips + cost.restricted_x_due(x_value) + maxi(0, cost.generic + x_value)
 	for c in cost.colored:
 		if any_color: break
 		var need: int = int(cost.colored[c])
@@ -208,6 +271,13 @@ func can_pay(cost: ManaCost, x_value: int = 0, usage_keys: Array = [],
 		var take := mini(int(avail[c]), restricted_need)
 		avail[c] = int(avail[c]) - take
 		restricted_need -= take
+	if restricted_need > 0:
+		for payer in _share_payers(cost.restricted_x_mask, substitutions):
+			var lent := mini(int(avail.get(payer, 0)), restricted_need)
+			avail[payer] = int(avail.get(payer, 0)) - lent
+			restricted_need -= lent
+			if restricted_need <= 0:
+				break
 	if restricted_need > 0: return false
 	var leftover := 0
 	for c in avail:
@@ -256,14 +326,33 @@ func pay(cost: ManaCost, x_value: int = 0, usage_keys: Array = [],
 			assert(need == 0, "ManaPool.pay could not cover a colored pip")
 	var restricted_spent := {}
 	var remaining := cost.restricted_x_due(x_value)
+	# North Star's charge reaches a share that is part of the mana cost
+	# (Soul Burn's X), never one that is an additional cost.
+	var charged := any_color and not cost.restricted_x_additional
 	# Auto-payment favors black for Soul Burn's life gain. The player can
 	# float a different legal mixture; only actual mana spent is recorded.
 	for c in RESTRICTED_SPEND_ORDER:
 		if (c & cost.restricted_x_mask) == 0: continue
-		if not _pays_own_pip(c): continue   # only as though colourless
+		if not charged and not _pays_own_pip(c): continue   # only as though colourless
 		var next := _take(c, remaining, usage_keys)
 		if next < remaining: restricted_spent[c] = remaining - next
 		remaining = next
+	if remaining > 0 and charged:
+		# The rest of it with any mana, as though it were one of them: the
+		# record above keeps to the mana that really was (CR 609.4b).
+		generic_due += remaining
+		remaining = 0
+	elif remaining > 0:
+		for payer in _share_payers(cost.restricted_x_mask, substitutions):
+			var next := _take(payer, remaining, usage_keys)
+			if next < remaining:
+				restricted_spent[payer] = int(restricted_spent.get(payer, 0)) + remaining - next
+				if _spends_as_any(payer):
+					restricted_spent[SPENT_AS_ANY] = int(restricted_spent.get(SPENT_AS_ANY, 0)) \
+						+ remaining - next
+			remaining = next
+			if remaining <= 0:
+				break
 	# Generic: restricted mana first (it would be wasted otherwise), then
 	# colorless, then the most abundant color.
 	for key in usage_keys:

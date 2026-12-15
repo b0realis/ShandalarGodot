@@ -65,8 +65,20 @@ func _ready() -> void:
 
 func populate(hand: Array, hidden: bool, click_cb: Callable,
 		highlight_cb: Callable) -> void:
+	# Stand at the seat's corner before the list is measured against the
+	# foot of the screen ([method StackHand.room_for]).
+	_clamp_on_screen()
 	super.populate(hand, hidden, click_cb, highlight_cb)
 	_pile.visible = active and revealed
+	# HOW MANY ROWS THE WINDOW HOLDS WHERE IT STANDS (2026-12-15): the
+	# cards the list shows — a hand that does not fit scrolls, as in any
+	# hand window — or as many backs as fit. It used to take the whole
+	# hand's height, so a seat holding more than fit over the foot of the
+	# screen (eight cards, where the screen stands the window) had a frame
+	# and a stack of backs that ran off it.
+	var rows := 0
+	if active:
+		rows = _listed_fit if revealed else room_for(_count, false)
 	for child in _backs.get_children():
 		_backs.remove_child(child)
 		child.queue_free()
@@ -83,7 +95,7 @@ func populate(hand: Array, hidden: bool, click_cb: Callable,
 			box.border_color = Color(0.07, 0.05, 0.03)
 			box.set_border_width_all(4)
 			box.set_corner_radius_all(5)
-		for i in _count:
+		for i in rows:
 			var back := Panel.new()
 			back.size = MiniCard.SIZE
 			back.add_theme_stylebox_override("panel", box)
@@ -91,7 +103,7 @@ func populate(hand: Array, hidden: bool, click_cb: Callable,
 			back.focus_mode = Control.FOCUS_NONE
 			back.position.y = i * CardPile.OVERLAP
 			_backs.add_child(back)
-		_backs.size = Vector2(CardPile.WIDTH, _pile.pile_height(_count))
+		_backs.size = Vector2(CardPile.WIDTH, _pile.pile_height(rows))
 		_backs.clip_contents = is_collapsed()
 	_title.text = "Player %d (%d)" % [seat + 1, _count]
 	_title_bg.tooltip_text = "%s — %d cards in hand" % [DuelConfig.seat_label(seat), _count]
@@ -106,7 +118,7 @@ func populate(hand: Array, hidden: bool, click_cb: Callable,
 	opponent_button.disabled = not can_interject
 	opponent_button.tooltip_text = "Let the other player respond now. Done returns control." if can_interject \
 		else "Finish the current choice or action before passing control."
-	var height := TITLE_HEIGHT + FOOT + (_pile.pile_height(_count) if active else 0.0)
+	var height := TITLE_HEIGHT + FOOT + _pile.pile_height(rows)
 	if opponent_button.visible:
 		height = maxf(height, opponent_button.position.y + opponent_button.size.y)
 	custom_minimum_size = Vector2(_full_width(), height)

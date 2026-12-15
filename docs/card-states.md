@@ -105,7 +105,7 @@ constants are RATIOS of `MiniCard.SIZE` rather than pixel counts.
 | **Mana stripes** | `06_stripe_one`, `07_stripe_two`, `07b_stripe_lotus` | One diagonal slash per colour the card can tap for. Every colour owns a **fixed slot** along the bar — W U B R G C, left to right, 9px apart — so a card that makes several shows several, each in its own place. Black Lotus wears all five. | Whenever the card has mana abilities. Dimmed under the tap wash when the card is tapped. | `MiniCard._rebuild_stripes`, `stripe_texture` | **1997** — `Manastripes.pic` -> `mana_stripes` (54x126 = six 54x21 cells). The importer records that the original drew this strip on a card's **hand row**; drawing it on the table card too is **ours**, because one widget serves both. |
 | **The ID tag** | `08_id_tag` | The card's unique id for this duel, top-right of the art. *"...toggles the display of each card's unique ID code. This can be useful when you need to determine exactly which of several otherwise identical cards is the target of a specific spell or effect."* (`Duel.hlp`, **Territory**.) | Only while `Show ID tags` (Ctrl+T) is on — off by default. Shown even on a face-down card, which is the whole point of it. | `MiniCard.refresh`, `_id_tag` | **1997 feature** (`@MENU_TERRITORY` entry 18, `@MENU_SMALLCARD` entry 5, `UIStrings.txt:942`); the placement and the lettering are **ours**. |
 | **Hover** | `04_hovered` | The pointer is on this card (or on its row in a pile). The whole widget lifts by a 1.25 multiply. Names outside the hand turn yellow; hand names retain their playability color ([QoL], issue #3). | `hovered`. In a pile the row's holder pushes it down, because the card itself is mouse-transparent there. | `MiniCard._apply_modulate`, `CardPile._on_card_hover` | **Ours** (from the owner's 1997 screenshot). |
-| **The card back** | `05_face_down` | A card whose face is hidden. No name, no art, no tooltip, no stripes, no state overlays — *a card back tells the table nothing about itself* — except that it is TAPPED, a fact about the permanent and not about the card: since 2026-12-15 a tapped face-down permanent turns and wears the dark bar and `(T)` (the rows below). | `MiniCard.face_down`, carried from `CardInstance.face_down` by `DuelScreen._make_card`, `CardPile._make_card` and `GraveyardView._card` (2026-09-04, §5.1). An Illusionary Mask creature and a card exiled face down wear it, **to every seat** (on the table; its controller may look at it in the Showcase since 2026-11-10, §5.1). It is still clickable on the battlefield: a face-down permanent attacks, blocks and is targeted. | `MiniCard._apply_face_down_style` | **1997** — `Cardback.pic` -> `card_back`. |
+| **The card back** | `05_face_down` | A card whose face is hidden. No name, no art, no tooltip, no stripes, no state overlays — *a card back tells the table nothing about itself* — except that it is TAPPED, a fact about the permanent and not about the card: since 2026-12-15 a tapped face-down permanent turns and wears the dark bar and `(T)` (the rows below). | `MiniCard.face_down`, carried from `CardInstance.face_down` by `DuelScreen._make_card`, `CardPile._make_card` and `GraveyardView._card` (2026-09-04, §5.1). An Illusionary Mask creature and a card exiled face down wear it, **to every seat** (on the table; its controller may look at it in the Showcase since 2026-11-10, and at a LAN table since 2026-12-15, §5.1). It is still clickable on the battlefield: a face-down permanent attacks, blocks and is targeted. | `MiniCard._apply_face_down_style` | **1997** — `Cardback.pic` -> `card_back`. |
 
 ### 3.2 Tapped
 
@@ -398,6 +398,34 @@ two-human table, or at an SGManalink table (the referee sends that seat
 no identity). A question lists it as `Name (face down) #id` to its
 controller and `Face-down creature #id` to anyone else.
 
+**Since the follow-up round of 2026-12-15 a LAN seat looks at its own
+too** (the owner: "a LAN seat still can't look at its own face-down
+creature. - implement and fix"), so "or at an SGManalink table" above no
+longer holds. The referee writes one more key on a card row, `look` — the
+card's name — only on the row of a face-down permanent (on the
+battlefield or phased out) in the view of the seat that CONTROLS it
+(protocol 39, `SgPracticeMatch._cards`); the other seat's row is byte for
+byte what it was. The name alone crosses: the seat's own catalogue
+supplies the card, which then stays face down on that seat's copy of the
+table exactly as a local game's face-down card does
+(`SgCardPresentation.look`), so the shared screen behaves as at a local
+table: a card back on the table, the card in the Showcase on hover, on
+the right-press, by `Show full card` and by a click while it is phased
+out (`SgDuelView._controller_may_look`). The seat's own questions and
+target lists word it `Serra Angel (face down) — yours #7`, beside
+`Face-down creature — opponent's #16` for the other seat's
+(`SgDuelActions.target_label`). A seat refuses a `look` on a card that is
+not masked, is off the table, or is another seat's
+(`SgViewProtocol.own_looks`). The leak tests were written first: the
+other seat's views across a duel are searched for the name, the rules
+text, the printed type line and the printing, and compared field for
+field against the same table with another card under the mask
+(`tests/unit/test_c1215b_flan_look_referee.gd`,
+`tests/ui/test_c1215b_flan_look_screen.gd`). Left as it was: a LAN
+seat's journal says `a face-down card` to both seats, where the local
+log names it to its controller; and a LAN question window shows no large
+card for a hovered board line, so there the look is the line's words.
+
 **Two consequences worth knowing.** (a) `refresh()` used to `disabled =
 true` every face-down widget; harmless while nothing set the flag, but a
 masked creature must stay clickable — it attacks, it blocks, it is a
@@ -423,7 +451,9 @@ card means turning it sideways. This indicates to you and your opponent
 that the card effects have been temporarily used up."* — no exception for
 a card back, and no 1997 source we hold shows a tapped face-down card.
 Still open: a LAN seat cannot look at its own face-down creature (the
-paragraph above); that needs a protocol field.
+paragraph above); that needs a protocol field. (Closed the same day, the
+follow-up round: protocol 39's `look` — the paragraph "Since the
+follow-up round" above.)
 
 ### 5.2 The skinned frame threw away `HIGHLIGHT_WIDTH` — **fixed**
 

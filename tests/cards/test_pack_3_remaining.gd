@@ -105,14 +105,28 @@ func test_soul_burn_red_x_does_not_count_the_black_in_base_cost() -> void:
 	assert_eq(g.players[0].life, 20)
 	assert_eq(g.players[1].life, 17)
 
-func test_soul_burn_rejects_green_x_even_with_north_star() -> void:
+func test_soul_burn_rejects_green_x_without_north_star() -> void:
+	var spell := give_hand(0, "Soul Burn")
+	add_mana(0, Mtg.ManaColor.B)
+	add_mana(0, Mtg.ManaColor.G, 5)
+	assert_refused(g.cast_spell(0, spell, [TargetRef.player(1)], 3))
+	assert_eq(g.players[0].mana_pool.total(), 6)
+
+func test_soul_burn_takes_green_for_x_through_north_star() -> void:
+	# "You may spend mana as though it were mana of any type to pay that
+	# spell's mana cost": the X is in the mana cost (2026-12-15; until then
+	# this cast was refused). The life is for black really spent on X: the
+	# charge pays the {B} with green, so the one black is on X.
 	var spell := give_hand(0, "Soul Burn")
 	add_mana(0, Mtg.ManaColor.B)
 	add_mana(0, Mtg.ManaColor.G, 5)
 	g.players[0].any_color_spells = 1
-	assert_refused(g.cast_spell(0, spell, [TargetRef.player(1)], 3))
-	assert_eq(g.players[0].mana_pool.total(), 6)
-	assert_eq(g.players[0].any_color_spells, 1)
+	assert_ok(g.cast_spell(0, spell, [TargetRef.player(1)], 3))
+	assert_eq(g.players[0].mana_pool.total(), 0)
+	assert_eq(g.players[0].any_color_spells, 0)
+	resolve_stack()
+	assert_eq(g.players[1].life, 17)
+	assert_eq(g.players[0].life, 21)
 
 func test_soul_burn_life_is_capped_by_toughness_and_actual_damage() -> void:
 	var bear := put_battlefield(1, "Grizzly Bears")

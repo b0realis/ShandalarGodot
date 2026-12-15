@@ -55,8 +55,12 @@ New or extended engine paths include:
 - Cumulative upkeep with age counters, complete optional payments, mana/life/
   sacrifice costs, restricted upkeep mana and source-incarnation checks.
 - Next-turn cantrips and delayed effects independent of their departed source.
-- Life/X/divided-damage costs, restricted actual B/R spending for Soul Burn,
-  generic-X reductions, actual-spend life gain, and snapshot-safe spell copies.
+- Life/X/divided-damage costs, black-and/or-red spending for Soul Burn's X
+  (since 2026-12-15 mana spent as though it were black or red pays it —
+  white under Sunglasses of Urza or Celestial Dawn, any mana under a North
+  Star charge; the life counts real black; it read "restricted actual B/R
+  spending" before), generic-X reductions, actual-spend life gain, and
+  snapshot-safe spell copies.
 - Drought's additional Swamp costs for printed black symbols, reserving distinct
   resources for ordinary sacrifice/exile costs before payment.
 - Finite repeatable mana abilities (Iceberg), restricted intermediate mana

@@ -57,6 +57,8 @@ another folder. Each duel has its own file; games in a local best-of match
 share a `Match` identifier and have separate `Game` numbers. This prototype
 exports **one duel at a time**, not a combined best-of-match container.
 Test hands and automated test/lab runs do not create player archives.
+A duel in which the Try out menu was used keeps none either: its recording is
+closed and removed at the first use, and its result window offers no Export MPN.
 The game keeps the newest 500 recordings, up to 64 MB: older ones are removed
 when a new recording starts, whole, never cut short; a file you imported or
 named yourself is never removed, and Past Games has **Delete** and **Delete all**.

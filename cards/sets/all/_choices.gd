@@ -220,8 +220,11 @@ class Justice extends DestroyEffect:
 		g.begin_simultaneous()
 		for t in targets: super.resolve(g, s, pid, t, x)
 		# Life is for payments, not successful destruction or surviving targets.
+		# "For each additional {1}{G} you paid": the green spent on it, and
+		# the mana spent as though it were any color (Celestial Dawn's
+		# white), which its payer spent as green (ManaPool.SPENT_AS_ANY).
 		var spent: Dictionary = g.cost_paid("restricted_x_paid", {})
-		g.adjust_life(pid, int(spent.get(Mtg.ManaColor.G, 0)))
+		g.adjust_life(pid, int(spent.get(Mtg.ManaColor.G, 0)) + int(spent.get(ManaPool.SPENT_AS_ANY, 0)))
 		g.end_simultaneous()
 class Paradise extends GainLifeEffect:
 	func _init() -> void: super(3)

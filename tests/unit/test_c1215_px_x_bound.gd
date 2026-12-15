@@ -19,8 +19,9 @@ extends GameTest
 ## The three places the two windows were apart, each with its board: a
 ## charged mana battery counts its counters; a bill that comes to nothing
 ## is paid (Shifting Wall under a Helm of Awakening); Soul Burn's
-## black-or-red X is not offered where the pool will not pay it (a North
-## Star charge, Celestial Dawn).
+## black-or-red X is what the pool pays — which, since the follow-up of
+## 2026-12-15, is what a North Star charge and Celestial Dawn let mana be
+## spent as (tests/cards/test_c1215b_fpool_spend_as.gd holds the table).
 ##
 ## NOT moved, and pinned so: the castable mark (`MtgGame.could_afford`) and
 ## the computer's own count (`ManaPlanner.max_affordable_x`) read a charged
@@ -400,40 +401,38 @@ func test_soul_burn_takes_black_or_red_for_its_x() -> void:
 
 func test_soul_burn_under_a_north_star_charge_offers_what_the_cast_takes() -> void:
 	# THE THIRD PLACE: seven Islands and a charge. A plan counts every Island
-	# as black for the X; the pool pays that share in black or red alone, so
-	# every X of the `(max: 4)` the windows printed was refused.
+	# as black for the X; the pool paid that share in black or red alone, so
+	# every X of the `(max: 4)` the windows printed was refused, and from
+	# 0b6f89d8 the window said 0. The pool pays it now (the X is in the
+	# mana cost the charge pays): 4, and the cast is taken.
 	_packs([3])
 	var build := func() -> Dictionary:
 		_lands(0, "Island", 7)
 		g.players[0].any_color_spells = 1
 		return _to_player(give_hand(0, "Soul Burn"))
-	_check("seven Islands and a North Star charge, Soul Burn", build, 0)
+	_check("seven Islands and a North Star charge, Soul Burn", build, 4)
 
 
-func test_soul_burn_under_a_charge_counts_its_real_black() -> void:
+func test_soul_burn_under_a_charge_beside_real_black() -> void:
+	# Seven mana and a charge: {2}{B} and X = 4, by the plan's own taps.
 	_packs([3])
 	var build := func() -> Dictionary:
 		_lands(0, "Swamp", 3)
 		_lands(0, "Island", 4)
 		g.players[0].any_color_spells = 1
-		# PAID BY HAND: three is what the cast takes with all three Swamps
-		# tapped, which is the window's promise. The auto-tapper's plan
-		# counts an Island as black under the charge and may leave a Swamp
-		# untapped — the planner's widened rows, not this bound's.
-		var made := _to_player(give_hand(0, "Soul Burn"))
-		made["by_hand"] = true
-		return made
-	_check("three Swamps, four Islands and a North Star charge, Soul Burn", build, 3)
+		return _to_player(give_hand(0, "Soul Burn"))
+	_check("three Swamps, four Islands and a North Star charge, Soul Burn", build, 4)
 
 
 func test_soul_burn_under_celestial_dawn() -> void:
+	# Ten Plains by another name: white is spent as though it were black.
 	_packs([3, 8])
 	var build := func() -> Dictionary:
 		for land in ["Plains", "Island", "Swamp", "Mountain", "Forest"]:
 			_lands(0, land, 2)
 		put_battlefield(0, "Celestial Dawn")
 		return _to_player(give_hand(0, "Soul Burn"))
-	_check("two of each basic under your Celestial Dawn, Soul Burn", build, 0)
+	_check("two of each basic under your Celestial Dawn, Soul Burn", build, 7)
 
 
 func test_tolarian_academy() -> void:
@@ -570,19 +569,3 @@ func test_a_plan_without_a_store_is_the_same_plan() -> void:
 	assert_true(is_same(g.counted_plan(0, plan, rows, bill["cost"], int(bill["extra"]), bill["usage"]), plan))
 	var listed := ManaPlanner.sources(g, 0)
 	assert_true(is_same(g.priced_rows(0, listed), listed), "a board without a store prices nothing: the same list")
-
-
-# -------------------------------------------------------- the rows, as made --
-
-func test_as_made_rows_are_not_relisted() -> void:
-	# What `MtgGame.max_x` fills its tapped-out pool from: every row the
-	# colour its tap makes, whatever the seat may spend it as.
-	_lands(0, "Plains", 2)
-	put_battlefield(0, "Sunglasses of Urza")
-	g.players[0].any_color_spells = 1
-	g.recalculate()
-	var plain := ManaPlanner.sources(g, 0, {}, true, -1, false, true)
-	assert_eq(plain.size(), 2, "one row a Plains")
-	for row in plain:
-		assert_eq(int(row[2]), Mtg.ManaColor.W)
-	assert_gt(ManaPlanner.sources(g, 0).size(), 2, "the planning list has them once per colour")

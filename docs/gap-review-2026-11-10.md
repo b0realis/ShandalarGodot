@@ -173,8 +173,11 @@ duels, clean.
 
 ## Still open
 
-- At an SGManalink table a seat cannot look at its own face-down
-  permanent (the referee sends no identity; a protocol change).
+- ~~At an SGManalink table a seat cannot look at its own face-down
+  permanent (the referee sends no identity; a protocol change).~~ Built
+  2026-12-15 (the follow-up round): protocol 39, a card row's `look`,
+  written only in the view of the seat that controls the card
+  (`docs/card-states.md` §5.1).
 - ~~A Clockwork creature wound up in its controller's upkeep stays tapped
   and cannot block; the computer weighs only the attack.~~ Ruled
   2026-11-11, the owner: *"Yes, oldschool!"* — it stays as it is.

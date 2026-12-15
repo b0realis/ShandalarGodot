@@ -92,15 +92,12 @@ extends RefCounted
 ## _widened_spending]) and the floating units' ([method _widened_floating]);
 ## on by default, so the castable highlight, the auto-cast, the computer and
 ## the engine's own payments ([method MtgGame._payment_rows], Word of
-## Command's lands) all see it. Off, the plain list.
-##
-## [param as_made] — every row as the mana its tap MAKES: neither the wider
-## spending above nor the seat's spending rule (Celestial Dawn, [method
-## _under_spending_rule]) relists it. Off for every plan; on for the one
-## reader that fills a pool with what the taps would leave floating and asks
-## the pool ([method MtgGame.max_x], campaign 2026-12-15).
+## Command's lands) all see it. Off, the plain list. The seat's SPENDING
+## RULE (Celestial Dawn) is no part of this: it binds every payment, so
+## every reader's rows are listed under it ([method _under_spending_rule],
+## [method _widened_floating]).
 static func sources(game: MtgGame, pid: int, excluded: Dictionary = {},
-		mind_pain := true, viewer := -1, widened := true, as_made := false) -> Array:
+		mind_pain := true, viewer := -1, widened := true) -> Array:
 	var out: Array = []   # [inst, index, color, amount, rank, key, pain, holds]
 	# Mana already floating (a resolved Dark Ritual) is a source that costs
 	# nothing to "tap": a null instance the executors skip. Without it the
@@ -220,17 +217,20 @@ static func sources(game: MtgGame, pid: int, excluded: Dictionary = {},
 						for n in ability.produces.size(): row[8].outputs[n][2] = row[5]
 				if not row.is_empty():
 					out.append(row)
-	if not as_made and (pool.spend_as_any != 0 or pool.colorless_only != 0):
+	var ruled := pool.spend_as_any != 0 or pool.colorless_only != 0
+	if ruled:
 		out = _under_spending_rule(out, pool)
-	var widen := widened and not as_made and (viewer < 0 or viewer == pid)
+	var widen := widened and (viewer < 0 or viewer == pid)
 	if widen:
 		out = _widened_spending(game, pid, out)
 	# Sacrifices last, then a tap an Aura punishes, then a source that does
 	# not untap; painful sources after painless; fewer options first; and
 	# last of all, the source that is holding something back.
 	out.sort_custom(cheapest_source_first)
-	if widen:
-		out = _widened_floating(game, pid, out)
+	# The seat's spending rule relists its floating mana for every reader, as
+	# it relists the untapped sources above (campaign 2026-12-15b).
+	if widen or ruled:
+		out = _widened_floating(game, pid, out, widen)
 	return out
 
 
@@ -241,7 +241,9 @@ static func sources(game: MtgGame, pid: int, excluded: Dictionary = {},
 ## dual land is listed once per ability, sharing its instance's key so a
 ## plan still taps it once ([method source_key]). The tap makes what it
 ## always made; the pool's own rule spends it ([method ManaPool.pay]).
-## Floating mana keeps its colour: the pool already answers for it.
+## A floating unit that may pay only generic is listed as {C} here too; one
+## that may pay any colour is listed once per colour after the sort, where
+## the units get the keys that keep them apart ([method _widened_floating]).
 static func _under_spending_rule(src: Array, pool: ManaPool) -> Array:
 	var out: Array = []
 	for s in src:
@@ -274,10 +276,11 @@ static func _under_spending_rule(src: Array, pool: ManaPool) -> Array:
 ## it either. Now an untapped source is listed once more for each colour it
 ## may pay as ([method _spent_as]): a white one as red (its restriction
 ## kept), and while a charge waits every one once per other colour,
-## restricted to SPELLS ("spell", or "spell:" before a key of its own —
-## [method MtgGame.mana_usage_keys] names both), so an ability's or a
-## triggered payment's plan never uses it. Same instance, same [method
-## source_key]: one tap, as a dual land's rows. The tap makes what it
+## restricted to SPELLS ([constant CHARGE_KEY], or "spell:" before a key
+## of its own — [method MtgGame.mana_usage_keys] names both), so an
+## ability's or a triggered payment's plan never uses it. Same instance,
+## same [method source_key]: one tap, as a dual land's rows. The tap makes
+## what it
 ## always made; the payment spends it through the substitution or the
 ## charge ([method ManaPool.can_pay], [method pool_covers]), which pays
 ## whatever such a plan counted — one direction, exact match first — so the
@@ -329,10 +332,22 @@ static func _spent_as(s: Array, subs: Array, wild: bool, pool: ManaPool) -> Arra
 			continue
 		var any_type: Array = s.duplicate()
 		any_type[2] = other
-		any_type[5] = key if key == "spell" or key.begins_with("spell:") \
-			else ("spell" if key == "" else "spell:" + key)
+		any_type[5] = CHARGE_KEY if key == "" or key == "spell" \
+			else (key if key.begins_with("spell:") else "spell:" + key)
 		out.append(any_type)
 	return out
+
+
+## THE RESTRICTION KEY OF A ROW A NORTH STAR CHARGE LISTS (campaign
+## 2026-12-15b): mana counted as a colour it is not, "to pay that spell's
+## mana cost". Every spell's payment names the key ([method
+## MtgGame.mana_usage_keys]), so such a row pays for a spell and for
+## nothing else, as it did under the plain "spell" key it carried until
+## then. Its own key lets a plan leave the charge out where the card does:
+## "(Additional costs are still paid normally.)" — [method
+## _plan_beside_a_charge]. A source restricted to something of its own
+## (Mishra's Workshop: "spell:artifact") keeps that key.
+const CHARGE_KEY := "spell:charge"
 
 
 # --- campaign 2026-12-11 fcpay C2: floating mana, widened ---
@@ -362,22 +377,34 @@ const WIDE_UNIT_BASE := -5000
 ## _owed_after_floating] counts. Mana set aside by a front end
 ## ([method ManaPool.is_aside_key]) pays nothing and is left alone. A seat
 ## with neither card gets [param src] back untouched.
-static func _widened_floating(game: MtgGame, pid: int, src: Array) -> Array:
+##
+## THE SEAT'S SPENDING RULE reaches its floating mana the same way (campaign
+## 2026-12-15b; Celestial Dawn): a floating white is listed once per colour
+## ([method _ruled_as]), so three white floating and two untapped lands pay
+## a Drain Life for X = 3 — until then a floating white paid only white and
+## generic in a plan, and the X window offered less than the cast took. And
+## under a rule EVERY floating unit takes a number of its own: a black unit
+## listed as {C} ([method _under_spending_rule]) shared the plain key of
+## the colorless unit of the same index, and a plan counted the two as one.
+## [param wider] off (another seat's count, the plain list): the rule alone,
+## as for the untapped sources.
+static func _widened_floating(game: MtgGame, pid: int, src: Array, wider := true) -> Array:
 	var player: MtgPlayer = game.players[pid]
-	var subs: Array = player.mana_substitutions
-	var wild := player.any_color_spells > 0
-	if subs.is_empty() and not wild:
-		return src
 	var pool := player.mana_pool
+	var subs: Array = player.mana_substitutions if wider else []
+	var wild := wider and player.any_color_spells > 0
+	var ruled := pool.spend_as_any != 0 or pool.colorless_only != 0
+	if subs.is_empty() and not wild and not ruled:
+		return src
 	var units: Array = []
 	var copies: Array = []
 	var at := 0
 	while at < src.size() and src[at][0] == null:
 		var s: Array = src[at]
 		at += 1
-		var more: Array = [] if s.size() > 8 or ManaPool.is_aside_key(String(s[5])) \
-			else _spent_as(s, subs, wild, pool)
-		if more.is_empty():
+		var plain := s.size() > 8 or ManaPool.is_aside_key(String(s[5]))
+		var more: Array = [] if plain else _ruled_as(s, pool) + _spent_as(s, subs, wild, pool)
+		if more.is_empty() and (plain or not ruled):
 			units.append(s)
 			continue
 		var unit := WIDE_UNIT_BASE - at
@@ -387,9 +414,25 @@ static func _widened_floating(game: MtgGame, pid: int, src: Array) -> Array:
 		for row: Array in more:
 			row[1] = unit
 			copies.append(row)
-	if copies.is_empty():
+	if copies.is_empty() and not ruled:
 		return src
 	return units + copies + src.slice(at)
+
+
+## The rows floating unit [param s] adds under the seat's spending rule:
+## one per other colour when its mana may be spent as though it were mana
+## of any colour (Celestial Dawn's white), its restriction kept.
+static func _ruled_as(s: Array, pool: ManaPool) -> Array:
+	var out: Array = []
+	var color := int(s[2])
+	if not pool._spends_as_any(color):
+		return out
+	for other in Mtg.WUBRG:
+		if other != color:
+			var any_row: Array = s.duplicate()
+			any_row[2] = other
+			out.append(any_row)
+	return out
 
 # --- end campaign 2026-12-11 fcpay C2 ---
 
@@ -798,6 +841,13 @@ static func plan_from(src: Array, cost: ManaCost, x_value: int,
 		var concrete := cost.minus_generic(0)
 		concrete.restricted_x_mask = 0
 		concrete.restricted_x_amount = 0
+		concrete.restricted_x_additional = false
+		if cost.restricted_x_additional and restricted_due > 0 and usage_keys.has(CHARGE_KEY):
+			# An additional cost's share beside a North Star charge.
+			var beside: Variant = _plan_beside_a_charge(src, concrete, palette,
+				restricted_due, maxi(-cost.generic, x_value), usage_keys)
+			if beside is Array:
+				return beside
 		return _plan_restricted(src, concrete, palette, restricted_due,
 			maxi(-cost.generic, x_value), usage_keys)
 	var converts := false
@@ -914,6 +964,99 @@ static func _plan_restricted(src: Array, base: ManaCost, palette: Array[int],
 		if not possible.is_empty():
 			return possible
 	return []
+
+
+# --- campaign 2026-12-15b fpool: an additional cost beside a charge ---
+
+## THE PLAN FOR A COST WHOSE RESTRICTED SHARE IS AN ADDITIONAL COST, WHILE A
+## NORTH STAR CHARGE WAITS (Primitive Justice's second artifact: "{1}{R}
+## and/or {1}{G}"). The charge pays the spell's MANA COST with any mana —
+## "(Additional costs are still paid normally.)" — and the pool spends it so
+## ([method ManaPool.can_pay], [member ManaCost.restricted_x_additional]).
+## The charge's rows ([constant CHARGE_KEY]) list every source as every
+## colour, and the one matching [method _plan_restricted] makes let a blue
+## source pay that share: a plan for a cast the engine then refused, with
+## the lands tapped.
+##
+## So, in the engine's own order: (1) the plan without the charge's rows —
+## a payment that needs no charge spends none ([method
+## MtgGame.cast_spell] asks the plain payment first); (2) the share planned
+## alone from the rows that pay it normally (its own colours, and what
+## Sunglasses of Urza or Celestial Dawn lend), then the rest of the bill —
+## [param base], the mana cost and the generic on top — from every row
+## that is left, the charge's among them. Null when [param src] holds no
+## charge row (the caller's ordinary plan stands), `[]` when nothing pays.
+## A coupled or converting row pays no share here: this may miss such a
+## payment, and never offers one the cast refuses.
+static func _plan_beside_a_charge(src: Array, base: ManaCost, palette: Array[int],
+		due: int, x_value: int, usage_keys: Array) -> Variant:
+	var charged := false
+	var ordinary: Array = []
+	for s in src:
+		if String(s[5]) == CHARGE_KEY:
+			charged = true
+		if s.size() <= 8:
+			ordinary.append(s)
+	if not charged:
+		return null
+	var plain_keys: Array = []
+	for key in usage_keys:
+		if key != CHARGE_KEY:
+			plain_keys.append(key)
+	var uncharged := _plan_restricted(src, base, palette, due, x_value, plain_keys)
+	if not uncharged.is_empty():
+		return uncharged
+	return _plan_share_first(src, ordinary, base, palette, due, x_value, usage_keys,
+		plain_keys, ManaCost.new())
+
+
+## [method _plan_beside_a_charge]'s second step, one mixture of the share's
+## colours at a time (as [method _plan_restricted] walks them): [param share]
+## is the share so far, as pips. With the mixture complete: the share's
+## taps from the rows that pay it normally; then the WHOLE bill planned
+## with what those taps make standing in as mana already floating (spent
+## first, never dropped — so a Forest that makes two under a Mana Flare
+## pays the share and a generic), and every other row behind it. The
+## share's own taps are there whatever the second plan matches to what, so
+## the pool finds the share in mana that pays it and the rest by count.
+static func _plan_share_first(src: Array, ordinary: Array, base: ManaCost,
+		palette: Array[int], due: int, x_value: int, usage_keys: Array,
+		plain_keys: Array, share: ManaCost) -> Array:
+	if palette.size() > 1:
+		var later: Array[int] = palette.slice(1)
+		for take in range(due, -1, -1):
+			var planned := _plan_share_first(src, ordinary, base, later, due - take,
+				x_value, usage_keys, plain_keys, share.plus_colored(palette[0], take))
+			if not planned.is_empty():
+				return planned
+		return []
+	share = share.plus_colored(palette[0], due)
+	var first := _plan_rows(ordinary, share, 0, plain_keys, false)
+	if first.is_empty():
+		return []
+	var used: Dictionary = first[1]
+	var rest: Array = []
+	for key in used:
+		for output in _row_outputs(used[key]):
+			for _unit in int(output[1]):
+				rest.append([null, PICKED_UNIT_BASE + rest.size(), int(output[0]), 1, 0,
+					String(output[2]), 0, 0])
+	for s in src:
+		if not used.has(source_key(s)):
+			rest.append(s)
+	var whole := base
+	for color in share.colored:
+		whole = whole.plus_colored(int(color), int(share.colored[color]))
+	var second := plan_from(rest, whole, x_value, usage_keys)
+	if second.is_empty():
+		return []
+	var out: Array = (first[0] as Array).duplicate()
+	for step in second:
+		if step[0] != null or int(step[1]) < PICKED_UNIT_BASE:
+			out.append(step)
+	return out
+
+# --- end campaign 2026-12-15b fpool ---
 
 
 static func _plan_free_sources(src: Array, cost: ManaCost, x_value: int,

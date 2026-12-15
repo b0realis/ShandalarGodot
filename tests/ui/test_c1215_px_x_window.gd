@@ -13,8 +13,9 @@ extends GutTest
 ##    by the double-click (the fewest counters that pay, unasked);
 ##  * an {X}-only spell under a cost reduction is offered its real X (the
 ##    local window said `(max: 0)`);
-##  * Soul Burn's black-or-red X is not offered where the pool will not pay
-##    it (a North Star charge);
+##  * Soul Burn's black-or-red X is what the pool pays (under a North Star
+##    charge all of it, since the follow-up of 2026-12-15:
+##    tests/ui/test_c1215b_fpool_window.gd plays it through);
 ##  * and what the owner did NOT pick stays as it was: a spell with no X
 ##    beside a charged battery is not marked castable, and a click on it is
 ##    dropped.
@@ -254,10 +255,10 @@ func test_shifting_wall_for_one_is_cast_for_nothing() -> void:
 
 # ------------------------------------------------- Soul Burn's restricted X --
 
-func test_soul_burn_under_a_north_star_charge_offers_no_x_the_cast_refuses() -> void:
-	# Seven Islands and a charge: the charge pays {2}{B}, but the pool pays
-	# the X in black or red alone. The window said `(max: 4)` and every X of
-	# it was refused.
+func test_soul_burn_under_a_north_star_charge_offers_the_x_the_cast_takes() -> void:
+	# Seven Islands and a charge: {2}{B} and X = 4. The window said
+	# `(max: 4)` while the pool refused every X of it, then `(max: 0)`; the
+	# pool pays the X through the charge now, so 4 it is.
 	_packs([3])
 	_lands("Island", 7)
 	screen.game.players[0].any_color_spells = 1
@@ -265,8 +266,8 @@ func test_soul_burn_under_a_north_star_charge_offers_no_x_the_cast_refuses() -> 
 	_main()
 	screen._click_hand_card(spell)
 	assert_not_null(screen._x_dialog)
-	assert_eq(_max(), 0)
-	assert_eq(screen._auto_x_budget(), 0)
+	assert_eq(_max(), 4)
+	assert_eq(screen._auto_x_budget(), 4)
 	screen._on_x_canceled()
 
 

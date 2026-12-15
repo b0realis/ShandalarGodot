@@ -40,15 +40,27 @@ extends Control
 ## and the foot of the screen where it stands ([method room_for]); a hand
 ## larger than that used to run off the screen, the last card — the only
 ## one drawn whole — cut. Now the window lists as many as fit, ending at
-## the hand's newest card, and the arrows turn the list ([method turn]):
-## ▼ sends the top card to the bottom, ▲ brings the bottom card back, and
-## every card can be brought to the last, whole place. The mouse wheel
-## over the window turns it too (a pad's right stick is the wheel), and
-## while there is something to scroll the two arrows are hop targets for
-## a pad's D-pad. The title keeps the whole count.
+## the hand's newest card.
 ##
-## `[QoL]` With a hand that fits there is nothing to scroll, and there the
-## arrows keep the fold s30 gave them: ▲ folds, ▼ unfolds.
+## `[QoL]` THE LIST STOPS AT ITS ENDS AND WEARS A SLIM SCROLLBAR (the
+## owner's pick of 2026-12-15: *"Dont we have scrollbar now?"*, then
+## "slim scrollbar, always"). 1997's window listed eight cards
+## (`Magic.exe` 0x47D2F9, `min(8, cards)`), turned one card a click going
+## round, and showed nothing but the title's count: its arrows were never
+## lit, and a ring has no place a thumb could stand. Ours, for a hand that
+## does not fit: a bar on the frame's right border whose thumb shows where
+## the list stands and how much is off it ([method _dress_scroll]); ▲
+## scrolls toward the hand's first card and ▼ toward its newest, a card a
+## click ([method scroll]); the mouse wheel over the window does the same
+## (a pad's right stick is the wheel), the thumb drags, a click on the
+## track goes a window's worth; and an arrow is LIT only while cards lie
+## off the list that way ([method lit_arrows]). While there is something
+## to scroll the two arrows are hop targets for a pad's D-pad. The title
+## keeps the whole count.
+##
+## `[QoL]` With a hand that fits there is nothing to scroll — no bar, no
+## lit arrow — and there the arrows keep the fold s30 gave them: ▲ folds,
+## ▼ unfolds.
 
 # ---------------------------------------------------------------- geometry --
 # Measured off assets/original/hand_panel_red.png (the 1997 Hand_Red.pic,
@@ -223,7 +235,7 @@ static func bar_label(text: String) -> Label:
 	label.add_theme_constant_override("shadow_outline_size", 2)
 	label.set_anchors_preset(Control.PRESET_FULL_RECT)
 	label.offset_left = ARROW_ZONE + 2.0
-	label.offset_right = -(ARROW_ZONE - 4.0)
+	label.offset_right = -(ARROW_ZONE - 1.0)   # short of the painted ▼ (x 135 of 154)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -271,6 +283,34 @@ static func window_texture(color_name: String) -> Texture2D:
 	return result
 
 
+## The room the bar's words have between the two painted arrows: from
+## just past the ▲ to just short of the ▼.
+const TITLE_ROOM := WIDTH - (ARROW_ZONE + 2.0) - (ARROW_ZONE - 1.0)
+
+
+## The bar's words: the title and the count, and s30's `[+]` while the
+## list is folded. THE MARKER NEVER RUNS INTO THE ▼: with a count of two
+## digits `Your hand (18) [+]` is wider than the room between the arrows,
+## and its last bracket was drawn over the ▼ (seen 2026-12-15). The space
+## before the marker goes first, then its brackets; and the label itself
+## ends short of the arrow ([method bar_label]).
+func _title_text(count: int, folded: bool) -> String:
+	var plain := "%s (%d)" % [title_word, count]
+	if not folded:
+		return plain
+	for mark: String in [" [+]", "[+]", " +"]:
+		if title_width(plain + mark) <= TITLE_ROOM:
+			return plain + mark
+	return plain + "+"
+
+
+## How wide [param text] is drawn on the bar, its dark edge included.
+func title_width(text: String) -> float:
+	var font := _title.get_theme_font("font")
+	return font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1,
+		_title.get_theme_font_size("font_size")).x + 2.0
+
+
 ## Rebuild from the hand (see CardPile.populate for the callbacks).
 func populate(hand: Array, hidden: bool, click_cb: Callable,
 		highlight_cb: Callable) -> void:
@@ -285,13 +325,13 @@ func populate(hand: Array, hidden: bool, click_cb: Callable,
 	var listed: Array = PotentialDrawCards.only_potential_draws(hand) if withheld else hand
 	var listed_hidden := hidden and not withheld
 	# s30's collapsed marker — not on a bar that withholds its list anyway.
-	var suffix := " [+]" if _pile.collapsed and not withheld else ""
-	_title.text = "%s (%d)%s" % [title_word, hand.size(), suffix]
-	listed = _revolved(listed, listed_hidden)   # a full window lists what fits
+	_title.text = _title_text(hand.size(), _pile.collapsed and not withheld)
+	listed = _windowed(listed, listed_hidden)   # a full window lists what fits
 	_pile.populate(listed, listed_hidden, click_cb, highlight_cb)
-	custom_minimum_size = Vector2(WIDTH,
-		TITLE_HEIGHT + _pile.pile_height(listed.size(), listed_hidden) + FOOT)
+	var pile_height := _pile.pile_height(listed.size(), listed_hidden)
+	custom_minimum_size = Vector2(WIDTH, TITLE_HEIGHT + pile_height + FOOT)
 	size = custom_minimum_size
+	_dress_scroll(pile_height)
 	_clamp_on_screen()
 
 
@@ -408,11 +448,11 @@ func _clamp_on_screen() -> void:
 	position.x = clampf(position.x, 0.0, maxf(0.0, view.x - size.x))
 	position.y = clampf(position.y, 0.0, maxf(0.0, view.y - TITLE_HEIGHT))
 
-# ------------------------------------------- the revolving scroll (1997) --
-# See the class doc. The list the window shows is a turn of the hand: as
-# many cards as fit, going round. At rest it ends with the hand's last
-# card, so the card just drawn is the one drawn whole, as in a window that
-# holds its whole hand.
+# ------------------------------------------------- the long hand's scroll --
+# See the class doc. The window lists a run of the hand: as many cards as
+# fit, never going round. At rest it ends with the hand's last card, so the
+# card just drawn is the one drawn whole, as in a window that holds its
+# whole hand.
 
 ## The pad layer's mark for a control its D-pad may hop to — the literal
 ## of `PadControls.TARGET_META` (an autoload's constant is not named from
@@ -421,9 +461,18 @@ const PAD_TARGET := "pad_target"
 ## A hand is listed whole below this many cards wherever the window
 ## stands: a window dragged to the foot of the screen still shows three.
 const LEAST_LISTED := 3
+## The scrollbar's width: it stands on the frame's patterned right border
+## ([constant BORDER] is 11), clear of the cards.
+const BAR_WIDTH := 8.0
+## A lit arrow, and the thumb under the pointer.
+const LIT := Color8(255, 214, 72)
+## The arrows' hints while the window scrolls.
+const HINT_UP := "Scroll up"
+const HINT_DOWN := "Scroll down"
 
-## How far the list is turned from its rest: ▼ adds one, ▲ takes one.
-var _turn := 0
+## How many of the hand's cards lie off the list BELOW its last row. 0 is
+## the rest: the list ends with the hand's newest card.
+var _below := 0
 ## Does the hand hold more than the window lists where it stands?
 var _over_full := false
 ## How many the hand held when it was last listed: a card more is a card
@@ -433,6 +482,12 @@ var _listed_of := 0
 var _listed_fit := 0
 ## The two arrows as the pad's hop targets, over the painted ones.
 var _arrows: Array[Control] = []
+## The scrollbar, made the first time a hand does not fit.
+var _bar: VScrollBar = null
+## Draws the lit arrows over the painted ones.
+var _lights: Control = null
+## The bar's value is being set by the window, not moved by the player.
+var _setting_bar := false
 
 
 ## The row the window may reach down to: the foot of the screen it stands
@@ -457,52 +512,64 @@ func room_for(count: int, hidden: bool) -> int:
 	return fits
 
 
-## The cards the window lists: the hand whole, or — more than fit — a turn
-## of it ([method listed_from]).
-func _revolved(listed: Array, hidden: bool) -> Array:
+## The cards the window lists: the hand whole, or — more than fit — a run
+## of it ([method listed_at]).
+func _windowed(listed: Array, hidden: bool) -> Array:
 	if listed.size() > _listed_of:
-		_turn = 0
+		_below = 0
 	_listed_of = listed.size()
 	_listed_fit = room_for(listed.size(), hidden)
 	_over_full = _listed_fit < listed.size()
 	_mark_arrows()
 	if not _over_full:
-		_turn = 0
+		_below = 0
 		return listed
-	_turn = posmod(_turn, listed.size())
-	return listed_from(listed, _listed_fit, _turn)
+	_below = clampi(_below, 0, listed.size() - _listed_fit)
+	return listed_at(listed, _listed_fit, hidden_above())
 
 
-## [param fits] cards of [param hand] going round it, turned [param by]
-## from the rest — the rest ends on the hand's last card. Pure.
-static func listed_from(hand: Array, fits: int, by: int) -> Array:
-	var out: Array = []
+## [param fits] cards of [param hand] in its own order, the first of them
+## the one with [param above] cards before it. Never past either end.
+## Pure.
+static func listed_at(hand: Array, fits: int, above: int) -> Array:
 	var count := hand.size()
-	if count == 0:
-		return out
-	for i in mini(fits, count):
-		out.append(hand[posmod(count - fits + by + i, count)])
-	return out
+	var shown := clampi(fits, 0, count)
+	var first := clampi(above, 0, count - shown)
+	return hand.slice(first, first + shown)
 
 
-## The scroll, a notch a step: +1 (▼) sends the top card to the bottom of
-## the list, -1 (▲) brings the bottom card back to the top. Nothing when
-## the hand fits.
-func turn(steps: int) -> void:
+## The scroll, a card a step: +1 (▼) toward the hand's newest card, -1
+## (▲) toward its first. It stops at either end. Nothing when the hand
+## fits.
+func scroll(steps: int) -> void:
 	if not _over_full or steps == 0:
 		return
-	_turn += steps
+	var to := clampi(_below - steps, 0, _listed_of - _listed_fit)
+	if to == _below:
+		return
+	_below = to
 	populate(_hand, _hidden, _click_cb, _highlight_cb)
 
 
-## Is the hand larger than the window, so that its arrows scroll?
+## Is the hand larger than the window, so that it scrolls?
 func is_scrolling() -> bool:
 	return _over_full
 
 
-## How far the list is turned from its rest.
-func turned() -> int:
-	return _turn
+## How many cards lie off the list above its first row.
+func hidden_above() -> int:
+	return _listed_of - _listed_fit - _below if _over_full else 0
+
+
+## How many cards lie off the list below its last row (0 at rest).
+func hidden_below() -> int:
+	return _below if _over_full else 0
+
+
+## Which arrows are lit: x is ▲ (1 while cards lie off the list above), y
+## is ▼ (1 while cards lie off it below). Neither when the hand fits.
+func lit_arrows() -> Vector2i:
+	return Vector2i(1 if hidden_above() > 0 else 0, 1 if hidden_below() > 0 else 0)
 
 
 ## The window moved or the screen changed size: list again when a
@@ -515,9 +582,9 @@ func _refit() -> void:
 		populate(_hand, _hidden, _click_cb, _highlight_cb)
 
 
-## THE WHEEL OVER A FULL WINDOW TURNS IT: a notch down is ▼, a notch up ▲.
-## Read before the cards under the pointer (each takes the mouse for its
-## own clicks), and only with the pointer on this window.
+## THE WHEEL OVER A FULL WINDOW SCROLLS IT: a notch down is ▼, a notch up
+## ▲. Read before the cards under the pointer (each takes the mouse for
+## its own clicks), and only with the pointer on this window.
 func _input(event: InputEvent) -> void:
 	if not _over_full or not (event is InputEventMouseButton) or not event.pressed:
 		return
@@ -527,7 +594,7 @@ func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree() or not _pointer_is_here(wheel.position):
 		return
 	get_viewport().set_input_as_handled()
-	turn(1 if wheel.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1)
+	scroll(1 if wheel.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1)
 
 
 ## Is the pointer on this window and on nothing lying over it?
@@ -540,7 +607,7 @@ func _pointer_is_here(at: Vector2) -> bool:
 
 ## While there is something to scroll, the title bar's two ends — the
 ## painted ▲ and ▼ — are the scroll arrows: a control each, over the
-## zones that fold a hand that fits, taking the press for a turn of the
+## zones that fold a hand that fits, taking the press for a step of the
 ## list and marked as the pad's hop targets (a hop lands on one and A
 ## presses it). Put away when the hand fits again.
 func _mark_arrows() -> void:
@@ -553,8 +620,7 @@ func _mark_arrows() -> void:
 			arrow.mouse_filter = Control.MOUSE_FILTER_STOP
 			arrow.gui_input.connect(_on_arrow_input.bind(1 if right else -1))
 			arrow.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-			arrow.tooltip_text = "Send the top card to the bottom" if right \
-				else "Bring the bottom card back to the top"
+			arrow.tooltip_text = HINT_DOWN if right else HINT_UP
 			arrow.set_anchors_preset(Control.PRESET_RIGHT_WIDE if right else Control.PRESET_LEFT_WIDE)
 			arrow.offset_left = -ARROW_ZONE if right else 0.0
 			arrow.offset_right = 0.0 if right else ARROW_ZONE
@@ -569,8 +635,91 @@ func _mark_arrows() -> void:
 
 
 ## A press on a scroll arrow (a mouse button, a finger, the pad's A): one
-## turn its way.
+## step its way.
 func _on_arrow_input(event: InputEvent, steps: int) -> void:
 	if event is InputEventMouseButton and event.pressed \
 			and event.button_index == MOUSE_BUTTON_LEFT:
-		turn(steps)
+		scroll(steps)
+
+
+## The scrollbar and the lit arrows, as the list now stands: the bar on
+## the frame's right border beside a pile [param pile_height] rows tall,
+## its thumb the listed run of the hand; put away, and the arrows left
+## unlit, when the hand fits.
+func _dress_scroll(pile_height: float) -> void:
+	if _over_full and _bar == null:
+		_bar = _make_bar()
+	if _bar != null:
+		_bar.visible = _over_full
+		if _over_full:
+			_bar.position = Vector2(WIDTH - BORDER, TITLE_HEIGHT)
+			_bar.size = Vector2(BAR_WIDTH, pile_height)
+			_setting_bar = true
+			_bar.max_value = _listed_of
+			_bar.page = _listed_fit
+			_bar.value = hidden_above()
+			_setting_bar = false
+	if _over_full and _lights == null:
+		_lights = Control.new()
+		_lights.name = "ArrowLights"
+		_lights.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_lights.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_lights.draw.connect(_draw_lights)
+		_title_bg.add_child(_lights)
+	if _lights != null:
+		_lights.queue_redraw()
+
+
+## The bar: Godot's own vertical scrollbar (its thumb drags, a click on
+## its track goes a page), eight pixels wide and flat — a dark track, a
+## thumb in the 1997 rule's pale stone that lights under the pointer. No
+## skin picture: it looks the same with and without one.
+func _make_bar() -> VScrollBar:
+	var bar := VScrollBar.new()
+	bar.name = "ScrollBar"
+	bar.custom_minimum_size = Vector2(BAR_WIDTH, 0)
+	bar.step = 1.0
+	bar.focus_mode = Control.FOCUS_NONE   # Enter and Space stay the duel's
+	var track := StyleBoxFlat.new()
+	track.bg_color = Color(0.05, 0.04, 0.04, 0.9)
+	bar.add_theme_stylebox_override("scroll", track)
+	bar.add_theme_stylebox_override("scroll_focus", track)
+	for state: Array in [["grabber", Color8(207, 209, 209)], ["grabber_highlight", LIT],
+			["grabber_pressed", LIT]]:
+		var grab := StyleBoxFlat.new()
+		grab.bg_color = state[1]
+		grab.border_color = Color(0.1, 0.09, 0.08)
+		grab.set_border_width_all(1)
+		bar.add_theme_stylebox_override(state[0], grab)
+	bar.value_changed.connect(_on_bar_moved)
+	add_child(bar)
+	return bar
+
+
+## The thumb was dragged, or the track clicked: list from there.
+func _on_bar_moved(value: float) -> void:
+	if _setting_bar or not _over_full:
+		return
+	var to := clampi(_listed_of - _listed_fit - int(roundf(value)), 0, _listed_of - _listed_fit)
+	if to != _below:
+		_below = to
+		populate(_hand, _hidden, _click_cb, _highlight_cb)
+
+
+## A lit arrow over each painted one that has cards its way: ▲ at the
+## bar's left end, ▼ at its right ([method lit_arrows]). A dark edge under
+## the gold keeps it readable on the speckled bar.
+func _draw_lights() -> void:
+	var lit := lit_arrows()
+	var mid := _title_bg.size.y * 0.5
+	for right: bool in [false, true]:
+		if (lit.y if right else lit.x) == 0:
+			continue
+		var x := (_title_bg.size.x - 15.5) if right else 16.0
+		var tip := mid + (7.0 if right else -7.0)
+		var tail := mid - (7.0 if right else -7.0)
+		var back := 5.0 if right else -5.0
+		for ink: Array in [[Color(0.1, 0.08, 0.02), 4.0], [LIT, 2.0]]:
+			_lights.draw_line(Vector2(x, tail), Vector2(x, tip), ink[0], ink[1])
+			_lights.draw_line(Vector2(x - 4.5, tip - back), Vector2(x, tip), ink[0], ink[1])
+			_lights.draw_line(Vector2(x + 4.5, tip - back), Vector2(x, tip), ink[0], ink[1])

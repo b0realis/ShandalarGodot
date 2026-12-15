@@ -181,7 +181,7 @@ cast` left unbuilt as the interrupt window (§6.7). 2026-12-15: the
 duel-screen campaign went through the screen's open items with the owner,
 each shown from the running game before it was built. Built: the block
 check before Done (§3.4), the X bound in the engine (§2.5), the hover
-pause (§2.14), the hand's revolving scroll (§3.6), eight more sound cues
+pause (§2.14), the hand's scroll (§3.6), eight more sound cues
 (§3.8), the Territory menu's `Done` / `Cancel` and double-click and the
 effect cards of `Show invisible effects` (§6.3), the Lich Register and the
 Situation Bar put away under a centre window (§6.5), `Take back mana`
@@ -189,7 +189,18 @@ Situation Bar put away under a centre window (§6.5), `Take back mana`
 coin toss), the life registers' and mana pools' cue cards (§6.15). Not
 built, by the owner's rulings: the Advanced layout (§6.4), a second
 full-card entry on the card menu (§6.12), `Edit deck...` between duels
-(§6.21).) §1 (all six), §2, §3, §4, §6 and §9's Tier 1
+(§6.21). The follow-up round of the same day, over the points that
+campaign left open: Soul Burn's X is paid as the cards say (§2.5); a
+refused attack keeps its lineup at every table and can be mended (§3.4);
+a LAN seat looks at its own face-down card (`docs/card-states.md` §5.1);
+the Try out menu, ours for what 1997 kept as a locked developers' menu
+(§6.3b); blockers final under the 1997 preset are not to be built, on the
+owner's "drop it" (§6.11, §6.20c); a phone held upright is kept on the
+wishlist, not built (§6.3c); the Situation Bar's notices wear an ink of
+their own (§3.10); a long hand scrolls under a slim scrollbar and stops
+at its ends, in place of the revolving scroll built earlier that day,
+and the hand window has a home against the right edge with the land and
+artifact rows beside it (§3.6).) §1 (all six), §2, §3, §4, §6 and §9's Tier 1
 are stamped; §6.8 — the damage-prevention window, the largest 1997 rules
 structure the project lacked — was built the same day as a `RulesOptions`
 fork and measured at scale.
@@ -1006,7 +1017,7 @@ Three things are worth the ink:
 Pinned by `tests/ui/test_spell_flight.gd` (12 tests) and verified in
 motion under `xvfb` — hand slot → chain slot → graveyard plate.
 
-### 2.5 [1997] The ability chooser and the X chooser are bare Godot widgets — DONE (verified 2026-09-01, heading audit); the X bound's home is the engine since 2026-12-15
+### 2.5 [1997] The ability chooser and the X chooser are bare Godot widgets — DONE (verified 2026-09-01, heading audit); the X bound's home is the engine since 2026-12-15, and Soul Burn's X is paid as the cards say
 
 Both are `OriginalDialog`s now (`duel_screen.gd`'s `_x_dialog`
 and the mode chooser), captured by the tour as `shot_dialog_x.png` and
@@ -1054,7 +1065,8 @@ with three counters, Disintegrate: every bound said 2, a real cast takes
 (Shifting Wall under Helm of Awakening: `(max: 0)` locally, 6 at a LAN
 table and in truth); and Soul Burn's X under a North Star charge or
 Celestial Dawn was offered though every cast of it was refused. The first
-two are repaired; for the third the window now offers what the pool pays.
+two are repaired; for the third the window now offers what the pool pays
+(since the follow-up round the pool pays it as the cards say — below).
 The owner's pick was "B: X window only": the castable mark
 (`MtgGame.could_afford`) and the computer's own count
 (`ManaPlanner.max_affordable_x`) are untouched, so a charged battery
@@ -1067,11 +1079,65 @@ Channel's life is not counted in `(max: %d)`: it is paid from the
 territory menu, as before. LEFT OPEN: Soul Burn's X under a North Star
 charge or Celestial Dawn is refused by the pool (`ManaPool.can_pay`)
 though the cards' text ("as though it were mana of any type") would pay
-it — a fault in the pool's payment, not in the bound. Found on the way
+it — a fault in the pool's payment, not in the bound. (CLOSED the same
+day, the follow-up round: the next paragraph.) Found on the way
 and fixed: Power Artifact reduces an {X} ability (Aladdin's Lamp), never
 below one mana. `tests/unit/test_c1215_px_x_bound.gd`,
 `tests/ui/test_c1215_px_x_window.gd`, `tests/ui/test_c1215_px_lan.gd`,
 `tests/cards/test_c1215_px_power_artifact.gd`.
+
+**SOUL BURN'S X IS PAID AS THE CARDS SAY (2026-12-15, the follow-up
+round; the owner: "Soul Burn's X under North Star or Celestial Dawn is
+refused by the mana pool. - fix").** A cost may carry a share only
+certain colors may pay: Soul Burn's X (*"Spend only black and/or red mana
+on X"*) and Primitive Justice's extra targets (*"{1}{R} and/or {1}{G}"*).
+The pool paid that share with mana of exactly those colors and nothing
+else, while the planner read the same boards the other way: with seven
+Islands and a North Star charge every Soul Burn was refused, and the
+computer tapped the seven Islands for a cast the engine refused and
+passed with the mana floating. Sunglasses of Urza were broken the same
+way. The rule is CR 609.4b — spending mana "as though it were" another
+kind changes how a cost may be paid, not the cost and not what was spent
+— and it reads the same under every preset (no rules fork: the 1997
+sources we hold say nothing of these cards together). Card by card, what
+pays the X or the share:
+
+| card | no effect | Sunglasses of Urza (white as red) | a North Star charge | Celestial Dawn |
+|---|---|---|---|---|
+| Soul Burn — X: black and/or red, in the mana cost | B, R | B, R, **W** | **any mana** | **W only** |
+| Primitive Justice — an extra target: {1} and red or green, an additional cost | R, G | R, G, **W** (as {1}{R}: no life) | R, G (the charge does not pay an additional cost) | **W only** (as {1}{G}: 1 life) |
+| Drain Life — X: black | B | B | any mana | W only |
+| Crimson Hellkite — an ability's X: red | R | R, W | R (the charge is for a spell) | W only |
+| Crypt Rats — an ability's X: black | B | B | B (the charge is for a spell) | W only |
+| Goblin Polka Band — {R} a target | R | R, W | R (the charge is for a spell) | W only |
+
+Bold is what the pool refused before. The life counts what was really
+spent: Soul Burn gains for the black spent on X (a charge pays its {B}
+with something else, so all the black goes to X; white or blue spent as
+though black counts nothing), Primitive Justice for each {1}{G} paid,
+with real green or with Celestial Dawn's white, which its payer spends as
+green. The second judge this section's bound had gained to hold it to
+the pool is removed: plan and pool agree, and it had
+become a wrong floor (a Swamp, four Islands and a Celestial Prism read
+`(max: 0)` while a cast at X = 1 is taken). Two faults of the plan under
+Celestial Dawn went with it — a floating white paid only white and
+generic, and two floating units shared one key and were counted once —
+so the window is right with mana already floating too. And the Situation
+Bar's sum while paying now counts the share: a Soul Burn for X = 4 read
+`CASTING: Soul Burn, Tap {2}{B}` and reads `Tap {6}{B}`. The window, the
+LAN referee, the computer and the cast agree on every tested board
+(`ManaPool._share_payers`, `ManaCost.restricted_x_additional`,
+`ManaPlanner.CHARGE_KEY`, `_plan_beside_a_charge`, `MtgGame.max_x`,
+`DuelScreen._paying_prompt`). STILL OPEN: a North Star charge also pays
+the colored symbols of other additional costs (Taste of Paradise's
+repeated {1}{G}); Primitive Justice's automatic payment spends red before
+green and so gains no life where {1}{G} was payable; the computer's own
+count still reads a charged battery as one mana; and the bar shows the
+right amount for Soul Burn's X without naming the X's colors — new
+wording there is the owner's to pick. `tests/unit/test_c1215b_fpool_pool.gd`,
+`tests/cards/test_c1215b_fpool_spend_as.gd`,
+`tests/ai/test_c1215b_fpool_computer.gd`,
+`tests/ui/test_c1215b_fpool_window.gd`, `tests/ui/test_c1215b_fpool_lan.gd`.
 
 ### 2.6 [s30] Pacing is one flat delay, not per-event dwell — DONE (2026-09-01)
 
@@ -1502,7 +1568,7 @@ all s30's, and each one load-bearing:
 Pinned by `tests/ui/test_auto_target.gd` (5 tests, including the Terror
 guard and the one-of-each case).
 
-### 3.4 [s30] Menace pre-flight on Done — BUILT 2026-12-15 as the block check before Done (it stood NOT BUILT, AND DELIBERATELY, from 2026-09-01 until the cards arrived)
+### 3.4 [s30] Menace pre-flight on Done — BUILT 2026-12-15 as the block check before Done (it stood NOT BUILT, AND DELIBERATELY, from 2026-09-01 until the cards arrived); a refused attack keeps its lineup since the same day
 
 Pressing Done with a menace attacker blocked by fewer than two creatures
 should flash `"Menace: must be blocked by 2 or more creatures!"`, drop
@@ -1585,9 +1651,46 @@ whole-declaration refusal — a refused block declaration no longer empties
 the seat's pencilled lineup. Not built, for a ruling: a refused ATTACK
 declaration still empties a LAN seat's attack lineup; under the 1997 rule
 a named attacker cannot be taken back, so a kept, refused lineup could not
-be mended. `tests/unit/test_c1215_pblock_block_check.gd`,
+be mended (built the same day, the follow-up round: the next paragraph).
+`tests/unit/test_c1215_pblock_block_check.gd`,
 `tests/ui/test_c1215_pblock_block_screen.gd`,
 `tests/ui/test_c1215_pblock_lan.gd`.
+
+**A REFUSED ATTACK KEEPS ITS LINEUP, AND CAN BE MENDED (2026-12-15, the
+follow-up round; the owner: "A refused attack still empties a LAN seat's
+attack lineup. - fix").** Two faults, and the second was not a LAN one.
+At a LAN seat the pencilled attackers were thrown away the moment the
+declaration was sent, so the referee's refusal arrived over an empty
+lineup and the redraw wrote `Combat phase: Choose attackers.` over the
+refusal itself. And at a local or hotseat table under the 1997 rule (a
+named attacker is final, `RulesOptions.attackers_revocable` off) a lineup
+refused as a WHOLE — the engine judges the attacker cap of Caverns of
+Despair, an attack cost that cannot be paid, a band, a companion or a
+must-attack rule only on the whole declaration — was kept and could
+never be changed: every Done was refused again, no attacker came back
+(`Grizzly Bears is already attacking — attackers are final.`), Cancel was
+not offered. The 1997 game judged each click alone and never met the
+case. Ours reads: a named attacker is final once it is DECLARED; a
+declaration the engine refused declared nothing (CR 508.1 with CR 728.1),
+so its lineup may be changed. Now, at a local table, a hotseat and a LAN
+seat alike, the lineup stays, the Situation Bar says the refusal in the
+engine's words, and from the refusal until the lineup is declared or
+cleared an attacker can be taken back and Cancel clears the lineup (the
+bar's button, Esc, the Territory menu's `Cancel`), under every preset.
+Under the 1997 rule the bar adds `Attackers may be taken back.`, because
+the same bar said `attackers are final` a moment before; the attack-all
+key needs no second press over a refused lineup. A lineup that was never
+refused is as final as before, and an EMPTY lineup refused (a creature
+must attack) held nothing to mend: the attackers named after it are as
+final as any. A LAN seat's lineup stays until the referee's next view
+leaves the declaration or the refusal comes back over it; the other seat
+sees nothing of it and nothing changed on the wire
+(`DuelScreen._attack_refused`, `_attackers_final`,
+`_attack_refused_words`, `SgDuelView.show_notice`). Set aside: checking
+the whole lineup before Done sends it, as blocks are — there is no such
+engine question for attacks, the costs are part of the declaration, and
+a LAN seat's judge is the referee. `tests/ui/test_c1215b_flan_attack_table.gd`,
+`tests/ui/test_c1215b_flan_attack_lan.gd`.
 
 ### 3.5 [s30] Pending attackers/blockers are not cleared when the step moves under us — DONE (2026-08-31)
 
@@ -1603,7 +1706,7 @@ in it. Pinned by `tests/ui/test_combat_window.gd`.
 Related: `duel.go:1193-1197` drops targeting mode when the card being
 targeted no longer has any legal action.
 
-### 3.6 [1997] Hand collapse has no keyboard or header-click route — DONE (2026-09-01); the revolving scroll 2026-12-15
+### 3.6 [1997] Hand collapse has no keyboard or header-click route — DONE (2026-09-01); the scroll 2026-12-15 (a scrollbar, stopping at the ends), and the window's home
 
 StackHand's ▲/▼ zones do it (`stack_hand.gd:129-156`). s30 also binds
 `H` and a click anywhere on the hand header (`duel.go:1672-1706`), and
@@ -1637,21 +1740,85 @@ because nothing else claims them and the pile has no maximum size to
 scroll past; **the revolving scroll is unbuilt and is not tracked
 anywhere else — it belongs to a future §2 item.**
 
-**THE REVOLVING SCROLL IS BUILT (2026-12-15, the duel-screen campaign;
-always on, the owner's pick).** The window's maximum is what fits between
+**THE SCROLL IS BUILT (2026-12-15, the duel-screen campaign; always on)
+AND STOPS AT ITS ENDS (the owner's pick the same day, the follow-up
+round).** The window's maximum is what fits between
 its title bar and the foot of the screen where it stands
 (`StackHand.room_for`; never fewer than three). A hand larger than that —
 16 or more cards at the default place — used to run past the foot of the
 screen with its last card, the only one drawn whole, cut. Now the window
-lists as many as fit, ending at the hand's newest card, and the 1997
-arrows turn the list (`StackHand.turn`): ▼ sends the top card to the
-bottom, ▲ brings the bottom card back, and every card can be brought to
-the last, whole place. The mouse wheel over the window turns it too, a
-pad's right stick is the wheel, and while there is something to scroll
+lists as many as fit, ending at the hand's newest card, and wears a slim
+scrollbar on its right border (`StackHand._dress_scroll`): ▲ scrolls
+toward the hand's first card and ▼ toward its newest, a card a click
+(`StackHand.scroll`); the mouse wheel over the window does the same, a
+pad's right stick is the wheel, the thumb drags and a click on the track
+goes a window's worth; an arrow is lit only while cards lie off the list
+that way (`StackHand.lit_arrows`; its hint reads `Scroll up` / `Scroll
+down`), and while there is something to scroll
 the two arrows are hop targets for a pad's D-pad. The title keeps the
 whole count, as the help says. A card drawn brings the list back to its
-rest. A hand that fits has nothing to scroll, and there the arrows keep
+rest; a card played leaves it where it was. A hand that fits has nothing
+to scroll — no bar, no lit arrow — and there the arrows keep
 s30's fold. `tests/ui/test_c1215_pwin_bar_and_hand.gd`.
+
+As first built that day the 1997 arrows TURNED the list, going round
+(`StackHand.turn`, gone now): ▼ sent the top card to the bottom and ▲
+brought it back. The owner, shown a hand of 18 that listed 15: "A long
+hand lists 15 of 18 cards with only the title's count saying there are
+more. - show me. Dont we have scrollbar now?", then the pick "C: slim
+scrollbar, always" — no switch. What 1997 really did, read from the duel
+program for this: the window listed EIGHT cards (`min(8, cards)`;
+Manalink later made the 8 a setting), a click in the title strip's left
+or right fifth turned the list one card, wrapping round the hand, with
+no auto-repeat, no mouse wheel and no key; and nothing showed that cards
+were off the list but the title's count — the arrows are part of the
+frame's picture and were never lit or greyed. A ring has no place a
+thumb could stand, so ours stops at its ends: a `[QoL]` departure from
+1997's revolving scroll, by the owner's pick. The same window serves the
+opponent's revealed hand and a hotseat seat's window, which scroll the
+same way; a hotseat seat's window had taken its height from the whole
+hand, so with more cards than fit its frame and its stack of card backs
+ran off the foot of the screen (`HotseatHand.populate`, fixed). A folded
+window's title shortens its mark so the words end before the ▼: `Your
+hand (18) +`, where a one-digit count still reads `Your hand (6) [+]`.
+Not done: the bar is not a pad stop (the arrows are), and its grip is
+not widened for a finger.
+
+**THE WINDOW HAS A HOME, AND THE ROWS END BESIDE IT (2026-12-15, the
+follow-up round; always, the owner's pick).** The owner: "The default
+hand window lies over the land column, which hides the land Take back
+mana acts on. - suggest.", then "A: rows end beside the hand, always".
+The window opened at (1062, 412) on 1280x800 — the owner's screenshots:
+the right side, its title bar just below the seam — and our piles hug the
+right, which is where it stood: from the first land to the last it lay
+over more than half of the land piles, and a Forest tapped by a click
+was wholly hidden. 1997's own was no better (`create_windows` opens it at
+80% of the width and 60% of the height, over two thirds of its land
+column's width, and the table does not avoid it), and 1997 never
+remembered a move: every duel began at the default. Ours: a window that
+was never dragged stands against the right edge of the screen, its title
+bar 12 rows under the seam — (1120, 412) at 1280x800, from the screen's
+real size (`DuelScreen.hand_home`). When a duel opens, a territory's land
+and artifact rows end at the left side of a hand window that stands
+against the right edge over it (within 16 pixels of the edge), and run
+to the territory's end otherwise (`_seat_hand_windows`,
+`SqueezeRow.end_before`). Decided once, on the duel's first frame, and
+kept for the duel: DRAGGING THE WINDOW MOVES NO CARD — the ruling of
+2026-09-04 stays (`docs/duel-screen-design.md`, the fifty-fourth pass),
+nothing listens to the window's move, and the area a moved card may be
+dropped in is not narrowed. A dragged window keeps its place across
+duels and sessions as before; `hand_stack_pos` is written only when a
+drag ends, so a stored value always means a drag. The creature row and
+the opponent's rows are unchanged; a private hotseat's seat windows have
+their own seat's rows beside them; a LAN seat's screen is the same; the
+fan hand has no window. Built with it: beside the window the land piles
+lie where the Situation Bar's foot reaches, and a land whose name band
+is under the bar cannot be clicked, so tall land piles now start under
+the bar's one-line foot (`_keep_lands_under_the_bar`,
+`SqueezeRow.top_inset`); short piles do not move. STILL OPEN: the
+opponent's revealed hand hangs from its bar over the player's lands; a
+suggestion to open that list upward over the opponent's own half was
+pictured, not built. `tests/ui/test_c1215b_fhand_hand_home.gd`.
 
 Pinned by five new tests at the foot of `tests/ui/test_stack_hand.gd`,
 one of which drives the `H` key through the real duel screen.
@@ -2003,6 +2170,31 @@ white (`duel.go:3145-3168`). Ours wrote refusals in the bar's own pale
 stone, so *"not enough mana for Lightning Bolt ({R})"* and *"Main phase
 (before combat): cast spells"* arrived in the same voice. Refusals are now
 red (`DuelScreen.WARNING`) and everything else is not.
+
+**THE BAR HAS THREE VOICES SINCE 2026-12-15 (the follow-up round).** The
+owner: "\"Arrange your cards: on\" is drawn in the red used for refusals.
+- ok make it nicer :)", then the pick of the inks shown: "B: pale
+yellow". The refusal's door (`_report`) had been the only one that HELD a
+line for a moment, so everything the screen wanted to say for a moment
+went through it, refusal or not, and nobody moved those lines when the
+note's door arrived (`_note`, 2026-10-12): `Arrange your cards: on` /
+`off`, `Your Draw phase: Stop set` / `Stop removed`, the Don't auto tap
+lines, the mana mark, `Paused: Draw phase`, `Wizard takes an extra
+turn!` and `No creature can block.` all wore the red and its white
+border. Now: the standing sentence in the bar's cool pale grey; a notice
+— a switch flipped, a thing the duel announces — in 1997's pale yellow
+(`DuelScreen.NOTICE`, (249, 239, 144), the ink its own Mana Burn! window
+writes in), held like a refusal, with no border; and a refusal in red
+with its white border. The thirteen notices above go through `_note`,
+and the notes that were already pale (`Sound muted`, a library's count,
+where a screenshot or a log went, the two take-back lines) wear the same
+ink. No text changed, and every refusal keeps the red. 1997 gives no
+notice to copy: its bar had one ink and shipped no sentence for any of
+these switches, so only the ink is 1997's. Shown beside it: the bar's own
+pale ink (1997-pure, but a notice then cannot be told from the standing
+sentence) and a soft green (wrong for `off`, `Stop removed` and
+`Paused:`, and green is a mana color on this screen).
+`tests/ui/test_c1215b_fhand_bar_notices.gd`.
 
 **AND THE FLASH NEVER ENDED.** `_flash_until_ms` only ever gated the
 status line INSIDE `_refresh`, so a refusal sat on the bar until something
@@ -2707,7 +2899,7 @@ and the hand's question follows it. Entries 5-8 now carry `, drawing %d`
 (ours) so the count is said. Manalink 3's `%s will mulligan to %d` /
 `%s keeps %s hand of %d` (`UIStrings.txt:551-556`) are still not ported.
 
-### 6.3 [1997] The Territory menu — the duel's master control — DONE (2026-09-01; the `Go to:` list 2026-08-31; `Done` / `Cancel`, the double-click and `Show invisible effects` 2026-12-15). Nothing stays greyed
+### 6.3 [1997] The Territory menu — the duel's master control — DONE (2026-09-01; the `Go to:` list 2026-08-31; `Done` / `Cancel`, the double-click, `Show invisible effects` and the `Try out` line 2026-12-15). Nothing stays greyed
 
 `UIStrings.txt:908` `@MENU_TERRITORY`, 25 entries: a right-click menu on
 your own territory, and the original's home for nearly everything on our
@@ -3055,6 +3247,242 @@ the menu label change, four tests.
 **Not in this item:** the `\tDblClk` gesture on the two `Arrange` entries,
 which is a different problem (a double-click on a territory already means
 something) and stays recorded in §6.3 as unwired. (Built 2026-12-15: §6.3.)
+
+#### 6.3b THE 1997 DEVELOPERS' MENU, and ours: the `Try out` line — BUILT 2026-12-15 (the follow-up round)
+
+The owner, over the wishlist's "cheat menu" row: "the mid-duel cheat menu
+and phone portrait layout are not started. - show me a suggestion (what
+cheat menu?)". Answered from the program itself, then shown, then built
+as picked: "Medium: also free play vs the computer", "Listed".
+
+**WHAT IT WAS IN 1997: a developers' menu inside the duel, compiled into
+the shipped program and locked.** Read from the adventure program
+(`Shandalar.exe`, 1,753,088 bytes; its version resource says `Magic:The
+Gathering Duel`, `duel.exe`, 6.1 — the duel is compiled into it), the
+same bytes in both copies we hold. When the cheat flag is on (the
+decompilation's `g_duel_cheats_state`), the Territory menu's builder
+appends sixteen more lines under two rules; each is given here verbatim,
+with its key and what the main window's command handler does with it:
+
+| Menu line (verbatim) | Key | What the code does |
+|---|---|---|
+| `Show player,card and # on library` | I | toggles a display flag and repaints |
+| `Show the palette` | P | shows a `Palette` window |
+| `Flash small cards on repaint` | F | toggles a repaint aid |
+| `Show Kim debug window` | K | shows or hides a list window of class `KimDebug`, titled `Kim` (the game's credits list a Kim under Additional Programming) |
+| `Save game` | S | no code in this handler; Ctrl+S opens a Save dialog, not in a network duel |
+| `Put a specific card IN PLAY (your/oppon's territory)` | G / F2 | a card picker titled `Pick a card to put into play`; the card is made for that player and put into play |
+| `Put a specific card into your/oppon's HAND` | H / F3 | a picker titled `Pick a card to put into hand`; in a network duel the card is sent to the other side as a message the program's table names `CHEATCARD` |
+| `DRAW a card into your/oppon's hand` | D / Alt+D | that player draws a card |
+| `+10 to your/oppon's LIFE` | L / Alt+L | not +10: a number prompt, `Set player lives to:` / `Set opponent lives tp:` (sic), and the life total becomes the answer |
+| `Win` | W (Alt+W) | W sets the opponent's life to 0, Alt+W your own |
+| `Tie (draw)` | T | both life totals to 0 |
+| `Show opponent's hand` | F8 | turns the opponent's hand face up; ticked while on |
+| `Show opponent's library` | F9 | opens that library to look at |
+| `Show your library` | F10 | the same for yours |
+| `Show art on cards` | A | toggles card art, on at the start |
+| `Turn off cheats` | F12 | the switch itself |
+
+The keys are real (an accelerator table in the program's resources maps
+them), and every handler begins "if cheats are off, do nothing". The card
+menu gained four lines with cheats on and a duel running: `&M: Add mana
+for this card`, `&T: Tap/untap this card`, `&B: Bury this card`, `&X:
+Increment counters for this card`. With cheats on in an adventure duel
+the duel's autosave also wrote a `SHANDSAVE` file. No cheat of the world
+map (gold, food, a teleport, cards) shows in the program: every use of
+the flag is duel code.
+
+**A BUYER COULD NEVER SWITCH IT ON.** F12 flips the flag and then clears
+it again unless a master switch is set, and the master switch is written
+in one place only, at the end of the function that reads the duel's
+settings from the registry: set to 0, then 0 again on both branches of a
+test for an installed product. So in the program we hold F12 does nothing
+and the menu never shows; the flag is cleared at every duel start as
+well. The unofficial 1.3.1 update's change list says `- Magic: debug menu
+removed.`; whether MicroProse's own 1.3 wrote a 1 on one branch and the
+later patch zeroed it, or MicroProse shipped the zero, our files do not
+settle (we hold no unpatched 1.3). The two words an earlier wishlist row
+gave for it, `CoolKimCheats` / `HolyMoly`, are in no file we hold; they
+came from a reading of the online decompilation of the 1997 release. A
+ten-byte buffer length left before the product test would fit a registry
+value of such a name holding such a word, which is an inference and not
+a reading: NOT ESTABLISHED. Manalink, the community's later duel
+program, kept a cut-down copy as "debug mode" (ten lines, `Turn off debug
+mode` on F12, forced off in a network duel) — 2009 and after, not 1997.
+
+**WHAT WE HAD.** Test hands (`game/test_hands_screen.gd`) sets hands,
+tables, graveyards, library tops, life, the turn and the step BEFORE a
+duel, which covers 1997's card, life and show-hand lines as a starting
+position only; once the duel ran nothing could be changed.
+
+**BUILT: `Try out`, one line at the foot of the Territory menu** — 1997's
+own place for it. `Try out: your side` on your ground, `Try out: <name>'s
+side` on the other, opening onto `Put a card into play...`, `Put a card
+into the hand...`, `Draw a card`, `Set life...`, `Add mana` (`White`,
+`Blue`, `Black`, `Red`, `Green`, `Colorless`), `Untap everything`, a
+rule, `Show opponent's hand` (a tick), a rule, `Win`, `Lose`, `Tie
+(draw)`. 1997 needed a your/opponent pair of keys per line; ours lets the
+territory clicked say whose side it is, and hangs ONE line on a menu that
+is 25 lines tall already (all the lines on the menu itself, 1997's way,
+was shown and made it screen-high). The first six entries act on the
+side clicked; the hand shown and the three endings are the person's own
+whichever territory was clicked.
+
+- **The card windows** are titled in 1997's words with the side's name —
+  `Pick a card to put into play: <name>`, `Pick a card to put into hand:
+  <name>` — with `Search by name`, the list of every card of the
+  switched-on packs, the large card of the row, `Put` and `Cancel`.
+  Typing narrows the list, Down walks from the search line into it, Enter
+  or a double click puts the row, Escape closes. For play only permanents
+  are listed, and under the list: `A greyed card is an Aura or chooses as
+  it enters: put it into the hand and cast it.`
+- **A card put into play ARRIVES as a card does**: it comes from outside
+  the game (as Ring of Ma'rûf's does), is summoning sick, wears its
+  "enters with" counters, and its enters abilities trigger and go on the
+  Spell Chain; the player who had priority keeps it and may answer them.
+  What cannot simply arrive is refused: an Aura (nothing chosen to
+  enchant) and a card that chooses, copies or pays as it enters (Clone,
+  Mox Diamond). Put it into the hand, `Add mana`, cast it.
+- **A draw is a real draw** (an empty library loses). **Life is SET**,
+  from 1 to 999 (`Set life`, `Set <name>'s life to:`), not gained or
+  lost, so nothing that watches either hears it. 1997's `Set player lives
+  to:` was not taken: ours names the side.
+- **`Show opponent's hand` is display only**: what the computer may read
+  does not change (hard rule 8).
+- **`Win`, `Lose`, `Tie (draw)`** end the duel at once through the normal
+  end (`<name> loses: try out. <name> wins!`, `The game is a draw: try
+  out`).
+- **A refusal is said on the bar** in the engine's words: `waiting for a
+  choice to be made`, `waiting for attackers to be declared`, `wait until
+  this has resolved`, `Holy Strength is an Aura: put it into the hand and
+  cast it`, `Clone makes a choice as it enters: put it into the hand and
+  cast it`, `a life total from 1 to 999`.
+
+**WHERE.** Always in a Test hands duel (a test keeps no record and
+stakes nothing). In a `Free play` duel of one person against the
+computer only while `Try out menu` is ticked behind the Duel Screen
+Options button (off by default; key `duel_try_out_menu`). Never at a LAN
+table, host's or guest's (the referee's game and another person's hand;
+nothing of it goes over the wire); never at a hotseat, an AI Demo or a
+replay; never in a duel something holds — a match (a `Best of: 1` too: it
+is recorded as a match), a Gauntlet run, an adventure duel — nor an
+Ironman duel; never on a sub-battle's table or the table under it; not
+under the coin and not after the end.
+
+**THE MARK.** The first use shows the plaque `Try out used. This duel is
+not recorded.`, which stays on the table, and the duel's game record
+(MPN) is closed and removed: no `Export MPN` at the end, nothing in Past
+Games. Every use writes a line in the duel log — `Try out: Serra Angel
+is put into play on Cromer's side.`, `Try out: Cromer's life is set to
+7.`, `Try out: the duel is ended.` — and the running `duel_log.txt` of a
+free-play duel keeps the duel with those lines.
+
+**HOW.** The acts are the engine's, one door each
+(`MtgGame.try_out_refusal`, `try_out_play_refusal`,
+`try_out_put_into_play`, `try_out_put_into_hand`, `try_out_draw`,
+`try_out_set_life`, `try_out_add_mana`, `try_out_untap_all`,
+`try_out_end`): each answers "" or a refusal with nothing changed,
+refuses before the duel has begun, after it is over, while a question, a
+declaration, a resolution or a half-announced cast is under way, and
+inside the computer's search — so nothing of it is journaled, and the
+screen waits for the computer's thinking to end before it calls one.
+`DuelTryMenu` (`game/duel/duel_try_menu.gd`) is the screen's half: where
+the table has the line, the menu and the windows, the mark. Not a rules
+fork, no protocol change, no rules revision. Found in the build's own
+picture and fixed with a test: Enter on a row of the card window put the
+card and then reached the table as Done.
+
+**SHOWN AND NOT PICKED.** Three scopes were shown: Small (a Test hands
+duel only, without the three endings), Medium (this one), and Full —
+1997's whole list everywhere but LAN and Ironman: the card menu's four
+lines, both libraries face up, keys of its own, and adventure duels with
+the campaign marked. Full was judged high risk (every holder of a duel
+reads the result and pays out) and is not built.
+`tests/unit/test_c1215b_try_out_doors.gd`,
+`tests/ui/test_c1215b_try_out_menu.gd`.
+
+#### 6.3c A PHONE HELD UPRIGHT — a kept suggestion, NOT BUILT (2026-12-15, the follow-up round)
+
+The second half of the owner's sentence in §6.3b ("phone portrait layout
+... show me a suggestion"). Shown, the owner ruled: "Not now, keep it on
+the wishlist". Nothing is built. This is the record of what was found and
+shown, so a later pass need not start over; it is kept here, beside the
+other item of that sentence, because the players' guides
+(`docs/handhelds.md`, `docs/android-experimental.md`) ship with the
+packages and hold no design notes.
+
+**What happens today.** The game is one 1280x800 design stretched to the
+window (`canvas_items`, `expand`): room is added at the sides or at the
+top and foot, and a column is never re-flowed. The project holds
+handhelds sideways (`window/handheld/orientation=4`: either way up, never
+upright) and the two Android presets carry no orientation of their own,
+so the Android build on a phone held upright stays sideways and the
+player turns the phone. A browser locks nothing: a phone held upright
+there gets the whole design at 56% — at 720x1280 a small card is 74 x 60
+pixels with a 6-pixel title and Done is 36 x 18 pixels. Not playable. The
+same phone held sideways (1280x720, drawn at 90%) is what a phone player
+really has: a small card 119 x 95 pixels with a 9.9-pixel title (2.9
+points on a 6-inch 16:9 phone), Done 58 x 29 pixels (6 x 3 mm). The
+duel's UI scale grows the Situation Bar and its buttons, not the table or
+the cards. 1997 has nothing to port: its duel screen is a 640x480
+landscape design under a two-button mouse.
+
+**What was shown.** A throwaway scene opened the real duel screen on a
+set position (six lands and three creatures a side, a hand of six) and
+moved the screen's own pieces into an upright arrangement; the Phase Bar
+and the mana register, upright strips in the 1997 art, were re-cut flat.
+No piece needed a code change to sit upright, and the re-seated screen
+stayed live through a cast. Three layouts, at 720x1280 and 720x1560:
+
+| | A — the table turned upright | B — the thumb table | C — the 1997 screen restacked |
+|---|---|---|---|
+| Size | 125% | 125% on a 16:9 phone, 150% on a taller one | 100% |
+| Situation Bar and Done | on the seam, Done at the right end (1997's place) | under the hand, large buttons | on the seam, as on a desk |
+| Phase Bar | all sixteen icons flat on the seam | the phase being played at the bar's left end, the rest behind a tap | upright at the left, as in 1997 |
+| Showcase | folded; rises over the far half when a card is touched | the same | docked at the top, always there |
+| Registers | both seats whole, the mana pool laid flat | the opponent's pool and your own face folded | the 1997 blocks whole |
+| Hand | the fan at the foot | the fan above the bar | the 1997 window |
+| A small card's title | 13.8 px (4.0 points) | 13.8–16.5 px (4.0–4.5 points) | 11 px (3.2 points) |
+| Done | 100 x 50 px (10.4 x 5.2 mm) | 105 x 65 to 126 x 78 px (about 11 x 6.8 mm) | 64 x 41 px (6.6 x 4.3 mm) |
+| For | a phone, closest to 1997 | a phone, one hand | an upright tablet; too small on a phone |
+
+The builder's recommendation, if anything is built: **B** — Done and
+Cancel lie where a thumb rests, the seam stays free for the Combat
+window, and it can grow to 150% where the phone is tall enough. The
+full-screen card reader already suits an upright screen: it draws the
+card 690 x 984 pixels there, against about 470 x 670 sideways.
+
+**What does not come along by itself.** The opening window (two
+full-size cards side by side, wider than the upright canvas); the Combat
+window, which opens across the seam where layout A has the bar; the fan,
+which takes a second row past eight cards at 125% and past six at 150%;
+the Phase Bar and the Combat Bar, which must be re-cut flat; the 1997
+hand window's rows, too small for a finger; the mini-menus and the six
+option buttons; cards moved by hand, which keep landscape places; and
+the Spell Chain's column, which needs a seat of its own. The other
+screens are wide by nature: the title menu and Magic Battle would be
+small and medium work, the adventure's panel and panes medium to large,
+and the Deck Builder a new design.
+
+**The builder's sizing.** The whole game upright is very large, and a
+standing cost afterwards (every later window laid out, pictured and
+tested twice): not recommended. A first useful slice — the title menu,
+Magic Battle, the duel with its windows and the End of Duel window
+upright in layout B, everything else staying sideways — is large: about
+the duel-screen campaign of 2026-12-15 plus a fix round, with some 40 to
+60 new tests. Its switch would be a Duel Screen Options row, off by
+default (`Upright table:` `Off` / `When the screen is upright`): the
+table re-seats itself when the window is clearly taller than wide (at
+least 1.3 times) and goes back when it is not, and on Android the duel
+would ask the system to follow the phone while it is open. One small
+thing was suggested apart from all of it: where the screen is upright
+and no upright layout exists, one line that says to turn the phone.
+
+**Not verified.** No real phone and no real finger: every picture was a
+virtual display, and the millimetres and points are arithmetic for a
+6-inch screen. The re-seat was pictured at rest and through one cast,
+not played. Changing the orientation at run time on the Android template
+was not tried.
 
 ### 6.4 [1997] The Duel Options panel — DONE (2026-09-01)
 
@@ -3573,7 +4001,9 @@ original's behaviour.
 
 **Still missing here:** the manual's *"there is no way to change your mind
 and remove"* an attacker or blocker — a rules fork we keep revocable by
-the owner's earlier call (`RulesOptions.attackers_revocable`); the
+the owner's earlier call (`RulesOptions.attackers_revocable`; 2026-12-15:
+the fork is the attackers' only, and blockers final is not to be built —
+the owner, "drop it", §6.11); the
 **banding prompt** on adding a banding creature (see §6.9; 2026-10-27: offered
 since 2026-09-18 — "Band with which attacker?", `@PROMPT_BANDWITHWHOM`,
 `DuelScreen`'s band question); and cards that
@@ -4484,7 +4914,9 @@ install, three sentences quoted exactly:
 2. **An attacker is final.** Topic *Combat*: *"Be careful! Once you have
    added a creature to the attack line up, there is no way to change your
    mind and remove it."* (the manual's p.86, which
-   `RulesOptions.attackers_revocable` cites).
+   `RulesOptions.attackers_revocable` cites). Since the follow-up round
+   of 2026-12-15 one case is read apart: a lineup Done's declaration was
+   REFUSED over declared nothing and can be mended (§3.4).
 3. **A blocker is final too.** Same topic: *"As with declaring attackers,
    be careful. If you put in a blocker, but then change your mind about
    it, there is no way for you to remove it from the skirmish line."*
@@ -4493,6 +4925,9 @@ install, three sentences quoted exactly:
    are not forked because manual p.86 is about the attack declaration, and
    `attackers_revocable` forks the attackers only. So under the 1997
    preset our blocks are looser than 1997's. Not changed; for a ruling.
+   **The ruling (the owner, 2026-12-15, the follow-up round): "drop it".**
+   Blockers final as a rules switch is not to be built; a blocker can be
+   taken back until Done under every preset.
 
 The 1997 string tables hold no "Undo" or "take back" for the duel, and
 s30 has no player undo either (§5). Of three candidates for an honest
@@ -5218,6 +5653,12 @@ toggle** — it is a genuine QoL improvement and the manual itself warns
 *"one bad accident might cost you the duel"* (p.120) — but LABEL it. This
 is our clearest **[QoL]** divergence from 1997 in the combat flow, and it
 should be a stated choice rather than an accident.
+**Stated, 2026-12-15 (the follow-up round).** Blockers final under the
+1997 preset as a rules switch: the owner — "drop it". Not to be built;
+blockers can be taken back until Done under every preset. And the
+attacker half reads one case apart since the same day: an attack
+declaration the engine REFUSED declared nothing, so its lineup can be
+mended even where attackers are final (§3.4).
 
 **d. The `potential draw` — S/M, both. BUILT 2026-12-10 as the RULES FORK `potential_draws` (the rules-engine campaign; ON under the 1997 preset, OFF under both modern presets).**
 Manual p.130: *"the single card that you would normally draw is
@@ -5775,6 +6216,7 @@ original's name and there is nothing to rename later.
 | the Showcase's text toggle | **Expand** | manual p.117 | §6.12 |
 | the printed-characteristics view | **Original Type** | manual p.113 | §6.12 |
 | the two layouts | **Standard Layout** / **Advanced Layout** — Advanced not built, the owner's ruling of 2026-12-15 | manual p.113 | §6.4 |
+| changing a running duel by hand | 1997's word was **cheats** (`Turn off cheats`), a developers' menu the shipped program kept locked; Manalink's was "debug mode". Ours is **Try out** — BUILT 2026-12-15 as `DuelTryMenu`, with 1997's own `Win`, `Tie (draw)`, `Show opponent's hand` and the two card windows' titles | the 1997 program's own strings | §6.3b |
 | the restore button in the Phase Bar's centre band | **window icon** | manual p.122 | §6.5 |
 | the engine, in log lines and refusals | the **referee** — the manual's own word | manual p.112 | — |
 

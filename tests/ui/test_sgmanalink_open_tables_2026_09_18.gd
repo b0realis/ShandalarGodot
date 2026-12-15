@@ -283,9 +283,11 @@ func test_protocol_21_carries_the_deck_rule_and_refuses_the_old_host_shape() -> 
 	# 35 (2026-12-09): the companion rules. 36 (2026-12-10): the potential
 	# draws and the `draw` op. 37 (2026-12-11): the shields-first fork. 38
 	# (2026-12-15): the duel screen's block counts, effect cards, Lich
-	# register, burn and coin events and nine sound cues.
-	assert_eq(SgProtocol.VERSION, 38)
-	assert_eq(SgProtocol.SUBPROTOCOL, "sgmanalink-local-v38")
+	# register, burn and coin events and nine sound cues. 39 (2026-12-15,
+	# the follow-up round): a card row's optional `look`, the name of a
+	# face-down permanent in its controller's own view.
+	assert_eq(SgProtocol.VERSION, 39)
+	assert_eq(SgProtocol.SUBPROTOCOL, "sgmanalink-local-v39")
 	assert_eq(SgLanDiscovery.MAX_PACKET, 16384, "room for the certificate inside an open advert")
 	var message := func(action: Dictionary) -> Dictionary:
 		return {"v": SgProtocol.VERSION, "type": "command", "seq": 1, "room": "", "revision": 0, "action": action}

@@ -87,6 +87,17 @@ const ATTACK_ALL_DEFAULT := true
 const ATTACK_ALL_LABEL := "Attack-all key"
 const ATTACK_ALL_ACTION := "duel_attack_all"
 
+## `Try out menu` (the owner, 2026-12-15): the Territory menu's `Try out`
+## line ([DuelTryMenu]) in a free-play duel of one person against the
+## computer. Off by default — the menu as it was. A Test hands duel has the
+## line whatever this says.
+const TRY_OUT_KEY := "duel_try_out_menu"
+const TRY_OUT_DEFAULT := false
+const TRY_OUT_LABEL := "Try out menu"
+const TRY_OUT_TIP := "Adds Try out to the menu a right-click on a territory opens, in a single duel against the computer: put a card into play or into a hand, draw, set life, add mana, untap, end the duel. A duel it is used in is not recorded. A Test hands duel always has it."
+## The rows the window grows by for it.
+const TRY_OUT_ROWS := 34.0
+
 ## What the scale reaches, and what keeps its size (0.50.65 bug campaign,
 ## k3-3: the words promised "the dialogs" while the question window and the
 ## Pause window stayed at 100%; both grow now, and the two opening screens,
@@ -161,6 +172,16 @@ static func attack_all_key() -> bool:
 
 static func set_attack_all_key(on: bool) -> void:
 	Settings.set_value(ATTACK_ALL_KEY, on)
+
+
+## Whether a free-play duel against the computer has the `Try out` line
+## ([constant TRY_OUT_KEY]).
+static func try_out_menu() -> bool:
+	return bool(Settings.get_value(TRY_OUT_KEY, TRY_OUT_DEFAULT))
+
+
+static func set_try_out_menu(on: bool) -> void:
+	Settings.set_value(TRY_OUT_KEY, on)
 
 
 ## The hover's wait in milliseconds — one of [constant HOVER_PAUSES];
@@ -294,6 +315,12 @@ static func window(on_door: Callable = Callable()) -> OriginalDialog:
 		ATTACK_ALL_TIP, "AttackAll"))
 	attack_row.add_child(KeyCapture.create(ATTACK_ALL_ACTION))
 	box.add_child(attack_row)
+
+	# 2026-12-15b: the Territory menu's `Try out` line, off unless ticked.
+	box.add_child(_check(TRY_OUT_LABEL, try_out_menu(), set_try_out_menu, TRY_OUT_TIP,
+		"TryOutMenu"))
+	dialog.size.y += TRY_OUT_ROWS
+	dialog.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_KEEP_SIZE)
 
 	_add_table_notice_rows(dialog)   # campaign 2026-12-15: Mana Burn!, coin flips
 

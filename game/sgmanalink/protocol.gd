@@ -94,8 +94,24 @@ extends RefCounted
 ## the fast effect's two, counter, removed from game, color change, text
 ## change, shuffle). A 37 guest refused the view over the unknown keys, so
 ## the version moved.
-const VERSION := 38
-const SUBPROTOCOL := "sgmanalink-local-v38"
+## 39 (2026-12-15, the follow-up round): THE CONTROLLER'S LOOK (CR 708.5,
+## "you may look at ... face-down permanents you control at any time"). A
+## card row may carry one more key, `look` — the card's name — and the
+## referee writes it only on the row of a face-down permanent (on the
+## battlefield or phased out), in the view of the seat that controls it
+## (SgPracticeMatch._cards); that seat's own question lines and target
+## labels word the card `<name> (face down) — yours`. The other seat's row
+## and labels are what they were (`Face-down creature`, no such key). A
+## seat refuses a `look` on anything else — a card that is not `masked`, a
+## card off the table, a card another seat controls
+## ([method SgViewProtocol.cards], [method SgViewProtocol.linked_cards],
+## [method SgViewProtocol.own_looks]). The name alone crosses: the seat's own
+## catalogue supplies the card. A 38 guest refused the view over the
+## unknown key, so the version moved. (The same round: a refused attack
+## declaration no longer empties a seat's pencilled attackers — the seat's
+## own screen, nothing on the wire.)
+const VERSION := 39
+const SUBPROTOCOL := "sgmanalink-local-v39"
 ## THE OPEN TABLE (2026-09-18): a table is hosted with a deck rule — "own"
 ## (everyone brings a deck) or "fixed" (the host's deck is dealt to both).
 const DECK_RULES := ["own", "fixed"]

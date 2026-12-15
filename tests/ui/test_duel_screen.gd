@@ -343,8 +343,14 @@ func test_restricted_mana_makes_an_artifact_castable() -> void:
 # a draggable window RE-LAYS ITSELF OUT on every drag, and measured under
 # Xvfb a single 480px drag slid all four of a row's lands 385px sideways.
 # The window is chrome the player parks where they like; the board does
-# not notice it. See `tests/ui/test_card_placement.gd` for the placement
-# half of the same rule.
+# not notice it MOVE. See `tests/ui/test_card_placement.gd` for the
+# placement half of the same rule.
+#
+# Since 2026-12-15 the board does read where the window STANDS AS THE DUEL
+# OPENS, once: against the screen's right edge (its home), the land and
+# artifact rows end beside it instead of under it
+# (`DuelScreen._seat_hand_windows`, `tests/ui/test_c1215b_fhand_hand_home.gd`).
+# The three tests below hold as they were: a drag moves no card.
 
 func _stack_window() -> StackHand:
 	if screen._hand_rows.size() > 1 and screen._hand_rows[1] is StackHand:

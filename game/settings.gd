@@ -1365,11 +1365,16 @@ static func set_rule(key: String, value: bool, persist := true) -> void:
 	set_value("rule_" + key, value, persist)
 
 
-## Last dragged position of the stacked-hand window (see StackHand).
-## Default per the owner's screenshots: right side, its title bar just
-## BELOW the seam (the board's midpoint), growing downward.
+## Last dragged position of the stacked-hand window (see StackHand); it is
+## written only when a drag ends. Unset, the window stands at its HOME:
+## against the right edge of the screen, its title bar just BELOW the seam
+## (the board's midpoint), growing downward — and the land and artifact
+## rows end beside it (the owner's pick of 2026-12-15;
+## [method DuelScreen.hand_home], which reads the screen's real size; the
+## value here is that home on 1280 x 800). Until then it was (1062, 412),
+## which lay over the land column.
 static func hand_stack_pos() -> Vector2:
-	return get_value("hand_stack_pos", Vector2(1062, 412))
+	return get_value("hand_stack_pos", Vector2(1120, 412))
 
 
 ## Last dragged position of the OPPONENT's hand window (the same

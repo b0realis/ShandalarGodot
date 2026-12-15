@@ -14,7 +14,8 @@ provisional recommendation, not a measured minimum. There is no x86 APK.
    Allow installation from that particular browser/file manager when Android
    asks. Only install files you trust; revoke that permission afterwards.
 2. Open **Shandalar (Experimental)**. The plain appearance is playable without
-   downloading anything else. Landscape orientation is recommended.
+   downloading anything else. The game is always drawn sideways (landscape),
+   either way up: hold a phone sideways.
 3. For the classic appearance, leave `skin/original_skin.zip` zipped, copy it
    to the device's Downloads, then choose it in **Options → Skin**. Restart
    the game when prompted. The `-with-skin` ZIP includes this file; installing

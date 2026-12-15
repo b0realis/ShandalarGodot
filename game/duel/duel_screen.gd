@@ -203,6 +203,7 @@ var _x_spin: SpinBox
 var _ability_menu: PopupMenu
 var _phase_menu: PopupMenu = null       # the @MENU_PHASEBAR mini-menu
 var _territory_menu: PopupMenu = null   # the @MENU_TERRITORY mini-menu (§6.3)
+var _try_out: DuelTryMenu = null        # its `Try out` block ([method try_out], 2026-12-15b)
 ## The other `@MENU_*` mini-menus (§6.12, see [CardMenu]). One PopupMenu
 ## each rather than one shared: they carry different tables and different
 ## handlers, and a shared menu would have to be re-dressed on every open.
@@ -1814,13 +1815,23 @@ func _set_prompt(text: String) -> void:
 ## A NOTE THE PLAYER ASKED FOR — "Sound muted", where a screenshot or a
 ## saved log went, a library's count — HELD on the Situation Bar like a
 ## refusal ([method _report]: the same [constant FLASH_MS], the same timer
-## handing the bar back), but in the bar's own ink. Written with
+## handing the bar back), but not in its red. Written with
 ## [method _set_prompt] they were gone at the next redraw, which in NORMAL
 ## mode puts the status line straight back — within a frame on the
 ## opponent's turn.
+##
+## IN THE NOTICE'S OWN INK ([constant NOTICE], the follow-up round of
+## 2026-12-15): the bar's third voice. Everything the screen says for a
+## moment that is NOT a refusal comes through here — a switch the player
+## flipped (`Arrange your cards: on`, a Stop set, the Don't auto tap and
+## mana marks), a thing the duel announces (`Paused: Draw phase`, an extra
+## turn, `No creature can block.`), a mana tap taken back. Most of them
+## used to go through [method _report] and wore the refusal's red and
+## white border, so being told "on" read like being told "no".
 func _note(text: String) -> void:
 	_prompt_label.text = _hotseat_prompt(text)
 	_clear_warning_ink()
+	_prompt_label.add_theme_color_override("font_color", NOTICE)
 	_flash_until_ms = Time.get_ticks_msec() + FLASH_MS
 	if _flash_timer != null:
 		_flash_timer.start(FLASH_MS / 1000.0)
@@ -1855,8 +1866,9 @@ func _status_message() -> String:
 	return _hotseat_prompt(_phase_status_message() + _special_action_note())
 
 
-## Put the bar back in its own voice after a red refusal. Cheap enough to
-## call unconditionally — Godot's theme overrides are a dictionary write.
+## Put the bar back in its own voice after a red refusal or a notice
+## ([method _note]). Cheap enough to call unconditionally — Godot's theme
+## overrides are a dictionary write.
 func _clear_warning_ink() -> void:
 	_prompt_label.add_theme_color_override("font_color",
 		OriginalDialog.HIGHLIGHT)
@@ -1871,8 +1883,8 @@ func _on_flash_expired() -> void:
 
 
 ## The colour of a refused action on the Situation Bar — s30's
-## `color.RGBA{255, 100, 100, 255}` (`duel.go:3151`), the only non-white
-## the bar ever wears.
+## `color.RGBA{255, 100, 100, 255}` (`duel.go:3151`), the only red the
+## bar ever wears (a notice has an ink of its own: [constant NOTICE]).
 const WARNING := Color8(255, 100, 100)
 
 ## THE RED IS OUTLINED IN WHITE (2026-10-19). On the bar's pink stone the
@@ -1884,6 +1896,14 @@ const WARNING := Color8(255, 100, 100)
 ## turn the letters white-edged blobs at 16px.
 const WARNING_OUTLINE := Color.WHITE
 const WARNING_OUTLINE_SIZE := 3
+
+## The colour of a NOTICE on the Situation Bar ([method _note]): 1997's
+## pale yellow — palette entry 154, (249, 239, 144), the ink its own
+## `Mana Burn!` window writes its two lines in ([constant
+## ManaBurnWindow.INK]) — with the bar's ordinary one-pixel dark edge and
+## no border. Warm against the standing sentence's cool pale grey, so a
+## notice is seen to be one; nowhere near the refusal's red.
+const NOTICE := Color8(249, 239, 144)
 
 ## How long a refusal holds the bar before the status line takes it back.
 ## Ours, not s30's: s30 redraws every frame and clears `warningMsg` on the
@@ -3710,6 +3730,14 @@ func _submit_pending() -> void:
 ## the cast's chosen targets: what a target adds (Pack 8 — a spell aimed
 ## at a Kaervek's Torch costs {2} more) is in the bill and said, so the
 ## extra land is not a mystery.
+##
+## A SHARE ONLY CERTAIN COLOURS MAY PAY (Soul Burn's "spend only black
+## and/or red mana on X", Primitive Justice's red or green a target —
+## [member ManaCost.restricted_x_amount]) is in the number too (2026-12-15):
+## it is neither a pip nor generic, the sum left it out, and a Soul Burn
+## for X = 4 read `Tap {2}{B}` with seven mana owed. Floating mana of the
+## share's own colours pays it first; the rest of what floats only the
+## generic part.
 func _paying_prompt(targets: Array) -> String:
 	var card_name := _pending_card.data.card_name
 	var bill: Dictionary
@@ -3727,12 +3755,17 @@ func _paying_prompt(targets: Array) -> String:
 	var cost: ManaCost = bill["cost"]
 	var pips := ""
 	var spare := 0
+	var share_spare := 0
 	for pair in ManaCost._PIPS:
 		var need := int(cost.colored.get(pair[0], 0))
 		var have := pool.amount_of(pair[0])
 		pips += ("{%s}" % pair[1]).repeat(maxi(need - have, 0))
 		spare += maxi(have - need, 0)
-	var generic := maxi(cost.generic + int(bill["extra"]) - spare, 0)
+		if (int(pair[0]) & cost.restricted_x_mask) != 0:
+			share_spare += maxi(have - need, 0)
+	var share_due := cost.restricted_x_due(int(bill["extra"]))
+	var share := maxi(share_due - share_spare, 0)
+	var generic := maxi(maxi(cost.generic + int(bill["extra"]), 0) - (spare - (share_due - share)), 0) + share
 	var owed := ("{%d}" % generic if generic > 0 else "") + pips
 	var action := (ACTIVATING_ACTION if _pending_ability_index >= 0 else CASTING_ACTION) % card_name
 	var ask := "%s, %s" % [action, GRAB_MANA_PROMPT % (owed if owed != "" else "{0}")]
@@ -5279,7 +5312,8 @@ func _toggle_attacker(inst: CardInstance) -> void:
 		# Taking an attacker back. The 1997 game did NOT allow this
 		# (manual p.86) — it is a rules fork, revocable by default and
 		# switchable in Options (RulesOptions.attackers_revocable).
-		if not game.rules.attackers_revocable:
+		# ...until Done's declaration was refused (flan L1, [method _attackers_final]).
+		if _attackers_final():
 			_set_prompt("%s is already attacking — attackers are final."
 				% inst.data.card_name)
 			return
@@ -5331,7 +5365,7 @@ func _attack_with_everything() -> void:
 			joining.append(inst.id)
 	if joining.is_empty():
 		return   # nobody would join: nothing to ask, nothing to do
-	var are_final := not game.rules.attackers_revocable
+	var are_final := _attackers_final()   # flan L1: not over a refused lineup
 	if are_final and not _attack_all_asked:
 		_attack_all_asked = true
 		_set_prompt(attack_all_question())
@@ -5448,6 +5482,7 @@ func _clear_attack_lineup() -> void:
 	_selected_bands = []
 	_band_candidate = -1
 	_attack_all_asked = false   # the attack-all key's question (k3-2)
+	_attack_refused = false   # flan L1: the next lineup was never refused
 
 
 ## The bands the Combat window frames: the engine's own once declared
@@ -5640,7 +5675,7 @@ func _declare_no_blockers() -> bool:
 	_advancing = false
 	if refused != "":
 		return false
-	_report(NO_BLOCKERS_NOTE)
+	_note(NO_BLOCKERS_NOTE)   # a notice, not a refusal
 	return true
 
 
@@ -5760,9 +5795,10 @@ func _whole_block_refusal() -> String:
 
 
 ## Is "" from a declaration only "sent", with the answer still to come? A
-## networked seat's (SgDuelView): its pencilled blocks then stay until the
-## referee's next view takes the declaration or refuses it — cleared on
-## "sent", a refused lineup was gone before the refusal was read.
+## networked seat's (SgDuelView): its pencilled blocks — and its pencilled
+## attackers (flan L1) — then stay until the referee's next view takes the
+## declaration or refuses it; cleared on "sent", a refused lineup was gone
+## before the refusal was read.
 func _declaration_awaits_answer() -> bool:
 	return false
 
@@ -5782,6 +5818,56 @@ func _update_block_need_marks() -> void:
 # --- end campaign 2026-12-15 pblock B1 ---
 
 
+# --- campaign 2026-12-15b flan L1: a refused attack declared nothing ---
+## A REFUSED ATTACK DECLARED NOTHING (the owner, 2026-12-15: "A refused
+## attack still empties a LAN seat's attack lineup. - fix"). The engine
+## judges some things only on the WHOLE declaration ([method
+## MtgGame.declare_attackers]): the attacker cap (Caverns of Despair), a
+## cost that cannot be paid, a band, a companion or must-attack rule. A
+## click checks only the creature ([method _attack_refusal]). So Done can
+## be refused over a lineup every click of which was taken — and under the
+## 1997 answer of [member RulesOptions.attackers_revocable] (manual p.86: a
+## named attacker is final) that lineup could never be changed again: no
+## attacker came back, Cancel was not offered, every Done was refused
+## anew. The 1997 game judged each click alone and never met the case.
+##
+## Ours: a declaration the engine refused declared nothing (CR 508.1 with
+## CR 728.1), so nothing in it is final. From the refusal until the lineup
+## is declared or cleared ([method _clear_attack_lineup]) an attacker can
+## be taken back and Cancel clears the lineup, under every rules preset;
+## the bar says the refusal and, where attackers were final a moment ago,
+## that they may now be taken back. A lineup that was never refused is as
+## final as before. The same at a networked seat, where the refusal is the
+## referee's ([method SgDuelView.show_notice]) and the lineup stays until
+## it is answered ([method _declaration_awaits_answer]).
+var _attack_refused := false
+
+## The bar's second sentence after a refused attack under the 1997 answer.
+const ATTACKERS_MAY_COME_BACK := "Attackers may be taken back."
+
+
+## Is a named attacker final right now — the 1997 answer, and no refusal
+## of this lineup yet?
+func _attackers_final() -> bool:
+	return not game.rules.attackers_revocable and not _attack_refused
+
+
+## Done's attack declaration was refused with [param why]: the lineup is
+## mendable from now on, and these are the bar's words for it — the
+## refusal as it is, and under the 1997 answer [constant
+## ATTACKERS_MAY_COME_BACK] after it. An EMPTY lineup refused (a creature
+## must attack) held nothing to mend: the attackers named after it are as
+## final as any.
+func _attack_refused_words(why: String) -> String:
+	if _selected_attackers.is_empty():
+		return why
+	_attack_refused = true
+	if game.rules.attackers_revocable:
+		return why
+	return "%s. %s" % [why.trim_suffix("."), ATTACKERS_MAY_COME_BACK]
+# --- end campaign 2026-12-15b flan L1 ---
+
+
 func _on_confirm() -> void:
 	match mode:
 		Mode.ATTACKERS:
@@ -5792,9 +5878,11 @@ func _on_confirm() -> void:
 			_arm_tax_payment(game.active_player)
 			var err := game.declare_attackers(game.active_player,
 				_selected_attackers, _selected_bands)
-			if err == "":
+			if err == "" and not _declaration_awaits_answer():   # flan L1
 				_clear_attack_lineup()
 				mode = Mode.NORMAL
+			elif err != "":
+				err = _attack_refused_words(err)   # flan L1: mendable now
 			_report(err)
 		Mode.BLOCKERS:
 			# A BLOCKER STILL IN HAND IS AN UNANSWERED QUESTION, and Done
@@ -5890,7 +5978,8 @@ func _on_cancel() -> void:
 			# the fifth-edition audit, 2026-09-02). [method _can_cancel]
 			# now keeps the key and the Situation Bar's button off it; this
 			# is the guard for every OTHER door into this method.
-			if game.rules.attackers_revocable:
+			# A refused lineup is no longer final (flan L1).
+			if not _attackers_final():
 				_clear_attack_lineup()
 		Mode.BLOCKERS:
 			# Blockers are not forked: manual p.86 is about the ATTACK
@@ -5932,7 +6021,8 @@ func _modal_open() -> bool:
 	return graveyard_is_open() or _mode_overlay != null \
 		or _search_dialog != null or _x_dialog != null \
 		or _choice_overlay != null or is_paused() or _fullscreen_card_open() \
-		or mini_help_open()   # f-minihelp: the duel waits under the mini help
+		or mini_help_open() \
+		or try_out_window_open()   # f-minihelp: the duel waits under the mini help; 2026-12-15b: and a Try out window
 
 
 func _fullscreen_card_open() -> bool:
@@ -5982,7 +6072,8 @@ func _can_cancel() -> bool:
 		# Done"); until the fifth-edition audit (2026-09-02) the code did
 		# not read the flag it names, so under the 1997 answer the bar
 		# offered a Cancel button that un-declared every attacker at once.
-		return game.rules.attackers_revocable \
+		# ...or after Done's declaration was refused (flan L1).
+		return not _attackers_final() \
 			and not _selected_attackers.is_empty()
 	if mode == Mode.BLOCKERS:
 		return not _block_map.is_empty() or _selected_blocker != -1
@@ -6077,6 +6168,8 @@ func _on_escape() -> void:
 		if badge != null and badge.details_open():
 			badge.close_details()
 			return
+	if _try_out != null and _try_out.close_window():   # 2026-12-15b: Esc is its Cancel
+		return
 	# THE TWO BARE DIALOGS FIRST, because they are the last thing opened
 	# and stand over everything else: `Give up this duel?` ([method
 	# _ask_to_concede]) and `Duel Options...`. Neither had a rung here,
@@ -9071,17 +9164,19 @@ func _drive_advance() -> void:
 			# Only said when the duel actually moved — a refused order is
 			# not a pause — and never over a prompt the phase itself owns
 			# (the discard and damage loops write their own).
-			# _report, not _set_prompt: in NORMAL mode _refresh writes the
+			# _note, not _set_prompt: in NORMAL mode _refresh writes the
 			# running status line straight over anything _set_prompt left,
 			# and this is a MOMENT rather than a state — it should flash
-			# and hand the Situation Bar back.
+			# and hand the Situation Bar back. (A notice, in the notice's
+			# ink: until the follow-up round of 2026-12-15 it wore the
+			# refusal's red.)
 			# Nor for a stop for something to answer (campaign 2026-12-02,
 			# duel F2): the duel has paused nowhere new, and the flash hid
 			# the line the computer's reading pause is for — its spell and
 			# its target.
 			if _advance_moved and mode == Mode.NORMAL and not game.game_over \
 					and not _answer_stop:
-				_report(paused_message(game.current_step()))
+				_note(paused_message(game.current_step()))
 			_cancel_advance()
 			break
 		if not _is_human(game.priority_player):
@@ -9557,7 +9652,7 @@ var _drawn_active := -1
 func _watch_for_extra_turn() -> void:
 	if game.turn_number != _drawn_turn:
 		if _drawn_turn > 0 and game.active_player == _drawn_active:
-			_report("%s takes an extra turn!"
+			_note("%s takes an extra turn!"
 				% game.players[game.active_player].player_name)
 		_drawn_turn = game.turn_number
 		_drawn_active = game.active_player
@@ -10409,7 +10504,7 @@ func _on_phase_menu_chosen(id: int) -> void:
 			# _drive_advance): the confirmation is a moment, not a state.
 			# No 1997 string exists for it — the original's own feedback is
 			# the marker appearing on the bar, which ours does too.
-			_report("%s: %s" % [
+			_note("%s: %s" % [
 				_phase_menu_label(half, bar, slot),
 				"Stop set" if now else "Stop removed"])
 			_refresh()
@@ -10506,6 +10601,7 @@ func _open_territory_menu(pid: int, at: Vector2) -> void:
 		if not TerritoryMenu.rest_is_live(entry):
 			_territory_menu.set_item_disabled(
 				_territory_menu.get_item_index(id), true)
+	try_out().add_entries(_territory_menu, pid)   # 2026-12-15b: the `Try out` line, where it is offered
 	_territory_menu.reset_size()
 	_territory_menu.position = Vector2i(at) + Vector2i(6, 0)
 	_territory_menu.set_meta(MINI_HELP_AT, at)   # f-minihelp
@@ -11221,9 +11317,9 @@ func _may_show_face(inst: CardInstance) -> bool:
 ## OPEN table of two humans no seat is ever known to be the one looking —
 ## both people share the screen, whoever decides — so nothing shows there,
 ## as before. The table keeps the card back for everyone
-## ([method _make_card]). Not at an SGManalink table: the referee sends a
-## face-down permanent as a nameless face to both seats, so there is no
-## face here to show.
+## ([method _make_card]). An SGManalink seat answers for itself
+## ([method SgDuelView._controller_may_look]): the referee names a
+## face-down permanent only in its controller's own view (protocol 39).
 func _controller_may_look(inst: CardInstance) -> bool:
 	var seat := inst.controller_id
 	if game == null or config == null or _network_opponent() or not _is_human(seat):
@@ -12131,10 +12227,10 @@ func _toggle_choose_mana(inst: CardInstance) -> void:
 		return
 	if _choose_mana.has(inst.id):
 		_choose_mana.erase(inst.id)
-		_report("%s: pays its costs automatically" % inst.data.card_name)
+		_note("%s: pays its costs automatically" % inst.data.card_name)
 	else:
 		_choose_mana[inst.id] = inst.layer_timestamp
-		_report("%s: %s" % [CHOOSE_MANA_ENTRY, inst.data.card_name])
+		_note("%s: %s" % [CHOOSE_MANA_ENTRY, inst.data.card_name])
 	_sync_mana_marks()
 	_refresh()
 
@@ -12248,10 +12344,10 @@ func _on_card_menu_chosen(id: int) -> void:
 			# `Mark` does: the 1997 table ships no un-mark string.
 			if _no_auto_tap.has(_card_menu_inst.id):
 				_no_auto_tap.erase(_card_menu_inst.id)
-				_report("%s: auto tap on" % _card_menu_inst.data.card_name)
+				_note("%s: auto tap on" % _card_menu_inst.data.card_name)
 			else:
 				_no_auto_tap[_card_menu_inst.id] = true
-				_report("Don't auto tap this card: %s"
+				_note("Don't auto tap this card: %s"
 					% _card_menu_inst.data.card_name)
 			_refresh()
 
@@ -12858,6 +12954,7 @@ func _apply_ui_scale() -> void:
 	_fit_prompt()   # the bar's sentence at its new size (k3-4)
 	if _chain_box != null:
 		_chain_box.queue_sort()
+	_keep_lands_under_the_bar()   # the land row under the bar's foot (2026-12-15)
 
 
 ## The mini-menus' letter size at 100% — `_dress_menu`'s and the four
@@ -12872,7 +12969,7 @@ const MENU_FONT_SIZE := 14
 ## seam: "Opponent (n)" and its ↑ were half hidden at 1280x800 under an
 ## ordinary prompt. Downward the bar lies over the player's half, as at
 ## 100%: only a sentence long enough to reach the player's own window
-## (x 1062 at its default corner) meets its title bar, which the middle
+## (x 1120 at its home, the screen's right edge) meets its title bar, which the middle
 ## pivot covered nearly as far.
 func _pivot_situation_bar() -> void:
 	if _situation_bar != null:
@@ -14443,9 +14540,9 @@ func _on_no_auto_tap_toggled(pressed: bool) -> void:
 			if _shows_no_auto_tap(inst) or _shows_choose_mana(inst):
 				any = true
 	if pressed and not any:
-		_report(NO_AUTO_TAP_NONE)
+		_note(NO_AUTO_TAP_NONE)
 	else:
-		_report("Don't auto tap marks: %s" % ("on" if pressed else "off"))
+		_note("Don't auto tap marks: %s" % ("on" if pressed else "off"))
 	_refresh()
 
 
@@ -14476,7 +14573,7 @@ func _on_arrange_toggled(pressed: bool) -> void:
 	# The 1997 table ships no confirmation string for it — its own feedback
 	# was the cards moving, which ours do too. Flashed the way a Stop's is
 	# (see _on_phase_menu_chosen): a moment, not a state.
-	_report("Arrange your cards: %s" % ("on" if pressed else "off"))
+	_note("Arrange your cards: %s" % ("on" if pressed else "off"))
 	_refresh()
 
 
@@ -14487,7 +14584,7 @@ func _arrange_seat(pid: int, on: bool) -> void:
 	_arranged[pid] = on
 	if on:
 		_clear_placements(pid)
-	_report("%s: %s" % [
+	_note("%s: %s" % [
 		"Arrange your cards" if pid == _human_seat()
 			else "Arrange opponent's cards",
 		"on" if on else "off"])
@@ -16217,12 +16314,15 @@ func _build_ui() -> void:
 		# AND IT FLOATS FREELY: nothing on the board listens to it. It used
 		# to drive the board's layout through `item_rect_changed`, which a
 		# Control emits when it MOVES as well as when it resizes — see
-		# `_reclamp_placements` for the regression that caused.
+		# `_reclamp_placements` for the regression that caused. (Where it
+		# stands as the duel OPENS decides where the pile rows end, once:
+		# [method _seat_hand_windows].)
 		_hand_rows.append(stack)
 	else:
 		var my_hand := FanHand.new()
 		bottom_rows.add_child(my_hand)
 		_hand_rows.append(my_hand)
+	_arm_rows_beside_hands()   # the rows beside the hand windows, decided as the duel opens
 
 	# The ORIGINAL's vertical phase bar (Winbk_Phase) between sidebar and
 	# board — "the central control for the progress of the duel" (manual
@@ -16665,7 +16765,178 @@ func _board_half(pid: int) -> Array:
 	# is a correction for a card that would otherwise be off-screen, never
 	# a tidy-up, so nothing else gets to move a placement (§2.3b).
 	holder.resized.connect(_reclamp_placements)
+	# ...and the hand windows are seated, and the rows beside them decided,
+	# against the half's real rectangle ([method _seat_hand_windows]).
+	holder.resized.connect(_seat_hand_windows)
 	return [holder, rows]
+
+
+# --- the hand window's home, and the rows beside it (2026-12-15) ---
+## Clear columns between the hand window at its home and the screen's
+## right edge, and between a territory's last pile and the window.
+const HAND_HOME_GAP := 6.0
+## How far under the seam the home's title bar stands.
+const HAND_HOME_DROP := 12.0
+## A hand window whose right side is within this of the screen's right
+## edge stands "against the edge".
+const HAND_EDGE_REACH := 16.0
+
+## Per half ([pid]): how far before the screen's right edge its land and
+## artifact rows end. -1 until the board has a rectangle; 0 the rows run
+## to the half's own end, more the band a hand window took.
+var _rows_band: Array[float] = [-1.0, -1.0]
+## The bands are DECIDED: set on the first frame after the screen was
+## built ([method _decide_rows_beside_hands]). Until then every pass of
+## the opening layout measures again (the first passes see rectangles that
+## are not final yet); after it nothing changes them for the duel.
+var _rows_decided := false
+
+
+## WHERE THE PLAYER'S HAND WINDOW STANDS UNTIL IT IS DRAGGED: against the
+## right edge of the screen, its title bar just under the seam (the
+## owner's pick of 2026-12-15, "rows end beside the hand, always"). Until
+## then it opened at (1062, 412) on 1280 x 800 — near s30's 860, 430 on
+## 1024 x 768 — where it lay over more than half of the land column, and
+## hid the land a click had just tapped. 1997 opened its own at 80% across
+## and 60% down (`Magic.exe` 0x494B73) and never remembered a move; ours
+## keeps a dragged place ([method StackHand._remember_position]).
+func hand_home() -> Vector2:
+	return hand_home_on(size if size.x > 0.0 else get_viewport_rect().size)
+
+
+## [method hand_home] on a screen of [param screen] logical pixels: (1120,
+## 412) on 1280 x 800. Pure.
+static func hand_home_on(screen: Vector2) -> Vector2:
+	return Vector2(maxf(screen.x - StackHand.WIDTH - HAND_HOME_GAP, 0.0),
+		roundf(screen.y * 0.5) + HAND_HOME_DROP)
+
+
+## SEAT THE HAND WINDOWS AND END THE PILE ROWS BESIDE THEM. Run when a
+## half of the board is given its rectangle: as the duel opens, and when
+## the screen changes size. Never by a window's move.
+##
+## The player's own window, never dragged (nothing stored under its key),
+## stands at [method hand_home]; a dragged one stays where it was left.
+##
+## THE RULE FOR THE ROWS, decided once per half as the duel opens (on the
+## first frame after the screen is built, [member _rows_decided]): where a
+## hand window then stands against the screen's right edge over a
+## territory, that territory's land and artifact rows end at the window's
+## left side ([member SqueezeRow.end_before]) instead of running under it;
+## anywhere else the rows run to the half's own end, as they did before.
+## So the home window (and a hotseat seat's, which the screen stands at
+## the right edge too) has the piles beside it; a window the player keeps
+## in the middle of the table has not.
+##
+## DRAGGING THE WINDOW DURING A DUEL MOVES NO CARD (the ruling of
+## 2026-09-04: *"When I move my hand stack, also other cards move on the
+## table. They shouldn't."*). The band is kept for the whole duel wherever
+## the window goes, measured from the screen's right edge; the next duel
+## decides afresh from where the window then stands. The area a moved card
+## may be dropped in ([method _placement_bounds]) is not narrowed.
+func _seat_hand_windows() -> void:
+	if size.x <= 0.0 or _hand_rows.size() < 2:
+		return
+	var own := _hand_rows[1] as StackHand
+	if own != null and not (own is HotseatHand) and not own.pinned \
+			and not Settings.has_value(own.settings_key):
+		own.position = hand_home()
+	var right := get_global_rect().end.x
+	for pid in 2:
+		if not _field_rows.has(pid) or _half_rows[pid] == null:
+			continue
+		if not _rows_decided or _rows_band[pid] < 0.0:
+			_rows_band[pid] = _band_beside_hand(pid, right)
+		var before := right - _rows_band[pid] if _rows_band[pid] > 0.0 else INF
+		for row_id in [Row.LANDS, Row.OTHER]:
+			var row := _field_rows[pid].get(row_id) as SqueezeRow
+			if row != null:
+				row.end_before = before
+	_keep_lands_under_the_bar()
+
+
+## The Situation Bar's height with one line of words at 100%: its Done
+## button (or the line of words, if taller) inside the bar's own frame.
+## Measured, not a number: 42 with the 1997 skin, 45 without it (a
+## skinless button is three rows taller).
+func _bar_line_height() -> float:
+	if _situation_bar == null or _pass_button == null:
+		return 0.0
+	var inner := _pass_button.get_combined_minimum_size().y
+	if _prompt_label != null:
+		inner = maxf(inner, float(_prompt_label.get_line_height()))
+	var frame := _situation_bar.get_theme_stylebox("panel")
+	return inner + (frame.get_minimum_size().y if frame != null else 0.0)
+
+
+## THE PLAYER'S LAND PILES START UNDER THE SITUATION BAR'S FOOT. The bar
+## sits on the seam and its foot lies over the top of the half below: 24
+## rows at 100%, and — it grows down from its top edge ([method
+## _pivot_situation_bar]) — 45 at 150%, across two thirds of the board.
+## The land row begins 6 rows under the seam, so a full pile's first name
+## band (two bands at 150%) lay under the bar wherever its sentence
+## reached the pile; a land whose band is hidden cannot be clicked. While
+## the piles stood under the hand window at the far edge the bar seldom
+## reached one; beside the window ([method _seat_hand_windows]) it does —
+## at a hotseat table, whose sentence names the seat, in every duel. So
+## the land row's piles keep clear of the bar's one-line foot
+## ([member SqueezeRow.top_inset], from [method _bar_line_height]): 20
+## rows at 100% and 41 at 150% with the 1997 skin. Only a
+## pile tall enough to reach the row's top moves; a short one, centred in
+## the row, is under the foot already.
+## Set as the duel opens and when the scale is changed in Duel Screen
+## Options — never by the bar's sentence, which changes all the time.
+func _keep_lands_under_the_bar() -> void:
+	if not _field_rows.has(0) or size.y <= 0.0:
+		return
+	var row := _field_rows[0].get(Row.LANDS) as SqueezeRow
+	if row == null:
+		return
+	var s := DuelScreenOptions.ui_scale()
+	var inset := 0.0
+	if _situation_bar != null:
+		var foot := _situation_bar.global_position.y + _bar_line_height() * s
+		inset = maxf(roundf(foot + 2.0 - row.global_position.y), 0.0)
+	row.top_inset = inset
+
+
+## The duel has opened and the table has been laid out: measure once
+## more and keep the answer for the duel. Armed by [method _build_ui].
+func _decide_rows_beside_hands() -> void:
+	_seat_hand_windows()
+	_rows_decided = true
+
+
+func _arm_rows_beside_hands() -> void:
+	if is_inside_tree():
+		get_tree().process_frame.connect(_decide_rows_beside_hands, CONNECT_ONE_SHOT)
+	else:
+		tree_entered.connect(_arm_rows_beside_hands, CONNECT_ONE_SHOT)
+
+
+## The band half [param pid]'s rows leave free for the hand window that
+## stands over it against the screen's right edge ([param right], a
+## global x): from the window's left side, less a gap, to that edge. 0
+## when no window stands so.
+func _band_beside_hand(pid: int, right: float) -> float:
+	var half := (_half_rows[pid] as Control).get_parent() as Control
+	if half == null or half.size.y <= 0.0:
+		return 0.0
+	for window in _hand_rows:
+		var stack := window as StackHand
+		if stack == null or stack.pinned:
+			continue
+		var wide := StackHand.WIDTH
+		if stack is HotseatHand:
+			# A seat's window is placed by its first clamp: place it now.
+			(stack as HotseatHand)._clamp_on_screen()
+			wide = (stack as HotseatHand)._full_width()
+		var box := Rect2(stack.global_position,
+			Vector2(wide, maxf(stack.size.y, StackHand.TITLE_HEIGHT)))
+		if box.end.x >= right - HAND_EDGE_REACH and box.intersects(half.get_global_rect()):
+			return right - (box.position.x - HAND_HOME_GAP)
+	return 0.0
+# --- end the hand window's home (2026-12-15) ---
 
 
 ## One player's sidebar block, per the reference: the huge life numeral
@@ -17645,3 +17916,19 @@ func _build_debug_win_line() -> void:
 	plaque.add_child(line)
 	(_half_rows[1].get_parent() as Control).add_child(plaque)
 # --- end the debug win ---
+
+
+# --- campaign 2026-12-15b: the Try out block ---
+## THE TERRITORY MENU'S `Try out` BLOCK ([DuelTryMenu]): where it is offered,
+## its line and submenu, its two windows, the mark a use leaves. Made the
+## first time it is asked for; one per duel screen, so one per duel.
+func try_out() -> DuelTryMenu:
+	if _try_out == null:
+		_try_out = DuelTryMenu.new(self)
+	return _try_out
+
+
+## Is a Try out window (a card window, the life window) up?
+func try_out_window_open() -> bool:
+	return _try_out != null and _try_out.window_open()
+# --- end the Try out block ---

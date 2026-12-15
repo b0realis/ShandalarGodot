@@ -271,6 +271,20 @@ reservation's own in tests/ui/test_duel_screen.gd — including
 `test_the_window_is_not_wired_into_the_board_at_all`, which asserts that
 nothing on the duel screen is connected to `item_rect_changed`.
 
+**2026-12-15 (the follow-up round) — the window has a home against the
+right edge and the pile rows end beside it, decided as the duel opens;
+this pass's ruling stands: a drag moves no card.** The owner, on the
+window lying over the land column: "A: rows end beside the hand,
+always". A never-dragged window stands at `DuelScreen.hand_home`, and a
+territory's land and artifact rows end at the left side of a hand window
+that stands against the screen's right edge over it when the duel opens
+(`_seat_hand_windows`, `SqueezeRow.end_before`). The band is measured
+once, on the duel's first frame, from where the window then stands, and
+kept for the duel wherever the window goes; nothing is connected to the
+window's move (the test above still passes), and `_placement_bounds` is
+not narrowed. `tests/ui/test_c1215b_fhand_hand_home.gd`
+(`test_dragging_the_window_during_a_duel_moves_no_card`); §5g.
+
 Fifty-third pass (2026-09-03) — **THE P/T, AT THE SIZE THE CORNER WAS
 ALWAYS MEANT TO CARRY**, from the owner's note: *"The power and defense
 numbers on mini cards should be a bit more prominent (mini card builder) —
@@ -3656,6 +3670,11 @@ Options.)
 - **The original's duel niceties**: tap animations, damage flashes, the
   "wheel of colors" targeting cursor — all skin-layer work, no engine
   changes.
+- **A phone held upright** (added 2026-12-15): shown to the owner as
+  three layouts made of the real screen's pieces — the table turned
+  upright, the thumb table, the 1997 screen restacked. The owner: "Not
+  now, keep it on the wishlist". What was found, the layouts and the
+  sizing are in `docs/duel-todo.md` §6.3c.
 
 ## 5b. The 2026-09-03 playtest pass — what changed on this screen
 
@@ -3991,7 +4010,9 @@ know:
   on the seam otherwise, and an open pile keeps the rule of issue #20.
 - **The hand window lists what fits** above the foot of the screen and
   its 1997 arrows turn the list (`StackHand.room_for`, `turn`); a hand
-  that fits keeps the fold.
+  that fits keeps the fold. (Since the follow-up round, §5g: it scrolls
+  between its two ends under a slim scrollbar — `StackHand.room_for`,
+  `scroll` — and `turn` is gone.)
 - **The Showcase may wait for the pointer to rest** (`Showcase on hover:`
   in Duel Screen Options, default at once; `CardPreview.hover_card`).
   Every hover site calls `hover_card` / `hover_back` / `hover_ended`
@@ -4014,6 +4035,59 @@ know:
   layout is quite optimized!", "Drop it"), a renamed full-card entry on
   the card menu ("as today"), `Edit deck...` between the duels of a match
   ("C: leave it grey").
+
+## 5g. The follow-up round of 2026-12-15 — what changed on this screen
+
+The owner answered the points §5f's campaign had left open;
+`docs/ROADMAP.md` ("2026-12-15 — The follow-up round") carries the record
+and `docs/duel-todo.md` the sources. What a reader of THIS file needs to
+know:
+
+- **The Territory menu may end with a `Try out` line** (`DuelTryMenu`,
+  `docs/duel-todo.md` §6.3b): always in a Test hands duel, in a Free play
+  duel against the computer only while `Try out menu` is ticked in Duel
+  Screen Options, at no other table. Its card window and life window hold
+  the keyboard like the X window (`DuelScreen._modal_open`; Esc is their
+  Cancel). After the first use the table wears the plaque `Try out used.
+  This duel is not recorded.` in the top-left corner of the upper half,
+  over the cards and under every window, never in the way of a click.
+- **A refused attack keeps its lineup** at a local table, a hotseat and
+  a LAN seat, and from the refusal on the lineup can be mended under
+  every preset (`DuelScreen._attack_refused`, `_attackers_final`); under
+  the 1997 rule the bar adds `Attackers may be taken back.`
+- **A LAN seat looks at its own face-down card as a local seat does**
+  (`SgDuelView._controller_may_look`; `docs/card-states.md` §5.1).
+- **The Situation Bar's sum while paying counts a share only certain
+  colors may pay** (`DuelScreen._paying_prompt`: `Tap {6}{B}` for a Soul
+  Burn at X = 4, which read `Tap {2}{B}`).
+- **The Situation Bar has three voices**: the standing sentence in its
+  cool pale grey, a notice in 1997's pale yellow (`DuelScreen.NOTICE`,
+  through `_note`: `Arrange your cards: on`, a Stop set, `Paused: Draw
+  phase` and the like), and a refusal in red with its white border
+  (`_report`). The owner's pick of the inks shown: "B: pale yellow".
+- **A long hand scrolls under a slim scrollbar** on the hand window's
+  right border and stops at its two ends (the owner's pick: "C: slim
+  scrollbar, always"); ▲/▼, the wheel, the thumb, a click on the track
+  and a pad move it, and an arrow is lit only while cards lie off the
+  list that way (`StackHand.scroll`, `lit_arrows`, `_dress_scroll`). The
+  opponent's revealed hand and a hotseat seat's window are the same
+  window; a folded two-digit title reads `Your hand (18) +`.
+- **The hand window has a home, and the pile rows end beside it** (the
+  owner's pick: "A: rows end beside the hand, always"). Never dragged, it
+  stands against the screen's right edge, its title bar 12 rows under the
+  seam (`DuelScreen.hand_home`: (1120, 412) at 1280x800). As a duel
+  opens, a territory's land and artifact rows end at the left side of a
+  hand window standing against the right edge over it
+  (`_seat_hand_windows`, `SqueezeRow.end_before`); decided once, on the
+  duel's first frame. The fifty-fourth pass's ruling stands: a drag moves
+  no card, and nothing listens to the window's move. Tall land piles
+  beside the window start under the Situation Bar's foot
+  (`_keep_lands_under_the_bar`, `SqueezeRow.top_inset`). Still as it was:
+  the opponent's revealed hand hangs from its bar over the player's
+  lands.
+- **Not built, by the owner's rulings**: blockers final under the 1997
+  preset ("drop it"), and an upright layout for a phone ("Not now, keep
+  it on the wishlist").
 
 ## 6. What the duel screen must NEVER do
 

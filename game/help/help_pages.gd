@@ -284,8 +284,12 @@ static func _page_table() -> Dictionary:
 		_text("The Pause window offers three buttons: Return to game, Concede duel (it asks first, and a conceded duel counts as a loss), and one way out named for where it goes: Quit to battle menu in Magic Battle, and Quit to main menu in a Gauntlet, an adventure or at a LAN table. Over a test it offers Return to game, Restart test and Quit and edit."),
 		_heading("Hand, library and graveyard"),
 		_text("Your hand holds cards you can play. The face-down library supplies draws. Click either graveyard to inspect discarded cards; the menu also gives access to exile."),
-		# THE HAND WINDOW'S REVOLVING SCROLL (campaign 2026-12-15: StackHand.turn).
-		_text("A hand window that would run past the foot of the screen lists what fits; its two arrows (and the mouse wheel over it) turn the list round the hand. The title bar still counts every card."),
+		# THE HAND WINDOW'S SCROLLBAR (2026-12-15: StackHand.scroll, lit_arrows;
+		# the list stops at its two ends).
+		_text("A hand window that would run past the foot of the screen lists what fits, ending with your newest card, and has a slim scrollbar on its right edge. Its two arrows, the mouse wheel over it and the bar scroll the list, and an arrow lights up while cards lie off the list that way. The title bar still counts every card."),
+		# THE HAND WINDOW'S HOME (2026-12-15: DuelScreen.hand_home,
+		# _seat_hand_windows): against the right edge, the rows beside it.
+		_text("Your hand window opens against the right edge of the screen and your lands and artifacts gather beside it. Drag it by its title bar wherever you like: it opens there next time, and no card on the table moves with it."),
 		# THE 1997 POTENTIAL DRAWS (RulesOptions.potential_draws,
 		# PotentialDrawCards): the fork's own Options text, said for the hand.
 		_text("Under the 1997 rules (Potential draws, in Options, under Rules), the cards you draw in your draw phase wait in your hand face down, titled Draw a card. Click one to draw it: both players may use fast effects before and after each draw, and any you leave are drawn before the phase ends. Your opponent sees how many wait."),
@@ -311,6 +315,9 @@ static func _page_table() -> Dictionary:
 		_text("Three more rows are choices. Showcase on hover: At once, After a short pause or After half a second (1997). When the pointer comes onto a card, the Showcase shows it at once, or only when the pointer has rested there; a click, a right-click look and the keys show a card at once either way. At once unless you choose otherwise."),
 		_text("Mana Burn! window: Off, Window (1997) or Short notice. When unspent mana burns, the window stands in the burned player's territory for three seconds, or until any key, click or pad button; the short notice is one line over the Situation Bar. Off unless you choose it."),
 		_text("Coin flips from cards: Log only, Window (1997) or Short notice. The window names the card and whose flip it is, turns the coin and keeps a tally of a run; one press ends the turning, a second closes it. With Show coin flip animations off the coin is shown already down. Log only unless you choose it."),
+		# THE TRY OUT MENU (the follow-up round of 2026-12-15: DuelTryMenu,
+		# DuelScreenOptions.TRY_OUT_LABEL), off by default.
+		_text("Try out menu, off unless you tick it, adds Try out as the last line of the menu a right-click on a territory opens, in a Free play duel against the computer; a Test hands duel always has that line, and its page says what the line does. The first use shows Try out used. This duel is not recorded. and the duel keeps no game record. It is never offered at a LAN table, a hotseat, a match, the Gauntlet or in the adventure."),
 		# THE EFFECT CARDS (campaign 2026-12-15: EffectCards, EffectCardLayer).
 		_heading("Show invisible effects"),
 		_text("Show invisible effects, on the table's and a card's right-click menu, shows the effect cards: each lasting effect a spell or ability left on a card stands behind that card as a yellow card, titled by its kind and wearing the picture of the card it came from. Rest the pointer on one to read it on the large card. A delayed effect with no card under it stands at the top of its player's territory."),
@@ -424,7 +431,7 @@ static func _page_casting() -> Dictionary:
 
 static func _page_combat() -> Dictionary:
 	return {"title": "Combat", "blocks": [
-		_cards([["Hill Giant", "1 · Choose attackers", "Click the creatures you want to attack with, then Done. Attacking usually taps them. You attack the other player, not their creatures. A creature that can band with an attacker already chosen is asked \"Band with which attacker?\" — click that attacker to form the band, or click the creature again to attack alone. A band stands in one blue frame in the Combat window."],
+		_cards([["Hill Giant", "1 · Choose attackers", "Click the creatures you want to attack with, then Done. Attacking usually taps them. You attack the other player, not their creatures. A creature that can band with an attacker already chosen is asked \"Band with which attacker?\" — click that attacker to form the band, or click the creature again to attack alone. A band stands in one blue frame in the Combat window. If Done is refused, your attackers stay chosen and the Situation Bar says why; where attackers are final (the 1997 rule), a refused attack may be taken back."],
 			["Grizzly Bears", "2 · Choose blockers", "Click your blocker, then the attacker it should block. Repeat, then Done. Several creatures can block the same attacker."],
 			["Will-o'-the-Wisp", "3 · Use fast effects before damage", "After blocks are declared, use instants and activated abilities. With modern damage timing, buy regeneration now: click the creature, select its regeneration ability, and pay the cost."],
 		]),
@@ -505,6 +512,10 @@ static func _page_test_hands() -> Dictionary:
 		_heading("Go test! and after"),
 		_text("Go test! starts the duel. A test is one duel, never for ante, and nothing about it is recorded: no match, no duel log file. Restart test, on the table under the large card and in %s, starts the same test again with the same shuffle; in the Pause window, Quit and edit goes back to the bench. When a test ends, its window offers Restart test, and OK goes back to the bench. Each Go test! deals a fresh shuffle." % pause),
 		_text("The bench opens on your last test. Type a name and press Save to keep a test; choose a saved one and press Load or Delete. Test hands is for this computer only: it is not offered at a SGManalink table."),
+		# THE TRY OUT MENU (the follow-up round of 2026-12-15: DuelTryMenu,
+		# MtgGame.try_out_*): a running test changed by hand.
+		_heading("Changing a running test"),
+		_text("While a test runs, right-click a territory and point at Try out, the last line of the menu, to change it: put a card into play or into the hand, draw a card, set life, add mana, untap everything, show the opponent's hand, or end the duel with Win, Lose or Tie (draw). Each acts on the side whose territory you clicked; Show opponent's hand, Win, Lose and Tie (draw) are yours whichever you clicked. A card put into play arrives as a card does; an Aura, or a card that chooses as it enters, is greyed: put it into the hand and cast it."),
 	]}
 
 

@@ -8,6 +8,9 @@ extends RefCounted
 ## Where a projected card keeps the effect cards' notes its view carried
 ## (rows `[title, text, source]`, [method SgViewProtocol.effect_rows]).
 const EFFECTS_META := &"sg_effects"
+## Set on a projected face-down permanent this seat may look at
+## ([method look]); absent on every other card.
+const LOOK_META := &"sg_look"
 
 
 static func make(card: Dictionary, seat: int, zone: int, existing: CardInstance = null) -> CardInstance:
@@ -83,3 +86,25 @@ static func make(card: Dictionary, seat: int, zone: int, existing: CardInstance 
 	instance.set_meta(EFFECTS_META, (card.effects as Array).duplicate(true))
 	instance.set_meta("sg_handle", card.id)
 	return instance
+
+
+## THE CONTROLLER'S LOOK (protocol 39; CR 708.5: "You may look at ...
+## face-down permanents you control at any time"). [param card] is a row
+## [method make] has just built [param instance] from. When it is a masked
+## PERMANENT this seat controls ([param own]) whose row names the card
+## under the mask (`look`, which the referee writes for the controlling
+## seat alone) and this end's catalogue holds that card, the instance takes
+## the card's definition and stays face down — the shape a local game's
+## face-down permanent has, so the shared screen keeps the card back on the
+## table and shows the face where its controller may look
+## ([method SgDuelView._controller_may_look]). Its live values stay the
+## row's: a 2/2 with no abilities. Anything else — another seat's card, a
+## name this end does not know — is left the nameless face, with no look.
+static func look(instance: CardInstance, card: Dictionary, own: bool) -> void:
+	instance.remove_meta(LOOK_META)
+	if not own or not card.masked or instance.zone != Mtg.Zone.BATTLEFIELD: return
+	var known: Variant = card.get("look")
+	if not known is String or not CardRegistry.has_card(known): return
+	instance.data = CardRegistry.get_card(known)
+	instance.printed_data = instance.data
+	instance.set_meta(LOOK_META, true)
