@@ -509,6 +509,13 @@ Version 0.70.11, Android version code 70011; `docs/releases/0.70.11.md`,
   `DuelScreen._drop_departed_mana_marks`. Tests:
   `tests/**/test_c1127k_lanmark_*.gd`.
 
+## GitHub issue #30 (2026-12-15) — the old interrupts under the Instant chip
+
+A player's report: at the Nomad's bazaar Dark Ritual showed only under the Interrupt chip, and Black + Instant did not find it (Sacrifice, Deathlace and the other old interrupts alike). The 1997 card table (`adventure_cards.json`, read with the skin) types them as interrupts; the game plays them as instants.
+
+- `game/adventure/world/card_trade_pane.gd` `TYPE_CHIPS`: the Instant chip takes both 1997 bits (`CardValue.INSTANT | CardValue.INTERRUPT`) and there is no Interrupt chip, as the Deck Builder's filter has none; `type_rank` sorts an old interrupt with the instants. The castle's pick (`castle_win_pane.gd`) shares the chips.
+- Test: `tests/ui/test_issue30_instant_chip.gd`.
+
 ## The AI campaign (2026-12-11) — batteries and North Star, Rock Hydra's shields and the shields-first switch, Phyrexian Negator and the prevention abilities, the Tempest and Urza cards, the turn search, the decision export
 
 On the owner's "Go and implement the rest from ai" (the AI items the Feature Ledger still held open). Seven parts, built side by side and merged; no version bump. Each computer change is behind its own `AiProfile` switch (`engine/ai/ai_profile.gd`, the presets as measured in the Deck Lab), and with the switch off the pilot is the pre-change pilot. LAN protocol 37 (`SgProtocol`: the table rules and each seat's `presentation.rules` carry the new fork); `SgCompatibility.RULES_REVISION` "sgmanalink-ai-campaign-2026-12-11"; no settings revision (every preset answers the fork off). ROADMAP, "The AI campaign: the computer charges its batteries …".

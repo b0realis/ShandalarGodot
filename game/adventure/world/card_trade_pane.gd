@@ -66,8 +66,17 @@ const LARGE := 0.78
 ## The colour chips (1997 colour bits) and the type chips (1997 type bits).
 const COLOR_CHIPS: Array[Array] = [["Colorless", 1], ["Black", 2], ["Blue", 4], ["Green", 8],
 	["Red", 16], ["White", 32]]
+## ONE INSTANT CHIP FOR BOTH 1997 BITS (GitHub issue #30): the 1997 card
+## table still types Dark Ritual, Sacrifice, Deathlace and the other old
+## interrupts as interrupts ([constant CardValue.INTERRUPT]), but this game
+## has no interrupt tier — every one plays, and reads on its type line, as
+## an Instant — so the Instant chip takes both bits and there is no
+## Interrupt chip, as the Deck Builder's filter has none (DeckFilter).
+## Filtering Black Instant used to miss Dark Ritual, which only the
+## Interrupt chip found. The town's "fast effects" wares are both bits too
+## ([constant CardTrade.CLASS_TYPES]).
 const TYPE_CHIPS: Array[Array] = [["Land", 1], ["Summon", 2], ["Enchantment", 4], ["Sorcery", 8],
-	["Instant", 16], ["Interrupt", 32], ["Artifact", 64]]
+	["Instant", CardValue.INSTANT | CardValue.INTERRUPT], ["Artifact", 64]]
 ## The pause in the typing, in seconds, before the list follows the name box.
 const TYPING_PAUSE := 0.15
 ## A trader of up to this many cards ([method CardTrade.for_trader]: the base
