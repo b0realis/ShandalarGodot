@@ -875,6 +875,22 @@ func type_color_matrix() -> Array:
 	return matrix
 
 
+## Every colour [param d] can produce, in the order its mana abilities
+## print them — the PRINTED abilities ([method MiniCard.live_mana_colors]
+## reads a card on the table). Its home is the model (smoothness campaign
+## 2026-12-16, slab-3): read through the duel's card widget, it made every
+## start — the game's before its title, and every Deck Lab process — compile
+## the whole duel screen and the Help (78 scripts, 0.8 s on the desk).
+## [method MiniCard.mana_colors] reads the same.
+static func mana_colors(d: CardData) -> Array[int]:
+	var out: Array[int] = []
+	for ability in d.mana_abilities:
+		for pair in ability.produces:
+			if not out.has(pair[0]):
+				out.append(pair[0])
+	return out
+
+
 ## `Mana Sources` — every card that can PRODUCE the colour, which is the
 ## row that tells you whether the deck can cast itself.
 func mana_sources() -> Dictionary:
@@ -886,7 +902,7 @@ func mana_sources() -> Dictionary:
 		var d := _card(card_name)
 		if d == null:
 			continue
-		var produced := MiniCard.mana_colors(d)
+		var produced := mana_colors(d)
 		if produced.is_empty():
 			continue
 		var colorless_only := true

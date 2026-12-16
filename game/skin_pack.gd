@@ -1476,16 +1476,28 @@ func _arrived(kind: String, replaced := false) -> void:
 ## kept what they had read with no skin — no wise words, hints, 1997 card
 ## values, shop stock, riddles, lair cards or trade catalogue — until the
 ## game restarted).
+##
+## BY PATH, AND ONLY WHAT IS LOADED (smoothness campaign 2026-12-16,
+## slab-4): named by class here, these tables made every start compile the
+## adventure's model — every Deck Lab, AutoDeck and lab_query process too,
+## 0.65 s of each for a campaign it never plays. A table whose script was
+## never loaded starts empty and has nothing to forget.
 static func _forget_adventure_tables() -> void:
-	WiseMan.forget()
-	CardHints.forget()
-	CardValue.forget()
-	StarterDeck.forget()
-	AdventurePacks.forget()
-	CardShop.forget()
-	CardRiddle.forget()
-	CardTrade.forget()
-	LairEvent.forget()
+	for path in ADVENTURE_TABLES:
+		if ResourceLoader.has_cached(path):
+			(load(path) as Script).call(&"forget")
+
+
+## The scripts of [method _forget_adventure_tables], in the order it forgets
+## them: WiseMan, CardHints, CardValue, StarterDeck, AdventurePacks,
+## CardShop, CardRiddle, CardTrade, LairEvent.
+const ADVENTURE_TABLES: Array[String] = [
+	"res://game/adventure/wise_man.gd", "res://game/adventure/card_hints.gd",
+	"res://game/adventure/card_value.gd", "res://game/adventure/starter_deck.gd",
+	"res://game/adventure/adventure_packs.gd", "res://game/adventure/card_shop.gd",
+	"res://game/adventure/card_riddle.gd", "res://game/adventure/card_trade.gd",
+	"res://game/adventure/lair_event.gd",
+]
 
 
 ## "reload" when the pack arrived on the title screen, "restart"

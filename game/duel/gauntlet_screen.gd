@@ -157,8 +157,9 @@ var _round_lines: Array[String] = []
 static func default_roster() -> Array[String]:
 	var out: Array[String] = []
 	for path in DeckStore.all_deck_paths():
-		if GauntletState.opponent_deck_problem(path,
-				DeckList.load_file(path, true)) == "":
+		# Read once an opening, parsed once a change ([method
+		# GauntletOptions.deck_facts]; smoothness campaign 2026-12-16).
+		if String(GauntletOptions.deck_facts(path)[1]) == "":
 			out.append(path)
 	return out
 

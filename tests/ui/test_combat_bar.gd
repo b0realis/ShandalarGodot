@@ -16,6 +16,13 @@ func before_each() -> void:
 	await get_tree().process_frame
 
 
+## These boards have no creature: an empty lineup declares itself unless a
+## Stop holds it (the smoothness campaign of 2026-12-16, sduel-5).
+func _hold_the_lineup() -> void:
+	screen.stops.set_marked(PhaseStops.Half.YOURS, PhaseStops.Bar.COMBAT,
+		CombatBar.Slot.DECLARE_ATTACKERS, true)
+
+
 # ------------------------------------------------------- the seven icons --
 
 func test_the_bar_has_seven_icons_not_five() -> void:
@@ -187,6 +194,7 @@ func test_the_combat_bar_replaces_the_phase_bar_and_gives_it_back() -> void:
 	assert_true(screen._phase_bar.visible, "the Phase Bar holds the column")
 	g._step_index = Mtg.STEP_ORDER.find(Mtg.Step.DECLARE_ATTACKERS)
 	g.awaiting_attackers = true              # the attack is being declared
+	_hold_the_lineup()
 	screen._refresh()
 	assert_true(screen._combat_bar.visible,
 		"the Combat Bar takes the place of the Phase Bar")
@@ -240,6 +248,7 @@ func test_the_screen_puts_the_phase_bar_back_when_nobody_attacks() -> void:
 	var g: MtgGame = screen.game
 	g.active_player = 0
 	g._enter_step(Mtg.STEP_ORDER.find(Mtg.Step.DECLARE_ATTACKERS))
+	_hold_the_lineup()
 	screen._refresh()
 	assert_true(screen._combat_bar.visible, "the attack is being declared")
 	assert_eq(g.declare_attackers(0, []), "", "...and nobody attacks")
@@ -258,6 +267,7 @@ func test_the_bar_wears_the_attacking_seats_colour() -> void:
 	g._step_index = Mtg.STEP_ORDER.find(Mtg.Step.DECLARE_ATTACKERS)
 	g.awaiting_attackers = true              # an attack is being declared
 	g.active_player = 0                      # the human attacks
+	_hold_the_lineup()
 	screen._refresh()
 	assert_eq(screen._combat_bar._is_player_seat, true,
 		"the player's own attack shows the sheet's BLUE half")

@@ -98,6 +98,19 @@ static var sort_by: int = Sort.NAME
 ## The orders made ([method in_order]): `[rows, order, registry revision,
 ## rows in order]` — the trade's rows (names and facts, never a CardData).
 static var _orders: Array = []
+## [QoL] A LIST'S SORTING FACTS READ ONCE FOR IT (smoothness campaign of
+## 2026-12-16, sadv-2): every order of a long list was made from nothing —
+## each card looked up in the card registry and each name folded again for
+## every order (8–20 ms for the Bazaar's 3,630 cards, Mana value the
+## dearest). Now a list's names are folded once, and its cards' mana value,
+## power, toughness and set read once, at the first order that sorts by
+## them — as [method _rank] reads them —, and each order is made from those:
+## the same keys, so the same order. `{rows, revision, sets, folds,
+## numbers}` (numbers: an order -> each row's rank as a number) for the
+## last [constant SORT_TABLES_KEPT] lists — names and numbers, never a
+## CardData.
+static var _sort_tables: Array = []
+const SORT_TABLES_KEPT := 4
 
 var player: AdventurePlayer
 ## [constant CardTrade.TOWN], [constant CardTrade.BAZAAR] or
@@ -151,6 +164,13 @@ var _sight := Vector2i.ZERO
 var _fill := {}
 ## The pause in the typing ([constant TYPING_PAUSE]).
 var _typing: Timer
+## [QoL] THE BAG READ ONCE, NOT AT EVERY REFRESH (smoothness campaign of
+## 2026-12-16, sadv-2): the copies owned, the deck in use's counted copies
+## and limit, and the Classic MTG rules' word on what is offered, as the bag
+## stood when they were read ([method _bag_now]) — every pause in the
+## typing, chip, sort step and trade walked the whole bag for them three or
+## four times (1.2–1.5 ms each at 3,000 cards).
+var _bag := {}
 
 
 func _ready() -> void:
@@ -364,7 +384,7 @@ func cards() -> Array[String]:
 	var look := look_key(_search.text) if _search != null else ""
 	# Under the Classic MTG rules no card the hero holds every copy of the
 	# rules allow is offered ([method CardShop.classic_rule]).
-	var rule := CardShop.classic_rule(player)
+	var rule: Dictionary = _bag_now()["classic"]
 	for row in in_order(CardTrade.for_trader(player, way), sort_by):
 		var f: Dictionary = row["facts"]
 		if not CardShop.classic_allows(rule, String(row["name"])):
@@ -431,13 +451,16 @@ static func in_order(rows: Array[Dictionary], order: int) -> Array[Dictionary]:
 		if int(kept[1]) == order and int(kept[2]) == CardRegistry.revision and is_same(kept[0], rows) \
 				and (kept[3] as Array).size() == rows.size():
 			return kept[3]
-	var sets := CardRegistry.active_set_order()
+	var table := _sort_table(rows)
+	var sets: Array[String] = table["sets"]
+	var folds: PackedStringArray = table["folds"]
+	var numbers := _sort_numbers(table, order)
 	var keys := PackedStringArray()
 	keys.resize(rows.size())
 	for i in rows.size():
-		var row: Dictionary = rows[i]
-		keys[i] = "%s%s%s%s%d" % [_rank(order, row, sets), _CUT, DeckFilter.fold(String(row.get("name", ""))),
-			_CUT, i]
+		var rank := "" if order == Sort.NAME else ("%04d" % numbers[i] if not numbers.is_empty()
+			else _rank(order, rows[i], sets))
+		keys[i] = "%s%s%s%s%d" % [rank, _CUT, folds[i], _CUT, i]
 	keys.sort()
 	var out: Array[Dictionary] = []
 	out.resize(keys.size())
@@ -447,6 +470,65 @@ static func in_order(rows: Array[Dictionary], order: int) -> Array[Dictionary]:
 		_orders.pop_front()
 	_orders.append([rows, order, CardRegistry.revision, out])
 	return out
+
+
+## The sorting facts of [param rows] ([member _sort_tables]): read for the
+## list the first time it is ordered, its names folded.
+static func _sort_table(rows: Array[Dictionary]) -> Dictionary:
+	var sets := CardRegistry.active_set_order()
+	for kept: Dictionary in _sort_tables:
+		if is_same(kept["rows"], rows) and int(kept["revision"]) == CardRegistry.revision \
+				and kept["sets"] == sets and (kept["folds"] as PackedStringArray).size() == rows.size():
+			return kept
+	var folds := PackedStringArray()
+	folds.resize(rows.size())
+	for i in rows.size():
+		folds[i] = DeckFilter.fold(String(rows[i].get("name", "")))
+	var table := {"rows": rows, "revision": CardRegistry.revision, "sets": sets, "folds": folds, "numbers": {}}
+	if _sort_tables.size() >= SORT_TABLES_KEPT:
+		_sort_tables.pop_front()
+	_sort_tables.append(table)
+	return table
+
+
+## Each row's rank under [param order] as a number — Mana value, Power,
+## Toughness and Set; empty for the other orders —, [method _rank]'s own
+## reading, read for [param table]'s list once, every such order at once.
+static func _sort_numbers(table: Dictionary, order: int) -> PackedInt32Array:
+	if not order in [Sort.MANA_VALUE, Sort.POWER, Sort.TOUGHNESS, Sort.SET]:
+		return PackedInt32Array()
+	var numbers: Dictionary = table["numbers"]
+	if numbers.is_empty():
+		var rows: Array[Dictionary] = table["rows"]
+		var sets: Array[String] = table["sets"]
+		var mana := PackedInt32Array()
+		var power := PackedInt32Array()
+		var toughness := PackedInt32Array()
+		var set_at := PackedInt32Array()
+		mana.resize(rows.size())
+		power.resize(rows.size())
+		toughness.resize(rows.size())
+		set_at.resize(rows.size())
+		for i in rows.size():
+			var card_name := String(rows[i].get("name", ""))
+			var data := CardRegistry.get_card(card_name) if CardRegistry.has_card(card_name) else null
+			if data == null:
+				mana[i] = 9999
+				power[i] = 9999
+				toughness[i] = 9999
+				set_at[i] = 9999
+				continue
+			var creature := data.types & Mtg.CardType.CREATURE != 0
+			mana[i] = clampi(data.cost.mana_value() if data.cost != null else 0, 0, 9998)
+			power[i] = clampi(data.power, 0, 9998) if creature else 9999
+			toughness[i] = clampi(data.toughness, 0, 9998) if creature else 9999
+			var at := sets.find(data.set_code)
+			set_at[i] = at if at >= 0 else 9998
+		numbers[Sort.MANA_VALUE] = mana
+		numbers[Sort.POWER] = power
+		numbers[Sort.TOUGHNESS] = toughness
+		numbers[Sort.SET] = set_at
+	return numbers[order]
 
 
 ## [param names] by name, case and accents aside ([method DeckFilter.fold]:
@@ -605,9 +687,9 @@ func refresh() -> void:
 	# card the hero owns (visitLocation.c 3804–3808).
 	# The classic rules list only what they allow: nothing to dim.
 	var at_once := CardTrade.for_trader(player, way).size() <= ROWS_AT_ONCE
-	_fill = {"owned": AdventureBuilder.owned_counts(player), "in_deck": CardShop.counted_copies(player),
-		"limit": CardShop.copies_allowed(player), "dims": player.card_rule != AdventurePlayer.RULE_CLASSIC,
-		"at_once": at_once}
+	var bag := _bag_now()
+	_fill = {"owned": bag["owned"], "in_deck": bag["in_deck"], "limit": bag["limit"],
+		"dims": player.card_rule != AdventurePlayer.RULE_CLASSIC, "at_once": at_once}
 	_filled = 0
 	_sight = Vector2i.ZERO
 	_list.deselect_all()
@@ -622,6 +704,21 @@ func refresh() -> void:
 		held.append("%s %d" % [hue, int(player.amulets.get(hue, 0))])
 	_purse.text = "Amulets: " + " · ".join(held)
 	_show_ask()
+
+
+## THE BAG'S COUNTS ([member _bag]) as the bag now stands: read again only
+## when it has changed since — its cards (the bag's own hash), the deck in
+## use, the rules, the ban list or the Tome; a trade made changes the cards.
+func _bag_now() -> Dictionary:
+	if player == null:
+		return {"owned": {}, "in_deck": {}, "limit": 0, "classic": {}}
+	var key := [player.cards.hash(), player.current_deck, player.card_rule, player.ban_list,
+		player.owns("Tome of Enlightenment")]
+	if _bag.get("key") != key:
+		_bag = {"key": key, "owned": AdventureBuilder.owned_counts(player),
+			"in_deck": CardShop.counted_copies(player), "limit": CardShop.copies_allowed(player),
+			"classic": CardShop.classic_rule(player)}
+	return _bag
 
 
 ## The next [param count] rows of [member _shown] into the list: a row whose

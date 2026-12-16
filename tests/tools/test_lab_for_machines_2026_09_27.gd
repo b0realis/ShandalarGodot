@@ -106,12 +106,13 @@ func test_the_record_and_the_line() -> void:
 
 func test_the_estimate_is_labelled_a_guess() -> void:
 	# Re-measured 2026-12-16: about 3 games/s a process and 6 s to start
-	# one, where 20 games/s and no start were written in 2026-09.
+	# one, where 20 games/s and no start were written in 2026-09; 4.5 s to
+	# start once the same day's smoothness campaign cut what a start compiles.
 	var guess: Dictionary = LabConsole.estimate(100)
-	assert_eq(guess.seconds, 40, "6 s to start, then 100 games at 3 a second, rounded up")
+	assert_eq(guess.seconds, 38, "4.5 s to start, then 100 games at 3 a second, rounded up")
 	assert_true(String(guess.note).contains("nominal"))
-	assert_eq(LabConsole.estimate(1).seconds, 7, "rounded up, never 0 for a game")
-	assert_eq(LabConsole.estimate(600, 4).seconds, 56, "four processes start together and play four times as fast")
+	assert_eq(LabConsole.estimate(1).seconds, 5, "rounded up, never 0 for a game")
+	assert_eq(LabConsole.estimate(600, 4).seconds, 55, "four processes start together and play four times as fast")
 	var plan := LabConsole.plan_line({"mode": "duel", "total": 4})
 	var back = JSON.parse_string(plan)
 	assert_true(back.dry_run, "the plan says it is a plan")
@@ -188,8 +189,8 @@ func test_a_duel_dry_run_plans_and_plays_nothing() -> void:
 	assert_eq(lab.last_plan.decks[0].cards, 40)
 	assert_false(lab.last_plan.rated, "--no-elo")
 	assert_eq(lab.last_plan.out, out)
-	assert_true(lab.last_plan.has("packs_on"), "the packs the settings put on, named")
-	assert_eq(lab.last_plan.packs_on, Array(Settings.enabled_card_packs()))
+	assert_true(lab.last_plan.has("packs_on"), "the packs the registry holds, named")
+	assert_eq(lab.last_plan.packs_on, [], "without --packs, the base cards alone (2026-12-16)")
 	assert_true(lab.last_plan.estimate.has("seconds"))
 	assert_false(_exists(out), "a dry run makes no folder")
 	assert_false(FileAccess.file_exists(out.path_join("results.json")))
@@ -234,7 +235,7 @@ func test_a_sweep_dry_run_counts_arms_times_pairs() -> void:
 	assert_eq(lab.last_plan.pairs, ["Big Green vs White Knights"], "the tested pairs")
 	assert_eq(lab.last_plan.total, 3 * 2 * 2)
 	assert_eq(lab.last_plan.control, "Big Green vs White Knights")
-	assert_eq(lab.last_plan.packs_on, Array(Settings.enabled_card_packs()))
+	assert_eq(lab.last_plan.packs_on, [], "without --packs, the base cards alone (2026-12-16)")
 	assert_false(_exists(out), "a sweep dry run makes no folder either")
 
 

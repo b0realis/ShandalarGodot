@@ -238,6 +238,8 @@ func _init(p_pid: int, p_profile: AiProfile = null) -> void:
 func act(game: MtgGame) -> String:
 	if game.game_over:
 		return ""
+	_through_scopes.clear()   # no reading outlives a decision (sai-1, sai-2: [member reads_once])
+	_reach_scopes.clear()
 	if _prepared_game != game.get_instance_id(): prepare(game, pid)
 	if game.stack.any(func(item: StackItem) -> bool: return item.controller != pid):
 		_action_line.clear()
@@ -1238,21 +1240,30 @@ func _try_cast_best(game: MtgGame) -> String:
 	var best_targets: Array = []
 	var best_x := 0
 	var best_mode := 0
+	# THE RANKING THE TURN SEARCH CAPTURED ON THIS VERY BOARD, handed back
+	# with its forced move ({} otherwise; sai-3, turn_search.gd
+	# `kept_ranking`): the loop below is skipped and its outputs read back.
+	var kept: Dictionary = TURN_SEARCH.kept_ranking(self)
 	# Nothing in this ranking loop taps a land, so the available mana
 	# sources are the same for every candidate: build them once.
-	var sources: Array = MANA_STORES.spell_rows(game, self, _mana_sources(game))   # a charged battery's store, for spells (mana_stores.gd)
+	var sources: Array = MANA_STORES.spell_rows(game, self, _mana_sources(game)) \
+		if kept.is_empty() else kept["sources"]   # a charged battery's store, for spells (mana_stores.gd)
 	# Mana kept open for the held instant that has a job tonight (mage-go's
 	# `canCastWhileReserving`, `heuristic.go`): a sorcery-speed cast that
 	# would tap us out of it must be worth half again as much.
-	var reserve := _held_reserve(game)
+	var reserve: Dictionary = _held_reserve(game) if kept.is_empty() else kept["reserve"]
 	# The counter the gate below keeps payable (campaign 2026-10-12 f-aiA,
 	# b5-1/b5-2): read once, like the reserve. Unused with the gate off.
-	var counter_kept: Dictionary = _counter_to_keep(game, sources) \
-		if profile.holds_instants and profile.forecasts_tactics else {}
-	var volley := _burn_volley(game, sources)   # campaign fix-ai-a (w6-3)
+	var counter_kept: Dictionary = kept["counter_kept"] if not kept.is_empty() \
+		else (_counter_to_keep(game, sources) if profile.holds_instants and profile.forecasts_tactics else {})
+	var volley: Dictionary = _burn_volley(game, sources) if kept.is_empty() else {}   # campaign fix-ai-a (w6-3)
 	var ranked: Array = []   # campaign fix-ai-c (w6-9): every ranked cast, for the sweeper's order
 	var counter_spared: Dictionary = {}   # campaign 2026-10-12 f-aiA: ids paid around the counter
-	for inst in game.playable_cards(pid):
+	var through_scope := _open_scope(_through_scopes, game)   # one board, one reading of its combat (sai-1)
+	var playable: Array[CardInstance] = []
+	if kept.is_empty():
+		playable = game.playable_cards(pid)
+	for inst in playable:
 		if inst.is_land():
 			continue
 		if _is_reactive(inst.data) and not (profile.plans_modes and inst.data.is_modal()):
@@ -1503,6 +1514,21 @@ func _try_cast_best(game: MtgGame) -> String:
 			best_targets = targets
 			best_x = x
 			best_mode = mode
+	_close_scope(_through_scopes, through_scope)
+	if not kept.is_empty():   # the captured ranking's outputs (sai-3)
+		proposals = kept["proposals"]
+		ranked = kept["ranked"]
+		counter_spared = kept["counter_spared"]
+		best = kept["best"]
+		best_value = kept["best_value"]
+		best_targets = kept["best_targets"]
+		best_x = kept["best_x"]
+		best_mode = kept["best_mode"]
+	elif TURN_SEARCH.capturing(self):
+		TURN_SEARCH.keep_ranking(self, {"sources": sources, "reserve": reserve,
+			"counter_kept": counter_kept, "proposals": proposals, "ranked": ranked,
+			"counter_spared": counter_spared, "best": best, "best_value": best_value,
+			"best_targets": best_targets, "best_x": best_x, "best_mode": best_mode})
 	# --- Campaign fix-ai-c (w6-9): THE SWEEPER GOES FIRST ---
 	# A permanent our own sweep in hand would kill waits until the sweep
 	# has been cast ([method _swept_by_our_sweeper]); the best of the rest
@@ -9293,7 +9319,7 @@ func _taps_into_execution(game: MtgGame, inst: CardInstance, defender: int) -> b
 ## AiProfile.spends_their_mana]) drops the third cap only: the breath an
 ## UNBLOCKED attacker puts into our face is not a kill-or-survive answer
 ## (doomed_blocks.gd `face_reach`).
-func _pump_reach(game: MtgGame, inst: CardInstance, capped := true) -> Vector2i:
+func _pump_reach_read(game: MtgGame, inst: CardInstance, capped := true) -> Vector2i:
 	# ONE GATE, ONE STORY. Every reader of this reaches it through here,
 	# so the null cannot be moved by a caller that forgot its own check —
 	# and [method _dies_to] keeps one anyway, because it asks this once
@@ -9350,6 +9376,22 @@ func _pump_reach(game: MtgGame, inst: CardInstance, capped := true) -> Vector2i:
 	if capped:
 		times = mini(times, _pump_cap(game, inst, bonus))
 	return bonus * maxi(times, 0)
+
+
+## [method _pump_reach_read], asked once per creature within one pure-read
+## scan of the board ([member reads_once]; smoothness campaign 2026-12-16,
+## sai-2): [method _dies_to] asks it of the victim for every pair, and a
+## pumper's reading prices every other body of theirs and their mana.
+func _pump_reach(game: MtgGame, inst: CardInstance, capped := true) -> Vector2i:
+	var memo: Variant = _scope_memo(_reach_scopes, game) if inst != null else null
+	if memo == null:
+		return _pump_reach_read(game, inst, capped)
+	var key := Vector2i(inst.id, 1 if capped else 0)
+	var known: Variant = (memo as Dictionary).get(key)
+	if known == null:
+		known = _pump_reach_read(game, inst, capped)
+		memo[key] = known
+	return known
 
 
 ## The cheapest self-pump of [param inst] that its controller could
@@ -11493,7 +11535,7 @@ func _berserk_their_attacker(game: MtgGame) -> String:
 ## own worth, which puts it in the same currency as the rest of the
 ## reserve and lets [method _try_cast_best]'s 1.5x rule send a clearly
 ## better cast ahead of it.
-func _trick_reserve(game: MtgGame) -> Dictionary:
+func _trick_reserve_read(game: MtgGame) -> Dictionary:
 	if not profile.holds_tricks:
 		return {}
 	if pid != game.active_player or game.current_step() > Mtg.Step.DECLARE_BLOCKERS:
@@ -11526,6 +11568,15 @@ func _trick_reserve(game: MtgGame) -> Dictionary:
 	if bait == null:
 		return {}
 	return {"cost": pump.data.cost, "value": best, "bait": bait}
+
+
+## [method _trick_reserve_read] as one scan of the board: each creature's
+## pump reach is read once in it (sai-2, [member reads_once]).
+func _trick_reserve(game: MtgGame) -> Dictionary:
+	var scope := _open_scope(_reach_scopes, game)
+	var out := _trick_reserve_read(game)
+	_close_scope(_reach_scopes, scope)
+	return out
 
 
 static func _has_effect(data: CardData, effect_class: String) -> bool:
@@ -11564,7 +11615,7 @@ func _attack_candidates(game: MtgGame, defender: int) -> Array[CardInstance]:
 ## bans and the cap, the band — is either random or a restriction the
 ## engine enforces, so this is the half a PROBE may ask without moving
 ## the game's random stream ([method _would_attack_once_animated]).
-func _attack_choice(game: MtgGame, candidates: Array[CardInstance],
+func _attack_choice_read(game: MtgGame, candidates: Array[CardInstance],
 		defender: int) -> Array:
 	if profile.studies_combat:
 		var studied := _studied_attack(game, candidates, defender)
@@ -11642,6 +11693,16 @@ func _attack_choice(game: MtgGame, candidates: Array[CardInstance],
 		if _conscripted(game, inst) and not attackers.has(inst.id):
 			attackers.append(inst.id)
 	return attackers
+
+
+## [method _attack_choice_read] as one scan of the board: each creature's
+## pump reach is read once in it (sai-2, [member reads_once]).
+func _attack_choice(game: MtgGame, candidates: Array[CardInstance],
+		defender: int) -> Array:
+	var scope := _open_scope(_reach_scopes, game)
+	var out := _attack_choice_read(game, candidates, defender)
+	_close_scope(_reach_scopes, scope)
+	return out
 
 
 ## THE FIREBREATHER THAT NEVER SWUNG (2026-09-09,
@@ -12435,7 +12496,8 @@ func _study_responses(game: MtgGame, mine: Array[CardInstance],
 		var mark := game.make_mark()
 		game.continuous.add_until_eot_pump(mine[index].id, power, toughness, granted)
 		game.recalculate()
-		var variant := _build_combat_model(game, mine, theirs, candidates, defender)
+		var variant := _build_combat_model_with(game, mine, theirs, candidates, defender, null,
+			not reads_once)   # its values are the base's, below (sai-1)
 		# Temporary stats do not make the card itself more costly to lose.
 		variant.a_val = base.a_val.duplicate()
 		variant.d_val = base.d_val.duplicate()
@@ -12502,7 +12564,86 @@ func _studied_attack(game: MtgGame, candidates: Array[CardInstance],
 	return {"attackers": chosen}
 
 
+## ONE BOARD, ONE READING (smoothness campaign 2026-12-16, sai-1 and sai-2).
+## Two readings were asked again and again of a board that had not moved:
+##  * [method _damage_through_blocks] within one cast ranking ([method
+##    _try_cast_best]'s loop): an X sweeper is sized at every X the mana
+##    pays, and each size asks their attack twice ([method _sweep_relief])
+##    — the board as it stands, the same for every X and every sweeper, and
+##    what the sweep leaves, the same for every X that kills the same
+##    bodies. With studied combat each answer builds combat models, one more
+##    for each of our creatures a pump instant in hand could grow: an
+##    Earthquake and a Hurricane beside a Giant Growth cost 4 to 7 s a
+##    decision at six to twelve creatures a side;
+##  * [method _pump_reach] within one pure-read scan of a combat ([method
+##    _trick_reserve], [method _attack_choice], [method _block_choice]):
+##    [method _dies_to] asks it of the victim for every pair, and with a
+##    pump instant in hand every priority of our turn paid a whole pair
+##    scan (5 s at 120 creatures a side).
+## Each is a stack of scopes (`{"depth", "memo"}`), opened and closed around
+## the ranking or the scan. An answer is used only while the search journal
+## stands where its scope was opened ([method _journal_depth]): a forecast
+## inside the scope plays on the journal, reads another board and asks
+## afresh. The same answers, once each; the same decisions and the same
+## games (tests/ai/test_c1216s_zai_reads_once.gd). Per seat and per thread:
+## nothing static. The turn search's forced moves read back the ranking it
+## captured on the same board the same way (sai-3, turn_search.gd
+## `kept_ranking`). [member reads_once] off asks every reading afresh, as
+## before.
+var reads_once := true
+var _through_scopes: Array = []
+var _reach_scopes: Array = []
+
+
+## Where the search journal stands — -1 with none.
+static func _journal_depth(game: MtgGame) -> int:
+	return game.undo_log.size() if game.undo_log != null else -1
+
+
+## Open a scope on [param scopes] (nothing with [member reads_once] off);
+## the size to hand back to [method _close_scope].
+func _open_scope(scopes: Array, game: MtgGame) -> int:
+	var before := scopes.size()
+	if reads_once:
+		scopes.append({"depth": _journal_depth(game), "memo": {}})
+	return before
+
+
+func _close_scope(scopes: Array, before: int) -> void:
+	scopes.resize(before)
+
+
+## The innermost scope's memo while the journal stands where it was opened,
+## else null.
+func _scope_memo(scopes: Array, game: MtgGame) -> Variant:
+	if scopes.is_empty():
+		return null
+	var top: Dictionary = scopes.back()
+	if int(top["depth"]) != _journal_depth(game):
+		return null
+	return top["memo"]
+
+
+## [method _damage_through_blocks_read], asked once per attackers, blockers
+## and defender within one cast ranking (sai-1, [member reads_once]).
 func _damage_through_blocks(game: MtgGame, candidates: Array[CardInstance],
+		blockers: Array[CardInstance], defender: int) -> int:
+	var memo: Variant = _scope_memo(_through_scopes, game)
+	if memo == null:
+		return _damage_through_blocks_read(game, candidates, blockers, defender)
+	var key: Array = [defender, candidates.size()]
+	for inst in candidates:
+		key.append(inst.id)
+	for inst in blockers:
+		key.append(inst.id)
+	var known: Variant = (memo as Dictionary).get(key)
+	if known == null:
+		known = _damage_through_blocks_read(game, candidates, blockers, defender)
+		memo[key] = known
+	return int(known)
+
+
+func _damage_through_blocks_read(game: MtgGame, candidates: Array[CardInstance],
 		blockers: Array[CardInstance], defender: int) -> int:
 	if profile.studies_combat:
 		# A clock asks what the defender CAN stop, not whether it would
@@ -12864,10 +13005,13 @@ func _build_combat_model(game: MtgGame, mine: Array[CardInstance],
 
 ## [method _build_combat_model] reading its kills through [param memo], a
 ## pair table of [method _dies_memo] (null: none) that the caller keeps
-## for one unchanged board.
+## for one unchanged board. [param values] false leaves every
+## [member CombatSearch.a_val] and [member CombatSearch.d_val] at 0.0, for a
+## caller that overwrites them ([method _study_responses]; sai-1: each is a
+## forecast for a lord, [method AiContextValue.of]).
 func _build_combat_model_with(game: MtgGame, mine: Array[CardInstance],
 		theirs: Array[CardInstance], candidates: Array[CardInstance],
-		defender: int, memo: Variant) -> CombatSearch:
+		defender: int, memo: Variant, values := true) -> CombatSearch:
 	var search := CombatSearch.new()
 	var n := mine.size()
 	var m := theirs.size()
@@ -12891,7 +13035,7 @@ func _build_combat_model_with(game: MtgGame, mine: Array[CardInstance],
 	for i in n:
 		var inst := mine[i]
 		search.a_pow[i] = maxi(inst.cur_power, 0)
-		search.a_val[i] = AiContextValue.of(game, inst, profile)
+		search.a_val[i] = AiContextValue.of(game, inst, profile) if values else 0.0
 		search.a_id[i] = inst.id
 		search.a_can_attack[i] = 1 if candidates.has(inst) else 0
 		search.a_forced[i] = 1 if (candidates.has(inst) and _conscripted(game, inst)) else 0
@@ -12908,7 +13052,7 @@ func _build_combat_model_with(game: MtgGame, mine: Array[CardInstance],
 		# worth nothing to lose.
 		if profile.forecasts_tactics and COMBAT_READS.fleeting(game, inst) != COMBAT_READS.STAYS:
 			search.a_free[i] = 0
-			if COMBAT_READS.worthless_tomorrow(game, inst): search.a_val[i] = 0.0
+			if values and COMBAT_READS.worthless_tomorrow(game, inst): search.a_val[i] = 0.0
 		search.a_vigilant[i] = 1 if inst.has_keyword(Mtg.Keyword.VIGILANCE) else 0
 		# Pack 10 E6 (reads_gaze): a trampler whose damage THEY divide
 		# (Defensive Formation) spills nothing — they keep it on the gang.
@@ -12951,8 +13095,8 @@ func _build_combat_model_with(game: MtgGame, mine: Array[CardInstance],
 	for j in m:
 		var inst := theirs[j]
 		search.d_pow[j] = maxi(inst.cur_power, 0)
-		search.d_val[j] = AiContextValue.of(game, inst, profile)
-		if profile.forecasts_tactics and COMBAT_READS.worthless_tomorrow(game, inst):
+		search.d_val[j] = AiContextValue.of(game, inst, profile) if values else 0.0
+		if values and profile.forecasts_tactics and COMBAT_READS.worthless_tomorrow(game, inst):
 			search.d_val[j] = 0.0   # killing it gains nothing: it is sacrificed anyway
 		search.d_free[j] = 0 if (inst.tapped or inst.phased_out) else 1
 		search.d_can_attack[j] = COMBAT_READS.swings_back(game, self, inst, 1 if _could_attack_next_turn(game, inst) else 0)   # who untaps under a flip or a lock (combat_reads.gd)
@@ -13793,7 +13937,7 @@ func _next_swing(game: MtgGame) -> Dictionary:
 ## run once with no desperation, and the residue decides both whether the
 ## chump rung opens at all and whether the swing is lethal, which is the
 ## one case that buys a body at any price.
-func _block_choice(game: MtgGame, attackers: Array[CardInstance],
+func _block_choice_read(game: MtgGame, attackers: Array[CardInstance],
 		free: Array[CardInstance], used: Array[int],
 		shares: Dictionary = {}) -> Dictionary:
 	if profile.studies_combat and used.is_empty() and not attackers.is_empty() \
@@ -13863,6 +14007,17 @@ func _block_choice(game: MtgGame, attackers: Array[CardInstance],
 	return COMBAT_READS.hold_the_line(game, self, attackers, free,
 		_plan_blocks(game, attackers, free, desperate, used, lethal_swing, shares),
 		used, shares)   # a trampler's spill, when the swing is lethal
+
+
+## [method _block_choice_read] as one scan of the board: each creature's
+## pump reach is read once in it (sai-2, [member reads_once]).
+func _block_choice(game: MtgGame, attackers: Array[CardInstance],
+		free: Array[CardInstance], used: Array[int],
+		shares: Dictionary = {}) -> Dictionary:
+	var scope := _open_scope(_reach_scopes, game)
+	var out := _block_choice_read(game, attackers, free, used, shares)
+	_close_scope(_reach_scopes, scope)
+	return out
 
 
 ## The block plan the tier ladder makes for these attackers: blocker id ->

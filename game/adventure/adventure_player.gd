@@ -2402,13 +2402,19 @@ static func _keep_backup(path: String) -> void:
 ## How many save files have been parsed this session — for the tests that
 ## hold the lists to reading a file once ([method scan_saves]).
 static var files_parsed := 0
+## How many save files have been read whole this session ([method
+## _bytes_at]) — for the tests that hold the lists to leaving a file that
+## stands as it was unread ([method _entry_at]).
+static var files_read := 0
 ## WHAT EACH SAVE FILE HOLDS, by path, with the bytes it was read from:
 ## `{stamp: [size, hash of the bytes], entry}` — its line in the lists
-## ([method _summary]), `{}` when it could not be read. A file is parsed
-## again only when its bytes changed (campaign of 2026-10-23: the lists
-## parsed every save in full each time — the save list on opening, on
-## picking a slot and on saving; 34 long saves, a tenth of a second a
-## click). Reading and hashing a file costs a hundredth of parsing it.
+## ([method _summary]), `{}` when it could not be read — and `time` once
+## the file's modified time stands for those bytes ([constant LIST_CACHE]).
+## A file is parsed again only when its bytes changed (campaign of
+## 2026-10-23: the lists parsed every save in full each time — the save
+## list on opening, on picking a slot and on saving; 34 long saves, a tenth
+## of a second a click). Reading and hashing a file costs a hundredth of
+## parsing it.
 static var _read := {}
 
 ## [QoL] THE LISTS' LINES KEPT FROM ONE RUN TO THE NEXT (smoothness
@@ -2423,12 +2429,38 @@ static var _read := {}
 ## any way it is not used, a line in it is rebuilt with the checks a save's
 ## own line passes ([method _cached_line]), and a save it does not know is
 ## parsed as before.
+## [QoL] THROUGH AN UPDATE, AND NO FILE READ THAT STANDS AS IT WAS
+## (smoothness campaign of 2026-12-16, sadv-1): the file was thrown away
+## whole at every new version of the game, so the first Load after each
+## update parsed every save again — 0.5 s with 37 long saves, 1–1.5 s with
+## 71, the window frozen on the click —, and every Load, and the Save pane
+## after each save into a slot, still read and hashed every save file
+## whole (16–47 ms). Now the lines are kept by their form and the saves'
+## format ([constant LIST_CACHE_FORM], [constant FORMAT_VERSION]), whatever
+## the version — only a line of a file that could not be read is dropped by
+## another version (a newer game may read it). And a line keeps its file's
+## modified time as it stood when its bytes were last read and found the
+## same — when the file was then [constant STAMP_MARGIN] seconds old or
+## more —, `time: [modified, read at]`: while the file's size and time are
+## still those, its line is known without reading the file ([method
+## _entry_at]). Any write since — the game's own, which forgets the mark
+## ([method _remember]), or another's — gives the file a later time, so it
+## is read and checked as before.
 const LIST_CACHE := "user://save_list_cache.json"
-## The kept lines' form (one more whenever [method _summary] changes its
-## fields), the most lines kept and the largest such file read.
-const LIST_CACHE_FORM := 1
+## The kept lines' form — ONE MORE WHENEVER [method _summary] CHANGES WHAT A
+## LINE SAYS (a field, or how one is read off a save) OR [method readable]
+## WHAT IT READS: the lines outlive an update, so a line in the old words
+## would stay until its save is written again (form 2: kept by the form and
+## the saves' format, no longer the version; a line keeps its file's time)
+## —, the most lines kept and the largest such file read.
+const LIST_CACHE_FORM := 2
 const LIST_CACHE_MOST := 4000
 const LIST_CACHE_BYTES := 4 << 20
+## The seconds a file must be old, as its bytes are read, for its modified
+## time to stand for them ([constant LIST_CACHE]): a file written again in
+## the same second — or in the two seconds of a FAT disk's clock — keeps its
+## time.
+const STAMP_MARGIN := 2
 ## The fields of a save's line ([method _summary]).
 const LINE_FIELDS: Array[String] = ["slot_name", "days", "gold", "id", "name", "color", "difficulty",
 	"saved", "seed_text", "ended", "score", "life_rule", "at_door", "ironman"]
@@ -2448,7 +2480,8 @@ static func forget_saves() -> void:
 
 ## THE LINES KEPT BY THE LAST RUN ([constant LIST_CACHE]) into [member
 ## _read], once a run; what this run knows already stays. Nothing when the
-## file is not there, too large, not this game version's or not whole.
+## file is not there, too large, of another form or saves' format, or not
+## whole.
 static func _read_list_cache() -> void:
 	if _list_cache_read:
 		return
@@ -2467,8 +2500,11 @@ static func _read_list_cache() -> void:
 	if json.parse(text) != OK or not json.data is Dictionary:
 		return
 	var kept: Dictionary = json.data
-	if _number(kept.get("form"), -1) != LIST_CACHE_FORM or _text(kept.get("version")) != _list_cache_version():
+	if _number(kept.get("form"), -1) != LIST_CACHE_FORM or _number(kept.get("saves"), -1) != FORMAT_VERSION:
 		return
+	# Kept by another version of the game: the line of a file it could not
+	# read is not used — this one may read it (sadv-1).
+	var same_game := _text(kept.get("version")) == _list_cache_version()
 	var lines := _object(kept.get("lines"))
 	var taken := 0
 	for path: Variant in lines:
@@ -2481,7 +2517,13 @@ static func _read_list_cache() -> void:
 		var line: Variant = _cached_line(row.get("entry"))
 		if stamp.size() != 2 or not _is_number(stamp[0]) or not _is_number(stamp[1]) or line == null:
 			continue
-		_read[path] = {"stamp": [_number(stamp[0]), _number(stamp[1])], "entry": line}
+		if not same_game and (line as Dictionary).is_empty():
+			continue
+		var known := {"stamp": [_number(stamp[0]), _number(stamp[1])], "entry": line}
+		var time := _kept_time(row.get("time"))
+		if not time.is_empty():
+			known["time"] = time
+		_read[path] = known
 		taken += 1
 
 
@@ -2523,9 +2565,23 @@ static func _write_list_cache() -> void:
 			break
 		if FileAccess.file_exists(path):
 			lines[path] = _read[path]
-	var text := JSON.stringify({"form": LIST_CACHE_FORM, "version": _list_cache_version(), "lines": lines})
+	var text := JSON.stringify({"form": LIST_CACHE_FORM, "saves": FORMAT_VERSION, "version": _list_cache_version(),
+		"lines": lines})
 	if Settings.write_atomically(LIST_CACHE, text.to_utf8_buffer()) != OK:
 		_list_cache_dirty = true
+
+
+## A line's kept time ([constant LIST_CACHE]): `[modified, read at]` when
+## [param value] is two whole numbers and the file was then [constant
+## STAMP_MARGIN] seconds old or more; else `[]` (the file is read and
+## checked).
+static func _kept_time(value: Variant) -> Array:
+	var time := _list(value)
+	if time.size() != 2 or not _is_number(time[0]) or not _is_number(time[1]):
+		return []
+	var modified := _number(time[0])
+	var at := _number(time[1])
+	return [modified, at] if modified > 0 and modified + STAMP_MARGIN <= at else []
 
 
 ## The game's version, which the kept lines were made by.
@@ -2555,9 +2611,9 @@ static func load_from(path: String) -> AdventurePlayer:
 ## — from its `.bak` when the file itself cannot be read; `{path,
 ## unreadable: true}` when neither can; `{}` when there is no save there.
 static func save_at(path: String) -> Dictionary:
-	var entry := _entry_of(path, _bytes_at(path))
+	var entry := _entry_at(path)
 	if entry.is_empty():
-		entry = _entry_of(backup_path(path), _bytes_at(backup_path(path)))
+		entry = _entry_at(backup_path(path))
 	if entry.is_empty():
 		if FileAccess.file_exists(path) or FileAccess.file_exists(backup_path(path)):
 			return {"path": path, "unreadable": true}
@@ -2657,8 +2713,66 @@ static func _entry_of(path: String, bytes: PackedByteArray) -> Dictionary:
 	return _remember(path, bytes, _data_of(bytes))
 
 
+## THE LINE IN THE LISTS OF THE FILE AT [param path] ([method _entry_of]),
+## known without reading the file while its size and modified time are
+## those its line was last checked with (`time`, [constant LIST_CACHE]);
+## else the file read and checked, and its time kept with the line.
+static func _entry_at(path: String) -> Dictionary:
+	# A save handed to a worker is written first (as [method _bytes_at] does).
+	if not _later.is_empty() and OS.get_thread_caller_id() == OS.get_main_thread_id():
+		finish_saves()
+	_read_list_cache()
+	var seen := _file_stamp(path)
+	var known: Dictionary = _read.get(path, {})
+	var time: Array = known.get("time", [])
+	if not seen.is_empty() and time.size() == 2 and int((known["stamp"] as Array)[0]) == int(seen[0]) \
+			and int(time[0]) == int(seen[1]):
+		return known["entry"]
+	# The second it is read in, taken before its bytes: any write after it
+	# gives the file a later time.
+	var now := int(Time.get_unix_time_from_system())
+	var bytes := _bytes_at(path)
+	var entry := _entry_of(path, bytes)
+	_mark_time(path, seen, bytes.size(), now)
+	return entry
+
+
+## The file at [param path] just read whole ([param size] bytes; [param
+## seen] its size and time just before, [param now] the second it was read
+## in) and its line known: its time kept with the line when the file was
+## then [constant STAMP_MARGIN] seconds old or more, else none.
+static func _mark_time(path: String, seen: Array, size: int, now: int) -> void:
+	var row: Dictionary = _read.get(path, {})
+	if row.is_empty():
+		return
+	var time := []
+	if not seen.is_empty() and int(seen[0]) == size and int(seen[1]) + STAMP_MARGIN <= now:
+		time = [int(seen[1]), now]
+	if time.is_empty():
+		if row.erase("time"):
+			_list_cache_dirty = true
+	elif row.get("time") != time:
+		row["time"] = time
+		_list_cache_dirty = true
+
+
+## The size and modified time of the file at [param path], `[size, time]`
+## — `[]` when there is none, or no time is known for it.
+static func _file_stamp(path: String) -> Array:
+	if not FileAccess.file_exists(path):
+		return []
+	var time := FileAccess.get_modified_time(path)
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		return []
+	var size := file.get_length()
+	file.close()
+	return [size, time] if time > 0 and size > 0 else []
+
+
 ## Keep what the file at [param path] holds — [param data], read from
-## [param bytes] — and give its line in the lists.
+## [param bytes] — and give its line in the lists: a line of its own, no
+## time kept with it yet ([method _mark_time]).
 static func _remember(path: String, bytes: PackedByteArray, data: Dictionary) -> Dictionary:
 	var entry := _summary(data) if not data.is_empty() else {}
 	_read[path] = {"stamp": [bytes.size(), hash(bytes)], "entry": entry}
@@ -2728,6 +2842,7 @@ static func _bytes_at(path: String) -> PackedByteArray:
 		return PackedByteArray()
 	var bytes := file.get_buffer(file.get_length())
 	file.close()
+	files_read += 1
 	return bytes
 
 

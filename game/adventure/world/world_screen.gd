@@ -1563,12 +1563,30 @@ func visit(tile: Vector2i, write := true) -> VisitPane:
 		if choice != null:
 			choice.pressed.connect(open_quest_card.bind(town))
 		if fresh:
-			# Arrived with a card that fits: which one, asked at once.
-			open_quest_card(town)
+			# Arrived with a card that fits: which one, asked at once — on the
+			# next frame ([method _quest_card_next]), the town's pane unseen.
+			_visit.visible = false
+			get_tree().process_frame.connect(_quest_card_next.bind(town, _visit), CONNECT_ONE_SHOT)
 	elif card_town and fresh:
 		# Arrived with none: why nothing comes of it.
 		_visit.say([Quests.NO_CARD_WORDS % Quests.spell_name(int(player.quest.get("color", 1)), town)])
 	return _visit
+
+
+## [QoL] THE QUEST'S CARD ASKED ON THE FRAME AFTER THE TOWN'S ARRIVAL
+## (smoothness campaign of 2026-12-16, sadv-4): the town's arrival (its
+## first visit's draws), its pane and the quest's pane — which walks the
+## whole bag and makes a row for each card that fits — were built in one
+## frame, 36 ms and about 60 on a first visit with a 3,000-card bag. The
+## town's pane [param town_pane] waits unseen meanwhile; still the town of
+## [param slot], the quest's pane opens over it ([method open_quest_card]),
+## else (nothing to ask now) the town shows.
+func _quest_card_next(slot: int, town_pane: Variant) -> void:
+	if not _alive(town_pane) or town_pane != _visit or _alive(_quest_card) or not is_inside_tree():
+		return
+	open_quest_card(slot)
+	if not _alive(_quest_card):
+		_visit.visible = true
 
 
 ## THE CARD A CARD QUEST ASKS FOR, at its town [param slot] [ours; a

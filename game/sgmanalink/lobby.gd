@@ -525,7 +525,7 @@ func _deck_chooser(parent: Control, prefix: String, caption: String, choose: Cal
 			list.add_item("%s (%d)" % [deck.name, deck.cards.size()])
 			list.set_item_metadata(list.item_count - 1, index)
 			list.set_item_tooltip(list.item_count - 1, deck.group)
-			if not SgDeckCatalog.community_cards(deck).is_empty():
+			if SgDeckCatalog.holds_community(deck):
 				list.set_item_text(list.item_count - 1, "%s (%d)  · community" % [deck.name, deck.cards.size()])
 				list.set_item_custom_fg_color(list.item_count - 1, SgLobbyStyle.COMMUNITY_RED)
 				list.set_item_tooltip(list.item_count - 1, "%s\nHolds community cards: both players need the same ones." % deck.group)
@@ -1198,8 +1198,10 @@ func _refresh() -> void:
 					"event": String(client.state.get("tournament", {}).get("id", ""))}
 				_queue_refresh())
 			_duel.tournament_requested.connect(_open_master)
+		# The client's own state, checked as it arrived (slan-2), and the
+		# same one again while its command is out (slan-1).
 		_duel.present(room, client.online, client.busy(), service != null,
-			client.status if stopped else "", client.host_final)
+			client.status if stopped else "", client.host_final, true)
 		if _record_problems.has(_room_id) and _duel._built:
 			_duel.flash_host_note(String(_record_problems[_room_id]))
 			_record_problems.erase(_room_id)
@@ -1678,7 +1680,7 @@ func _open_decks() -> void:
 			list.add_item("%s (%d)" % [deck.name, deck.cards.size()])
 			list.set_item_metadata(list.item_count - 1, index)
 			list.set_item_tooltip(list.item_count - 1, deck.group)
-			if not SgDeckCatalog.community_cards(deck).is_empty():
+			if SgDeckCatalog.holds_community(deck):
 				list.set_item_text(list.item_count - 1, "%s (%d)  · community" % [deck.name, deck.cards.size()])
 				list.set_item_custom_fg_color(list.item_count - 1, SgLobbyStyle.COMMUNITY_RED)
 				list.set_item_tooltip(list.item_count - 1, "%s\nHolds community cards: both players need the same ones." % deck.group)

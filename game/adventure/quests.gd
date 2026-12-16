@@ -467,15 +467,16 @@ static func card_for_quest(player: AdventurePlayer, give := "") -> int:
 	var class_bit := card_class(int(player.quest["destination"]))
 	var in_a_deck := -1
 	var fewest := 0
+	var kept := CardValue.kept_facts()
 	for i in player.cards.size():
 		if not player.cards[i] is Dictionary:
 			continue
 		var entry := player.cards[i] as Dictionary
 		var card_name := String(entry.get("card", ""))
-		if not CardRegistry.has_card(card_name) or (give != "" and card_name != give):
+		if give != "" and card_name != give:
 			continue
-		var f := CardValue.facts(CardRegistry.get_card(card_name))
-		if int(f.get("color", 0)) & color_bit == 0 or int(f.get("type", 0)) & class_bit == 0:
+		var f := _facts_of(kept, card_name)
+		if f.is_empty() or int(f.get("color", 0)) & color_bit == 0 or int(f.get("type", 0)) & class_bit == 0:
 			continue
 		var held := _decks_of(entry).size()
 		if held == 0:
@@ -531,6 +532,7 @@ static func cards_for_quest(player: AdventurePlayer) -> Array[Dictionary]:
 	var color_bit := 1 << clampi(int(player.quest.get("color", 1)), 1, 5)
 	var class_bit := card_class(int(player.quest["destination"]))
 	var by_name := {}
+	var kept := CardValue.kept_facts()
 	for i in player.cards.size():
 		if not player.cards[i] is Dictionary:
 			continue
@@ -549,11 +551,8 @@ static func cards_for_quest(player: AdventurePlayer) -> Array[Dictionary]:
 			continue
 		# A name looked at once: one that does not fit keeps an empty row.
 		by_name[card_name] = {}
-		if not CardRegistry.has_card(card_name):
-			continue
-		var data := CardRegistry.get_card(card_name)
-		var f := CardValue.facts(data)
-		if int(f.get("color", 0)) & color_bit == 0 or int(f.get("type", 0)) & class_bit == 0:
+		var f := _facts_of(kept, card_name)
+		if f.is_empty() or int(f.get("color", 0)) & color_bit == 0 or int(f.get("type", 0)) & class_bit == 0:
 			continue
 		var fresh := {"name": card_name, "copies": 1, "at": i, "decks": _decks_of(entry), "last": true,
 			"price": CardValue.price_of(f), "rarity": CardValue.rarity(card_name)}
@@ -567,6 +566,18 @@ static func cards_for_quest(player: AdventurePlayer) -> Array[Dictionary]:
 			return int(a["price"]) < int(b["price"])
 		return String(a["name"]) < String(b["name"]))
 	return rows
+
+
+## [param card_name]'s facts ([method CardValue.facts]): from [param kept]
+## ([method CardValue.kept_facts]) when they are there, else read; `{}` for
+## a name the card pool does not hold.
+static func _facts_of(kept: Dictionary, card_name: String) -> Dictionary:
+	var f: Variant = kept.get(card_name)
+	if f != null:
+		return f
+	if not CardRegistry.has_card(card_name):
+		return {}
+	return CardValue.facts(CardRegistry.get_card(card_name))
 
 
 ## The decks (0–2) a card of the hero's ([param entry]) is in, in order.

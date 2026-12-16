@@ -304,6 +304,18 @@ static func facts(data: CardData) -> Dictionary:
 	return _facts_read[key]
 
 
+## THE FACTS KEPT ([member _facts_read]) for the card pool as it stands, by
+## name — read-only for the caller: what [method facts] gives for the
+## registry's card of that name. A walk over many names (the hero's bag,
+## [method Quests.cards_for_quest]) reads them at once and asks [method
+## facts] only for a name not in it (smoothness campaign of 2026-12-16,
+## sadv-4: the registry asked twice and the cache once for each of 3,000
+## names, 15 ms a walk).
+static func kept_facts() -> Dictionary:
+	_follow_pool()
+	return _facts_read
+
+
 static func _read_facts(data: CardData) -> Dictionary:
 	return read_aside(data, imported_table())
 

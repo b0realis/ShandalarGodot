@@ -47,6 +47,13 @@ const CARD_SCRIPTS := [
 		"path": "res://cards/optional/pack_1/falling_star.gd"},
 ]
 
+## The SceneTree meta a `--script` tool sets as it quits, its work done
+## before the autoloads were ready: [method _ready] then neither scans the
+## card folder nor builds the card pool, which nobody would read
+## (smoothness campaign 2026-12-16, slab-2: 0.3 s at the end of every Deck
+## Lab process, 3.4 s with the packs on, 11 s while their seals were new).
+const TOOL_DONE_META := &"tool_done"
+
 var _available: Dictionary = {}
 var _rejections: Array[Dictionary] = []
 var _art_cache: Dictionary = {}
@@ -83,6 +90,11 @@ func _ready() -> void:
 	# Only while a Rescan's checks run beside the window ([method
 	# rescan_in_background]).
 	set_process(false)
+	# A `--script` tool whose work is over (the Deck Lab runs its whole run
+	# inside `_initialize`, before any autoload's `_ready`) marks the tree
+	# as it quits: no scan, no pool, for a process on its way out.
+	if get_tree().has_meta(TOOL_DONE_META):
+		return
 	sweep_incoming()
 	discover()
 	_configure_registry()
@@ -1730,7 +1742,7 @@ func _configure_registry() -> void:
 	# The campaign's pack cards read on a worker as the world opens (0.60.15,
 	# [method AdventurePacks.warm]) read this pool: stopped and waited for
 	# before it is let go, never cleared under the worker.
-	AdventurePacks.stop_warm()
+	_stop_adventure_warm()
 	_printing_cache.clear()
 	_printing_cache_ready = false
 	if not is_enabled(ID):
@@ -1757,6 +1769,18 @@ func _configure_registry() -> void:
 	CardRegistry.configure_expansion_packs(sets, scripts, records)
 	# The cards players made, after every pack ([CommunityCards]).
 	CommunityCards.configure()
+
+
+## [method AdventurePacks.stop_warm], by path and only once that script is
+## loaded (smoothness campaign 2026-12-16, slab-4): named by class here, it
+## made every start compile the adventure's model — every Deck Lab process
+## too. A script never loaded has started no warm-up to stop.
+static func _stop_adventure_warm() -> void:
+	if ResourceLoader.has_cached(ADVENTURE_PACKS):
+		(load(ADVENTURE_PACKS) as Script).call(&"stop_warm")
+
+
+const ADVENTURE_PACKS := "res://game/adventure/adventure_packs.gd"
 
 
 ## [param contract]'s dormant scripts ([method UrzaBlockPack.scripts] and

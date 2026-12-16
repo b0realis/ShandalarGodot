@@ -147,7 +147,10 @@ func test_masked_cards_hide_printed_identity_and_retire_hidden_handles() -> void
 	g.return_to_hand(angel)
 	duel.view(1)
 	assert_null(duel._card(1, old))
-	assert_false(SgProtocol.encode(duel.view(1)).contains("Serra Angel"))
+	# A face-down permanent that leaves the battlefield is revealed to every
+	# player (CR 708.9; the bug campaign of 2026-12-16): the other seat now
+	# learns the name through the reveal, never through the old handle.
+	assert_string_contains(SgProtocol.encode(duel.view(1)), "A face-down creature is revealed")
 
 
 func test_private_information_effects_disclose_only_to_the_authorized_seat() -> void:

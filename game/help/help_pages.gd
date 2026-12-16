@@ -431,7 +431,7 @@ static func _page_casting() -> Dictionary:
 
 static func _page_combat() -> Dictionary:
 	return {"title": "Combat", "blocks": [
-		_cards([["Hill Giant", "1 · Choose attackers", "Click the creatures you want to attack with, then Done. Attacking usually taps them. You attack the other player, not their creatures. A creature that can band with an attacker already chosen is asked \"Band with which attacker?\" — click that attacker to form the band, or click the creature again to attack alone. A band stands in one blue frame in the Combat window. If Done is refused, your attackers stay chosen and the Situation Bar says why; where attackers are final (the 1997 rule), a refused attack may be taken back."],
+		_cards([["Hill Giant", "1 · Choose attackers", "Click the creatures you want to attack with, then Done. Attacking usually taps them. You attack the other player, not their creatures. A creature that can band with an attacker already chosen is asked \"Band with which attacker?\" — click that attacker to form the band, or click the creature again to attack alone. A band stands in one blue frame in the Combat window. If Done is refused, your attackers stay chosen and the Situation Bar says why; where attackers are final (the 1997 rule), a refused attack may be taken back. When none of your creatures can attack, Begin declares no attack for you and the Situation Bar says No creature can attack."],
 			["Grizzly Bears", "2 · Choose blockers", "Click your blocker, then the attacker it should block. Repeat, then Done. Several creatures can block the same attacker."],
 			["Will-o'-the-Wisp", "3 · Use fast effects before damage", "After blocks are declared, use instants and activated abilities. With modern damage timing, buy regeneration now: click the creature, select its regeneration ability, and pay the cost."],
 		]),
@@ -2546,6 +2546,11 @@ static func link_targets(pages: Array) -> Array:
 		seen[phrase] = true
 		links.append({"phrase": phrase, "page": int(target["page"]),
 			"anchor": String(target["anchor"]), "at": at})
+	# [method find_target]'s answers from one walk over the pages (smoothness
+	# campaign 2026-12-16, sshell-3): asked for each of some 300 headings, it
+	# walked every block of every page each time — 34 ms of every Help
+	# opening. The same rows, in the same order.
+	var places := _link_places(pages)
 	for i in range(1, pages.size()):
 		var title := String(pages[i].get("title", ""))
 		add.call(title, {"page": i, "anchor": ""}, 0)
@@ -2554,12 +2559,41 @@ static func link_targets(pages: Array) -> Array:
 		for block: Dictionary in pages[i].get("blocks", []):
 			if String(block.get("kind", "")) == HEADING:
 				var heading := String(block.get("text", ""))
-				add.call("see " + heading, find_target(pages, heading), 4)
+				add.call("see " + heading, _place_of(places, heading), 4)
 	for pair in LINK_PHRASES:
-		add.call(String(pair[0]), find_target(pages, String(pair[1])), 0)
+		add.call(String(pair[0]), _place_of(places, String(pair[1])), 0)
 	links.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return String(a["phrase"]).length() > String(b["phrase"]).length())
 	return links
+
+
+## Every name [method find_target] can answer in [param pages], from one
+## walk: `[title -> its first page, heading -> the first page with it]`.
+static func _link_places(pages: Array) -> Array:
+	var titles := {}
+	var headings := {}
+	for i in pages.size():
+		var title := String(pages[i].get("title", ""))
+		if not titles.has(title):
+			titles[title] = i
+		for block: Dictionary in pages[i].get("blocks", []):
+			if String(block.get("kind", "")) == HEADING:
+				var text := String(block.get("text", ""))
+				if not headings.has(text):
+					headings[text] = i
+	return [titles, headings]
+
+
+## [method find_target]'s answer for [param name], read off [param places]
+## ([method _link_places]).
+static func _place_of(places: Array, name: String) -> Dictionary:
+	var titles: Dictionary = places[0]
+	var headings: Dictionary = places[1]
+	if titles.has(name):
+		return {"page": int(titles[name]), "anchor": ""}
+	if headings.has(name):
+		return {"page": int(headings[name]), "anchor": name}
+	return {}
 
 
 ## Where [param phrase] first stands in [param text] as whole words (a

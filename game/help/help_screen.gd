@@ -164,6 +164,7 @@ func _ready() -> void:
 	_search.tooltip_text = "Type a word to find the pages that say it; Enter opens the first (Ctrl+F)"
 	_search.text_changed.connect(_on_search_changed)
 	_search.text_submitted.connect(_on_search_submitted)
+	_search.focus_entered.connect(func() -> void: _results_back(_search.text))
 	header.add_child(_search)
 	_counter_label = UiChrome.body_label("", 15)
 	_counter_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -347,6 +348,7 @@ func _command_for(event: InputEvent) -> String:
 # -------------------------------------------------------------- drawing --
 
 func _rebuild() -> void:
+	_unveil()
 	var had := get_viewport().gui_get_focus_owner() if is_inside_tree() else null
 	var hidden := had != null and not had.has_focus(true)
 	var page: Dictionary = _pages[_page]
@@ -688,6 +690,8 @@ func _search_key(event: InputEvent) -> bool:
 				if _results_shown and first != null:
 					get_viewport().set_input_as_handled()
 					first.grab_focus()
+				elif _results_back(_search.text):
+					get_viewport().set_input_as_handled()
 		return true
 	# Ctrl+F on every system, as every other Ctrl shortcut of the game (the
 	# Deck Builder's own Ctrl+F); Cmd+F too, a Mac's habit. The command key
@@ -709,6 +713,8 @@ func _on_search_changed(text: String) -> void:
 
 ## Enter: the first result opens.
 func _on_search_submitted(text: String) -> void:
+	if _results_back(text):
+		return
 	var found := search(text)
 	if not found.is_empty():
 		_open_result(int(found[0]["page"]))
@@ -717,8 +723,24 @@ func _on_search_submitted(text: String) -> void:
 ## The pages that say [param query], best first ([method HelpPages.search]).
 func search(query: String) -> Array:
 	if _index.is_empty():
-		_index = HelpPages.search_index(_pages)
+		_index = _kept_index(_pages)
 	return HelpPages.search(_index, query)
+
+
+## THE INDEX IS MADE ONCE A START (smoothness campaign 2026-12-16,
+## sshell-3): the first letter typed at every opening made it again, 18 ms
+## more on that key. It is kept with the pages it was made from, and made
+## again only when they read differently (a key moved under Options, a
+## pack switched on).
+static var _index_pages: Array = []
+static var _index_kept: Array = []
+
+
+static func _kept_index(pages: Array) -> Array:
+	if _index_kept.is_empty() or _index_pages != pages:
+		_index_kept = HelpPages.search_index(pages)
+		_index_pages = pages
+	return _index_kept
 
 
 ## The results of [param query] in place of the page: a button a page, with
@@ -726,6 +748,8 @@ func search(query: String) -> Array:
 func show_results(query: String) -> void:
 	var found := search(query)
 	_results_shown = true
+	_results_query = query
+	_unveil()
 	_waiting = []
 	set_process(false)
 	for child in _body.get_children():
@@ -766,6 +790,24 @@ func _open_result(page: int) -> void:
 ## Whether the results of a search are what shows.
 func results_shown() -> bool:
 	return _results_shown
+
+
+## THE RESULTS COME BACK (smoothness campaign 2026-12-16, sshell-7): once
+## a result was opened, its list could not be had again — Enter in the line
+## opened the first result, Down and a click into the line did nothing, and
+## only changing the words brought it back. Now, while the line holds a
+## search whose list a page has replaced, Enter, Down and a click into the
+## line show the list again (true); Enter on the list shown still opens the
+## first.
+func _results_back(text: String) -> bool:
+	if _results_shown or text.strip_edges().is_empty() or text != _results_query:
+		return false
+	show_results(text)
+	return true
+
+
+## The search the last list of results was made for ([method show_results]).
+var _results_query := ""
 
 
 ## [member _links] split: a phrase that links after "see " is looked up
@@ -902,10 +944,52 @@ func follow(page: int, anchor := "") -> void:
 	var heading := _heading_label(anchor)
 	if heading == null or _scroll == null or not is_inside_tree():
 		return
+	var veil := _veil(heading)
 	await get_tree().process_frame
 	await get_tree().process_frame
+	if veil != _veils:
+		return
 	if is_instance_valid(heading) and heading.is_inside_tree():
 		_scroll.scroll_vertical = int(heading.global_position.y - _body.global_position.y)
+	_unveil()
+
+
+## THE PAGE APPEARS AT ITS HEADING (smoothness campaign 2026-12-16,
+## sshell-5): the heading's place is known once the page is laid out, two
+## frames on, and until then a link to a heading showed the top of its
+## page, then jumped. A page that will scroll to [param heading] stays
+## unseen until it is there; one that shows it without scrolling (the
+## heading at its top, or the page no taller than the window) shows at
+## once, as before. Any other page shown meanwhile lifts the veil ([method
+## _rebuild], [method show_results]). Returns this follow's number: only
+## the latest one scrolls and lifts it.
+func _veil(heading: Control) -> int:
+	_veils += 1
+	if _will_scroll_to(heading):
+		_body.modulate.a = 0.0
+	return _veils
+
+
+## Will the page shown scroll to [param heading]? Judged on the heights
+## its parts ask for (they are born as wide as the column), before the
+## page is laid out.
+func _will_scroll_to(heading: Control) -> bool:
+	var gap := float(_body.get_theme_constant("separation"))
+	var above := 0.0
+	for child in _body.get_children():
+		if child == heading:
+			break
+		above += (child as Control).get_combined_minimum_size().y + gap
+	return above > 1.0 and _body.get_combined_minimum_size().y > _scroll.size.y
+
+
+func _unveil() -> void:
+	if _body != null:
+		_body.modulate.a = 1.0
+
+
+## How many veils [method follow] has put on the page.
+var _veils := 0
 
 
 ## The heading on the page shown that reads [param text].

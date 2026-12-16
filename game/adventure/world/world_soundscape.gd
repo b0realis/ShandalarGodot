@@ -131,6 +131,9 @@ var _asked := {}
 ## it was asked for.
 var _tune_waiting := ""
 var _tune_asked := 0
+## The base tables wait for the worker reading their cards ([method
+## warm_arrival]); built once its facts are in ([method tick]).
+var _tables_wait := false
 
 
 func _ready() -> void:
@@ -244,6 +247,10 @@ func tick(walk: HeroWalk) -> void:
 	_ticks += 1
 	if AdventurePacks.warm_done():
 		AdventurePacks.settle_warm()
+	if _tables_wait and not AdventurePacks.warming():
+		# The next frame: this one took the worker's facts in.
+		_tables_wait = false
+		_next_frame(_warm_tables)
 	if _ticks % WARM_EVERY == 0:
 		warm_near()
 	if player == null or walk == null or not walk.stepped:
@@ -444,13 +451,49 @@ func warm_arrival() -> void:
 	# lair entered built them on the walk — 33-36 ms of that frame on the
 	# desk ([method LairEvent.rare_of_any_kind] on dice of its own, the
 	# answer thrown away; the adventure's dice are not touched).
-	CardTrade.catalogue()
-	LairEvent.rare_of_any_kind(MsvcRandom.new(0))
+	# [QoL] WHERE THE PACK CARDS' WORKER RUNS, THE BASE CARDS ARE READ ON IT
+	# (smoothness campaign of 2026-12-16, sadv-3): these two tables read the
+	# facts of every base card of the adventure here — 42 ms cold, 25–30 ms
+	# of this 70–80 ms frame on the desk with a big hero — and the shops'
+	# stock the next frame. Now the worker ([method AdventurePacks.warm])
+	# reads them beside the packs' cards, started here, and the three tables
+	# are built once its facts are in, a frame each ([method _warm_tables]);
+	# where no worker runs (the Web, headless) as before.
+	if not CardTrade.catalogue_ready() and AdventurePacks.warm(player, true):
+		_tables_wait = true
+	else:
+		CardTrade.catalogue()
+		LairEvent.rare_of_any_kind(MsvcRandom.new(0))
 	warm_near()
+	if _tables_wait:
+		return
 	# The shops' stock and the pack cards' worker on the frames after this
 	# one, each a frame of its own: in this one they made the world screen's
 	# frame 30 ms longer with Packs 2–9 (190 -> 220 ms on the desk).
-	get_tree().process_frame.connect(_warm_stock, CONNECT_ONE_SHOT)
+	_next_frame(_warm_stock)
+
+
+## THE BASE TABLES ONCE THE WORKER'S FACTS ARE IN ([method warm_arrival],
+## [method tick]), a frame each — the traders', the lairs', then the shops'
+## stock ([method _warm_stock]) —, reading only facts kept.
+func _warm_tables() -> void:
+	if player == null or not is_inside_tree():
+		return
+	CardTrade.catalogue()
+	_next_frame(_warm_lairs)
+
+
+func _warm_lairs() -> void:
+	if player == null or not is_inside_tree():
+		return
+	LairEvent.rare_of_any_kind(MsvcRandom.new(0))
+	_next_frame(_warm_stock)
+
+
+## [param then] on the next frame, once.
+func _next_frame(then: Callable) -> void:
+	if not get_tree().process_frame.is_connected(then):
+		get_tree().process_frame.connect(then, CONNECT_ONE_SHOT)
 
 
 ## The shops' base stock (0.60.15): read off every card of the pool, 3,089
@@ -459,7 +502,7 @@ func _warm_stock() -> void:
 	if player == null or not is_inside_tree():
 		return
 	CardShop.stock()
-	get_tree().process_frame.connect(_warm_packs, CONNECT_ONE_SHOT)
+	_next_frame(_warm_packs)
 
 
 ## THE CAMPAIGN'S PACK CARDS (0.60.15, the owner's ruling of 2026-11-03:

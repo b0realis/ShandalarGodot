@@ -406,8 +406,10 @@ static func plan_line(plan: Dictionary) -> String:
 ## time a run took.
 const NOMINAL_GAMES_PER_SECOND := 3.0
 ## What a process spends before its first game: the engine and the AI
-## compiled, the card pool built (about 6 s, measured the same day).
-const NOMINAL_START_SECONDS := 6.0
+## compiled, the card pool built (about 6 s, measured the same day; 4.4 s
+## once the smoothness campaign of the same day cut the duel screen, the
+## Help and the adventure out of every start).
+const NOMINAL_START_SECONDS := 4.5
 
 
 ## The plan's guess for [param games] games over [param procs] processes

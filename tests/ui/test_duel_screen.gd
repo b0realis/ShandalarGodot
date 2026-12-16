@@ -73,6 +73,10 @@ func test_combat_mode_engages_automatically() -> void:
 	# written as `if awaiting_attackers:` around the whole body, which
 	# asserted NOTHING the moment Done stopped anywhere else.
 	screen.stops.clear_all()
+	# An empty lineup declares itself unless a Stop holds it (the smoothness
+	# campaign of 2026-12-16, sduel-5); this board has no creature.
+	screen.stops.set_marked(PhaseStops.Half.YOURS, PhaseStops.Bar.COMBAT,
+		CombatBar.Slot.DECLARE_ATTACKERS, true)
 	for _i in 12:
 		if screen.game.awaiting_attackers:
 			break

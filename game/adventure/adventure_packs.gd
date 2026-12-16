@@ -380,7 +380,8 @@ static var warm_forced := -1
 ## What [method warm]'s worker is given: the packs to read (`[id, shelves]`
 ## each), the pool's revision and the 1997 table ([method
 ## CardValue.imported_table]) as they stood, the hero it was started for
-## (an instance id), and a stop asked under its lock.
+## (an instance id), and a stop asked under its lock; [member base], the
+## base cards of the adventure read too.
 class WarmJob extends RefCounted:
 	var lock := Mutex.new()
 	var stop := false
@@ -388,6 +389,7 @@ class WarmJob extends RefCounted:
 	var owner := 0
 	var table: Dictionary = {}
 	var jobs: Array = []
+	var base := false
 
 	func stopped() -> bool:
 		lock.lock()
@@ -403,17 +405,24 @@ class WarmJob extends RefCounted:
 ## Start reading [param player]'s campaign packs' cards on a worker (see
 ## above). Main thread. False when there is nothing to read (no campaign
 ## pack, every one read already), one is at work, or no worker may run here.
-static func warm(player: AdventurePlayer) -> bool:
+## [QoL] [param base]: THE BASE CARDS OF THE ADVENTURE READ ON IT TOO
+## (smoothness campaign of 2026-12-16, sadv-3) — every card [method
+## CardTrade.in_adventure] holds, as [method CardTrade.catalogue] and the
+## lairs' table read them: the world's opening frame read them for those
+## tables, 42 ms cold on the desk ([method WorldSoundscape.warm_arrival]).
+## Their facts are taken in with the packs' ([method settle_warm]).
+static func warm(player: AdventurePlayer, base := false) -> bool:
 	if _warm_thread != null or not _warm_runs_here(): return false
 	var ids := campaign_packs(player)
-	if ids.is_empty(): return false
+	if ids.is_empty() and not base: return false
 	_follow_pool()
 	_read_catalogues()
 	var job := WarmJob.new()
 	for id in ids:
 		for shelves in [false, true]:
 			if not _stock.has(id + ("|shelves" if shelves else "")): job.jobs.append([id, shelves])
-	if job.jobs.is_empty(): return false
+	if job.jobs.is_empty() and not base: return false
+	job.base = base
 	job.revision = CardRegistry.revision
 	job.table = CardValue.imported_table()
 	job.owner = player.get_instance_id()
@@ -512,6 +521,12 @@ static func _read_aside(job: WarmJob) -> Dictionary:
 		var id := String(pair[0])
 		var shelves := bool(pair[1])
 		stock[id + ("|shelves" if shelves else "")] = _rows_of(id, shelves, facts_of, fifth_of)
+	# The base cards of the adventure ([member WarmJob.base]), read as the
+	# catalogue reads them.
+	if job.base:
+		for card in CardRegistry.all_names():
+			if job.stopped(): return {}
+			if CardTrade.in_adventure(String(card)): facts_of.call(CardRegistry.get_card(String(card)))
 	return {"facts": facts, "fifth": fifth, "stock": stock}
 
 # --- end 0.60.15 ---

@@ -327,7 +327,9 @@ func populate(hand: Array, hidden: bool, click_cb: Callable,
 	# s30's collapsed marker — not on a bar that withholds its list anyway.
 	_title.text = _title_text(hand.size(), _pile.collapsed and not withheld)
 	listed = _windowed(listed, listed_hidden)   # a full window lists what fits
-	_pile.populate(listed, listed_hidden, click_cb, highlight_cb)
+	# sduel-2: a scroll reads the marks the last listing asked for.
+	_pile.populate(listed, listed_hidden, click_cb, highlight_cb, _marks if _reuse_marks else {})
+	_keep_marks()
 	var pile_height := _pile.pile_height(listed.size(), listed_hidden)
 	custom_minimum_size = Vector2(WIDTH, TITLE_HEIGHT + pile_height + FOOT)
 	size = custom_minimum_size
@@ -548,7 +550,7 @@ func scroll(steps: int) -> void:
 	if to == _below:
 		return
 	_below = to
-	populate(_hand, _hidden, _click_cb, _highlight_cb)
+	_relist()   # sduel-2
 
 
 ## Is the hand larger than the window, so that it scrolls?
@@ -605,7 +607,7 @@ func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree() or not _pointer_is_here(wheel.position):
 		return
 	get_viewport().set_input_as_handled()
-	scroll(1 if wheel.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1)
+	_scroll_soon(1 if wheel.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1)   # sduel-2
 
 
 ## Is the pointer on this window and on nothing lying over it?
@@ -714,7 +716,7 @@ func _on_bar_moved(value: float) -> void:
 	var to := clampi(_listed_of - _listed_fit - int(roundf(value)), 0, _listed_of - _listed_fit)
 	if to != _below:
 		_below = to
-		populate(_hand, _hidden, _click_cb, _highlight_cb)
+		_relist()   # sduel-2
 
 
 ## A lit arrow over each painted one that has cards its way: ▲ at the
@@ -734,3 +736,70 @@ func _draw_lights() -> void:
 			_lights.draw_line(Vector2(x, tail), Vector2(x, tip), ink[0], ink[1])
 			_lights.draw_line(Vector2(x - 4.5, tip - back), Vector2(x, tip), ink[0], ink[1])
 			_lights.draw_line(Vector2(x + 4.5, tip - back), Vector2(x, tip), ink[0], ink[1])
+
+
+# --- the smoothness campaign of 2026-12-16 (sduel-2): a step of the scroll ---
+# A step of the long hand's scroll listed the hand again from scratch: every
+# listed row built anew and every listed card's castable mark asked of the
+# game again, 13 ms a wheel notch with fifteen listed (40-50 ms on a Deck or a
+# Quest), and a flick of three notches three times over in one frame. Now
+# the rows of the cards still listed are kept ([method CardPile.populate]),
+# the marks are the ones the last redraw asked for — the game has not moved
+# between a redraw and a scroll; one that did is drawn again at the end of
+# its frame — and the wheel's notches in one frame are listed once.
+
+## The castable marks the window last listed with (card -> highlight): the
+## last redraw's, and those of the cards a scroll has listed since.
+var _marks: Dictionary = {}
+## Is the window listed again from another place in the same hand?
+var _reuse_marks := false
+## The wheel's listing is asked for at the end of the frame.
+var _relist_queued := false
+
+
+## The marks of the cards just listed, kept; a redraw's listing starts
+## them afresh.
+func _keep_marks() -> void:
+	if not _reuse_marks:
+		_marks = {}
+	var cards := _pile.shown_cards()
+	var lights := _pile.shown_highlights()
+	if lights.size() != cards.size():
+		return
+	for at in cards.size():
+		_marks[cards[at]] = lights[at]
+
+
+## The same hand listed again from another place in it: the marks are the
+## last listing's, asked again only of a card new to the list.
+func _relist() -> void:
+	_reuse_marks = true
+	populate(_hand, _hidden, _click_cb, _highlight_cb)
+	_reuse_marks = false
+
+
+## A notch of the wheel: the step now ([method hidden_above] and
+## [method hidden_below] read it at once), the listing at the end of the
+## frame, once for every notch in it.
+func _scroll_soon(steps: int) -> void:
+	if not _over_full or steps == 0:
+		return
+	var to := clampi(_below - steps, 0, _listed_of - _listed_fit)
+	if to == _below:
+		return
+	_below = to
+	if not _relist_queued:
+		_relist_queued = true
+		_relist_now.call_deferred()
+
+
+## The wheel's listing. Not while the computer thinks ([member blocked]):
+## the redraw after its decision lists the hand where the scroll left it.
+func _relist_now() -> void:
+	_relist_queued = false
+	if not is_inside_tree() or _listed_of == 0:
+		return
+	if blocked.is_valid() and bool(blocked.call()):
+		return
+	_relist()
+# --- end the smoothness campaign of 2026-12-16 (sduel-2) ---

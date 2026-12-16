@@ -110,8 +110,14 @@ extends RefCounted
 ## unknown key, so the version moved. (The same round: a refused attack
 ## declaration no longer empties a seat's pencilled attackers — the seat's
 ## own screen, nothing on the wire.)
-const VERSION := 39
-const SUBPROTOCOL := "sgmanalink-local-v39"
+## PROTOCOL 40 (the smoothness campaign, 2026-12-16): a state's `journal`
+## carries only the lines its connection has not had at that room — the
+## whole journal on the first state after a hello, a new room or a gap —
+## and the client appends them to what it holds (the newest 256 kept). The
+## field's shape is unchanged, its meaning is not: a 39 seat would read a
+## short journal as the whole one, so the version moved.
+const VERSION := 40
+const SUBPROTOCOL := "sgmanalink-local-v40"
 ## THE OPEN TABLE (2026-09-18): a table is hosted with a deck rule — "own"
 ## (everyone brings a deck) or "fixed" (the host's deck is dealt to both).
 const DECK_RULES := ["own", "fixed"]

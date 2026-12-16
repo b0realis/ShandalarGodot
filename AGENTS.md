@@ -111,7 +111,8 @@ Deck Lab plan keys: `tool`, `mode` (`duel` `gauntlet` `matrix`
 `sideboard`), `matchups`, `games_per_matchup`, `unit` (`games` or
 `matches`), **`total`** (what the run will play), `seed`, `jobs`,
 `procs`, `profile_a`, `profile_b`, `packs` (the switch's value, `null`
-when the game's setting decides), `packs_on` (the packs actually on),
+without it: the base cards alone, since 2026-12-16), `packs_on` (the packs
+the card registry held — what the games were played with),
 `rated`, `format`, `rules`, `out`, `estimate` (`seconds`, at a nominal
 rate the note says is a guess — the run measures its own). Tournament
 adds `field[]`, `gauntlet[]`, `top`; a sweep adds `knob`, `values`,

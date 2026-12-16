@@ -395,6 +395,36 @@ func command(action: Dictionary) -> bool:
 	return true
 
 
+## THE JOURNAL'S NEWS AFTER WHAT THIS CLIENT HOLDS (smoothness campaign
+## 2026-12-16, slan-3): the host sends a connection only the journal lines
+## it has not been sent at its room ([method SgLocalServer._journal_news]).
+## [param message], a checked state, gets back the whole journal — the one
+## held for the same room with the news after it, the newest
+## [constant SgJournal.LIMIT] kept — so [member state] reads as it always
+## did. A journal that does not follow on (the first state at a room, the
+## whole one again after a hello, a gap) is the journal as sent.
+func _with_journal(message: Dictionary) -> Dictionary:
+	var room: Dictionary = message.room
+	var game: Variant = room.get("game")
+	if not game is Dictionary or not game.get("journal") is Array:
+		return message
+	var held_room: Dictionary = state.get("room", {})
+	if held_room.is_empty() or String(held_room.get("id", "")) != String(room.get("id", "")):
+		return message
+	var held: Variant = held_room.get("game", {}).get("journal")
+	if not held is Array or (held as Array).is_empty():
+		return message
+	var news: Array = game.journal
+	if not news.is_empty() and int(news[0].serial) != int(held.back().serial) + 1:
+		return message
+	var whole: Array = (held as Array).duplicate()
+	whole.append_array(news)
+	if whole.size() > SgJournal.LIMIT:
+		whole = whole.slice(whole.size() - SgJournal.LIMIT)
+	game.journal = whole
+	return message
+
+
 func _send_pending() -> void:
 	if not _pending.is_empty() and _socket != null \
 		and _socket.get_ready_state() == WebSocketPeer.STATE_OPEN:
@@ -549,7 +579,7 @@ func poll() -> void:
 				if not message.get("rooms") is Array or not message.get("room") is Dictionary:
 					_socket.close(-1)
 					return
-				state = message
+				state = _with_journal(message)
 				if not _pending_ack.is_empty():
 					var acknowledgement := _pending_ack.duplicate()
 					_pending.clear()

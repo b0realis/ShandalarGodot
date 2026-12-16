@@ -43,6 +43,17 @@ static func community_cards(deck: Dictionary) -> Array[String]:
 	return found
 
 
+## Whether [param deck], a row of [method available], holds community
+## cards — read once and kept on the row while the card registry stands
+## (smoothness campaign 2026-12-16, slan-7): a deck list refilled at every
+## keystroke looked every card of every listed deck up again.
+static func holds_community(deck: Dictionary) -> bool:
+	if int(deck.get("_community_at", -1)) != CardRegistry.revision:
+		deck["_community"] = not community_cards(deck).is_empty()
+		deck["_community_at"] = CardRegistry.revision
+	return bool(deck["_community"])
+
+
 static func payload(deck: Dictionary) -> Dictionary:
 	var out := {"name": deck.name, "cards": deck.cards.duplicate(), "sideboard": deck.sideboard.duplicate()}
 	var printings := DeckPrintings.keep_present(deck.get("printings", {}), deck.cards + deck.sideboard)

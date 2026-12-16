@@ -211,6 +211,10 @@ func test_an_illegal_attacker_reads_with_a_capital_after_it() -> void:
 	g._step_index = Mtg.STEP_ORDER.find(Mtg.Step.DECLARE_ATTACKERS)
 	g.awaiting_attackers = true
 	screen.mode = DuelScreen.Mode.NORMAL
+	# The lineup is asked although nothing can attack (the smoothness
+	# campaign of 2026-12-16, sduel-5: with no Stop there it declares itself).
+	screen.stops.set_marked(PhaseStops.Half.YOURS, PhaseStops.Bar.COMBAT,
+		CombatBar.Slot.DECLARE_ATTACKERS, true)
 	screen._refresh()
 	screen._on_card_clicked(bears)
 	assert_true(_bar().begins_with("Illegal attacker. "), "control: the attacker was refused: '%s'" % _bar())

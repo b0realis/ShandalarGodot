@@ -5772,6 +5772,73 @@ var _declaring_no_blockers := false
 const NO_BLOCKERS_NOTE := "No creature can block."
 
 
+# --- the smoothness campaign of 2026-12-16 (sduel-5): the empty attack declares itself ---
+## THE EMPTY ATTACK DECLARES ITSELF ([QoL]) — the attacking twin of w5-9
+## ([method _nothing_can_block]). The default Stop on your own combat asks
+## [constant SKIP_OFFER], and Begin with no creature that could attack
+## (none yet, only summoning-sick ones, Walls, all tapped, a Festival) went
+## on to `Combat phase: Choose attackers.` and waited for a Done over an
+## empty lineup: a press with no decision on every such turn. True when the
+## lineup owed has exactly one legal answer, NO ATTACKERS: nothing of the
+## active player's could be declared ([method _has_a_legal_attacker], the
+## engine's own legality — a creature that must attack is a legal one, and
+## is still asked for), and no Stop is on the Combat Bar's attackers icon (a
+## Stop means "it cannot pass automatically"). At a local table, a hotseat
+## and a LAN seat alike (the lead's ruling, 2026-12-16): at a LAN seat the
+## referee's legal attackers decide ([method _attack_refusal]), the
+## declaration is sent once, and a refusal hands the lineup to the player.
+func _nothing_can_attack() -> bool:
+	if game == null or game.game_over or _toss_active or _waiting_for_action():
+		return false
+	if _no_attackers_declared:
+		return false   # declared once: a refusal is the player's to answer
+	if _advance_mode == Advance.SKIP_COMBAT:
+		return false   # the Skip's walk declares its own empty attack, saying nothing
+	var here := _phase_key()
+	if stops != null and stops.is_marked(here[0], here[1], here[2]):
+		return false
+	return not _has_a_legal_attacker(game.active_player)
+
+
+## Declare no attackers for the player and say so for a moment; false
+## (nothing declared) when the engine refuses, and the lineup is then the
+## player's as it always was. Under the standing orders' re-entrancy guard,
+## as [method _declare_no_blockers] is: the engine's own redraws from inside
+## the declaration neither declare again nor enter the lineup's mode.
+func _declare_no_attackers() -> bool:
+	_drop_cast_for_declaration()
+	var was_advancing := _advancing
+	_advancing = true
+	_declaring_no_attackers = true
+	var refused := game.declare_attackers(game.active_player, [])
+	_declaring_no_attackers = false
+	_advancing = was_advancing
+	if refused != "":
+		return false
+	_no_attackers_declared = true
+	_clear_attack_lineup()
+	_note(NO_ATTACKERS_NOTE)   # a notice, not a refusal
+	return true
+
+
+## Has the empty attack been sent for the player, and does a LAN seat still
+## wait for its referee's answer? The table stays as it is meanwhile — not
+## in the lineup's mode, which asked for nothing.
+func _no_attackers_sent() -> bool:
+	return _no_attackers_declared and _waiting_for_action()
+
+
+## [method _declare_no_attackers] is inside the engine's declaration.
+var _declaring_no_attackers := false
+## The empty attack was declared for the player while this lineup is owed
+## (spent once the engine no longer waits for attackers).
+var _no_attackers_declared := false
+
+## The bar's moment when the empty attack declared itself.
+const NO_ATTACKERS_NOTE := "No creature can attack."
+# --- end the smoothness campaign of 2026-12-16 (sduel-5) ---
+
+
 func _cannot_block_anything(blocker: CardInstance) -> String:
 	var defender := game.opponent_of(game.active_player)
 	var first := ""
@@ -7281,34 +7348,10 @@ func _build_choice_overlay(choice: PlayerChoice) -> void:
 		column.add_child(revealed)
 	var walk: Array = []
 	var searchable := choice_searchable(choice)
-	for i in labels.size():
-		# s30's `fmt.Sprintf("%d. %s", i+1, opt.Label)` and its number keys
-		# — except on a NUMBER question, whose lines are their own numbers
-		# and whose digit k answers k (campaign 2026-10-12, b6-1).
-		var text: String = "%d. %s" % [i + 1, labels[i]] if i < 9 \
-				and not choice_reads_as_numbers(choice) \
-			else String(labels[i])
-		if _choice_picks.has(i):
-			text += "  *"
-		var line := OriginalDialog.choice_line(text)
-		line.set_meta(CHOICE_INDEX_META, i)
-		line.pressed.connect(_on_choice_option.bind(i))
-		line.focus_entered.connect(_note_choice_focus.bind(i))
-		line.gui_input.connect(_note_choice_pointer)
-		if face != null and searchable and choice.kind == PlayerChoice.Kind.OPTION:
-			# A long list's card is made when its line is first pointed at.
-			line.mouse_entered.connect(_preview_choice_index.bind(face, line, choice, i))
-			line.focus_entered.connect(_preview_choice_index.bind(face, line, choice, i))
-		else:
-			var shown := choice_line_card(choice, i)
-			if face != null and shown != null:
-				line.set_meta(CHOICE_CARD_META, shown)
-				line.mouse_entered.connect(_preview_choice_line.bind(face, shown))
-				line.focus_entered.connect(_preview_choice_line.bind(face, shown))
-		if face != null:
-			# The pointer leaving goes back to the line the arrows hold, or
-			# else to the question's own card.
-			line.mouse_exited.connect(_preview_choice_rest.bind(face, asking))
+	# A long list's first lines now, the rest over the next frames (sduel-1).
+	var made := _choice_lines_at_open(searchable, labels.size())
+	for i in made:
+		var line := _make_choice_line(choice, labels, i, face, asking, searchable)
 		column.add_child(line)
 		walk.append(line)
 	var search: LineEdit = null
@@ -7335,14 +7378,22 @@ func _build_choice_overlay(choice: PlayerChoice) -> void:
 		lines.add_child(back)
 		walk.append(back)
 	dialog.add_child(lines)
-	OriginalDialog.walk_lines(dialog, walk)
+	if searchable:
+		OriginalDialog.relink_lines(dialog, walk)   # sduel-1: later, only what moved
+	else:
+		OriginalDialog.walk_lines(dialog, walk)
 	_free_keys_from_table(dialog)
 	if search != null:
 		var keys: Array[String] = []
-		for label in labels:
-			keys.append(CardRegistry.name_key(String(label)))
-		search.text_changed.connect(_filter_choice_lines.bind(dialog, scroll, walk.duplicate(), keys))
-		search.text_submitted.connect(_answer_choice_search.bind(walk.duplicate()))
+		for i in made:   # sduel-1: the rest come with their lines
+			keys.append(CardRegistry.name_key(String(labels[i])))
+		# One walk for the search line's two handlers and the lines to come.
+		var shared := walk.duplicate()
+		search.text_changed.connect(_filter_choice_lines.bind(dialog, scroll, shared, keys))
+		search.text_submitted.connect(_answer_choice_search.bind(shared))
+		if made < labels.size():
+			_grow_choice_lines_later(scrim, dialog, column, choice, labels, made, face, asking,
+				shared, keys, 1 if choice.is_cost and not choice.adverse else 0)
 		# Typing begins at once (the list is too long to walk).
 		search.grab_focus.call_deferred()
 	# A WINDOW REDRAWN UNDER THE ARROWS keeps them on the same line: a
@@ -7405,6 +7456,7 @@ func _filter_choice_lines(typed: String, dialog: Control, scroll: ScrollContaine
 	# 2026-12-16, rshell-1): a pasted deck list froze every key for seconds.
 	# The test is [method choice_line_matches]' own.
 	var want := CardRegistry.name_key(typed)
+	_note_choice_want(dialog, want)   # sduel-1: the lines to come come in filtered
 	for line in walk:
 		if not is_instance_valid(line):
 			continue
@@ -7414,7 +7466,7 @@ func _filter_choice_lines(typed: String, dialog: Control, scroll: ScrollContaine
 				and (want == "" or keys[index].contains(want))
 		if (line as Control).visible:
 			shown.append(line)
-	OriginalDialog.walk_lines(dialog, shown)
+	OriginalDialog.relink_lines(dialog, shown)   # sduel-1: only the lines whose neighbours moved
 	scroll.scroll_vertical = 0
 
 
@@ -7437,12 +7489,205 @@ func _preview_choice_index(face: CardPreview, line: Control, choice: PlayerChoic
 func _answer_choice_search(typed: String, walk: Array) -> void:
 	if CardRegistry.name_key(typed) == "":
 		return
+	_finish_choice_lines()   # sduel-1: the first match may be a line still to come
 	for line in walk:
 		if is_instance_valid(line) and (line as Control).visible \
 				and (line as Control).has_meta(CHOICE_INDEX_META):
 			_on_choice_option(int((line as Control).get_meta(CHOICE_INDEX_META)))
 			return
 # --- end 2026-12-09 ---
+
+
+# --- the smoothness campaign of 2026-12-16 (sduel-1): a long list comes in over frames ---
+## A LONG LIST COMES IN OVER FRAMES. Ring of Ma'rûf's pick lists every card
+## of the 1997 game, some nine hundred lines, and the window built them all
+## in the frame it opened: 105 ms, then a 30 ms frame to lay them out (half
+## a second on a Quest). A list that takes the search line ([method
+## choice_searchable]) now opens with this many lines — more than the
+## window shows, and every line a number key answers —
+const CHOICE_LINES_AT_ONCE := 40
+## — and the rest follow over the next frames, this many microseconds of
+## them a frame, and never fewer than [constant CHOICE_LINES_LEAST] lines a
+## frame (a slow machine gets there too). The same words, the same order,
+## the same answers once they are in; what is typed before then filters the
+## lines still to come, and Enter answers the first line that matches,
+## made or not ([method _finish_choice_lines]). A long list's window is
+## taken down over frames the same way ([method _take_down_later]).
+const CHOICE_LINES_USEC := 4000
+const CHOICE_LINES_LEAST := 8
+## Where a long list's window keeps the column its lines stand in.
+const CHOICE_COLUMN_META := &"choice_column"
+## The long list still coming in — its window and what its lines are made
+## of — or empty.
+var _choice_rest: Dictionary = {}
+## Long lists' windows that were closed and are being taken down.
+var _choice_takedowns: Array = []
+
+
+## Is a long list's window still taking its lines in?
+func choice_lines_coming() -> bool:
+	return not _choice_rest.is_empty()
+
+
+## How many of a question's [param count] lines its window makes in the
+## frame it opens: all of a short list's, and of a window redrawn under the
+## arrows (which hands the keys back to a line); the first
+## [constant CHOICE_LINES_AT_ONCE] of a long one.
+func _choice_lines_at_open(searchable: bool, count: int) -> int:
+	if not searchable or (_choice_walking and _choice_focus >= 0) or not is_inside_tree():
+		return count
+	return mini(count, CHOICE_LINES_AT_ONCE)
+
+
+## The [param i]-th line of [param choice]'s window: its words, its index,
+## and what a press, the keys and the pointer do on it.
+func _make_choice_line(choice: PlayerChoice, labels: Array, i: int, face: CardPreview,
+		asking: CardInstance, searchable: bool) -> Button:
+	# s30's `fmt.Sprintf("%d. %s", i+1, opt.Label)` and its number keys
+	# — except on a NUMBER question, whose lines are their own numbers
+	# and whose digit k answers k (campaign 2026-10-12, b6-1).
+	var text: String = "%d. %s" % [i + 1, labels[i]] if i < 9 \
+			and not choice_reads_as_numbers(choice) \
+		else String(labels[i])
+	if _choice_picks.has(i):
+		text += "  *"
+	var line := OriginalDialog.choice_line(text)
+	line.set_meta(CHOICE_INDEX_META, i)
+	line.pressed.connect(_on_choice_option.bind(i))
+	line.focus_entered.connect(_note_choice_focus.bind(i))
+	line.gui_input.connect(_note_choice_pointer)
+	if face != null and searchable and choice.kind == PlayerChoice.Kind.OPTION:
+		# A long list's card is made when its line is first pointed at.
+		line.mouse_entered.connect(_preview_choice_index.bind(face, line, choice, i))
+		line.focus_entered.connect(_preview_choice_index.bind(face, line, choice, i))
+	else:
+		var shown := choice_line_card(choice, i)
+		if face != null and shown != null:
+			line.set_meta(CHOICE_CARD_META, shown)
+			line.mouse_entered.connect(_preview_choice_line.bind(face, shown))
+			line.focus_entered.connect(_preview_choice_line.bind(face, shown))
+	if face != null:
+		# The pointer leaving goes back to the line the arrows hold, or
+		# else to the question's own card.
+		line.mouse_exited.connect(_preview_choice_rest.bind(face, asking))
+	return line
+
+
+## The lines of a long list after the first [param made]: the frames that
+## follow make them ([method _grow_choice_lines]) into [param column], and
+## into [param walk] — the search line's handlers' own — before its last
+## [param tail] entries (a Cancel button).
+func _grow_choice_lines_later(scrim: Control, dialog: Control, column: Control,
+		choice: PlayerChoice, labels: Array, made: int, face: CardPreview,
+		asking: CardInstance, walk: Array, keys: Array[String], tail: int) -> void:
+	_stop_choice_lines()
+	_choice_rest = {"scrim": scrim, "dialog": dialog, "column": column, "choice": choice,
+		"labels": labels, "next": made, "face": face, "asking": asking, "walk": walk,
+		"keys": keys, "tail": tail, "want": ""}
+	scrim.set_meta(CHOICE_COLUMN_META, column)
+	if not get_tree().process_frame.is_connected(_grow_choice_lines):
+		get_tree().process_frame.connect(_grow_choice_lines)
+
+
+## One frame's lines of the long list coming in — [param budget_usec] of
+## them, all of them when negative — each shown or not as the search line
+## reads now, and the arrows' walk linked again where it moved. The last
+## line in lets go.
+func _grow_choice_lines(budget_usec := CHOICE_LINES_USEC) -> void:
+	var rest := _choice_rest
+	if rest.is_empty():
+		_stop_choice_lines()
+		return
+	var scrim: Variant = rest.get("scrim")
+	if not is_instance_valid(scrim) or scrim != _choice_overlay:
+		_stop_choice_lines()   # the window closed, or another took its place
+		return
+	if _thinking and budget_usec >= 0:
+		return   # a line may read the game, which is the computer's decision's now
+	var started := Time.get_ticks_usec()
+	var choice: PlayerChoice = rest.choice
+	var labels: Array = rest.labels
+	var column: Control = rest.column
+	var walk: Array = rest.walk
+	var keys: Array[String] = rest.keys
+	var want := String(rest.want)
+	var at := walk.size() - int(rest.tail)
+	var made := int(rest.next)
+	var count := 0
+	while made < labels.size() and (budget_usec < 0 or count < CHOICE_LINES_LEAST
+			or Time.get_ticks_usec() - started < budget_usec):
+		var line := _make_choice_line(choice, labels, made, rest.face, rest.asking, true)
+		keys.append(CardRegistry.name_key(String(labels[made])))
+		line.visible = want == "" or keys[made].contains(want)
+		column.add_child(line)
+		walk.insert(at, line)
+		at += 1
+		made += 1
+		count += 1
+	rest.next = made
+	var shown: Array = []
+	for line in walk:
+		if is_instance_valid(line) and (line as Control).visible:
+			shown.append(line)
+	OriginalDialog.relink_lines(rest.dialog, shown)
+	if made >= labels.size():
+		_stop_choice_lines()
+
+
+## Every line of the long list still to come, now.
+func _finish_choice_lines() -> void:
+	if not _choice_rest.is_empty():
+		_grow_choice_lines(-1)
+
+
+## The long list's lines stop coming (all in, or its window gone).
+func _stop_choice_lines() -> void:
+	_choice_rest = {}
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree != null and tree.process_frame.is_connected(_grow_choice_lines):
+		tree.process_frame.disconnect(_grow_choice_lines)
+
+
+## What the search line of [param dialog] now reads ([method
+## CardRegistry.name_key]): the lines still to come come in filtered by it.
+func _note_choice_want(dialog: Control, want: String) -> void:
+	if not _choice_rest.is_empty() and _choice_rest.get("dialog") == dialog:
+		_choice_rest["want"] = want
+
+
+## A long list's window, closed, is taken down over frames: out of sight
+## at once, its lines freed a few milliseconds' worth a frame, then the
+## window. False for any other window ([method _close_choice_overlay] frees
+## it at once, as before).
+func _take_down_later(scrim: Control) -> bool:
+	if not scrim.has_meta(CHOICE_COLUMN_META) or not is_inside_tree():
+		return false
+	if not _choice_rest.is_empty() and _choice_rest.get("scrim") == scrim:
+		_stop_choice_lines()
+	_choice_takedowns.append(scrim)
+	if not get_tree().process_frame.is_connected(_take_down_choice_lines):
+		get_tree().process_frame.connect(_take_down_choice_lines)
+	return true
+
+
+func _take_down_choice_lines() -> void:
+	var started := Time.get_ticks_usec()
+	while not _choice_takedowns.is_empty():
+		var scrim: Variant = _choice_takedowns[0]
+		if is_instance_valid(scrim):
+			var column: Variant = (scrim as Node).get_meta(CHOICE_COLUMN_META, null)
+			while is_instance_valid(column) and (column as Node).get_child_count() > 0:
+				if Time.get_ticks_usec() - started >= CHOICE_LINES_USEC:
+					return
+				var line := (column as Node).get_child(-1)
+				(column as Node).remove_child(line)
+				line.free()
+			(scrim as Node).queue_free()
+		_choice_takedowns.pop_front()
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree != null and tree.process_frame.is_connected(_take_down_choice_lines):
+		tree.process_frame.disconnect(_take_down_choice_lines)
+# --- end the smoothness campaign of 2026-12-16 (sduel-1) ---
 
 
 # --- 2026-11-20: the arrows walk every selection window ---
@@ -7692,7 +7937,8 @@ func _decline_label(choice: PlayerChoice) -> String:
 func _close_choice_overlay() -> void:
 	if _choice_overlay != null:
 		_choice_overlay.hide()
-		_choice_overlay.queue_free()
+		if not _take_down_later(_choice_overlay):   # sduel-1: a long list over frames
+			_choice_overlay.queue_free()
 		_choice_overlay = null
 
 
@@ -9168,6 +9414,74 @@ func _auto_pass_priority() -> bool:
 	return refused == ""
 
 
+# --- the smoothness campaign of 2026-12-16 (sduel-3): one redraw a frame ---
+## THE PLAYER'S AUTOMATIC PASS IS THE NEXT FRAME'S. Each step of the
+## computer's turn was drawn twice in one frame: its move, and at once —
+## from inside that redraw ([method _drive_advance]) — the player's
+## automatic pass and a whole second redraw. The first table never reached
+## the screen, and those frames were the worst of every duel (32-55 ms on a
+## wide board, three times that on a handheld). Now the pass a redraw finds
+## is taken at the start of the next frame: the same pass, the same engine
+## calls in the same order, one redraw a frame. Dropped when anything has
+## drawn the duel meanwhile, or changed it — that redraw decides afresh.
+## The frame it waits is taken off the computer's next dwell, as its
+## thinking is ([method dwell_after_thinking]), so the turn keeps its pace.
+## On a display only, as [member split_slow_decisions] (the tests and the
+## tools read the table right after the step they drove); a test of the
+## rule switches it on.
+var split_auto_pass := DisplayServer.get_name() != "headless"
+## The redraw count when the pass was put off (-1: none waits); when; does
+## the computer's thinking still count toward the dwell its redraw arms?
+var _auto_pass_at := -1
+var _auto_pass_from := 0
+var _auto_pass_counts_thought := false
+## The pass put off is being taken: it is not put off again.
+var _taking_auto_pass := false
+
+
+## Is the automatic pass put off at this table? A local table with one
+## person against the computer: a hotseat, a LAN seat ([SgDuelView] passes
+## through its host) and a replay pass as they always did.
+func _puts_off_auto_pass() -> bool:
+	return split_auto_pass and not _taking_auto_pass and _thinks_here() \
+		and _humans.size() == 1 and not _ais.is_empty() and is_inside_tree()
+
+
+## The automatic pass [method _drive_advance] found, put off to the start of
+## the next frame. True when it is this call's to take care of (put off, or
+## nothing to pass now); false when the pass is to be taken here and now.
+func _put_off_auto_pass() -> bool:
+	if not _puts_off_auto_pass():
+		return false
+	if _advancing or not _auto_pass_applies():
+		return true   # nothing to pass: what [method _auto_pass_priority] finds
+	_auto_pass_at = refresh_count
+	_auto_pass_from = Time.get_ticks_usec()
+	_auto_pass_counts_thought = Engine.get_process_frames() - _ai_thought_frame <= 1
+	if not get_tree().process_frame.is_connected(_take_auto_pass):
+		get_tree().process_frame.connect(_take_auto_pass, CONNECT_ONE_SHOT)
+	return true
+
+
+## The next frame: the pass put off, unless the duel was drawn or changed
+## since (that redraw decided), the duel is held (a coin in the air) or the
+## screen is gone.
+func _take_auto_pass() -> void:
+	var due := _auto_pass_at
+	_auto_pass_at = -1
+	if due < 0 or due != refresh_count or _state_dirty or game == null or not is_inside_tree():
+		return
+	if _table_notices != null and _table_notices.holds_table():
+		return
+	if _auto_pass_counts_thought:
+		_ai_thought_seconds += float(Time.get_ticks_usec() - _auto_pass_from) / 1000000.0
+		_ai_thought_frame = Engine.get_process_frames()
+	_taking_auto_pass = true
+	_drive_advance()
+	_taking_auto_pass = false
+# --- end the smoothness campaign of 2026-12-16 (sduel-3) ---
+
+
 ## Take the duel as far as the standing order allows. Called from
 ## [method _refresh], so an AI seat's pacing timer resumes it for free.
 func _drive_advance() -> void:
@@ -9197,7 +9511,8 @@ func _drive_advance() -> void:
 			_arm_advance(Advance.SKIP_COMBAT)
 			_advance_automatic = true   # nobody's order (c12 h4-3)
 		else:
-			_auto_pass_priority()
+			if not _put_off_auto_pass():   # sduel-3: the next frame's, on a display
+				_auto_pass_priority()
 			return
 	_advancing = true
 	# 200 is a safety net, not a design: every real run ends on an arrival
@@ -9901,7 +10216,13 @@ func _refresh() -> void:
 		_close_choice_overlay()
 	# Auto-enter combat modes when the engine is waiting on a HUMAN
 	# declaration (the AI's own declarations run through its timer).
+	if not game.awaiting_attackers:
+		_no_attackers_declared = false   # sduel-5: the lineup it was for is answered
 	if game.awaiting_attackers and mode != Mode.ATTACKERS \
+			and _is_human(game.active_player) and (_declaring_no_attackers \
+				or _no_attackers_sent() or (_nothing_can_attack() and _declare_no_attackers())):
+		pass   # declared for the player: nothing could attack (sduel-5)
+	elif game.awaiting_attackers and mode != Mode.ATTACKERS \
 			and _is_human(game.active_player):
 		_drop_cast_for_declaration()
 		mode = Mode.ATTACKERS

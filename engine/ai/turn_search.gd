@@ -91,7 +91,12 @@ extends RefCounted
 ## of two) is not searched at all.
 ## [constant TIME_CAP_USEC] stays only as an emergency fuse for a board the
 ## work misjudges, far beyond anything the cap lets through; both are counted
-## in the stats (`cut`, `blown`).
+## in the stats (`cut`, `blown`). An X SWEEPER in our hand is one such board
+## no longer (smoothness campaign 2026-12-16, sai-4): a call that ranks the
+## casts is charged its share too ([method _sweep_work]), so an Earthquake
+## and a Hurricane beside a Giant Growth are cut by the count at eight
+## creatures a side, where they blew the fuse on the owner's desk and
+## finished or not by machine.
 ##
 ## THE PILOT'S OWN STATE goes back too. A rollout drives the pilot's own
 ## ranking, which keeps memos on the [AiPlayer] (the refusal memo, the action
@@ -157,6 +162,11 @@ const WORK_CAP := 700.0
 ## The table's creature count at which a pilot call costs twice what it
 ## costs on an empty table ([method _call_work]).
 const WORK_WIDTH := 20.0
+## THE X SWEEPER'S SHARE (smoothness campaign 2026-12-16, sai-4; [method
+## _sweep_work]): the work of one X the ranking sizes a sweeper at, per ten
+## creatures on the table, and the share of one studied exchange it asks.
+const SWEEP_STEP_WORK := 0.4
+const SWEEP_READ_WORK := 0.08
 ## The pilot calls of the smallest search that compares two moves: the
 ## root's capture, then two lines of a move and a rollout's two calls. A
 ## board on which even that would pass [constant WORK_CAP] is not searched
@@ -326,6 +336,7 @@ static func _moves(g: MtgGame, walk: Walk, root: bool) -> Array:
 	g.unmake_to(mark)
 	var pick: Dictionary = captured.get("pick", {})
 	var ranked: Array = captured.get("ranked", [])
+	var kept: Dictionary = captured.get("kept", {})   # what its forced moves read back (sai-3)
 	# A PIECE OF A LOOP the catalogue chose (card_combos.gd `spell_choice`)
 	# stands: what it is worth is the rounds the loop will run, which no
 	# leaf of one main phase sees — a Heartstone beside a Sliver Queen and an
@@ -342,7 +353,7 @@ static func _moves(g: MtgGame, walk: Walk, root: bool) -> Array:
 			if (entry["card"] as CardInstance).id == (pick["card"] as CardInstance).id:
 				pick["value"] = entry["value"]
 				break
-		out.append(_cast_move(pick))
+		out.append(_cast_move(pick, kept))
 		seen[_signature(pick)] = true
 	ranked = ranked.duplicate()
 	ranked.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
@@ -355,7 +366,7 @@ static func _moves(g: MtgGame, walk: Walk, root: bool) -> Array:
 		if seen.has(sig):
 			continue
 		seen[sig] = true
-		out.append(_cast_move(entry))
+		out.append(_cast_move(entry, kept))
 	# THE HEURISTIC'S OWN LINE comes first: its pick, or — with nothing to
 	# cast but a removal to release — its own continuation ("none").
 	if root and out.is_empty():
@@ -364,7 +375,7 @@ static func _moves(g: MtgGame, walk: Walk, root: bool) -> Array:
 		return out if out.size() >= 2 else []
 	if root:
 		out.append_array(_release_moves(g, walk))
-	if root and not out.is_empty() and _afford(walk, _call_work(g, walk)):
+	if root and not out.is_empty() and _afford(walk, _call_work(g, walk, false)):
 		var probe := g.make_mark()
 		g.undo_log.record_object(ai)
 		var activated := ai._try_activate(g)
@@ -437,7 +448,7 @@ static func _release_moves(g: MtgGame, walk: Walk) -> Array:
 			out.append({"kind": "release", "id": card.id, "card": card.data.card_name,
 				"x": int(entry["x"]), "mode": int(entry["mode"]),
 				"targets": [TargetRef.card(g.find_instance(int(id)))],
-				"value": float(entry.get("value", 0.0))})
+				"value": float(entry.get("value", 0.0)), "kept": captured.get("kept", {})})
 	return out
 
 
@@ -467,11 +478,11 @@ static func _standalone(g: MtgGame, walk: Walk, move: Dictionary) -> float:
 	return after - before
 
 
-static func _cast_move(entry: Dictionary) -> Dictionary:
+static func _cast_move(entry: Dictionary, kept: Dictionary = {}) -> Dictionary:
 	var card: CardInstance = entry["card"]
 	return {"kind": "cast", "id": card.id, "card": card.data.card_name,
 		"x": int(entry["x"]), "mode": int(entry["mode"]), "targets": entry["targets"],
-		"value": float(entry.get("value", 0.0))}
+		"value": float(entry.get("value", 0.0)), "kept": kept}
 
 
 ## Two casts of the same name, X, row and targets are the same move.
@@ -515,7 +526,8 @@ static func _value_of(g: MtgGame, walk: Walk, move: Dictionary, depth: int) -> f
 ## Make [param move] on the journal and settle the stack behind it.
 static func _make(g: MtgGame, walk: Walk, move: Dictionary) -> bool:
 	var ai := walk.ai
-	if String(move["kind"]) != "none" and not _afford(walk, _call_work(g, walk)):
+	if String(move["kind"]) != "none" \
+			and not _afford(walk, _call_work(g, walk, String(move["kind"]) != "activate")):
 		return false
 	walk.nodes += 1
 	var did := ""
@@ -528,10 +540,10 @@ static func _make(g: MtgGame, walk: Walk, move: Dictionary) -> bool:
 			did = ai._try_activate(g)
 		"release":
 			ai._turn_steer = {"force": move, "allowed": walk.allowed,
-				"release": {int(move["id"]): true}}
+				"release": {int(move["id"]): true}, "kept": move.get("kept", {})}
 			did = ai._try_cast_best(g)
 		_:
-			ai._turn_steer = {"force": move, "allowed": walk.allowed}
+			ai._turn_steer = {"force": move, "allowed": walk.allowed, "kept": move.get("kept", {})}
 			did = ai._try_cast_best(g)
 	ai._turn_steer = {"allowed": walk.allowed}
 	if did == "":
@@ -554,7 +566,7 @@ static func _rollout(g: MtgGame, walk: Walk) -> void:
 			return
 		var did := ai._try_cast_best(g)
 		if did == "":
-			if not _afford(walk, _call_work(g, walk)):
+			if not _afford(walk, _call_work(g, walk, false)):
 				return
 			did = ai._try_activate(g)
 		if did == "":
@@ -602,15 +614,96 @@ static func _afford(walk: Walk, work: float) -> bool:
 ## creatures a side under a hand of seven; 3 / 4 / 6 / 11 ms under one
 ## Fireball). Over the searches of real games and of boards up to twenty
 ## creatures a side a unit came to 0.1–1.0 ms of the owner's desk. Our hand
-## is ours to read; the creatures are on the table.
-static func _call_work(g: MtgGame, walk: Walk) -> float:
+## is ours to read; the creatures are on the table. A call that may cast
+## ([param casts]; an activation may not) adds an X sweeper's share
+## ([method _sweep_work]).
+static func _call_work(g: MtgGame, walk: Walk, casts := true) -> float:
 	var creatures := 0
 	for p in g.players:
 		for card in p.battlefield:
 			if card.is_creature():
 				creatures += 1
 	var wide := float(creatures) / WORK_WIDTH
-	return (2.0 + g.players[walk.pid].hand.size()) * (1.0 + wide * wide * wide)
+	var work := (2.0 + g.players[walk.pid].hand.size()) * (1.0 + wide * wide * wide)
+	if casts:
+		work += _sweep_work(g, walk)
+	return work
+
+
+## THE X SWEEPER'S SHARE of a call that ranks the casts (smoothness campaign
+## 2026-12-16, sai-4). The ranking sizes an X sweeper in our hand at every X
+## the mana pays ([method AiPlayer._size_and_aim], [method
+## AiPlayer._sweep_value]: a pass over the table for each), and each X that
+## kills another set of bodies asks their next attack afresh ([method
+## AiPlayer._sweep_relief]): a studied exchange of combat models ([method
+## _study_work]), and one more model for each of our untapped creatures (at
+## most six) that a pump instant in hand could grow ([method
+## AiPlayer._study_responses]); the board as it stands is asked once. Read
+## from our hand, our untapped mana and the table — the toughnesses left on
+## the creatures each sweeper hits that its X could reach — never from their
+## hand. Measured with the pilot's readings once ([member
+## AiPlayer.reads_once]): a unit came to 0.4–1.0 ms of the owner's desk on
+## the hunter's boards (three to twelve creatures a side, one or two X
+## sweepers, with and without a Giant Growth), where the old count alone said
+## 1.3–3.9 ms; the searches of the sweeper decks' Wizard games stay far below
+## [constant WORK_CAP]. 0 with no X sweeper in hand.
+static func _sweep_work(g: MtgGame, walk: Walk) -> float:
+	var me: MtgPlayer = g.players[walk.pid]
+	var sweepers: Array = []
+	var pump := false
+	for card in me.hand:
+		for effect in card.data.spell_effects:
+			if effect is DamageAllEffect and (effect as DamageAllEffect).use_x:
+				sweepers.append([card, effect])
+		if card.is_type(Mtg.CardType.INSTANT) and card.data.spell_effects.size() == 1 \
+				and card.data.spell_effects[0] is PumpEffect \
+				and not (card.data.spell_effects[0] as PumpEffect).self_mode \
+				and (card.data.spell_effects[0] as PumpEffect).toughness > 0:
+			pump = true   # [method AiPlayer._find_pump_instant]'s shape
+	if sweepers.is_empty():
+		return 0.0
+	var creatures := 0
+	var mine := 0
+	var theirs := 0
+	for p in g.players:
+		for card in p.battlefield:
+			if not card.is_creature():
+				continue
+			creatures += 1
+			if p.id != walk.pid:
+				theirs += 1
+			elif not card.tapped:
+				mine += 1
+	var mana := me.mana_pool.total()
+	for card in me.battlefield:
+		if not card.tapped and not card.cur_mana_abilities.is_empty() \
+				and not (card.is_creature() and card.summoning_sick):
+			mana += 1
+	var steps := 0
+	var reads := 1
+	for pair in sweepers:
+		var effect: DamageAllEffect = pair[1]
+		var reach := mana - (pair[0] as CardInstance).data.cost.mana_value()
+		if reach <= 0:
+			continue
+		steps += reach
+		var lefts: Dictionary = {}
+		for p in g.players:
+			for card in p.battlefield:
+				if not card.is_creature() \
+						or (effect.creature_filter.is_valid() and not bool(effect.creature_filter.call(card))):
+					continue
+				var left := card.cur_toughness - card.damage
+				if left >= 1 and left <= reach:
+					lefts[left] = true
+		reads += lefts.size()
+	var work := SWEEP_STEP_WORK * float(steps) * (1.0 + float(creatures) / 10.0)
+	# The study reads at most twelve a side ([method AiPlayer._study_supported]);
+	# past it an exchange is a plain matching.
+	if steps > 0 and mine <= 12 and theirs <= 12:
+		work += SWEEP_READ_WORK * float(reads) * _study_work(mine, theirs) \
+			* (1.0 + (float(mini(mine, 6)) if pump else 0.0))
+	return work
 
 
 ## What the leaf's combat study ([method _attack_value]) costs: it pairs
@@ -831,6 +924,43 @@ static func steer(ai: AiPlayer, ranked: Array, pick: Dictionary) -> Dictionary:
 		if may.call(entry) and (best.is_empty() or float(entry["value"]) > float(best["value"])):
 			best = entry
 	return best
+
+
+## THE RANKING KEPT FOR ITS FORCED MOVES (smoothness campaign 2026-12-16,
+## sai-3). A capture ([method _moves], [method _release_moves]) runs the
+## pilot's whole ranking, and each move made from it ([method _make]) ran
+## the very same ranking again on the very same board — the journal puts
+## the board and the pilot back between them — to look up one entry: 45–56%
+## of a search. The capture now keeps the ranking loop's outputs ([method
+## keep_ranking]); its moves carry them (`kept`), a forced move hands them
+## back through the hook, and [method AiPlayer._try_cast_best] skips its loop
+## and runs everything after it as before: the sweeper's order, the action
+## planner, [method steer], the plan and the cast. Only at the recursion
+## level the capture's loop ran at (the pool pass, the lent untaps), only
+## inside a line (the real cast, [method _play], ranks afresh), and only with
+## [member AiPlayer.reads_once]. A forced move is charged the work it always
+## was, so every search is cut where it was: the same moves, the same games
+## (tests/ai/test_c1216s_zai_kept_ranking.gd; seeded Lab sweeps).
+static func capturing(ai: AiPlayer) -> bool:
+	return ai.reads_once and bool(ai._turn_steer.get("capture", false))
+
+
+## Keep [param ranking] (the loop's outputs) in the capture, copied.
+static func keep_ranking(ai: AiPlayer, ranking: Dictionary) -> void:
+	ranking["level"] = [ai._pool_pass, ai._lent_units.size()]
+	ai._turn_steer["kept"] = ranking.duplicate(true)
+
+
+## The kept ranking a forced move hands back, copied — {} when there is
+## none, or it was kept at another recursion level.
+static func kept_ranking(ai: AiPlayer) -> Dictionary:
+	var kept: Variant = ai._turn_steer.get("kept")
+	if not ai.reads_once or not ai._turn_steer.has("force") or not (kept is Dictionary) \
+			or (kept as Dictionary).is_empty():
+		return {}
+	if (kept as Dictionary)["level"] != [ai._pool_pass, ai._lent_units.size()]:
+		return {}
+	return (kept as Dictionary).duplicate(true)
 
 
 ## A seed for the search's own random stream, from public facts only.

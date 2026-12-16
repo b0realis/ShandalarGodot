@@ -475,54 +475,137 @@ func _refresh_all() -> void:
 ## (Pack 10).
 func _refresh_seat(pid: int) -> void:
 	var lists := _seat_lists[pid]
-	for child in lists.get_children():
-		lists.remove_child(child)
-		child.queue_free()
-	_add_buttons[pid] = {}
 	# Extras are the copies past the deck's count, IN THE ENGINE'S ORDER:
 	# it takes the deck's copies for the places in [constant
 	# DuelPosition.ZONES] order and makes the rest.
 	var used := {}
+	# What the list is to show, in order: `[key, zone, index, name, extra]`
+	# a line ([method _place_lines]).
+	var wanted: Array = []
 	for zone in DuelPosition.ZONES:
-		var head := HBoxContainer.new()
-		head.add_theme_constant_override("separation", 6)
-		var heading := UiChrome.body_label(String(ZONE_TITLES[zone]), 15)
-		heading.add_theme_color_override("font_color", UiChrome.ACCENT)
-		heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		head.add_child(heading)
-		var add := UiChrome.menu_button("+ Add", Vector2(72, 26), 14)
-		add.name = "Add_%d_%s" % [pid, zone]
-		add.tooltip_text = "Choose a card for Seat %d: %s." % [pid + 1,
-			String(ZONE_TITLES[zone]).to_lower()]
-		add.pressed.connect(open_picker.bind(pid, zone))
-		head.add_child(add)
-		_add_buttons[pid][zone] = add
-		var clear := UiChrome.menu_button("Clear", Vector2(64, 26), 14)
-		clear.name = "Clear_%d_%s" % [pid, zone]
-		clear.pressed.connect(func() -> void:
-			test_position.clear_zone(pid, zone)
-			_changed(pid, zone))
-		head.add_child(clear)
-		lists.add_child(head)
+		wanted.append([[HEAD_LINE, zone]])
 		if String(ZONE_HINTS[zone]) != "":
-			lists.add_child(UiChrome.body_label(String(ZONE_HINTS[zone]), 12))
+			wanted.append([[HINT_LINE, zone]])
 		var names := test_position.names_in(pid, zone)
 		if names.is_empty():
-			var none := UiChrome.body_label("    (none)", 13)
-			none.add_theme_color_override("font_color", Color8(74, 66, 60))
-			lists.add_child(none)
+			wanted.append([[NONE_LINE, zone]])
 		for i in names.size():
 			used[names[i]] = int(used.get(names[i], 0)) + 1
 			var extra: bool = int(used[names[i]]) > int(_deck_counts[pid].get(names[i], 0))
-			lists.add_child(_row(pid, zone, i, names[i], extra))
+			wanted.append([[CARD_LINE, zone, names[i], extra], zone, i, names[i], extra])
+	_place_lines(pid, lists, wanted)
 	_refresh_library_note(pid)
 	_refresh_note()
+
+
+## ONLY THE LINES THAT CHANGED ARE MADE AGAIN (smoothness campaign
+## 2026-12-16, sshell-2). A card added or taken out made the seat's whole
+## list again — every place, every card, a row of five to seven controls
+## each: 26 ms at 60 cards, 56 ms at 120, 95 ms at 240 with its frame.
+## Each line now carries what it shows ([constant CARD_LINE]: the place,
+## the name and the extra mark); a line already there that shows the same
+## is kept and moved into its place, its card's number in its place and its
+## boxes brought up to date, and only the others are made or let go. The
+## list reads exactly as one made whole.
+const HEAD_LINE := "head"
+const HINT_LINE := "hint"
+const NONE_LINE := "none"
+const CARD_LINE := "card"
+
+
+func _place_lines(pid: int, lists: VBoxContainer, wanted: Array) -> void:
+	var spare := {}
+	for child in lists.get_children():
+		var key: Variant = child.get_meta(&"line", null)
+		if not spare.has(key):
+			spare[key] = []
+		spare[key].append(child)
+	var placed: Array[Control] = []
+	for line: Array in wanted:
+		var pile: Array = spare.get(line[0], [])
+		var node: Control = pile.pop_front() if not pile.is_empty() else _make_line(pid, line)
+		if line.size() > 1:
+			_seat_row(node, pid, int(line[2]))
+		placed.append(node)
+	for key: Variant in spare:
+		for node: Node in spare[key]:
+			lists.remove_child(node)
+			node.queue_free()
+	for i in placed.size():
+		var node := placed[i]
+		if node.get_parent() == null:
+			lists.add_child(node)
+		if node.get_index() != i:
+			lists.move_child(node, i)
+
+
+## One line of a seat's list: a place's heading, its hint, its `(none)`,
+## or a card's row.
+func _make_line(pid: int, line: Array) -> Control:
+	var key: Array = line[0]
+	var zone := String(key[1])
+	var node: Control
+	match String(key[0]):
+		HEAD_LINE:
+			node = _zone_head(pid, zone)
+		HINT_LINE:
+			node = UiChrome.body_label(String(ZONE_HINTS[zone]), 12)
+		NONE_LINE:
+			var none := UiChrome.body_label("    (none)", 13)
+			none.add_theme_color_override("font_color", Color8(74, 66, 60))
+			node = none
+		_:
+			node = _row(pid, zone, int(line[2]), String(line[3]), bool(line[4]))
+	node.set_meta(&"line", key)
+	return node
+
+
+## A place's heading with its `+ Add` and `Clear`.
+func _zone_head(pid: int, zone: String) -> Control:
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 6)
+	var heading := UiChrome.body_label(String(ZONE_TITLES[zone]), 15)
+	heading.add_theme_color_override("font_color", UiChrome.ACCENT)
+	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(heading)
+	var add := UiChrome.menu_button("+ Add", Vector2(72, 26), 14)
+	add.name = "Add_%d_%s" % [pid, zone]
+	add.tooltip_text = "Choose a card for Seat %d: %s." % [pid + 1,
+		String(ZONE_TITLES[zone]).to_lower()]
+	add.pressed.connect(open_picker.bind(pid, zone))
+	head.add_child(add)
+	_add_buttons[pid][zone] = add
+	var clear := UiChrome.menu_button("Clear", Vector2(64, 26), 14)
+	clear.name = "Clear_%d_%s" % [pid, zone]
+	clear.pressed.connect(func() -> void:
+		test_position.clear_zone(pid, zone)
+		_changed(pid, zone))
+	head.add_child(clear)
+	return head
+
+
+## A card's row kept for its card's [param index] now: its boxes read the
+## table entry there, as a row made for it would.
+func _seat_row(row: Control, pid: int, index: int) -> void:
+	row.set_meta(&"index", index)
+	var tapped := row.get_node_or_null(^"Tapped") as CheckBox
+	if tapped == null:
+		return
+	var entry := test_position.table_entry(pid, index)
+	tapped.set_pressed_no_signal(bool(entry.get("tapped", false)))
+	(row.get_node(^"Sick") as CheckBox).set_pressed_no_signal(bool(entry.get("sick", false)))
+	var echo := row.get_node_or_null(^"EchoDue") as CheckBox
+	if echo != null:
+		echo.set_pressed_no_signal(bool(entry.get("echo_due", false)))
 
 
 ## One card's row on a seat's list.
 func _row(pid: int, zone: String, index: int, card_name: String, extra: bool) -> Control:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
+	# The card's number in its place, read when a box or the × is used: a
+	# row is kept as the cards before it come and go ([method _place_lines]).
+	row.set_meta(&"index", index)
 	var known := CardRegistry.has_card(card_name)
 	var label := UiChrome.body_label("    " + card_name + ("  " + EXTRA_MARK if extra else ""), 14)
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -538,17 +621,19 @@ func _row(pid: int, zone: String, index: int, card_name: String, extra: bool) ->
 	if zone == DuelPosition.TABLE:
 		var entry := test_position.table_entry(pid, index)
 		var tapped := CheckBox.new()
+		tapped.name = "Tapped"
 		tapped.text = "Tapped"
 		tapped.button_pressed = bool(entry.get("tapped", false))
 		UiChrome.shadowed_button(tapped)
-		tapped.toggled.connect(func(on: bool) -> void: test_position.set_tapped(pid, index, on))
+		tapped.toggled.connect(func(on: bool) -> void: test_position.set_tapped(pid, int(row.get_meta(&"index")), on))
 		row.add_child(tapped)
 		var sick := CheckBox.new()
+		sick.name = "Sick"
 		sick.text = "Sick"
 		sick.tooltip_text = "Summoning sick: came under its controller's control this turn, so it cannot attack or use {T} abilities yet."
 		sick.button_pressed = bool(entry.get("sick", false))
 		UiChrome.shadowed_button(sick)
-		sick.toggled.connect(func(on: bool) -> void: test_position.set_sick(pid, index, on))
+		sick.toggled.connect(func(on: bool) -> void: test_position.set_sick(pid, int(row.get_meta(&"index")), on))
 		# Sickness is a creature's business (CR 302.6); a land or an
 		# artifact on the table shows no box for it.
 		sick.visible = known and CardRegistry.get_card(card_name).is_creature()
@@ -560,16 +645,17 @@ func _row(pid: int, zone: String, index: int, card_name: String, extra: bool) ->
 		# Only a card with echo has the box.
 		if known and has_echo(CardRegistry.get_card(card_name)):
 			var echo := CheckBox.new()
+			echo.name = "EchoDue"
 			echo.text = "Echo due"
 			echo.tooltip_text = ECHO_DUE_TIP
 			echo.button_pressed = bool(entry.get("echo_due", false))
 			UiChrome.shadowed_button(echo)
-			echo.toggled.connect(func(on: bool) -> void: test_position.set_echo_due(pid, index, on))
+			echo.toggled.connect(func(on: bool) -> void: test_position.set_echo_due(pid, int(row.get_meta(&"index")), on))
 			row.add_child(echo)
 	var remove := UiChrome.menu_button("×", Vector2(28, 24), 14)
 	remove.tooltip_text = "Take %s out of the test." % card_name
 	remove.pressed.connect(func() -> void:
-		test_position.remove_at(pid, zone, index)
+		test_position.remove_at(pid, zone, int(row.get_meta(&"index")))
 		_changed(pid, zone))
 	row.add_child(remove)
 	return row

@@ -87,6 +87,11 @@ const WINDOW := "TryOutWindow"
 ## How many rows a card window lists at once (the Test hands picker's
 ## number): more is a list nobody reads; the search line narrows it.
 const PICKER_ROWS := 400
+## Where a card window keeps each name as its search compares it (the
+## smoothness campaign of 2026-12-16, sduel-4): name -> its fold
+## ([method CardRegistry.name_key]), made the first time the window looks
+## at the name, kept while the window is open.
+const FOLDED_META := &"folded_names"
 
 ## The duel screen this block belongs to ([method DuelScreen.try_out]).
 ## Untyped: the screen's script names this one.
@@ -438,12 +443,18 @@ func open_picker(pid: int, into_play: bool) -> void:
 		var meta: Variant = list.get_item_metadata(index) if index >= 0 and index < list.item_count else null
 		if meta != null:
 			preview.show_card(CardInstance.new(CardRegistry.get_card(String(meta)), -1, pid))
+	# EACH NAME FOLDED ONCE A WINDOW (the smoothness campaign of 2026-12-16,
+	# sduel-4), as the Test hands picker folds its own: every key folded
+	# the whole pool again, 11-26 ms a key with the ten packs on.
+	var names := CardRegistry.all_names()
+	var folded := {}
+	dialog.set_meta(FOLDED_META, folded)
 	var fill := func() -> void:
 		list.clear()
 		var wanted := CardRegistry.name_key(search.text)
-		for value in CardRegistry.all_names():
+		for value in names:
 			var card_name := String(value)
-			if wanted != "" and not CardRegistry.name_key(card_name).contains(wanted):
+			if wanted != "" and not _folded(folded, card_name).contains(wanted):
 				continue
 			if into_play and not CardRegistry.get_card(card_name).is_permanent_type():
 				continue
@@ -497,6 +508,16 @@ func open_picker(pid: int, into_play: bool) -> void:
 	(_duel as Node).add_child(dialog)
 	fill.call()
 	search.grab_focus()
+
+
+## [param card_name] as the card window's search compares it, folded once
+## and kept in [param folded] ([constant FOLDED_META]).
+static func _folded(folded: Dictionary, card_name: String) -> String:
+	var key: Variant = folded.get(card_name)
+	if key == null:
+		key = CardRegistry.name_key(card_name)
+		folded[card_name] = key
+	return String(key)
 
 
 ## THE LIFE WINDOW for seat [param pid]: the number it is now, 1 to

@@ -84,6 +84,12 @@ func test_a_huge_text_filters_the_list_at_once() -> void:
 func test_the_lines_kept_are_the_same() -> void:
 	var search := _long_question()
 	await get_tree().process_frame
+	# The long list comes in over frames (the smoothness campaign of
+	# 2026-12-16, sduel-1): the lines are compared once they are all in.
+	for _i in 300:
+		if not t.choice_lines_coming():
+			break
+		await get_tree().process_frame
 	if search == null:
 		fail_test("no search line")
 		return

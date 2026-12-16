@@ -248,6 +248,10 @@ func test_nothing_about_a_phased_card_is_clickable() -> void:
 	g._enter_step(Mtg.STEP_ORDER.find(Mtg.Step.DECLARE_ATTACKERS))
 	g._probing = false
 	g.awaiting_attackers = true
+	# The lineup is asked although nothing can attack (the smoothness
+	# campaign of 2026-12-16, sduel-5: with no Stop there it declares itself).
+	screen.stops.set_marked(PhaseStops.Half.YOURS, PhaseStops.Bar.COMBAT,
+		CombatBar.Slot.DECLARE_ATTACKERS, true)
 	screen._refresh()
 	assert_eq(screen.mode, DuelScreen.Mode.ATTACKERS)
 	assert_eq(screen._highlight_for(bear), MiniCard.Highlight.NONE)

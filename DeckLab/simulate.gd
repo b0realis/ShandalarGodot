@@ -205,14 +205,17 @@ OPTIONS
                       the more threads play beside it, so four threads
                       play 1.4 to 1.7 times as many games as one
                       (2026-12-16: 2.1 games/s on 1, 3.2 to 3.6 on 3 or
-                      4), and past four it gets slower. --jobs 0 uses
-                      the default min(4, cores).
+                      4), and past four it gets slower: Godot looks
+                      every object up through one lock for the whole
+                      process, and the threads queue on it. --jobs 0
+                      uses the default min(4, cores).
   --procs N           Separate worker PROCESSES (default 8 once a run is
-                      big enough to pay for starting them; 1 turns it
-                      off). This is where the speed is: processes do not
-                      slow each other down the way threads do, and a
-                      fanned-out run writes the same matchups.csv byte
-                      for byte. Each process is a whole engine holding
+                      32 games or more, big enough to pay for starting
+                      them; 1 turns it off). This is where the speed is:
+                      processes share no lock and do not slow each other
+                      down the way threads do, and a fanned-out run
+                      writes the same matchups.csv byte for byte. Each
+                      process is a whole engine holding
                       the card pool, about 700 MB at its peak
                       (2026-12-16), so the default stops at eight, at
                       the cores, and at what half the free memory
@@ -233,8 +236,11 @@ OPTIONS
   --packs LIST        The card packs the engine loads for this run: `all`
                       for every pack it finds, `none` for the base cards
                       alone, or pack ids, `pack-3,pack-7` (`3,7` works).
-                      Default: the packs the game's own settings enable —
-                      and this switch never writes those settings; it
+                      Default: none — the base cards alone, whatever
+                      packs the game has switched on, so a run plays the
+                      same games on every machine; a deck that needs a
+                      pack is refused with the --packs that plays it.
+                      The switch never writes the game's settings; it
                       holds for the one run, workers included. A pack
                       that is not found is refused with where it was
                       looked for. The report's settings line names the
@@ -664,7 +670,15 @@ var _deck_files: Dictionary = {}
 
 
 func _initialize() -> void:
-	quit(exit_code_of(_main(OS.get_cmdline_user_args())))
+	var code := exit_code_of(_main(OS.get_cmdline_user_args()))
+	# THE RUN IS OVER BEFORE THE AUTOLOADS ARE READY (smoothness campaign
+	# 2026-12-16, slab-2): Godot calls their `_ready` after this returns, on
+	# the way out, and CardPacks then scanned the card folder and built the
+	# whole card pool again for nobody — 0.3 s at the end of every Lab
+	# process and worker, 3.4 s with the packs on, 11 s while their seals
+	# were new. Told the run is done, it does neither.
+	set_meta(PacksScript.TOOL_DONE_META, true)
+	quit(code)
 
 
 ## `_main` is typed `-> int`, but a runtime error inside it (a nil in
@@ -781,6 +795,10 @@ func _main(argv: PackedStringArray) -> int:
 			if refusal != "":
 				return _refuse(2, refusal, {"kind": "packs"})
 			_packs_in_force = chosen.ids
+	if _packs_in_force == null:
+		var refusal := base_cards_by_default()
+		if refusal != "":
+			return _refuse(2, refusal, {"kind": "packs"})
 	var opts := _parse_args(argv + _resume_chrome)
 	_rules_in_force = String(opts.get("rules", RulesOptions.DEFAULT_PRESET))
 	_mulligan_in_force = bool(opts.get("mulligan", true))
@@ -1386,8 +1404,8 @@ func _main(argv: PackedStringArray) -> int:
 		"lives": opts.lives, "ante": opts.ante, "mulligan": opts.mulligan,
 		"rules": opts.rules, "rule_overrides": opts.rule_overrides,
 		"format": opts.format,
-		# The packs `--packs` put on, or null for the game's own setting —
-		# a deck of Ice Age cards is a different experiment.
+		# The packs `--packs` put on, or null without the switch (the base
+		# cards alone) — a deck of Ice Age cards is a different experiment.
 		"packs": _packs_in_force,
 		"elapsed_seconds": elapsed, "matchups": json_matchups,
 	}
@@ -2262,10 +2280,23 @@ const WORKER_FLAG := "--worker"
 ## auto_procs].)
 const AUTO_PROCS := 8
 
-## Below this there is nothing to gain: a process costs ~1.5 s to start
-## and import, so a short run finishes in-process before a fan-out has
-## even begun playing.
-const FAN_OUT_FLOOR := 40
+## Below this there is nothing to gain: a short run finishes in-process
+## before a fan-out has even begun playing.
+##
+## RETUNED 2026-12-16 (smoothness campaign, slab-1), from 40, sized on "a
+## process costs ~1.5 s to start". Measured that day: a process spends
+## about 4.4 s before its first game and after its last (5.8 s before the
+## same campaign cut what every start compiles), and plays 2.1 games a
+## second on one thread; in one process four threads play only 3.55,
+## because every thread queues on Godot's one object lock — each game
+## costs 2 to 2.3 times as much beside three others (DeckLab/README.md,
+## "Performance"). Processes share no lock: eight of them (five where the
+## free memory holds no more) catch the four threads at about 21 to 26
+## games — estimated from those numbers, the fan-out itself could not be
+## timed on the shared desk. 32, four games a process, is where the starts
+## have paid for themselves either way (about a quarter faster with eight,
+## a tenth with five).
+const FAN_OUT_FLOOR := 32
 
 
 ## How many worker processes this run should use. `--procs 1` turns the
@@ -2591,8 +2622,8 @@ func _worker_payload(lo: int, hi: int) -> Dictionary:
 	# THE PACKS RIDE THE PAYLOAD, not the command line: a child is a
 	# fresh engine reading the player's own settings, and `--packs all`
 	# in the parent would otherwise be a child that plays proxies
-	# (2026-09-25). Absent when the switch was not given, so a child
-	# keeps the game's own choice the way the parent did.
+	# (2026-09-25). Absent when the switch was not given: a child then
+	# plays the base cards, as the parent does ([method base_cards_by_default]).
 	if _packs_in_force != null:
 		payload["packs"] = _packs_in_force
 	# THE SOURCES THE PARENT PLAYS (campaign 2026-12-16): a child compiles
@@ -2757,6 +2788,11 @@ func _run_worker(in_path: String, out_path: String, beat_path := "") -> int:
 	var payload: Dictionary = parsed
 	if payload.has("packs"):
 		var refusal := enable_packs(Array(payload["packs"]))
+		if refusal != "":
+			printerr("deck_lab worker: %s" % refusal)
+			return 1
+	else:
+		var refusal := base_cards_by_default()
 		if refusal != "":
 			printerr("deck_lab worker: %s" % refusal)
 			return 1
@@ -3513,10 +3549,14 @@ static func _profile(spec: String) -> AiProfile:
 ## and "this deck is proxies, you cannot duel with it" is the answer.
 # ------------------------------------------------------------ the packs --
 
-## The packs `--packs` put in force for this process, `null` until the
-## switch is applied: the game's own settings then decide, as they did
-## before the switch existed.
+## The packs `--packs` put in force for this process, `null` without the
+## switch: the run then plays the base cards alone
+## ([method base_cards_by_default]).
 var _packs_in_force: Variant = null
+
+## The CardPacks autoload's script, for its static tables: a `--script`
+## run cannot name the autoload ([method card_packs]).
+const PacksScript := preload("res://game/card_packs.gd")
 
 
 ## The CardPacks autoload, reached through the tree: a `--script` run
@@ -3535,8 +3575,9 @@ static func card_packs() -> Node:
 ## The pack ids the CardPacks autoload found, or none without it. The
 ## Lab runs inside `_initialize`, which Godot calls BEFORE any autoload's
 ## `_ready` — the node is in the tree, its scan has not happened — so
-## the scan is asked for here when it has not been (`_ready` repeats it
-## later, which is why a Lab log lists the packs it found twice).
+## the scan is asked for here when it has not been (`_ready` repeated it
+## on the way out until 2026-12-16, which is why an older Lab log lists
+## the packs it found twice; [method _initialize]).
 static func available_packs() -> Array:
 	var packs := card_packs()
 	if packs == null:
@@ -3631,12 +3672,69 @@ static func jobs_note(asked: int) -> String:
 		+ "count — --procs N is where the speed is") % [asked, JOBS_PLATEAU]
 
 
-## The packs actually on for this process — `--packs` or the game's own
-## setting, whichever decided — for a plan to name (`packs` stays the
-## switch's own value, `null` when the settings decided, as results.json
-## has always had it).
+## The packs actually on for this process, for a plan and a record to
+## name (`packs` stays the switch's own value, `null` without it, as
+## results.json has always had it): READ FROM THE CARD REGISTRY, which is
+## what the games are played with (smoothness campaign 2026-12-16, slab-2).
+## It used to be the game's own setting, and a `--script` run — which
+## never applies that setting — recorded nine packs on while every game
+## was played on the base cards.
 static func packs_on() -> Array:
-	return Array(Settings.enabled_card_packs())
+	var ids: Array[String] = []
+	if CardRegistry.optional_pack_enabled():
+		ids.append(PacksScript.ID)
+	for code in CardRegistry.extra_set_order():
+		var id := PacksScript.pack_of_set(code)
+		if id != "" and not ids.has(id):
+			ids.append(id)
+	PacksScript.sort_ids(ids)
+	return Array(ids)
+
+
+## WITHOUT `--packs`, THE BASE CARDS ALONE (smoothness campaign 2026-12-16,
+## slab-2, the lead's ruling): a run then plays the same games on every
+## machine, whatever packs its game has switched on. A `--script` run never
+## applied the game's setting and needs nothing here; the shipped game's
+## `--deck-lab` route (and a test) runs after the CardPacks autoload put the
+## setting's packs in the registry, and those are taken out again, in memory
+## only, as `--packs none` would. Returns a refusal, or "".
+static func base_cards_by_default() -> String:
+	if packs_on().is_empty():
+		return ""
+	return enable_packs([])
+
+
+## What a deck refused for proxies needs, when packs would play it: the
+## packs [param names] come in that this run does not have, and the line
+## that says which `--packs` puts them in — `{"ids": [], "text": ""}` when
+## no pack holds any of them (smoothness campaign 2026-12-16, slab-2).
+static func packs_hint(names: Array) -> Dictionary:
+	var packs := card_packs()
+	var ids: Array[String] = []
+	var held := 0
+	if packs != null:
+		var on := packs_on()
+		for name in names:
+			var wanted: Array[String] = []
+			wanted.assign(packs.packs_required_by([String(name)] as Array[String]))
+			if wanted.is_empty():
+				continue
+			held += 1
+			for id in wanted:
+				if not on.has(id) and not ids.has(id):
+					ids.append(id)
+	if ids.is_empty():
+		return {"ids": ids, "text": ""}
+	PacksScript.sort_ids(ids)
+	var numbers := PackedStringArray()
+	for id in ids:
+		numbers.append(id.trim_prefix("pack-"))
+	var listed: String = ids[0] if ids.size() == 1 else "%s and %s" % [
+		", ".join(PackedStringArray(ids.slice(0, ids.size() - 1))), ids[ids.size() - 1]]
+	var who := ("This card comes" if held == 1 else "These cards come") if held == names.size() \
+		else ("One of them comes" if held == 1 else "%d of them come" % held)
+	return {"ids": ids, "text": "%s in %s: add --packs %s (or --packs all) — without --packs the Lab plays the base cards alone."
+		% [who, listed, ",".join(numbers)]}
 
 
 ## The path [method _load_deck] would read `path` from, spelled so that
@@ -3664,8 +3762,17 @@ func _load_deck(path: String, format := "") -> DeckList:
 				if proxied != "":
 					printerr("deck_lab: %s cannot be played:" % candidate)
 					printerr("  " + proxied)
-					_refuse(2, "%s cannot be played: %s" % [candidate, proxied],
-						{"kind": "deck", "path": candidate, "problems": [proxied]}, true)
+					var message := "%s cannot be played: %s" % [candidate, proxied]
+					var detail := {"kind": "deck", "path": candidate, "problems": [proxied]}
+					var hint := packs_hint(lenient.proxies)
+					if String(hint["text"]) != "":
+						printerr("  " + String(hint["text"]))
+						message += " " + String(hint["text"])
+						detail["packs_needed"] = hint["ids"]
+						# The deck is at fault, not a switch: the hint's
+						# `--packs` is the way out, not the flag to blame.
+						detail["flag"] = ""
+					_refuse(2, message, detail, true)
 					return null
 			if deck.errors.is_empty():
 				if format != "":
@@ -3839,7 +3946,7 @@ const FLAG_HINTS := {
 	"--profile-a": "--profile-a NAME[:knob=value,...]: apprentice|magician|sorcerer|wizard; separate unrated challenge: unfair",
 	"--profile-b": "--profile-b NAME[:knob=value,...]: apprentice|magician|sorcerer|wizard; separate unrated challenge: unfair",
 	"--out": "--out DIR: where report.txt/results.json/matchups.csv are written (a relative DIR is under the project root)",
-	"--packs": "--packs all|none|LIST: the card packs loaded for this run, e.g. pack-3,pack-7 (default: the game's own settings)",
+	"--packs": "--packs all|none|LIST: the card packs loaded for this run, e.g. pack-3,pack-7 (default: none, the base cards alone)",
 	"--elo-file": "--elo-file PATH: the Elo ledger, default " + EloLedger.DEFAULT_PATH,
 	"--lives": "--lives N or A,B: starting life per seat, default 20,20",
 	"--ante": "--ante N: cards staked per seat before the deal, default 0",

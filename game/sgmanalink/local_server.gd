@@ -111,6 +111,9 @@ var discovery: SgLanDiscovery
 var discovery_error := OK
 var _tls_options: TLSOptions
 var _view_cache: Dictionary = {}
+## Session id -> {room, serial}: the newest journal line of that room this
+## connection has been sent ([method _journal_news]); forgotten at its hello.
+var _journal_sent: Dictionary = {}
 var _pending_publish: Dictionary = {}
 var _flush_queued := false
 var tournament: SgTournamentHost
@@ -128,6 +131,14 @@ var bot_pace_override := -1
 ## that showed it, per stack object; a table of two bots and the tests' zero
 ## pace keep their speed, as demo play and zero-pace tools do locally.
 const BOT_READING_MS := 2000
+## [s30] THE COMPUTER ANSWERS A PERSON'S OWN TURN AT A THIRD OF ITS PACE
+## (smoothness campaign 2026-12-16, slan-4): a local table waits the pace
+## times `DuelScreen.DWELL_QUIET` (s30's 100 ms of 300, "the active player
+## is YOU") for the computer's answer while the person's turn is on, and
+## the whole pace on the computer's own turn. The host waited the whole
+## pace before every pass: a quiet turn of the person's took 3.2 s at the
+## default pace against the local table's 1.05 s.
+const BOT_QUIET_DWELL := 1.0 / 3.0
 ## The bot seats' objects on each table's chain, by room id: {object id: true}.
 var _bot_reading: Dictionary = {}
 ## When each table's bot may step at its pace alone, by room id: its last
@@ -313,6 +324,7 @@ func stop() -> void:
 	_tokens.clear()
 	_rooms.clear()
 	_view_cache.clear()
+	_journal_sent.clear()
 	_pending_publish.clear()
 	_bot_due.clear()
 	_bot_reading.clear()
@@ -679,6 +691,7 @@ func _abandon(sid: int) -> void:
 				_rooms.erase(room_id)
 	var peer := int(session.peer)
 	_sessions.erase(sid)
+	_journal_sent.erase(sid)
 	_tokens.erase(session.token_hash)
 	_drop(peer)
 	_publish(room_id, 0, true)
@@ -757,6 +770,8 @@ func _receive(id: int, message: Dictionary) -> void:
 		# Assign replacement first; dropping the old socket cannot detach the new one.
 		session.peer = id
 		session.disconnected_at = 0
+		# A connection that says hello holds no journal yet: the whole one.
+		_journal_sent.erase(sid)
 		_peers[id].session = sid
 		if previous != 0 and _peers.has(previous):
 			_peers[previous].session = 0
@@ -1013,9 +1028,12 @@ func _poll_bots(now: int) -> void:
 		# read from the moment the bot would answer it (h4-1).
 		_note_bot_reading(room, now, pace)
 		if now < int(_bot_due.get(room.id, 0)): continue
-		_bot_due[room.id] = now + pace
-		_bot_paced[room.id] = now + pace
 		SgBotPlayer.step(match_game, match_game.bots[actor])
+		# Whose turn it is once the step is taken says how long the next
+		# one waits, as a local table arms its wait after each action.
+		var wait := _bot_wait(match_game, pace)
+		_bot_due[room.id] = now + wait
+		_bot_paced[room.id] = now + wait
 		_note_bot_reading(room, now, pace)
 		room.revision += 1
 		if tournament != null: tournament.collect_result(room)
@@ -1043,6 +1061,15 @@ func _poll_bots(now: int) -> void:
 		if not _rooms.has(room_id): _bot_reading.erase(room_id)
 	for room_id in _bot_paced.keys():
 		if not _rooms.has(room_id): _bot_paced.erase(room_id)
+
+
+## The wait after a computer seat's step at [param match_game] with its
+## [param pace]: the whole pace on a computer's turn (a table of two bots
+## is always that), [constant BOT_QUIET_DWELL] of it on a person's turn.
+## Timing only: the same steps in the same order.
+func _bot_wait(match_game: SgPracticeMatch, pace: int) -> int:
+	if match_game.bots.has(match_game.game.active_player): return pace
+	return roundi(pace * BOT_QUIET_DWELL)
 
 
 ## [constant BOT_READING_MS]: remembers [param room]'s bot-seat objects on
@@ -1431,4 +1458,33 @@ func _flush_publish() -> void:
 		if _connected(sid) and not _is_bot(sid):
 			var message := _state(sid)
 			if _view_refused(sid): _reject(_sessions[sid].peer, VIEW_REFUSED)
-			else: _send(_sessions[sid].peer, message)
+			else: _send(_sessions[sid].peer, _journal_news(sid, message))
+
+
+## ONLY THE JOURNAL'S NEWS GOES OUT AGAIN (smoothness campaign 2026-12-16,
+## slan-3). Every state carried the seat's whole journal — up to
+## [constant SgJournal.LIMIT] lines, a third of a late game's bytes, encoded
+## by the host and decoded and checked by the guest every time — to a
+## connection that held all but the newest. [param message] ([method
+## _state]) goes out with only the lines [param sid]'s connection has not
+## been sent at its room; the first state after its hello, a new room or a
+## gap carries the whole journal, as before. The field keeps its shape (a
+## run of consecutive lines, [method SgViewProtocol.journal]), and the
+## client puts the news after what it holds ([method SgLocalClient
+## ._with_journal]): every reader of its state sees the whole journal. The
+## referee's cached view is never changed: the message's game is a copy.
+func _journal_news(sid: int, message: Dictionary) -> Dictionary:
+	var room: Dictionary = message.get("room", {})
+	var game: Variant = room.get("game")
+	if not game is Dictionary or (game as Dictionary).is_empty() or not game.get("journal") is Array:
+		return message
+	var journal: Array = game.journal
+	var mark: Dictionary = _journal_sent.get(sid, {})
+	var last := int(mark.get("serial", 0)) if String(mark.get("room", "")) == String(room.id) else 0
+	_journal_sent[sid] = {"room": String(room.id), "serial": int(journal.back().serial) if not journal.is_empty() else last}
+	if last <= 0 or journal.is_empty() or int(journal[0].serial) > last + 1:
+		return message
+	var news: Dictionary = (game as Dictionary).duplicate()
+	news.journal = journal.slice(clampi(last - int(journal[0].serial) + 1, 0, journal.size()))
+	room.game = news
+	return message

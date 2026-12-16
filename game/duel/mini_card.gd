@@ -2695,12 +2695,7 @@ static var _stripe_cache: Dictionary = {}
 
 ## Every colour this card can produce, in the stripe sheet's order.
 static func mana_colors(d: CardData) -> Array[int]:
-	var out: Array[int] = []
-	for ability in d.mana_abilities:
-		for pair in ability.produces:
-			if not out.has(pair[0]):
-				out.append(pair[0])
-	return out
+	return DeckModel.mana_colors(d)   # one home, model-side (smoothness campaign 2026-12-16: the deck model no longer names the duel's card)
 
 
 ## Pixel width the stripes occupy on this card's title bar.

@@ -1191,6 +1191,50 @@ static func walk_lines(window: Control, lines: Array) -> void:
 			line.add_theme_stylebox_override("focus", focus_ring())
 
 
+## Where [method relink_lines] keeps the neighbours it last gave each line.
+const LINKS_META := &"walk_links"
+
+
+## [method walk_lines] FOR A LIST THAT CHANGES A LITTLE AT A TIME (the
+## smoothness campaign of 2026-12-16, sduel-1): the same walk, the same
+## links and the same ring, but a line whose neighbours are the ones this
+## last gave it is left as it stands. A long list's search line hides and
+## shows hundreds of lines a key, and its lines come in over frames
+## ([method DuelScreen._grow_choice_lines]); walking all nine hundred again
+## each time cost 15 ms. Every link of [param window]'s lines must come from
+## here for that to hold.
+static func relink_lines(window: Control, lines: Array) -> void:
+	var walk: Array[Control] = []
+	for line in lines:
+		if line is Control and is_instance_valid(line) \
+				and not (line is BaseButton and (line as BaseButton).disabled):
+			walk.append(line)
+	window.set_meta(WALK_META, walk)
+	if not window.has_meta(LINKS_META):
+		window.set_meta(LINKS_META, {})
+	var links: Dictionary = window.get_meta(LINKS_META)
+	var n := walk.size()
+	for i in n:
+		var line := walk[i]
+		var above := walk[(i - 1 + n) % n]
+		var below := walk[(i + 1) % n]
+		var was: Variant = links.get(line)
+		if was is Array and (was as Array)[0] == above and (was as Array)[1] == below:
+			continue
+		links[line] = [above, below]
+		line.focus_mode = Control.FOCUS_ALL
+		var up := line.get_path_to(above)
+		var down := line.get_path_to(below)
+		line.focus_neighbor_top = up
+		line.focus_neighbor_bottom = down
+		line.focus_previous = up
+		line.focus_next = down
+		line.focus_neighbor_left = NodePath(".")
+		line.focus_neighbor_right = NodePath(".")
+		if line is Button and (line as Button).flat:
+			line.add_theme_stylebox_override("focus", focus_ring())
+
+
 ## The first arrow on [param window]: the keys go to its first line
 ## ([param down]) or its last, and an [ItemList] there selects its first
 ## or last row. False when the window has no line to walk, is hidden, or

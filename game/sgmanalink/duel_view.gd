@@ -24,6 +24,10 @@ var _built := false
 var _presenting := false
 var _sent_revision := -1
 var _awaiting_ack := false
+## The client's state last presented whole ([method present]'s
+## from_client), and whether the table was locked when last drawn.
+var _client_room: Dictionary = {}
+var _drawn_locked := false
 var _sent_op := ""
 var _prepared_key := ""
 var _auto_pay_requested := false
@@ -91,8 +95,12 @@ func export_mpn() -> void:
 ## [param ended] is the client's reason when it has stopped
 ## ([method SgLocalClient.stopped]), "" while it still reconnects by itself;
 ## [param final] that it was the host's last word, which no Reconnect
-## answers (gap review 2026-11-10, R4-2).
-func present(room: Dictionary, online: bool, busy: bool, hosting := false, ended := "", final := false) -> void:
+## answers (gap review 2026-11-10, R4-2). [param from_client]: [param room]
+## is the client's own state ([member SgLocalClient.state]), which checked
+## it on arrival and never changes it in place — it is not checked again,
+## and the same one again only moves the transport state ([method
+## _present_transport]).
+func present(room: Dictionary, online: bool, busy: bool, hosting := false, ended := "", final := false, from_client := false) -> void:
 	_hosting = hosting
 	_online = online
 	_busy = busy
@@ -101,7 +109,8 @@ func present(room: Dictionary, online: bool, busy: bool, hosting := false, ended
 	if _presenting:
 		projection.locked = true
 		return
-	if not SgViewProtocol.room(room):
+	if from_client and _built and is_same(room, _client_room) and _present_transport(): return
+	if not from_client and not SgViewProtocol.room(room):
 		# NEVER DROPPED WITHOUT A WORD (bug pass 2026-10-04): protocol 26's
 		# Heat Wave rows outgrew the validator on a legal board and the
 		# table simply froze. The last valid table stays; the log and the
@@ -113,9 +122,9 @@ func present(room: Dictionary, online: bool, busy: bool, hosting := false, ended
 	if room.is_empty() or room.game.is_empty(): return
 	_presenting = true
 	_room = room.duplicate(true)
+	_client_room = room if from_client else {}
 	if _awaiting_ack and int(room.revision) > _sent_revision and not busy: _awaiting_ack = false
-	projection.locked = not online or busy or _awaiting_ack or not (room.connected[0] and room.connected[1]) \
-		or String(room.get("tournament", {}).get("hold", "")) != ""
+	projection.locked = _table_locked(room)
 	projection.ingest(_room)
 	# The seat's own "Choose the mana for its payments" marks are the
 	# referee's (protocol 33): the menu's tick and the strip read this copy.
@@ -168,6 +177,31 @@ func present(room: Dictionary, online: bool, busy: bool, hosting := false, ended
 		_run_coin_toss(projection.local_seat(int(room.game.presentation.toss)))
 	_update_opening()
 	_presenting = false
+
+
+## Does [param room] lock the table for this seat: the connection down or
+## busy, its own op unanswered, a seat away, a tournament hold.
+func _table_locked(room: Dictionary) -> bool:
+	return not _online or _busy or _awaiting_ack or not (room.connected[0] and room.connected[1]) \
+		or String(room.get("tournament", {}).get("hold", "")) != ""
+
+
+## THE SAME TABLE AGAIN, ONLY THE CONNECTION MOVED (smoothness campaign
+## 2026-12-16, slan-1): the lobby presents its client's state on every
+## change of the client — its own command going out ("Sending…") among
+## them — and each was a whole redraw of a table that had not changed:
+## 9–22 ms a click. When the client's state is the one shown and the table
+## stays locked as it was last drawn, only the lock, the Done button, the
+## badge, the status line, the banner and the opening's answers follow; a
+## table that unlocks, or was drawn unlocked, is presented whole as before.
+## False when it was not this case.
+func _present_transport() -> bool:
+	if _awaiting_ack and int(_room.revision) > _sent_revision and not _busy: _awaiting_ack = false
+	if not _table_locked(_room) or not _drawn_locked: return false
+	projection.locked = true
+	_refresh_transport()
+	_update_opening()
+	return true
 
 
 func _dispatch(action: Dictionary) -> void:
@@ -407,10 +441,17 @@ func _refresh() -> void:
 		_discard_picks.clear()
 		_damage_picks.clear()
 	_prune_attack_lineup()
+	_drawn_locked = projection.locked
 	super._refresh()
 	# A bot's new spell to the docked Showcase, as at a local table (h4-1).
 	if game.game_over: _pace_chain_ids.clear()
 	else: _note_opponent_chain()
+	_refresh_transport()
+
+
+## The table's transport state beside its controls: the Done button, the
+## connection badge, the status line and the banner.
+func _refresh_transport() -> void:
 	_pass_button.disabled = projection.locked or game.game_over
 	# Transport state belongs beside the table controls, never on top of a
 	# combat/target/payment instruction. Even a brief ACK wait used to flash

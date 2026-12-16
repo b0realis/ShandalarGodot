@@ -265,18 +265,20 @@ class ScriptEntryPoints(unittest.TestCase):
                          "screen classes (an untyped Node, a load() at run time), "
                          "or reach the autoload through the tree:\n" + "\n".join(offences))
 
-    def test_the_lab_tools_reach_the_adventure_model_but_not_its_screen(self):
-        # The h5-1 chain, pinned: the Lab compiles AdventurePlayer and the
-        # expansion directory (the duel warm-up reads a hero), and stops
-        # there — no world screen, pane or panel.
+    def test_the_lab_tools_reach_neither_the_adventure_model_nor_its_screen(self):
+        # The h5-1 chain, pinned: the Lab compiled AdventurePlayer and the
+        # expansion directory (the duel warm-up read a hero) and had to stop
+        # there — no world screen, pane or panel. Since the smoothness
+        # campaign of 2026-12-16 (slab-3, slab-4) it reaches no duel screen
+        # and none of the adventure's model either: 0.65 s of every Lab start
+        # for a campaign it never plays (StartCompile below holds the
+        # autoloads to the same).
         scripts = project_scripts()
         parents = reached("res://DeckLab/simulate.gd", scripts, class_names(scripts))
-        self.assertIn("res://game/adventure/adventure_player.gd", parents)
-        self.assertIn("res://game/adventure/expansions/adventure_expansions.gd", parents)
-        for screen in ("world_screen.gd", "visit_pane.gd", "world_hud.gd"):
-            self.assertNotIn("res://game/adventure/world/" + screen, parents,
-                             chain("res://game/adventure/world/" + screen, parents)
-                             if "res://game/adventure/world/" + screen in parents else "")
+        for script in ("adventure_player.gd", "expansions/adventure_expansions.gd",
+                       "world/world_screen.gd", "world/visit_pane.gd", "world/world_hud.gd"):
+            path = "res://game/adventure/" + script
+            self.assertNotIn(path, parents, chain(path, parents) if path in parents else "")
 
     def test_the_door_only_entry_points_are_hosted_by_their_door(self):
         launchers = [p for p in ROOT.rglob("*.sh") if p.relative_to(ROOT).parts[0] not in ("addons", ".godot")]
@@ -358,6 +360,71 @@ class ScriptEntryPoints(unittest.TestCase):
                 '\tprints("a", "b")\n'
                 '\tprint("x")\n')
         self.assertEqual([number for number, _ in stdout_prints_in(text)], [8, 9])
+
+
+## WHAT EVERY START COMPILES (smoothness campaign 2026-12-16, slab-3 and
+## slab-4). Godot compiles every autoload's script, and every script those
+## name, at every start: the game's, before its title, and every Deck Lab,
+## AutoDeck and lab_query process (and each worker of a fanned-out run).
+## On 2026-12-15 the deck model began to read a card's colours through the
+## duel's card widget, whose settings named the coin toss, the opening
+## hand and the duel screen itself: 78 scripts (the duel screen, its
+## widgets and the Help) compiled before the title, 0.8 s on the desk and
+## about three times that on a handheld, and the same in every tool. Three
+## other links pulled the adventure's model (59 scripts, 0.65 s) into every
+## tool that never plays a campaign.
+DUEL_SCREEN = "res://game/duel/duel_screen.gd"
+HELP = "res://game/help/help_pages.gd"
+ADVENTURE = "res://game/adventure/adventure_player.gd"
+## The tools started with `--script` that never show a screen.
+MODEL_TOOLS = ("DeckLab/simulate.gd", "DeckLab/auto_deck_cli.gd", "DeckLab/lab_query.gd")
+
+
+class StartCompile(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.scripts = project_scripts()
+        cls.classes = class_names(cls.scripts)
+        cls.memo = {}
+
+    def _reached(self, entry):
+        return reached(entry, self.scripts, self.classes, self.memo)
+
+    def _offences(self, target):
+        out = []
+        for name, path in autoload_scripts().items():
+            parents = self._reached(path)
+            if target in parents:
+                out.append("autoload %s: %s" % (name, chain(target, parents)))
+        for rel in MODEL_TOOLS:
+            parents = self._reached("res://" + rel)
+            if target in parents:
+                out.append(chain(target, parents))
+        return out
+
+    def test_no_start_compiles_the_duel_screen_or_the_help(self):
+        for target in (DUEL_SCREEN, HELP):
+            offences = self._offences(target)
+            self.assertEqual(offences, [], "every start would compile %s before it runs a line; "
+                             "keep the model side from naming a screen class (a model-side "
+                             "helper, a load() at run time):\n%s" % (target, "\n".join(offences)))
+
+    def test_no_start_compiles_the_adventure_model(self):
+        offences = self._offences(ADVENTURE)
+        self.assertEqual(offences, [], "every start would compile the adventure's model; act "
+                         "on a table only once its script is loaded (ResourceLoader.has_cached), "
+                         "as ScreenWarmup.PLUGINS does:\n" + "\n".join(offences))
+
+    def test_the_deck_model_reads_mana_colours_without_the_duel_widget(self):
+        _, bare = strip(self.scripts["res://game/deck_builder/deck_model.gd"])
+        self.assertNotIn("MiniCard", bare)
+        self.assertIn("static func mana_colors(", bare)
+
+    def test_the_reading_still_sees_the_screens_where_they_belong(self):
+        # The control: the soak drives the real screen and the title opens
+        # the adventure, so a reading that saw nothing would not pass.
+        self.assertIn(DUEL_SCREEN, self._reached("res://tools/duel_soak.gd"))
+        self.assertIn(ADVENTURE, self._reached("res://game/main.gd"))
 
 
 if __name__ == "__main__":

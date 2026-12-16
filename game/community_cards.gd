@@ -1379,10 +1379,21 @@ static func write_zip(path: String, spec: Dictionary, art: Dictionary, icon: Dic
 	return _deliver(path, final_path)
 
 
+## [AdventureTransfer], whose address test, Android switch and in-place
+## write the export shares — loaded by path when an export asks (smoothness
+## campaign 2026-12-16, slab-4): named by class here, it made every start
+## compile the adventure's model, every Deck Lab process too.
+static func _transfer() -> Script:
+	return load(TRANSFER) as Script
+
+
+const TRANSFER := "res://game/adventure/adventure_transfer.gd"
+
+
 ## [param path] as the player reads it (an address a system file box
 ## handed over has no name to show).
 static func _shown(path: String) -> String:
-	return "The file" if AdventureTransfer.is_uri(path) else GamePaths.shown(path)
+	return "The file" if bool(_transfer().call(&"is_uri", path)) else GamePaths.shown(path)
 
 
 ## Open [param zip] on the file a zip for [param path] is first written
@@ -1392,7 +1403,7 @@ static func _shown(path: String) -> String:
 ## folder), a side file of the own folder ([method _deliver] then writes
 ## the finished zip over the chosen file in place).
 static func _open_part(zip: ZIPPacker, path: String) -> String:
-	if not AdventureTransfer.is_uri(path):
+	if not bool(_transfer().call(&"is_uri", path)):
 		# Asked before opening: the packer complains aloud of a folder it
 		# cannot write to.
 		var beside := FileAccess.open(path + ".part", FileAccess.WRITE)
@@ -1402,7 +1413,7 @@ static func _open_part(zip: ZIPPacker, path: String) -> String:
 				return path + ".part"
 			DirAccess.remove_absolute(path + ".part")
 			return ""
-		if not AdventureTransfer.on_android:
+		if not bool(_transfer().get(&"on_android")):
 			return ""
 	var side := ensure_own_folder().path_join(".incoming")
 	DirAccess.make_dir_recursive_absolute(side)
@@ -1422,7 +1433,7 @@ static func _deliver(part: String, path: String) -> String:
 	var bytes := FileAccess.get_file_as_bytes(part) if String(listed["problem"]) == "" else PackedByteArray()
 	DirAccess.remove_absolute(part)
 	if bytes.is_empty() or (listed["entries"] as Array).is_empty() \
-			or AdventureTransfer._write_in_place(path, bytes) != OK:
+			or int(_transfer().call(&"_write_in_place", path, bytes)) != OK:
 		return "%s could not be written." % _shown(path)
 	return ""
 
@@ -1693,9 +1704,9 @@ static func write_set_zip(path: String, set_name: String, cards: Array) -> Strin
 static func import_file(path: String, replace := false) -> Dictionary:
 	var out := {"names": [] as Array[String], "problems": [] as Array[String], "here": [] as Array[String],
 		"cards": [] as Array[Dictionary], "notes": [] as Array[String]}
-	var shown := AdventureTransfer.shown_name(path)
+	var shown := String(_transfer().call(&"shown_name", path))
 	var side := ""
-	if AdventureTransfer.is_uri(path):
+	if bool(_transfer().call(&"is_uri", path)):
 		var source := FileAccess.open(path, FileAccess.READ)
 		var bytes := source.get_buffer(PluginPackage.MAX_TOTAL + 1) if source != null else PackedByteArray()
 		source = null

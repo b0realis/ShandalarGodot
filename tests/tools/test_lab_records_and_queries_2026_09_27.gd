@@ -237,7 +237,7 @@ func test_a_duel_leaves_run_json_with_its_next_step() -> void:
 	assert_eq(run.get("out"), out)
 	assert_true(String(run.get("started", "")).ends_with("Z"), "UTC, spelled so: " + str(run.get("started")))
 	assert_true(run.has("packs"))
-	assert_eq(run.get("packs_on"), Array(Settings.enabled_card_packs()))
+	assert_eq(run.get("packs_on"), [], "without --packs, the base cards alone (2026-12-16)")
 	assert_true(float(run.get("elapsed_seconds", -1.0)) >= 0.0)
 	assert_eq(run.get("files"), ["report.txt", "results.json", "matchups.csv"])
 	assert_true(run.has("next"), "the next step, or null")

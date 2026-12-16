@@ -250,7 +250,7 @@ func _ready() -> void:
 	box.add_child(deck_builder)
 
 	var options := _menu_button("Options")
-	options.pressed.connect(_open.bind("res://game/options_screen.tscn"))
+	options.pressed.connect(_open.bind("res://game/options_screen.tscn", options))
 	box.add_child(options)
 
 	# HELP — directly above Exit, per the owner. The 1997 game reached its
@@ -274,6 +274,7 @@ func _ready() -> void:
 	# opens; the mouse is untouched, and a click moves the ring as it
 	# always did.
 	battle.grab_focus()
+	_ring_on_return(box)
 
 
 	# A bottom-right stack keeps the globe immediately above the version,
@@ -403,7 +404,7 @@ func _ready() -> void:
 	# with a bed of their own stop it when they start theirs, so this
 	# screen has nothing to do on the way out.
 	ShellMusic.play()
-	_warm_screens()
+	_warm_when_pool_in()
 	# --- campaign 2026-10-12 f-settings: settings.cfg trouble, said once ---
 	_c2_fsettings_tell_problem()
 	# --- end campaign 2026-10-12 f-settings ---
@@ -431,6 +432,29 @@ const WARM_SCREENS: Array[String] = [
 
 func _warm_screens() -> void:
 	ScreenWarmup.request(WARM_SCREENS)
+
+
+## Has this title asked for [constant WARM_SCREENS] yet?
+var _warmed := false
+
+
+## THE WARM-UPS WAIT FOR THE CARD POOL (smoothness campaign 2026-12-16,
+## sshell-1). Asked for as the title showed, they compiled while the
+## pool's thread compiled the card scripts, and the two queued behind each
+## other: with the ten packs on, the pool took 6.9 s on the desk instead
+## of 4.3, and Magic Battle pressed as the title showed opened 7.1 s later
+## instead of 4.5 — the four card screens cannot open before the pool
+## anyway. So the title asks for them the frame the pool is in ([method
+## _process]), at once when it is in already. A press held for the pool
+## ([method _open]) opens that frame with nothing compiling beside it, and
+## the warm-ups are asked for by the next title. Options, the Embark and
+## the globe pressed before the pool is in compile at the click, as they
+## did before their warm-ups.
+func _warm_when_pool_in() -> void:
+	if _warmed or CardRegistry.is_loading() or not _pending_open.is_empty():
+		return
+	_warmed = true
+	_warm_screens()
 
 
 ## The fetch line follows the pack's own flag, not the signal alone: a
@@ -470,6 +494,7 @@ func _process(_delta: float) -> void:
 	if not CardRegistry.poll() and CardRegistry.is_loading():
 		return
 	_refresh_version()
+	_warm_when_pool_in()
 	if _pending_open.is_empty():
 		return
 	var path := _pending_open
@@ -1432,6 +1457,7 @@ const WAITING_TEXT := "Loading cards…"
 
 
 func _open(scene_path: String, button: Button = null) -> void:
+	_note_leaving(button)
 	if scene_path in POOL_SCREENS and CardRegistry.is_loading():
 		_hold(scene_path, button)
 		return
@@ -1454,6 +1480,39 @@ func _let_go() -> void:
 	_waiting_button = null
 	_waiting_text = ""
 	_pending_open = ""
+
+
+## THE RING GOES BACK TO THE BUTTON THE PLAYER LEFT BY (smoothness
+## campaign 2026-12-16, sshell-8). Every room goes back to the title by
+## changing the scene, and the new title put the ring on Magic Battle
+## every time: a pad or the keys walked down again after each Back —
+## five presses to Options, six to Help. The button pressed is noted
+## here by its place in the column, with whether its press showed the
+## ring (a click shows none), and the next title gives that button the
+## ring the same way; the first title of a start still begins at the top.
+## Only the game's own title (the scene shown) notes it, so a title built
+## inside another node changes nothing for the next one.
+static var _left_by := -1
+static var _left_hidden := false
+
+
+func _note_leaving(button: Button) -> void:
+	if button == null or not is_inside_tree() or get_tree().current_scene != self:
+		return
+	_left_by = button.get_index()
+	_left_hidden = not button.has_focus(true)
+
+
+## [param column]'s button the player left by takes the ring, once.
+func _ring_on_return(column: Control) -> void:
+	var at := _left_by
+	_left_by = -1
+	if at < 0 or at >= column.get_child_count():
+		return
+	var button := column.get_child(at) as Button
+	if button == null or not button.visible or button.focus_mode == Control.FOCUS_NONE:
+		return
+	button.grab_focus(_left_hidden)
 
 
 # --- campaign 2026-10-12 f-settings: settings.cfg trouble, said once ---
@@ -1606,10 +1665,23 @@ class ChristmasGreeting extends Control:
 
 	## This start's draw, `[pattern, wish]`; empty until the first title.
 	static var drawn: Array = []
+	## THE BAND IS KNITTED ONCE A START (smoothness campaign 2026-12-16):
+	## the stitches cost the title's first frame 28-40 ms on the desk at
+	## every opening, and again at every new window width. The loom's
+	## picture is kept as the title closes — `[pattern, width in pixels]`
+	## -> the picture, the last [constant KEPT] — and a later title of that
+	## width shows it and knits nothing: the same picture. A run with no
+	## display has no picture to keep and knits each time.
+	static var knitted: Dictionary = {}
+	const KEPT := 3
 
 	var pattern: Dictionary = {}
 	## Where the band is knitted ([method _knit]).
 	var _loom: SubViewport
+	## Which of [constant PATTERNS] this is, and whether the loom has drawn
+	## its last knit yet ([method _knitted_once]).
+	var _pattern_index := 0
+	var _loom_drawn := false
 
 	## The greeting for today, or null outside the Christmas weeks or with
 	## the seasonal switch off.
@@ -1635,6 +1707,7 @@ class ChristmasGreeting extends Control:
 		return year + 1 if int(date.get("month", 0)) == 12 else year
 
 	func build(index: int, wish: String) -> void:
+		_pattern_index = clampi(index, 0, PATTERNS.size() - 1)
 		pattern = PATTERNS[clampi(index, 0, PATTERNS.size() - 1)]
 		name = "ChristmasGreeting"
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1688,12 +1761,58 @@ class ChristmasGreeting extends Control:
 	## times its size.
 	func _knit(band: Control, cloth: Control) -> void:
 		var want := Vector2i(ceili(band.size.x * SUPER), ceili(ROWS * STITCH.y * SUPER))
-		if want.x <= 0 or want == _loom.size:
+		if want.x <= 0 or _show_kept(band as TextureRect, want):
+			return
+		if want == _loom.size:
+			# Back to the width the loom holds, from a kept picture: drawn
+			# again from the stitches it has.
+			if band is TextureRect and (band as TextureRect).texture != _loom.get_texture():
+				_loom.render_target_update_mode = SubViewport.UPDATE_ONCE
+				_watch_the_loom(band as TextureRect)
 			return
 		_loom.size = want
 		cloth.size = Vector2(want)
 		cloth.queue_redraw()
 		_loom.render_target_update_mode = SubViewport.UPDATE_ONCE
+		_watch_the_loom(band as TextureRect)
+
+	## The picture kept for [param want]'s width, shown on [param band]
+	## with the loom left idle; false when there is none.
+	func _show_kept(band: TextureRect, want: Vector2i) -> bool:
+		var kept: Texture2D = knitted.get([_pattern_index, want.x])
+		if band == null or kept == null:
+			return false
+		band.texture = kept
+		_loom.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		_loom_drawn = false
+		return true
+
+	## The band shows the loom again, and the frame the loom has drawn its
+	## knit is noted ([method _knitted_once]).
+	func _watch_the_loom(band: TextureRect) -> void:
+		if band != null:
+			band.texture = _loom.get_texture()
+		_loom_drawn = false
+		if not RenderingServer.frame_post_draw.is_connected(_knitted_once):
+			RenderingServer.frame_post_draw.connect(_knitted_once, CONNECT_ONE_SHOT)
+
+	func _knitted_once() -> void:
+		_loom_drawn = true
+
+	## The title closes: the loom's last picture is kept for the next
+	## title of this width, when it has drawn one.
+	func _exit_tree() -> void:
+		if _loom == null or not _loom_drawn:
+			return
+		var key := [_pattern_index, _loom.size.x]
+		if knitted.has(key):
+			return
+		var picture: Image = _loom.get_texture().get_image()
+		if picture == null or picture.is_empty() or picture.get_size() != _loom.size:
+			return
+		while knitted.size() >= KEPT:
+			knitted.erase(knitted.keys()[0])
+		knitted[key] = ImageTexture.create_from_image(picture)
 
 	## The yarn of the stitch at [param row], [param col].
 	func yarn(row: int, col: int) -> Color:

@@ -44,11 +44,52 @@ func show_needs(rows: Array) -> void:
 	_rows = rows
 	_widgets = {}
 	if board_root != null and is_instance_valid(board_root):
+		# ONE WALK FOR EVERY SHORT ATTACKER (the smoothness campaign of
+		# 2026-12-16, sduel-6): a walk of the screen each made a redraw
+		# under Goblin War Drums 25% longer at eight attackers.
+		var wanted := {}
 		for row: Array in _rows:
 			if words(int(row[1]), int(row[2])) != "":
-				_widgets[int(row[0])] = _widget_of(board_root, int(row[0]))
+				wanted[int(row[0])] = null
+		if not wanted.is_empty():
+			_widgets = _widgets_of(board_root, wanted)
 	set_process(not _widgets.is_empty())
 	queue_redraw()
+
+
+## How many walks of the screen [method show_needs] has made — a plain
+## counter for the tests.
+var walks := 0
+
+
+## Each id of [param wanted] -> its widget under [param root], null where
+## there is none: what [method _widget_of] finds for each, in one walk.
+func _widgets_of(root: Node, wanted: Dictionary) -> Dictionary:
+	walks += 1
+	var found := {}
+	for id in wanted:
+		found[id] = null
+	_collect_widgets(root, found, [wanted.size()])
+	return found
+
+
+## [method _widget_of]'s walk, for every id of [param found] at once: the
+## first widget of each in the screen's order, never a hidden one or one
+## on its way out. [param left] counts the ids still to find.
+func _collect_widgets(node: Node, found: Dictionary, left: Array) -> void:
+	if node.is_queued_for_deletion():
+		return
+	if node is CanvasItem and not (node as CanvasItem).visible:
+		return
+	if node is MiniCard and (node as MiniCard).instance != null:
+		var id := (node as MiniCard).instance.id
+		if found.has(id) and found[id] == null:
+			found[id] = node
+			left[0] = int(left[0]) - 1
+	for child in node.get_children():
+		if int(left[0]) <= 0:
+			return
+		_collect_widgets(child, found, left)
 
 
 ## The rows last shown (tests read them).

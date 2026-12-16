@@ -1,7 +1,7 @@
 # SGManalink LAN playtest
 
 Development source: `main`, version **0.50.37** (2026-10-27: now 0.50.61,
-protocol 30; 2026-11-06: 0.70.0, protocol 31; 2026-11-17: protocol 32; 2026-11-30: protocol 33, a seat's own `mana_mark` op and `presentation.mana_marks`; 2026-12-08: 0.70.27, protocol 34, a waiting cast paid by hand: `submit`'s optional `hand`, the `spend` op and `presentation.draft.aside`; 2026-12-09: protocol 35, a declaring seat's companion rules, `presentation.companions`, so a lone Okk is refused on the guest's screen; 2026-12-10: protocol 36, 0.70.32, the 1997 potential draws, `presentation.players[i].potential_draws` and the `draw` op, and the table rules' `no_window_after_combat_damage`; 2026-12-11: protocol 37, the table rules' `shields_before_damage_effects`; 2026-12-15: protocol 38, five additions to a seat's view — `cur_min_blockers` in each card's flags, each card's `effects` and `presentation.seat_effects`, `presentation.players[i].lich_cards`, the `burn` and `coin` kinds of `presentation.events`, and nine more sound cue names; the follow-up round of the same day: protocol 39, a card row's optional `look` — the name of the seat's own face-down permanent, written only in its controller's view). A desktop LAN full-pool duel
+protocol 30; 2026-11-06: 0.70.0, protocol 31; 2026-11-17: protocol 32; 2026-11-30: protocol 33, a seat's own `mana_mark` op and `presentation.mana_marks`; 2026-12-08: 0.70.27, protocol 34, a waiting cast paid by hand: `submit`'s optional `hand`, the `spend` op and `presentation.draft.aside`; 2026-12-09: protocol 35, a declaring seat's companion rules, `presentation.companions`, so a lone Okk is refused on the guest's screen; 2026-12-10: protocol 36, 0.70.32, the 1997 potential draws, `presentation.players[i].potential_draws` and the `draw` op, and the table rules' `no_window_after_combat_damage`; 2026-12-11: protocol 37, the table rules' `shields_before_damage_effects`; 2026-12-15: protocol 38, five additions to a seat's view — `cur_min_blockers` in each card's flags, each card's `effects` and `presentation.seat_effects`, `presentation.players[i].lich_cards`, the `burn` and `coin` kinds of `presentation.events`, and nine more sound cue names; the follow-up round of the same day: protocol 39, a card row's optional `look` — the name of the seat's own face-down permanent, written only in its controller's view; 2026-12-16, the smoothness campaign: protocol 40, a state's `journal` carries only the lines its connection has not had at that room, appended by the client). A desktop LAN full-pool duel
 milestone, not the public Internet release. No Nakama, account service, central
 directory or MElo is required. Offline duels, hotseat, demonstration and Deck
 Builder retain their existing code paths.
@@ -214,7 +214,10 @@ asks `Twiddle a face-down creature: tap or untap?`, and since the fourth
 pass (2026-12-16) a question about your own open card is never renamed
 because your opponent's masked card shares its name. A refusal on the
 Situation Bar begins with a capital letter, as at a local table. None of
-this changes the wire: protocol 39 still.
+this changes the wire: protocol 39 still. (Since the smoothness campaign
+of the same week: protocol 40 — each update sends only the log's new
+lines, about a third less to send in a late game; both players need the
+same build.)
 
 Territory colours use the same deck-based palette as local setup. This is a
 single public cosmetic value fixed when the duel starts, not an opposing deck

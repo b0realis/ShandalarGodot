@@ -4,9 +4,10 @@ extends GutTest
 ## next ([constant AdventurePlayer.LIST_CACHE]), so the first Load of a run
 ## parses no save whose bytes are unchanged — it parsed every one whole,
 ## 0.2 s for ten long adventures. A save changed since, a kept-lines file
-## from another version or odd in any way, and a test's forgetting all
-## fall back to parsing, as before. The save files and their format are
-## untouched.
+## of another form or saves' format or odd in any way, and a test's
+## forgetting all fall back to parsing, as before (from another version of
+## the game the lines are used since 2026-12-16, sadv-1). The save files and
+## their format are untouched.
 
 const FOLDER := "user://adventure_tests_c1201_sadv_list"
 
@@ -157,18 +158,27 @@ func test_an_odd_kept_lines_file_is_not_used() -> void:
 	var cases := {
 		"not JSON": "{ half a file",
 		"not an object": "[1, 2, 3]",
-		"another version": JSON.stringify({"form": kept["form"], "version": "0.0.1", "lines": kept["lines"]}),
-		"another form": JSON.stringify({"form": 99, "version": kept["version"], "lines": kept["lines"]}),
+		"another form": JSON.stringify({"form": 99, "saves": kept["saves"], "version": kept["version"],
+			"lines": kept["lines"]}),
+		"another save format": JSON.stringify({"form": kept["form"], "saves": 99, "version": kept["version"],
+			"lines": kept["lines"]}),
 	}
 	for what in cases:
 		_kept_file(String(cases[what]))
 		_new_run()
 		assert_eq(_parsed(func() -> Variant: return AdventurePlayer.list_saves()), 3, what + ": parsed")
 		assert_eq(_listed(), truth, what + ": the list as parsed")
+	# Another version of the game uses the lines (the smoothness campaign of
+	# 2026-12-16, sadv-1: they were all parsed again after every update).
+	_kept_file(JSON.stringify({"form": kept["form"], "saves": kept["saves"], "version": "0.0.1",
+		"lines": kept["lines"]}))
+	_new_run()
+	assert_eq(_parsed(func() -> Variant: return AdventurePlayer.list_saves()), 0, "another version: kept")
+	assert_eq(_listed(), truth, "another version: the list as parsed")
 	# A line missing a field, one with a field of another kind: parsed.
 	var lines: Dictionary = (kept["lines"] as Dictionary).duplicate(true)
 	(lines[path]["entry"] as Dictionary).erase("gold")
-	_kept_file(JSON.stringify({"form": kept["form"], "version": kept["version"], "lines": lines}))
+	_kept_file(JSON.stringify({"form": kept["form"], "saves": kept["saves"], "version": kept["version"], "lines": lines}))
 	_new_run()
 	assert_eq(_parsed(func() -> Variant: return AdventurePlayer.list_saves()), 1, "the line missing a field")
 	lines = (kept["lines"] as Dictionary).duplicate(true)
@@ -176,13 +186,13 @@ func test_an_odd_kept_lines_file_is_not_used() -> void:
 	lines[path]["entry"]["days"] = -5
 	lines[path]["entry"]["at_door"] = "yes"
 	lines[path]["stamp"] = ["a", 1]
-	_kept_file(JSON.stringify({"form": kept["form"], "version": kept["version"], "lines": lines}))
+	_kept_file(JSON.stringify({"form": kept["form"], "saves": kept["saves"], "version": kept["version"], "lines": lines}))
 	_new_run()
 	assert_eq(_parsed(func() -> Variant: return AdventurePlayer.list_saves()), 1, "the line with an odd stamp")
 	assert_eq(_listed(), truth)
 	# A line of odd kinds with a good stamp is made whole, never a script error.
 	lines[path]["stamp"] = kept["lines"][path]["stamp"]
-	_kept_file(JSON.stringify({"form": kept["form"], "version": kept["version"], "lines": lines}))
+	_kept_file(JSON.stringify({"form": kept["form"], "saves": kept["saves"], "version": kept["version"], "lines": lines}))
 	_new_run()
 	assert_eq(_parsed(func() -> Variant: return AdventurePlayer.list_saves()), 0)
 	var odd: Dictionary = _listed().filter(func(s: Dictionary) -> bool: return s["path"] == path)[0]

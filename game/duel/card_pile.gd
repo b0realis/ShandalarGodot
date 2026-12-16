@@ -97,18 +97,24 @@ func _init() -> void:
 
 ## Rebuild the pile. [param click_cb] receives the CardInstance on click;
 ## [param highlight_cb] maps an instance to a MiniCard.Highlight value.
+## [param known] holds highlights already asked (card -> value), which are
+## not asked again ([StackHand]'s scroll, sduel-2).
 func populate(cards: Array, hidden: bool, click_cb: Callable,
-		highlight_cb: Callable) -> void:
+		highlight_cb: Callable, known: Dictionary = {}) -> void:
 	# THE ROWS THAT STAND ARE KEPT (review 2026-11-21, [member keeps_rows]).
-	var highlights := _highlights_of(cards, hidden, highlight_cb)
+	var highlights := _highlights_of(cards, hidden, highlight_cb, known)
 	var key := _structure_key(cards, hidden, click_cb, highlight_cb, highlights)
+	var was := _cards   # sduel-2
 	_cards = cards.duplicate()
 	_hidden = hidden
 	_click_cb = click_cb
 	_highlight_cb = highlight_cb
+	_highlights = highlights   # sduel-2
 	if keeps_rows and not cards.is_empty() and key == _built_key and _rows_stand():
 		_redress_rows(highlights)
 		kept_count += 1
+		return
+	if keeps_rows and _keep_listed_rows(was, key, highlights):   # sduel-2
 		return
 	_built_key = key
 	built_count += 1
@@ -319,14 +325,16 @@ var _click_cb: Callable
 var _highlight_cb: Callable
 
 
-## Each card's highlight, asked once ([param highlight_cb]); empty for a
-## hidden pile, whose rows show nothing.
-func _highlights_of(cards: Array, hidden: bool, highlight_cb: Callable) -> Array:
+## Each card's highlight, asked once ([param highlight_cb]) — or read from
+## [param known] when it was asked already; empty for a hidden pile, whose
+## rows show nothing.
+func _highlights_of(cards: Array, hidden: bool, highlight_cb: Callable,
+		known: Dictionary = {}) -> Array:
 	var out: Array = []
 	if hidden:
 		return out
 	for card in cards:
-		out.append(int(highlight_cb.call(card)))
+		out.append(int(known[card]) if known.has(card) else int(highlight_cb.call(card)))
 	return out
 
 
@@ -462,6 +470,120 @@ func shown_cards() -> Array:
 # --- end review 2026-11-21 ---
 
 
+# --- the smoothness campaign of 2026-12-16 (sduel-2): a list moved by a card ---
+## The highlights the pile was last populated with, in the order of
+## [method shown_cards] (empty for a hidden pile).
+var _highlights: Array = []
+## How many rows the pile has made ([method _make_card]) — a plain counter
+## for the tests.
+var rows_made := 0
+
+
+func shown_highlights() -> Array:
+	return _highlights
+
+
+## A LIST MOVED BY A CARD KEEPS THE ROWS OF THE CARDS STILL LISTED. A hand
+## window that scrolls ([StackHand]) lists a run of the hand one card on,
+## which was a new list, so every row was freed and built again — some
+## twenty nodes a card, 13 ms a wheel notch with fifteen listed. With
+## [member keeps_rows], a row whose card [param was] listed and still is,
+## in the same shape, is kept (its press and double-click are bound to its
+## card) and read afresh as a kept row is ([method _redress_rows]); only the
+## cards new to the list are built; the rows are laid out, z-ordered and put
+## in order in the tree exactly as [method populate] puts rows it builds; a
+## kept row that moved from under the pointer lets the pointer go, and a
+## kept row lets the keys go, as a row freed did. False — build them all, as before — for a hidden or framed
+## pile, a pile whose callbacks or switches changed, or one with no row to
+## keep.
+func _keep_listed_rows(was: Array, key: Array, highlights: Array) -> bool:
+	if _cards.is_empty() or _built_key.size() != key.size() or bool(key[1]) or bool(key[3]):
+		return false
+	if was == _cards:
+		return false   # the same cards in another shape: built as before
+	for at in range(1, key.size() - 1):
+		if not (key[at] == _built_key[at]):
+			return false
+	var rows: Array = []
+	for child in get_children():
+		if child.is_queued_for_deletion():
+			continue
+		if not (child is Button):
+			return false
+		rows.append(child)
+	if rows.size() != was.size():
+		return false
+	var at_was := {}
+	for at in was.size():
+		if at_was.has(was[at]):
+			return false
+		at_was[was[at]] = at
+	var old_shapes: Array = _built_key[_built_key.size() - 1]
+	var shapes: Array = key[key.size() - 1]
+	var order: Array = []
+	var kept := {}
+	for at in _cards.size():
+		var old: int = int(at_was.get(_cards[at], -1))
+		if old >= 0 and not kept.has(old) and old_shapes[old] == shapes[at]:
+			order.append(rows[old])
+			kept[old] = true
+		else:
+			order.append(null)
+	if kept.is_empty():
+		return false
+	_built_key = key
+	# The keys leave a kept row, as they left a row freed: a row a click
+	# focused would answer the next Space as a press.
+	if is_inside_tree():
+		var held := get_viewport().gui_get_focus_owner()
+		if held != null and is_ancestor_of(held):
+			held.release_focus()
+	for at in rows.size():
+		if not kept.has(at):
+			remove_child(rows[at])
+			rows[at].queue_free()
+	var strips := collapsed
+	var faces: Array = []
+	var turned: Array = []
+	for at in order.size():
+		if order[at] == null:
+			order[at] = _make_card(_cards[at], false, _click_cb, int(highlights[at]))
+		var face := _face_in(order[at])
+		faces.append(face)
+		turned.append(not strips and face != null and face.wants_rotation())
+	var boxes := layout_boxes(turned, strips)
+	var span := boxes[0]
+	for i in order.size():
+		var holder: Button = order[i]
+		var fresh := holder.get_parent() == null
+		var moved := not fresh and holder.position != boxes[i].position
+		holder.position = boxes[i].position
+		holder.size = boxes[i].size
+		holder.clip_contents = strips
+		holder.z_index = i
+		var face: MiniCard = faces[i]
+		if face != null:
+			if turned[i]:
+				MiniCard.aim_turn(face, boxes[i].size)
+			else:
+				face.size = MiniCard.SIZE
+				face.position = Vector2.ZERO
+			if not fresh:
+				face.face_down = (_cards[i] as CardInstance).face_down
+				face.refresh()
+				face.castable = int(highlights[i]) == MiniCard.Highlight.CASTABLE
+				if moved and face.hovered:
+					_on_card_leave(face)
+		if fresh:
+			add_child(holder)
+		move_child(holder, i)
+		span = span.merge(boxes[i])
+	custom_minimum_size = span.size
+	kept_count += 1
+	return true
+# --- end the smoothness campaign of 2026-12-16 (sduel-2) ---
+
+
 ## The [MiniCard] a row draws, or null for a face-down (hidden) row. The
 ## same walk `DuelScreen._arm_pile_drag` makes over this pile's children,
 ## and it has to stay findable: the card is a DIRECT child of the holder
@@ -482,6 +604,7 @@ func _make_card(inst: CardInstance, hidden: bool, click_cb: Callable,
 	# here; the picture inside is IGNORE so none of them stops short of it.
 	var holder := Button.new()
 	holder.flat = true
+	rows_made += 1   # sduel-2
 	if hidden:
 		var back := ColorRect.new()
 		back.color = Color(0.16, 0.10, 0.22)   # card-back purple, no info

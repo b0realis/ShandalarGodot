@@ -121,6 +121,49 @@ static func deck_title(path: String) -> String:
 	return path.get_file().get_basename()
 
 
+## WHAT THE GAUNTLET'S DOOR READS OF A DECK, KEPT BETWEEN OPENINGS
+## (smoothness campaign 2026-12-16, sshell-4). Each opening read all 332
+## shipped decks three times — a strict parse for the roster ([method
+## GauntletScreen.default_roster]), every file again for its heading and a
+## lenient parse for its name ([method window]): 70 ms, and nothing kept.
+## Now [param path] gives `[its text, its verdict as an opponent
+## ([method GauntletState.opponent_deck_problem]), its title ([method
+## deck_title]), its heading ([method DeckGroups.of_text])]`, the file
+## read once an opening — not again in the same frame, which is the
+## roster's and the window's of one opening — and parsed again only when
+## its text differs, as the battle setup's own scan keeps its decks
+## ([member SetupScreen._scan_kept]). One strict parse answers all three:
+## a deck's name does not depend on how its cards are read. The verdicts
+## are the registry's too, so the table is let go when the pool changes.
+## Text, names and numbers only, never a [CardData].
+static func deck_facts(path: String) -> Array:
+	CardRegistry.ensure_loaded()
+	if _door_registry != CardRegistry.revision or _door_pool != CardRegistry.size():
+		_door_kept.clear()
+		_door_registry = CardRegistry.revision
+		_door_pool = CardRegistry.size()
+	var frame := Engine.get_process_frames()
+	var kept: Array = _door_kept.get(path, [])
+	if not kept.is_empty() and int(kept[4]) == frame:
+		return kept
+	var text := DeckStore.read_text(path)
+	if kept.is_empty() or String(kept[0]) != text:
+		var deck := DeckList.from_text(text, path, true)
+		var title := deck.deck_name if deck.deck_name.strip_edges() != "" \
+			else path.get_file().get_basename()
+		kept = [text, GauntletState.opponent_deck_problem(path, deck), title,
+			DeckGroups.of_text(path, text), frame]
+		_door_kept[path] = kept
+	kept[4] = frame
+	return kept
+
+
+## path -> [method deck_facts]' answer and the frame it was read in.
+static var _door_kept: Dictionary = {}
+static var _door_registry := -1
+static var _door_pool := -1
+
+
 ## WIDEN A DIALOG BUTTON TO ITS OWN LABEL. [method OriginalDialog.button]
 ## floors a button at 96px — the width `OK` and `Cancel` want — and the
 ## 1997 art it wears is a DOUBLE rule 8px deep on each side. A label as
@@ -250,11 +293,14 @@ func window(decks: Array[String], on_run: Callable, on_exit: Callable,
 	# from five decks to near two hundred on 2026-09-02 and its headings
 	# are what tells a Kevin Bane deck from a 1997 enemy's. `<random
 	# deck>` stays above every heading: it is the choice not to choose.
-	var by_group := DeckGroups.grouped(decks)
+	var headings := {}
+	for path in decks:
+		headings[path] = deck_facts(path)[3]
+	var by_group := DeckGroups.grouped(decks, headings)
 	for group in by_group:
 		deck_list.add_separator(group)
 		for path in by_group[group]:
-			deck_list.add_item(deck_title(path))
+			deck_list.add_item(String(deck_facts(path)[2]))
 			deck_list.set_item_metadata(deck_list.item_count - 1, path)
 	deck_list.select(0)
 	deck_list.item_selected.connect(func(index: int) -> void:

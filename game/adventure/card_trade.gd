@@ -121,6 +121,13 @@ static func catalogue(all_cards := false) -> Array[Dictionary]:
 	return rows
 
 
+## Whether [method catalogue] is read for the card pool as it stands (the
+## world's opening has the base cards read on a worker while it is not:
+## [method WorldSoundscape.warm_arrival]).
+static func catalogue_ready() -> bool:
+	return not _catalogue.is_empty() and not CardValue.pool_moved(_read_at)
+
+
 ## The campaign's choice applies to town trades, the Bazaar and the Mine.
 ## Free quest rewards retain their original exclusions; both pools then
 ## receive whichever regional expansion the campaign has unlocked — and every

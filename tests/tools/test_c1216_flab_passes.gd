@@ -97,12 +97,12 @@ func test_the_plan_guesses_the_clock_at_the_rate_measured_now() -> void:
 	assert_eq(lab._main(PackedStringArray(DUEL + ["--games", "300", "--procs", "1",
 		"--dry-run", "--no-elo"])), 0, str(lab.last_error))
 	var guess: Dictionary = lab.last_plan.get("estimate", {})
-	assert_eq(int(guess.get("seconds", 0)), 106, "6 s to start, 300 games at 3 a second: " + str(guess))
+	assert_eq(int(guess.get("seconds", 0)), 105, "4.5 s to start (smoothness campaign 2026-12-16), 300 games at 3 a second: " + str(guess))
 	lab = _lab()
 	assert_eq(lab._main(PackedStringArray(DUEL + ["--games", "300", "--procs", "3",
 		"--dry-run", "--no-elo"])), 0, str(lab.last_error))
 	guess = lab.last_plan.get("estimate", {})
-	assert_eq(int(guess.get("seconds", 0)), 40, "three processes: a third of the games' time: " + str(guess))
+	assert_eq(int(guess.get("seconds", 0)), 38, "three processes: a third of the games' time: " + str(guess))
 
 
 # ---------------------------------------------------------- optimization --

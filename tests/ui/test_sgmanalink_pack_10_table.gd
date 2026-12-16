@@ -145,8 +145,8 @@ func test_protocol_31_and_the_urza_block_rules_revision() -> void:
 	# (2026-12-15) with the duel-screen campaign's view additions; 39
 	# (2026-12-15, the follow-up round) with the controller's look at its
 	# own face-down permanent — no rule changed, the rules revision kept.
-	assert_eq(SgProtocol.VERSION, 39)
-	assert_eq(SgProtocol.SUBPROTOCOL, "sgmanalink-local-v39")
+	assert_eq(SgProtocol.VERSION, 40)
+	assert_eq(SgProtocol.SUBPROTOCOL, "sgmanalink-local-v40")
 	# The revision moved on 2026-11-30: fixes folded into 0.70.18 without a
 	# version bump (the modern legend rule switch among them), so two 0.70.18
 	# builds from before and after are told apart at a table. And again on
@@ -159,7 +159,7 @@ func test_protocol_31_and_the_urza_block_rules_revision() -> void:
 	# 2026-12-11 (the computer's new play and the shields-first fork). And
 	# with the duel-screen campaign of 2026-12-15 (Power Artifact on an X
 	# ability, the X window's bound at the referee, Take back mana).
-	assert_eq(SgCompatibility.RULES_REVISION, "sgmanalink-robustness-campaign-2026-12-16")
+	assert_eq(SgCompatibility.RULES_REVISION, "sgmanalink-smoothness-campaign-2026-12-16")
 	assert_true(SgCompatibility.valid_stamp(SgCompatibility.stamp()), "the stamp's rules text fits the wire")
 	assert_true(SgProtocol.subprotocols().has("sgmanalink-local-v30"),
 		"the last protocol is still named, so a 30 build is told, not hung up on")
