@@ -497,10 +497,10 @@ func _raw_target_names(path: String) -> Array:
 func _offenders_in(path: String, text: String) -> Array:
 	var out: Array = []
 	var funcs := RegEx.create_from_string("(?m)^[ \\t]*(static[ \\t]+)?func[ \\t]")
-	var bound_var := RegEx.create_from_string("\\bvar\\s+(\\w+)\\s*(?::\\s*\\w+\\s*)?:?=\\s*[\\w.]*find_instance\\([^)]*(?:instance_id|attached_to)\\)")
-	var bound_set := RegEx.create_from_string("(?m)^\\s*(\\w+)\\s*=\\s*[\\w.]*find_instance\\([^)]*(?:instance_id|attached_to)\\)")
+	var bound_var := RegEx.create_from_string("\\bvar\\s+(\\w+)\\s*(?::\\s*\\w+\\s*)?:?=\\s*[\\w.]*find_instance\\((?:\\([^()]*\\)|[^()])*(?:instance_id|attached_to)\\)")
+	var bound_set := RegEx.create_from_string("(?m)^\\s*(\\w+)\\s*=\\s*[\\w.]*find_instance\\((?:\\([^()]*\\)|[^()])*(?:instance_id|attached_to)\\)")
 	var call := RegEx.create_from_string("\\b(" + "|".join(FUNNELS) + ")\\s*\\(")
-	var inline := RegEx.create_from_string("find_instance\\([^)]*(?:instance_id|attached_to)\\)\\.data\\.card_name")
+	var inline := RegEx.create_from_string("find_instance\\((?:\\([^()]*\\)|[^()])*(?:instance_id|attached_to)\\)\\.data\\.card_name")
 	var word := RegEx.create_from_string("\\b[a-z_]\\w*\\b")
 	var starts: Array = []
 	for m in funcs.search_all(text): starts.append(m.get_start())

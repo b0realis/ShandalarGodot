@@ -402,7 +402,8 @@ static func lands_or_creatures(g: MtgGame, pilot) -> Dictionary:
 			continue
 		var side := 1 if body.controller_id != pid else -1
 		if body.is_creature():
-			crude_creatures += side * (1 + body.data.cost.mana_value() \
+			# The public mana value: 0 face down (CR 708.2, rule 8).
+			crude_creatures += side * (1 + g.mana_value_of(body) \
 				+ maxi(body.cur_power, 0) + maxi(body.cur_toughness, 0))
 			creatures += float(side) * _worth(g, pilot, body)
 		if body.is_land():

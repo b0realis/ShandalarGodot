@@ -133,6 +133,9 @@ var _picker_search: LineEdit
 var _picker_any: CheckBox
 var _picker_list: ItemList
 var _picker_preview: CardPreview
+## Each name's key as the picker's search looks for it ([method
+## _picker_key]), made once.
+var _picker_keys := {}
 
 ## The test duel is up: this screen handed it the tree. For a host that is
 ## not the scene tree (a test), which then owns it.
@@ -710,6 +713,15 @@ func close_picker() -> void:
 		add.grab_focus()
 
 
+## [param card_name] as the picker's search looks for it.
+func _picker_key(card_name: String) -> String:
+	var key: Variant = _picker_keys.get(card_name)
+	if key == null:
+		key = CardRegistry.name_key(card_name)
+		_picker_keys[card_name] = key
+	return String(key)
+
+
 func picker_open() -> bool:
 	return _picker != null and is_instance_valid(_picker)
 
@@ -720,7 +732,11 @@ func _fill_picker() -> void:
 	if _picker_list == null:
 		return
 	_picker_list.clear()
-	var wanted := _picker_search.text.strip_edges().to_lower()
+	# A NAME LOOKED FOR AS THE ADVENTURE'S BOXES AND THE DUEL'S SEARCH LINES
+	# LOOK (the bug campaign of 2026-12-16): case, accents, spaces and signs
+	# aside ([method CardRegistry.name_key]) — "dandan" finds Dandân, "maruf"
+	# Ring of Ma'rûf; the plain lower case found neither.
+	var wanted := CardRegistry.name_key(_picker_search.text)
 	var any := _picker_any.button_pressed
 	var counts: Dictionary = _deck_counts[_picker_pid]
 	var names: Array = CardRegistry.all_names() if any else counts.keys()
@@ -729,7 +745,7 @@ func _fill_picker() -> void:
 	var shown := 0
 	for value in names:
 		var card_name := String(value)
-		if wanted != "" and not card_name.to_lower().contains(wanted):
+		if wanted != "" and not _picker_key(card_name).contains(wanted):
 			continue
 		# ONLY A PERMANENT GOES ON THE TABLE (review 2026-10-21, engine-5):
 		# a Lightning Bolt put there stayed on the battlefield as a

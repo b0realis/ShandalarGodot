@@ -145,11 +145,15 @@ class U:
 ## the same name as that <object> and exile them. Then that player
 ## shuffles." See the module header.
 class SameName:
-	static func search(g: MtgGame, s: CardInstance, pid: int, victim: int, named: String) -> void:
+	static func search(g: MtgGame, s: CardInstance, pid: int, victim: int, named: String,
+			said := "") -> void:
 		var label := s.data.card_name
 		var p := g.players[victim]
+		# [param said]: the name as MtgGame.log_name read it off the object
+		# before it went, so a face-down namesake on the table leaves the
+		# log's line be (bug campaign 2026-12-16, xface).
 		g.log_line("%s searches %s's graveyard, hand, and library for %s (%s)" % [
-			U.who(g, pid), U.who(g, victim), named, label])
+			U.who(g, pid), U.who(g, victim), said if said != "" else named, label])
 		for card in p.graveyard.duplicate():
 			if card.data.card_name == named: g.exile_from_graveyard(card)
 		var in_hand: Array[CardInstance] = []
@@ -199,8 +203,9 @@ class SameNameExile extends ExileEffect:
 			return
 		var victim := i.controller_id
 		var named := i.data.card_name
+		var said := g.log_name(i)
 		g.exile_permanent(i)
-		SameName.search(g, s, pid, victim, named)
+		SameName.search(g, s, pid, victim, named, said)
 	func describe() -> String:
 		return "exile %s; then exile every card with its name from its controller's graveyard, hand, and library, and that player shuffles" \
 			% target_spec.description
@@ -218,8 +223,9 @@ class Quash extends CounterEffect:
 		var item := g.find_stack_item(spell)
 		var victim := spell.controller_id if item == null else item.controller
 		var named := spell.data.card_name
+		var said := g.log_name(spell)
 		g.counter_spell(spell)
-		SameName.search(g, s, pid, victim, named)
+		SameName.search(g, s, pid, victim, named, said)
 	func describe() -> String:
 		return "counter target instant or sorcery spell; then exile every card with its name from its controller's graveyard, hand, and library, and that player shuffles"
 

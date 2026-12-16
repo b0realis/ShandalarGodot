@@ -343,7 +343,8 @@ func _wear_mark() -> void:
 # -------------------------------------------------------------- the windows --
 
 ## Is one of the block's windows (a card window, the life window) up? The
-## duel waits under it ([method DuelScreen._modal_open]).
+## duel waits under it ([method DuelScreen._modal_open]; the computer's next
+## act, [method DuelScreen._cast_window_open]).
 func window_open() -> bool:
 	return _window() != null
 
@@ -374,6 +375,12 @@ func close_window() -> bool:
 	open.name = WINDOW + "Closed"
 	open.hide()
 	open.queue_free()
+	# THE DUEL GOES ON (the bug campaign of 2026-12-16, hduel-2): the
+	# computer waited under the window ([method DuelScreen._cast_window_open]),
+	# and the redraw at the end of the frame arms its next act — after a
+	# Cancel too, which redraws nothing of its own.
+	if _duel.has_method(&"_resume_after_question"):
+		_duel._resume_after_question()
 	return true
 
 

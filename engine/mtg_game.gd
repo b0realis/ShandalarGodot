@@ -2620,7 +2620,7 @@ func grant_paid_prevention(pid: int, target: TargetRef, desc: String,
 	_rec(players[pid], &"paid_prevention")
 	players[pid].paid_prevention.append({"target": target, "desc": desc, "data": data})
 	log_line("%s may pay {1} to prevent 1 more damage to %s this turn (%s)" % [
-		players[pid].player_name, target_label(target), desc])
+		players[pid].player_name, log_target(target), desc])
 
 
 ## The rider [param pid] holds on [param target], or an empty Dictionary.
@@ -2693,7 +2693,7 @@ func pay_for_prevention(pid: int, target: TargetRef) -> String:
 		_rec(players[target.player_id], &"damage_prevention")
 		players[target.player_id].damage_prevention += 1
 	log_line("%s pays {1}: %s will prevent the next 1 damage to %s this turn" % [
-		players[pid].player_name, String(entry["desc"]), target_label(target)])
+		players[pid].player_name, String(entry["desc"]), log_target(target)])
 	_emit_state()
 	return ""
 
@@ -4224,8 +4224,10 @@ func cast_spell(pid: int, inst: CardInstance, targets: Array = [], x_value := 0,
 	# --- to the stack ---
 	if extra_sacrifice != null:
 		# The spell remembers what it ate — Metamorphosis' X reads it.
+		# Read while the body is still here: a face-down one's is 0 (CR
+		# 708.2, last known information), not the printed cost under it.
 		_rec(inst, &"memory")
-		inst.memory["sacrificed_mv"] = extra_sacrifice.data.cost.mana_value()
+		inst.memory["sacrificed_mv"] = mana_value_of(extra_sacrifice)
 		inst.memory["sacrificed_power"] = extra_sacrifice.cur_power
 		inst.memory["paid_creature_subtypes"] = extra_sacrifice.cur_subtypes.duplicate()
 		if inst.data.additional_sacrifice.get("exile", false):
@@ -5002,7 +5004,7 @@ func activate_ability(pid: int, inst: CardInstance, index: int, targets: Array =
 		# still on the battlefield.
 		cost_record["_sacrificed_power"] = sacrifice_pick.cur_power
 		cost_record["_sacrificed_toughness"] = sacrifice_pick.cur_toughness
-		cost_record["_sacrificed_mana_value"] = sacrifice_pick.data.cost.mana_value()
+		cost_record["_sacrificed_mana_value"] = mana_value_of(sacrifice_pick)
 		cost_record["_sacrificed_subtypes"] = sacrifice_pick.cur_subtypes.duplicate()
 		sacrifice_permanent(sacrifice_pick)
 	if not sacrifice_picks.is_empty():
@@ -5343,7 +5345,7 @@ func declare_attackers(pid: int, attacker_ids: Array, band_list: Array = []) -> 
 	else:
 		var names := PackedStringArray()
 		for inst in declared:
-			names.append(inst.data.card_name)
+			names.append(log_name(inst))
 		var line := "%s attacks with: %s" % [players[pid].player_name, ", ".join(names)]
 		# The bands, named — the log is the one record of a declaration
 		# the window has already folded away (2026-09-18).
@@ -5352,7 +5354,7 @@ func declare_attackers(pid: int, attacker_ids: Array, band_list: Array = []) -> 
 			for id in band:
 				var member := find_instance(id)
 				if member != null:
-					members.append(member.data.card_name)
+					members.append(log_name(member))
 			line += " (a band: %s)" % " + ".join(members)
 		log_line(line, null, "attack", pid)
 		if undo_log != null: _rec(players[pid], &"attacked_this_turn")
@@ -5962,7 +5964,7 @@ func declare_blockers(chooser: int, block_map: Dictionary) -> String:
 			# verbatim.
 			blocker.blocked_ids_this_turn[blocked.id] = blocked.controller_id
 			log_line("%s blocks %s" % [
-				blocker.data.card_name, blocked.data.card_name],
+				log_name(blocker), log_name(blocked)],
 				blocker, "block", blocker.controller_id)
 	awaiting_blockers = false
 	# "Blocks or becomes blocked" triggers, one event per PAIR
@@ -6466,7 +6468,7 @@ func _land_damage_impl(packet: DamagePacket) -> int:
 		if not source.damaged_players_this_turn.has(target.player_id):
 			source.damaged_players_this_turn.append(target.player_id)
 		log_line("%s deals %d damage to %s (life %d)" % [
-			source.data.card_name, amount, p.player_name, p.life],
+			log_name(source), amount, p.player_name, p.life],
 			source, "damage")
 		if loss < amount:
 			log_line("%s's life can't go below %d (life floor)" % [
@@ -7347,7 +7349,7 @@ func _mark_creature_damage(packet: DamagePacket, inst: CardInstance) -> int:
 	inst.marked_damage_by_source[marker] = \
 		int(inst.marked_damage_by_source.get(marker, 0)) + amount
 	log_line("%s deals %d damage to %s (%d marked)" % [
-		source.data.card_name, amount, inst.data.card_name, inst.damage],
+		log_name(source), amount, log_name(inst), inst.damage],
 		source, "damage")
 	# "Whenever this creature deals damage to a creature this turn, ..."
 	# (Runesword) — fired while the victim is still on the battlefield.
@@ -9245,7 +9247,7 @@ func destroy(inst: CardInstance, can_regenerate := true) -> void:
 		return
 	# INDESTRUCTIBLE (CR 700.4): destruction simply does nothing.
 	if inst.cur_indestructible:
-		log_line("%s is indestructible" % inst.data.card_name)
+		log_line("%s is indestructible" % log_name(inst))
 		return
 	if inst.regeneration_banned_this_turn:
 		can_regenerate = false   # Hurr Jackal, Whippoorwill (CR 701.15d)
@@ -9262,7 +9264,7 @@ func destroy(inst: CardInstance, can_regenerate := true) -> void:
 		_rec(inst, &"marked_damage_by_source")
 		inst.marked_damage_by_source.clear()
 		log_line("%s survives — all damage is removed from it"
-			% inst.data.card_name)
+			% log_name(inst))
 		recalculate()
 		return
 	if can_regenerate and inst.regeneration_shields > 0:
@@ -9334,7 +9336,7 @@ func destroy(inst: CardInstance, can_regenerate := true) -> void:
 		# it. An attacker it was blocking stays blocked (CR 509.1h) and, with
 		# no trample, deals no damage at all.
 		remove_from_combat(inst)
-		log_line("%s regenerates" % inst.data.card_name)
+		log_line("%s regenerates" % log_name(inst))
 		if reward.has("beneficiary"):
 			var trigger := TriggeredAbility.new(Mtg.EventType.REGENERATED, _optional_regeneration_draw.bind(int(reward.beneficiary)), "That opponent may draw a card.")
 			schedule_delayed_trigger(trigger, int(reward.controller), inst)
@@ -9348,7 +9350,7 @@ func destroy(inst: CardInstance, can_regenerate := true) -> void:
 			dispatch_event(Mtg.EventType.BECAME_TAPPED,
 				{"instance": inst, "controller": inst.controller_id})
 		return
-	log_line("%s is destroyed" % inst.data.card_name, inst)
+	log_line("%s is destroyed" % log_name(inst), inst)
 	_move_to_graveyard(inst, true)
 
 
@@ -9359,7 +9361,7 @@ func destroy(inst: CardInstance, can_regenerate := true) -> void:
 func sacrifice_permanent(inst: CardInstance) -> void:
 	if not is_present(inst):   # CR 702.26b
 		return
-	log_line("%s is sacrificed" % inst.data.card_name, inst)
+	log_line("%s is sacrificed" % log_name(inst), inst)
 	_move_to_graveyard(inst, true, true)
 
 ## Do all of [param inst]'s regeneration shields carry the same "this
@@ -9592,6 +9594,7 @@ func _return_from_battlefield(inst: CardInstance, destination: int) -> void:
 	var was_controller := inst.controller_id
 	var parting_memory := inst.memory.duplicate()
 	var was_token := inst.is_token
+	var unmasked := inst.face_down   # CR 708.9 (xface)
 	inst.clear_battlefield_state()
 	inst.zone = destination
 	# A TOKEN that would go anywhere but the battlefield ceases to exist
@@ -9603,11 +9606,13 @@ func _return_from_battlefield(inst: CardInstance, destination: int) -> void:
 	elif destination == Mtg.Zone.LIBRARY:
 		_library_top_moved(players[inst.owner_id])
 		players[inst.owner_id].library.append(inst)
-		log_line("%s goes on top of its owner's library" % inst.data.card_name)
+		log_line("%s goes on top of its owner's library" % log_name(inst))
 	else:
 		players[inst.owner_id].hand.append(inst)
 		log_line("%s returns to %s's hand" % [
-			inst.data.card_name, players[inst.owner_id].player_name])
+			log_name(inst), players[inst.owner_id].player_name])
+	if unmasked:
+		_reveal_unmasked(inst)
 	dispatch_event(Mtg.EventType.LEAVES_BATTLEFIELD,
 		{"instance": inst, "from_controller": was_controller,
 			"memory": parting_memory},
@@ -9641,13 +9646,16 @@ func exile_permanent(inst: CardInstance) -> void:
 	var was_controller := inst.controller_id
 	var parting_memory := inst.memory.duplicate()
 	var was_token := inst.is_token
+	var unmasked := inst.face_down   # CR 708.9 (xface)
 	inst.clear_battlefield_state()
 	_enter_exile(inst)
 	if was_token:
 		log_line("%s ceases to exist" % inst.data.card_name)   # CR 111.7
 	else:
 		players[inst.owner_id].exile.append(inst)
-		log_line("%s is exiled" % inst.data.card_name, inst)
+		log_line("%s is exiled" % log_name(inst), inst)
+		if unmasked:
+			_reveal_unmasked(inst)
 	dispatch_event(Mtg.EventType.LEAVES_BATTLEFIELD,
 		{"instance": inst, "from_controller": was_controller,
 			"memory": parting_memory},
@@ -9687,7 +9695,7 @@ func doom_at_end_of_combat(inst: CardInstance) -> void:
 			_end_of_combat_doom.append(inst.id)
 		_end_of_combat_doom_stamps[inst.id] = inst.layer_timestamp
 		_doom_origins["c%d" % inst.id] = _delayed_origin(inst)
-		log_line("%s will be destroyed at end of combat" % inst.data.card_name)
+		log_line("%s will be destroyed at end of combat" % log_name(inst))
 
 
 ## Run [param action] (`func() -> void`) at the beginning of the next END
@@ -10148,7 +10156,7 @@ func become_aura(aura: CardInstance, host: CardInstance) -> void:
 	aura.attachment_timestamp = continuous.next_timestamp()   # CR 613.7e
 	if not host.attachments.has(aura.id):
 		host.attachments.append(aura.id)
-	log_line("%s becomes an Aura attached to %s" % [aura.data.card_name, host.data.card_name])
+	log_line("%s becomes an Aura attached to %s" % [log_name(aura), log_name(host)])
 	# The trigger/static/SBA indexes are derived from `data` (become_copy).
 	_battlefield_changed()
 	recalculate()
@@ -10172,7 +10180,7 @@ func return_from_exile_to_play(inst: CardInstance, controller: int,
 	# 2026-12-01: Rasputin read it as having entered untapped).
 	if not _put_on_battlefield(inst, controller, null, tapped):
 		return   # refused entry: it stayed in exile
-	log_line("%s returns from exile to the battlefield" % inst.data.card_name)
+	log_line("%s returns from exile to the battlefield" % log_name(inst))
 	recalculate()
 	_emit_state()
 
@@ -10231,7 +10239,7 @@ func tap_permanent(inst: CardInstance) -> void:
 			turn_face_up(inst)
 		if undo_log != null: _rec(inst, &"tapped")
 		inst.tapped = true
-		log_line("%s becomes tapped" % inst.data.card_name)
+		log_line("%s becomes tapped" % log_name(inst))
 		_recalculate_for_tap_change()
 		dispatch_event(Mtg.EventType.BECAME_TAPPED,
 			{"instance": inst, "controller": inst.controller_id})
@@ -10560,7 +10568,7 @@ func phase_simultaneously(outs: Array, ins: Array, hold_source: CardInstance = n
 		# taken before never matches again, even if it comes back tapped.
 		inst.untap_sequence += 1
 		inst.phase_sequence += 1
-		log_line("%s phases out" % inst.data.card_name, inst)
+		log_line("%s phases out" % log_name(inst), inst)
 	var unmasked: Array[CardInstance] = []
 	for i in coming.size():
 		var inst := coming[i]
@@ -10577,7 +10585,7 @@ func phase_simultaneously(outs: Array, ins: Array, hold_source: CardInstance = n
 			# bug campaign c12, h3-17), once the battlefield has it back.
 			if inst.face_down:
 				unmasked.append(inst)
-		log_line("%s phases in" % inst.data.card_name, inst)
+		log_line("%s phases in" % log_name(inst), inst)
 	_battlefield_changed()
 	for inst in unmasked:
 		_turn_face_up_quietly(inst)
@@ -10688,7 +10696,7 @@ func forbid_phasing_out(inst: CardInstance, until_upkeep_of: int,
 	continuous.add_floating_static(source if source != null else inst, ability,
 		ContinuousEffects.Duration.UNTIL_UPKEEP_OF, until_upkeep_of, false, inst.id)
 	log_line("%s can't phase out until %s's next upkeep" % [
-		inst.data.card_name, players[until_upkeep_of].player_name], inst)
+		log_name(inst), players[until_upkeep_of].player_name], inst)
 	recalculate()
 
 
@@ -10777,6 +10785,20 @@ func copiable_data(inst: CardInstance) -> CardData:
 ## no static may hold a CardData (CONTRIBUTING.md, run_tests.sh notes).
 static func face_down_copiable_data() -> CardData:
 	return CardData.new("", "", Mtg.CardType.CREATURE).pt(2, 2)
+
+
+## The MANA VALUE of [param inst] as the rules read it (CR 202.3): 0 for a
+## face-down permanent on the battlefield (CR 708.2), its copiable values'
+## otherwise (a copy's is the copied card's, CR 707.2). A card or a hint
+## that reads a permanent's "mana value" reads it here: until the bug
+## campaign of 2026-12-16 (hrules-1, hrules-2) Subdue made a masked Craw
+## Wurm a 2/8, Sacrifice paid six black mana for it, and the computer's
+## Dark Hatchling chose its target by the printed cost under the mask.
+func mana_value_of(inst: CardInstance) -> int:
+	if inst == null or (inst.face_down and inst.zone == Mtg.Zone.BATTLEFIELD):
+		return 0
+	var data := copiable_data(inst)
+	return 0 if data == null or data.cost == null else data.cost.mana_value()
 
 
 ## Make [param inst] a copy of [param source_data] (Clone, Copy Artifact,
@@ -11189,6 +11211,7 @@ func move_to_ante(inst: CardInstance) -> bool:
 		return false
 	if _exile_departure_instead(inst): return false
 	var was_battlefield := inst.zone == Mtg.Zone.BATTLEFIELD
+	var unmasked := was_battlefield and inst.face_down   # CR 708.9 (xface)
 	if was_battlefield:
 		_rec_departure(inst, inst.owner_id, Mtg.Zone.ANTE)
 		_detach_departing_aura(inst)
@@ -11220,7 +11243,9 @@ func move_to_ante(inst: CardInstance) -> bool:
 		inst.restore_printed_identity()
 	inst.zone = Mtg.Zone.ANTE
 	players[inst.owner_id].ante.append(inst)
-	log_line("%s is put into the ante" % inst.data.card_name)
+	log_line("%s is put into the ante" % log_name(inst))
+	if unmasked:
+		_reveal_unmasked(inst)
 	recalculate()
 	_emit_state()
 	return true
@@ -14882,6 +14907,7 @@ func _move_to_graveyard(inst: CardInstance, died: bool,
 	_battlefield_order.erase(inst.id)
 	_battlefield_changed()
 	# Anything attached to it is now orphaned; SBA sweeps it to the graveyard.
+	var unmasked := inst.face_down   # CR 708.9 (xface)
 	inst.clear_battlefield_state()
 	_enter_graveyard(inst)
 	# "For each creature put into YOUR graveyard from the battlefield this
@@ -14898,6 +14924,8 @@ func _move_to_graveyard(inst: CardInstance, died: bool,
 		_rec(self, &"graveyard_from_battlefield_this_turn")
 		graveyard_from_battlefield_this_turn.append(
 			{"id": inst.id, "entry": inst.graveyard_entry})
+		if unmasked:
+			_reveal_unmasked(inst)
 	dispatch_event(Mtg.EventType.LEAVES_BATTLEFIELD,
 		{"instance": inst, "from_controller": controller,
 			"sacrificed": sacrificed, "memory": parting_memory},
@@ -15202,7 +15230,7 @@ func mark_unpreventable_death(inst: CardInstance, source: CardInstance,
 		_marked_creature_died.bind(inst.id, inst.layer_timestamp, turn_number)),
 		controller, source)
 	entry["expires_turn"] = turn_number
-	log_line("%s is marked by %s" % [inst.data.card_name, source.data.card_name])
+	log_line("%s is marked by %s" % [log_name(inst), log_name(source)])
 
 
 static func _marked_creature_died(game: MtgGame, _source: CardInstance,
@@ -15360,7 +15388,7 @@ func set_color(inst: CardInstance, color_mask: int) -> void:
 	for c in Mtg.WUBRG:
 		if (color_mask & c) != 0:
 			names.append(Mtg.COLOR_NAMES[c])
-	log_line("%s becomes %s" % [inst.data.card_name,
+	log_line("%s becomes %s" % [log_name(inst),
 		"colorless" if names.is_empty() else " and ".join(names).to_lower()])
 	recalculate()
 	check_state_based_actions()
@@ -15654,7 +15682,7 @@ func _set_controller(inst: CardInstance, new_pid: int, reverted := false) -> voi
 		# sixth would get missed.
 		combat.forget(inst.id)
 	log_line("%s gains control of %s" % [
-		players[new_pid].player_name, inst.data.card_name])
+		players[new_pid].player_name, log_name(inst)])
 	# `reverted`: no control effect holds it any more (ControlLayers.refresh)
 	# — it goes back rather than being taken, which the table tells apart.
 	dispatch_event(Mtg.EventType.CONTROL_CHANGED,
@@ -15690,14 +15718,14 @@ func exchange_control(a: CardInstance, b: CardInstance) -> bool:
 	# the other permanent over for nothing.
 	if a.cur_cant_change_control or b.cur_cant_change_control:
 		log_line("%s and %s can't exchange controllers" % [
-			a.data.card_name, b.data.card_name])
+			log_name(a), log_name(b)])
 		return false
 	begin_simultaneous()
 	change_control(a, pb)
 	change_control(b, pa)
 	end_simultaneous()
 	log_line("%s and %s exchange controllers" % [
-		a.data.card_name, b.data.card_name])
+		log_name(a), log_name(b)])
 	return true
 
 
@@ -15782,7 +15810,7 @@ func add_counters(inst: CardInstance, kind: String, count := 1) -> void:
 	inst.counters[kind] = int(inst.counters.get(kind, 0)) + count
 	var total := int(inst.counters[kind])
 	log_line("%s gets %d %s counter(s) (now %d)" % [
-		inst.data.card_name, count, kind, inst.counters[kind]])
+		log_name(inst), count, kind, inst.counters[kind]])
 	recalculate()
 	check_state_based_actions()
 	_tell_table(Mtg.EventType.COUNTERS_ADDED,
@@ -15817,7 +15845,7 @@ func remove_counters(inst: CardInstance, kind: String, count := 1) -> void:
 	else:
 		inst.counters.erase(kind)
 	log_line("%s loses %d %s counter(s) (now %d)" % [
-		inst.data.card_name, mini(count, had), kind, maxi(left, 0)])
+		log_name(inst), mini(count, had), kind, maxi(left, 0)])
 	_counter_removal_event(inst, kind, mini(count, had))
 	recalculate()
 	check_state_based_actions()
@@ -16158,10 +16186,10 @@ func _sweep_state_based_actions() -> void:
 				var inst: CardInstance = row[0]
 				if inst.zone != Mtg.Zone.BATTLEFIELD: continue
 				if bool(row[1]):
-					log_line("%s has toughness 0 and dies" % inst.data.card_name, inst)
+					log_line("%s has toughness 0 and dies" % log_name(inst), inst)
 					_move_to_graveyard(inst, true)
 				else:
-					log_line("%s has lethal damage" % inst.data.card_name, inst)
+					log_line("%s has lethal damage" % log_name(inst), inst)
 					destroy(inst, true)
 			_release_departures()   # the board settles once
 			_departure_batch = []
@@ -17723,21 +17751,31 @@ func log_line(msg: String, about: CardInstance = null, kind := "", pid := -1,
 		public_msg := "") -> void:
 	if _probing:
 		return   # a probe is rewound; its log lines never happened
-	if pid < 0:
-		pid = _seat_of_sentence(msg)
-	var private_seat := pid if public_msg != "" else -1
 	# A FACE-DOWN PERMANENT HAS NO NAME (CR 708.2), and some 330 writers
 	# name the card they are about (counters, pumps, damage, regeneration,
-	# the cards' own lines). Rather than each of them asking, the line is
-	# read here: one that names a face-down permanent is private to that
-	# permanent's controller, and everyone else reads it with the name
-	# replaced (bug pass 2026-10-03). Both seats' secrets in one line: the
-	# private seat is FACE_DOWN_NOBODY, and every viewer reads the redaction.
-	if public_msg == "":
-		var redacted := _redact_face_down(msg)
-		if String(redacted["text"]) != msg:
-			public_msg = String(redacted["text"])
-			private_seat = int(redacted["seat"])
+	# the cards' own lines). The line is worded here for its audiences
+	# ([method _log_words]): one that names a face-down permanent is private
+	# to that permanent's controller, and everyone else reads it with the
+	# name replaced (bug pass 2026-10-03). Both seats' secrets in one line:
+	# the private seat is FACE_DOWN_NOBODY, and every viewer reads the
+	# redaction. A writer that names its cards through [method log_name] is
+	# worded BY THE OBJECT, so an open card that shares the hidden one's
+	# name keeps it (bug campaign 2026-12-16, xface).
+	var private_seat := -1
+	if public_msg != "":
+		msg = String(_log_words(msg, false)["full"])
+		public_msg = String(_log_words(public_msg, false)["public"])
+		if pid < 0:
+			pid = _seat_of_sentence(msg)
+		private_seat = pid
+	else:
+		var words := _log_words(msg)
+		msg = String(words["full"])
+		if pid < 0:
+			pid = _seat_of_sentence(msg)
+		if String(words["public"]) != msg:
+			public_msg = String(words["public"])
+			private_seat = int(words["seat"])
 	var private := public_msg != "" and private_seat != -1
 	var nameless := about != null and about.face_down
 	var meta := {
@@ -17797,22 +17835,159 @@ func name_for(inst: CardInstance, viewer: int) -> String:
 ## -1 when nothing was named, the controller when one seat's were,
 ## [constant FACE_DOWN_NOBODY] when both seats' were. A face-up permanent
 ## that shares the name is redacted with it: the line cannot say which one
-## it meant without saying which one is hidden.
+## it meant without saying which one is hidden — the reason a writer names
+## its cards through [method log_name], which this never reads.
 func _redact_face_down(msg: String) -> Dictionary:
+	var redacted := _redact_names(msg)
+	var text := String(redacted["text"])
+	if text != msg and text.begins_with(FACE_DOWN_NAME):
+		text = text.left(1).to_upper() + text.substr(1)
+	return {"text": text, "seat": int(redacted["seat"])}
+
+
+## [method _redact_face_down] without the capital: a piece of a line. A
+## masked creature that has PHASED OUT is still face down (CR 702.26: phasing
+## turns nothing up) and still its controller's secret — `X phases out` is
+## written once it lies in [member MtgPlayer.phased_out], which the redaction
+## did not walk (bug campaign 2026-12-16, hrules).
+func _redact_names(msg: String) -> Dictionary:
 	var text := msg
 	var seat := -1
 	for p in players:
-		for inst in p.battlefield:
-			if not inst.face_down:
-				continue
-			var real: String = inst.data.card_name
-			if real.is_empty() or not text.contains(real):
-				continue
-			text = text.replace(real, FACE_DOWN_NAME)
-			seat = inst.controller_id if seat in [-1, inst.controller_id] else FACE_DOWN_NOBODY
-	if text != msg and text.begins_with(FACE_DOWN_NAME):
-		text = text.left(1).to_upper() + text.substr(1)
+		for zone in [p.battlefield, p.phased_out]:
+			for inst: CardInstance in zone:
+				if not inst.face_down:
+					continue
+				var real: String = inst.data.card_name
+				if real.is_empty() or not text.contains(real):
+					continue
+				text = text.replace(real, FACE_DOWN_NAME)
+				seat = MtgGame._log_secret_of(seat, inst.controller_id)
 	return {"text": text, "seat": seat}
+
+
+# --- bug campaign 2026-12-16 (xface): the log's names by the object ---
+## THE LOG NAMES A CARD BY THE OBJECT (bug campaign 2026-12-16, xface;
+## campaign 2026-12-16 fface's plan, item 3). [method _redact_face_down]
+## reads a line for the TEXT of a face-down permanent's name, so a line about
+## an OPEN card of the same name was made private too: P0 attacks with an
+## open Craw Wurm, P1's masked Craw Wurm blocks it, and P0 read `A face-down
+## creature blocks a face-down creature` — which said what the mask hides.
+## A writer that names a permanent through this instead marks WHICH object
+## the name is: [method log_line] words the line for each audience by that
+## object (the audit trail and the controller read its name, every other
+## seat [constant FACE_DOWN_NAME]), and the text redaction never touches a
+## marked name. Only for a line handed straight to [method log_line] — a
+## marker in any other text is noise. An open card's mark carries its name;
+## a face-down one's carries only its id, so a stray mark says nothing.
+func log_name(inst: CardInstance) -> String:
+	if inst == null or inst.data == null:
+		return ""
+	if inst.face_down:
+		return "%s%d%s" % [_LOG_MARK, inst.id, _LOG_MARK_END]
+	return "%s%d%s%s%s" % [_LOG_MARK, inst.id, _LOG_MARK_NAME, inst.data.card_name, _LOG_MARK_END]
+
+
+## [method log_name] for a target: a card's mark, a player's name, or
+## [method target_label]'s words for anything else.
+func log_target(ref: TargetRef) -> String:
+	if ref != null and not ref.is_player and not ref.is_damage and not ref.is_ability:
+		var inst := find_instance(ref.instance_id)
+		if inst != null:
+			return log_name(inst)
+	return target_label(ref) if ref != null else ""
+
+
+## The marks [method log_name] writes: start, the open card's name, end.
+const _LOG_MARK := "\u0001"
+const _LOG_MARK_NAME := "\u0002"
+const _LOG_MARK_END := "\u0003"
+
+
+## [param msg] worded for the log's audiences: {full, public, seat} —
+## `full` the audit trail, every card named; `public` what a seat that may
+## not look reads, each face-down permanent [constant FACE_DOWN_NAME] (a
+## marked one by its object, as it stands now; an unmarked name by the text,
+## [method _redact_names], unless [param redact] is false); `seat` -1, the
+## one seat whose secret the line holds, or [constant FACE_DOWN_NOBODY].
+func _log_words(msg: String, redact := true) -> Dictionary:
+	var seat := -1
+	if not msg.contains(_LOG_MARK):
+		if not redact:
+			return {"full": msg, "public": msg, "seat": -1}
+		var plain := _redact_face_down(msg)
+		return {"full": msg, "public": String(plain["text"]), "seat": int(plain["seat"])}
+	var full := ""
+	var public := ""
+	var at := 0
+	while at < msg.length():
+		var mark := msg.find(_LOG_MARK, at)
+		var end := msg.find(_LOG_MARK_END, mark) if mark >= 0 else -1
+		var text := msg.substr(at) if end < 0 else msg.substr(at, mark - at)
+		if not text.is_empty():
+			full += text
+			if redact:
+				var redacted := _redact_names(text)
+				public += String(redacted["text"])
+				seat = MtgGame._log_secret_of(seat, int(redacted["seat"]))
+			else:
+				public += text
+		if end < 0:
+			break
+		var body := msg.substr(mark + 1, end - mark - 1)
+		var cut := body.find(_LOG_MARK_NAME)
+		var inst := find_instance(int(body.left(cut) if cut >= 0 else body))
+		if inst != null and inst.face_down and inst.data != null:
+			full += inst.data.card_name
+			public += name_for(inst, -1)
+			# Who may look (CR 708.5, 406.3): the controller of a face-down
+			# permanent; for a card exiled face down, the seat its exile
+			# lets look, or nobody.
+			var reader := inst.controller_id if inst.zone == Mtg.Zone.BATTLEFIELD \
+				else (inst.exile_visible_to if inst.exile_visible_to >= 0 else FACE_DOWN_NOBODY)
+			seat = MtgGame._log_secret_of(seat, reader)
+		else:
+			var said := body.substr(cut + 1) if cut >= 0 \
+				else (inst.data.card_name if inst != null and inst.data != null else FACE_DOWN_NAME)
+			full += said
+			public += said
+		at = end + 1
+	if public != full and (public.begins_with(FACE_DOWN_NAME) or public.begins_with("a face-down card")):
+		public = public.left(1).to_upper() + public.substr(1)
+	return {"full": full, "public": public, "seat": seat}
+
+
+## Whose secret a line holds once [param more] (a seat, -1 for none, or
+## [constant FACE_DOWN_NOBODY]) joins [param seat].
+static func _log_secret_of(seat: int, more: int) -> int:
+	if more == -1 or more == seat:
+		return seat
+	if seat == -1:
+		return more if more >= 0 else FACE_DOWN_NOBODY
+	return FACE_DOWN_NOBODY
+
+
+## CR 708.9: "If a face-down permanent ... moves to any other zone, its
+## owner must reveal it to all players as they move it." Called by each door
+## off the battlefield — a graveyard, a hand, the top of a library, exile,
+## the ante — once [param inst] has landed face up (bug campaign 2026-12-16,
+## xface; hrules "Already known — CR 708.9": no door revealed it, and at a
+## LAN table a bounced or anted mask was never named to the other seat).
+## Everyone is shown it: the local table's `Revealed information` window, a
+## LAN seat's journal and the saved record ([signal information_revealed],
+## viewer -1), and the log says it once more in plain words. Phasing out is
+## not a move (CR 702.26) and reveals nothing.
+func _reveal_unmasked(inst: CardInstance) -> void:
+	if inst == null or inst.data == null or inst.is_token:
+		return
+	log_line("%s: %s" % [FACE_DOWN_REVEALED, inst.data.card_name], inst)
+	reveal_information(-1, FACE_DOWN_REVEALED, [inst.data.card_name])
+
+
+## What a face-down permanent that leaves the battlefield is revealed as
+## ([method _reveal_unmasked]).
+const FACE_DOWN_REVEALED := "A face-down creature is revealed"
+# --- end bug campaign 2026-12-16 (xface) ---
 
 
 ## The seat whose name opens [param msg], or -1. The longer name is tried
@@ -19305,7 +19480,11 @@ func _group_doom(groups: Dictionary, origin: Dictionary, doomed: CardInstance,
 			"sacrifice": not sacrificers.is_empty(), "origin": origin, "about": doomed}
 	var group: Dictionary = groups[key]
 	(group["rows"] as Array).append([doomed.id, stamp, sacrificers])
-	(group["names"] as Array).append(doomed.data.card_name)
+	# The trigger's line is read out to both seats (the Spell Chain, the
+	# effect cards): a creature still face down is named to nobody — a
+	# masked blocker of a Thicket Basilisk whose attacker left before
+	# damage (bug campaign 2026-12-16, xface; CR 708.2).
+	(group["names"] as Array).append(name_for(doomed, -1))
 
 
 ## "Grizzly Bears", "Grizzly Bears and Hill Giant", "A, B and C".
@@ -20855,8 +21034,8 @@ func become_licid_aura(licid: CardInstance, host: CardInstance,
 		licid.attached_to = host.id
 		licid.attachment_timestamp = continuous.next_timestamp()   # CR 613.7e
 		host.attachments.append(licid.id)
-		log_line("%s becomes an Aura attached to %s" % [licid.data.card_name,
-			host.data.card_name], licid)
+		log_line("%s becomes an Aura attached to %s" % [log_name(licid),
+			log_name(host)], licid)
 	else:
 		log_line("%s becomes an Aura but can't be attached" % licid.data.card_name, licid)
 	recalculate()
@@ -21727,7 +21906,7 @@ func gain_control_while(victim: CardInstance, pid: int, predicate: Callable,
 	if not is_present(victim) or not predicate.is_valid():
 		return
 	if not bool(predicate.call(self, victim)):
-		log_line("%s: the duration has already ended — no control change" % victim.data.card_name)
+		log_line("%s: the duration has already ended — no control change" % log_name(victim))
 		return
 	CONTROL_LAYERS.add(self, victim, pid, "while", null, false, false, true, predicate, source)
 	recalculate()

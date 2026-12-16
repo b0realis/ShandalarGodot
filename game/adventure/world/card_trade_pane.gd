@@ -361,7 +361,7 @@ func _sync_chips() -> void:
 ## the order chosen ([member sort_by], [method in_order]).
 func cards() -> Array[String]:
 	var out: Array[String] = []
-	var look := _search.text.strip_edges().to_lower() if _search != null else ""
+	var look := look_key(_search.text) if _search != null else ""
 	# Under the Classic MTG rules no card the hero holds every copy of the
 	# rules allow is offered ([method CardShop.classic_rule]).
 	var rule := CardShop.classic_rule(player)
@@ -375,11 +375,43 @@ func cards() -> Array[String]:
 			continue
 		if type_filter != 0 and int(f.get("type", 0)) & type_filter == 0:
 			continue
-		if look != "" and not String(row["name"]).to_lower().contains(look):
+		if not name_holds(String(row["name"]), look):
 			continue
 		out.append(String(row["name"]))
 		_facts[String(row["name"])] = f
 	return out
+
+
+## THE NAME BOXES' MATCH (the bug campaign of 2026-12-16, hadv-3): what is
+## typed against a card's name, case, accents, spaces and signs aside —
+## the duel's long-list search line's own ([method CardRegistry.name_key]):
+## "dandan" finds Dandân, "khabal" Khabál Ghoul, "el-hajjaj" El-Hajjâj,
+## "maruf" Ring of Ma'rûf, as the Help's search finds them; the plain
+## [code]to_lower().contains[/code] found none. Every name box of the
+## adventure reads it: the traders, a castle's picks, a list of cards
+## ([CardListPane]), the Handicaps' barred cards ([HandicapWindow]).
+## [param looked] is [method look_key] of the words typed, made once an
+## edit; "" holds every name. A name's key is made once and kept
+## ([member _name_keys]): a list of 3,700 names is looked through at each
+## pause in the typing.
+static func name_holds(card_name: String, looked: String) -> bool:
+	if looked == "":
+		return true
+	var key: Variant = _name_keys.get(card_name)
+	if key == null:
+		key = CardRegistry.name_key(card_name)
+		_name_keys[card_name] = key
+	return String(key).contains(looked)
+
+
+## What the words [param typed] in a name box are looked for as ([method
+## name_holds]).
+static func look_key(typed: String) -> String:
+	return CardRegistry.name_key(typed)
+
+
+## Each name's key as [method name_holds] made it, by name.
+static var _name_keys: Dictionary = {}
 
 
 # ------------------------------------------------------------ the order --

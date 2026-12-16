@@ -1669,6 +1669,11 @@ var hover_pause_ms := 0
 ## ([method Time.get_ticks_msec]) unless a test hands in one it can turn.
 var hover_clock: Callable = Callable()
 
+## `func() -> bool`: true while the card may not be read now — the duel
+## screen hands in its [method DuelScreen.thinking] ([ThinkGate]); unset
+## elsewhere.
+var blocked: Callable = Callable()
+
 var _hover_inst: CardInstance = null
 var _hover_is_back := false
 var _hover_waiting := false
@@ -1682,9 +1687,11 @@ func hover_card(inst: CardInstance) -> void:
 
 
 ## The pointer came onto a card this viewer may not see: the card back,
-## after the same wait.
-func hover_back() -> void:
-	_hover_begin(null, true)
+## after the same wait. [param inst], when given, is the card under the back
+## — never shown, only known, so a click on it ends the wait ([method
+## hover_clicked]).
+func hover_back(inst: CardInstance = null) -> void:
+	_hover_begin(inst, true)
 
 
 ## The pointer left the card it was on: a hover still waiting is dropped.
@@ -1698,6 +1705,24 @@ func hover_ended() -> void:
 ## Is a hover waiting for the pointer to rest?
 func hover_is_waiting() -> bool:
 	return _hover_waiting
+
+
+## A CLICK SHOWS THE CARD AT ONCE (the bug campaign of 2026-12-16, hduel-4;
+## the `Showcase on hover:` hint and the Help: "A click, a right-click look
+## and the keys show a card at once either way"): a click on [param inst]
+## while a hover waits on it ends the wait and shows what the hover was
+## waiting to show — the card, or the back of one this viewer may not see.
+## A hover waiting on another card is left alone. True when it showed.
+func hover_clicked(inst: CardInstance) -> bool:
+	if not _hover_waiting or inst == null or _hover_inst != inst:
+		return false
+	var back := _hover_is_back
+	hover_ended()
+	if back:
+		show_back()
+	else:
+		show_card(inst)
+	return true
 
 
 func _hover_now() -> int:
@@ -1736,6 +1761,14 @@ func _input(event: InputEvent) -> void:
 func _process(_delta: float) -> void:
 	if not _hover_waiting:
 		set_process(false)
+		return
+	# NOT WHILE THE COMPUTER THINKS (the bug campaign of 2026-12-16, hduel-3;
+	# [ThinkGate]: the game is the decision's until it ends): the card would
+	# be read off a game its search is moving, and the pointer's moves are
+	# held meanwhile, so where it rests is not known. The wait counts again
+	# from the end of the decision.
+	if blocked.is_valid() and bool(blocked.call()):
+		_hover_due_ms = _hover_now() + hover_pause_ms
 		return
 	if _hover_now() < _hover_due_ms:
 		return

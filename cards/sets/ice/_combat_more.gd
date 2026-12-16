@@ -62,7 +62,7 @@ static func _before_attackers(g: MtgGame, _s: CardInstance) -> String:
 	return "" if g.step_is_ahead(Mtg.Step.DECLARE_ATTACKERS) else "Activate only before attackers are declared"
 static func _draft(g: MtgGame, _s: CardInstance, _pid: int, t: TargetRef, _x: int, whistle: bool) -> void:
 	var i := g.find_instance(t.instance_id)
-	if whistle and EffectBase.unless_paid(g, i.controller_id, ManaCost.parse("{%d}" % i.data.cost.mana_value()), "Pay to ignore Arcum's Whistle?"): return
+	if whistle and EffectBase.unless_paid(g, i.controller_id, ManaCost.parse("{%d}" % g.mana_value_of(i)), "Pay to ignore Arcum's Whistle?"): return
 	g._rec(i, &"must_attack_this_turn")
 	i.must_attack_this_turn = true
 	g.doom_at_next_end_step_if_it_did_not_attack(i)

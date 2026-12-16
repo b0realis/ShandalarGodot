@@ -428,7 +428,7 @@ class WarDancePump extends PumpEffect:
 		var paid: Dictionary = g.cost_paid("_source_counters", {})
 		var n := int(paid.get("verse", 0))
 		g.continuous.add_until_eot_pump(target.id, n, n)
-		g.log_line("%s gives %s %+d/%+d until end of turn" % [source.data.card_name, target, n, n])
+		g.log_line("%s gives %s %+d/%+d until end of turn" % [g.log_name(source), g.log_name(target), n, n])
 		g.recalculate()
 	func describe() -> String:
 		return "target creature gets +X/+X until end of turn, where X is the number of verse counters on this enchantment"

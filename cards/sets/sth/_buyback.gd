@@ -71,7 +71,7 @@ static func _cant_attack(g: MtgGame, _s: CardInstance, _pid: int, t: TargetRef, 
 	if i == null or i.zone != Mtg.Zone.BATTLEFIELD: return
 	g._rec(i, &"cant_attack_this_turn")
 	i.cant_attack_this_turn = true
-	g.log_line("%s can't attack this turn" % i.data.card_name)
+	g.log_line("%s can't attack this turn" % g.log_name(i))
 
 
 ## "Target player discards a card" — THEIR choice (Disrupting Scepter).

@@ -111,7 +111,7 @@ func resolve(game: MtgGame, source: CardInstance, controller: int, target: Targe
 		var stopped := packet.prevent(packet.remaining())
 		game.log_line("%s prevents %d damage from %s (circle of protection)" % [
 			source.data.card_name, stopped,
-			"?" if packet.source == null else packet.source.data.card_name])
+			"?" if packet.source == null else game.log_name(packet.source)])
 		return
 	# THE MODERN FORM: one source of the colour, the controller's choice.
 	var kind: String = source_desc if source_desc != "" \
@@ -132,7 +132,7 @@ func resolve(game: MtgGame, source: CardInstance, controller: int, target: Targe
 	})
 	game.log_line("%s shields %s against %s this turn" % [
 		source.data.card_name, game.players[controller].player_name,
-		named.data.card_name])
+		game.log_name(named)])
 
 
 ## Is [param inst] a source this Circle may name — of the colour, or of

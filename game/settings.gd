@@ -580,6 +580,14 @@ static func _migrate_burn_pool_timing() -> void:
 ## load the LAN scripts; the standard table is never stored): a table
 ## whose forks are exactly the old burn mix's takes the new timing. True
 ## when it was rewritten.
+##
+## A fork the table lacks arrived after the build that saved it, and the
+## remembered table's reader fills it ([method SgTableRules.upgraded]), so
+## the table is judged on the forks it holds; it must hold the step timing
+## it is to move. Judged on every fork implemented today, no older table
+## moved once `potential_draws`, `no_window_after_combat_damage` and
+## `shields_before_damage_effects` had arrived: a 0.70.18 table holds ten
+## forks (bug campaign 2026-12-16, hshell-6).
 const _HOST_TABLE_KEY := "sgmanalink_table_rules"
 static func _migrate_burn_table() -> bool:
 	var key := _HOST_TABLE_KEY
@@ -589,12 +597,13 @@ static func _migrate_burn_table() -> bool:
 	if not table is Dictionary or not (table as Dictionary).get("forks") is Dictionary:
 		return false
 	var forks: Dictionary = table.forks
+	if not forks.has(BURN_TIMING_FORK):
+		return false
 	var old := _old_burn_mix()
 	for fork_key: String in RulesOptions.IMPLEMENTED:
-		if not forks.has(fork_key) and FORKS_SINCE_REVISION_3.has(fork_key):
+		if not forks.has(fork_key):
 			continue   # newer than the table: the remembered table's reader fills it
-		if not forks.has(fork_key) or not forks[fork_key] is bool \
-				or bool(forks[fork_key]) != old.get_fork(fork_key):
+		if not forks[fork_key] is bool or bool(forks[fork_key]) != old.get_fork(fork_key):
 			return false
 	var moved: Dictionary = (table as Dictionary).duplicate(true)
 	moved.forks[BURN_TIMING_FORK] = true

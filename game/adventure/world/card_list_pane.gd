@@ -67,10 +67,11 @@ var _choose: Button
 var _search: LineEdit
 ## The pause in the typing ([constant CardTradePane.TYPING_PAUSE]).
 var _typing: Timer
-## Every name of [member cards] sorted, and each in lower case for the name
-## box, made once for the [member cards] they were made of ([method _fill]).
+## Every name of [member cards] sorted, made once for the [member cards]
+## they were made of ([method _fill]); the name box looks for each as the
+## traders' does ([method CardTradePane.name_holds]: accents folded, each
+## name's key made once).
 var _sorted: Array[String] = []
-var _lowered := PackedStringArray()
 var _sorted_of: Dictionary = {}
 ## The rows of [member _names] set from the top so far (a long list's rest
 ## follow a slice a frame, [method _fill_rows]); and whether the list is
@@ -195,20 +196,17 @@ func _ready() -> void:
 func _fill() -> void:
 	if _typing != null:
 		_typing.stop()
-	var look := _search.text.strip_edges().to_lower() if _search != null else ""
+	var look := CardTradePane.look_key(_search.text) if _search != null else ""
 	if not is_same(_sorted_of, cards) or _sorted.size() != cards.size():
 		_sorted.clear()
 		for card_name in cards:
 			_sorted.append(String(card_name))
 		_sorted.assign(CardTradePane.by_name(_sorted))
-		_lowered.resize(_sorted.size())
-		for index in _sorted.size():
-			_lowered[index] = _sorted[index].to_lower()
 		_sorted_of = cards
 	_names.clear()
-	for index in _sorted.size():
-		if look == "" or _lowered[index].contains(look):
-			_names.append(_sorted[index])
+	for card_name in _sorted:
+		if CardTradePane.name_holds(card_name, look):
+			_names.append(card_name)
 	var at := _names.find(chosen) if chosen != "" else -1
 	if chosen != "" and at < 0:
 		choose("")

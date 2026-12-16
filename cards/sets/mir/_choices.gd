@@ -151,7 +151,7 @@ class Auction extends EffectBase:
 		if not g.is_present(creature): return
 		var high := 0
 		var leader := pid
-		g.log_line("%s opens the bidding for %s at 0 life" % [g.players[pid].player_name, creature.data.card_name])
+		g.log_line("%s opens the bidding for %s at 0 life" % [g.players[pid].player_name, g.log_name(creature)])
 		var bidder := g.opponent_of(pid)
 		var guard := 0
 		while guard < 400:

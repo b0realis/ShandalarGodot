@@ -70,7 +70,7 @@ class BerserkEffect extends EffectBase:
 			[Mtg.Keyword.TRAMPLE])
 		game.recalculate()
 		game.log_line("%s berserks %s (now %d/%d)" % [
-			source.data.card_name, inst.data.card_name, inst.cur_power, inst.cur_toughness])
+			game.log_name(source), game.log_name(inst), inst.cur_power, inst.cur_toughness])
 		game.doom_at_next_end_step(inst, true)
 
 	func describe() -> String:

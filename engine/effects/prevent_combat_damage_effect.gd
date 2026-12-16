@@ -60,7 +60,7 @@ func resolve(game: MtgGame, source: CardInstance, _controller: int,
 	game.continuous.add_until_eot_combat_prevention(inst.id, prevent_dealt, prevent_taken)
 	game.recalculate()
 	game.log_line("%s: %s's combat damage is prevented this turn" % [
-		source.data.card_name, inst.data.card_name])
+		game.log_name(source), game.log_name(inst)])
 
 
 ## One-line log/UI text.

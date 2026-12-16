@@ -263,7 +263,11 @@ static func _strike(g: MtgGame, pilot) -> String:
 ## THE MANA BURST, for the tap policy's main-phase sizing ([method
 ## AiPlayer._size_tap]): an untap on a tapped permanent of OURS that makes
 ## two mana or more, when the mana it stands back up turns a spell in hand
-## from unaffordable into affordable. `{x, targets, value}`, or `{}`.
+## from unaffordable into affordable — the spell's cost PLANNED, colors and
+## all, against our sources less the untap spell's own payment plus the
+## source's own mana ([method _burst_rows]; until the bug campaign of
+## 2026-12-16 a plain count, which read a Sol Ring's {C}{C} as paying a
+## {W}{W}). `{x, targets, value}`, or `{}`.
 static func mana_burst(g: MtgGame, pilot, inst: CardInstance, intent: EffectIntent) -> Dictionary:
 	if not pilot.profile.casts_keyword_tricks or not intent.untaps \
 			or intent.target_spec == null:
@@ -272,28 +276,41 @@ static func mana_burst(g: MtgGame, pilot, inst: CardInstance, intent: EffectInte
 	if g.active_player != pid or not (g.current_step() in [Mtg.Step.MAIN1, Mtg.Step.MAIN2]):
 		return {}
 	var source: CardInstance = null
+	var source_ability: ManaAbility = null
 	var made := 1
 	for perm in g.players[pid].battlefield:
 		if not perm.tapped or perm.cur_mana_abilities.is_empty():
 			continue
 		var output := 0   # the most one activation makes (a Birds' five are five choices of one)
+		var best: ManaAbility = null
 		for ability in perm.cur_mana_abilities:
 			var once := 0
 			for pair in ability.produces:
 				once += int(pair[1])
-			output = maxi(output, once)
+			if once > output:
+				output = once
+				best = ability
 		if output <= made:
 			continue
 		if not intent.target_spec.is_legal(g, TargetRef.card(perm), inst):
 			continue
 		source = perm
+		source_ability = best
 		made = output
 	if source == null:
 		return {}
+	var rows: Array = pilot._spell_sources(g)
 	var available := 0
-	for s in pilot._spell_sources(g):
+	for s in rows:
 		available += int(s[3])
 	var after := available - inst.data.cost.mana_value() + made
+	# THE COLORS (the bug campaign of 2026-12-16, hai-2): what the burst
+	# leaves is our sources less the untap spell's own payment, plus the
+	# source's own mana — a Sol Ring's {C}{C} pays no Serra Angel's {W}{W}.
+	var own := _spell_plan(g, pid, rows, inst.data)
+	if own.is_empty() and not ManaPlanner.cost_is_free(inst.data.cost):
+		return {}
+	var burst := _rows_left(rows, own) + _burst_rows(g, source, source_ability)
 	var enabled := 0.0
 	for other in g.players[pid].hand:
 		if other == inst or other.is_land() or pilot._is_reactive(other.data):
@@ -301,11 +318,71 @@ static func mana_burst(g: MtgGame, pilot, inst: CardInstance, intent: EffectInte
 		if pilot._cast_gate(g, other) != "":
 			continue
 		var mv: int = other.data.cost.mana_value() + g.spell_surcharge(pid, other.data)
-		if mv > available and mv <= after:
+		if mv > available and mv <= after \
+				and not _spell_plan(g, pid, burst, other.data).is_empty():
 			enabled = maxf(enabled, Evaluator.card_value(other.data))
 	if enabled < 3.0:
 		return {}
 	return {"x": 0, "targets": [TargetRef.card(source)], "value": enabled * 0.5 + 1.0}
+
+
+## The tap plan for casting [param data] out of [param rows] — the cost,
+## surcharge and usage keys [method AiPlayer._could_afford_spell] asks
+## with; `[]` when the rows do not pay it.
+static func _spell_plan(g: MtgGame, pid: int, rows: Array, data: CardData) -> Array:
+	var surcharge: int = maxi(g.spell_surcharge(pid, data), -data.cost.generic) \
+		+ g.targeting_surcharge_floor(pid, data, null)
+	return ManaPlanner.plan_from(rows, g.spell_cost_for(pid, data), surcharge,
+		g.mana_usage_keys(data))
+
+
+## [param rows] less every row [param plan] taps or spends: a permanent's
+## rows by instance, a floating unit's by its number.
+static func _rows_left(rows: Array, plan: Array) -> Array:
+	var used := {}
+	for step in plan:
+		if step[0] != null:
+			used["inst:%d" % (step[0] as CardInstance).id] = true
+		else:
+			used["unit:%d" % int(step[1])] = true
+	return rows.filter(func(s: Array) -> bool:
+		if s[0] != null:
+			return not used.has("inst:%d" % (s[0] as CardInstance).id)
+		return not used.has("unit:%d" % int(s[1])))
+
+
+## The stand-in floating units' numbers for a mana ability that makes
+## several colors at once ([method _burst_rows]), clear of every other base.
+const BURST_UNIT_BASE := 50000
+
+
+## The mana the burst stands back up — [param source]'s [param ability]
+## once it is untapped — as planner rows: the source's own row, listed once
+## per color it may make (one tap, one color: the rows share its instance's
+## key), or, for an ability making several colors together, one floating
+## unit each.
+static func _burst_rows(g: MtgGame, source: CardInstance, ability: ManaAbility) -> Array:
+	var out: Array = []
+	if ability == null or ability.produces.is_empty():
+		return out
+	if ability.produces.size() == 1:
+		var colors: Array = [int(ability.produces[0][0])]
+		if ability.color_options.is_valid():
+			colors = ability.color_options.call(g, source).duplicate()
+			if colors.is_empty():
+				colors = [Mtg.ManaColor.C]
+		elif ability.dynamic_color.is_valid():
+			colors = [int(ability.dynamic_color.call(g, source))]
+		var index := source.cur_mana_abilities.find(ability)
+		for color in colors:
+			out.append([source, index, int(color), int(ability.produces[0][1]), 0,
+				ability.restriction_key, 0, 0])
+		return out
+	for pair in ability.produces:
+		for k in int(pair[1]):
+			out.append([null, BURST_UNIT_BASE + out.size(), int(pair[0]), 1, 0,
+				ability.restriction_key, 0, 0])
+	return out
 
 
 # --------------------------------------------- the sorcery-speed pumps --

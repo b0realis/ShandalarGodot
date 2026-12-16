@@ -233,6 +233,9 @@ const WUBRG_MASK: int = Mtg.ManaColor.W | Mtg.ManaColor.U | Mtg.ManaColor.B \
 const FACT_NAME := 0
 const FACT_COLOR_MASK := 1
 const FACT_TEXT := 6
+## The name as the type-ahead looks for it ([method _name_key_of]), made at
+## the first ask, not with the other facts.
+const FACT_KEY := 7
 const SORT_COLUMN := {
 	Sort.NAME: FACT_NAME, Sort.COST: 2, Sort.TYPE: 3, Sort.COLOR: 4, Sort.SET: 5,
 }
@@ -284,6 +287,7 @@ var text := "":
 		if text != value:
 			text = value
 			_needle = fold(value.strip_edges())
+			_name_needle = CardRegistry.name_key(value)
 			revision += 1
 ## [QoL] Also match the type-ahead against a card's RULES TEXT. Not 1997:
 ## the original's box searched names only, because in 1997 you had the
@@ -301,6 +305,15 @@ var search_rules := false:
 ## fold]) — [method matches_text] runs per card and must not redo that
 ## work 800 times.
 var _needle := ""
+## `text` as a card's NAME is looked for (the bug campaign of 2026-12-16):
+## [method CardRegistry.name_key] — case, accents, spaces and signs aside,
+## as the adventure's name boxes ([method CardTradePane.name_holds]) and
+## the duel's search lines read a name, so "maruf" finds Ring of Ma'rûf and
+## "el hajjaj" El-Hajjâj ([method fold] kept the apostrophe: only "ma'ruf"
+## did). "" when `text` holds no letter or digit: the names are then looked
+## for by [member _needle], as before. The rules text is always read by
+## [member _needle], the words as typed.
+var _name_needle := ""
 ## The Casting Cost filter (`@CASTCOST`).
 var cost_mode: int = Cost.OFF:
 	set(value):
@@ -1155,9 +1168,22 @@ func matches_text(d: CardData) -> bool:
 	if _needle == "":
 		return true
 	var facts := _facts_for(d)
-	if String(facts[FACT_NAME]).contains(_needle):
+	if _name_needle != "":
+		if _name_key_of(d).contains(_name_needle):
+			return true
+	elif String(facts[FACT_NAME]).contains(_needle):
 		return true
 	return search_rules and String(facts[FACT_TEXT]).contains(_needle)
+
+
+## [param d]'s name as the type-ahead looks for it ([member _name_needle]):
+## [method CardRegistry.name_key], made at the first ask and kept with the
+## card's facts (column [constant FACT_KEY]).
+static func _name_key_of(d: CardData) -> String:
+	var facts := _facts_for(d)
+	if facts.size() <= FACT_KEY:
+		facts.append(CardRegistry.name_key(d.card_name))
+	return String(facts[FACT_KEY])
 
 
 ## `@CASTCOST` — *"The casting cost filter treats mana cost as a simple
@@ -1334,19 +1360,25 @@ func apply(pool: Array) -> Array[CardData]:
 		for i in _base.size():
 			lead[i] = ordered[_base[i]]
 		return lead
+	# The names by their keys ([member _name_needle]); only signs typed,
+	# by their folded names, as before.
+	var by_key := _name_needle != ""
+	var want := _name_needle if by_key else needle
+	var names := _kept_name_keys() if by_key else _kept_names
 	var from := _base
 	if _typed != "" and _typed_base == _base_serial and _typed_rules == search_rules \
-			and needle.contains(_typed):
+			and needle.contains(_typed) and (_typed_key != "") == by_key \
+			and (not by_key or _name_needle.contains(_typed_key)):
 		from = _typed_hits
 	var hits := PackedInt32Array()
 	var rest: Array[CardData] = []
 	for i in from:
-		var name := _kept_names[i]
-		if name.contains(needle):
+		var name := names[i]
+		if name.contains(want):
 			hits.append(i)
 			# A name PREFIX match leads, which is what the manual promises
 			# the type-ahead does.
-			if name.begins_with(needle):
+			if name.begins_with(want):
 				lead.append(ordered[i])
 			else:
 				rest.append(ordered[i])
@@ -1354,6 +1386,7 @@ func apply(pool: Array) -> Array[CardData]:
 			hits.append(i)
 			rest.append(ordered[i])
 	_typed = needle
+	_typed_key = _name_needle
 	_typed_base = _base_serial
 	_typed_rules = search_rules
 	_typed_hits = hits
@@ -1364,6 +1397,9 @@ func apply(pool: Array) -> Array[CardData]:
 ## The order [method apply] last walked and each card's folded name in it.
 var _kept_order: Array[CardData] = []
 var _kept_names := PackedStringArray()
+## Each name's key in that order ([method _kept_name_keys]), made at the
+## first name looked for by its key.
+var _kept_keys := PackedStringArray()
 var _kept_registry := -1
 ## Per group (sets, colors, types, Other Filters): the state it was asked
 ## under, and one byte per card of [member _kept_order] — 1 passes.
@@ -1377,9 +1413,20 @@ var _base_serial := 0
 ## The last needle walked, the base and rules-text switch it was walked
 ## under, and the cards it left (indices into [member _kept_order]).
 var _typed := ""
+var _typed_key := ""
 var _typed_base := -1
 var _typed_rules := false
 var _typed_hits := PackedInt32Array()
+
+
+## The names of [member _kept_order] as the type-ahead looks for them
+## ([method _name_key_of]), made once an order.
+func _kept_name_keys() -> PackedStringArray:
+	if _kept_keys.size() != _kept_order.size():
+		_kept_keys.resize(_kept_order.size())
+		for i in _kept_order.size():
+			_kept_keys[i] = _name_key_of(_kept_order[i])
+	return _kept_keys
 
 
 ## Bring the four groups' answers up to date for [param ordered]. Each
@@ -1394,6 +1441,7 @@ func _keep_groups(ordered: Array[CardData]) -> void:
 		_kept_names.resize(count)
 		for i in count:
 			_kept_names[i] = _facts_for(ordered[i])[FACT_NAME]
+		_kept_keys = PackedStringArray()
 		_group_stamps = [null, null, null, null]
 	var stamps: Array = [
 		[sets, completion_pack_on, original_cards_on].hash(),

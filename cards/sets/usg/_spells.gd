@@ -331,7 +331,7 @@ class Humble extends SetBasePowerToughnessEffect:
 			ContinuousEffects.Duration.END_OF_TURN, -1, false, i.id)
 		g.continuous.add_until_eot_base_pt(i.id, 0, 1)
 		g.recalculate()
-		g.log_line("%s loses all abilities and is a 0/1 until end of turn" % i.data.card_name)
+		g.log_line("%s loses all abilities and is a 0/1 until end of turn" % g.log_name(i))
 	static func _is_it(_g: MtgGame, _s: CardInstance, inst: CardInstance, id: int, stamp: int) -> bool:
 		return inst.id == id and inst.layer_timestamp == stamp
 	func describe() -> String:
@@ -390,7 +390,7 @@ class Redeem extends EffectBase:
 		if not g.is_present(i): return
 		g.continuous.add_until_eot_combat_prevention(i.id, false, false, false, false, true)
 		g.recalculate()
-		g.log_line("All damage that would be dealt to %s this turn will be prevented" % i.data.card_name)
+		g.log_line("All damage that would be dealt to %s this turn will be prevented" % g.log_name(i))
 	func describe() -> String:
 		return "prevent all damage that would be dealt this turn to up to two target creatures"
 

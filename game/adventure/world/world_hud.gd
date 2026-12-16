@@ -1489,6 +1489,34 @@ func _refresh_options() -> void:
 		var button := _options_menu.find_child("Option_" + entry[0], true, false) as Button
 		if button != null:
 			button.text = _option_words(entry[0])
+	_fit_options()
+
+
+## The least letter size the options step down to ([method _fit_options]).
+const OPTIONS_LEAST_POINTS := 10
+
+
+## THE OPTIONS KEPT WHOLE ON THE SCREEN (the bug campaign of 2026-12-16,
+## hadv-1): with Big buttons and no skin the twenty entries stood 851 high
+## on an 800-high screen — "Return to main menu" cut, "Exit game" wholly
+## below it, out of reach of a finger or a click. As the menu opens its
+## entries' letters step down from their size, a point at a time, until
+## the menu's least height fits the screen's, 4 px clear at each edge
+## (as [method CardTradePane._fit_sort] fits its Sort button); a menu that
+## fits keeps its letters as they were. Nothing while the screen has no
+## height yet.
+func _fit_options() -> void:
+	var room := size.y - 8.0
+	if _options_menu == null or room <= 0.0:
+		return
+	var entries := _options_menu.find_children("Option_*", "Button", true, false)
+	var points := int(16 * _k())
+	for entry in entries:
+		(entry as Button).add_theme_font_size_override("font_size", points)
+	while _options_menu.get_combined_minimum_size().y > room and points > OPTIONS_LEAST_POINTS:
+		points -= 1
+		for entry in entries:
+			(entry as Button).add_theme_font_size_override("font_size", points)
 
 
 # ---------------------------------------------------------- the tips --

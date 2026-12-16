@@ -109,7 +109,7 @@ class Whip extends DamageEffect:
 		if g.is_present(i) and i.layer_timestamp == stamp:
 			g._rec(i, &"must_attack_this_turn")
 			i.must_attack_this_turn = true
-			g.log_line("%s attacks this turn if able" % i.data.card_name)
+			g.log_line("%s attacks this turn if able" % g.log_name(i))
 	func describe() -> String:
 		return "deals 1 damage to target creature; that creature attacks this turn if able"
 

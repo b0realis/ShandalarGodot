@@ -424,7 +424,7 @@ static func _sculpt(g: MtgGame, s: CardInstance, _pid: int, t: TargetRef, _x: in
 		_only.bind(target.id), "Loses all abilities until a player casts a creature spell."),
 		D.UNTIL_EVENT, -1, false, target.id, ends)
 	g.log_line("%s becomes an enchantment and loses all abilities until a player casts a creature spell"
-		% target.data.card_name, target)
+		% g.log_name(target), target)
 	g.recalculate()
 
 

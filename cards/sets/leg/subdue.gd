@@ -28,11 +28,14 @@ class SubdueEffect extends EffectBase:
 		var inst := game.find_instance(target.instance_id)
 		if inst == null or inst.zone != Mtg.Zone.BATTLEFIELD:
 			return
+		# Its mana value as the rules read it: a face-down one's is 0 (CR
+		# 708.2), not the printed cost under the mask.
+		var x := game.mana_value_of(inst)
 		game.continuous.add_until_eot_combat_prevention(inst.id, true, false)
-		game.continuous.add_until_eot_pump(inst.id, 0, inst.data.cost.mana_value())
+		game.continuous.add_until_eot_pump(inst.id, 0, x)
 		game.recalculate()
 		game.log_line("%s subdues %s (+0/+%d, no combat damage)" % [
-			source.data.card_name, inst.data.card_name, inst.data.cost.mana_value()])
+			game.log_name(source), game.log_name(inst), x])
 
 	func describe() -> String:
 		return "prevents target creature's combat damage and gives it +0/+X"

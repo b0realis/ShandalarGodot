@@ -73,7 +73,7 @@ class JuxtaposeEffect extends EffectBase:
 		for inst in game.players[pid].battlefield:
 			if not matches.call(inst):
 				continue
-			var mv := inst.data.cost.mana_value()
+			var mv := game.mana_value_of(inst)   # a face-down creature's is 0 (CR 708.2)
 			if mv > best:
 				best = mv
 				tied = [inst]

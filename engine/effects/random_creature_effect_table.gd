@@ -129,7 +129,7 @@ static func _berserk(game: MtgGame, source: CardInstance, target: CardInstance) 
 		[Mtg.Keyword.TRAMPLE])
 	game.recalculate()
 	game.log_line("%s berserks %s (now %d/%d)" % [
-		source.data.card_name, target.data.card_name, target.cur_power, target.cur_toughness])
+		game.log_name(source), game.log_name(target), target.cur_power, target.cur_toughness])
 	game.doom_at_next_end_step(target, true)
 
 
@@ -149,7 +149,7 @@ static func _bloodlust(game: MtgGame, target: CardInstance) -> void:
 static func _hurr_jackal(game: MtgGame, target: CardInstance) -> void:
 	game._rec(target, &"regeneration_banned_this_turn")   # c12, h3-9
 	target.regeneration_banned_this_turn = true
-	game.log_line("%s can't be regenerated this turn" % target.data.card_name)
+	game.log_line("%s can't be regenerated this turn" % game.log_name(target))
 
 
 ## Twiddle: the Dragon's controller chooses tap or untap

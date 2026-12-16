@@ -128,12 +128,12 @@ func resolve(game: MtgGame, source: CardInstance, controller: int, target: Targe
 		source.prevention += n
 		source.prevention_source = source.data
 		game.log_line("%s will prevent the next %d damage to itself this turn" % [
-			source.data.card_name, n])
+			game.log_name(source), n])
 		return
 	if controller_mode:
 		game.players[controller].damage_prevention += n
 		game.log_line("%s will prevent the next %d damage to %s this turn" % [
-			source.data.card_name, n, game.players[controller].player_name])
+			game.log_name(source), n, game.players[controller].player_name])
 		return
 	_prevent_into(game, source, target, n)
 
@@ -147,7 +147,7 @@ func _prevent_into(game: MtgGame, source: CardInstance, target: TargetRef,
 	if target.is_player:
 		game.players[target.player_id].damage_prevention += n
 		game.log_line("%s will prevent the next %d damage to %s this turn" % [
-			source.data.card_name, n, game.players[target.player_id].player_name])
+			game.log_name(source), n, game.players[target.player_id].player_name])
 	else:
 		var inst := game.find_instance(target.instance_id)
 		if not game.is_present(inst):   # CR 702.26e
@@ -158,7 +158,7 @@ func _prevent_into(game: MtgGame, source: CardInstance, target: TargetRef,
 		# the journal already has the instance whole (_rec_resolution).
 		inst.prevention_source = source.data
 		game.log_line("%s will prevent the next %d damage to %s this turn" % [
-			source.data.card_name, n, inst.data.card_name])
+			game.log_name(source), n, game.log_name(inst)])
 
 
 ## One-line log/UI text.

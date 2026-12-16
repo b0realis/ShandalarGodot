@@ -193,6 +193,11 @@ static func _cast_forecast(g: MtgGame, pilot, inst: CardInstance, defender: int)
 	var mark := g.make_mark()
 	g._rec_turn()
 	g._rec(g, &"agents")
+	# The public board: a masked creature its damage (an arrival's trigger)
+	# reaches stays the nameless 2/2 (the bug campaign of 2026-12-16; see
+	# SpellTiming.forecast). The journal puts the flag back.
+	g._rec(g, &"_forecasting")
+	g._forecasting = true
 	g.agents = [DecisionAgent.new(), DecisionAgent.new()]   # nobody is asked
 	for color in _COLORS:
 		g.players[pid].mana_pool.add(color, 60)

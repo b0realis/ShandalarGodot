@@ -91,7 +91,7 @@ static func _crawler(g: MtgGame, s: CardInstance, _pid: int, t: TargetRef, _x: i
 		_crawler_ban.bind(i.id, i.layer_timestamp, s.id, stamp),
 		"Can't block Duct Crawler this turn."),
 		ContinuousEffects.Duration.END_OF_TURN, -1, false, i.id)
-	g.log_line("%s can't block %s this turn" % [i.data.card_name, s.data.card_name])
+	g.log_line("%s can't block %s this turn" % [g.log_name(i), g.log_name(s)])
 	g.recalculate()
 
 static func _crawler_ban(g: MtgGame, _s: CardInstance, id: int, stamp: int, crawler_id: int, crawler_stamp: int) -> void:
@@ -124,7 +124,7 @@ static func _provoke(g: MtgGame, _s: CardInstance, _pid: int, t: TargetRef, _x: 
 	if not g.is_present(i): return
 	g.untap_permanent(i)
 	g.require_block_this_turn(i)
-	g.log_line("%s blocks this turn if able" % i.data.card_name)
+	g.log_line("%s blocks this turn if able" % g.log_name(i))
 
 
 # ------------------------------------------------------------- Rolling Stones --

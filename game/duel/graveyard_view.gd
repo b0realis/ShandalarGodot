@@ -727,7 +727,7 @@ func _on_card_hover(inst: CardInstance, card: Variant) -> void:
 	if _may_look(inst):
 		preview.hover_card(inst)   # waits where the player chose a hover pause
 	else:
-		preview.hover_back()   # the same wait
+		preview.hover_back(inst)   # the same wait; a click on it ends it (hduel-4)
 
 
 func _on_card_leave(card: Variant = null) -> void:

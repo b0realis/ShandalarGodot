@@ -42,7 +42,7 @@ func resolve(game: MtgGame, source: CardInstance, _controller: int, target: Targ
 		return
 	game.add_regeneration_shield(affected)
 	game.log_line("%s gains a regeneration shield (%d)" % [
-		affected.data.card_name, affected.regeneration_shields])
+		game.log_name(affected), affected.regeneration_shields])
 
 
 ## One-line log/UI text.

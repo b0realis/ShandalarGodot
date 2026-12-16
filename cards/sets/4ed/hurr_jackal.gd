@@ -29,7 +29,7 @@ class BanRegenerationEffect extends EffectBase:
 			return
 		game._rec(inst, &"regeneration_banned_this_turn")   # c12, h3-9
 		inst.regeneration_banned_this_turn = true
-		game.log_line("%s can't be regenerated this turn" % inst.data.card_name)
+		game.log_line("%s can't be regenerated this turn" % game.log_name(inst))
 
 	func describe() -> String:
 		return "target creature can't be regenerated this turn"

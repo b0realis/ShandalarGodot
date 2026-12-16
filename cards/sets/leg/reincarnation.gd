@@ -49,7 +49,7 @@ class MarkEffect extends EffectBase:
 		# The delayed ability is the SPELL's (CR 603.7a), so its controller
 		# rides along to make the choice when it fires.
 		game.watch_death(doomed, MarkEffect._reincarnate.bind(controller))
-		game.log_line("%s is marked for reincarnation" % doomed.data.card_name)
+		game.log_line("%s is marked for reincarnation" % game.log_name(doomed))
 
 	static func _reincarnate(game: MtgGame, dead: CardInstance,
 			chooser: int) -> void:

@@ -164,7 +164,8 @@ static func _theirs_first(g: MtgGame, s: CardInstance, a: TargetRef, b: TargetRe
 static func _harm_value(g: MtgGame, me: int, ref: TargetRef) -> float:
 	var i := g.find_instance(ref.instance_id) if not ref.is_player else null
 	if i == null: return -10000.0
-	var worth := float(i.data.cost.mana_value()) + (float(i.cur_power + i.cur_toughness) if i.is_creature() else 0.0)
+	# The public mana value: 0 face down (CR 708.2, CONTRIBUTING.md rule 8).
+	var worth := float(g.mana_value_of(i)) + (float(i.cur_power + i.cur_toughness) if i.is_creature() else 0.0)
 	return 1000.0 + worth if i.controller_id != me else -worth
 
 ## Onslaught: an opposing UNTAPPED creature first (the biggest), then any
@@ -221,7 +222,7 @@ static func _salvage_resolve(g: MtgGame, s: CardInstance, _e: GameEvent) -> void
 	if card == null or card.zone != Mtg.Zone.GRAVEYARD: return
 	var pid := M.pid_of(g, s)
 	if g.agents[pid].choose_yes_no(g, pid, "%s: return %s from your graveyard to your hand?" % [
-			s.data.card_name, card.data.card_name], true):
+			s.data.card_name, g.name_for(card, pid)], true):
 		g.return_from_graveyard_to_hand(card)
 
 
@@ -321,7 +322,7 @@ static func _equilibrium(g: MtgGame, s: CardInstance, _e: GameEvent) -> void:
 	if not g.is_present(creature): return
 	var pid := M.pid_of(g, s)
 	if EffectBase.unless_paid(g, pid, ManaCost.parse("{1}"),
-			"Equilibrium: pay {1} to return %s to its owner's hand?" % creature.data.card_name,
+			"Equilibrium: pay {1} to return %s to its owner's hand?" % g.name_for(creature, pid),
 			creature.controller_id != pid):
 		g.return_to_hand(creature)
 

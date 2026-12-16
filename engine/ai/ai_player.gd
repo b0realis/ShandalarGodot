@@ -1599,7 +1599,11 @@ func _try_cast_best(game: MtgGame) -> String:
 			return "holds %s until the stack clears" % best.data.card_name
 		# A plan/engine disagreement is an AI bug worth hearing about, but
 		# never worth crashing a duel: log, remember, fall through to pass.
-		game.log_line("(AI cast of %s refused: %s)" % [best.data.card_name, err])
+		# The card is still in its hand: the line is the computer's own,
+		# and the table reads it without the card (bug campaign 2026-12-16,
+		# xface; the refusal may name the card too).
+		game.log_line("(AI cast of %s refused: %s)" % [best.data.card_name, err], null, "", pid,
+			"(AI cast refused)")
 		_refused[str(best.id)] = true
 		return ""
 	if _intent_of(best).wheels > 0:
@@ -1637,7 +1641,8 @@ func _wait_out(game: MtgGame, inst: CardInstance) -> bool:
 	if game.stack.is_empty():
 		return false
 	game.log_line("(AI holds %s: the stack filled up while it was paying)"
-		% inst.data.card_name)
+		% inst.data.card_name, null, "", pid,
+		"(AI holds a card: the stack filled up while it was paying)")   # the card is still in its hand
 	return true
 
 
@@ -3173,7 +3178,8 @@ func _try_activate(game: MtgGame, moment: int = Moment.MAIN,
 		return ""
 	var err := game.activate_ability(pid, source, int(best["index"]), best["targets"], chosen_x)
 	if err != "":
-		game.log_line("(AI activation of %s refused: %s)" % [source.data.card_name, err])
+		game.log_line("(AI activation of %s refused: %s)" % [source.data.card_name, err], null, "", pid,
+			"(AI activation refused)")   # the source may be a card in its hand
 		_refused["%d:%d" % [source.id, int(best["index"])]] = true
 		return ""
 	return "activated %s" % source.data.card_name
@@ -7903,8 +7909,10 @@ func _conscription_option(game: MtgGame, inst: CardInstance, index: int,
 		var victim := game.find_instance(ref.instance_id)
 		if victim == null or victim.controller_id != opponent or not victim.is_creature():
 			continue
+		# The ransom is its public mana value: a face-down creature's is 0
+		# (CR 708.2), and the printed cost under a mask is hidden (rule 8).
 		if intent.conscription_ransom == "mana_value" \
-				and open >= victim.data.cost.mana_value():
+				and open >= game.mana_value_of(victim):
 			continue
 		var gain := 0.0
 		if CombatState.attack_illegality(game, victim, pid) != "":
@@ -11181,7 +11189,8 @@ func _cast_response(game: MtgGame, inst: CardInstance, targets: Array,
 	var err := game.cast_spell(pid, inst, targets, x_value, mode)
 	_cost_spares = {}
 	if err != "":
-		game.log_line("(AI response %s refused: %s)" % [inst.data.card_name, err])
+		game.log_line("(AI response %s refused: %s)" % [inst.data.card_name, err], null, "", pid,
+			"(AI response refused)")   # its hand card stays its own (xface)
 		_refused[str(inst.id)] = true
 		return ""
 	if verb != "":

@@ -40,7 +40,7 @@ class SilhouetteEffect extends EffectBase:
 			"spells and abilities that target it",
 			SilhouetteEffect._aimed_at.bind(inst.id))
 		game.recalculate()
-		game.log_line("%s fades to a silhouette" % inst.data.card_name)
+		game.log_line("%s fades to a silhouette" % game.log_name(inst))
 
 	## Damage caused by a spell or ability that NAMED this creature as one
 	## of its targets. Combat damage and untargeted sweepers get through.

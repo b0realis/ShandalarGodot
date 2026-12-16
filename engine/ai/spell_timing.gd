@@ -1996,6 +1996,8 @@ static func forecast_heal(g: MtgGame, pilot, line: Array, through_combat: bool) 
 	var mark := g.make_mark()
 	g._rec_turn()
 	g._rec(g, &"agents")
+	g._rec(g, &"_forecasting")
+	g._forecasting = true   # a masked creature stays face down (see [method forecast])
 	g.agents = [DecisionAgent.new(), DecisionAgent.new()]   # nobody is asked
 	var before := _census(g, pilot)
 	for color in _COLORS:
@@ -2381,6 +2383,14 @@ static func forecast(g: MtgGame, pilot, inst: CardInstance, targets: Array, x: i
 	var mark := g.make_mark()
 	g._rec_turn()
 	g._rec(g, &"agents")
+	# THE PUBLIC BOARD (the bug campaign of 2026-12-16, after hai-1): damage,
+	# a tap or a regeneration turns an Illusionary Mask creature face up
+	# first, and the forecast read the card under it — a masked Grizzly
+	# Bears died of a Bolt, a masked Shivan Dragon lived. As in [method
+	# MtgGame.forecast_damage] it stays the nameless 2/2 everyone sees; the
+	# journal puts the flag back.
+	g._rec(g, &"_forecasting")
+	g._forecasting = true
 	if asked != null:
 		g.agents = [asked, asked]   # the source a shield names ([method _namer])
 	else:
@@ -2432,6 +2442,8 @@ static func forecast_stack(g: MtgGame, pilot, inst: CardInstance, targets: Array
 	var mark := g.make_mark()
 	g._rec_turn()
 	g._rec(g, &"agents")
+	g._rec(g, &"_forecasting")
+	g._forecasting = true   # a masked creature stays face down (see [method forecast])
 	if asked != null:
 		g.agents = [asked, asked]   # the source a shield names ([method _namer])
 	else:

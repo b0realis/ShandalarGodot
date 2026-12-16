@@ -190,7 +190,7 @@ class KorChantRedirect extends EffectBase:
 			"desc": "Kor Chant: damage %s would deal to %s is dealt to %s instead" % [
 				named.data.card_name, guarded.data.card_name, to.data.card_name]})
 		g.log_line("Kor Chant: damage from %s to %s goes to %s this turn" % [
-			named.data.card_name, guarded.data.card_name, to.data.card_name])
+			g.log_name(named), g.log_name(guarded), g.log_name(to)])
 	func describe() -> String:
 		return "all damage a source of your choice would deal to the first creature this turn is dealt to another target creature instead"
 

@@ -420,9 +420,10 @@ static func _kites(g: MtgGame, source: CardInstance, pid: int, target: TargetRef
 	var timestamp := g.find_instance(id).layer_timestamp
 	g.schedule_delayed_trigger(TriggeredAbility.new(Mtg.EventType.END_STEP_START,
 		func(game: MtgGame, _src: CardInstance, _event: GameEvent) -> void:
-			var lost := game.rng.randi_range(0, 1) == 0
-			game.log_line("Goblin Kites: %s loses the flip" % game.players[pid].player_name if lost
-				else "Goblin Kites: %s wins the flip" % game.players[pid].player_name)
+			# Through flip_coin (CR 705; bug campaign 2026-12-16, hrules-3):
+			# the table is told — the coin's window or notice, a LAN seat's
+			# `coin` event, the log line.
+			var lost := not game.flip_coin(pid)
 			var inst := game.find_instance(id)
 			if lost and inst != null and inst.zone == Mtg.Zone.BATTLEFIELD \
 					and inst.layer_timestamp == timestamp and inst.controller_id == pid:
@@ -502,7 +503,7 @@ static func _skirmishers(g: MtgGame, source: CardInstance, _event: GameEvent) ->
 	g.recalculate()
 
 static func _captain(g: MtgGame, source: CardInstance, pid: int, target: TargetRef, _x: int) -> void:
-	var won := g.rng.randi_range(0, 1) == 1
+	var won := g.flip_coin(pid)   # told to the table, as Goblin Kites' flip (CR 705)
 	PumpEffect.new(2 if won else 0, 0 if won else -2).resolve(g, source, pid, target)
 
 static func _veteran(_g: MtgGame, source: CardInstance) -> void:

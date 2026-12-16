@@ -34,7 +34,11 @@ extends RefCounted
 ## each creature of ours a pool will destroy ([method
 ## MtgGame.pool_doom_of]). The combat maths had counted on exactly that
 ## shield ([method AiPlayer._dies_to]'s gaze reads [method
-## AiPlayer._shieldable]).
+## AiPlayer._shieldable]). Under the closed combat window
+## (RulesOptions.no_window_after_combat_damage, the bug campaign of
+## 2026-12-16) that step has no priority either: the shield comes in the
+## declare blockers step, blocks made, under either answer, and a body the
+## combat damage destroys too gets a second one.
 ##
 ## Public information only: the stack, the objects its line names, the
 ## pools' announced dooms, our own board and hand.
@@ -185,20 +189,44 @@ static func spend(g: MtgGame, pilot, victims: Array) -> String:
 ## Under the 1997 answer, in the combat damage step: a regeneration shield
 ## on the most valuable creature of ours a doom pool will destroy as its
 ## step begins ([method AiPlayer._shield], an ability), one a call; "" when
-## none needs one or none can be paid for.
+## none needs one or none can be paid for. Under the closed combat window,
+## in the declare blockers step (see the class doc).
 static func shield_ahead(g: MtgGame, pilot) -> String:
-	if not g.rules.delayed_effects_at_once or g.current_step() != Mtg.Step.COMBAT_DAMAGE \
-			or not g.stack.is_empty():
+	if not g.stack.is_empty():
+		return ""
+	# THE CLOSED WINDOW (the bug campaign of 2026-12-16, hai-3): with
+	# RulesOptions.no_window_after_combat_damage on, nobody receives priority
+	# in the combat damage step nor at end of combat (MtgGame.
+	# _combat_window_closed), so the last priority before the pool is the
+	# declare blockers step, blocks made — under the modern answer too, whose
+	# end-of-combat trigger then resolves unanswered. The window open, the
+	# 1997 answer's combat damage step, as it always was.
+	var closed: bool = g.rules.no_window_after_combat_damage
+	if closed:
+		if g.current_step() != Mtg.Step.DECLARE_BLOCKERS or g.awaiting_blockers:
+			return ""
+	elif not g.rules.delayed_effects_at_once or g.current_step() != Mtg.Step.COMBAT_DAMAGE:
 		return ""
 	var doomed: Array[CardInstance] = []
 	for inst in g.players[pilot.pid].battlefield:
 		if not inst.is_creature() or inst.regeneration_banned_this_turn \
-				or inst.regeneration_shields > 0 or pilot._shield_pending(g, inst):
+				or pilot._shield_pending(g, inst):
+			continue
+		# Ahead of the combat damage, a body that damage destroys as well
+		# needs a second shield: the first goes to that destruction.
+		var needed := 1
+		if closed and pilot._dies_in_combat(g, inst):
+			needed = 2
+		if inst.regeneration_shields >= needed:
 			continue
 		var doom: Dictionary = g.pool_doom_of(inst)
-		if not doom.is_empty() and not bool(doom["sacrifice"]) \
-				and not curse_outweighs(g, pilot, inst):
-			doomed.append(inst)
+		if doom.is_empty() or bool(doom["sacrifice"]) or curse_outweighs(g, pilot, inst):
+			continue
+		# The modern answer's end-step doom is a trigger of the end step,
+		# which has its priority (AiPlayer._save_from_the_stack answers it).
+		if not g.rules.delayed_effects_at_once and String(doom["at"]) != "combat":
+			continue
+		doomed.append(inst)
 	doomed.sort_custom(func(a: CardInstance, b: CardInstance) -> bool:
 		var va := Evaluator.permanent_value(a, pilot.profile)
 		var vb := Evaluator.permanent_value(b, pilot.profile)

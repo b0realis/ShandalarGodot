@@ -140,7 +140,7 @@ static func _attacks_if_able(g: MtgGame, _s: CardInstance, _pid: int, t: TargetR
 	if i == null or i.zone != Mtg.Zone.BATTLEFIELD: return
 	g._rec(i, &"must_attack_this_turn")
 	i.must_attack_this_turn = true
-	g.log_line("%s attacks this turn if able" % i.data.card_name)
+	g.log_line("%s attacks this turn if able" % g.log_name(i))
 
 
 # ----------------------------------------------------------- Whim of Volrath

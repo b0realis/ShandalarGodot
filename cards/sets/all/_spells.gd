@@ -49,7 +49,7 @@ class DividedCounters extends CounterMarkerEffect:
 			# next cleanup step": one delayed trigger per counter, each on
 			# the stack in the cleanup step (CR 514.3a).
 			for _n in ref.amount:
-				g.schedule_cleanup_action(load("res://cards/sets/all/_spells.gd")._remove_counters.bind(i.id, i.layer_timestamp, kind, 1), s, pid, "Remove a %s counter from %s." % [kind, i.data.card_name])
+				g.schedule_cleanup_action(load("res://cards/sets/all/_spells.gd")._remove_counters.bind(i.id, i.layer_timestamp, kind, 1), s, pid, "Remove a %s counter from %s." % [kind, g.name_for(i, -1)])   # read out to both seats (xface)
 	func describe() -> String: return "divide %d %s counters among target creatures%s" % [count, kind, "; remove those counters at the next cleanup" if temporary else ""]
 
 class Denial extends CounterEffect:

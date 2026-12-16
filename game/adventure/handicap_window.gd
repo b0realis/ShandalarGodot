@@ -986,18 +986,19 @@ func picking() -> bool:
 	return visible and _cards_dialog != null and _cards_dialog.visible
 
 
-## The names the list shows now: the name box's words in them, the barred
-## ones alone under Barred only.
+## The names the list shows now: the name box's words in them (accents
+## folded, [method CardTradePane.name_holds]), the barred ones alone under
+## Barred only.
 func listed() -> Array[String]:
 	var out: Array[String] = []
-	var look := _find.text.strip_edges().to_lower() if _find != null else ""
+	var look := CardTradePane.look_key(_find.text) if _find != null else ""
 	var barred := Handicaps.excluded(setup.handicaps)
 	var only := _barred_only != null and _barred_only.button_pressed
 	for row in _rows_cache:
 		var card_name := String(row["name"])
 		if only and not barred.has(card_name):
 			continue
-		if look != "" and not card_name.to_lower().contains(look):
+		if not CardTradePane.name_holds(card_name, look):
 			continue
 		out.append(card_name)
 		if out.size() >= LIST_MOST:

@@ -402,24 +402,37 @@ func _process(delta: float) -> bool:
 			_restore_rules()
 			quit(2)
 		return false
-	var signature := _signature()
+	# While the computer thinks on a thread of its own ([ThinkGate], on
+	# under Xvfb) the game is that thread's: neither read for the stall
+	# signature nor clicked at, as the screen's fence holds a player's hand
+	# (bug campaign 2026-12-16, hshell-4). The stall clock runs on, so a
+	# thought that never ends still trips it.
+	var thinking := computer_thinking(_duel)
+	var signature := _last_signature if thinking else _signature()
 	if signature != _last_signature:
 		_last_signature = signature
 		_last_change = now
 	if now - _last_change > stall_seconds:
 		var step: Dictionary = _plan[_index]
-		print("SOAK STALL: %s seed %d stood still for %.0fs at %s" % [
+		print("SOAK STALL: %s seed %d stood still for %.0fs at %s%s" % [
 			"human" if step["human"] else "demo", step["seed"],
-			now - _last_change, signature])
+			now - _last_change, signature, " (the computer thinking)" if thinking else ""])
 		_restore_rules()
 		quit(2)
 		return false
-	if _clicker != null and not _duel.game.game_over:
+	if _clicker != null and not thinking and not _duel.game.game_over:
 		_click_clock += delta
 		if _click_clock >= CLICK_SECONDS:
 			_click_clock = 0.0
 			_clicker.tick()
 	return false
+
+
+## Is [param duel]'s game the computer's right now, its decision running on
+## a thread of its own ([method DuelScreen.thinking])? A screen without
+## that reading never thinks.
+static func computer_thinking(duel: Node) -> bool:
+	return duel != null and duel.has_method("thinking") and duel.call("thinking") == true
 
 
 ## What "standing still" is measured against: not the turn number alone,
@@ -500,6 +513,10 @@ class HumanClicker:
 	var _seen_mode := -1
 
 	func tick() -> void:
+		# The computer's thread owns the game while it thinks: a hand on the
+		# mouse is fenced off then, and so is this one (hshell-4).
+		if duel.thinking():
+			return
 		var game: MtgGame = duel.game
 		if game == null or game.game_over or duel._over_dialog != null:
 			return

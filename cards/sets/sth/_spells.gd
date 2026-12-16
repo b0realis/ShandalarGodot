@@ -372,7 +372,7 @@ class Temper extends EffectBase:
 			"controller": pid, "card": "Temper",
 			"then": module.temper_grow.bind(i.id, i.layer_timestamp),
 			"desc": "Temper: prevent the next %d damage to %s" % [x, i.data.card_name]})
-		g.log_line("Temper: the next %d damage to %s this turn will be prevented" % [x, i.data.card_name])
+		g.log_line("Temper: the next %d damage to %s this turn will be prevented" % [x, g.log_name(i)])
 	func describe() -> String:
 		return "prevent the next X damage that would be dealt to target creature this turn; a +1/+1 counter for each 1 prevented"
 

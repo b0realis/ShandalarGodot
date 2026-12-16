@@ -361,9 +361,9 @@ class GuerrillaRedirect extends EffectBase:
 			"controller": pid, "card": s.data.card_name, "source": s, "victims": victims,
 			"to": TargetRef.card(to),
 			"desc": "%s: its next combat damage to an opponent is dealt to %s instead" % [
-				s.data.card_name, to.data.card_name]})
+				s.data.card_name, g.name_for(to, -1)]})   # the shield chip is read by both seats (xface)
 		g.log_line("%s: its next combat damage to an opponent goes to %s this turn" % [
-			s.data.card_name, to.data.card_name])
+			g.log_name(s), g.log_name(to)])
 
 	func describe() -> String:
 		return "the next time this creature would deal combat damage to an opponent this turn, it deals that damage to %s instead" % target_spec.description

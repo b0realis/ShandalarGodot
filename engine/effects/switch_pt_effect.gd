@@ -25,7 +25,7 @@ func resolve(game: MtgGame, source: CardInstance, _controller: int, target: Targ
 	game.continuous.add_until_eot_pt_switch(inst.id)
 	game.recalculate()
 	game.log_line("%s switches %s to %d/%d until end of turn" % [
-		source.data.card_name, inst.data.card_name, inst.cur_power, inst.cur_toughness])
+		game.log_name(source), game.log_name(inst), inst.cur_power, inst.cur_toughness])
 
 
 ## One-line log/UI text.

@@ -249,16 +249,16 @@ func note() -> String:
 
 ## THE HALL OF FAME over the world, beside these slots ([HallOfFamePane]):
 ## the pane, or the one already open; null while the slots are not in a
-## screen.
+## screen. A name being typed stays as it is, box, words and all, and
+## takes the keys back as the Hall goes: Done and Enter save it after (the
+## bug campaign of 2026-12-16, hadv-4 — the Hall dropped it, and Done then
+## had nothing to save, issue #27's rule broken).
 func open_hall() -> HallOfFamePane:
 	if hall_shown():
 		return _hall
 	var host := get_parent()
 	if host == null:
 		return null
-	if editing != 0:
-		editing = 0
-		_show_rows()
 	_hall = HallOfFamePane.open(host, k)
 	# Its keys its own, the focus back on the Hall button as it goes
 	# (smoothshell F6).
@@ -268,7 +268,9 @@ func open_hall() -> HallOfFamePane:
 	_hall.chosen.connect(func(_what: String) -> void:
 		if is_instance_valid(_hall):
 			_hall.queue_free()
-		visible = true, CONNECT_DEFERRED)
+		visible = true
+		if editing != 0 and is_instance_valid(_edit):
+			_focus_later(_edit), CONNECT_DEFERRED)
 	return _hall
 
 

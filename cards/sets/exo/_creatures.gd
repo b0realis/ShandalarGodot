@@ -333,7 +333,7 @@ class NoRegeneration extends EffectBase:
 		if not g.is_present(i): return
 		g._rec(i, &"regeneration_banned_this_turn")
 		i.regeneration_banned_this_turn = true
-		g.log_line("%s can't be regenerated this turn" % i.data.card_name, i)
+		g.log_line("%s can't be regenerated this turn" % g.log_name(i), i)
 	func describe() -> String:
 		return "target creature can't be regenerated this turn"
 

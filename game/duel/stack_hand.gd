@@ -572,10 +572,21 @@ func lit_arrows() -> Vector2i:
 	return Vector2i(1 if hidden_above() > 0 else 0, 1 if hidden_below() > 0 else 0)
 
 
+## `func() -> bool`: true while the hand may not be listed again now — the
+## duel screen hands in its [method DuelScreen.thinking] ([ThinkGate]: the
+## game is the computer's decision's until it ends, and every row's
+## castable mark is asked of the game). Unset elsewhere.
+var blocked: Callable = Callable()
+
+
 ## The window moved or the screen changed size: list again when a
-## different number of cards fits.
+## different number of cards fits. NOT WHILE THE COMPUTER THINKS (the bug
+## campaign of 2026-12-16, hduel-3): the screen's redraw after the decision
+## lists the hand again, where the window stands then.
 func _refit() -> void:
 	if not is_inside_tree() or _listed_of == 0:
+		return
+	if blocked.is_valid() and bool(blocked.call()):
 		return
 	var withheld := _hidden and bar_only_when_hidden
 	if room_for(_listed_of, _hidden and not withheld) != _listed_fit:

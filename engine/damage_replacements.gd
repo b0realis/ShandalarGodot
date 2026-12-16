@@ -418,7 +418,7 @@ static func apply(g: MtgGame, packet: DamagePacket, gate: Dictionary) -> int:
 			g._rec(packet, &"amount")
 			packet.amount += becomes - amount
 			g.log_line("%s: %s's damage to %s becomes %d" % [String(e["desc"]),
-				source.data.card_name, _victim_name(g, packet), becomes])
+				g.log_name(source), _victim_name(g, packet), becomes])
 			return 0 if packet.remaining() <= 0 else -1
 		KIND_PREVENT:
 			var want := amount if int(e["points"]) <= 0 \
@@ -427,7 +427,7 @@ static func apply(g: MtgGame, packet: DamagePacket, gate: Dictionary) -> int:
 			if int(e["points"]) > 0:
 				_draw_points(g, e, stopped)
 			g.log_line("%s prevents %d damage from %s to %s" % [String(e["desc"]),
-				stopped, source.data.card_name, _victim_name(g, packet)])
+				stopped, g.log_name(source), _victim_name(g, packet)])
 			# CR 615.5: the rider is ONE additional effect "immediately
 			# afterward" the whole prevented event — queued per (shield,
 			# event) with the amount summed, and run as the event ends
@@ -445,14 +445,14 @@ static func apply(g: MtgGame, packet: DamagePacket, gate: Dictionary) -> int:
 				var moved := mini(int(e["points_left"]), amount)
 				_draw_points(g, e, moved)
 				g.log_line("%s: %d of %s's damage to %s is dealt to %s instead" % [
-					String(e["desc"]), moved, source.data.card_name,
+					String(e["desc"]), moved, g.log_name(source),
 					_victim_name(g, packet), _ref_name(g, to)])
 				gate["elsewhere"] = g._split_damage(packet, to, moved)
 				if e.has("then"):
 					e["then"].call(g, packet, moved)
 				return -1
 			g.log_line("%s: %s's damage to %s is dealt to %s instead" % [
-				String(e["desc"]), source.data.card_name, _victim_name(g, packet),
+				String(e["desc"]), g.log_name(source), _victim_name(g, packet),
 				_ref_name(g, to)])
 			if e.has("then"):
 				e["then"].call(g, packet, amount)
@@ -466,8 +466,8 @@ static func apply(g: MtgGame, packet: DamagePacket, gate: Dictionary) -> int:
 			g._rec(packet, &"amount")
 			packet.amount -= amount
 			g.log_line("%s: %s's %d damage becomes %d %s counter(s) on %s" % [
-				String(e["desc"]), source.data.card_name, amount, amount,
-				String(e["counter"]), victim.data.card_name])
+				String(e["desc"]), g.log_name(source), amount, amount,
+				String(e["counter"]), g.log_name(victim)])
 			g.add_counters(victim, String(e["counter"]), amount)
 			if e.has("then"):
 				e["then"].call(g, packet, amount)
@@ -516,7 +516,9 @@ static func _ref_name(g: MtgGame, ref: TargetRef) -> String:
 	if ref.is_player:
 		return g.players[ref.player_id].player_name
 	var inst := g.find_instance(ref.instance_id)
-	return inst.data.card_name if inst != null else "?"
+	# Read only into log lines: named by the object (bug campaign
+	# 2026-12-16, xface — MtgGame.log_name).
+	return g.log_name(inst) if inst != null else "?"
 
 
 # ---------------------------------------------------------- durations --

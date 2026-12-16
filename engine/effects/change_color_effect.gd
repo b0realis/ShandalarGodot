@@ -58,7 +58,7 @@ func resolve(game: MtgGame, _source: CardInstance, _controller: int, target: Tar
 		game.recalculate()
 		game.check_state_based_actions()
 		game.log_line("%s becomes %s until end of turn" % [
-			inst.data.card_name, ChangeColorEffect.color_name(colors)])
+			game.log_name(inst), ChangeColorEffect.color_name(colors)])
 		game.announce_color_change(inst, colors, true)
 		return
 	game.set_color(inst, colors)

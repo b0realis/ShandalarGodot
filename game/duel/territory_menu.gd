@@ -163,15 +163,24 @@ const REST: Array[Dictionary] = [
 ## confirm this decision.**"*
 const CONCEDE_CONFIRM := "Yes, I'm sure"
 
+## The window's title: the menu entry's own word.
+const CONCEDE_TITLE := "Concede"
+## Its one line.
+const CONCEDE_QUESTION := "Give up this duel and accept a loss?"
+
 ## The window that asks it. One line — the menu entry, restated as the
 ## question the original's own confirmation asks — and the table's own two
 ## words as the button that answers yes. `Cancel` is `@DIALOGBUTTONS`
 ## entry 2 (`UIStrings.txt:172`), the whole 1997 vocabulary for "no".
-static func concede_window() -> OriginalDialog:
-	var dialog := OriginalDialog.create("Concede", Vector2(360, 168),
-		"panel_dark_stone")
+## [param words], when given, are said instead of the line: what this
+## concession costs in the duel's holder's own words (an adventure duel's
+## stake, the bug campaign of 2026-12-16, hadv-2), in the window the
+## holder's question takes elsewhere ([method DuelScreen._ask_to_leave]).
+static func concede_window(words := "") -> OriginalDialog:
+	var dialog := OriginalDialog.create(CONCEDE_TITLE,
+		Vector2(360, 168) if words == "" else Vector2(400, 180), "panel_dark_stone")
 	var ask := OriginalDialog.label(
-		"Give up this duel and accept a loss?", 15)
+		CONCEDE_QUESTION if words == "" else words, 15)
 	ask.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	dialog.body().add_child(ask)
 	return dialog

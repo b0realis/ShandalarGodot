@@ -470,6 +470,11 @@ def brief_card(card: dict, cast: dict | None, rules: bool, board: bool = False) 
     flags = flag_words((cast or {}).get("flags"))
     if flags:
         out["flags"] = flags
+    # The lasting effects on it, as the 1997 effect cards said them (a pump
+    # until end of turn, its end-of-turn destruction — hlan-2).
+    effects = [effect_words(row) for row in effect_rows(card.get("effects"))]
+    if effects:
+        out["effects"] = effects
     if rules and not card.get("land") and card.get("rules"):
         out["rules"] = card["rules"]
     if cast:
@@ -592,6 +597,12 @@ def brief_view(view: dict, seat: int) -> dict:
             row["poison"] = public["poison"]
         if public.get("damage_effects"):
             row["effects"] = public["damage_effects"]
+        draws = potential_draws(view, player.get("seat"))
+        if draws:
+            row["potential_draws"] = draws
+        waiting = seat_effects(view, player.get("seat"))
+        if waiting:
+            row["waiting_effects"] = waiting
         players.append(row)
     out["players"] = players
     out["hand"] = [brief_card(c, cast.get(c.get("id")), True)
@@ -629,6 +640,12 @@ def delta_view(before: dict | None, now: dict) -> dict:
             if player.get(key) != old.get(key):
                 row[key] = player.get(key)
                 row[key + "_was"] = old.get(key)
+        # A brief leaves these out when there are none (hlan-2).
+        if player.get("potential_draws", 0) != old.get("potential_draws", 0):
+            row["potential_draws"] = player.get("potential_draws", 0)
+            row["potential_draws_was"] = old.get("potential_draws", 0)
+        if player.get("waiting_effects", []) != old.get("waiting_effects", []):
+            row["waiting_effects"] = player.get("waiting_effects", [])
         added, gone, changed = card_changes(old.get("battlefield", []), player.get("battlefield", []))
         if added:
             row["battlefield_added"] = added
@@ -820,7 +837,82 @@ def flag_words(flags) -> list[str]:
     extra = flags.get("cur_extra_blocks")
     if isinstance(extra, int) and extra > 0:
         out.append(f"can block {extra} more")
+    # "CAN'T BE BLOCKED EXCEPT BY N OR MORE CREATURES" (Goblin War Drums,
+    # CR 509.1b; the view's count since LAN protocol 38): a one-creature
+    # block of it is refused, and nothing said so (bug campaign 2026-12-16,
+    # hlan-2). Worded as a card's text words it, so a card whose own text
+    # says it is not told twice.
+    least = count_of(flags.get("cur_min_blockers"))
+    if least > 1:
+        out.append(f"can't be blocked except by {number_word(least)} or more creatures")
     return out
+
+
+# --- what waits to happen (bug campaign 2026-12-16, hlan-2) -----------------
+# A 1997 potential draw waiting in a hand, a seat's delayed effects and a
+# permanent's end-of-turn destruction: the referee's view has carried them
+# since LAN protocols 36 and 38, the compact text and the brief never said
+# them. Public at both seats; anything else the referee sends there is
+# ignored, never raised on.
+
+NUMBER_WORDS = ("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
+# The 1997 effect card's title of a permanent's end-of-turn destruction
+# (engine/effect_notes.gd DEATH).
+DEATH_EFFECT = "Death Effect"
+# The `spend` op's colours (engine Mtg.ManaColor) as the pool's letters.
+MANA_LETTERS = {1: "W", 2: "U", 4: "B", 8: "R", 16: "G", 32: "C"}
+
+
+def count_of(value) -> int:
+    """A count the referee sent: a whole number of 0 or more, else 0."""
+    return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else 0
+
+
+def number_word(n: int) -> str:
+    return NUMBER_WORDS[n] if 0 <= n < len(NUMBER_WORDS) else str(n)
+
+
+def potential_draws(view: dict, seat) -> int:
+    """The 1997 potential draws waiting in seat `seat`'s hand
+    (`presentation.players[seat].potential_draws`)."""
+    return count_of(player_presentation(view, seat).get("potential_draws"))
+
+
+def effect_rows(rows) -> list[tuple[str, str, str]]:
+    """The referee's effect rows (`[title, text, source]`, a card's
+    `effects` and `presentation.seat_effects`) as (title, text, source);
+    a row that is not one is skipped."""
+    out: list[tuple[str, str, str]] = []
+    if not isinstance(rows, list):
+        return out
+    for row in rows:
+        if not isinstance(row, list) or len(row) < 2:
+            continue
+        title, text = row[0], row[1]
+        source = row[2] if len(row) > 2 and isinstance(row[2], str) else ""
+        if not isinstance(title, str) or not isinstance(text, str) or not text.strip():
+            continue
+        out.append((title.strip(), text.strip(), source.strip()))
+    return out
+
+
+def effect_words(row: tuple[str, str, str]) -> str:
+    """`Title: text (source)` — the source only where the title is not it
+    (a delayed trigger is titled by its source already)."""
+    title, text, source = row
+    words = f"{title}: {text}" if title else text
+    return words + (f" ({source})" if source and source != title else "")
+
+
+def seat_effects(view: dict, seat) -> list[str]:
+    """Seat `seat`'s delayed effects waiting to happen with no permanent
+    under them (`presentation.seat_effects[seat]`: Rukh Egg's token, a
+    delayed trigger), in words."""
+    rows = (view.get("presentation") or {}).get("seat_effects")
+    if not isinstance(rows, list) or not isinstance(seat, int) or isinstance(seat, bool) \
+            or not 0 <= seat < len(rows):
+        return []
+    return [effect_words(row) for row in effect_rows(rows[seat])]
 
 
 def player_presentation(view: dict, seat) -> dict:
@@ -1060,6 +1152,11 @@ def _permanent(card: dict, cards: dict, seat: int, rows: dict, holds: dict, view
         flags.append(f"damage {card['damage']}")
     if ident in (presentation.get("doomed") or []):
         flags.append("destroyed unless regenerated")
+    # Its destruction at end of turn (Stone Giant's throw, Berserk's price),
+    # which nothing else says; the brief carries every effect row (hlan-2).
+    for title, said, source in effect_rows(card.get("effects")):
+        if title == DEATH_EFFECT:
+            flags.append(said.rstrip(".") + (f" ({source})" if source else ""))
     counters = _counters(card.get("counters"))
     if counters:
         flags.append(counters)
@@ -1184,9 +1281,15 @@ def compact_view(decision: dict, context: dict | None = None) -> str:
         if player.get("mana"):
             shown = " ".join(f"{c}{n}" for c, n in zip("WUBRGC", pool) if n) if pool else str(player["mana"])
             head += f" | mana pool {shown}"
+        draws = potential_draws(view, player.get("seat"))
+        if draws:
+            head += f" | potential draws {draws}"
         lines.append(head)
         if public.get("damage_effects"):
             lines.append("  effects: " + "; ".join(str(e) for e in public["damage_effects"]))
+        waiting = seat_effects(view, player.get("seat"))
+        if waiting:
+            lines.append("  waiting effects: " + "; ".join(waiting))
         lands, others = [], []
         for card in player.get("battlefield", []) or []:
             if isinstance(card, dict):
@@ -1354,9 +1457,32 @@ def _option_lines(mode: str, options: dict, view: dict, cards: dict, rows: dict)
         lines.append('  {"op":"choice","picks":[index, ...]}' + (' | cancel: {"op":"cancel"}' if options.get("cancel") else ""))
     elif mode == "priority" and options.get("announcement"):
         lines.append('  pay: {"op":"autopay","excluded":[],"count":1}, then {"op":"submit","targets":[[token, amount], ...]}')
+        # THE MANA CHOSEN BY HAND (issue #24, LAN protocol 34), said only
+        # where the referee offers it (hlan-1).
+        if isinstance(options.get("submit"), dict) and "hand" in options["submit"]:
+            lines.append('  choose the mana yourself: {"op":"submit","targets":[...],"hand":true} — the first sets your '
+                         'mana pool aside (refused until the mana is there); tap sources with {"op":"mana",...}, give '
+                         'pool mana back with spend, then submit with "hand":true again')
+        spend = options.get("spend") if isinstance(options.get("spend"), dict) else {}
+        aside = [row for row in spend.get("aside") or [] if isinstance(row, dict)
+                 and count_of(row.get("color")) in MANA_LETTERS and count_of(row.get("count"))]
+        if aside:
+            lines.append("  give back mana set aside: "
+                         + " ".join(f"{MANA_LETTERS[row['color']]}{row['count']}" for row in aside) + " — "
+                         + " | ".join(f'{{"op":"spend","color":{row["color"]},"count":{row["count"]}}}' for row in aside)
+                         + ' (a count up to what waits), then submit again with "hand":true')
         lines.append('  withdraw: {"op":"cancel"} (mana already made stays in your pool)')
     elif mode == "priority":
         lines.append('  pass: {"op":"pass"} (or referee_act with `until`)')
+        # THE 1997 POTENTIAL DRAW (hlan-1): the referee offers it while one
+        # waits in this seat's hand in its own draw step.
+        draw = options.get("draw")
+        if isinstance(draw, dict):
+            waiting = count_of(draw.get("waiting"))
+            lines.append('  draw: {"op":"draw"} — '
+                         + (f"{waiting} potential draw{'s' if waiting != 1 else ''} wait{'s' if waiting == 1 else ''} "
+                            "in your hand (1997): " if waiting else "")
+                         + "take one now; passing draws one a round")
         lands = (options.get("play") or {}).get("lands", []) or []
         if lands:
             lines.append("  play a land: " + ", ".join(f"{r.get('name')} {r.get('card')}" for r in lands if isinstance(r, dict))

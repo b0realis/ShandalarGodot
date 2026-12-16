@@ -111,9 +111,20 @@ const SEATS := {"agent": {}, "apprentice": {"level": 0, "unfair": false},
 	"wizard": {"level": 3, "unfair": false}, "unfair": {"level": 3, "unfair": true}}
 ## The wire actions a seat may send during a duel — every key of
 ## [constant SgProtocol.FIELDS] that is not a lobby or tournament op.
+## The last three joined the wire after this list was written and were
+## refused as unknown ops until the bug campaign of 2026-12-16 (hlan-1):
+## `mana_mark` (protocol 33, "Choose the mana for its payments"), `spend`
+## (34, a cast's mana given by hand, issue #24) and `draw` (36, the 1997
+## potential draw). tests/tools/test_c1216h_xlan_referee_ops.gd holds the
+## list to the wire's.
 const DUEL_OPS := ["concede", "order", "keep", "mulligan", "pass", "play", "tap", "mana",
 	"prepare", "autoprepare", "autopay", "submit", "cancel", "choice", "special",
-	"attack", "attack_bands", "block", "damage", "discard", "discard_special"]
+	"attack", "attack_bands", "block", "damage", "discard", "discard_special",
+	"mana_mark", "spend", "draw"]
+## The keys a duel op MAY carry beyond its [constant SgProtocol.FIELDS] ones,
+## as [method SgProtocol.valid] takes them: a `submit` that chooses its mana
+## by hand (protocol 34), a `mana` tap's color.
+const OPTIONAL_KEYS := {"submit": ["hand"], "mana": ["color"]}
 ## What a line may leave out of these ops (2026-10-04); the referee fills
 ## it in before the wire's exact keys are checked ([method _parse_action]).
 const DEFAULTS := {
@@ -287,6 +298,13 @@ THE ANSWERS (stdin), one JSON object a line, the game's wire actions
              count 1 (the targets' count), targets [] — and a submit's
              TOKEN may be a card handle or player:N
             {"op":"mana","card":ID,"index":I}  {"op":"tap","card":ID}
+             (a mana line may add "color":C, the color wanted)
+            a submit with "hand":true chooses the cast's mana yourself:
+             the first sets the pool aside (refused until the mana is
+             there); {"op":"spend","color":C,"count":N} gives it back
+             (options.spend.aside), then submit with "hand":true again
+            {"op":"draw"}  a 1997 potential draw waiting in your hand,
+             taken now in your draw step (options.draw.waiting)
             {"op":"special","index":I}
             {"op":"discard_special","card":ID}  a hand card that may be
              discarded any time an instant could be cast (Circling
@@ -298,6 +316,8 @@ THE ANSWERS (stdin), one JSON object a line, the game's wire actions
   damage    {"op":"damage","points":[[ID|"player",N]...]}
   choice    {"op":"choice","picks":[I...]}  {"op":"cancel"}
   any time  {"op":"concede"}
+            {"op":"mana_mark","card":ID,"on":true|false}  "Choose the
+             mana for its payments" on a permanent of yours
   A line may carry "seat": it must be the seat the decision named.
 
 EXIT CODES
@@ -1088,7 +1108,10 @@ func _apply_line(parsed: Dictionary, apply: Callable, fresh: Callable) -> String
 		var named: Variant = _tokens_for(fresh.call(), action.targets)
 		if named is String:
 			return named
-		return String(apply.call({"op": "submit", "targets": named}))
+		var submit := {"op": "submit", "targets": named}
+		# Its mana chosen by hand (protocol 34): the line's own word, carried.
+		if action.has("hand"): submit["hand"] = action.hand
+		return String(apply.call(submit))
 	if not parsed.has("targets"):
 		return String(apply.call(action))
 	var pairs: Array = parsed.targets
@@ -1249,6 +1272,9 @@ static func _parse_action(text: String, seat: int) -> Dictionary:
 			targets = action.targets
 			action.targets = []
 	var keys: Array = ["op"] + SgProtocol.FIELDS[op]
+	var optional: Array = OPTIONAL_KEYS.get(op, [])
+	for key in optional:
+		if action.has(key): keys.append(key)
 	var envelope := {"v": SgProtocol.VERSION, "type": "command", "seq": 1, "room": "", "revision": 0, "action": action}
 	var exact := SgProtocol.exact(action, keys)
 	var carried := exact and SgProtocol.valid(envelope)
@@ -1256,7 +1282,9 @@ static func _parse_action(text: String, seat: int) -> Dictionary:
 		action = action.duplicate()
 		action["targets"] = targets
 	if not exact:
-		return {"refusal": "op '%s' takes exactly the keys %s" % [op, ", ".join(keys + (["targets"] if op == "autoprepare" else []))], "action": action}
+		var named: Array = ["op"] + SgProtocol.FIELDS[op] + (["targets"] if op == "autoprepare" else [])
+		return {"refusal": "op '%s' takes exactly the keys %s%s" % [op, ", ".join(named),
+			"" if optional.is_empty() else " (and may carry %s)" % ", ".join(optional)], "action": action}
 	if not carried:
 		return {"refusal": "op '%s' has a value the wire would not carry (card handles are c1..; indices, x and counts are small integers)" % op, "action": action}
 	if targets != null:
@@ -1345,10 +1373,21 @@ static func options_for(view: Dictionary, seat: int) -> Dictionary:
 				out["announcement"] = view.announcement
 				out["draft"] = p.get("draft", {})
 				out["autopay"] = {"op": "autopay", "excluded": [], "count": 1}
-				out["submit"] = {"op": "submit", "targets": "[[slot target id, amount], ...] — one entry per slot within its min..max, [] for no slots"}
+				out["submit"] = {"op": "submit", "targets": "[[slot target id, amount], ...] — one entry per slot within its min..max, [] for no slots",
+					"hand": "optional; true chooses this cast's mana yourself: the first such submit sets your mana pool aside (refused until the mana is there); tap sources with mana, give pool mana back with spend, then submit again with hand true"}
 				out["cancel"] = {"op": "cancel"}
+				var aside := _aside(p.get("draft", {}))
+				if not aside.is_empty():
+					out["spend"] = {"op": "spend", "aside": aside,
+						"then": "submit again with hand true (or autopay to have it all paid for you)"}
 			else:
 				out["pass"] = {"op": "pass"}
+				# THE 1997 POTENTIAL DRAW (bug campaign 2026-12-16, hlan-1):
+				# the seat's draws wait in its hand to be taken one at a time
+				# (MtgGame.draw_potential) — passing still draws one a round.
+				var waiting := _potential_draws(view, seat)
+				if waiting > 0:
+					out["draw"] = {"op": "draw", "waiting": waiting}
 				var lands: Array = []
 				var casts: Array = []
 				var abilities: Array = []
@@ -1407,6 +1446,38 @@ static func options_for(view: Dictionary, seat: int) -> Dictionary:
 							discardable.append({"card": card.id, "name": card.name})
 				out["discard_special"] = {"op": "discard_special", "cards": discardable}
 				out["respond"] = bool(p.get("respond", false))
+	return out
+
+
+## How many 1997 potential draws [param seat] may take one of now, read
+## from its view as MtgGame.potential_draw_refusal judges it: its own,
+## waiting (`presentation.players[seat].potential_draws`), in its own draw
+## step, outside the 1997 damage-prevention and regeneration windows. 0
+## when it may take none (the caller has already checked that the seat
+## holds priority with no announcement open).
+static func _potential_draws(view: Dictionary, seat: int) -> int:
+	var p: Dictionary = view.get("presentation", {})
+	var rows: Array = p.get("players", [])
+	if seat < 0 or seat >= rows.size() or not rows[seat] is Dictionary:
+		return 0
+	if int(view.get("active", -1)) != seat or String(view.get("step", "")) != "DRAW" \
+			or bool(p.get("prevention", false)) or bool(p.get("regeneration", false)):
+		return 0
+	return maxi(0, int(rows[seat].get("potential_draws", 0)))
+
+
+## The mana an announcement paid by hand holds aside (protocol 34,
+## `presentation.draft.aside` — six counts, W U B R G C), as the `spend`
+## op names it: `[{color, mana, count}]` with only what waits there.
+static func _aside(draft: Variant) -> Array:
+	var out: Array = []
+	if not draft is Dictionary or not draft.get("aside") is Array:
+		return out
+	var counts: Array = draft.aside
+	var colors := [Mtg.ManaColor.W, Mtg.ManaColor.U, Mtg.ManaColor.B, Mtg.ManaColor.R, Mtg.ManaColor.G, Mtg.ManaColor.C]
+	for i in mini(counts.size(), colors.size()):
+		if int(counts[i]) > 0:
+			out.append({"color": colors[i], "mana": "WUBRGC"[i], "count": int(counts[i])})
 	return out
 
 

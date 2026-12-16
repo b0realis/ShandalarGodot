@@ -245,7 +245,9 @@ static func theirs_first(g: MtgGame, s: CardInstance, a: TargetRef, b: TargetRef
 static func _harm_value(g: MtgGame, me: int, ref: TargetRef) -> float:
 	var i := g.find_instance(ref.instance_id) if not ref.is_player else null
 	if i == null: return -10000.0
-	var worth := float(i.data.cost.mana_value()) + (float(i.cur_power + i.cur_toughness) if i.is_creature() else 0.0)
+	# The public mana value: a face-down permanent's is 0 (CR 708.2), and
+	# the printed cost under a mask is hidden (CONTRIBUTING.md rule 8).
+	var worth := float(g.mana_value_of(i)) + (float(i.cur_power + i.cur_toughness) if i.is_creature() else 0.0)
 	return 1000.0 + worth if i.controller_id != me else -worth
 
 ## "Return target <kind> card from your graveyard to your hand" — the card
@@ -273,7 +275,7 @@ static func pump_targets(g: MtgGame, s: CardInstance, _e: GameEvent, power: int,
 		var victim := g.find_instance((t as TargetRef).instance_id)
 		if not g.is_present(victim): continue
 		g.continuous.add_until_eot_pump(victim.id, power, toughness)
-		g.log_line("%s gets %+d/%+d until end of turn (%s)" % [victim.data.card_name, power, toughness, s.data.card_name], victim)
+		g.log_line("%s gets %+d/%+d until end of turn (%s)" % [g.log_name(victim), power, toughness, s.data.card_name], victim)
 	g.recalculate()
 
 static func draw_one(g: MtgGame, s: CardInstance, _e: GameEvent) -> void:

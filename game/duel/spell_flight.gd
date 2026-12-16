@@ -192,7 +192,17 @@ func _queue(id: int, inst: CardInstance) -> void:
 		set_process(true)
 
 
+## `func() -> bool`: true while no card may be built off the game — the
+## duel screen hands in its [method DuelScreen.thinking] ([ThinkGate]).
+var blocked: Callable = Callable()
+
+
 func _process(_delta: float) -> void:
+	# NOT WHILE THE COMPUTER THINKS (the bug campaign of 2026-12-16, hduel-3):
+	# a flight's card is built from the game its search is moving. The
+	# flights wait, and fly once the decision is over.
+	if blocked.is_valid() and bool(blocked.call()):
+		return
 	if not _pending.is_empty():
 		_launch_pending(_scan())
 	if _pending.is_empty():

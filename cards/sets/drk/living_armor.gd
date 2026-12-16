@@ -29,7 +29,7 @@ class ArmorEffect extends EffectBase:
 		var inst := game.find_instance(target.instance_id)
 		if inst == null or inst.zone != Mtg.Zone.BATTLEFIELD:
 			return
-		var n := inst.data.cost.mana_value()
+		var n := game.mana_value_of(inst)   # a face-down creature's is 0 (CR 708.2)
 		if n > 0:
 			game.add_counters(inst, "+0/+1", n)
 

@@ -111,7 +111,8 @@ static func _harm_value(g: MtgGame, me: int, ref: TargetRef) -> int:
 		return 2000 if ref.player_id != me else -2000
 	var i := g.find_instance(ref.instance_id)
 	if i == null: return -5000
-	var v := (1000 if i.controller_id != me else -1000) + i.data.cost.mana_value()
+	# The public mana value: 0 face down (CR 708.2, CONTRIBUTING.md rule 8).
+	var v := (1000 if i.controller_id != me else -1000) + g.mana_value_of(i)
 	if i.is_creature(): v += i.cur_power + i.cur_toughness
 	return v
 

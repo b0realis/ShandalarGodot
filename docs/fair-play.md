@@ -72,7 +72,15 @@ put to you with a plain agent rather than your seat's pilot, and runs on
 its own random stream seeded from public facts. A line during which any
 hidden card is shown to it — Word of Command looking at your hand — is
 dropped rather than scored (`MtgGame._probe_reveals`), so a look a spell
-grants inside the search never decides the real move.
+grants inside the search never decides the real move — and since
+2026-12-16 so is a line that moves a hidden card where the computer could
+see it: your hand discarded, a library milled, a masked creature turned
+face up by damage (`TurnSearch._hidden_at`, `_shown`). The computer's
+shorter forecasts of a spell or an arrival keep a masked creature the
+face-down 2/2 everyone sees (`SpellTiming.forecast`, `forecast_stack`,
+`forecast_heal`, `AttackFirst._cast_forecast`), as its combat forecast
+already did, and its target picks and hints read a masked creature's mana
+value as 0 (`MtgGame.mana_value_of`).
 
 The computer submits plays through the same rules APIs as the human player.
 The rules engine can refuse its casts, payments, attacks and blocks too.

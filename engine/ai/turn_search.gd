@@ -48,6 +48,16 @@ extends RefCounted
 ##  * a line that was SHOWN a hidden card ([member MtgGame._probe_reveals]:
 ##    Word of Command's look at their hand) is dropped, and when it is the
 ##    pick's own line the search stands down;
+##  * so is a line that MOVED a hidden card where the seat can see it
+##    ([method _shown], the bug campaign of 2026-12-16, hai-1): their hand
+##    discarded (Mind Twist, and the rollout's Animate Dead raised the best
+##    of it), their library milled, a face-down creature of theirs turned up
+##    (damage turns an Illusionary Mask creature face up first), a card of
+##    our library in a graveyard. Our own draws stay in a line (the drawn
+##    card is never played by it, the leaf reads hand sizes), and so does a
+##    card our own search puts onto the battlefield (Untamed Wilds): a search
+##    reads the deck's contents, which are ours, never the library's order.
+##    The check runs after every move, so a tainted line stops where it is;
 ##  * THE RANDOM STREAM: the search runs on a stream of its own, seeded from
 ##    public facts ([method _public_seed]), so a coin flip or a random
 ##    discard inside a line is never the real game's next roll. The journal
@@ -137,6 +147,14 @@ class Walk extends RefCounted:
 	var tainted := false
 	## Card ids the line may play: our hand and our playable cards at the root.
 	var allowed: Dictionary = {}
+	## The cards hidden from us at the root ([method _hidden_at]): id ->
+	## true for a card of our own library (a draw or a fetch of it is ours
+	## to see), false for any other (their hand and library, a face-down
+	## card of theirs).
+	var hidden: Dictionary = {}
+	## The cards of our library this line has drawn ([method _shown]): one
+	## of them on the battlefield later is no fetch. Journaled with the line.
+	var drawn: Dictionary = {}
 	## The pilot's metadata at the root, put back after every line.
 	var metas: Dictionary = {}
 
@@ -178,6 +196,7 @@ static func choose(g: MtgGame, ai: AiPlayer) -> Dictionary:
 		walk.allowed[card.id] = true
 	for card in g.playable_cards(ai.pid):
 		walk.allowed[card.id] = true
+	walk.hidden = _hidden_at(g, ai.pid)
 	walk.metas = _metas(ai)
 	var foe := g.opponent_of(ai.pid)
 	var theirs: DecisionAgent = g.agents[foe]
@@ -383,8 +402,10 @@ static func _standalone(g: MtgGame, walk: Walk, move: Dictionary) -> float:
 	g.undo_log.record_object(walk.ai)
 	var before := Evaluator.position_score(g, walk.pid, walk.ai.profile)
 	var after := before
-	if _make(g, walk, move):
+	var was_tainted := walk.tainted
+	if _make(g, walk, move) and not walk.tainted:
 		after = Evaluator.position_score(g, walk.pid, walk.ai.profile)
+	walk.tainted = was_tainted
 	g.unmake_to(mark)
 	_restore_metas(walk.ai, walk.metas)
 	return after - before
@@ -417,15 +438,17 @@ static func _value_of(g: MtgGame, walk: Walk, move: Dictionary, depth: int) -> f
 	g.undo_log.record_object(walk.ai)
 	walk.branches += 1
 	var value := -INF
-	if _make(g, walk, move):
+	# A move that made a hidden card public ([method _shown], in [method
+	# _make]) ends its line: nothing is played on from what it showed.
+	if _make(g, walk, move) and not walk.tainted:
 		if depth > 1 and _our_main(g, walk.pid):
 			var replies := _moves(g, walk, false)
 			if replies.size() >= 2:
 				for reply in replies:
-					if walk.spent():
+					if walk.spent() or walk.tainted:
 						break
 					value = maxf(value, _value_of(g, walk, reply, depth - 1))
-		if value == -INF:
+		if value == -INF and not walk.tainted:
 			_rollout(g, walk)
 			value = _leaf(g, walk)
 	g.unmake_to(mark)
@@ -456,6 +479,7 @@ static func _make(g: MtgGame, walk: Walk, move: Dictionary) -> bool:
 	if did == "":
 		return false
 	_settle(g)
+	_shown(g, walk)
 	return true
 
 
@@ -475,6 +499,8 @@ static func _rollout(g: MtgGame, walk: Walk) -> void:
 			return
 		walk.nodes += 1
 		_settle(g)
+		if _shown(g, walk):
+			return
 
 
 ## Both seats pass until the stack is empty (the opponent never answers in a
@@ -496,8 +522,8 @@ static func _our_main(g: MtgGame, pid: int) -> bool:
 ## Where the line ended, from our seat: a won game, a lost one, else the
 ## position as the evaluator scores it, plus the first main phase's attack.
 static func _leaf(g: MtgGame, walk: Walk) -> float:
-	if g._probe_reveals != walk.reveals_root:
-		walk.tainted = true
+	if _shown(g, walk):
+		return -INF   # not scored: [method choose] drops the line
 	if g.game_over:
 		if g.is_draw:
 			return 0.0
@@ -506,6 +532,102 @@ static func _leaf(g: MtgGame, walk: Walk) -> float:
 	if walk.main1:
 		value += _attack_value(g, walk)
 	return value
+
+
+## THE CARDS HIDDEN FROM [param pid] (bug campaign 2026-12-16, hai-1): id
+## -> true for a card of its own library, false for any other — the other
+## seat's library and its hand (a card revealed there excepted), every
+## face-down permanent the seat does not control, every face-down card in
+## exile it may not look at. A library's top that is public already (a
+## Lantern's reveal, [method MtgGame.revealed_top_card]) is no secret.
+static func _hidden_at(g: MtgGame, pid: int) -> Dictionary:
+	var out: Dictionary = {}
+	for p in g.players:
+		var top := g.revealed_top_card(p.id)
+		for card in p.library:
+			if card != top:
+				out[card.id] = p.id == pid
+		if p.id != pid and not p.hand_revealed:
+			for card in p.hand:
+				if not card.revealed_in_hand:
+					out[card.id] = false
+		for card in p.battlefield:
+			if card.face_down and card.controller_id != pid:
+				out[card.id] = false
+		for card in p.exile:
+			if card.face_down and card.exile_visible_to != pid:
+				out[card.id] = false
+	return out
+
+
+## HAS THE LINE MADE A HIDDEN CARD PUBLIC? (bug campaign 2026-12-16, hai-1.)
+## True, and the line tainted, once it was shown one ([member
+## MtgGame._probe_reveals]) or a card hidden at the root ([member
+## Walk.hidden]) stands where the seat can see it: in a graveyard, exile
+## face up, the ante, on the stack, face up (or ours) on the battlefield,
+## in our hand, in their hand revealed, on a library's public top. A card of
+## our own library may be DRAWN (it is never played by the line, [member
+## Walk.allowed]) and may be put onto the battlefield by a search of ours
+## (a search reads our deck's contents, never the order); drawn first and
+## then anywhere public, it taints. Asked after every move: a tainted line
+## is played no further.
+static func _shown(g: MtgGame, walk: Walk) -> bool:
+	if walk.tainted:
+		return true
+	if g._probe_reveals != walk.reveals_root:
+		walk.tainted = true
+		return true
+	if walk.hidden.is_empty():
+		return false
+	var hidden := walk.hidden
+	for p in g.players:
+		var ours: bool = p.id == walk.pid
+		for card in p.hand:
+			if not hidden.has(card.id):
+				continue
+			if ours and bool(hidden[card.id]):
+				_note_drawn(g, walk, card.id)   # our draw: ours to see
+			elif ours or p.hand_revealed or card.revealed_in_hand:
+				walk.tainted = true
+				return true
+		for card in p.battlefield:
+			if not hidden.has(card.id) or (card.face_down and card.controller_id != walk.pid):
+				continue
+			if bool(hidden[card.id]) and not walk.drawn.has(card.id):
+				continue   # fetched from our library: the deck's contents, ours
+			walk.tainted = true
+			return true
+		for card in p.exile:
+			if hidden.has(card.id) and not (card.face_down and card.exile_visible_to != walk.pid):
+				walk.tainted = true
+				return true
+		for card in p.graveyard:
+			if hidden.has(card.id):
+				walk.tainted = true
+				return true
+		for card in p.ante:
+			if hidden.has(card.id):
+				walk.tainted = true
+				return true
+		var top := g.revealed_top_card(p.id)
+		if top != null and hidden.has(top.id):
+			walk.tainted = true
+			return true
+	for item in g.stack:
+		if item.card != null and hidden.has(item.card.id):
+			walk.tainted = true
+			return true
+	return false
+
+
+## Note card [param id] of our library as drawn in this line — on the
+## journal, so the next line starts without it.
+static func _note_drawn(g: MtgGame, walk: Walk, id: int) -> void:
+	if walk.drawn.has(id):
+		return
+	if g.undo_log != null:
+		g.undo_log.record(walk, &"drawn", walk.drawn)
+	walk.drawn[id] = true
 
 
 ## The value of the attack the combat study finds on this board — the

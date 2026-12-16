@@ -27,7 +27,7 @@ class CageEffect extends EffectBase:
 		if inst != null and inst.zone == Mtg.Zone.BATTLEFIELD:
 			inst.skip_next_untap = true
 			game.log_line("%s won't untap during its controller's next untap step" %
-				inst.data.card_name)
+				game.log_name(inst))
 
 	func describe() -> String:
 		return "target creature skips its next untap"

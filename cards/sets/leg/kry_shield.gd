@@ -38,7 +38,8 @@ class ShieldEffect extends EffectBase:
 		if inst == null or inst.zone != Mtg.Zone.BATTLEFIELD:
 			return
 		game.continuous.add_until_eot_combat_prevention(inst.id, true, false, false, true)
-		game.continuous.add_until_eot_pump(inst.id, 0, inst.data.cost.mana_value())
+		# A face-down creature's mana value is 0 (CR 708.2).
+		game.continuous.add_until_eot_pump(inst.id, 0, game.mana_value_of(inst))
 		game.recalculate()
 
 	func describe() -> String:

@@ -28,7 +28,7 @@ class BloodLustEffect extends EffectBase:
 		var minus: int = mini(4, inst.cur_toughness - 1)
 		game.continuous.add_until_eot_pump(inst.id, 4, -minus)
 		game.log_line("%s gives %s +4/-%d until end of turn" % [
-			source.data.card_name, inst.data.card_name, minus])
+			game.log_name(source), game.log_name(inst), minus])
 		game.recalculate()
 
 	func describe() -> String:

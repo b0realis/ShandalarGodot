@@ -688,7 +688,10 @@ func _search_key(event: InputEvent) -> bool:
 					get_viewport().set_input_as_handled()
 					first.grab_focus()
 		return true
-	if (key.keycode == KEY_F and key.is_command_or_control_pressed()) or key.keycode == KEY_SLASH:
+	# Ctrl+F on every system, as every other Ctrl shortcut of the game (the
+	# Deck Builder's own Ctrl+F); Cmd+F too, a Mac's habit. The command key
+	# alone was Cmd on a Mac (bug campaign 2026-12-16, hshell-3).
+	if (key.keycode == KEY_F and (key.ctrl_pressed or key.meta_pressed)) or key.keycode == KEY_SLASH:
 		get_viewport().set_input_as_handled()
 		_search.grab_focus()
 		return true

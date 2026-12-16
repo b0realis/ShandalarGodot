@@ -118,6 +118,6 @@ static func _shrink(game: MtgGame, source: CardInstance, _event: GameEvent) -> v
 			or blocker.layer_timestamp != int(context.get("stamp", -1)):
 		return
 	game.continuous.add_until_eot_pump(blocker.id, -1, -1)
-	game.log_line("Flanking: %s gets -1/-1 until end of turn" % blocker.data.card_name,
+	game.log_line("Flanking: %s gets -1/-1 until end of turn" % game.log_name(blocker),
 		blocker)
 	game.recalculate()

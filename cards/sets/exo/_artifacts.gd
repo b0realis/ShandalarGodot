@@ -127,7 +127,7 @@ class PortalBounce extends ReturnToHandEffect:
 		if not g.is_present(i): return
 		if EffectBase.unless_paid(g, i.controller_id, ManaCost.parse("{1}"),
 				"Erratic Portal: pay {1} to keep %s on the battlefield?" % g.name_for(i, i.controller_id)):
-			g.log_line("%s's controller pays {1}" % i.data.card_name)
+			g.log_line("%s's controller pays {1}" % g.log_name(i))
 			return
 		g.return_to_hand(i)
 	func describe() -> String:

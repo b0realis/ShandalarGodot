@@ -49,7 +49,7 @@ class MonolithEffect extends EffectBase:
 		# longer takes this one's damage as well.
 		shielded.book_damage_redirect(controller, named.id)
 		game.log_line("Jade Monolith turns %s's damage to %s onto %s" % [
-			named.data.card_name, shielded.data.card_name,
+			game.log_name(named), game.log_name(shielded),
 			game.players[controller].player_name])
 
 	func describe() -> String:

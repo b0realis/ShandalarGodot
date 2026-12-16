@@ -550,7 +550,7 @@ func _on_card_hover(inst: CardInstance, face: Variant) -> void:
 	# own card back worth nothing. The board's lone cards already ask this
 	# question on their way into the preview (`DuelScreen._make_widget`).
 	if inst.face_down:
-		preview.hover_back()   # the same wait
+		preview.hover_back(inst)   # the same wait; a click on it ends it (hduel-4)
 	else:
 		preview.hover_card(inst)   # waits where the player chose a hover pause
 

@@ -70,7 +70,8 @@ class Catastrophe extends DestroyAllEffect:
 			if not g.is_present(i):
 				continue
 			var side := 1 if i.controller_id != pid else -1
-			if i.is_creature(): creatures += side * (1 + i.data.cost.mana_value() \
+			# The public mana value: 0 face down (CR 708.2, CONTRIBUTING.md rule 8).
+			if i.is_creature(): creatures += side * (1 + g.mana_value_of(i) \
 				+ maxi(i.cur_power, 0) + maxi(i.cur_toughness, 0))
 			if i.is_land(): lands += side * 3
 		return 1 if creatures >= lands else 0

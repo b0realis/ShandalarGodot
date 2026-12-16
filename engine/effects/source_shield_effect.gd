@@ -176,7 +176,7 @@ func resolve(game: MtgGame, source: CardInstance, controller: int,
 				"controller": controller, "card": source.data.card_name,
 				"source": named, "victims": shielded, "creatures_of": creatures_of,
 				"desc": desc})
-	game.log_line("%s watches %s" % [source.data.card_name, named.data.card_name])
+	game.log_line("%s watches %s" % [game.log_name(source), game.log_name(named)])
 
 
 func _accepts(inst: CardInstance, game: MtgGame, controller: int) -> bool:

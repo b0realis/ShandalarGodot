@@ -102,6 +102,17 @@ func _event(event: GameEvent) -> void:
 				var target: String = game.players[int(data.to_player)].player_name if data.has("to_player") else _name(data.get("to_instance"), viewer)
 				text = "%s deals %d damage to %s." % [_cap(_name(data.get("source"), viewer)), int(data.amount), target]
 				kind = "damage"
+			# A coin flip and a mana burn, in the local log's own words
+			# ([method MtgGame.flip_coin], the pools' end): public facts, and
+			# with the coin and Mana Burn! windows off by default the log is
+			# the only record a LAN seat has of either (bug campaign
+			# 2026-12-16, hlan-3).
+			Mtg.EventType.COIN_FLIPPED:
+				text = "%s flips a coin: %s." % [who, "wins the flip" if bool(data.get("won", false)) else "loses the flip"]
+				kind = "coin"
+			Mtg.EventType.MANA_BURN:
+				text = "Mana Burn! %s loses %d life." % [who, int(data.get("amount", 0))]
+				kind = "burn"
 		if not text.is_empty(): _append(viewer, text, kind, pid)
 
 func _information(viewer: int, title: String, names: Array) -> void:

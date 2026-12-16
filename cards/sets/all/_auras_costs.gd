@@ -96,7 +96,7 @@ class Surge extends PumpEffect:
 	func _init() -> void: super(0, 0, [Mtg.Keyword.TRAMPLE])
 	func resolve(g: MtgGame, _s: CardInstance, _pid: int, t: TargetRef, _x := 0) -> void:
 		var i := g.find_instance(t.instance_id)
-		g.continuous.add_until_eot_pump(i.id, i.data.cost.mana_value(), 0, [Mtg.Keyword.TRAMPLE])
+		g.continuous.add_until_eot_pump(i.id, g.mana_value_of(i), 0, [Mtg.Keyword.TRAMPLE])   # 0 face down (CR 708.2)
 		g.recalculate()
 static func _groundbreaker(g: MtgGame, _s: CardInstance, _pid: int, t: TargetRef, _x: int) -> void:
 	g.continuous.add_until_eot_animation(t.instance_id, Mtg.CardType.ARTIFACT | Mtg.CardType.CREATURE, 3, 3, [], false, ContinuousEffects.Duration.INDEFINITE)

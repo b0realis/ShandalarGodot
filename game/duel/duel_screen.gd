@@ -1176,6 +1176,10 @@ func _on_game_over(winner_id: int) -> void:
 	if mode != Mode.NORMAL or _pending_card != null:
 		_clear_pending()
 	_cancel_concede()
+	# A Try out window too (the bug campaign of 2026-12-16, hduel-2): it
+	# stood under the End of Duel window, its `Put` refused on a duel over.
+	if _try_out != null:
+		_try_out.close_window()
 	if subgame != null:
 		# A SUB-BATTLE'S END IS NO DUEL'S END: no verdict window, no sting,
 		# no duel_finished — the main table comes back ([SubgameTable]).
@@ -1881,6 +1885,14 @@ func _clear_warning_ink() -> void:
 func _on_flash_expired() -> void:
 	_flash_until_ms = 0
 	_clear_warning_ink()
+	# WHILE A SPELL WAITS FOR ITS MANA the bar's own line is its bill, which
+	# only a move of the pool writes: a note or a refusal said over it (a
+	# tap taken back, a source refused) gives it back now (the bug campaign
+	# of 2026-12-16, hduel). Not while the computer thinks: the bill reads
+	# the game.
+	if mode == Mode.PAYING and _pending_card != null and game != null and not _thinking \
+			and not _await_priority:
+		_set_prompt(_paying_prompt(_pending_targets))
 	_refresh()
 
 
@@ -2148,6 +2160,7 @@ func _phase_status_message() -> String:
 # ============================================================= interactions --
 
 func _on_card_clicked(inst: CardInstance) -> void:
+	_click_shows(inst)   # the bug campaign of 2026-12-16, hduel-4
 	if game.game_over or _toss_active or _question_holds_duel():   # smoothness 2026-12-07, duel 3
 		return
 	# A 1997 potential draw is no card of the game: its click draws one.
@@ -2969,6 +2982,7 @@ func _land_drop_open(pid: int) -> bool:
 ## submits and closes, an invalid one is refused); otherwise it is just
 ## something to look at, which is the original's Showcase.
 func _on_graveyard_card(inst: CardInstance) -> void:
+	_click_shows(inst)   # the bug campaign of 2026-12-16, hduel-4
 	# A card exiled FACE DOWN is a card back to everyone but the one seat a
 	# rule lets look at it (Three Wishes: "You may look at those cards for
 	# as long as they remain exiled" — `CardInstance.exile_visible_to`,
@@ -3491,8 +3505,14 @@ func _takeback_on() -> bool:
 func _tap_noted(pid: int, inst: CardInstance, index := 0, chosen := -1) -> String:
 	if not _takeback_on():
 		return game.tap_for_mana(pid, inst, index, chosen)
-	var why := _takeback.tap(game, pid, inst, index,
-		game.tap_for_mana.bind(pid, inst, index, chosen))
+	return _note_tap(pid, inst, index, game.tap_for_mana.bind(pid, inst, index, chosen))
+
+
+## [param tap_call] (the engine's tap of [param inst]'s mana ability
+## [param index] for [param pid], bound) through [ManaTakeback], and the tap
+## kept with the waiting cast's, for Cancel. The take-back must be on.
+func _note_tap(pid: int, inst: CardInstance, index: int, tap_call: Callable) -> String:
+	var why := _takeback.tap(game, pid, inst, index, tap_call)
 	if why == "" and _pending_card != null:
 		if _takeback_cast != _pending_card.id:
 			_takeback_cast = _pending_card.id
@@ -3517,11 +3537,15 @@ func _takeback_click(pid: int, inst: CardInstance, paying := false) -> bool:
 	if not _takeback.sources(pid).has(inst.id):
 		return false
 	var why := _takeback.take_back(game, pid, inst)
+	# SAID AFTER THE REDRAW (the bug campaign of 2026-12-16, hduel): while a
+	# spell waits for its mana the redraw retries it and writes the bill
+	# over the bar, so the line spoken first was never seen. The bill comes
+	# back when the line's time is up ([method _on_flash_expired]).
+	_flush_refresh()
 	if why != "":
 		_report(why)
 	else:
 		_note(ManaTakeback.TAKEN % inst.data.card_name)
-	_flush_refresh()
 	return true
 
 
@@ -4408,7 +4432,7 @@ func _auto_tap_for_pending() -> void:
 		tap_plan = game.counted_plan(_pending_pid, tap_plan, rows,
 			payment["cost"], int(payment["extra"]), payment["usage"])
 	_open_payment_bracket()   # campaign w7-5: the taps' triggers wait for the cast
-	if not ManaPlanner.run_plan(game, _pending_pid, tap_plan,
+	if not _run_plan_noted(_pending_pid, tap_plan,
 			payment["cost"], int(payment["extra"]), payment["usage"],
 			(func(card: CardInstance) -> bool: return _pending_card != card).bind(_pending_card)):
 		_auto_resume = true
@@ -4419,6 +4443,31 @@ func _auto_tap_for_pending() -> void:
 	# to choose a target"). Otherwise finish the cast.
 	if mode == Mode.PAYING or _pending_slot >= _pending_slots.size():
 		_submit_pending()
+
+
+## THE DOUBLE-CLICK'S TAPS ARE NOTED AS A CLICK'S ARE (the bug campaign of
+## 2026-12-16, hduel-1). [method ManaPlanner.run_plan] for the gesture
+## ([method _auto_tap_for_pending], the one place it taps — its deferred and
+## resumed taps come through it too): the same loop, step for step, but with
+## Options' `Take back mana` on each step's tap goes through [method
+## _note_tap], so Cancel gives the canceled spell's lands back and a click
+## takes one back, as for the lands a player clicks. A tap that did more
+## than add mana (a battery's counters, City of Brass) stands, as a click's
+## does. With the switch off it is the planner's own loop, untouched.
+func _run_plan_noted(pid: int, tap_plan: Array, bill: ManaCost, extra: int,
+		usage_keys: Array, settled: Callable) -> bool:
+	if not _takeback_on():
+		return ManaPlanner.run_plan(game, pid, tap_plan, bill, extra, usage_keys, settled)
+	for step in tap_plan:
+		if bill != null and ManaPlanner.pool_covers(game, pid, bill, extra, usage_keys):
+			return true
+		if settled.is_valid() and bool(settled.call()):
+			return true
+		if step[0] != null:
+			_note_tap(pid, step[0], int(step[1]), ManaPlanner.run_step.bind(game, pid, step))
+			if game.awaiting_choice != null:
+				return false
+	return true
 
 
 ## The pool moved while a cast is waiting on it: try the cast again. Called
@@ -6461,8 +6510,14 @@ func _maybe_schedule_ai() -> void:
 ## ran on under the window — a Titania's Song could resolve under an
 ## ability's X question ([method _on_x_confirmed]). Each window's own OK
 ## and Cancel redraw, and the redraw arms a fresh dwell.
+## ...AND UNDER A TRY OUT WINDOW (the bug campaign of 2026-12-16, hduel-2;
+## [DuelTryMenu]): the card windows and the life window. The duel waits under
+## them, as their class says; the computer played on there — it passed, cast
+## and attacked, and asked the player to block under the window. Their
+## Cancel and their use redraw ([method DuelTryMenu.close_window]).
 func _cast_window_open() -> bool:
-	return _x_dialog != null or _search_dialog != null or _mode_overlay != null
+	return _x_dialog != null or _search_dialog != null or _mode_overlay != null \
+		or try_out_window_open()
 
 
 # --- campaign 2026-12-01 (smoothness): the reading pause, exact and hurried ---
@@ -11920,7 +11975,7 @@ func _ask_to_concede() -> void:
 	# clicks, and concede the duel the sub-battle is played inside.
 	if SubgameTable.covers(self):
 		return
-	_concede_dialog = TerritoryMenu.concede_window()
+	_concede_dialog = TerritoryMenu.concede_window(_concede_words())
 	if subgame != null:
 		SubgameTable.dress_concede(_concede_dialog)
 	var yes := _concede_dialog.add_button(TerritoryMenu.CONCEDE_CONFIRM)
@@ -11936,6 +11991,24 @@ func _ask_to_concede() -> void:
 	# is the harmless answer (campaign 2026-12-02, duel F7).
 	if is_inside_tree():
 		cancel.grab_focus()
+
+
+## WHAT CONCEDING COSTS, IN THE HOLDER'S WORDS (the bug campaign of
+## 2026-12-16, hadv-2), or "" for the Concede question's own line. A holder
+## whose question is titled `Concede` ([constant TerritoryMenu.CONCEDE_TITLE]
+## — every adventure duel's, [WorldDuels]) says with it what a concession
+## costs there: "your ante is lost", "you stake nothing", and for the Final
+## Battle under One life "the adventure ends for good". The opening splash
+## asked it; since the Pause window's `Exit duel` went (2026-12-08) nothing
+## asked it once the duel had begun. Its yes stays this question's — the
+## engine's concession, the End of Duel window, the same loss. A match's and
+## a Gauntlet's question is about leaving the match or the run, not this
+## duel, and a sub-battle's Concede gives up the sub-battle alone
+## ([method SubgameTable.dress_concede]): those keep the line.
+func _concede_words() -> String:
+	if subgame != null or leave_question == "" or leave_title != TerritoryMenu.CONCEDE_TITLE:
+		return ""
+	return leave_question
 
 
 ## campaign 2026-10-12 f-duel (r2-6): a second press of Cancel in the same
@@ -14666,6 +14739,10 @@ func _make_card(inst: CardInstance, chain_item: StackItem = null) -> MiniCard:
 	var as_ability := chain_item != null and _chain_names_ability(chain_item)
 	w.set_target_state(_ability_target_state(chain_item) if as_ability \
 		else _target_state_for(inst))
+	# A click shows the card a hover is waiting on, first and at every table
+	# — a LAN seat's view takes a permanent's click without this screen's
+	# handler (the bug campaign of 2026-12-16, hduel-4; [method _click_shows]).
+	w.pressed.connect(_click_shows.bind(inst))
 	if chain_item != null and chain_item.kind != Mtg.StackKind.SPELL:
 		# An activated OR TRIGGERED ability's entry (Pack 9: a trigger is
 		# a "spell or ability" target — Silver Wyvern); the click decides
@@ -14718,6 +14795,20 @@ func _make_card(inst: CardInstance, chain_item: StackItem = null) -> MiniCard:
 	# performs the card's action. See [method _on_card_look].
 	w.gui_input.connect(_on_card_look.bind(w, inst))
 	return w
+
+
+## A CLICK SHOWS THE CARD AT ONCE, whatever the hover pause (the bug campaign
+## of 2026-12-16, hduel-4): Duel Screen Options' `Showcase on hover:` hint
+## and the Help say *"A click, a right-click look and the keys show a card at
+## once either way"*, and a click showed nothing — the hover's wait ran on.
+## A click on [param inst] while a hover waits on it ends the wait and shows
+## what the hover was waiting to show ([method CardPreview.hover_clicked]:
+## the card, or a back the viewer may not see past). A table card's press,
+## a hand window's row and a pile's card come here; with no pause nothing
+## waits and nothing changes.
+func _click_shows(inst: CardInstance) -> void:
+	if _card_preview != null and inst != null:
+		_card_preview.hover_clicked(inst)
 
 
 ## May a hover or a right-press on [param w] put [param inst] in the
@@ -16325,6 +16416,11 @@ func _build_ui() -> void:
 		bottom_rows.add_child(my_hand)
 		_hand_rows.append(my_hand)
 	_arm_rows_beside_hands()   # the rows beside the hand windows, decided as the duel opens
+	# Nothing re-lists a hand window while the computer thinks (the bug
+	# campaign of 2026-12-16, hduel-3; [member StackHand.blocked]).
+	for row in _hand_rows:
+		if row is StackHand:
+			(row as StackHand).blocked = thinking
 
 	# The ORIGINAL's vertical phase bar (Winbk_Phase) between sidebar and
 	# board — "the central control for the progress of the duel" (manual
@@ -16439,6 +16535,7 @@ func _build_ui() -> void:
 	# in the air is in front of the table it is crossing, including the
 	# hand window it just left (z 60).
 	_flight = SpellFlight.new()
+	_flight.blocked = thinking   # hduel-3: no flight is built while the computer thinks
 	_flight.board_root = self
 	_flight.fallback = _graveyard_rect
 	_flight.landed.connect(func(_id: int) -> void: _refresh())
@@ -16607,6 +16704,7 @@ func _build_ui() -> void:
 	_card_preview = CardPreview.new()
 	_card_preview.docked = true
 	_card_preview.hover_pause_ms = DuelScreenOptions.hover_pause_ms()   # `Showcase on hover:`
+	_card_preview.blocked = thinking   # hduel-3: its wait shows nothing while the computer thinks
 	_preview_dock.add_child(_card_preview)
 	# Nothing examined yet: the slot holds a face-down card back rather
 	# than a black hole (the owner's note) — the first hover replaces it.

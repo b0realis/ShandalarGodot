@@ -82,7 +82,7 @@ func resolve(game: MtgGame, source: CardInstance, _controller: int, target: Targ
 		return
 	game.continuous.add_until_eot_loss(affected.id, keywords, all_landwalk,
 		false, landwalk_types, bands_with)
-	game.log_line("%s loses %s until end of turn" % [affected.data.card_name, what])
+	game.log_line("%s loses %s until end of turn" % [game.log_name(affected), what])
 	game.recalculate()
 
 

@@ -27,7 +27,7 @@ class ShieldEffect extends EffectBase:
 			return
 		inst.prevention = 9999
 		inst.prevention_source = source.data
-		game.log_line("%s will take no damage this turn" % inst.data.card_name)
+		game.log_line("%s will take no damage this turn" % game.log_name(inst))
 
 	func describe() -> String:
 		return "prevents all damage to target creature this turn"

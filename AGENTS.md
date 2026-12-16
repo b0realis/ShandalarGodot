@@ -427,7 +427,15 @@ as one JSON line and plays nothing.
   the board card it stands for, or "" — two same-named permanents' lines
   end in their handles, `Grizzly Bears — yours [c12]`),
   `discard_special{cards[]}`, `discard{count,hand}`,
-  `damage{request}` — and `concede: true` always. **`casts` and
+  `damage{request}`, `draw{waiting}` (a 1997 potential draw waits in the
+  hand and the engine would take one now), `spend{aside[{color,mana,count}]}`
+  (mana set aside while a cast is paid by hand), a `submit` option's
+  `hand` text — and `concede: true` always. Since 2026-12-16 `ops[]` holds
+  every duel op a LAN guest may send — `mana_mark`, `spend` and `draw`
+  too — and a program answers `{"op":"draw"}`,
+  `{"op":"spend","color":C,"count":N}`,
+  `{"op":"mana_mark","card":ID,"on":B}`, a `submit` with `"hand":true`
+  and a `mana` line with `"color":C`, as a seat at a LAN table does. **`casts` and
   `abilities` are usable-only** (2026-10-04): an entry is there only
   when the engine would accept it right now — a cast whose timing
   allows it (on the opponent's turn: instants, flash, the Mirage flash

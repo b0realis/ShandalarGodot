@@ -141,7 +141,7 @@ static func pages() -> Array:
 	["Abilities and card effects", preload("res://game/help/ability_glossary.gd").pages()],
 	]
 	var contents := {"title": "Help · Contents", "blocks": [
-		_text("Choose a topic below, or type a word in Search the Help at the top (Ctrl+F) to list every page that says it. New to Magic? Start with The Duel, or try the Portal starter guides. Underlined words lead to the page that explains them, and each page ends with See also. Use Contents or the Home key to return here; Back and Next turn individual pages."),
+		_text("Choose a topic below, or type a word in Search the Help at the top (Ctrl+F) to list every page that says it. New to Magic? Start with The Duel, or try the Portal starter guides. Underlined words lead to the page that explains them, and a page that leads elsewhere ends with See also. Use Contents or the Home key to return here; Back and Next turn individual pages."),
 	]}
 	var result: Array = [contents]
 	for chapter in chapters:
@@ -1011,7 +1011,8 @@ static func _page_icons_small_card() -> Dictionary:
 				+ "1997 rule Tapped artifacts stop working (Options, Rules), "
 				+ "a tapped non-creature artifact's continuous effects stop "
 				+ "as well. A face-down card that is tapped lies sideways "
-				+ "and carries the (T) too.",
+				+ "and carries the (T) too. When a face-down card leaves "
+				+ "play it is turned up for both players to see.",
 				{"src": SRC_DRAWN}, MiniCard.TAPPED_MARK),
 			_icon("An aura steps out from behind the card",
 				"Every enchantment attached to a card is drawn as a WHOLE "
@@ -2637,16 +2638,27 @@ static func search_index(pages: Array) -> Array:
 			if String(block.get("kind", "")) == HEADING:
 				headings.append(String(block.get("text", "")))
 		var title := String(pages[i].get("title", ""))
+		# Each text's own fold beside it, for the line a result shows
+		# ([method _search_line]; bug campaign 2026-12-16, hshell-1); the
+		# page's words are those folds run together (the fold of the texts
+		# joined: each starts and ends with one space).
+		var keys: Array[String] = []
+		var key := " "
+		for text in written:
+			keys.append(fold(text))
+			key += keys[-1].substr(1)
 		index.append({"page": i, "title": title, "title_key": fold(title),
-			"heads_key": fold(" | ".join(headings)), "key": fold(" ".join(written)), "written": written})
+			"heads_key": fold(" | ".join(headings)), "key": key, "written": written,
+			"keys": keys})
 	return index
 
 
 ## THE PAGES THAT SAY [param query]: every word of it in the page's title
 ## or words (a word may be the start of a longer one), best first — the
-## title before a heading before the words, the whole query before its
-## words, more mentions before fewer, then the reading order. Each `{page, title, line}`, the
-## line a short piece of the page around the first word.
+## page whose title it is, then the title before a heading before the
+## words, the whole query before its words, more mentions before fewer,
+## then the reading order. Each `{page, title, line}`, the line a short
+## piece of the page around the first word.
 static func search(index: Array, query: String) -> Array:
 	var words := fold(query).strip_edges().split(" ", false)
 	if words.is_empty():
@@ -2670,10 +2682,15 @@ static func search(index: Array, query: String) -> Array:
 			continue
 		if title_key.contains(whole):
 			score += 100
+			# A page's own title typed whole opens that page with Enter, before
+			# a title that only holds it ("Combat", not "Icons — the Combat
+			# Bar"; bug campaign 2026-12-16, hshell-2).
+			if title_key == whole + " ":
+				score += 100
 		elif key.contains(whole):
 			score += 10
 		found.append({"page": int(entry["page"]), "title": String(entry["title"]),
-			"line": _search_line(entry["written"], words), "score": score})
+			"line": _search_line(entry["written"], words, entry.get("keys", [])), "score": score})
 	found.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return a["score"] > b["score"] if a["score"] != b["score"] else a["page"] < b["page"])
 	return found
@@ -2681,35 +2698,43 @@ static func search(index: Array, query: String) -> Array:
 
 ## A short piece of [param written] round the first of [param words],
 ## cut at spaces: from the first text that says them all together, else
-## all of them, else any.
-static func _search_line(written: Array, words: PackedStringArray) -> String:
-	var whole := " ".join(words)
+## all of them, else any. A word is found as the search finds it, at the
+## start of a word of the text's [method fold] ([param keys], each text's
+## fold, when the index has them), and the cut is made on the text as
+## written ([method _fold_mapped]): "maruf" shows "Ring of Ma'rûf" (bug
+## campaign 2026-12-16, hshell-1).
+static func _search_line(written: Array, words: PackedStringArray, keys: Array = []) -> String:
+	var whole := " " + " ".join(words)
 	var best := ""
+	var best_key := ""
 	var rank := 0
-	for text: String in written:
-		var low := text.to_lower()
+	for i in written.size():
+		var text := String(written[i])
+		var key := String(keys[i]) if i < keys.size() else fold(text)
 		var all_words := true
 		var any_word := false
 		for word in words:
-			var has := low.contains(word)
+			var has := key.contains(" " + word)
 			all_words = all_words and has
 			any_word = any_word or has
 		# The whole query, then every word, then any; a paragraph before a
 		# short heading.
-		var here := (6 if low.contains(whole) else (4 if all_words else (2 if any_word else 0)))
+		var here := (6 if key.contains(whole) else (4 if all_words else (2 if any_word else 0)))
 		if here > 0 and text.length() >= 60:
 			here += 1
 		if here > rank:
 			best = text
+			best_key = key
 			rank = here
 			if rank == 7:
 				break
 	if not best.is_empty():
-		var folded := best.to_lower()
 		for word in [whole] + Array(words):
-			var at := folded.find(String(word))
-			if at < 0:
+			var found := best_key.find(" " + String(word).strip_edges())
+			if found < 0:
 				continue
+			var written_at: PackedInt32Array = _fold_mapped(best, found + 1)[1]
+			var at := written_at[found + 1]
 			var text := best
 			var from := maxi(0, at - 60)
 			var to := mini(text.length(), at + 110)
@@ -2725,4 +2750,32 @@ static func _search_line(written: Array, words: PackedStringArray) -> String:
 		if not text.is_empty():
 			return text.substr(0, 140) + ("…" if text.length() > 140 else "")
 	return ""
+
+
+## [method fold] of [param text], and where each of its letters stands in
+## [param text]: `[folded, at]`, `at[i]` the written place of the folded
+## string's letter `i` (a widened letter's two at the one place). The
+## line's cut is made on the written text with it. With [param upto], only
+## as far as that folded letter (a line is cut once a keystroke).
+static func _fold_mapped(text: String, upto := -1) -> Array:
+	var folded := " "
+	var at := PackedInt32Array([0])
+	for i in text.length():
+		if upto >= 0 and at.size() > upto:
+			return [folded, at]
+		var letter := text[i].to_lower()
+		var piece := String(_FOLD.get(letter, letter))
+		if letter == "'" or letter == "’":
+			piece = ""
+		elif letter == " " or _SIGNS.has(letter):
+			piece = " "
+		for part in piece:
+			if part == " " and folded.ends_with(" "):
+				continue
+			folded += part
+			at.append(i)
+	if not folded.ends_with(" "):
+		folded += " "
+		at.append(text.length())
+	return [folded, at]
 # --- end 2026-12-09 ---
