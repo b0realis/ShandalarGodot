@@ -767,6 +767,9 @@ var loop_steps := 0
 ## The seat whose action or trigger was the [constant LOOP_LIMIT]th step,
 ## for the rest of the step; -1 while no loop has been stopped.
 var loop_stopped_by := -1
+## Each seat's steps among the last [constant LOOP_TAIL] before the limit
+## (robustness campaign 2026-12-16, rengine-3): whose loop it is.
+var loop_tail_steps: Array[int] = [0, 0]
 ## The two above as [method make_mark] found them when it allocated the
 ## journal, so [method end_search] can hand an outer probe back untouched.
 var _search_outer_probing := false
@@ -1003,7 +1006,7 @@ const TURN_FIELDS: Array[StringName] = [
 	&"_replaying_cost", &"_cost_source", &"_announced_tops",
 	&"_defer_state_based_actions", &"_defer_depth",
 	# the loop limit's count, reset at every step (2026-10-19)
-	&"loop_steps", &"loop_stopped_by",
+	&"loop_steps", &"loop_stopped_by", &"loop_tail_steps",
 ]
 
 ## The [MtgPlayer] fields the turn machinery writes on top of
@@ -1347,6 +1350,8 @@ func setup(deck0: Array, deck1: Array, name0 := "Player 1", name1 := "Player 2",
 		rng.seed = seed_value
 	else:
 		rng.randomize()
+	name0 = MtgGame.clean_seat_name(name0)   # the log's marks (rengine-4)
+	name1 = MtgGame.clean_seat_name(name1)
 	players = [MtgPlayer.new(0, name0, life0), MtgPlayer.new(1, name1, life1)]
 	agents = [DecisionAgent.new(), DecisionAgent.new()]
 	_build_library(0, deck0)
@@ -4371,7 +4376,7 @@ func cast_spell(pid: int, inst: CardInstance, targets: Array = [], x_value := 0,
 	# Its targets are locked: each one BECOMES THE TARGET now (CR 601.2i —
 	# those triggers wait with the cast triggers and go on above it).
 	_announce_targets(item)
-	log_line(item.description, inst, "cast", pid)
+	log_line(_item_log(item), inst, "cast", pid)
 	# The spell is on the stack and its own cast event has been dispatched:
 	# everything that triggered since the announcement goes on now, in one
 	# APNAP pass, on top of it (CR 603.3b).
@@ -5089,7 +5094,7 @@ func activate_ability(pid: int, inst: CardInstance, index: int, targets: Array =
 	item.id = _next_stack_id
 	_next_stack_id += 1
 	stack.append(item)
-	log_line(item.description, inst, "activate", pid)
+	log_line(_item_log(item), inst, "activate", pid)
 	# CR 602.2b — the ability is now ON the stack, so anything that triggers
 	# on its activation goes on TOP of it and resolves first (Artifact
 	# Possession stings before the Basalt Monolith untaps). Dispatched after
@@ -9465,7 +9470,7 @@ func counter_spell(inst: CardInstance, destination: int = Mtg.Zone.GRAVEYARD,
 			_spell_leaves_stack(inst, stack[i])
 			stack.remove_at(i)
 			break
-	log_line("%s is countered" % inst.data.card_name, inst)
+	log_line("%s is countered" % log_name(inst), inst)
 	_forget_x(inst)
 	_spell_goes_home(inst)   # Desertion's battlefield sets its own controller
 	if inst.is_copy:
@@ -10948,7 +10953,7 @@ func counter_ability(ability_id: int) -> void:
 	for i in range(stack.size() - 1, -1, -1):
 		if stack[i].id != ability_id or stack[i].kind != Mtg.StackKind.ABILITY:
 			continue
-		log_line("%s is countered" % stack[i].description)
+		log_line("%s is countered" % _item_log(stack[i]))
 		stack.remove_at(i)
 		_emit_state()
 		return
@@ -11070,7 +11075,7 @@ func copy_spell_on_stack(spell: CardInstance, controller: int,
 	copy.memory.erase("flash_cast")
 	copy.memory.erase("flash_cast_serial")
 	_queue_target_announcement(made)
-	log_line(made.description)
+	log_line(_item_log(made))
 	if not copy.data.stack_static_abilities.is_empty():
 		recalculate()   # the copy's statics function on the stack too (CR 611.3)
 	_emit_state()
@@ -12316,7 +12321,7 @@ func _play_mana_source(pid: int, inst: CardInstance) -> bool:
 		_rec(players[pid], &"acted_this_turn")
 		players[pid].acted_this_turn = true
 	dispatch_event(Mtg.EventType.SPELL_CAST, {"instance": inst, "controller": pid})
-	log_line("%s casts %s" % [players[pid].player_name, inst.data.card_name], inst, "cast", pid)
+	log_line("%s casts %s" % [players[pid].player_name, log_name(inst)], inst, "cast", pid)
 	for effect in inst.data.spell_effects:
 		effect.resolve(self, inst, pid, null, 0)
 	_spell_to_graveyard(inst)
@@ -13300,9 +13305,9 @@ func _run_item_body(item: StackItem) -> void:
 			# CR 608.2b — a targeted trigger whose target has become
 			# illegal (left, gained shroud) fizzles: nothing happens.
 			if _trigger_target_illegal(item):
-				log_line("%s fizzles (illegal target)" % item.description)
+				log_line("%s fizzles (illegal target)" % _item_log(item))
 			else:
-				log_line("Resolving trigger: %s" % item.description, item.card, "resolve")
+				log_line("Resolving trigger: %s" % _item_log(item), item.card, "resolve")
 				# The chosen target is readable as [method current_targets]
 				# while the trigger resolves, exactly as an ability's is.
 				var outer_targets := _resolving_targets
@@ -13320,9 +13325,9 @@ func _run_item_body(item: StackItem) -> void:
 			# countered: none of its effects happen, not even the
 			# untargeted riders (Psionic Entity's self-damage).
 			if _all_targets_illegal(item):
-				log_line("%s is countered (no legal targets)" % item.description)
+				log_line("%s is countered (no legal targets)" % _item_log(item))
 			else:
-				log_line("Resolving: %s" % item.description, item.card, "resolve")
+				log_line("Resolving: %s" % _item_log(item), item.card, "resolve")
 				_run_effects(item)
 		Mtg.StackKind.SPELL:
 			_resolve_spell(item)
@@ -14290,11 +14295,11 @@ func _resolve_spell(item: StackItem) -> void:
 					any_legal = true
 			earlier.append_array(group)
 		if targeting and not any_legal:
-			log_line("%s fizzles (no legal targets) " % inst.data.card_name)
+			log_line("%s fizzles (no legal targets) " % log_name(inst))
 			_spell_to_graveyard(inst)
 			return
 	if inst.data.is_permanent_type():
-		log_line("Resolving: %s enters the battlefield" % inst.data.card_name,
+		log_line("Resolving: %s enters the battlefield" % log_name(inst),
 			inst, "resolve")
 		if inst.is_copy:
 			# Pack 9 E6 — CR 608.3f: a COPY of a permanent spell becomes a
@@ -14317,7 +14322,7 @@ func _resolve_spell(item: StackItem) -> void:
 			_put_on_battlefield(inst, item.controller)
 		_stamp_cast_permanent(inst, item.controller)
 	else:
-		log_line("Resolving: %s" % inst.data.card_name, inst, "resolve")
+		log_line("Resolving: %s" % log_name(inst), inst, "resolve")
 		_run_effects(item)
 		_spell_to_graveyard(inst, bool(item.cost_paid.get("buyback", false)))
 
@@ -14944,7 +14949,8 @@ func _move_to_graveyard(inst: CardInstance, died: bool,
 				"damaged_by": damaged_by,
 				"damaged_by_amounts": damaged_by_amounts,
 				"damage_origins": origins,
-				"sacrificed": sacrificed, "memory": parting_memory},
+				"sacrificed": sacrificed, "memory": parting_memory,
+				"face_down": unmasked},   # it had no name (CR 708.2; rengine-1)
 			inst)   # the dead card hears its own dies-trigger (603.6b)
 		# Floating "when that creature dies this turn" watches
 		# (Reincarnation) — they outlive whatever placed them, and each
@@ -17129,7 +17135,7 @@ func _push_trigger(item: StackItem) -> void:
 	# loop that needs nobody's input.
 	if loop_stopped_by >= 0:
 		log_line("Trigger: %s — not put on the stack: the loop was stopped this step"
-			% item.description, item.card, "trigger", item.controller)
+			% _item_log(item), item.card, "trigger", item.controller)
 		return
 	if item.trigger.capture_context.is_valid() and not item.cost_paid.has("_trigger_context"):
 		# Captured FOR the trigger's controller (CR 603.3a, 603.7d):
@@ -17149,7 +17155,7 @@ func _push_trigger(item: StackItem) -> void:
 		return
 	if not _arm_trigger_targets(item):
 		log_line("Trigger: %s — no legal target, removed (CR 603.3d)"
-			% item.description)
+			% _item_log(item))
 		return
 	_rec_stack_push()
 	item.id = _next_stack_id
@@ -17159,7 +17165,7 @@ func _push_trigger(item: StackItem) -> void:
 	# pick: the line waits until it is named ([method _hold_trigger_targets];
 	# campaign 2026-12-01 — the log used to keep the guess).
 	if not item.target_held:
-		log_line("Trigger: %s" % item.description, item.card, "trigger", item.controller)
+		log_line("Trigger: %s" % _item_log(item), item.card, "trigger", item.controller)
 	_count_loop_step(item.controller)
 	# Its targets become the targets at the next priority moment, once a
 	# human seat has named them (see _flush_target_announcements).
@@ -17172,10 +17178,11 @@ func _push_trigger(item: StackItem) -> void:
 func _count_loop_step(seat: int) -> void:
 	_rec(self, &"loop_steps")
 	loop_steps += 1
+	_count_loop_tail(seat)
 	if loop_steps < LOOP_LIMIT or loop_stopped_by >= 0:
 		return
 	_rec(self, &"loop_stopped_by")
-	loop_stopped_by = maxi(seat, 0)
+	loop_stopped_by = _loop_owner(seat)
 	log_line("%s created an infinite loop — stopping at %d steps." % [
 		players[loop_stopped_by].player_name, LOOP_LIMIT], null, "loop_limit", loop_stopped_by)
 
@@ -17530,8 +17537,8 @@ func _hold_trigger_targets(actor := -1) -> bool:
 			if refs.size() < trig.target_min \
 					or (trig.target_slot_count() > 1 and slot_refs.is_empty()):
 				# Named without its provisional pick: nobody chose that.
-				log_line("Trigger: %s — %s — no legal target, removed (CR 603.3d)"
-					% [item.card.data.card_name, trig.text])
+				log_line(_log_own_name("Trigger: %s — %s — no legal target, removed (CR 603.3d)"
+					% [item.card.data.card_name, trig.text], item.card))
 				_rec(self, &"stack")
 				stack.erase(item)
 				item.target_held = false
@@ -17573,7 +17580,7 @@ func _hold_trigger_targets(actor := -1) -> bool:
 	# ([method _push_trigger] held it back) names them.
 	for item in held:
 		if item.target_held and stack.has(item):
-			log_line("Trigger: %s" % item.description, item.card, "trigger", item.controller)
+			log_line("Trigger: %s" % _item_log(item), item.card, "trigger", item.controller)
 		item.target_held = false
 	return false
 
@@ -17861,7 +17868,10 @@ func _redact_names(msg: String) -> Dictionary:
 				var real: String = inst.data.card_name
 				if real.is_empty() or not text.contains(real):
 					continue
-				text = text.replace(real, FACE_DOWN_NAME)
+				var redacted := _replace_outside_seat_names(text, real, FACE_DOWN_NAME)
+				if redacted == text:
+					continue   # only inside a seat's name (rengine-4)
+				text = redacted
 				seat = MtgGame._log_secret_of(seat, inst.controller_id)
 	return {"text": text, "seat": seat}
 
@@ -17924,6 +17934,7 @@ func _log_words(msg: String, redact := true) -> Dictionary:
 		var mark := msg.find(_LOG_MARK, at)
 		var end := msg.find(_LOG_MARK_END, mark) if mark >= 0 else -1
 		var text := msg.substr(at) if end < 0 else msg.substr(at, mark - at)
+		text = MtgGame._without_marks(text)   # a stray mark character (rengine-4)
 		if not text.is_empty():
 			full += text
 			if redact:
@@ -17936,6 +17947,9 @@ func _log_words(msg: String, redact := true) -> Dictionary:
 			break
 		var body := msg.substr(mark + 1, end - mark - 1)
 		var cut := body.find(_LOG_MARK_NAME)
+		if not MtgGame._is_mark_id(body.left(cut) if cut >= 0 else body):
+			at = mark + 1   # no mark: its first character was text (rengine-4)
+			continue
 		var inst := find_instance(int(body.left(cut) if cut >= 0 else body))
 		if inst != null and inst.face_down and inst.data != null:
 			full += inst.data.card_name
@@ -17988,6 +18002,130 @@ func _reveal_unmasked(inst: CardInstance) -> void:
 ## ([method _reveal_unmasked]).
 const FACE_DOWN_REVEALED := "A face-down creature is revealed"
 # --- end bug campaign 2026-12-16 (xface) ---
+
+
+# --- robustness campaign 2026-12-16 (yengine) ---
+## A stack object's own line ([member StackItem.description]) with ITS
+## card named by the object ([method log_name]): "P0 casts X", "P0
+## activates X: …", "Trigger: X — …", "Resolving: …", "… is countered".
+## The description names its card by text, so the text redaction renamed
+## an open card that shares its name with the other seat's masked one —
+## to its own controller too (rengine-2). The description itself is kept as
+## it is (the Spell Chain reads it); a mark reads back as the same name.
+func _item_log(item: StackItem) -> String:
+	return _log_own_name(item.description, item.card)
+
+
+## [param text] with [param card]'s name marked as [param card] wherever it
+## stands outside a seat's name ([method _replace_outside_seat_names]).
+func _log_own_name(text: String, card: CardInstance) -> String:
+	if card == null or card.data == null:
+		return text
+	var own: String = card.data.card_name
+	if own.is_empty() or not text.contains(own):
+		return text
+	return _replace_outside_seat_names(text, own, log_name(card))
+
+
+## [param text] with every [param word] replaced by [param replacement], but one
+## that lies inside a seat's name: a seat called "Craw Wurm Fan" keeps its
+## name in a line where a masked Craw Wurm's is redacted (rengine-4). Only a
+## seat name that holds the whole of [param word] shields it, so a seat
+## called "Wurm" or "a" never keeps a hidden name in the open.
+func _replace_outside_seat_names(text: String, word: String, replacement: String) -> String:
+	if word.is_empty():
+		return text
+	var spans: Array[Vector2i] = []
+	for p in players:
+		var seat_name: String = p.player_name
+		if seat_name.length() < word.length() or not seat_name.contains(word):
+			continue
+		var found := text.find(seat_name)
+		while found >= 0:
+			spans.append(Vector2i(found, found + seat_name.length()))
+			found = text.find(seat_name, found + 1)
+	if spans.is_empty():
+		return text.replace(word, replacement)
+	var out := ""
+	var from := 0
+	var at := text.find(word)
+	while at >= 0:
+		var inside := false
+		for span in spans:
+			if span.x <= at and at + word.length() <= span.y:
+				inside = true
+				break
+		if not inside:
+			out += text.substr(from, at - from) + replacement
+			from = at + word.length()
+		at = text.find(word, at + word.length())
+	return out + text.substr(from)
+
+
+## A seat's name without control characters (a tab becomes a space): the
+## log's card-id marks are U+0001–U+0003, and a name holding them — a
+## hand-edited setting, the Deck Lab's `--names` — swallowed text, was read
+## as a card's mark, and printed an engine error (rengine-4). The adventure
+## cleans its hero's name the same way (`AdventureSetup.clean_name`).
+static func clean_seat_name(text: String) -> String:
+	var kept := ""
+	for i in text.length():
+		var code := text.unicode_at(i)
+		if code < 32 or code == 127 or (code >= 0x80 and code <= 0x9f):
+			kept += " " if code == 9 else ""
+			continue
+		kept += text[i]
+	return kept
+
+
+## [param text] with no stray mark character: a mark that was no mark.
+static func _without_marks(text: String) -> String:
+	if not (text.contains(_LOG_MARK) or text.contains(_LOG_MARK_NAME) or text.contains(_LOG_MARK_END)):
+		return text
+	return text.replace(_LOG_MARK, "").replace(_LOG_MARK_NAME, "").replace(_LOG_MARK_END, "")
+
+
+## Is [param id] what [method log_name] writes for an instance — digits
+## only, short enough to be a whole number (an id past 64 bits printed an
+## engine error)?
+static func _is_mark_id(id: String) -> bool:
+	if id.is_empty() or id.length() > 18:
+		return false
+	for i in id.length():
+		var code := id.unicode_at(i)
+		if code < 48 or code > 57:
+			return false
+	return true
+
+
+## THE LOOP LIMIT names the seat WHOSE loop it is (rengine-3): every step
+## counts, whoever's it is, so a player's loop was blamed on the other seat
+## whenever that seat's trigger (a Soul Warden's on each Sliver) happened to
+## be the thousandth step. Only the last [constant LOOP_TAIL] steps before
+## the limit are counted by seat — the loop itself, whatever came before it
+## in the step — so ordinary play writes nothing new (a cast's forecast
+## reads the journal, `SpellTiming._journal_changed`, and a mana take-back
+## leaves `loop_steps` alone).
+const LOOP_TAIL := 100
+
+
+func _count_loop_tail(seat: int) -> void:
+	if loop_stopped_by >= 0 or loop_steps <= LOOP_LIMIT - LOOP_TAIL:
+		return
+	var at := clampi(seat, 0, loop_tail_steps.size() - 1)
+	_rec(self, &"loop_tail_steps")
+	loop_tail_steps[at] += 1
+
+
+## The seat with the most steps in the tail; on a tie, [param seat], the
+## seat of the [constant LOOP_LIMIT]th step.
+func _loop_owner(seat: int) -> int:
+	var best := clampi(seat, 0, loop_tail_steps.size() - 1)
+	for i in loop_tail_steps.size():
+		if loop_tail_steps[i] > loop_tail_steps[best]:
+			best = i
+	return best
+# --- end robustness campaign 2026-12-16 (yengine) ---
 
 
 ## The seat whose name opens [param msg], or -1. The longer name is tried
@@ -19653,6 +19791,7 @@ func _enter_step(index: int) -> void:
 	# THE LOOP LIMIT counts per step: a new step starts clean.
 	loop_steps = 0
 	loop_stopped_by = -1
+	loop_tail_steps = [0, 0]
 	# "The first card they draw in each of their draw steps" counts per
 	# STEP, so the counter resets on every boundary (CR 614 context).
 	for seat in players:
@@ -22055,7 +22194,7 @@ func put_exiled_spell_on_stack(card: CardInstance, snapshot: Dictionary) -> Stac
 	_next_stack_id += 1
 	stack.append(item)
 	_queue_target_announcement(item)
-	log_line(item.description, card)
+	log_line(_item_log(item), card)
 	if not card.data.stack_static_abilities.is_empty():
 		recalculate()   # its statics function on the stack (CR 611.3)
 	_emit_state()

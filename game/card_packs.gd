@@ -83,6 +83,7 @@ func _ready() -> void:
 	# Only while a Rescan's checks run beside the window ([method
 	# rescan_in_background]).
 	set_process(false)
+	sweep_incoming()
 	discover()
 	_configure_registry()
 	# The pool compiles on a thread from here (2026-09-30): the title
@@ -1075,6 +1076,7 @@ func add_pack(source: String, folder := "") -> Dictionary:
 		refusal = STILL_ADDING
 	var result := {"ok": false, "id": "", "message": refusal}
 	if refusal == "":
+		sweep_incoming()
 		var job := _add_job(source, folder if folder != "" else ensure_folder())
 		result = job.result
 		if not job.done:
@@ -1321,6 +1323,36 @@ func _cancel_add() -> void:
 		DirAccess.remove_absolute(job.staged)
 
 # --- end campaign 2026-12-02 (packs) ---
+
+
+## A CHECK COPY A KILLED ADD LEFT IS CLEARED (robustness campaign
+## 2026-12-16, rsave-4): a game killed, crashed or cut from power while
+## [method _add_work] copied or read a pack left its whole copy (up to
+## 250 MB) in [const INCOMING] for good. At each start ([method _ready])
+## and each `Add pack...` ([method add_pack]), the folder's plain files
+## last written [constant INCOMING_STALE_SECONDS] or more before [param
+## now] (the clock's time when negative) are removed — the folder holds
+## nothing but the adds' copies; a younger one may be another running
+## game's add, and stays. Folders and links in it are never touched.
+## How many went.
+const INCOMING_STALE_SECONDS := 60 * 60
+
+static func sweep_incoming(now := -1.0) -> int:
+	var folder := ProjectSettings.globalize_path(INCOMING)
+	var dir := DirAccess.open(folder)
+	if dir == null:
+		return 0
+	if now < 0.0:
+		now = Time.get_unix_time_from_system()
+	var removed := 0
+	for name in dir.get_files():
+		if dir.is_link(name):
+			continue
+		var at := folder.path_join(name)
+		var written := FileAccess.get_modified_time(at)
+		if written > 0 and now - written >= INCOMING_STALE_SECONDS and DirAccess.remove_absolute(at) == OK:
+			removed += 1
+	return removed
 
 
 ## Available installed printings. Earlier packs expose their supplied

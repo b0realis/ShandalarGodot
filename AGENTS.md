@@ -158,7 +158,9 @@ Files in `--out` after exit 0: `report.txt` (= stdout), **`results.json`**,
 adds `standings.csv` and `top.txt`; a sweep writes `report.txt`,
 **`sweep.json`**, `sweep.csv`, `games.csv`, `run.json` instead; with
 `--record`, a `records/` folder of game logs; with `--export-decisions
-DIR`, one `.jsonl` file of decision records a game in DIR; with `--cards`,
+DIR`, one `.jsonl` file of decision records a game in DIR (each written
+whole or not at all; one that cannot be written is said on stderr, the
+run exits 1 and `--resume` plays that game again — 2026-12-16); with `--cards`,
 `cards.csv` (and six more columns in a sweep's `games.csv`).
 
 `results.json`: `mode`, `games_per_matchup`, `seed`, `profile_a`,
@@ -258,7 +260,9 @@ which change how the run prints, not what it plays, and never enter the
 recorded `argv` (2026-10-03), and `--procs N` / `--jobs N`, which change
 only how fast (2026-12-16);
 a folder without `run.json`, a `run.json` another tool wrote, or a run
-that finished (`exit` not null) is refused with `kind: "resume"` and
+that finished (`exit` not null — unless it ended exit 1 with its
+checkpoint kept, a report that could not be written: that run is
+finished from the checkpoint, 2026-12-16) is refused with `kind: "resume"` and
 `path` (and `run_exit` for the finished one). Works for every mode —
 a tournament's field × gauntlet is one flat game list, so a three-hour
 run that died in its third hour loses only the game it was on. Since
@@ -287,6 +291,7 @@ the one file to read first:
 | `files[]` | what was written (the Lab); AutoDeck: `files{decks,manifest,list}` |
 | `control_pass` | a sweep: whether the control pair replayed game for game |
 | `resumed` | `{from, reused, played, in_play[], sources_changed}` — only on a run finished by `--resume`; `in_play` = the games that started and never landed (`{arm, pair, seed, what, replay}`, `replay` the line that plays one alone), `sources_changed` = finished on other sources than it started on (2026-12-16) |
+| `turn_search` | `{searched, cut, blown}` — the Wizard's turn searches this run: decisions searched, searches cut off by the work cap, stopped by the emergency clock (2026-12-16) |
 | `sources`, `sources_changed[]` | the digest of the scripts the run compiled (every run), and the paths that changed on disk while it played — only when one did; the games are the start's sources and the exit code is unchanged (2026-12-16, `DeckLab/lab_sources.gd`) |
 | **`next`** | `{why, argv[]}` — the run that would settle what this one left open — or `null` |
 
@@ -551,7 +556,9 @@ environment variable, off the command line — the MCP server's
 Browser's discovery) for an OPEN host advertising a table of that name
 and joins with the invitation its advert carries (an invitation-only
 host's table is refused by name — `kind: "table"` — paste its
-invitation). `--deck` is the deck this seat brings, `--name` its
+invitation; since 2026-12-16 hosts of another SGManalink version seen
+while searching are named in the error and listed in `detail.others` —
+`address`, `port`, `name`, `protocol`, `game`). `--deck` is the deck this seat brings, `--name` its
 nickname (`Agent`), `--wait` (300 s) how long to wait for an open
 table, `--log FILE` where the journal this seat saw — every line of the
 game as the table told it — is written at the end. The referee joins
@@ -569,7 +576,13 @@ other seat is away (the host keeps an absent seat five minutes and
 refuses every game action meanwhile), the referee waits; an answer sent
 meanwhile is held and sent again once the table is whole — never a
 `refused` line, never counted. `offline` ends the duel only when the
-client stops retrying or the wait outlasts the host's grace.
+client stops retrying or the wait outlasts the host's grace. A duel that
+ends while the program decides (the person concedes, quits or closes the
+game) ends `concluded` with its winner at the program's next answer —
+never a `refused` line, never counted; and a host's last word (another
+version, build, packs or rules at the hello, a stale invitation, the
+host closing its tables) ends every wait at once with the host's words,
+not after `--wait` (2026-12-16).
 
 **A hosted table** (`--host NAME`, 2026-10-03): the referee runs the
 game's own LAN host in-process, opens one table of that name with this

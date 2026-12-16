@@ -960,7 +960,7 @@ func _new_game() -> void:
 		return
 	if MpnArchive.allowed():
 		_public_archive = MpnArchive.new()
-		_public_archive.failed.connect(_report)
+		_public_archive.failed.connect(_on_record_failed)
 		# The players' own names: a private hotseat's seats read "(below)".
 		var metadata := MpnArchive.metadata(game, "local", config.record_match, config.record_game,
 			config.player_names)
@@ -1392,9 +1392,28 @@ var _death_count_hurried := false
 func _input(event: InputEvent) -> void:
 	if not _death_counting:
 		return
+	if _finger_during_count(event):
+		return
 	if (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT) \
 			or (event is InputEventScreenTouch and event.pressed):
 		_death_count_hurried = true
+
+
+## ONE TAP, ONE THING (the robustness campaign of 2026-12-16, rduel-3).
+## With the touch layer active ([TouchControls]) a finger is the layer's,
+## which clicks on the lift: a tap that hurried the count clicked again on
+## the lift, by then on the End of Duel window opened under the finger — its
+## OK pressed before the verdict was read. So the raw touch that hurries the
+## count is taken here (the layer starts no tap and clicks nothing), and
+## Godot's mouse copy of it is left to the layer. True when [param event]
+## was a finger's, dealt with.
+func _finger_during_count(event: InputEvent) -> bool:
+	if not ManaBurnWindow.touch_layer_owns(self, event):
+		return false
+	if event is InputEventScreenTouch and event.pressed:
+		_death_count_hurried = true
+		get_viewport().set_input_as_handled()
+	return true
 
 
 ## One frame of the count. Writes the numeral directly rather than calling
@@ -1815,6 +1834,22 @@ func _report(err: String) -> void:
 func _set_prompt(text: String) -> void:
 	_prompt_label.text = _hotseat_prompt(text)
 	_clear_warning_ink()
+
+
+## THE GAME RECORD'S FAILURE, SAID ON THE MAIN THREAD (the robustness
+## campaign of 2026-12-16, rthreads-3 / rsave-1). The record is written
+## where the game's signals are raised — on the computer's own thread while
+## it decides ([ThinkGate]) — and so its failure was said there, the bar's
+## label, ink and timer touched off the main thread. It is kept for the main
+## thread as the screen's other handlers are. A failure as the screen
+## closes (the record's last line, [method _exit_tree]) is said to nobody:
+## the bar has already left the tree.
+func _on_record_failed(message: String) -> void:
+	if ThinkGate.hold(_on_record_failed.bind(message)):
+		return
+	if not is_inside_tree() or _prompt_label == null or not _prompt_label.is_inside_tree():
+		return
+	_report(message)
 
 
 # --- campaign 2026-10-12 f-duel: the bar's notes (b6-9) ---
@@ -6219,8 +6254,6 @@ func _on_escape() -> void:
 		if badge != null and badge.details_open():
 			badge.close_details()
 			return
-	if _try_out != null and _try_out.close_window():   # 2026-12-15b: Esc is its Cancel
-		return
 	# THE TWO BARE DIALOGS FIRST, because they are the last thing opened
 	# and stand over everything else: `Give up this duel?` ([method
 	# _ask_to_concede]) and `Duel Options...`. Neither had a rung here,
@@ -6253,6 +6286,11 @@ func _on_escape() -> void:
 	# The look's window is a bare dialog too, with one button: OK.
 	if reveal_window_open():
 		_close_reveal_window()
+		return
+	# The Try out windows: Esc is their Cancel (2026-12-15b) — under the bare
+	# windows above, which open over them (Pause › Concede duel, the strip's
+	# options button; the robustness campaign of 2026-12-16, rduel-2).
+	if _try_out != null and _try_out.close_window():
 		return
 	if _choice_overlay != null:
 		if _choice_withdrawable():
@@ -7278,6 +7316,9 @@ func _build_choice_overlay(choice: PlayerChoice) -> void:
 		search = LineEdit.new()
 		search.name = "ChoiceSearch"
 		search.placeholder_text = "Search by name"
+		# A paste is held to the longest name the game knows (the robustness
+		# campaign of 2026-12-16, rshell-1), as the barred cards' box is.
+		search.max_length = Handicaps.NAME_MOST
 		search.custom_minimum_size = Vector2(235, 0)
 		lines.add_child(search)
 		lines.move_child(search, scroll.get_index())
@@ -7360,13 +7401,17 @@ static func choice_line_matches(key: String, typed: String) -> bool:
 func _filter_choice_lines(typed: String, dialog: Control, scroll: ScrollContainer,
 		walk: Array, keys: Array[String]) -> void:
 	var shown: Array = []
+	# Folded ONCE a change, not once a line (the robustness campaign of
+	# 2026-12-16, rshell-1): a pasted deck list froze every key for seconds.
+	# The test is [method choice_line_matches]' own.
+	var want := CardRegistry.name_key(typed)
 	for line in walk:
 		if not is_instance_valid(line):
 			continue
 		if (line as Control).has_meta(CHOICE_INDEX_META):
 			var index := int((line as Control).get_meta(CHOICE_INDEX_META))
 			(line as Control).visible = index < keys.size() \
-				and choice_line_matches(keys[index], typed)
+				and (want == "" or keys[index].contains(want))
 		if (line as Control).visible:
 			shown.append(line)
 	OriginalDialog.walk_lines(dialog, shown)

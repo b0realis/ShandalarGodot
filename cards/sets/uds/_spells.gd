@@ -149,6 +149,9 @@ class SameName:
 			said := "") -> void:
 		var label := s.data.card_name
 		var p := g.players[victim]
+		if named.is_empty():
+			SameName._nameless(g, pid, victim, label)
+			return
 		# [param said]: the name as MtgGame.log_name read it off the object
 		# before it went, so a face-down namesake on the table leaves the
 		# log's line be (bug campaign 2026-12-16, xface).
@@ -178,6 +181,22 @@ class SameName:
 			g.exile_library_card(card)
 		g.shuffle_library(victim)
 
+	## A FACE-DOWN creature has no name (CR 708.2), so no card shares it —
+	## Mask of the Mimic's rule (sth/_costs.gd MimicSearch; robustness
+	## campaign 2026-12-16, rengine-1): Eradicate on an Illusionary Mask
+	## creature exiled every copy of the hidden card. The search still
+	## happens and finds nothing: the searcher looks at the hand it
+	## searches, nothing is asked, and that player shuffles.
+	static func _nameless(g: MtgGame, pid: int, victim: int, label: String) -> void:
+		var p := g.players[victim]
+		g.log_line("%s searches %s's graveyard, hand, and library (%s): a face-down creature has no name, so no card can be found" % [
+			U.who(g, pid), U.who(g, victim), label])
+		if victim != pid and not p.hand.is_empty():
+			var seen := U.names(p.hand)
+			seen.sort()
+			g.reveal_information(pid, "%s — %s's hand (searched)" % [label, U.who(g, victim)], seen)
+		g.shuffle_library(victim)
+
 	## The copies the searcher finds in one hidden zone: a count (0 = fail
 	## to find), nothing asked when there is none.
 	static func _found(g: MtgGame, pid: int, copies: Array[CardInstance], take: bool,
@@ -202,7 +221,7 @@ class SameNameExile extends ExileEffect:
 		if not g.is_present(i):
 			return
 		var victim := i.controller_id
-		var named := i.data.card_name
+		var named := "" if i.face_down else i.data.card_name   # no name (CR 708.2)
 		var said := g.log_name(i)
 		g.exile_permanent(i)
 		SameName.search(g, s, pid, victim, named, said)

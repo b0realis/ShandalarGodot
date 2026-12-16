@@ -1582,7 +1582,7 @@ const SEAT_NAME_MAX := 32
 ## emptied — a blank name reached the duel as " casts …" and "'s turn".
 ## A remembered name from an older build is capped the same way.
 func _seat_name(pid: int) -> String:
-	var typed := _name_edits[pid].text.strip_edges()
+	var typed := MtgGame.clean_seat_name(_name_edits[pid].text).strip_edges()   # no control characters (rengine-4)
 	if typed == "":
 		return _default_name(pid, _mode)
 	return typed.left(SEAT_NAME_MAX).strip_edges()
@@ -1741,7 +1741,7 @@ static func _seat_is_ai(pid: int, mode: int) -> bool:
 ## used to seat you as "You", which no other mode does, and every line the
 ## engine writes in the third person read "You wins!", "You gains 3 life".
 static func your_name() -> String:
-	var typed := str(_remembered("name_0", "")).strip_edges().left(SEAT_NAME_MAX).strip_edges()
+	var typed := MtgGame.clean_seat_name(str(_remembered("name_0", ""))).strip_edges().left(SEAT_NAME_MAX).strip_edges()
 	if typed == "" or _is_auto_name(typed):
 		return "Player 1"
 	return typed
@@ -1885,7 +1885,7 @@ func _restore_choices() -> void:
 		# After `_apply_mode`, which writes the seat's default name; a
 		# stored name is the player's, whether typed or the default they
 		# played under, and it stands.
-		var name_text := str(_remembered("name_%d" % pid, "")).strip_edges()
+		var name_text := MtgGame.clean_seat_name(str(_remembered("name_%d" % pid, ""))).strip_edges()
 		if name_text != "":
 			_name_edits[pid].text = name_text
 		# A SpinBox clamps for us; the difficulty list does not.

@@ -502,11 +502,13 @@ static func _own_nontoken_creature_died(_g: MtgGame, s: CardInstance, e: GameEve
 ## "That creature"'s name as it last existed on the battlefield (CR 608.2h),
 ## read as the trigger is put on the stack: a dead Clone that copied
 ## Grizzly Bears is a card named Clone again by the time the ability
-## resolves (CR 707.2), but it died as "Grizzly Bears".
+## resolves (CR 707.2), but it died as "Grizzly Bears". A creature that
+## died FACE DOWN had no name (CR 708.2; robustness campaign 2026-12-16,
+## rengine-1): "" — its card lies face up in the graveyard by then.
 static func _dead_name_context(g: MtgGame, s: CardInstance, e: GameEvent) -> Dictionary:
 	var ctx := F._source_context(g, s, e)
 	var dead: CardInstance = e.data.get("instance")
-	if dead != null: ctx["name"] = dead.data.card_name
+	if dead != null: ctx["name"] = "" if bool(e.data.get("face_down", false)) else dead.data.card_name
 	return ctx
 
 
@@ -516,6 +518,9 @@ static func _remembrance(g: MtgGame, s: CardInstance, e: GameEvent) -> void:
 	var dead: CardInstance = e.data.get("instance")
 	if dead == null: return
 	var card_name := String(g.trigger_context(s).get("name", dead.data.card_name))
+	if card_name.is_empty():
+		g.log_line("Remembrance: a face-down creature has no name, so no card can be found")
+		return
 	var pid := you(g, s)
 	if not g.agents[pid].choose_yes_no(g, pid,
 			"Remembrance: search your library for a card named %s?" % card_name, true):

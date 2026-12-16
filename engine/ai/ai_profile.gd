@@ -2215,7 +2215,7 @@ var combo_search_nodes := 0
 ## by the position it ends in (plus, in the first main phase, the attack the
 ## combat study finds there); the move whose line ends best is made. One node
 ## is one engine action with the stack settled behind it. A count, never a
-## clock (a fuse abandons a pathological search). 0 is off: the ranking's own
+## clock (a work cap abandons a search on a board too wide to search; robustness campaign 2026-12-16). 0 is off: the ranking's own
 ## pick, exactly as before. In the first main phase it also tries the removal
 ## instant the ranking holds for their turn on the creatures that could block,
 ## credited back what the instant does on its own, so it is cast now only for

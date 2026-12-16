@@ -1031,8 +1031,9 @@ static func _mark(m: SgPracticeMatch, state: Dictionary) -> Array:
 ## not be applied. [param fresh] builds the seat's current view, [param
 ## apply] applies an action and returns the refusal, [param tick] keeps
 ## a table alive while the program thinks. [param stop], when given, is
-## asked after a refusal: a reason ("offline": the table is gone for good)
-## ends the duel there, uncounted and unasked again.
+## asked after a refusal: a reason ("offline": the table is gone for good;
+## "concluded": the answer met a duel that had ended meanwhile) ends the
+## duel there, uncounted and unasked again.
 func _ask(seat: int, mode: String, fresh: Callable, apply: Callable, tick: Callable,
 		stop: Callable = Callable()) -> String:
 	decisions += 1
@@ -1572,7 +1573,7 @@ func _join(opts: Dictionary, packs: Variant) -> int:
 		discovery.free()
 		if found.has("error"):
 			return _refuse(2, found.error, {"kind": "table", "flag": "--table", "table": opts.table,
-				"seen": found.get("seen", [])})
+				"seen": found.get("seen", [])}.merged({"others": found.others} if found.has("others") else {}))
 		invitation = String(found.invitation)
 	var client: Node = load("res://game/sgmanalink/local_client.gd").new()
 	var opened: Error
@@ -1705,8 +1706,10 @@ func _find_table(name: String, wait: int, discovery: Object) -> Dictionary:
 	var seen := {}
 	var invitation_only := false
 	var full := false
+	var others := {}
 	while true:
 		discovery.pump()
+		_note_others(discovery, others)
 		for key in discovery.hosts:
 			var advert: Dictionary = discovery.hosts[key].get("host", {})
 			for table in advert.get("tables", []):
@@ -1731,8 +1734,11 @@ func _find_table(name: String, wait: int, discovery: Object) -> Dictionary:
 		return {"error": "the table '%s' is hosted with an invitation — paste it with --join" % name, "seen": names}
 	if full:
 		return {"error": "the table '%s' has no free seat — waited %d s" % [name, wait], "seen": names}
-	return {"error": "no open table called '%s' on the LAN — waited %d s%s" % [name, wait,
-		"" if names.is_empty() else ", saw: " + ", ".join(PackedStringArray(names))], "seen": names}
+	var missing := {"error": "no open table called '%s' on the LAN — waited %d s%s%s" % [name, wait,
+		"" if names.is_empty() else ", saw: " + ", ".join(PackedStringArray(names)), _other_versions(others)], "seen": names}
+	if not others.is_empty():
+		missing["others"] = others.values()
+	return missing
 
 
 ## Plays the joined — or, with [param hosting], the hosted — table to
@@ -1766,6 +1772,8 @@ func _referee_table(client: Object, deck: Dictionary, opts: Dictionary, packs: V
 		while not condition.call():
 			if Time.get_ticks_msec() > deadline:
 				return "%s — waited %d s (%s)" % [what, int(opts.wait), String(client.status)]
+			if _given_up(client):
+				return "%s — %s" % [what, String(client.status)]
 			tick.call()
 		return ""
 	var send := func(action: Dictionary) -> String:
@@ -1954,7 +1962,7 @@ func _referee_table(client: Object, deck: Dictionary, opts: Dictionary, packs: V
 		acted_revision = int(client.state.room.revision)
 		reason = _ask(seat, String(view.mode),
 			func() -> Dictionary: return client.state.room.get("game", {}),
-			act, tick, func() -> String: return "offline" if bool(lost.offline) else "")
+			act, tick, func() -> String: return "offline" if bool(lost.offline) else _table_concluded(client))
 	if reason in ["eof", "idle", "refusals", "limit", "decisions"] and String(client.state.room.get("game", {}).get("mode", "")) != "finished":
 		send.call({"op": "concede"})
 		until.call(func() -> bool: return String(client.state.room.get("game", {}).get("mode", "")) == "finished", "the concession never landed")
@@ -1971,3 +1979,58 @@ func _referee_table(client: Object, deck: Dictionary, opts: Dictionary, packs: V
 		"turns": int(final.get("turn", 0)), "reason": reason, "life": life,
 		"names": Array(room.names), "seat": seat, "table": {"id": room.id, "name": room.name},
 		"journal": journal}
+
+
+## THE HOST'S LAST WORD IS HEARD WHEN IT IS SAID (robustness campaign
+## 2026-12-16, rlan-3): a client offline with no retry under way has
+## stopped for good — the host refused this build, version, packs or rules
+## at the hello, the invitation went stale, the host closed its tables with
+## an answer on the wire. Every wait used to run its whole `--wait` (300 s)
+## before the reason the client already held was told. A stand-in client
+## without `connecting()` never stops.
+static func _given_up(client: Object) -> bool:
+	return not bool(client.online) and client.has_method("connecting") and not bool(client.connecting())
+
+
+## "concluded" when the table's duel is over, else "" — asked after a
+## refusal (robustness campaign 2026-12-16, rlan-2). The person conceded,
+## quit or closed the game while the program thought: its answer met a
+## finished duel and was refused ("Wait for your decision."), and the same
+## decision was asked again until twenty refusals ended the duel as
+## `refusals`, the winner the program after all. A refusal at a finished
+## table is not the program's: the duel concluded.
+static func _table_concluded(client: Object) -> String:
+	var duel: Dictionary = client.state.room.get("game", {})
+	return "concluded" if String(duel.get("mode", "")) == "finished" else ""
+
+
+## Another protocol version's listings [param discovery] holds now, kept
+## in [param into] by key: the real discovery forgets them when it stops.
+static func _note_others(discovery: Object, into: Dictionary) -> void:
+	var others: Variant = discovery.get("others")
+	if not others is Dictionary:
+		return
+	for key in others:
+		var listing: Variant = others[key].get("host") if others[key] is Dictionary else null
+		if listing is Dictionary:
+			into[key] = listing
+
+
+## The words for hosts of another version seen while a table by name was
+## looked for (robustness campaign 2026-12-16, rlan-3): their adverts list
+## no tables this build can read, so `--table NAME` said "no open table"
+## with no word that a host of another version was there — the lobby's
+## browser names them. "" when none was seen.
+static func _other_versions(others: Dictionary) -> String:
+	if others.is_empty():
+		return ""
+	var keys := others.keys()
+	keys.sort()
+	var named := PackedStringArray()
+	for key in keys:
+		var listing: Dictionary = others[key]
+		var game := String(listing.get("game", ""))
+		named.append("%s (%sSGManalink protocol %d)" % [String(listing.get("name", "")),
+			"" if game == "" else "Shandalar %s, " % game, int(listing.get("protocol", 0))])
+	return "; hosts of another version (their tables cannot be joined from here): %s — this referee runs Shandalar %s, SGManalink protocol %d" % [
+		", ".join(named), LabConsole.version(), SgProtocol.VERSION]

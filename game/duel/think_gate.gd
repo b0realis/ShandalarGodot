@@ -41,6 +41,16 @@ static var _held: Array[Callable] = []
 ## decides for ([method settle]).
 static var _thread: Thread = null
 static var _screen: WeakRef = null
+## The frame a fence last played presses again in, and the last frame that
+## replay may still arrive in ([method replays_before]); -1 before any.
+## Written and read on the main thread only.
+static var _replay_from := -1
+static var _replay_until := -1
+
+## How many frames a replay takes to arrive whole: the kept events are
+## parsed again at the next frame's start, and the pad and touch layers
+## make their clicks of them in that frame's process.
+const REPLAY_FRAMES := 2
 
 
 ## Is this the main thread?
@@ -118,6 +128,25 @@ static func settle() -> void:
 		flush()
 
 
+## A PRESS MADE WHILE THE COMPUTER THOUGHT IS NOT A LATER WINDOW'S (the
+## robustness campaign of 2026-12-16, rduel's note). The fence plays its
+## presses again only after the decision's own signals were handled — and
+## those may have opened a window that takes the next press for itself (the
+## 1997 Mana Burn! window, a card's coin window). Such a press was made
+## before the window was there and is not its own. True while a replay is
+## arriving and the window asking opened in [param opened_frame] — in the
+## frame the decision ended or after it, so not seen when the press was
+## made.
+static func replays_before(opened_frame: int) -> bool:
+	return opened_frame >= _replay_from and Engine.get_process_frames() <= _replay_until
+
+
+## A fence has just played presses again ([method Fence.release]).
+static func note_replay() -> void:
+	_replay_from = Engine.get_process_frames()
+	_replay_until = _replay_from + REPLAY_FRAMES
+
+
 ## Is a decision's thread started and not yet taken back?
 static func busy() -> bool:
 	return _thread != null
@@ -161,10 +190,17 @@ class Fence extends Node:
 		if is_inside_tree():
 			get_parent().remove_child(self)
 		if replay:
+			# Copies (the robustness campaign of 2026-12-16, rthreads-4):
+			# Input has parsed these very objects, maybe in this frame, and
+			# Godot calls a second parse of one object in one frame unsafe.
 			if _last_move != null:
-				Input.parse_input_event(_last_move)
+				Input.parse_input_event(_last_move.duplicate() as InputEvent)
+			var pressed := false
 			for event in _kept:
-				Input.parse_input_event(event)
+				Input.parse_input_event(event.duplicate() as InputEvent)
+				pressed = pressed or event.is_pressed()
+			if pressed:
+				ThinkGate.note_replay()
 		_kept.clear()
 		_last_move = null
 		queue_free()

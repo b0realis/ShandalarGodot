@@ -1371,6 +1371,7 @@ func _main(argv: PackedStringArray) -> int:
 	if not elo_lines.is_empty():
 		report.append("")
 		report.append_array(elo_lines)
+	report.append_array(_search_report())
 	report.append_array(_sources_report())
 	var report_text := "\n".join(report)
 	print("\n" + report_text)
@@ -1419,6 +1420,7 @@ func _main(argv: PackedStringArray) -> int:
 		results_json["decisions"] = {"dir": String(opts.export_decisions),
 			"files": census["files"], "bytes": census["bytes"], "format": DecisionExport.FORMAT,
 			"version": DecisionExport.VERSION}
+		wrote_all = _exports_written(out_dir) and wrote_all
 	wrote_all = _write(out_dir + "/results.json",
 		JSON.stringify(results_json, "  ") + "\n") and wrote_all
 	wrote_all = _write(out_dir + "/matchups.csv", "\n".join(csv) + "\n") and wrote_all
@@ -1477,6 +1479,7 @@ func _main(argv: PackedStringArray) -> int:
 	var run := {"mode": mode, "seed": int(opts.seed), "elapsed_seconds": elapsed,
 		"files": Array(chart_names),
 		"next": _next_step(mode, opts, out_dir, per_pair_stats)}
+	_note_search(run)
 	if not wrote_all:
 		printerr("deck_lab: not every file of %s was written (see above); the run is not a result" % out_dir)
 		_run_json(out_dir, 1, run)
@@ -1616,7 +1619,7 @@ func _resume(dir: String) -> int:
 			or String((run as Dictionary).get("tool", "")) != "deck_lab":
 		return _refuse(2, "'%s' is not a %s the Deck Lab wrote" % [run_path, RUN_JSON],
 			{"kind": "resume", "path": dir, "flag": "--resume"})
-	if run.get("exit") != null:
+	if run.get("exit") != null and not resumable_failure(run, absolute.path_join(CHECKPOINT)):
 		return _refuse(2, "the run in '%s' finished (exit %d) — nothing to resume; its line is in %s"
 			% [dir, int(run.exit), RUN_JSON],
 			{"kind": "resume", "path": dir, "flag": "--resume", "run_exit": int(run.exit)})
@@ -1633,6 +1636,21 @@ func _resume(dir: String) -> int:
 	_resume_sources = String(run.get("sources", ""))
 	_resume_in_play_keys = checkpoint_in_play(absolute.path_join(CHECKPOINT), _run_id)
 	return _main(argv)
+
+
+## A RUN THAT PLAYED AND COULD NOT WRITE ITS FILES (robustness campaign
+## 2026-12-16, rsave-2): it ended exit 1 — a report, the Elo ledger or a
+## decision record the disk refused, a worker that stopped — and its
+## checkpoint still holds games of its own run, because only exit 0 and
+## [constant EXIT_CONTROL_MOVED] remove it. A resume finishes it as it
+## finishes an interrupted run: the kept games are taken as played, the
+## rest are played, and every file is written again. A run that finished
+## has no checkpoint left, and one that kept none has nothing to resume.
+static func resumable_failure(run: Dictionary, checkpoint: String) -> bool:
+	var exit: Variant = run.get("exit")
+	if not (exit is int or exit is float) or int(exit) != 1:
+		return false
+	return not checkpoint_records(checkpoint, String(run.get("run_id", ""))).is_empty()
 
 
 ## A run started before the default became modern_mana_burn (0.50.16,
@@ -1705,7 +1723,7 @@ func _pending() -> PackedInt32Array:
 	var pending := PackedInt32Array()
 	for i in _tasks.size():
 		var key := task_key(_tasks[i])
-		if _reused.has(key):
+		if _reused.has(key) and not export_failed(_reused[key]):
 			_results[i] = _reused[key]
 			_land_cards(i)
 		else:
@@ -2876,6 +2894,7 @@ func _play_task(task: Dictionary) -> Dictionary:
 		if not record["stalled"] and not record["drawn"]:
 			won = 1 if record["a_won"] else 0
 		record["cards"] = [CardCensus.entry(won, duel["cards"], a_seat)]
+	note_duel(record, duel)
 	return record
 
 
@@ -2969,9 +2988,109 @@ func _play_duel(seat_decks: Array, seat_profiles: Array, duel_seed: int,
 		out["fingerprint"] = "\n".join(game.log_lines).md5_text()
 	if String(_duel_opts.get("record", "")) != "" and not context.is_empty():
 		_record_game(game, out, context)
-	if exporter != null:
-		exporter.finish(out, String(_duel_opts["export_dir"]), DecisionExport.file_stem(context))
+	if exporter != null \
+			and exporter.finish(out, String(_duel_opts["export_dir"]), DecisionExport.file_stem(context)) < 0:
+		out["export_failed"] = true
+	var search := search_counts([ai0, ai1])
+	if not search.is_empty():
+		out["search"] = search
 	return out
+
+
+## WHAT A DUEL ADDS TO ITS TASK'S RECORD beside the result (robustness
+## campaign 2026-12-16): the turn search's own count (`search`: decisions
+## searched, searches cut off by its work cap, emergency fuses blown —
+## summed over the seats and a match's duels; rthreads-1) and whether its
+## decision record could not be written (`export_failed`, rsave-3). A key
+## only when there is something to say, so a run without them keeps its
+## records' shape.
+static func note_duel(record: Dictionary, duel: Dictionary) -> void:
+	if bool(duel.get("export_failed", false)):
+		record["export_failed"] = true
+	var search: Dictionary = duel.get("search", {})
+	if search.is_empty():
+		return
+	var into: Dictionary = record.get("search", {"searched": 0, "cut": 0, "blown": 0})
+	for key in into:
+		into[key] = int(into[key]) + int(search.get(key, 0))
+	record["search"] = into
+
+
+## Was this record's decision record (--export-decisions) left unwritten?
+## A resume plays such a game again ([method _pending]).
+static func export_failed(record: Variant) -> bool:
+	return record is Dictionary and bool((record as Dictionary).get("export_failed", false))
+
+
+## The turn search's count on [param seats] (their [AiPlayer] metadata,
+## engine/ai/turn_search.gd `_count`), or `{}` when no seat searches.
+static func search_counts(seats: Array) -> Dictionary:
+	var out := {}
+	for seat in seats:
+		var ai: AiPlayer = seat
+		if ai == null or not ai.has_meta(AiPlayer.TURN_SEARCH.STATS):
+			continue
+		var stats: Dictionary = ai.get_meta(AiPlayer.TURN_SEARCH.STATS)
+		if out.is_empty():
+			out = {"searched": 0, "cut": 0, "blown": 0}
+		for key in out:
+			out[key] = int(out[key]) + int(stats.get(key, 0))
+	return out
+
+
+## The run's turn search, summed over its records — `{}` when no pilot
+## searched.
+func _search_totals() -> Dictionary:
+	var out := {}
+	for record in _results:
+		var search: Dictionary = record.get("search", {}) if record is Dictionary else {}
+		if search.is_empty():
+			continue
+		if out.is_empty():
+			out = {"searched": 0, "cut": 0, "blown": 0}
+		for key in out:
+			out[key] = int(out[key]) + int(search.get(key, 0))
+	return out
+
+
+## The turn search's count into run.json (`turn_search`), when a pilot
+## searched: the run about itself, beside its sources.
+func _note_search(run: Dictionary) -> void:
+	var search := _search_totals()
+	if not search.is_empty():
+		run["turn_search"] = search
+
+
+## THE TURN SEARCH IN THE REPORT (robustness campaign 2026-12-16,
+## rthreads-1): how many decisions it searched and how many searches its
+## work cap cut off (the heuristic played those) — so a sweep's moved
+## control or a changed result can be traced to it. Nothing when no pilot
+## searched.
+func _search_report() -> PackedStringArray:
+	var search := _search_totals()
+	if search.is_empty():
+		return PackedStringArray()
+	var line := "the turn search: %s decisions searched, %s searches cut off by its work cap" % [
+		LabConsole.commas(int(search.searched)), LabConsole.commas(int(search.cut))]
+	if int(search.blown) > 0:
+		line += ", %s stopped by its emergency clock" % LabConsole.commas(int(search.blown))
+	return PackedStringArray(["", line + "."])
+
+
+## THE DECISION RECORDS, CHECKED (robustness campaign 2026-12-16, rsave-3):
+## false, and said, when a game's record could not be written — the run is
+## then not a result (exit 1), and a `--resume` plays those games again.
+func _exports_written(out_dir: String) -> bool:
+	var failed := 0
+	for record in _results:
+		if export_failed(record):
+			failed += 1
+	if failed == 0:
+		return true
+	printerr("deck_lab: the decision records of %s game%s could not be written to %s; `DeckLab/deck_lab.sh --resume %s` plays %s again"
+		% [LabConsole.commas(failed), "" if failed == 1 else "s", String(_duel_opts.get("export_dir", "")),
+			out_dir, "it" if failed == 1 else "them"])
+	return false
 
 
 ## What a game's decision records say of it ([DecisionExport]): the
@@ -3285,6 +3404,7 @@ func _run_one_match(task: Dictionary) -> Dictionary:
 	var stalled := false
 	var fingerprints := PackedStringArray()
 	var card_entries: Array = []
+	var notes := {}
 	while not state.is_over():
 		var a_seat := 0 if a_on_play else 1
 		var seat_decks := [deck_cards[0], deck_cards[1]] if a_seat == 0 \
@@ -3296,6 +3416,7 @@ func _run_one_match(task: Dictionary) -> Dictionary:
 		watchers[1 - a_seat] = memories[1]
 		var duel := _play_duel(seat_decks, seat_profiles, seeder.randi() | 1,
 			watchers, _record_context(task, a_seat, duels + 1))
+		note_duel(notes, duel)
 		duels += 1
 		turns_total += int(duel["turns"])
 		if duel.has("fingerprint"):
@@ -3337,6 +3458,7 @@ func _run_one_match(task: Dictionary) -> Dictionary:
 	# between them shows in the next duel's log, so nothing is lost.
 	if not fingerprints.is_empty():
 		record["fingerprint"] = "+".join(fingerprints)
+	record.merge(notes)
 	if not card_entries.is_empty():
 		record["cards"] = card_entries
 	return record
@@ -5018,6 +5140,7 @@ func _run_sweep(opts: Dictionary, decks: Array[DeckList], pairs: Array,
 		report.append("")
 		report.append("the cards (--cards): %s holds each arm's table for both decks of every pair; games.csv holds each game's six cells."
 			% CardCensus.CSV_FILE)
+	report.append_array(_search_report())
 	report.append_array(_sources_report())
 	var report_text := "\n".join(report)
 	print("\n" + report_text)
@@ -5081,6 +5204,8 @@ func _run_sweep(opts: Dictionary, decks: Array[DeckList], pairs: Array,
 	var sweep_records := _records_json(opts)
 	if not sweep_records.is_empty():
 		sweep_json["records"] = sweep_records
+	if _duel_opts.has("export_dir"):
+		wrote_all = _exports_written(out_dir) and wrote_all
 	wrote_all = _write(out_dir + "/sweep.json",
 		JSON.stringify(sweep_json, "  ") + "\n") and wrote_all
 	wrote_all = _write(out_dir + "/sweep.csv", "\n".join(csv) + "\n") and wrote_all
@@ -5124,6 +5249,7 @@ func _run_sweep(opts: Dictionary, decks: Array[DeckList], pairs: Array,
 		"control_pass": control_pass, "files": Array(written),
 		"next": _sweep_next_step(opts, out_dir, control_pass, arms, pairs,
 			control_pair, stats)}
+	_note_search(run)
 	if not wrote_all:
 		printerr("deck_lab: not every file of %s was written (see above); the run is not a result" % out_dir)
 		_run_json(out_dir, 1, run)

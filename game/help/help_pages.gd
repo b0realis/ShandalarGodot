@@ -2664,6 +2664,13 @@ static func search(index: Array, query: String) -> Array:
 	if words.is_empty():
 		return []
 	var whole := " " + " ".join(words)
+	# EACH WORD ONCE, its repeats counted (robustness campaign 2026-12-16,
+	# rshell-4): a paste repeating a word every page holds walked every
+	# page once a repeat — 32,000 letters of "the the …" 4.6 s at each key.
+	# A repeat adds its word's score again, as before, so nothing found or
+	# its order changes.
+	var repeats := _word_repeats(words)
+	var distinct := PackedStringArray(repeats.keys())
 	var found: Array = []
 	for entry: Dictionary in index:
 		var title_key := String(entry["title_key"])
@@ -2671,13 +2678,14 @@ static func search(index: Array, query: String) -> Array:
 		var key := String(entry["key"])
 		var score := 0
 		var all := true
-		for word in words:
+		for word in distinct:
 			var in_title := title_key.contains(" " + word)
 			var count := mini(key.count(" " + word), 10)
 			if not in_title and count == 0:
 				all = false
 				break
-			score += (20 if in_title else (12 if heads_key.contains(" " + word) else 0)) + count
+			score += ((20 if in_title else (12 if heads_key.contains(" " + word) else 0)) + count) \
+				* int(repeats[word])
 		if not all:
 			continue
 		if title_key.contains(whole):
@@ -2690,10 +2698,19 @@ static func search(index: Array, query: String) -> Array:
 		elif key.contains(whole):
 			score += 10
 		found.append({"page": int(entry["page"]), "title": String(entry["title"]),
-			"line": _search_line(entry["written"], words, entry.get("keys", [])), "score": score})
+			"line": _search_line(entry["written"], distinct, entry.get("keys", []), whole), "score": score})
 	found.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return a["score"] > b["score"] if a["score"] != b["score"] else a["page"] < b["page"])
 	return found
+
+
+## [param words] -> how often each is among them, in the order each first
+## comes ([method search]).
+static func _word_repeats(words: PackedStringArray) -> Dictionary:
+	var repeats := {}
+	for word in words:
+		repeats[word] = int(repeats.get(word, 0)) + 1
+	return repeats
 
 
 ## A short piece of [param written] round the first of [param words],
@@ -2703,8 +2720,11 @@ static func search(index: Array, query: String) -> Array:
 ## fold, when the index has them), and the cut is made on the text as
 ## written ([method _fold_mapped]): "maruf" shows "Ring of Ma'rûf" (bug
 ## campaign 2026-12-16, hshell-1).
-static func _search_line(written: Array, words: PackedStringArray, keys: Array = []) -> String:
-	var whole := " " + " ".join(words)
+static func _search_line(written: Array, words: PackedStringArray, keys: Array = [], whole := "") -> String:
+	# [param whole]: the whole query when [param words] are its distinct
+	# words ([method search]); else they are the whole query.
+	if whole == "":
+		whole = " " + " ".join(words)
 	var best := ""
 	var best_key := ""
 	var rank := 0

@@ -154,6 +154,7 @@ func _ready() -> void:
 	_search.name = "HelpSearch"
 	_search.placeholder_text = "Search the Help"
 	_search.clear_button_enabled = true
+	_search.max_length = 200   # bounded as the game's other search boxes (robustness campaign 2026-12-16)
 	_search.custom_minimum_size = Vector2(260, 0)
 	_search.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_search.add_theme_font_size_override("font_size", 16)

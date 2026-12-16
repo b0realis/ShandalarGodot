@@ -68,11 +68,30 @@ extends RefCounted
 ## the stack settled behind it. The count decides how much is searched, so a
 ## seeded duel replays the same search on any machine. A started rollout runs
 ## to its end ([constant ROLLOUT_CAP] actions at most), so the count can
-## overshoot by one rollout. [constant TIME_CAP_USEC] is a safety fuse for a
-## pathological board: past it the search is ABANDONED and the heuristic plays
-## as if there had been none (counted in the stats; a fuse that blew would
-## make that one decision machine-dependent, which is why the budget is sized
-## so that it does not).
+## overshoot by one rollout.
+##
+## THE WORK IS COUNTED TOO, and it is what bounds a wide board (robustness
+## campaign 2026-12-16, rthreads-1). A node's cost is not fixed: every
+## node asks the pilot's own ranking, and what one ranking costs grows with
+## the cards in our hand and, roughly as the cube, with the creatures on the
+## table — 14 ms with four creatures a side, half a second with forty. So
+## before each call into the pilot (a capture, a forced move, a rollout's
+## cast or activation) and each leaf's combat study the search charges that
+## step's WORK ([method _call_work], [method _study_work]: read from the
+## board as it stands and our own hand's size — public facts and ours), and
+## a step that would take the total past [constant WORK_CAP] is not made:
+## the search is CUT and ABANDONED, and the heuristic plays as if there had
+## been none. Counted in work, not time, the cut falls at the same step on
+## every machine and under any load (the 0.5 s clock it replaces blew under
+## a Deck Lab run's own threads, so the same seed played differently with
+## `--jobs`); sized from the shipped and pack decks' worst searches, it cuts
+## none of them; a search it ends has spent at most about 0.7 s of the
+## owner's desk, and a board on which even the smallest search would pass it
+## (twenty-five creatures a side under a hand of seven, thirty under a hand
+## of two) is not searched at all.
+## [constant TIME_CAP_USEC] stays only as an emergency fuse for a board the
+## work misjudges, far beyond anything the cap lets through; both are counted
+## in the stats (`cut`, `blown`).
 ##
 ## THE PILOT'S OWN STATE goes back too. A rollout drives the pilot's own
 ## ranking, which keeps memos on the [AiPlayer] (the refusal memo, the action
@@ -123,8 +142,26 @@ const RELEASE_MOVES := 4
 ## A release gives up the instant's flexibility on their turn, which no
 ## leaf prices: it must beat the line that holds it by this much.
 const RELEASE_MARGIN := 1.0
-## The safety fuse (microseconds of one search) — see the class doc.
-const TIME_CAP_USEC := 500000
+## The emergency fuse (microseconds of one search) — see the class doc.
+## Was the 0.5 s budget itself until the work cap (robustness campaign
+## 2026-12-16, rthreads-1); now far beyond what [constant WORK_CAP] lets a
+## search spend, so it blows only on a board the work misjudges.
+const TIME_CAP_USEC := 5000000
+## THE WORK CAP (robustness campaign 2026-12-16, rthreads-1): the most work
+## one search may spend, in the units of [method _call_work] — see the class
+## doc. Measured: the heaviest search of 1,700 in Wizard v Wizard games of
+## every bundled deck folder (all packs on) spent 622 (The Deck, 48 nodes,
+## 0.3 s); a unit is at most about 1 ms of the owner's desk, so a search the
+## cap ends has spent at most about 0.7 s.
+const WORK_CAP := 700.0
+## The table's creature count at which a pilot call costs twice what it
+## costs on an empty table ([method _call_work]).
+const WORK_WIDTH := 20.0
+## The pilot calls of the smallest search that compares two moves: the
+## root's capture, then two lines of a move and a rollout's two calls. A
+## board on which even that would pass [constant WORK_CAP] is not searched
+## at all ([method choose]).
+const SMALLEST_SEARCH := 7.0
 ## The pilot's metadata key for the search's running totals.
 const STATS := &"turn_search_stats"
 const CARD_COMBOS := preload("res://engine/ai/card_combos.gd")
@@ -140,6 +177,11 @@ class Walk extends RefCounted:
 	var branches := 0
 	var deadline := 0
 	var blown := false
+	## The work spent so far, the most it may spend, and whether a step
+	## was refused for it ([method _afford]).
+	var work := 0.0
+	var work_cap := WORK_CAP
+	var cut := false
 	var main1 := false
 	## [member MtgGame._probe_reveals] at the root, and whether the line being
 	## scored has been shown a hidden card since ([method _leaf]).
@@ -159,11 +201,12 @@ class Walk extends RefCounted:
 	var metas: Dictionary = {}
 
 	func spent() -> bool:
-		if nodes >= budget:
-			return true
-		if Time.get_ticks_usec() > deadline:
-			blown = true
-		return blown
+		return nodes >= budget or cut or blown
+
+	## The search was stopped for good (the work cap or the fuse): every
+	## loop unwinds and the heuristic plays.
+	func stopped() -> bool:
+		return cut or blown
 
 
 ## THE HOOK IN [method AiPlayer._main_phase_action]: search and play the
@@ -183,7 +226,8 @@ static func main_action(g: MtgGame, ai: AiPlayer) -> String:
 ## Run the search from the position [param g] is in (our main phase, the
 ## stack empty) and leave the game exactly as it found it. Returns
 ## `{"move": the move to play instead of the heuristic's pick, or {} to let
-## the pick stand, "nodes", "branches", "usec", "blown", "values"}`.
+## the pick stand, "nodes", "branches", "usec", "blown", "values", "work",
+## "cut"}`.
 static func choose(g: MtgGame, ai: AiPlayer) -> Dictionary:
 	var started := Time.get_ticks_usec()
 	var walk := Walk.new()
@@ -206,6 +250,12 @@ static func choose(g: MtgGame, ai: AiPlayer) -> Dictionary:
 	g.agents[foe] = DecisionAgent.new()
 	walk.reveals_root = g._probe_reveals
 	var result := {"move": {}, "values": []}
+	# A BOARD TOO WIDE TO SEARCH (rthreads-1): even the smallest search
+	# would pass the cap, so it is cut before its first step rather than
+	# after a capture that alone costs half a second (forty creatures a
+	# side under a full hand).
+	if _call_work(g, walk) * SMALLEST_SEARCH > walk.work_cap:
+		walk.cut = true
 	var moves := _moves(g, walk, true)
 	var seen_hidden := false
 	if moves.size() >= 2:
@@ -235,7 +285,7 @@ static func choose(g: MtgGame, ai: AiPlayer) -> Dictionary:
 				value -= maxf(_standalone(g, walk, move), 0.0)
 			values.append(value)
 		result["values"] = values
-		if not walk.blown and not seen_hidden and not values.is_empty():
+		if not walk.stopped() and not seen_hidden and not values.is_empty():
 			var best := 0
 			for i in values.size():
 				if float(values[i]) > float(values[best]) + 0.000001:
@@ -247,12 +297,14 @@ static func choose(g: MtgGame, ai: AiPlayer) -> Dictionary:
 	g.unmake_to(root)
 	g.end_search()
 	_restore_metas(ai, walk.metas)
-	if walk.blown:
+	if walk.stopped():
 		result["move"] = {}
 	result["nodes"] = walk.nodes
 	result["branches"] = walk.branches
 	result["usec"] = Time.get_ticks_usec() - started
 	result["blown"] = walk.blown
+	result["work"] = walk.work
+	result["cut"] = walk.cut
 	_count(ai, result, moves.size() >= 2)
 	return result
 
@@ -264,6 +316,8 @@ static func choose(g: MtgGame, ai: AiPlayer) -> Dictionary:
 static func _moves(g: MtgGame, walk: Walk, root: bool) -> Array:
 	var ai := walk.ai
 	var out: Array = []
+	if not _afford(walk, _call_work(g, walk)):
+		return []
 	var mark := g.make_mark()
 	g.undo_log.record_object(ai)
 	ai._turn_steer = {"capture": true, "allowed": walk.allowed}
@@ -310,7 +364,7 @@ static func _moves(g: MtgGame, walk: Walk, root: bool) -> Array:
 		return out if out.size() >= 2 else []
 	if root:
 		out.append_array(_release_moves(g, walk))
-	if root and not out.is_empty():
+	if root and not out.is_empty() and _afford(walk, _call_work(g, walk)):
 		var probe := g.make_mark()
 		g.undo_log.record_object(ai)
 		var activated := ai._try_activate(g)
@@ -347,6 +401,8 @@ static func _release_moves(g: MtgGame, walk: Walk) -> Array:
 					and intent.target_spec.kind != TargetSpec.Kind.CREATURE):
 			continue
 		names[card.data.card_name] = true
+		if not _afford(walk, _call_work(g, walk)):
+			break
 		var mark := g.make_mark()
 		g.undo_log.record_object(ai)
 		ai._turn_steer = {"capture": true, "allowed": walk.allowed, "release": {card.id: true}}
@@ -448,7 +504,7 @@ static func _value_of(g: MtgGame, walk: Walk, move: Dictionary, depth: int) -> f
 					if walk.spent() or walk.tainted:
 						break
 					value = maxf(value, _value_of(g, walk, reply, depth - 1))
-		if value == -INF and not walk.tainted:
+		if value == -INF and not walk.tainted and not walk.stopped():
 			_rollout(g, walk)
 			value = _leaf(g, walk)
 	g.unmake_to(mark)
@@ -459,6 +515,8 @@ static func _value_of(g: MtgGame, walk: Walk, move: Dictionary, depth: int) -> f
 ## Make [param move] on the journal and settle the stack behind it.
 static func _make(g: MtgGame, walk: Walk, move: Dictionary) -> bool:
 	var ai := walk.ai
+	if String(move["kind"]) != "none" and not _afford(walk, _call_work(g, walk)):
+		return false
 	walk.nodes += 1
 	var did := ""
 	match String(move["kind"]):
@@ -492,8 +550,12 @@ static func _rollout(g: MtgGame, walk: Walk) -> void:
 		if g.game_over or not _our_main(g, walk.pid):
 			return
 		ai._turn_steer = {"allowed": walk.allowed}
+		if not _afford(walk, _call_work(g, walk)):
+			return
 		var did := ai._try_cast_best(g)
 		if did == "":
+			if not _afford(walk, _call_work(g, walk)):
+				return
 			did = ai._try_activate(g)
 		if did == "":
 			return
@@ -513,6 +575,51 @@ static func _settle(g: MtgGame) -> void:
 		guard += 1
 
 
+## THE WORK CAP (robustness campaign 2026-12-16, rthreads-1): may the
+## search take a step that costs [param work]? Charged when it may; when it
+## would pass [member Walk.work_cap] the search is CUT — the same step on
+## every machine — and every later step is refused. The emergency fuse
+## ([constant TIME_CAP_USEC]) is read here too, so a board the work
+## misjudges still stops between two steps.
+static func _afford(walk: Walk, work: float) -> bool:
+	if walk.stopped():
+		return false
+	if walk.work + work > walk.work_cap:
+		walk.cut = true
+		return false
+	if Time.get_ticks_usec() > walk.deadline:
+		walk.blown = true
+		return false
+	walk.work += work
+	return true
+
+
+## What one call into the pilot (its ranking's capture, a forced cast, a
+## rollout's cast or activation) costs on the board as it stands: two units
+## and one per card in our hand, times one plus the cube of the creatures on
+## the table over [constant WORK_WIDTH] — what the ranking's cost was
+## measured to follow (14 / 21 / 59 / 210 ms with 4 / 10 / 20 / 30
+## creatures a side under a hand of seven; 3 / 4 / 6 / 11 ms under one
+## Fireball). Over the searches of real games and of boards up to twenty
+## creatures a side a unit came to 0.1–1.0 ms of the owner's desk. Our hand
+## is ours to read; the creatures are on the table.
+static func _call_work(g: MtgGame, walk: Walk) -> float:
+	var creatures := 0
+	for p in g.players:
+		for card in p.battlefield:
+			if card.is_creature():
+				creatures += 1
+	var wide := float(creatures) / WORK_WIDTH
+	return (2.0 + g.players[walk.pid].hand.size()) * (1.0 + wide * wide * wide)
+
+
+## What the leaf's combat study ([method _attack_value]) costs: it pairs
+## our untapped creatures with theirs (at most twelve a side, [method
+## AiPlayer._study_supported]) — 0.4 / 6 / 33 ms at 2 / 6 / 12 a side.
+static func _study_work(mine: int, theirs: int) -> float:
+	return 1.0 + float(mine * theirs) / 4.0
+
+
 static func _our_main(g: MtgGame, pid: int) -> bool:
 	return not g.game_over and g.active_player == pid and Mtg.is_main_step(g.current_step()) \
 		and g.stack.is_empty() and g.priority_player == pid \
@@ -524,6 +631,8 @@ static func _our_main(g: MtgGame, pid: int) -> bool:
 static func _leaf(g: MtgGame, walk: Walk) -> float:
 	if _shown(g, walk):
 		return -INF   # not scored: [method choose] drops the line
+	if walk.stopped():
+		return -INF   # not scored: the search is abandoned
 	if g.game_over:
 		if g.is_draw:
 			return 0.0
@@ -651,6 +760,8 @@ static func _attack_value(g: MtgGame, walk: Walk) -> float:
 			theirs.append(card)
 	if not ai._study_supported(g, mine, theirs, defender):
 		return 0.0
+	if not _afford(walk, _study_work(mine.size(), theirs.size())):
+		return 0.0
 	var model := ai._build_combat_model(g, mine, theirs, candidates, defender)
 	var study := AiCombatStudy.new(model)
 	study.budget = ATTACK_NODES
@@ -756,13 +867,20 @@ static func _restore_metas(ai: AiPlayer, saved: Dictionary) -> void:
 
 
 ## The running totals on the pilot (its metadata [constant STATS]): how many
-## decisions were searched, nodes, branches, microseconds, fuses blown and
-## picks changed — read by the tests and the measurement probe.
+## decisions were searched, nodes, branches, microseconds, searches cut by
+## the work cap and fuses blown, picks changed — read by the tests, the
+## measurement probe and the Deck Lab's report. A search cut before it had
+## two moves to compare is counted as cut too.
 static func _count(ai: AiPlayer, result: Dictionary, searched: bool) -> void:
 	var stats: Dictionary = ai.get_meta(STATS) if ai.has_meta(STATS) else {
 		"asked": 0, "searched": 0, "nodes": 0, "branches": 0, "usec": 0, "blown": 0,
-		"changed": 0, "max_usec": 0, "max_nodes": 0}
+		"changed": 0, "max_usec": 0, "max_nodes": 0, "cut": 0, "work": 0.0, "max_work": 0.0}
 	stats["asked"] += 1
+	if bool(result.get("cut", false)):
+		stats["cut"] = int(stats.get("cut", 0)) + 1
+	if searched or bool(result.get("cut", false)):
+		stats["work"] = float(stats.get("work", 0.0)) + float(result.get("work", 0.0))
+		stats["max_work"] = maxf(float(stats.get("max_work", 0.0)), float(result.get("work", 0.0)))
 	if searched:
 		stats["searched"] += 1
 		stats["nodes"] += int(result["nodes"])

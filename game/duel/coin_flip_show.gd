@@ -133,6 +133,9 @@ var _coin: Control
 var _faces: Array[Control] = []
 var _coin_seat := -1
 var _last_press_ms := -1000000
+## The frame the window opened in: a press the fence plays again after a
+## decision that ended then was made before it ([method ThinkGate.replays_before]).
+var _opened_frame := -1
 
 
 static func stored_style() -> String:
@@ -151,6 +154,7 @@ func open(center: Vector2, window_scale := 1.0) -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	if style == STYLE_WINDOW:
 		mouse_filter = Control.MOUSE_FILTER_STOP
+		_opened_frame = Engine.get_process_frames()
 		_build_window()
 		_panel.pivot_offset = PANEL * 0.5
 		_panel.scale = Vector2(window_scale, window_scale)
@@ -229,11 +233,15 @@ func advance(seconds: float) -> void:
 ## Any key, mouse button, pad button or touch under the window is the
 ## window's alone ([method press]).
 func _input(event: InputEvent) -> void:
+	if ManaBurnWindow.touch_layer_owns(self, event):
+		return   # the layer's own click on the lift is the press (rduel-1)
 	if style != STYLE_WINDOW or phase == Phase.FADING or phase == Phase.GONE \
 			or flips.is_empty() or not ManaBurnWindow.is_press(event):
 		return
 	if paused.is_valid() and paused.call():
 		return   # the Pause window is over it: the press is that window's
+	if ThinkGate.replays_before(_opened_frame):
+		return   # made while the computer thought, before this window was there
 	get_viewport().set_input_as_handled()
 	var now := Time.get_ticks_msec()
 	if now - _last_press_ms <= DOUBLED_MS:

@@ -207,14 +207,39 @@ func edit(slot: int) -> void:
 ## SaveSlots.save_into]).
 func save_into(slot: int, slot_name: String) -> String:
 	var path := SaveSlots.save_into(player, slot, slot_name)
-	editing = 0
+	var typing := _typing_kept(slot, slot_name) if path == "" else {}
+	editing = 0 if typing.is_empty() else slot
 	refresh()
 	_note.text = "The adventure could not be saved."
 	if path != "":
 		_note.text = "Saved to Quickslot." if slot == SaveSlots.QUICK_SLOT \
 			else "Saved to slot %d: %s." % [slot, player.slot_name]
 		saved.emit(path)
+	_type_again(typing)
 	return path
+
+
+## A SAVE THAT FAILED KEEPS THE NAME TYPED (robustness campaign 2026-12-16,
+## rsave's note): the list stays open saying so, and the name box with it,
+## the name in it and the keys, for Enter, its Save or Done to try again —
+## the box closed and the name was gone. What [param slot]'s box held as
+## [param slot_name] failed to save; empty when no name was being typed
+## there (Quickslot's row).
+func _typing_kept(slot: int, slot_name: String) -> Dictionary:
+	if editing != slot or slot == 0 or _edit == null:
+		return {}
+	return {"text": slot_name, "opened": _opened_with, "typed": _typed}
+
+
+## The box [method refresh] made again for the slot still being named
+## (the keys back in it, [method _row]), given back what [method
+## _typing_kept] kept.
+func _type_again(typing: Dictionary) -> void:
+	if typing.is_empty() or _edit == null or not is_instance_valid(_edit):
+		return
+	_edit.text = String(typing["text"])
+	_opened_with = String(typing["opened"])
+	_typed = bool(typing["typed"])
 
 
 ## SAVE THE NAME BEING TYPED, as Enter in its box does (its Save, issue

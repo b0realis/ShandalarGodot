@@ -217,8 +217,8 @@ func _ready() -> void:
 	content.add_child(UiChrome.body_label("AI pace in duels (seconds/action):"))
 	var pace := HSlider.new()
 	pace.tooltip_text = "Normal delay between computer actions. New opponent spells and abilities stay visible for two seconds before the computer acts again; Space or Return cuts that short. If you can respond, the duel waits for you."
-	pace.min_value = 0.1
-	pace.max_value = 1.5
+	pace.min_value = Settings.AI_PACE_LEAST
+	pace.max_value = Settings.AI_PACE_MOST
 	pace.step = 0.05
 	pace.value = Settings.ai_pace()
 	pace.value_changed.connect(func(value: float) -> void:
@@ -348,6 +348,7 @@ func _add_display_section(content: VBoxContainer) -> void:
 	thread.button_pressed = bool(Settings.get_value(ThinkGate.SETTING, true))
 	thread.toggled.connect(func(on: bool) -> void:
 		Settings.set_value(ThinkGate.SETTING, on))
+	_grey_where_no_thread(thread)
 	UiChrome.shadowed_button(thread)
 	content.add_child(thread)
 
@@ -461,6 +462,33 @@ func _add_display_section(content: VBoxContainer) -> void:
 	UiChrome.shadowed_button(keyboard)
 	keyboard_row.add_child(keyboard)
 	content.add_child(keyboard_row)
+
+
+## Where the computer cannot think on a thread of its own whatever the
+## switch says — a build without threads (the browser game), a one-core
+## machine — the switch is greyed, its stored word shown and kept, and its
+## tooltip says why, as the rule rows not built yet do (robustness campaign
+## 2026-12-16, rshell-2: it stood live there and did nothing).
+func _grey_where_no_thread(thread: CheckButton) -> void:
+	if machine_thinks_aside():
+		return
+	thread.disabled = true
+	thread.tooltip_text += "\n\n" + NO_THREAD_HERE
+
+const NO_THREAD_HERE := "This option is not available here: the computer always thinks on the drawing thread."
+
+## Tests stand a machine's answer in here: null asks this machine
+## ([method machine_thinks_aside]).
+var machine_threads: Variant = null
+
+
+## Can the computer think on a thread of its own on this machine and build,
+## the switch aside? [method ThinkGate.available]'s own two checks: a build
+## with threads and two cores at least.
+func machine_thinks_aside() -> bool:
+	if machine_threads != null:
+		return bool(machine_threads)
+	return not OS.has_feature("nothreads") and OS.get_processor_count() >= 2
 
 
 ## `[QoL]` CONTROLS — the duel's keys as actions ([Controls],

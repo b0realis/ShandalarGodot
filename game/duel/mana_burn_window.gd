@@ -90,6 +90,9 @@ var _left := 0.0
 var _fading := -1.0
 var _gone := false
 var _last_press_ms := -1000000
+## The frame the window opened in: a press the fence plays again after a
+## decision that ended then was made before it ([method ThinkGate.replays_before]).
+var _opened_frame := -1
 
 
 static func style() -> String:
@@ -114,6 +117,7 @@ func open_window(lines: Array, centers: Array, window_scale := WINDOW_SCALE) -> 
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	holds = true
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	_opened_frame = Engine.get_process_frames()
 	for i in lines.size():
 		var box := _window(str(lines[i]), window_scale)
 		add_child(box)
@@ -163,10 +167,14 @@ func advance(seconds: float) -> void:
 ## Any key, mouse button, pad button or touch: the 1997 window is gone
 ## (1997's own rule), and the press is the window's alone.
 func _input(event: InputEvent) -> void:
+	if touch_layer_owns(self, event):
+		return   # the layer's own click on the lift is the press (rduel-1)
 	if not holds or _gone or _fading >= 0.0 or not is_press(event):
 		return
 	if paused.is_valid() and paused.call():
 		return   # the Pause window is over it: the press is that window's
+	if ThinkGate.replays_before(_opened_frame):
+		return   # made while the computer thought, before this window was there
 	get_viewport().set_input_as_handled()
 	var now := Time.get_ticks_msec()
 	if now - _last_press_ms <= DOUBLED_MS:
@@ -197,6 +205,24 @@ static func is_press(event: InputEvent) -> bool:
 	if event is InputEventJoypadButton or event is InputEventScreenTouch:
 		return event.pressed
 	return false
+
+
+## A FINGER IS THE TOUCH LAYER'S (the robustness campaign of 2026-12-16,
+## rduel-1). While the layer ([TouchControls]) is active, Godot's mouse copy
+## of a touch and the raw touch behind it are its own, and it clicks once,
+## on the lift. A window that took the copy for its press and let the raw
+## touch go on was sent away by the copy while the layer's click landed on
+## the card under it. So with the layer active these are left to it, and the
+## window's press is the layer's click (the card reader's rule, [method
+## FullscreenCard._input]). Resolved through the tree, as there.
+static func touch_layer_owns(node: Node, event: InputEvent) -> bool:
+	if not (event is InputEventScreenTouch or event is InputEventScreenDrag \
+			or (event is InputEventMouse and event.device == InputEvent.DEVICE_ID_EMULATION)):
+		return false
+	var touch: Node = null
+	if node.is_inside_tree():
+		touch = node.get_node_or_null(^"/root/TouchControls")
+	return touch != null and touch.has_method("is_active") and bool(touch.call("is_active"))
 
 
 func _fade() -> void:

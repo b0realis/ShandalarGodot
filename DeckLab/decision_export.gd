@@ -609,13 +609,14 @@ func finish(out: Dictionary, dir: String, file_stem: String) -> int:
 	var lines := PackedStringArray([JSON.stringify(header, "", true, true)])
 	for record: Dictionary in records:
 		lines.append(JSON.stringify(record, "", true, true))
-	var text := "\n".join(lines) + "\n"
-	var file := FileAccess.open(dir.path_join(file_stem + EXTENSION), FileAccess.WRITE)
-	if file == null:
+	var bytes := ("\n".join(lines) + "\n").to_utf8_buffer()
+	# WHOLE OR NOT AT ALL (robustness campaign 2026-12-16, rsave-3): a
+	# full disk took the open and dropped the bytes, and a torn file stood
+	# in for the game with the run saying nothing. Written beside and moved
+	# into place, checked; a failed write leaves no file and returns -1.
+	if Settings.write_atomically(dir.path_join(file_stem + EXTENSION), bytes) != OK:
 		return -1
-	file.store_string(text)
-	file.close()
-	return text.to_utf8_buffer().size()
+	return bytes.size()
 
 
 ## The file a game's records are written as: the `--record` names'

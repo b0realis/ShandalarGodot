@@ -531,17 +531,31 @@ func flush(delta := 1.0 / 60.0) -> void:
 	# triggers off the pad itself ([method _poll]) — and once more as it
 	# closes, for the stick's way back to rest went to the window too.
 	var window := _focused_window() if _active else null
-	if window != null or _polled:
+	var fenced := _fenced()
+	if (window != null or _polled) and not fenced:
 		_polled = window != null
 		_poll()
 	var pending := _queue
 	_queue = []
 	for intent in pending:
 		_spend(intent)
-	_stick(delta)
-	_wheel_stick(delta)
+	if not fenced:
+		_stick(delta)
+		_wheel_stick(delta)
 	if _queue.is_empty() and _sticks_rest() and window == null:
 		set_process(false)
+
+
+## THE POINTER STANDS STILL WHILE THE COMPUTER THINKS (the robustness
+## campaign of 2026-12-16, rthreads-2). The fence over the input ([ThinkGate],
+## the root's child `ThinkFence`) keeps the sticks' moves, so the tilt read
+## before it stayed in [member _axes]: the pointer went on sliding after
+## the stick was let go, A then clicked where it had slid to, and the right
+## stick's wheel turned on. While a fence stands the sticks and the pad's
+## own reading are left alone; its replay brings [member _axes] up to date.
+## Found through the tree by name: this autoload names no duel class.
+func _fenced() -> bool:
+	return is_inside_tree() and get_tree().root.get_node_or_null(^"ThinkFence") != null
 
 
 func _spend(intent: Dictionary) -> void:

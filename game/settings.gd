@@ -705,7 +705,7 @@ static func coerce(value: Variant, default_value: Variant) -> Variant:
 		TYPE_INT:
 			if have == TYPE_BOOL or (have == TYPE_FLOAT and finite):
 				return int(value)
-			if text and String(value).strip_edges().is_valid_int():
+			if text and String(value).strip_edges().is_valid_int() and _fits_int(String(value).strip_edges()):
 				return String(value).strip_edges().to_int()
 		TYPE_FLOAT:
 			if have == TYPE_INT:
@@ -736,6 +736,14 @@ static func coerce(value: Variant, default_value: Variant) -> Variant:
 			if _is_packed(want) and (have == TYPE_ARRAY or _is_packed(have)):
 				return value
 	return default_value
+
+
+## Whether the whole number [param digits] (`is_valid_int`) has at most 18
+## digits, so [method String.to_int] reads it without an engine ERROR
+## (robustness campaign 2026-12-16, rshell's note: "999999999999999999999"
+## in a hand-edited file printed one and read as the largest number).
+static func _fits_int(digits: String) -> bool:
+	return digits.trim_prefix("+").trim_prefix("-").length() <= 18
 
 
 static func _is_packed(type: int) -> bool:
@@ -1234,9 +1242,16 @@ static func take_back_mana() -> bool:
 	return bool(get_value(TAKE_BACK_MANA, false))
 
 ## Seconds between AI actions in vs-AI play (demo mode has its own knob
-## on the battle-setup screen).
+## on the battle-setup screen). Held to the Options slider's range
+## ([constant AI_PACE_LEAST] to [constant AI_PACE_MOST]; robustness campaign
+## 2026-12-16, rshell-5): a hand-edited 100 showed the slider at its end and
+## made the computer wait minutes before each act, 1e300 for good.
 static func ai_pace() -> float:
-	return get_value("ai_pace", 0.35)
+	return clampf(get_value("ai_pace", 0.35), AI_PACE_LEAST, AI_PACE_MOST)
+
+## The Options slider's ends ([method ai_pace]).
+const AI_PACE_LEAST := 0.1
+const AI_PACE_MOST := 1.5
 
 
 # ------------------------------------------------- handheld defaults --

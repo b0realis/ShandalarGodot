@@ -200,6 +200,17 @@ func _concede_past_lock() -> bool:
 		and String(_room.get("tournament", {}).get("hold", "")) == ""
 
 
+## A seat away suspends a duel that is on, never one that is over
+## (robustness campaign 2026-12-16, rlan-1): the other player clicking OK on
+## their result first (the `leave` op empties their seat), quitting or
+## never coming back left the winner reading "Waiting for … to reconnect.
+## The duel is suspended." with a Reconnect button over the result, the
+## badge saying Suspended. The lock ([method _suspended]) is not this.
+func _seat_away_suspends() -> bool:
+	return not _room.is_empty() and not (_room.connected[0] and _room.connected[1]) \
+		and not (game != null and game.game_over)
+
+
 ## A seat away or a tournament hold: the table stays locked whatever the
 ## referee answered ([method show_notice]).
 func _suspended() -> bool:
@@ -406,7 +417,7 @@ func _refresh() -> void:
 	# over the phase message on every action.
 	_network_badge.text = "Tournament" if _room.has("tournament") else "Online"
 	if not _online: _network_badge.text = "Offline" if _final else "Reconnect"
-	elif not _room.connected[0] or not _room.connected[1]: _network_badge.text = "Suspended"
+	elif _seat_away_suspends(): _network_badge.text = "Suspended"
 	elif _busy or _awaiting_ack: _network_badge.text = "Sending…"
 	_network_badge.tooltip_text = _connection_message() + ("\nClick for the Tournament Hall and duel controls.\n" if _room.has("tournament") else "\nClick for connection controls.\n") \
 		+ "Friendly, unrated player-hosted duel. Hidden opponent cards are not sent to this client; the host runs the referee."
@@ -418,7 +429,7 @@ func _refresh() -> void:
 ## over the table, out of the way of the phase prompt and the hand.
 func _update_banner() -> void:
 	if not is_instance_valid(_connection_banner): return
-	var suspended: bool = _online and not (_room.connected[0] and _room.connected[1])
+	var suspended: bool = _online and _seat_away_suspends()
 	_connection_banner.visible = not _online or suspended or String(_room.get("tournament", {}).get("hold", "")) != ""
 	if not _connection_banner.visible: return
 	_banner_text.text = _connection_message() + (_offline_advice() if not _online
@@ -452,9 +463,9 @@ func _connection_message() -> String:
 	var hold := String(_room.get("tournament", {}).get("hold", ""))
 	if hold == "storage": return "Tournament paused: the organiser must retry saving progress."
 	if hold == "organiser": return "Tournament paused by the organiser. Play resumes when they continue the event."
-	if not _room.connected[int(_room.seat)]:
+	if not _room.connected[int(_room.seat)] and _seat_away_suspends():
 		return "Restoring your seat. The duel is suspended."
-	if not _room.connected[1 - int(_room.seat)]:
+	if not _room.connected[1 - int(_room.seat)] and _seat_away_suspends():
 		return "Waiting for %s to reconnect. The duel is suspended." % config.player_names[1]
 	if _busy or _awaiting_ack: return "Waiting for the host to confirm your action."
 	return "Connected to the host."

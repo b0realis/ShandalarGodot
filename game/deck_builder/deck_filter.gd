@@ -1086,6 +1086,11 @@ static func _follow_registry() -> void:
 		_set_tables = [null, null, null, null]
 		_library_ids = PackedInt64Array()
 		_library_orders.clear()
+		# The facts of the cards before it too (robustness campaign
+		# 2026-12-16, rshell-3): each rebuild makes new card objects, so
+		# the table grew by the whole pool at every pack switch, the old
+		# rows never read again. The next walk makes the rows again.
+		_facts.clear()
 	_tables_read_at = CardRegistry.revision
 
 
