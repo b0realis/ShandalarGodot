@@ -425,7 +425,10 @@ field against the same table with another card under the mask
 same day a LAN seat's journal names its own face-down card as the local
 log does (`Serra Angel (face down) blocks Gray Ogre.`; `a face-down card`
 to the other seat, `SgJournal._name`), and a question's prompt names no
-other seat's face-down permanent (`SgDuelActions.prompt_for`). Left as it
+other seat's face-down permanent. Since the fourth pass (2026-12-16) every
+question names a permanent as the ASKED seat may see it, worded by the
+engine itself (`MtgGame.name_for`), at a local table, a hotseat and a LAN
+seat alike; an open card of the same name keeps its name. Left as it
 was: a LAN question window shows no large
 card for a hovered board line, so there the look is the line's words.
 

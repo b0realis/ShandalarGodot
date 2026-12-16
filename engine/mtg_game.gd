@@ -17766,6 +17766,32 @@ const FACE_DOWN_NAME := "a face-down creature"
 const FACE_DOWN_NOBODY := -2
 
 
+## [param inst]'s name as seat [param viewer] may read it (campaign
+## 2026-12-16, fface): its name — but a face-down permanent has none (CR
+## 708.2) except to the seat that controls it, which may look at it (CR
+## 708.5); to any other seat it is [constant FACE_DOWN_NAME]. A card exiled
+## face down is named only to the seat its exile lets look at it
+## ([member CardInstance.exile_visible_to]).
+##
+## EVERY QUESTION THAT NAMES A PERMANENT IT IS ABOUT — a target, a chosen
+## creature, an enchanted host — names it through this, with the ASKED seat
+## as [param viewer]: Twiddle asks its caster `Twiddle a face-down creature:
+## tap or untap?` about the other seat's Illusionary Mask creature and
+## `Twiddle Serra Angel: tap or untap?` about its own, and an open Serra
+## Angel beside the masked one keeps its name. The question is then worded
+## right for a local table, a hotseat, a LAN seat (the referee sends it as it
+## is) and the computer alike. tests/unit/test_c1216_fface_question_names.gd
+## scans the scripts for a question that words a target's raw name.
+func name_for(inst: CardInstance, viewer: int) -> String:
+	if inst == null or inst.data == null:
+		return ""
+	if not inst.face_down:
+		return inst.data.card_name
+	if inst.zone == Mtg.Zone.BATTLEFIELD:
+		return inst.data.card_name if inst.controller_id == viewer and viewer >= 0 else FACE_DOWN_NAME
+	return inst.data.card_name if viewer >= 0 and inst.exile_visible_to == viewer else "a face-down card"
+
+
 ## [param msg] with the real name of every face-down permanent replaced by
 ## [constant FACE_DOWN_NAME], and whose secret it was: {text, seat} — seat
 ## -1 when nothing was named, the controller when one seat's were,

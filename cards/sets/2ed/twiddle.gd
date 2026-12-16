@@ -35,7 +35,7 @@ class TwiddleEffect extends EffectBase:
 		if inst == null or inst.zone != Mtg.Zone.BATTLEFIELD:
 			return
 		var mode: int = game.agents[controller].choose_option(game, controller,
-			MODES, "Twiddle %s: tap or untap?" % inst.data.card_name,
+			MODES, "Twiddle %s: tap or untap?" % game.name_for(inst, controller),
 			1 if inst.tapped else 0)
 		if mode == 0:
 			game.tap_permanent(inst)

@@ -34,7 +34,7 @@ class ForceSpikeEffect extends EffectBase:
 		if caster == -1:
 			return
 		if EffectBase.unless_paid(game, caster, ManaCost.parse("{1}"),
-				"Pay {1} or %s is countered?" % spell.data.card_name, true):
+				"Pay {1} or %s is countered?" % game.name_for(spell, caster), true):
 			game.log_line("%s pays {1} and keeps %s" % [
 				game.players[caster].player_name, spell.data.card_name])
 			return

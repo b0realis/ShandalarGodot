@@ -163,6 +163,7 @@ over and over. Read your card's oracle text once more and ask:
 - [ ] Test(s) in `tests/cards/`, covering edges, passing: `./run_tests.sh`
 - [ ] Pool count bumped in `test_registry_loaded_the_pool` (tests/cards/test_2ed_cards.gd)
 - [ ] An "unless … pays" / "you may pay" payment goes through `EffectBase.unless_paid` / `paid_amount` / `paid_way`, never a direct `try_pay`
+- [ ] A question (prompt or option line) that names a target, a chosen permanent or an enchanted host words it through `g.name_for(card, asked_seat)`, never `card.data.card_name` (a face-down creature has no name for the other seat; tests/unit/test_c1216_fface_question_names.gd scans for it)
 - [ ] No engine changes — or engine changes shipped separately with engine tests
 - [ ] docs/CODE_MAP.md updated if a new mechanic/class was added
 - [ ] docs/mechanics.md updated if the card taught the engine a new mechanic

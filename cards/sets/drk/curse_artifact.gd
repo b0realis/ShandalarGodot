@@ -45,7 +45,7 @@ static func _extort(game: MtgGame, source: CardInstance, event: GameEvent) -> vo
 	if host != null and host.zone == Mtg.Zone.BATTLEFIELD \
 			and host.controller_id == pid \
 			and game.agents[pid].choose_yes_no(game, pid,
-				"Sacrifice %s to %s?" % [host.data.card_name, source.data.card_name],
+				"Sacrifice %s to %s?" % [game.name_for(host, pid), source.data.card_name],
 				game.players[pid].life <= 4):
 		game.sacrifice_permanent(host)
 		return

@@ -124,7 +124,7 @@ static func _mists(g: MtgGame, s: CardInstance, _e: GameEvent) -> void:
 	if not g.is_present(victim): return
 	var pid := MC.pid_of(g, s)
 	if EffectBase.unless_paid(g, pid, ManaCost.parse("{U}"),
-			"Pay {U}? If you don't, %s is destroyed and can't be regenerated." % victim.data.card_name,
+			"Pay {U}? If you don't, %s is destroyed and can't be regenerated." % g.name_for(victim, pid),
 			victim.controller_id == pid):
 		return
 	g.destroy(victim, false)
@@ -172,7 +172,7 @@ static func _vigilantes(g: MtgGame, s: CardInstance, _e: GameEvent) -> void:
 	var hint := victim.controller_id != pid and power > 0 \
 		and power >= victim.cur_toughness - victim.damage
 	if not g.agents[pid].choose_yes_no(g, pid,
-			"Have Dwarven Vigilantes deal %d damage to %s instead of assigning combat damage?" % [power, victim.data.card_name], hint):
+			"Have Dwarven Vigilantes deal %d damage to %s instead of assigning combat damage?" % [power, g.name_for(victim, pid)], hint):
 		return
 	g.deal_damage(s, targets[0], power)
 	if live and g.is_present(s):

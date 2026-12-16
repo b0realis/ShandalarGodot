@@ -110,7 +110,10 @@ class RetreatShield extends EffectBase:
 ## "Search your library for a card with the same name as target nontoken
 ## creature, put that card onto the battlefield, then shuffle." The name
 ## is the target's as it resolves (a copy has the name it copies — the
-## ruling), any card type; finding nothing is legal.
+## ruling), any card type; finding nothing is legal. A FACE-DOWN creature
+## has no name (CR 708.2), so no card shares it: the search finds nothing,
+## for its controller too, and the question says so rather than naming
+## what lies under the mask (campaign 2026-12-16, fface).
 class MimicSearch extends SearchLibraryEffect:
 	func _init() -> void:
 		super("a card with the same name as target nontoken creature")
@@ -120,7 +123,11 @@ class MimicSearch extends SearchLibraryEffect:
 	func resolve(g: MtgGame, _s: CardInstance, pid: int, t: TargetRef, _x := 0) -> void:
 		var model := g.find_instance(t.instance_id) if t != null else null
 		if model == null or model.zone != Mtg.Zone.BATTLEFIELD: return
-		var wanted := model.data.card_name
+		if model.face_down:
+			g.search_library(pid, func(_i: CardInstance) -> bool: return false,
+				"Mask of the Mimic: a face-down creature has no name, so no card can be found", true)
+			return
+		var wanted := g.name_for(model, pid)   # face up here: its name
 		g.search_library(pid, func(i: CardInstance) -> bool: return i.data.card_name == wanted,
 			"Mask of the Mimic: search for a card named %s" % wanted, true)
 	func describe() -> String:

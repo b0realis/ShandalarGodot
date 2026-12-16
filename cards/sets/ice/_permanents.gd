@@ -142,7 +142,7 @@ static func _talisman(g: MtgGame, s: CardInstance, _e: GameEvent) -> void:
 	if targets.is_empty(): return
 	var who := int(g.trigger_context(s).controller)
 	var i := g.find_instance(targets[0].instance_id)
-	if EffectBase.unless_paid(g, who, ManaCost.parse("{3}"), "%s: pay {3} to untap %s?" % [s.data.card_name, i.data.card_name], i.tapped and i.controller_id == who): g.untap_permanent(i)
+	if EffectBase.unless_paid(g, who, ManaCost.parse("{3}"), "%s: pay {3} to untap %s?" % [s.data.card_name, g.name_for(i, who)], i.tapped and i.controller_id == who): g.untap_permanent(i)
 ## The Talisman's target preference (campaign 2026-10-12, b4-5): an untap
 ## is worth something only on a tapped permanent of the trigger's
 ## controller, the dearest first; anything else after.

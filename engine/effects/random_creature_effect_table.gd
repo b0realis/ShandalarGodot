@@ -159,7 +159,7 @@ static func _twiddle(game: MtgGame, controller: int, target: CardInstance) -> vo
 	var options: Array[String] = ["Tap.", "Untap."]
 	var hint: int = 1 if target.controller_id == controller else 0
 	var picked: int = game.agents[controller].choose_option(game, controller,
-		options, "Twiddle %s:" % target.data.card_name, hint)
+		options, "Twiddle %s:" % game.name_for(target, controller), hint)
 	if picked == 1:
 		game.untap_permanent(target)
 	else:

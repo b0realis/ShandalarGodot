@@ -2332,7 +2332,7 @@ class UnlessCounter extends CounterEffect:
 		var item := game.find_stack_item(spell)
 		var payer := spell.controller_id if item == null else item.controller
 		if EffectBase.unless_paid(game, payer, ManaCost.parse("{%d}" % toll),
-				"Pay {%d} to save %s?" % [toll, spell.data.card_name]):
+				"Pay {%d} to save %s?" % [toll, game.name_for(spell, payer)]):
 			return
 		super.resolve(game, source, controller, target, x_value)
 

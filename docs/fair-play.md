@@ -18,7 +18,9 @@ to your cards.
   not a secret while it is revealed; a tutor may examine its legal choices.
 
 It does not use your unrevealed hand, a face-down creature's hidden printed
-identity, either library's secret order, or the random generator's state to
+identity (since 2026-12-16 not even in a card's own hint: the hints of
+Meddle, Silver Wyvern and Cannibalize read a masked creature's printed
+cost no more), either library's secret order, or the random generator's state to
 choose a play. Open mana is a public threat; it is not proof that you hold
 a particular counterspell or combat trick. Mana that lives IN a hand
 (Elvish Spirit Guide's "exile this card from your hand: add {G}") is part

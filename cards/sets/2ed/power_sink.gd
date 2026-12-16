@@ -33,7 +33,7 @@ class PowerSinkEffect extends EffectBase:
 		var victim := spell.owner_id if item == null else item.controller
 		var toll := ManaCost.parse("{%d}" % x_value)
 		if x_value <= 0 or EffectBase.unless_paid(game, victim, toll,
-				"Pay {%d} to save %s?" % [x_value, spell.data.card_name]):
+				"Pay {%d} to save %s?" % [x_value, game.name_for(spell, victim)]):
 			return
 		game.counter_spell(spell)
 		for inst in game.players[victim].battlefield.duplicate():

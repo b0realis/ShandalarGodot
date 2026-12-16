@@ -272,7 +272,7 @@ static func _runes(g: MtgGame, _s: CardInstance, pid: int, t: TargetRef, _x: int
 		return
 	var hint := TC._dawn_hint(g, host, pid)
 	var color := TC._first_color(g.agents[pid].choose_color(g, pid,
-		"Mother of Runes: %s gains protection from which color?" % host.data.card_name, hint))
+		"Mother of Runes: %s gains protection from which color?" % g.name_for(host, pid), hint))
 	if color == 0:
 		color = hint
 	g.continuous.add_until_eot_protection(host.id, color)
@@ -306,7 +306,7 @@ static func _sponge(g: MtgGame, _s: CardInstance, pid: int, t: TargetRef, _x: in
 			hint = index
 			break
 	var pick := g.agents[pid].choose_option(g, pid, SPONGE_LABELS,
-		"Walking Sponge: %s loses which ability until end of turn?" % victim.data.card_name, hint)
+		"Walking Sponge: %s loses which ability until end of turn?" % g.name_for(victim, pid), hint)
 	var lost: Array[int] = [SPONGE_KEYWORDS[clampi(pick, 0, SPONGE_KEYWORDS.size() - 1)]]
 	g.continuous.add_until_eot_loss(victim.id, lost)
 	g.recalculate()

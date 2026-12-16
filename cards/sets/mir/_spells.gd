@@ -195,8 +195,10 @@ class P:
 		return s == null or i.owner_id != g.controller_acting_for(s)
 	## "target creature with mana value X" — X is the spell's own, asked
 	## through casting_x so the AI's prospective X is honoured too.
+	## A face-down creature's mana value is 0 (CR 708.2): its printed cost is
+	## hidden, and an X that matched it would say what the mask hides.
 	static func mana_value_x(g: MtgGame, s: CardInstance, i: CardInstance) -> bool:
-		return i.data.cost.mana_value() == g.casting_x(s)
+		return (0 if i.face_down else i.data.cost.mana_value()) == g.casting_x(s)
 	## "that attacked you this turn" (Jabari's Influence). In a duel only
 	## the ACTIVE player's creatures attack, and they attack the other
 	## seat; attacked_this_turn is cleared at its controller's untap, so
@@ -417,7 +419,7 @@ class EtherWell extends ReturnToHandEffect:
 		var i := g.find_instance(t.instance_id)
 		if i == null or i.zone != Mtg.Zone.BATTLEFIELD: return
 		var bottom := P.color(i, Mtg.ManaColor.R) and g.agents[pid].choose_yes_no(g, pid,
-			"Ether Well: put %s on the bottom of its owner's library instead?" % i.data.card_name,
+			"Ether Well: put %s on the bottom of its owner's library instead?" % g.name_for(i, pid),
 			i.owner_id != pid)
 		g.return_permanent_to_library_top(i)
 		if bottom and i.zone == Mtg.Zone.LIBRARY: g.put_on_bottom_of_library(i)
@@ -472,7 +474,7 @@ class TapOrUntap extends TapEffect:
 		var hint := 2
 		if i.controller_id == pid and i.tapped: hint = 1
 		elif i.controller_id != pid and not i.tapped: hint = 0
-		match g.agents[pid].choose_option(g, pid, labels, "Jolt: tap or untap %s?" % i.data.card_name, hint):
+		match g.agents[pid].choose_option(g, pid, labels, "Jolt: tap or untap %s?" % g.name_for(i, pid), hint):
 			0: g.tap_permanent(i)
 			1: g.untap_permanent(i)
 	func describe() -> String:
@@ -510,8 +512,10 @@ static func _meddle(g: MtgGame, _s: CardInstance, pid: int, t: TargetRef, _x: in
 	var top := -INF
 	for n in candidates.size():
 		var other := g.find_instance(candidates[n].instance_id)
-		labels.append(other.data.card_name)
-		var worth := float(maxi(1, other.data.cost.mana_value()) + maxi(0, other.cur_power) + maxi(0, other.cur_toughness))
+		labels.append(g.name_for(other, pid))
+		# A face-down creature's mana value is 0 (CR 708.2): the hint reads no
+		# printed cost under a mask (CONTRIBUTING.md rule 8).
+		var worth := float(maxi(1, 0 if other.face_down else other.data.cost.mana_value()) + maxi(0, other.cur_power) + maxi(0, other.cur_toughness))
 		var score := worth if (other.controller_id == pid) == helpful else -worth
 		if score > top:
 			top = score
@@ -553,7 +557,7 @@ class MindBend extends EffectBase:
 				labels.append(land.capitalize())
 		if labels.is_empty(): return
 		var pick := clampi(g.agents[pid].choose_option(g, pid, labels,
-			"Mind Bend %s: which word?" % victim.data.card_name, 0), 0, labels.size() - 1)
+			"Mind Bend %s: which word?" % g.name_for(victim, pid), 0), 0, labels.size() - 1)
 		var others: Array = []
 		var names: Array[String] = []
 		if kinds[pick] == "color_word":
@@ -639,7 +643,7 @@ class PrismaticLace extends ChangeColorEffect:
 		if i == null or i.zone != Mtg.Zone.BATTLEFIELD: return
 		var hint := P.enemy_main_color(g, pid)
 		var chosen := g.agents[pid].choose_color(g, pid,
-			"Prismatic Lace: choose the color or colors %s becomes" % i.data.card_name, hint,
+			"Prismatic Lace: choose the color or colors %s becomes" % g.name_for(i, pid), hint,
 			true) & 31   # several (bug hunt 2026-10-21)
 		g.set_color(i, chosen if chosen != 0 else hint)
 	func describe() -> String:

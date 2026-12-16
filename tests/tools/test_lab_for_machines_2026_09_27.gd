@@ -105,10 +105,13 @@ func test_the_record_and_the_line() -> void:
 
 
 func test_the_estimate_is_labelled_a_guess() -> void:
+	# Re-measured 2026-12-16: about 3 games/s a process and 6 s to start
+	# one, where 20 games/s and no start were written in 2026-09.
 	var guess: Dictionary = LabConsole.estimate(100)
-	assert_eq(guess.seconds, 5)
+	assert_eq(guess.seconds, 40, "6 s to start, then 100 games at 3 a second, rounded up")
 	assert_true(String(guess.note).contains("nominal"))
-	assert_eq(LabConsole.estimate(1).seconds, 1, "rounded up, never 0 for a game")
+	assert_eq(LabConsole.estimate(1).seconds, 7, "rounded up, never 0 for a game")
+	assert_eq(LabConsole.estimate(600, 4).seconds, 56, "four processes start together and play four times as fast")
 	var plan := LabConsole.plan_line({"mode": "duel", "total": 4})
 	var back = JSON.parse_string(plan)
 	assert_true(back.dry_run, "the plan says it is a plan")

@@ -121,8 +121,10 @@ class Cannibalize extends ExileEffect:
 		var a := g.find_instance(first.instance_id)
 		var b := g.find_instance(ref.instance_id)
 		return a != null and b != null and a.controller_id == b.controller_id
+	## A face-down creature's mana value is 0 (CR 708.2): no printed cost
+	## under a mask is read (CONTRIBUTING.md rule 8).
 	static func _worth(i: CardInstance) -> int:
-		return maxi(i.cur_power, 0) + maxi(i.cur_toughness, 0) + i.data.cost.mana_value()
+		return maxi(i.cur_power, 0) + maxi(i.cur_toughness, 0) + (0 if i.face_down else i.data.cost.mana_value())
 	func resolve(g: MtgGame, s: CardInstance, pid: int, t: TargetRef, x := 0) -> void:
 		resolve_multi(g, s, pid, [t] if t != null else [], x)
 	func resolve_multi(game: MtgGame, _source: CardInstance, controller: int,
@@ -144,7 +146,7 @@ class Cannibalize extends ExileEffect:
 			# Hint: an opponent's creature is exiled, one's own grows.
 			var hint := 1 if only.controller_id == controller else 0
 			var pick := game.agents[controller].choose_option(game, controller, MODES,
-				"Cannibalize: what happens to %s?" % only.data.card_name, hint)
+				"Cannibalize: what happens to %s?" % game.name_for(only, controller), hint)
 			if pick == 0: doomed = only
 			else: grown = only
 		else:

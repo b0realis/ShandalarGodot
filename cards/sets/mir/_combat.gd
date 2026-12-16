@@ -483,7 +483,7 @@ static func _pirates(g: MtgGame, s: CardInstance, _e: GameEvent) -> void:
 	if not g.is_present(loot): return
 	var pid := pid_of(g, s)
 	if not g.agents[pid].choose_yes_no(g, pid,
-			"Gain control of %s? Kukemssa Pirates then assigns no combat damage this turn." % loot.data.card_name, true):
+			"Gain control of %s? Kukemssa Pirates then assigns no combat damage this turn." % g.name_for(loot, pid), true):
 		return
 	g.change_control(loot, pid)
 	if loot.controller_id == pid and same(g, s):

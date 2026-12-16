@@ -98,9 +98,11 @@ func test_the_new_switches_are_in_the_help_and_the_hint_tables() -> void:
 		"and its own section")
 	assert_true(String(lab.HELP).contains("or `all`"), "--group documents all")
 	assert_string_contains(String(lab.FLAG_HINTS["--group"]), "`all`")
-	# The stale --procs numbers went with it.
-	assert_true(String(lab.HELP).contains("80s in one process and 39s"))
+	# The stale --procs numbers went with it — and 2026-09-25's with the
+	# measurement of 2026-12-16 (a process is about 700 MB now).
 	assert_false(String(lab.HELP).contains("19.0s in one process"))
+	assert_false(String(lab.HELP).contains("80s in one process and 39s"))
+	assert_true(String(lab.HELP).contains("about 700 MB at its peak"))
 
 
 func test_group_all_walks_every_subfolder_and_keeps_every_group() -> void:

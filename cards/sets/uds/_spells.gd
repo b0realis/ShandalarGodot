@@ -249,7 +249,7 @@ class Flicker extends EffectBase:
 		var friendly := EffectIntent.aura_aim(i.data) != EffectIntent.Aim.HOSTILE
 		hosts.sort_custom(EUREKA.EurekaEffect._host_order.bind(owner, friendly))
 		var host := g.agents[owner].choose_card(g, owner, hosts,
-			"Flicker: choose what %s enchants" % i.data.card_name, false, false, true)
+			"Flicker: choose what %s enchants" % g.name_for(i, owner), false, false, true)
 		if host == null or not hosts.has(host):
 			host = hosts[0]
 		g.attach_aura_from_anywhere(i, host, owner)

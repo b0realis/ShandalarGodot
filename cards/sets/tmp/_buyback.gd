@@ -181,7 +181,7 @@ class Whim extends EffectBase:
 				labels.append(land.capitalize())
 		if labels.is_empty(): return
 		var pick := clampi(g.agents[pid].choose_option(g, pid, labels,
-			"Whim of Volrath %s: which word?" % victim.data.card_name, 0), 0, labels.size() - 1)
+			"Whim of Volrath %s: which word?" % g.name_for(victim, pid), 0), 0, labels.size() - 1)
 		var others: Array = []
 		var names: Array[String] = []
 		if kinds[pick] == "color_word":

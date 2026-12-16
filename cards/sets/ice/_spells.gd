@@ -134,7 +134,7 @@ static func _vortex(g: MtgGame, s: CardInstance, _pid: int, t: TargetRef, _x: in
 	var due := maxi(0, i.cur_toughness)
 	var who := i.controller_id
 	if g.players[who].life >= due and g.agents[who].choose_yes_no(g, who,
-		"Pay %d life to save %s?" % [due, i.data.card_name], g.players[who].life > due + 3):
+		"Pay %d life to save %s?" % [due, g.name_for(i, who)], g.players[who].life > due + 3):
 		g.adjust_life(who, -due)
 	else: DestroyEffect.new(TargetSpec.creature(), false).resolve(g, s, who, t)
 static func _blasting(g: MtgGame, s: CardInstance, pid: int, t: TargetRef, _x: int) -> void:

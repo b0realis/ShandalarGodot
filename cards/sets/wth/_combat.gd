@@ -246,7 +246,7 @@ static func _vandal(g: MtgGame, s: CardInstance, _e: GameEvent) -> void:
 	if victim == null: return
 	var pid := _context_pid(g, s)
 	if not EffectBase.unless_paid(g, pid, ManaCost.parse("{R}"),
-			"Goblin Vandal: pay {R} to destroy %s?" % victim.data.card_name, true):
+			"Goblin Vandal: pay {R} to destroy %s?" % g.name_for(victim, pid), true):
 		return
 	g.destroy(victim)
 	if F._same_trigger_source(g, s): F._no_assignment(g, s, s.id)

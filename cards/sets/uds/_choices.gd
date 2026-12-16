@@ -166,7 +166,7 @@ class RevealTax extends EffectBase:
 			return   # "unless its controller pays {0}": nothing to refuse
 		var price := "{%d}" % n
 		if EffectBase.unless_paid(g, payer, ManaCost.parse(price),
-				"Pay %s so that %s does not counter %s?" % [price, s.data.card_name, spell.data.card_name]):
+				"Pay %s so that %s does not counter %s?" % [price, s.data.card_name, g.name_for(spell, payer)]):
 			return
 		g.counter_spell(spell)
 	func describe() -> String:

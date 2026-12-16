@@ -568,7 +568,7 @@ static func _vhati(g: MtgGame, _s: CardInstance, pid: int, t: TargetRef, _x: int
 		hint = 1
 	var labels: Array[String] = ["Base power 1", "Base toughness 1"]
 	var pick := g.agents[pid].choose_option(g, pid, labels,
-		"Vhati il-Dal: %s has base power 1 or base toughness 1 until end of turn?" % victim.data.card_name, hint)
+		"Vhati il-Dal: %s has base power 1 or base toughness 1 until end of turn?" % g.name_for(victim, pid), hint)
 	if pick == 1:
 		g.continuous.add_until_eot_base_pt(victim.id, -1, 1)
 	else:
@@ -594,7 +594,7 @@ class CarrionetteExile extends ExileEffect:
 			return
 		var payer := victim.controller_id
 		if EffectBase.unless_paid(game, payer, ManaCost.parse("{2}"),
-				"Pay {2} to keep %s (and Carrionette) from exile?" % victim.data.card_name):
+				"Pay {2} to keep %s (and Carrionette) from exile?" % game.name_for(victim, payer)):
 			return
 		if source.zone == Mtg.Zone.GRAVEYARD \
 				and source.graveyard_entry == int(game.cost_paid("_source_graveyard_entry", -1)):

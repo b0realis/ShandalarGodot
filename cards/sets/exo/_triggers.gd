@@ -498,9 +498,9 @@ static func _pandemonium(g: MtgGame, s: CardInstance, e: GameEvent) -> void:
 	if not target.is_player:
 		var victim := g.find_instance(target.instance_id)
 		hint = victim != null and victim.controller_id != chooser
-	var what := g.players[target.player_id].player_name if target.is_player else g.find_instance(target.instance_id).data.card_name
+	var what := g.players[target.player_id].player_name if target.is_player else g.name_for(g.find_instance(target.instance_id), chooser)
 	if not g.agents[chooser].choose_yes_no(g, chooser,
-			"Pandemonium: have %s deal %d damage to %s?" % [creature.data.card_name, power, what], hint):
+			"Pandemonium: have %s deal %d damage to %s?" % [g.name_for(creature, chooser), power, what], hint):
 		return
 	g.deal_damage(creature, target, power)
 

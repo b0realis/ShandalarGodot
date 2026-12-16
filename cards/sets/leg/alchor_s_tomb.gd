@@ -34,7 +34,7 @@ class RepaintEffect extends EffectBase:
 			return
 		var hint := _rarest_enemy_color(game, controller)
 		var chosen: int = game.agents[controller].choose_color(
-			game, controller, "Choose a color for %s" % inst.data.card_name, hint)
+			game, controller, "Choose a color for %s" % game.name_for(inst, controller), hint)
 		game.set_color(inst, chosen)
 
 	## The colour the opponent's board shows least of — the safest repaint.

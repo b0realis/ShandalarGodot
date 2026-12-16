@@ -1224,8 +1224,13 @@ func _apply_text_changes() -> void:
 ## ([member CardData.protection_from]) as its colour-word text changes have
 ## rewritten them (CR 612, Sleight of Mind) — never a protection another
 ## effect granted ([member added_protection], a layer-6 grant). What a
-## colour-word change can reach; gap review 2026-11-10 (r2-7).
+## colour-word change can reach; gap review 2026-11-10 (r2-7). A face-down
+## permanent has no text (CR 708.2): none, whatever is printed under the
+## mask (campaign 2026-12-16 — Sleight of Mind could target a masked White
+## Knight and offered its `Black`).
 func text_protection() -> int:
+	if face_down and zone == Mtg.Zone.BATTLEFIELD:
+		return 0
 	var worded := data.protection_from
 	var words := {"land_type": [], "color_word": worded, "mana_color": []}
 	for change in _text_change_order(words):

@@ -41,7 +41,7 @@ class MonolithEffect extends EffectBase:
 			return
 		var named := game.agents[controller].choose_card(game, controller,
 			choices, "Jade Monolith: Select a source of damage to %s."
-				% shielded.data.card_name, false, false, true)
+				% game.name_for(shielded, controller), false, false, true)
 		if named == null or not choices.has(named):
 			named = choices[0]
 		# One booking per activation, each with its OWN destination (review

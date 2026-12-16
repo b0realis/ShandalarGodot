@@ -94,7 +94,7 @@ static func _smash(game: MtgGame, source: CardInstance, _event: GameEvent) -> vo
 		pid = source.controller_id
 	if not game.agents[pid].choose_yes_no(game, pid,
 			"Destroy %s instead of dealing combat damage?"
-				% pick.data.card_name, true):
+				% game.name_for(pick, pid), true):
 		return
 	game.destroy(pick)
 	# "If you do, this creature assigns no combat damage this turn."

@@ -249,7 +249,10 @@ matchup's wins interleaved evenly (order-stable, deterministic). Ratings
 converge to the gap the winrate implies (~123 points for a 67% matchup)
 rather than growing without bound. **Caveat**: re-running the identical
 seed re-counts those games — use `--no-elo` or a scratch `--elo-file` for
-experiments and reruns.
+experiments and reruns. A ledger that cannot be written is refused BEFORE
+the games (2026-12-16; exit 1, `kind: "out"`, `flag: "--elo-file"`): the
+run writes the ledger back as it stands first, where it used to find out
+after the last game and keep the reports with the Elo lost.
 
 ## Matchup matrix mode
 
@@ -344,10 +347,10 @@ same tournament at `--procs 1` and `--procs 3`).
 | `--deck-a DECK` | the deck under test (required) | — |
 | `--deck-b DECK` | single opponent → duel mode | — |
 | `--gauntlet LIST\|DIR\|FILE.txt` | comma list of .deck files, a directory of them, or a text file naming one per line (deck A excluded from all three, by file name, whichever flag was typed first; `--deck-b` is the way to ask for the mirror) → gauntlet mode, one opponent or forty | — |
-| `--games N` | games **per matchup** | 1000 |
+| `--games N` | games **per matchup**. A run whose bookkeeping (about 2.1 KB a game — its work order and record, held until the report) would need more than half of the memory the machine has free is refused at once, a plan included (2026-12-16: `--games 99999999999`, one 9 too many, used to build work orders until the memory ran out) | 1000 |
 | `--seed N` | base RNG seed — same seed + decks = identical results at ANY `--jobs` | 1 |
 | `--jobs N` | worker threads per process (0 = default; over 4 is slower, noted on stderr) | min(4, cores) |
-| `--procs N` | separate worker **processes**, each a whole engine holding the card pool (~235 MB) and about 8× the speed of threads; `1` turns the fan-out off, `0` decides from the size of the run. A worker that dies is replaced by a fresh one for the same slice (three in all); a slice no worker can finish stops the run, naming the game the last heartbeat was on (see [Performance](#performance)) | 8 once a run is big enough |
+| `--procs N` | separate worker **processes**, each a whole engine holding the card pool (about 700 MB at its peak, 2026-12-16; ~235 MB in 2026-09); `1` turns the fan-out off, `0` decides from the size of the run — eight, never more than the cores, and never more than half the free memory holds (2026-12-16). A worker that dies is replaced by a fresh one for the same slice (three in all); a slice no worker can finish stops the run, naming the game the last heartbeat was on (see [Performance](#performance)) | 8 once a run is big enough |
 | `--profile-a NAME` / `--profile-b NAME` | pilot skill: `apprentice`, `magician`, `sorcerer`, `wizard` | wizard |
 | `--profile-a NAME:knob=value,...` | the same preset with knobs overridden — `wizard:pays_sacrifices=off`, `wizard:minds_pain=off,counter_threshold=4`. Booleans read on/off (true/false, 1/0), numbers as the knob's own type; an unknown knob, or a value the knob cannot take (`counter_threshold=abc`, `chump_threshold=1.5` for a whole-number knob, `mistake_chance=2` for one of the two probabilities, `mistake_chance` and `aggression`, which take 0 to 1), is refused at parse time; `--sweep` and `--null` refuse the same values. How one AI capability is measured against its own null: the candidate on seat A, the knob off on seat B, same seeds | — |
 | `--sweep KNOB=V1,V2,...` | the three-pair measurement of one AI knob in ONE run over one seed set: per value the CANDIDATE pair (deck A with the knob at that value vs deck B at the null), once the NULL pair (both seats at the null), and per value the CONTROL pair (below), which must replay its own null run game for game. One report with a row per value: win rate, interval, delta vs null, and the control's PASS/FAIL. Needs `--deck-a`/`--deck-b` or `--gauntlet` plus both control decks; never writes the Elo ledger; refuses `--matrix`, `random`, and a knob also set in `--profile-a/-b`. An unknown knob or a value the knob cannot read is exit 2 (see [the sweep](#the-sweep--one-knob-three-pairs-one-run-2026-09-06)) | — |
@@ -358,7 +361,7 @@ same tournament at `--procs 1` and `--procs 3`).
 | `--quiet` | no banner and no progress bar; the report still prints — exactly `--no-banner --progress off` | off |
 | `--no-banner` | keep the progress bar, drop the artwork (or export `DECK_LAB_NO_BANNER=1`) | off |
 | `--progress MODE` | which SHAPE the progress takes: `auto` (a redrawing bar on a terminal, one heartbeat line a minute in a log), `bar` (the bar whatever stderr is), `log` (the lines whatever stderr is — they accumulate, so a long sweep leaves a record of itself), `off` (none, and the banner stays), `json` (for a program: one `{"progress": {done, total, unit, elapsed}}` line a second on stderr — the MCP server's progress notifications). An explicit `--progress` wins over the `off` that `--quiet` implies | `auto` |
-| `--dry-run` | every check a run makes — the decks loaded, the packs enabled, the pairs built — and then THE PLAN as JSON on stdout instead of a game: the decks with their files and sizes, the matchups, the games (or matches) in total, seed, jobs and processes, packs, the output folder and a clock estimate labelled as the guess it is. Exit 0; no folder is made (2026-09-27, [AGENTS.md](../AGENTS.md)) | off |
+| `--dry-run` | every check a run makes — the decks loaded, the packs enabled, the pairs built — and then THE PLAN as JSON on stdout instead of a game: the decks with their files and sizes, the matchups, the games (or matches) in total, seed, jobs and processes, packs, the output folder and a clock estimate labelled as the guess it is (2026-12-16: 6 s to start, then 3 games a second a process — measured again; it said 20 a second, a seventh of the time a run took). Exit 0; no folder is made (2026-09-27, [AGENTS.md](../AGENTS.md)) | off |
 | `--record FILTER` | write the engine log of every game the filter admits to `OUT/records/`: `losses` (every game deck A lost), `stalls` (every game that hit the turn limit), `all`. One file a game, `pairP_seedS[_armA][_duelD]_OUTCOME.log`, a `#` header first (`deck_a`, `deck_b`, `pair`, `seed`, `a_on_play`, `outcome`, `turns`, `lines`), then the log the engine kept — what a person reads to see WHY a deck lost, what a program feeds to the next question. The seed in the name replays the game (`--seed S --games 1`). `results.json` / `sweep.json` gain `records{filter,max,written,dir}` (2026-09-27, [what a run leaves](#the-records-and-runjson-2026-09-27)) | off |
 | `--export-decisions DIR` | training data for a decision model (2026-12-11): one JSON line per decision a computer seat made — its own view of the table (its hand; the opponent's hand as a count and only the cards it has shown; library sizes; face-down names only where that seat may look), every legal option (pass, a land, a spell in each payment row it can pay, an activated ability; the creatures that may attack; every legal blocker-attacker pair; a question's answers; keep or mulligan), its pick, and how the game ended for it. One `DIR/pairP_seedS[_armA][_duelD].jsonl` file a game; line 1 is a header (`format: shandalar-decisions`, `version: 1`, `doc`: every field in words, `game`: seed, decks, pilots, rules, winner, turns, records). The pilots are the teachers (`--profile-a/-b`, `wizard` by default). Only decisions with two or more options are written. `results.json` gains `decisions{dir,files,bytes,format,version}`. Off, nothing is built and a seeded run is byte-identical; on, the games are the same games (DeckLab/decision_export.gd) | off |
 | `--cards` | which cards the won games had (2026-12-15): each seat's kept opening hand, its later draws and what it cast or played, with the game turn of the first time, are counted, and the run writes `cards.csv` — one row per card of each deck of each matchup: `deck, against, card, copies, games, winrate`, then the deck's games and win rate where the card was in the opening hand (`opening_*`), seen at all (`seen_*`, with its Wilson interval), never seen (`unseen_*`, and `seen_minus_unseen`), played (`played_*`), and `first_turn_avg`, `first_turn_median`. The report prints the same table for the deck under test: a duel's deck A, a gauntlet's deck A over all its opponents (also the file's first table, `against` = `all N opponents`), a tournament's best deck over the gauntlet (a tournament's file has one table a deck: `the gauntlet` for a field deck, `the field` for a gauntlet deck); a matrix gets the file and a line naming it. A `--sweep` writes the table per arm (`pair,value,arm` first) and adds six cells a game to `games.csv` — `a_opening,a_drawn,a_played,b_opening,b_drawn,b_played`: `Name*copies`, and `Name*times@first turn` for the plays, cards by name joined by `\|`, a match's duels by `+`, and `\| * @ + %` inside a name as `%7C %2A %40 %2B %25`. A match (`--best-of`) counts its DUELS, each with its own winner, and a card that came in from the sideboard has `copies` 0. Only decided games count. A card that reached the hand without a draw (a tutor, a Regrowth) counts only when it is played; a spell cast by another hand than its owner's is not its deck's play; `random` has no list and no table. Games are added up as they land — threads, `--procs`, `--resume` — so the file is the same at any job or process count and a run of any length holds tables, not games. Off, nothing is counted and a seeded run is byte-identical; on, the games are the same games (DeckLab/card_census.gd) | off |
@@ -367,6 +370,7 @@ same tournament at `--procs 1` and `--procs 3`).
 | `--deck-pool LIST\|DIR` | what `random` draws from (see below) | `decks/` |
 | `--packs LIST` | the card packs in force for THIS RUN: `all` (every pack found), `none` (the base cards alone), or ids — `pack-3,pack-7`, or bare `3,7`. In memory only, workers included; the game's own setting is never written. Omitted, the run plays with whatever the game has enabled (see [the packs](#the-card-packs----packs-2026-09-25)) | — |
 | `-h`, `--help` | switch reference | — |
+| `-V`, `--version` | the project's version, answered by `deck_lab.sh` without starting the engine | — |
 
 ### The card packs — `--packs` (2026-09-25)
 
@@ -417,8 +421,10 @@ a field mined from a pack is played with the same word.
 Either deck argument may be the literal word `random` instead of a path.
 It is the setup screen's own `<random deck>` row in the CLI, and it is
 deliberately the same mechanism rather than a second one: the pick runs
-through `SetupScreen.random_deck_path`, which is static and RNG-injected
-precisely so both callers can share it.
+through the setup screen's `random_deck_path`, which is static and
+RNG-injected precisely so both callers can share it. (The Lab loads the
+screen by its path, and only for a `random` run, since 2026-12-16: naming
+its class compiled the screen into every run.)
 
 ```
 DeckLab/deck_lab.sh --deck-a my_brew.deck --deck-b random --games 2000
@@ -1426,7 +1432,9 @@ finds the run's own account of itself first: `tool`, `version` and the
 checkout's `git` commit (empty in a release; a linked worktree's `.git` file is followed since 2026-12-15), the `argv` as typed,
 `mode`, `seed`, `packs` and `packs_on`, `out`, `started` (UTC) and
 `elapsed_seconds`, `exit`, the `files` written, a sweep's
-`control_pass`, and **`next`** — `{why, argv}`, the line that would
+`control_pass`, `sources` (the digest of the scripts the run compiled
+before its first game) and, only when one of them changed while it
+played, `sources_changed` (2026-12-16, see below), and **`next`** — `{why, argv}`, the line that would
 settle what this run left open, or `null` when nothing is: a duel or
 gauntlet whose matchups still straddle 50% gets four times the games
 at `OUT_more`, unrated; a tournament gets its `top.txt` as the field at
@@ -1474,6 +1482,65 @@ nothing to resume and running its line again is `deck_lab.sh` with that
 line. Every mode resumes, the tournament included: its field × gauntlet
 is one flat game list, so nothing depends on a result that is not there
 yet.
+
+### The sources a run plays, and the games in play (2026-12-16)
+
+**Every script is compiled before the first game.** The engine and the
+cards reach some scripts with a plain `load()` inside a function — the
+multi-block reading, the card sets' shared `_*.gd` helpers — and those
+used to be compiled in the middle of a run, on whichever worker thread
+needed one first, from the file as it was on disk at that moment. A
+32-game gauntlet of the shipped decks compiled six of them that way. The
+one crash the Lab ever had came in a run whose sources were being edited,
+and a script compiled late from an edited file trusts what the edited
+files say next to scripts compiled from what they said before: an edited
+return type was enough for signal 11 in a probe. Now every script that a
+script the process has compiled under `engine/` or `cards/` names in a
+`load("res://...")` — and in turn every one those name — is compiled on
+the main thread before the first game (`DeckLab/lab_sources.gd`), so a
+run plays the sources as they were when it started, whatever is saved
+while it plays. Read from the scripts themselves, so a late load written
+tomorrow is covered without a list to keep, and only what the loaded
+scripts name: compiling all of `engine/` and every set's helpers measured
+2.9 s a run, this 0.2 s.
+
+**A run says when its sources changed under it.** The files the process
+compiled are stamped at the start (their MD5) and checked after the last
+game. When one changed, stderr says so, the report ends with a `NOTE:`
+line naming the files, and `run.json` gains `sources_changed` (paths from
+the project root). Every `run.json` carries `sources`, the digest of
+that stamp. The games are still the start's sources, so the exit code
+does not change — but the files on disk are no longer what played.
+
+With `--procs`, a worker process compiles the files as they are when it
+starts, so it is handed the parent's stamp and refuses to play when a
+file differs (it writes nothing and exits 1). A dead worker's slice is
+not given to a fresh worker once the sources have changed: the run stops
+with the abandon line and the files named, and `--resume OUT` finishes
+it.
+
+**A resume names the games that were in play.** A crash in the thread
+pool takes the whole process, and Godot's crash report names a function,
+not a game. So a run of one process writes a line into its checkpoint as
+each game *starts* (`{arm, pair, seed, start: true, run}`), next to the
+one it writes as the game lands. `--resume OUT` reads the games that
+started and never landed, prints each with its decks and pilots and the
+line that plays it alone, and plays them again with the rest:
+
+    deck_lab: the run stopped with 1 game in play; it is played again now. If the run crashed, this is the game to play alone:
+      pair 0, seed 6: White Knights (wizard) on the play against Big Green (wizard)
+        DeckLab/deck_lab.sh --deck-a decks/white_knights.deck --deck-b decks/big_green.deck --profile-a wizard --profile-b wizard --seed 6 --games 1 --procs 1 --jobs 1 --no-elo
+
+The replay line seats the deck that was on the play as deck A, so its
+game 0 is that game, and carries the run's duel settings (`--rules`,
+`--rule`, `--lives`, `--ante`, `--names`, `--format`, `--mulligan`,
+`--best-of`, `--sideboard`, `--packs`). `run.json`'s `resumed` keeps the
+same list as `in_play` (`{arm, pair, seed, what, replay}`), and
+`resumed.sources_changed` is `true` when the run is finished on other
+sources than it started on (the digest differs): its kept games and the
+ones played now are then not one experiment, and stderr says so. With
+`--procs`, the parent's abandon line names the game the last heartbeat
+was on the same way, with its replay line.
 
 ## Two channels: the instrument and the human
 
@@ -1688,8 +1755,40 @@ explanation. **Results do not depend on it**: `matchups.csv` is
 byte-identical at every job count, which is what made the default safe to
 move.
 
-Memory: each worker holds one game (~a few MB); 10k games stream through a
-preallocated results array — RAM stays flat.
+**Measured again on 2026-12-16** (387fcfce, the desk the owner works on —
+22 cores, 12.8 GB — with two other Godot processes of the campaign
+running beside it, so read the shape rather than the last digit): the
+same 48-game duel, Big Green against White Knights, seed 3, wizard
+against wizard, in one process.
+
+| `--jobs` | 1 | 2 | 3 | 4 |
+|---|---|---|---|---|
+| seconds for the 48 games | 23.3 | 16.8 | 14.8 | 13.5 (16.3 in a second run) |
+| games/s | 2.1 | 2.9 | 3.2 | 3.6 (2.9) |
+| one game's own time on its thread | 0.48 s | 0.68 s | 0.90 s | 1.09 s (1.32) |
+
+A game costs its thread more the more threads play beside it — 2.3 to 2.7
+times as much at four — so four threads buy 1.4 to 1.7 times one. The
+Lab's own share of a game is small: 3 to 8 ms to set it up (most of it
+`MtgGame.setup` and the deal) and 0.05 to 0.1 ms of bookkeeping after it,
+out of half a second to a second of play; the rest is the engine and the
+computer. Separate processes share no thread pool, which is why `--procs`
+is the way to go faster (their scaling was not measured again this time).
+
+Before the first game a process spends about six seconds: 4.6 to 5.1 s
+before the Lab's own code runs — compiling the engine and the computer
+(151 scripts, 5.5 MB) and 188 game scripts that the project's autoloads
+(the card packs, the skin) and the deck groups reach through the screens
+they name (5.0 MB that no Lab game runs) — then 0.9 s building the card pool, 0.25 s compiling the late
+scripts and stamping the sources (above), and after the last game 0.1 s
+for the autoloads that become ready only as the Lab quits. Three alternating pairs of one-game runs put this pass where the Lab was: 6.87 s in the engine before it, 6.79 s after — the late scripts compile before the first game instead of inside it (a first game of 0.75 s is 0.50 s now, with 0.22 s of compiling before it), and the setup screen is not compiled at all.
+
+Memory: a process peaks at about 700 MB (660 to 705 MB measured, one
+thread or four: a game in play is a few MB), and its bookkeeping is about
+2.1 KB a game — a work order of 1,325 bytes and a record of 749, held
+from before the first game to the report. So a run of a million games
+holds some 2 GB besides its engine, and a run the free memory cannot
+hold is refused before it starts (`--games` above).
 
 ## AutoDeck CLI — making the field the Lab plays (2026-09-25)
 

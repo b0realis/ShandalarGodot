@@ -210,7 +210,9 @@ face-down card too: when it attacks, blocks or is targeted your log reads
 `Serra Angel (face down) blocks Gray Ogre.`, and your opponent's still
 reads `A face-down card blocks Gray Ogre.`. A question your opponent is
 asked about your face-down card does not name it either — their Twiddle
-asks `Twiddle a face-down creature: tap or untap?`. A refusal on the
+asks `Twiddle a face-down creature: tap or untap?`, and since the fourth
+pass (2026-12-16) a question about your own open card is never renamed
+because your opponent's masked card shares its name. A refusal on the
 Situation Bar begins with a capital letter, as at a local table. None of
 this changes the wire: protocol 39 still.
 

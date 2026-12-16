@@ -52,7 +52,7 @@ static func _fiends(g: MtgGame, s: CardInstance, _pid: int, t: TargetRef, _x: in
 	var artifact := g.find_instance(t.instance_id)
 	if artifact == null: return
 	var their_owner := artifact.owner_id
-	if not g.players[their_owner].library.is_empty() and g.agents[their_owner].choose_yes_no(g, their_owner, "Ante the top card of your library to keep %s?" % artifact.data.card_name, true):
+	if not g.players[their_owner].library.is_empty() and g.agents[their_owner].choose_yes_no(g, their_owner, "Ante the top card of your library to keep %s?" % g.name_for(artifact, their_owner), true):
 		g.ante_top_of_library(their_owner)
 		return
 	var our_owner := s.owner_id

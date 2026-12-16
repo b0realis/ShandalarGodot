@@ -192,7 +192,7 @@ class TapOrUntap extends TapEffect:
 		if mine and i.tapped: hint = 1
 		elif not mine and not i.tapped: hint = 0
 		var mode: int = g.agents[pid].choose_option(g, pid, MODES,
-			"%s: tap or untap %s?" % [s.data.card_name, i.data.card_name], hint)
+			"%s: tap or untap %s?" % [s.data.card_name, g.name_for(i, pid)], hint)
 		if mode == 0: g.tap_permanent(i)
 		elif mode == 1: g.untap_permanent(i)
 	func describe() -> String:

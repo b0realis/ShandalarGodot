@@ -31,7 +31,7 @@ class RecolorHostEffect extends EffectBase:
 			return
 		var hint := RecolorHostEffect._rarest_enemy_color(game, controller)
 		var chosen: int = game.agents[controller].choose_color(
-			game, controller, "Choose the color or colors %s becomes" % host.data.card_name,
+			game, controller, "Choose the color or colors %s becomes" % game.name_for(host, controller),
 			hint, true) & 31
 		game.set_color(host, chosen if chosen != 0 else hint)
 

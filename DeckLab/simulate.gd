@@ -116,6 +116,7 @@ USAGE
                       --control-deck-a DECK --control-deck-b DECK  (sweep)
   DeckLab/deck_lab.sh --resume OUT                                (resume)
   DeckLab/deck_lab.sh -h | --help
+  DeckLab/deck_lab.sh -V | --version
 
 QUICK START — copy one of these
   # my brew against one known deck, two minutes, nothing recorded
@@ -200,20 +201,26 @@ OPTIONS
                       same decks = identical results, regardless of
                       --jobs. Quote it whenever you quote a number.
   --jobs N            Worker threads INSIDE one process (default 4).
-                      More is not faster: measured on 22 idle cores, one
-                      duel runs at 12 games/s on 1 thread, 18 on 4, and
-                      4.4 on 22. --jobs 0 uses the default min(4, cores).
+                      More is not faster: a game costs its thread more
+                      the more threads play beside it, so four threads
+                      play 1.4 to 1.7 times as many games as one
+                      (2026-12-16: 2.1 games/s on 1, 3.2 to 3.6 on 3 or
+                      4), and past four it gets slower. --jobs 0 uses
+                      the default min(4, cores).
   --procs N           Separate worker PROCESSES (default 8 once a run is
                       big enough to pay for starting them; 1 turns it
-                      off). This is where the speed is: the same
-                      1,000-game duel takes 80s in one process and 39s
-                      across eight (2026-09-25, with every pack in play),
-                      and writes the same matchups.csv byte for byte. Each process is a whole engine
-                      holding the card pool, about 235 MB, so the default
-                      stops at eight; raise it if you have the RAM. A
-                      worker that dies is replaced by a fresh one for
-                      the same slice (three in all); a slice no worker
-                      can finish stops the run, naming the game.
+                      off). This is where the speed is: processes do not
+                      slow each other down the way threads do, and a
+                      fanned-out run writes the same matchups.csv byte
+                      for byte. Each process is a whole engine holding
+                      the card pool, about 700 MB at its peak
+                      (2026-12-16), so the default stops at eight, at
+                      the cores, and at what half the free memory
+                      holds; a number is taken at its word. A worker
+                      that dies is replaced by a fresh one for the same
+                      slice (three in all); a slice no worker can finish
+                      stops the run, naming the game and the line that
+                      plays it alone.
   --profile-a NAME    AI skill piloting deck A / the row deck:
   --profile-b NAME    apprentice|magician|sorcerer|wizard (default wizard
                       both — skill-neutral deck comparison). A preset may
@@ -317,8 +324,15 @@ OPTIONS
                       that started the run is read back from there, the
                       games its checkpoint.jsonl already holds are kept,
                       the rest are played, and the report is written as
-                      if nothing had happened. Takes no other switch.
+                      if nothing had happened. Takes no other switch
+                      but --quiet, --no-banner, --progress, --procs and
+                      --jobs, which say how it prints and where it
+                      plays, never which games. If the run stopped with
+                      games in play, it names them and the line that
+                      plays each alone.
   -h, --help          This text.
+  -V, --version       The project's version, one line on stdout. Answered
+                      by deck_lab.sh itself; no engine is started.
 
 DUEL SETTINGS (everything the battle-setup screen can choose)
   --lives A,B         Starting life per seat (default 20,20). One number
@@ -496,6 +510,9 @@ ENVIRONMENT
                       card-pack folder or beside the checkout.
   NO_COLOR            Set to anything: never colour the output.
   DECK_LAB_NO_BANNER  Set to 1: never print the banner.
+  SHANDALAR_NO_BANNER Set to 1: the same for every tool of the project.
+  SHANDALAR_LOG_FILE  Where the engine writes its own log (Godot's
+                      --log-file), instead of the game's user://logs/.
 
 EXAMPLES
   DeckLab/deck_lab.sh --deck-a white_knights.deck --deck-b big_green.deck --games 10000
@@ -519,12 +536,26 @@ const UNFAIR := "unfair"
 ## THE FIELD — `--deck-b random` (DeckLab/README.md). The setup screen's
 ## `<random deck>` row is the same idea in the GUI, and this is
 ## deliberately the same MECHANISM and not a second one: the pick runs
-## through [method SetupScreen.random_deck_path], which is static and
+## through the setup screen's `random_deck_path`, which is static and
 ## RNG-injected precisely so both callers share it. A CLI value cannot be
 ## the GUI's own `<random deck>` string (a shell eats the angle brackets),
 ## so the TOKEN is the bare word and the REPORTS use the GUI's label.
+##
+## THE SCREEN BY PATH, NOT BY CLASS (campaign 2026-12-16): naming the
+## setup screen's class compiled it — a Control, and seven game scripts
+## no other part of a run compiles — into every Lab process before
+## `_main`, for the one static function a `random` run asks ([method
+## setup_screen]). The label is its constant's text, pinned equal by
+## tests/tools/test_lab_sources_2026_12_16.gd.
 const RANDOM_TOKEN := "random"
-const RANDOM_LABEL := SetupScreen.RANDOM_DECK
+const RANDOM_LABEL := "<random deck>"
+const SETUP_SCREEN := "res://game/setup_screen.gd"
+
+
+## The setup screen's script, loaded when a `random` run deals its field
+## (on the main thread, before the games) and never otherwise.
+static func setup_screen() -> GDScript:
+	return load(SETUP_SCREEN)
 ## Where the field comes from when `--deck-pool` is not given.
 const DEFAULT_POOL := "res://decks/"
 
@@ -714,7 +745,11 @@ func _main(argv: PackedStringArray) -> int:
 			var word := String(argv[i])
 			if word in ["--quiet", "--no-banner"]:
 				chrome.append(word)
-			elif word == "--progress" and i + 1 < argv.size():
+			# `--procs` and `--jobs` too (campaign 2026-12-16): they say
+			# WHERE a run plays — the games are the same at any count — and
+			# a run interrupted on one machine may be finished on a smaller
+			# one (or through a wrapper that always passes them).
+			elif word in ["--progress", "--procs", "--jobs"] and i + 1 < argv.size():
 				chrome.append_array(PackedStringArray([word, argv[i + 1]]))
 				i += 1
 			else:
@@ -724,7 +759,7 @@ func _main(argv: PackedStringArray) -> int:
 			return _refuse(2, "--resume needs a value  (%s)" % FLAG_HINTS["--resume"],
 				{"kind": "option", "flag": "--resume"})
 		if line.size() != 2 or line[0] != "--resume":
-			return _refuse(2, "--resume takes only the run's folder (and --quiet, --no-banner or --progress) — the line that started it is in its %s" % RUN_JSON,
+			return _refuse(2, "--resume takes only the run's folder (and --quiet, --no-banner, --progress, --procs or --jobs) — the line that started it is in its %s" % RUN_JSON,
 				{"kind": "option", "flag": "--resume"})
 		_resume_chrome = chrome
 		return _resume(line[1])
@@ -915,6 +950,12 @@ func _main(argv: PackedStringArray) -> int:
 		return _refuse(2, "--seed %d is too large: this run deals %s seeds from it, and the last must stay <= %s"
 			% [int(opts.seed), LabConsole.commas(pairs.size() * int(opts.games)),
 				LabConsole.commas(SEED_CEILING)], {"kind": "option", "flag": "--seed"})
+	# THE BOOKKEEPING FITS (campaign 2026-12-16): see [constant
+	# BYTES_PER_GAME]. Refused before anything is built, a plan included.
+	var too_big := memory_refusal(games_held(opts, pairs.size()),
+		free_memory())
+	if too_big != "":
+		return _refuse(2, too_big, {"kind": "option", "flag": "--games"})
 	# A SWEEP'S CONTROL DECKS ARE DECKS OF THE RUN, loaded with the rest
 	# before the folder is made (2026-10-03): loaded after it, a refused
 	# control deck left a run.json saying `exit: null` — which is what an
@@ -970,6 +1011,20 @@ func _main(argv: PackedStringArray) -> int:
 	if bool(opts.dry_run) and opts.sweep.is_empty():
 		return _plan(_plan_of(mode, opts, decks, pairs, contestants, field,
 			random_index, out_dir, jobs, unit))
+	# THE LEDGER IS WRITABLE BEFORE THE GAMES (campaign 2026-12-16): a
+	# ledger that could not be written was found only after the last game
+	# — reports kept, Elo lost, exit 1, the run's hours spent for nothing a
+	# rerun could add up again. It is written back now, as it is, before
+	# anything is played (a sweep and an unrated run never write it).
+	if not bool(opts.dry_run) and not bool(opts.no_elo) and opts.sweep.is_empty():
+		if not EloLedger.load_from(opts.elo_file).save():
+			return _refuse(1, "cannot write the Elo ledger '%s'; --elo-file takes a file this user may write, or --no-elo plays the run unrated"
+				% opts.elo_file, {"kind": "out", "path": opts.elo_file, "flag": "--elo-file"})
+	# THE SOURCES THIS RUN PLAYS (campaign 2026-12-16): every script a
+	# game can reach compiled here, on this thread, before the first game,
+	# and stamped — [method _take_sources]. A plan plays nothing.
+	if not bool(opts.dry_run):
+		_take_sources()
 	if not bool(opts.dry_run):
 		var made := DirAccess.make_dir_recursive_absolute(out_absolute)
 		if made != OK and not DirAccess.dir_exists_absolute(out_absolute):
@@ -1069,7 +1124,7 @@ func _main(argv: PackedStringArray) -> int:
 				var pick := RandomNumberGenerator.new()
 				pick.seed = task_seed
 				var chosen: DeckList = field[
-					field_paths.find(SetupScreen.random_deck_path(field_paths, pick))]
+					field_paths.find(setup_screen().random_deck_path(field_paths, pick))]
 				dealt = chosen.deck_name
 				if pairs[pair_index][0] == random_index:
 					row = chosen
@@ -1316,6 +1371,7 @@ func _main(argv: PackedStringArray) -> int:
 	if not elo_lines.is_empty():
 		report.append("")
 		report.append_array(elo_lines)
+	report.append_array(_sources_report())
 	var report_text := "\n".join(report)
 	print("\n" + report_text)
 	_stall_warning(per_pair_stats, opts, unit)
@@ -1470,7 +1526,17 @@ func _run_json(out_dir: String, exit: Variant, run: Dictionary) -> bool:
 	if _run_id != "":
 		record["run_id"] = _run_id
 	if _resume_dir != "":
-		record["resumed"] = {"from": _resume_dir}.merged(_resumed)
+		record["resumed"] = {"from": _resume_dir}.merged(_resumed).merged(_resume_notes)
+	# THE SOURCES (campaign 2026-12-16): the digest of what the run
+	# compiled before its first game, which a `--resume` compares; and,
+	# only when it happened, the files that changed while it played.
+	if not _sources_stamp.is_empty():
+		record["sources"] = LabSources.digest(_sources_stamp)
+	if not _sources_moved.is_empty():
+		var moved: Array = []
+		for path in _sources_moved:
+			moved.append(path.trim_prefix("res://"))
+		record["sources_changed"] = moved
 	for key in run:
 		record[key] = run[key]
 	var written := _write(out_dir + "/" + RUN_JSON, JSON.stringify(record, "  ") + "\n")
@@ -1519,6 +1585,20 @@ var _run_id := ""
 ## The chrome flags typed beside `--resume` — applied to the resumed run's
 ## options, never written into its recorded line ([member _argv]).
 var _resume_chrome := PackedStringArray()
+## THE SOURCES THIS RUN PLAYS (campaign 2026-12-16, [LabSources]): what the
+## process compiled before its first game, file by file ([method
+## _take_sources]), and which of those files changed while it played
+## ([method _check_sources]). Empty for a dry run and a refused line.
+var _sources_stamp: Dictionary = {}
+var _sources_moved := PackedStringArray()
+## A RESUME'S OWN WORD on what it finishes (campaign 2026-12-16): the
+## digest of the sources the run started on (its run.json's `sources`),
+## the checkpoint's games that were started and never recorded — in play
+## when the run stopped ([method checkpoint_in_play]) — and what run.json's
+## `resumed` says of both.
+var _resume_sources := ""
+var _resume_in_play_keys := PackedStringArray()
+var _resume_notes: Dictionary = {}
 
 
 ## `--resume OUT`: the run's own line, read back from its run.json, and
@@ -1550,6 +1630,8 @@ func _resume(dir: String) -> int:
 	_resume_dir = dir
 	_run_id = String(run.get("run_id", ""))
 	_reused = checkpoint_records(absolute.path_join(CHECKPOINT), _run_id)
+	_resume_sources = String(run.get("sources", ""))
+	_resume_in_play_keys = checkpoint_in_play(absolute.path_join(CHECKPOINT), _run_id)
 	return _main(argv)
 
 
@@ -1679,6 +1761,218 @@ func _checkpoint_record(index: int) -> void:
 	_checkpoint_lock.unlock()
 
 
+## THE GAME IN PLAY (campaign 2026-12-16): one line into the checkpoint as
+## a game STARTS — its arm, pair and seed and `"start": true`, no record —
+## from the worker thread about to play it. A run that is killed or
+## crashes leaves these lines for the games it was playing, and a resume
+## names them ([method checkpoint_in_play]): a crash in the thread pool
+## takes the whole process, so this is the only place that can still say
+## which game it was. [method checkpoint_records] skips the line (it holds
+## no record), so an older build's resume reads the file as before.
+func _checkpoint_start(index: int) -> void:
+	if _checkpoint == null:
+		return
+	var task: Dictionary = _tasks[index]
+	var entry := {"arm": int(task.get("arm", -1)), "pair": int(task.get("pair", 0)),
+		"seed": int(task.get("seed", 0)), "start": true}
+	if _run_id != "":
+		entry["run"] = _run_id
+	var line := JSON.stringify(entry)
+	_checkpoint_lock.lock()
+	_checkpoint.store_line(line)
+	_checkpoint.flush()
+	_checkpoint_lock.unlock()
+
+
+## The games a checkpoint says were STARTED and never recorded, by [method
+## task_key], in the order they started: the games in play when the run
+## stopped. Lines of another run ([param run_id]) and torn lines are
+## skipped, as [method checkpoint_records] skips them.
+static func checkpoint_in_play(path: String, run_id := "") -> PackedStringArray:
+	var started := PackedStringArray()
+	var seen := {}
+	var recorded := {}
+	if not FileAccess.file_exists(path):
+		return started
+	var parser := JSON.new()
+	for line in FileAccess.get_file_as_string(path).split("\n", false):
+		if parser.parse(line) != OK or not (parser.data is Dictionary):
+			continue
+		var entry: Dictionary = parser.data
+		if not entry.has("seed"):
+			continue
+		if run_id != "" and entry.has("run") and String(entry.run) != run_id:
+			continue
+		var key := task_key(entry)
+		if entry.get("record") is Dictionary:
+			recorded[key] = true
+		elif bool(entry.get("start", false)) and not seen.has(key):
+			seen[key] = true
+			started.append(key)
+	var out := PackedStringArray()
+	for key in started:
+		if not recorded.has(key):
+			out.append(key)
+	return out
+
+
+## The run's own line's duel settings, carried into a replay line: a game
+## is the same game only under the same rules, lives, ante, names,
+## mulligan, match length, sideboarding, format and packs.
+const REPLAY_FLAGS := ["--rules", "--rule", "--lives", "--ante", "--names", "--format",
+	"--mulligan", "--best-of", "--sideboard", "--packs"]
+
+
+## The command that plays ONE game of this run again, alone: its two decks
+## in the seats the game had (deck A is the deck on the play, so game 0 of
+## the replay is the game), its pilots, its seed, and the run's duel
+## settings. In one process and one thread, unrated. As an argv.
+func _replay_line(task: Dictionary) -> PackedStringArray:
+	var on_play := bool(task.get("a_on_play", true))
+	var names := [String(task.get("name_a", "")), String(task.get("name_b", ""))]
+	var pilots := [String(task.get("profile_a", "wizard")), String(task.get("profile_b", "wizard"))]
+	if not on_play:
+		names.reverse()
+		pilots.reverse()
+	var line := PackedStringArray(["DeckLab/deck_lab.sh", "--deck-a", _deck_file_of(names[0]),
+		"--deck-b", _deck_file_of(names[1]), "--profile-a", pilots[0], "--profile-b", pilots[1],
+		"--seed", str(int(task.get("seed", 0))), "--games", "1"])
+	var i := 0
+	while i < _argv.size():
+		if REPLAY_FLAGS.has(_argv[i]) and i + 1 < _argv.size():
+			line.append_array(PackedStringArray([_argv[i], _argv[i + 1]]))
+			i += 2
+			continue
+		i += 1
+	line.append_array(PackedStringArray(["--procs", "1", "--jobs", "1", "--no-elo"]))
+	return line
+
+
+## "White Knights (wizard) on the play against Big Green (wizard)".
+static func game_words(task: Dictionary) -> String:
+	var on_play := bool(task.get("a_on_play", true))
+	var first := ["name_a", "profile_a"] if on_play else ["name_b", "profile_b"]
+	var second := ["name_b", "profile_b"] if on_play else ["name_a", "profile_a"]
+	return "%s (%s) on the play against %s (%s)" % [String(task.get(first[0], "deck A")),
+		String(task.get(first[1], "wizard")), String(task.get(second[0], "deck B")),
+		String(task.get(second[1], "wizard"))]
+
+
+## The file a deck of this run was loaded from, as a path from the project
+## root — or its name, when no deck of that name was loaded from a file.
+func _deck_file_of(deck_name: String) -> String:
+	for deck in _deck_files:
+		if (deck as DeckList).deck_name == deck_name:
+			return String(_deck_files[deck]).trim_prefix("res://")
+	return deck_name
+
+
+## An argv as one line a shell takes back: a word with a space or a
+## shell character is single-quoted.
+static func shell_line(argv: PackedStringArray) -> String:
+	var words := PackedStringArray()
+	for word in argv:
+		var plain := not word.is_empty()
+		for c in word:
+			if not (c.is_valid_identifier() or c.is_valid_int() or c in "-_./:=,+@%"):
+				plain = false
+				break
+		words.append(word if plain else "'%s'" % word.replace("'", "'\\''"))
+	return " ".join(words)
+
+
+## A resume's word on the games that were in play when the run stopped
+## (campaign 2026-12-16): each named, with the line that plays it alone,
+## on stderr and into run.json's `resumed.in_play`. They are played again
+## with the rest; if the run had crashed, the crash is in one of them.
+func _note_in_play(tasks: Array) -> void:
+	if _resume_in_play_keys.is_empty():
+		return
+	var wanted := {}
+	for key in _resume_in_play_keys:
+		wanted[key] = true
+	var games: Array = []
+	for task in tasks:
+		if not wanted.has(task_key(task)):
+			continue
+		games.append({"arm": int(task.get("arm", -1)), "pair": int(task.get("pair", 0)),
+			"seed": int(task.get("seed", 0)), "what": game_words(task),
+			"replay": Array(_replay_line(task))})
+	if games.is_empty():
+		return
+	_resume_notes["in_play"] = games
+	if games.size() == 1:
+		printerr("deck_lab: the run stopped with 1 game in play; it is played again now. If the run crashed, this is the game to play alone:")
+	else:
+		printerr("deck_lab: the run stopped with %d games in play; they are played again now. If the run crashed, one of them is the game to play alone:"
+			% games.size())
+	for game in games:
+		printerr("  pair %d, seed %d: %s" % [int(game.pair), int(game.seed), String(game.what)])
+		printerr("    " + shell_line(PackedStringArray(game.replay)))
+
+
+# --------------------------------------------- the sources a run plays --
+
+## THE SOURCES THIS RUN PLAYS (campaign 2026-12-16; [LabSources] has the
+## why). Every script a game can reach is compiled here, on the main
+## thread, before the first game — none in the middle of one, on a worker
+## thread, from a file that may have been saved since — and what the
+## process compiled is stamped. A resume whose run started on other
+## sources says so: its kept games and the ones it plays now are not one
+## experiment.
+func _take_sources() -> void:
+	LabSources.warm_up()
+	_sources_stamp = LabSources.stamp()
+	_sources_moved = PackedStringArray()
+	if _resume_dir != "" and _resume_sources != "" \
+			and _resume_sources != LabSources.digest(_sources_stamp):
+		_resume_notes["sources_changed"] = true
+		printerr("deck_lab: the sources are not the ones this run started on (its %s keeps another digest): the games kept from the checkpoint were played on those, the games still to play are played on these"
+			% RUN_JSON)
+
+
+## After the games: which of the files the run compiled are not what they
+## were at its start. The games themselves were played on the start's
+## sources (compiled before them), so this is a note, not a failure — but
+## the files on disk are no longer what played, and the report says so.
+func _check_sources() -> void:
+	if _sources_stamp.is_empty():
+		return
+	_sources_moved = LabSources.changed(_sources_stamp)
+	if not _sources_moved.is_empty():
+		printerr("deck_lab: " + _sources_sentence())
+
+
+func _sources_sentence() -> String:
+	return "%d source file%s changed while the run played (%s); every game was played on the sources as they were when the run started" % [
+		_sources_moved.size(), "" if _sources_moved.size() == 1 else "s",
+		LabSources.named(_sources_moved)]
+
+
+## The report's line about it — nothing when nothing changed, so a report
+## reads as it always has.
+func _sources_report() -> PackedStringArray:
+	if _sources_moved.is_empty():
+		return PackedStringArray()
+	return PackedStringArray(["", "NOTE: " + _sources_sentence() + "."])
+
+
+## Why a dead worker's slice may NOT be played by a fresh worker: the
+## sources changed since the run started, and a fresh process would
+## compile them — its games would be other code than the rest of the
+## run's. "" when a fresh worker may play it.
+func _relaunch_refusal() -> String:
+	if _sources_stamp.is_empty():
+		return ""
+	var moved := LabSources.changed(_sources_stamp)
+	if moved.is_empty():
+		return ""
+	return ("deck_lab: %d source file%s changed since the run started (%s), so no worker is started again: "
+		+ "it would compile them and play other code than the rest of the run.%s") % [moved.size(),
+		"" if moved.size() == 1 else "s", LabSources.named(moved),
+		"" if _out_absolute == "" else " `DeckLab/deck_lab.sh --resume %s` finishes the run on the sources as they are now." % _out_absolute]
+
+
 ## What --record left in OUT/records/ — `{}` when the switch was not
 ## given, so results.json keeps its keys otherwise.
 func _records_json(opts: Dictionary) -> Dictionary:
@@ -1769,7 +2063,7 @@ func _plan_of(mode: String, opts: Dictionary, decks: Array[DeckList], pairs: Arr
 		"rated": not bool(opts.no_elo),
 		"format": opts.format, "rules": opts.rules,
 		"out": out_dir,
-		"estimate": LabConsole.estimate(games_at_least),
+		"estimate": LabConsole.estimate(games_at_least, _process_count(opts, total)),
 	}
 	if mode == "tournament":
 		plan["field"] = deck_rows.slice(0, contestants)
@@ -1871,6 +2165,7 @@ func _play_tasks(opts: Dictionary, jobs: int, unit: String) -> float:
 			_tasks.append(all_tasks[i])
 		_results = []
 		_results.resize(_tasks.size())
+	_note_in_play(all_tasks)
 	var elapsed := 0.0
 	if not _tasks.is_empty():
 		_checkpoint_open()
@@ -1881,6 +2176,7 @@ func _play_tasks(opts: Dictionary, jobs: int, unit: String) -> float:
 			all_results[pending[k]] = _results[k]
 		_tasks = all_tasks
 		_results = all_results
+	_check_sources()
 	return elapsed
 
 
@@ -1914,6 +2210,7 @@ func _play_pending(opts: Dictionary, jobs: int, unit: String) -> float:
 ## duel; with `--best-of` it is a whole MATCH, and every figure in the
 ## record is then a match figure.
 func _run_one_game(index: int) -> void:
+	_checkpoint_start(index)
 	_results[index] = _play_task(_tasks[index])
 	_checkpoint_record(index)
 	_land_cards(index)
@@ -1942,7 +2239,9 @@ const WORKER_FLAG := "--worker"
 ## a whole Godot holding the card pool — 235 MB, measured — so eight is
 ## about 1.9 GB, which fits on a machine that also has a browser open.
 ## Somebody with the RAM and the cores should pass `--procs 16`; that is
-## what the flag is for.
+## what the flag is for. (2026-12-16: a process is about 700 MB now, so
+## the default also stops at what half the free memory holds — [method
+## auto_procs].)
 const AUTO_PROCS := 8
 
 ## Below this there is nothing to gain: a process costs ~1.5 s to start
@@ -1959,7 +2258,28 @@ func _process_count(opts: Dictionary, task_count: int) -> int:
 		return asked
 	if task_count < FAN_OUT_FLOOR:
 		return 1
-	return mini(AUTO_PROCS, maxi(1, OS.get_processor_count()))
+	return auto_procs(OS.get_processor_count(), free_memory())
+
+
+## WHAT ONE WORKER PROCESS HOLDS (campaign 2026-12-16): about 700 MB at its
+## peak, measured on 387fcfce (the engine and the AI compiled, the game
+## scripts the project's autoloads compile, the 897-card pool and a game in
+## play) — three times the 235 MB of 2026-09-25 that [constant AUTO_PROCS]
+## was sized on. Eight of them are 5.6 GB, which on the desk this was
+## measured on (12.8 GB, 7 GB free) sends everything else to swap.
+const BYTES_PER_PROCESS := 700_000_000
+
+
+## How many worker processes a run uses when nobody says: [constant
+## AUTO_PROCS], never more than the cores, and never more than half of the
+## memory the machine has free holds ([constant BYTES_PER_PROCESS] each; a
+## machine that cannot say, [param available] -1, is taken at the cores).
+## The games are the same at any count — only the clock moves.
+static func auto_procs(cores: int, available: int) -> int:
+	var procs := mini(AUTO_PROCS, maxi(1, cores))
+	if available > 0:
+		procs = mini(procs, maxi(1, int(available / 2 / BYTES_PER_PROCESS)))
+	return procs
 
 
 ## A slice is asked of a child this many times before the run is given
@@ -2118,9 +2438,12 @@ func _gather(slices: Array, exe: String, root: String, unit: String,
 					# abandon line names the game the last child was on
 					# and not "game 1" (2026-09-26).
 					var last_beat := _slice_beat(String(slice["beat"]))
-					if int(slice["attempts"]) >= FAN_ATTEMPTS \
+					var refusal := _relaunch_refusal()
+					if int(slice["attempts"]) >= FAN_ATTEMPTS or refusal != "" \
 							or not _launch(exe, root, slice):
 						printerr(_abandon_message(s, slice, last_beat))
+						if refusal != "":
+							printerr(refusal)
 						return false
 					printerr("deck_lab: slice %d of %d came back without its records — a fresh worker is playing it (attempt %d of %d)"
 						% [s + 1, slices.size(), int(slice["attempts"]), FAN_ATTEMPTS])
@@ -2202,10 +2525,15 @@ func _abandon_message(index: int, slice: Dictionary, last_beat := -1) -> String:
 		last_beat = _slice_beat(String(slice["beat"]))
 	var at := mini(lo + last_beat, hi - 1)
 	var task: Dictionary = _tasks[at]
-	return ("deck_lab: slice %d died %d times — games %d to %d are unplayed and the run is not a result. "
+	var message := ("deck_lab: slice %d died %d times — games %d to %d are unplayed and the run is not a result. "
 		+ "The last heartbeat was on game %d (pair %s, seed %s).") % [index + 1,
 		int(slice["attempts"]), lo + 1, hi, at + 1, str(task.get("pair", "?")),
 		str(task.get("seed", "?"))]
+	# WHICH GAME, IN WORDS AND AS A LINE (campaign 2026-12-16): the decks
+	# and pilots of that game, and the command that plays it alone.
+	if task.has("name_a") and task.has("name_b"):
+		message += "\n  %s\n    %s" % [game_words(task), shell_line(_replay_line(task))]
+	return message
 
 
 func _slice_pids(slices: Array) -> Array:
@@ -2249,6 +2577,11 @@ func _worker_payload(lo: int, hi: int) -> Dictionary:
 	# keeps the game's own choice the way the parent did.
 	if _packs_in_force != null:
 		payload["packs"] = _packs_in_force
+	# THE SOURCES THE PARENT PLAYS (campaign 2026-12-16): a child compiles
+	# the files as they are when it starts, so it is told what they were
+	# when the run did, and refuses other ones ([method _run_worker]).
+	if not _sources_stamp.is_empty():
+		payload["sources"] = _sources_stamp
 	return payload
 
 
@@ -2408,6 +2741,17 @@ func _run_worker(in_path: String, out_path: String, beat_path := "") -> int:
 		var refusal := enable_packs(Array(payload["packs"]))
 		if refusal != "":
 			printerr("deck_lab worker: %s" % refusal)
+			return 1
+	# THE SOURCES (campaign 2026-12-16): compiled up front like the
+	# parent's, then held against the parent's stamp — a file saved since
+	# the run started is other code, and its games would not be the run's.
+	LabSources.warm_up()
+	var parent_sources: Variant = payload.get("sources", {})
+	if parent_sources is Dictionary:
+		var moved := LabSources.changed(parent_sources)
+		if not moved.is_empty():
+			printerr("deck_lab worker: %d source file%s changed since the run started (%s); this worker would play other code than the rest of the run, so it plays nothing"
+				% [moved.size(), "" if moved.size() == 1 else "s", LabSources.named(moved)])
 			return 1
 	_duel_opts = payload.get("duel", {})
 	_tasks = payload.get("tasks", [])
@@ -3369,7 +3713,7 @@ const FLAG_HINTS := {
 	"--games": "--games N: games per matchup, default 1000",
 	"--seed": "--seed N: base RNG seed, 0 or more, default 1 — the same seed replays a run",
 	"--jobs": "--jobs N: worker threads INSIDE one process, default min(4, cores) (0 = default — see --procs)",
-	"--procs": "--procs N: separate worker processes, default 8 when the run is big enough (1 = none). Each is ~235 MB and about 8x the speed of threads",
+	"--procs": "--procs N: separate worker processes, default 8 when the run is big enough and the free memory holds them (1 = none). Each is ~700 MB",
 	"--profile-a": "--profile-a NAME[:knob=value,...]: apprentice|magician|sorcerer|wizard; separate unrated challenge: unfair",
 	"--profile-b": "--profile-b NAME[:knob=value,...]: apprentice|magician|sorcerer|wizard; separate unrated challenge: unfair",
 	"--out": "--out DIR: where report.txt/results.json/matchups.csv are written (a relative DIR is under the project root)",
@@ -3393,7 +3737,7 @@ const FLAG_HINTS := {
 	"--record": "--record losses|stalls|all: write the engine log of every game deck A lost, of every stalled game, or of every game, to OUT/records/ (see --record-max)",
 	"--record-max": "--record-max N: at most N game logs per run, default 50 (0 = no cap; a thousand logs is a gigabyte)",
 	"--export-decisions": "--export-decisions DIR: one JSON line per decision (the deciding seat's view, its legal options, its pick, the outcome), one DIR/<game>.jsonl file a game",
-	"--resume": "--resume OUT: finish the interrupted run in OUT from its run.json and checkpoint.jsonl; takes no other switch but --quiet, --no-banner and --progress",
+	"--resume": "--resume OUT: finish the interrupted run in OUT from its run.json and checkpoint.jsonl; takes no other switch but --quiet, --no-banner, --progress, --procs and --jobs",
 }
 
 ## The flags that take no value. Same contract as [constant FLAG_HINTS]:
@@ -3453,6 +3797,68 @@ static func flags_near(arg: String) -> PackedStringArray:
 ## 2^53 a double no longer holds every whole number — a resumed run's
 ## seeds came back rounded and named games nobody played.
 const SEED_CEILING := 1 << 53
+
+## THE BOOKKEEPING A RUN HOLDS (campaign 2026-12-16). Every game of a run
+## is a work order and, once played, a record, both in memory from before
+## the first game until the report: measured on 387fcfce at 1,325 bytes a
+## work order and 749 a record (200,000 of each, `OS.get_static_memory_usage`).
+## `--games 99999999999` — one 9 too many — started building them and took
+## the machine's memory with it; a run whose bookkeeping would need more
+## than half of what the machine has free is refused before anything is
+## built ([method memory_refusal]).
+const BYTES_PER_GAME := 2100
+
+
+## How many games a run's work list holds: pairs × games, and for a sweep
+## every arm (the null and each value) on every pair and the control pair.
+static func games_held(opts: Dictionary, pair_count: int) -> float:
+	var games := float(int(opts.get("games", 0)))
+	var sweep: Dictionary = opts.get("sweep", {})
+	if sweep.is_empty():
+		return float(pair_count) * games
+	var values: Variant = sweep.get("values", [])
+	var arms := 1 + (int(values.size()) if (values is Array or values is PackedStringArray) else 0)
+	return float(pair_count + 1) * games * float(arms)
+
+
+## Why a run of [param games] games is refused for the memory its
+## bookkeeping takes, "" when it fits in half of [param available] bytes
+## (a machine that cannot say what it has free, -1, is not refused).
+static func memory_refusal(games: float, available: int) -> String:
+	if available <= 0 or games * BYTES_PER_GAME <= available / 2.0:
+		return ""
+	return ("this run holds every game's work order and record in memory until its report: %s games is about %s, "
+		+ "and this machine has %s free — play it as smaller runs (fewer --games, or several runs, each with its own --seed)") % [
+		LabConsole.commas(int(minf(games, 9.0e18))), _bytes_words(games * BYTES_PER_GAME),
+		_bytes_words(float(available))]
+
+
+## THE MEMORY THE MACHINE HAS FREE, in bytes, or -1 when it cannot say.
+## On Linux the kernel's own MemAvailable — what a process can have without
+## swapping, the page cache it gives back included. Godot's `available` is
+## the free pages and little more there: 1.9 GB on the desk where
+## MemAvailable said 7.5 (measured 2026-12-16), which would refuse runs and
+## processes the machine holds easily. Elsewhere, Godot's answer.
+static func free_memory() -> int:
+	var meminfo := FileAccess.open("/proc/meminfo", FileAccess.READ)
+	if meminfo != null:
+		for _line in 64:
+			var line := meminfo.get_line()
+			if line.begins_with("MemAvailable:"):
+				var kb := line.trim_prefix("MemAvailable:").strip_edges().trim_suffix("kB").strip_edges()
+				if kb.is_valid_int():
+					return int(kb) * 1024
+			if meminfo.eof_reached():
+				break
+	return int(OS.get_memory_info().get("available", -1))
+
+
+static func _bytes_words(bytes: float) -> String:
+	if bytes >= 1.0e12:
+		return "%.1f TB" % (bytes / 1.0e12)
+	if bytes >= 1.0e9:
+		return "%.1f GB" % (bytes / 1.0e9)
+	return "%d MB" % int(bytes / 1.0e6)
 const WHOLE_NUMBER_FLAGS := ["--games", "--seed", "--jobs", "--procs", "--ante", "--best-of", "--top", "--record-max"]
 
 ## What `--record` may ask for: the games deck A (the row deck) lost,
@@ -4527,7 +4933,7 @@ func _run_sweep(opts: Dictionary, decks: Array[DeckList], pairs: Array,
 			"packs": _packs_in_force, "packs_on": packs_on(),
 			"rated": false, "format": opts.format,
 			"rules": opts.rules, "out": out_dir,
-			"estimate": LabConsole.estimate(total),
+			"estimate": LabConsole.estimate(total, _process_count(opts, total)),
 		}
 		if bool(opts.get("cards", false)):
 			sweep_plan["cards"] = true
@@ -4612,6 +5018,7 @@ func _run_sweep(opts: Dictionary, decks: Array[DeckList], pairs: Array,
 		report.append("")
 		report.append("the cards (--cards): %s holds each arm's table for both decks of every pair; games.csv holds each game's six cells."
 			% CardCensus.CSV_FILE)
+	report.append_array(_sources_report())
 	var report_text := "\n".join(report)
 	print("\n" + report_text)
 	_stall_warning(every_stats, opts, unit)

@@ -68,5 +68,5 @@ static func _offer_payment(game: MtgGame, source: CardInstance, event: GameEvent
 		return
 	var pid: int = event.data["player"]
 	if EffectBase.unless_paid(game, pid, ManaCost.parse("{4}"),
-			"Pay {4} to untap %s?" % host.data.card_name, true):
+			"Pay {4} to untap %s?" % game.name_for(host, pid), true):
 		game.untap_permanent(host)

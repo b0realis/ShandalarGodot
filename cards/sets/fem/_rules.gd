@@ -906,7 +906,7 @@ static func _farrel(g: MtgGame, source: CardInstance, _event: GameEvent, mantle:
 	var power := attacker.cur_power if original else attacker.last_power
 	var amount := power + 2 if mantle else 3
 	var pid := int(context.get("controller", attacker.controller_id))
-	if g.agents[pid].choose_yes_no(g, pid, "Deal %d damage to %s instead of assigning combat damage?" % [amount, victim.data.card_name],
+	if g.agents[pid].choose_yes_no(g, pid, "Deal %d damage to %s instead of assigning combat damage?" % [amount, g.name_for(victim, pid)],
 			victim.controller_id != pid and victim.cur_toughness - victim.damage <= amount):
 		g.deal_damage(attacker, targets[0], amount)
 		if original:
@@ -989,7 +989,7 @@ static func _necrite(g: MtgGame, source: CardInstance, _event: GameEvent) -> voi
 		return
 	var victim := g.find_instance(targets[0].instance_id)
 	if victim != null and g.agents[source.controller_id].choose_yes_no(g, source.controller_id,
-			"Sacrifice Necrite to destroy %s?" % victim.data.card_name, victim.cur_power + victim.cur_toughness >= 4):
+			"Sacrifice Necrite to destroy %s?" % g.name_for(victim, source.controller_id), victim.cur_power + victim.cur_toughness >= 4):
 		g.sacrifice_permanent(source)
 		g.destroy(victim, false)
 

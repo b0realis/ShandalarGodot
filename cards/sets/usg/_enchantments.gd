@@ -918,7 +918,7 @@ static func _sporogenesis(g: MtgGame, s: CardInstance, _e: GameEvent) -> void:
 	var target := g.find_instance(t.instance_id)
 	if not g.is_present(target): return
 	var pid := you(g, s)
-	if g.agents[pid].choose_yes_no(g, pid, "Sporogenesis: put a fungus counter on %s?" % target.data.card_name, true):
+	if g.agents[pid].choose_yes_no(g, pid, "Sporogenesis: put a fungus counter on %s?" % g.name_for(target, pid), true):
 		g.add_counters(target, "fungus")
 
 

@@ -102,7 +102,7 @@ static func _gaze_damage(g: MtgGame, s: CardInstance, _e: GameEvent) -> void:
 	if victim == null: return    # the target is gone; nothing to name in the question
 	var pid: int = ctx.pid
 	var hint := victim.controller_id != pid and power >= victim.cur_toughness - victim.damage
-	if not g.agents[pid].choose_yes_no(g, pid, "Gaze of Pain: deal damage to %s instead of assigning combat damage?" % victim.data.card_name, hint): return
+	if not g.agents[pid].choose_yes_no(g, pid, "Gaze of Pain: deal damage to %s instead of assigning combat damage?" % g.name_for(victim, pid), hint): return
 	# If the original object left, its trigger still deals damage using
 	# last-known power, but never suppresses its returned incarnation.
 	if live:

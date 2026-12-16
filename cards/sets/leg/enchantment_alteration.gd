@@ -88,7 +88,7 @@ class AlterEffect extends EffectBase:
 				return a_key > b_key
 			return a.id < b.id)
 		var pick := game.agents[controller].choose_card(game, controller, candidates,
-			"Attach %s to" % aura.data.card_name, false, false, true)
+			"Attach %s to" % game.name_for(aura, controller), false, false, true)
 		game.move_aura(aura, pick if pick != null and candidates.has(pick) else candidates[0])
 
 	## An Aura can't be attached to what it couldn't enchant (CR 701.3b):

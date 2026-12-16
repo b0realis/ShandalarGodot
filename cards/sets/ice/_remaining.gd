@@ -88,7 +88,7 @@ static func _chill(g: MtgGame, s: CardInstance, pid: int, t: TargetRef, _x: int)
 			costs.append(n)
 			ways.append({"mana": ManaCost.parse("{%d}" % n)})
 	# "May pay {1} or {2}" (EffectBase.paid_way): no {1}, no question.
-	var selected := EffectBase.paid_way(g, who, options, ways, "Winter's Chill: choose for " + i.data.card_name, options.size() - 1)
+	var selected := EffectBase.paid_way(g, who, options, ways, "Winter's Chill: choose for " + g.name_for(i, who), options.size() - 1)
 	var paid := int(costs[selected]) if selected >= 0 else 0
 	if paid == 1:
 		g.continuous.add_until_eot_combat_prevention(i.id, true, true, true)

@@ -316,7 +316,7 @@ class TapOrUntap extends TapEffect:
 		var hint := 2
 		if i.controller_id == pid and i.tapped: hint = 1
 		elif i.controller_id != pid and not i.tapped: hint = 0
-		match g.agents[pid].choose_option(g, pid, labels, "Twitch: tap or untap %s?" % i.data.card_name, hint):
+		match g.agents[pid].choose_option(g, pid, labels, "Twitch: tap or untap %s?" % g.name_for(i, pid), hint):
 			0: g.tap_permanent(i)
 			1: g.untap_permanent(i)
 	func describe() -> String:

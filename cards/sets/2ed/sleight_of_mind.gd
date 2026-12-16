@@ -75,7 +75,7 @@ class SleightEffect extends EffectBase:
 				break
 		var from_color: int = present[game.agents[controller].choose_option(
 			game, controller, SleightEffect._names(present),
-			"Sleight of Mind %s: which color word?" % victim.data.card_name, from_hint)]
+			"Sleight of Mind %s: which color word?" % game.name_for(victim, controller), from_hint)]
 		# …and it becomes one the caster does NOT play.
 		var others: Array[int] = []
 		for c in Mtg.WUBRG:

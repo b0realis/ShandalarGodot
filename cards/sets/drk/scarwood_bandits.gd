@@ -42,7 +42,7 @@ class BanditEffect extends EffectBase:
 			return
 		var defender := game.opponent_of(controller)
 		if EffectBase.unless_paid(game, defender, ManaCost.parse("{2}"),
-				"Pay {2} to keep %s?" % prize.data.card_name, true):
+				"Pay {2} to keep %s?" % game.name_for(prize, defender), true):
 			game.log_line("%s pays the Bandits off" % game.players[defender].player_name)
 			return
 		# "for as long as THIS CREATURE REMAINS ON THE BATTLEFIELD" — the

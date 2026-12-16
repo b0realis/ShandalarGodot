@@ -78,7 +78,7 @@ class MagicalHackEffect extends EffectBase:
 				break
 		var from_type: String = present[game.agents[controller].choose_option(
 			game, controller, present,
-			"Magical Hack %s: which land type?" % victim.data.card_name, from_hint)]
+			"Magical Hack %s: which land type?" % game.name_for(victim, controller), from_hint)]
 		var others: Array[String] = []
 		for t in BASICS:
 			if t != from_type:

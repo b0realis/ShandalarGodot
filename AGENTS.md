@@ -255,12 +255,21 @@ played, and the report is written as if nothing had happened —
 refused (exit 2, `kind: "option"`) rather than merged into the line —
 but for the chrome flags `--quiet`, `--no-banner` and `--progress MODE`,
 which change how the run prints, not what it plays, and never enter the
-recorded `argv` (2026-10-03);
+recorded `argv` (2026-10-03), and `--procs N` / `--jobs N`, which change
+only how fast (2026-12-16);
 a folder without `run.json`, a `run.json` another tool wrote, or a run
 that finished (`exit` not null) is refused with `kind: "resume"` and
 `path` (and `run_exit` for the finished one). Works for every mode —
 a tournament's field × gauntlet is one flat game list, so a three-hour
-run that died in its third hour loses only the game it was on.
+run that died in its third hour loses only the game it was on. Since
+2026-12-16 a run also writes a line as each game STARTS
+(`{arm, pair, seed, start: true, run}`), so the resume names the games
+that were in play when the process died — a crash's suspects — with the
+line that replays each alone, and plays them again with the rest.
+
+Two refusals come before any game (2026-12-16): `--games` larger than
+half the free memory can book (about 2.1 KB a game; exit 2, `--games`),
+and an `--elo-file` that cannot be written (exit 1).
 
 ## `run.json` — after every run
 
@@ -277,7 +286,8 @@ the one file to read first:
 | `exit` | the code the process exits with — `0`, `1`, or the sweep's `4`; `null` while the run is unfinished (see `--resume`) |
 | `files[]` | what was written (the Lab); AutoDeck: `files{decks,manifest,list}` |
 | `control_pass` | a sweep: whether the control pair replayed game for game |
-| `resumed` | `{from, reused, played}` — only on a run finished by `--resume` |
+| `resumed` | `{from, reused, played, in_play[], sources_changed}` — only on a run finished by `--resume`; `in_play` = the games that started and never landed (`{arm, pair, seed, what, replay}`, `replay` the line that plays one alone), `sources_changed` = finished on other sources than it started on (2026-12-16) |
+| `sources`, `sources_changed[]` | the digest of the scripts the run compiled (every run), and the paths that changed on disk while it played — only when one did; the games are the start's sources and the exit code is unchanged (2026-12-16, `DeckLab/lab_sources.gd`) |
 | **`next`** | `{why, argv[]}` — the run that would settle what this one left open — or `null` |
 
 `next.argv` is a complete Deck Lab line built from this run's own argv

@@ -596,7 +596,7 @@ class Strings extends TapEffect:
 		elif i.controller_id != pid and not i.tapped: hint = 0
 		var module: GDScript = load(PATH)
 		var picked: int = g.agents[pid].choose_option(g, pid, module.STRINGS_OPTIONS,
-			"Puppet Strings: tap or untap %s?" % i.data.card_name, hint)
+			"Puppet Strings: tap or untap %s?" % g.name_for(i, pid), hint)
 		if picked == 0: g.tap_permanent(i)
 		elif picked == 1: g.untap_permanent(i)
 	func describe() -> String:

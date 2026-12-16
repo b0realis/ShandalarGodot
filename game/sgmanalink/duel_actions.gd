@@ -560,40 +560,6 @@ static func own_face_down_words(card: CardInstance, pid: int) -> String:
 	return DuelScreen.FACE_DOWN_OWN_LINE % card.data.card_name
 
 
-## A QUESTION'S PROMPT AS SEAT [param pid] MAY READ IT (the follow-up of
-## 2026-12-15). A card words its own question and may name the permanent
-## it is about — Twiddle asks `Twiddle Serra Angel: tap or untap?` — and a
-## face-down permanent has no name for a seat that does not control it
-## (CR 708.2): the caster of a Twiddle aimed at the other seat's masked
-## creature read its name here. So the name of every face-down permanent
-## another seat controls is replaced, as the engine's log replaces it for
-## its public sentence ([method MtgGame._redact_face_down]): `Twiddle a
-## face-down creature: tap or untap?`. The asked seat's own face-down
-## permanent keeps its name (CR 708.5).
-##
-## ITS LIMIT, the log's own: it reads the text, not what the question is
-## about, so a prompt about an OPEN card that shares its name with the
-## other seat's face-down card is replaced with it. The cure is at the
-## source — a card wording its question with a name the asked seat may
-## read — and belongs to the card scripts, where the local table reads
-## the same prompt. The prompt alone is replaced: a question's lines are
-## either worded here for the seat ([method card_words]) or a list the
-## card wrote (a list of every card name would give the hidden one away by
-## the line that changed).
-func prompt_for(text: String, pid: int) -> String:
-	var out := text
-	for player in game.players:
-		for card: CardInstance in player.battlefield + player.phased_out:
-			if not card.face_down or card.controller_id == pid or card.data == null:
-				continue
-			var hidden := card.data.card_name
-			if hidden != "" and out.contains(hidden):
-				out = out.replace(hidden, MtgGame.FACE_DOWN_NAME)
-	if out != text and out.begins_with(MtgGame.FACE_DOWN_NAME):
-		out = out.left(1).to_upper() + out.substr(1)
-	return out
-
-
 ## [param hand]: the seat chooses this cast's mana (protocol 34, issue #24
 ## — [method _set_aside]); without it the pool pays first, as ever.
 func submit(pid: int, values: Array, hand := false) -> String:
@@ -938,6 +904,15 @@ func _keep_order(pid: int, question: PlayerChoice) -> String:
 ## Bears — yours [c12]"), the name a program reads on its board; the
 ## networked screen shows the card's ID tag there (SgDuelProjection
 ## .choice_lines).
+##
+## THE PROMPT goes as the engine worded it for this seat: a card names the
+## permanent its question is about as the ASKED seat may see it ([method
+## MtgGame.name_for], campaign 2026-12-16) — `Twiddle a face-down creature:
+## tap or untap?` about the other seat's masked creature, `Twiddle Serra
+## Angel: tap or untap?` about the seat's own (CR 708.5). The referee used to
+## replace every other seat's face-down name in the prompt's TEXT (the
+## follow-up of 2026-12-15), which renamed an open card of the same name as
+## well and so told the seat what the mask hid; that replacement is retired.
 func choice_view(pid: int, handle: Callable = Callable()) -> Dictionary:
 	var question := game.awaiting_choice
 	if question == null or question.pid != pid: return {}
@@ -964,7 +939,7 @@ func choice_view(pid: int, handle: Callable = Callable()) -> Dictionary:
 	var count := 1
 	if question.kind == PlayerChoice.Kind.DISCARD: count = mini(question.count, labels.size())
 	elif several_colors(question): count = labels.size() - 1
-	return {"prompt": prompt_for(question.prompt, pid), "source": question.source, "options": labels, "information": shown,
+	return {"prompt": question.prompt, "source": question.source, "options": labels, "information": shown,
 		"count": count, "cancel": question.is_cost and not question.adverse, "cards": cards}
 
 

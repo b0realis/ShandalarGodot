@@ -265,7 +265,7 @@ class ShamanRedirect extends EffectBase:
 		if not g.is_present(shielded) or not MA.same_activation(g, s):
 			return
 		var named := g.choose_damage_source(pid,
-			"Shaman en-Kor: choose a source of damage to %s" % shielded.data.card_name,
+			"Shaman en-Kor: choose a source of damage to %s" % g.name_for(shielded, pid),
 			Callable(), TargetRef.card(shielded))
 		if named == null:
 			return
@@ -319,8 +319,9 @@ class WyvernRetarget extends EffectBase:
 		var top := -INF
 		for n in options.size():
 			var other := g.find_instance(options[n].instance_id)
-			labels.append(other.data.card_name)
-			var worth := float(maxi(1, other.data.cost.mana_value()) + maxi(0, other.cur_power) + maxi(0, other.cur_toughness))
+			labels.append(g.name_for(other, pid))
+			# No printed cost under a mask (CR 708.2; CONTRIBUTING.md rule 8).
+			var worth := float(maxi(1, 0 if other.face_down else other.data.cost.mana_value()) + maxi(0, other.cur_power) + maxi(0, other.cur_toughness))
 			var score := worth if (other.controller_id == pid) == helpful else -worth
 			if score > top:
 				top = score

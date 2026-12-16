@@ -396,14 +396,25 @@ static func plan_line(plan: Dictionary) -> String:
 	return JSON.stringify(out, "  ")
 
 
-## A nominal full-duel rate on a desk-class machine at the default
-## threads. THE RUN MEASURES ITS OWN over a 30-second window (see
-## `LabEta`); this one is for the plan, before anything has been
-## measured, and the plan says so beside the number.
-const NOMINAL_GAMES_PER_SECOND := 20.0
+## A nominal full-duel rate for ONE process at the default four threads
+## on a desk-class machine. THE RUN MEASURES ITS OWN over a 30-second window
+## (see `LabEta`); this one is for the plan, before anything has been
+## measured, and the plan says so beside the number. MEASURED AGAIN
+## (campaign 2026-12-16, 387fcfce, the shipped decks, wizard against
+## wizard): about 3 games/s a process, where 20 was written in 2026-09 —
+## the computer thinks harder now, and a plan promised a seventh of the
+## time a run took.
+const NOMINAL_GAMES_PER_SECOND := 3.0
+## What a process spends before its first game: the engine and the AI
+## compiled, the card pool built (about 6 s, measured the same day).
+const NOMINAL_START_SECONDS := 6.0
 
 
-static func estimate(games: int) -> Dictionary:
-	return {"games_per_second": int(NOMINAL_GAMES_PER_SECOND),
-		"seconds": int(ceil(float(games) / NOMINAL_GAMES_PER_SECOND)),
+## The plan's guess for [param games] games over [param procs] processes
+## (the fan-out's, 1 in-process): a start each process pays at once, then
+## the games at the nominal rate times the processes.
+static func estimate(games: int, procs := 1) -> Dictionary:
+	var rate := NOMINAL_GAMES_PER_SECOND * maxi(1, procs)
+	return {"games_per_second": snappedf(rate, 0.1),
+		"seconds": int(ceil(NOMINAL_START_SECONDS + float(games) / rate)),
 		"note": "at a nominal rate; the run measures its own"}

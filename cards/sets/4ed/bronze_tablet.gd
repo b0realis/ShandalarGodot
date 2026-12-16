@@ -55,7 +55,7 @@ class TabletEffect extends EffectBase:
 			game.exile_permanent(source)
 		var hint: bool = game.players[victim].life > 10
 		if game.agents[victim].choose_yes_no(game, victim,
-				"Pay 10 life to keep %s?" % hostage.data.card_name, hint) \
+				"Pay 10 life to keep %s?" % game.name_for(hostage, victim), hint) \
 				and game.players[victim].life >= 10:
 			game.adjust_life(victim, -10)
 			game.return_from_exile_to_graveyard(source)   # the Tablet is buried

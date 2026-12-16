@@ -160,7 +160,7 @@ class Auction extends EffectBase:
 			var labels: Array[String] = ["Pass (let the bid of %d stand)" % high]
 			for n in range(high + 1, top + 1): labels.append("Bid %d life" % n)
 			var pick := g.agents[bidder].choose_option(g, bidder, labels,
-				"Illicit Auction: top the bid of %d life for %s?" % [high, creature.data.card_name],
+				"Illicit Auction: top the bid of %d life for %s?" % [high, g.name_for(creature, bidder)],
 				_hint(g, bidder, creature, high))
 			if pick <= 0 or pick >= labels.size(): break
 			high += pick
