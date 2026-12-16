@@ -270,7 +270,7 @@ func test_done_answers_caverns_of_despair() -> void:
 	var two := _summon("Benalish Hero", 0)
 	var three := _summon("Pearled Unicorn", 0)
 	_attack([a, b])
-	_assert_answered([[one, a], [two, a], [three, b]], "no more than 2 creatures can block each combat")
+	_assert_answered([[one, a], [two, a], [three, b]], "No more than 2 creatures can block each combat")
 
 
 func test_done_answers_a_lure_left_unblocked() -> void:

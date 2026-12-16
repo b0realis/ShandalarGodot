@@ -911,7 +911,7 @@ static func _respond_unaimed(g: MtgGame, pilot, step: int) -> String:
 		return ""
 	if not attackers_declared(g):
 		return ""
-	var sources: Array = pilot._mana_sources(g)
+	var sources: Array = pilot._spell_sources(g)
 	var through := step == Mtg.Step.DECLARE_BLOCKERS
 	var base := combat_baseline(g, pilot) if through else {"swing": 0.0, "end": 0}
 	var best: CardInstance = null
@@ -979,7 +979,7 @@ static func _respond_aimed(g: MtgGame, pilot) -> String:
 			if blocker != null and blocker.zone == Mtg.Zone.BATTLEFIELD \
 					and not bodies.has(blocker):
 				bodies.append(blocker)
-	var sources: Array = pilot._mana_sources(g)
+	var sources: Array = pilot._spell_sources(g)
 	var base := combat_baseline(g, pilot)
 	var best: CardInstance = null
 	var best_ref: TargetRef = null
@@ -1063,7 +1063,7 @@ static func _respond_stack(g: MtgGame, pilot) -> String:
 			victims.append(victim)
 	if victims.is_empty():
 		return ""
-	var sources: Array = pilot._mana_sources(g)
+	var sources: Array = pilot._spell_sources(g)
 	var base := {}
 	var best: CardInstance = null
 	var best_ref: TargetRef = null
@@ -1170,7 +1170,7 @@ static func _ward_stack(g: MtgGame, pilot) -> String:
 			victims.append(victim)
 	if victims.is_empty():
 		return ""
-	var sources: Array = pilot._mana_sources(g)
+	var sources: Array = pilot._spell_sources(g)
 	var intent: EffectIntent = null
 	var base := {}
 	var best: CardInstance = null
@@ -1244,7 +1244,7 @@ static func _ward_combat(g: MtgGame, pilot) -> String:
 				dying.append(body)
 	if dying.is_empty():
 		return ""
-	var sources: Array = pilot._mana_sources(g)
+	var sources: Array = pilot._spell_sources(g)
 	var base := _measure(g, pilot, _census(g, pilot), future)
 	var best: CardInstance = null
 	var best_ref: TargetRef = null
@@ -1386,7 +1386,7 @@ static func _mend_best(g: MtgGame, pilot, candidates: Array[CardInstance], needs
 	if needs.is_empty():
 		return ""
 	var pid: int = pilot.pid
-	var sources: Array = pilot._mana_sources(g)
+	var sources: Array = pilot._spell_sources(g)
 	var best: CardInstance = null
 	var best_targets: Array = []
 	var best_x := 0
@@ -1596,7 +1596,7 @@ static func _reflect_stack(g: MtgGame, pilot) -> String:
 			threats.append(item.card)
 	if threats.is_empty():
 		return ""
-	var sources: Array = pilot._mana_sources(g)
+	var sources: Array = pilot._spell_sources(g)
 	var base := {}
 	var best: CardInstance = null
 	var best_aim: Array = []
@@ -1664,7 +1664,7 @@ static func _reflect_combat(g: MtgGame, pilot) -> String:
 	if not hurt:
 		return ""
 	var base := _measure(g, pilot, _census(g, pilot), future)
-	var sources: Array = pilot._mana_sources(g)
+	var sources: Array = pilot._spell_sources(g)
 	var best: CardInstance = null
 	var best_aim: Array = []
 	var best_source: CardInstance = null
@@ -2056,7 +2056,7 @@ static func _switch_kill(g: MtgGame, pilot) -> String:
 			marks.append(body)
 	if marks.is_empty():
 		return ""
-	var sources: Array = pilot._mana_sources(g)
+	var sources: Array = pilot._spell_sources(g)
 	var base := {"swing": 0.0, "end": 0, "theirs_lost": 0}
 	var best: CardInstance = null
 	var best_ref: TargetRef = null
@@ -2162,7 +2162,7 @@ static func _respond_command(g: MtgGame, pilot) -> String:
 		if not g.target_legal_at(inst.data.spell_effects[0].target_spec, ref, inst, 0, []):
 			continue
 		if sources.is_empty():
-			sources = pilot._mana_sources(g)
+			sources = pilot._spell_sources(g)
 		var extra: int = g.spell_surcharge(pid, inst.data)
 		if pilot._plan_taps_from(sources, inst.data.cost, extra,
 				g.mana_usage_keys(inst.data, inst)).is_empty() \
@@ -2207,7 +2207,7 @@ static func _command_now(g: MtgGame, pilot) -> String:
 	if not g.target_legal_at(word.data.spell_effects[0].target_spec, ref, word, 0, []):
 		return ""
 	var extra: int = g.spell_surcharge(pid, word.data)
-	if pilot._plan_taps_from(pilot._mana_sources(g), word.data.cost, extra,
+	if pilot._plan_taps_from(pilot._spell_sources(g), word.data.cost, extra,
 			g.mana_usage_keys(word.data, word)).is_empty() \
 			and not pilot._free_at(word.data.cost, extra):
 		return ""
@@ -2260,7 +2260,7 @@ static func command_last(g: MtgGame, pilot) -> String:
 	if not g.target_legal_at(word.data.spell_effects[0].target_spec, ref, word, 0, []):
 		return ""
 	var extra: int = g.spell_surcharge(pid, word.data)
-	if pilot._plan_taps_from(pilot._mana_sources(g), word.data.cost, extra,
+	if pilot._plan_taps_from(pilot._spell_sources(g), word.data.cost, extra,
 			g.mana_usage_keys(word.data, word)).is_empty() \
 			and not pilot._free_at(word.data.cost, extra):
 		return ""
@@ -2328,7 +2328,7 @@ static func _respond_tally(g: MtgGame, pilot) -> String:
 		if pilot._refused.has(str(inst.id)) or pilot._cast_gate(g, inst) != "":
 			continue   # no damage this turn, among the rest
 		if sources.is_empty():
-			sources = pilot._mana_sources(g)
+			sources = pilot._spell_sources(g)
 		var extra: int = g.spell_surcharge(pid, data)
 		if pilot._plan_taps_from(sources, data.cost, extra,
 				g.mana_usage_keys(data, inst)).is_empty() \

@@ -326,4 +326,4 @@ func test_a_tapped_jackal_says_so_through_its_auras() -> void:
 	screen._on_card_clicked(brute)
 	assert_false(screen._selected_attackers.has(jackal.id))
 	assert_string_contains(screen._prompt_label.text, "Illegal attacker.")
-	assert_string_contains(screen._prompt_label.text, "tapped")
+	assert_string_contains(screen._prompt_label.text, "Tapped")

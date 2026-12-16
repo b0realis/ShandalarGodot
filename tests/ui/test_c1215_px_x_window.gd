@@ -295,7 +295,7 @@ func test_a_spell_without_x_beside_a_charged_battery_is_as_it_was() -> void:
 	assert_ne(screen._highlight_for(dragon), MiniCard.Highlight.CASTABLE, "not marked castable")
 	screen._click_hand_card(dragon)
 	assert_null(screen._pending_card, "the cast is dropped")
-	assert_eq(screen._prompt_label.text, "not enough mana for Shivan Dragon ({4}{R}{R})")
+	assert_eq(screen._prompt_label.text, "Not enough mana for Shivan Dragon ({4}{R}{R})")
 
 
 func test_plain_boards_read_as_they_did() -> void:

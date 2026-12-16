@@ -1100,7 +1100,7 @@ static func _ignored_gain(g: MtgGame, pilot, engine: CardInstance, body: CardIns
 		var max_x := 0
 		if card.data.cost.has_x:
 			max_x = pilot._max_affordable_x(g, card.data.cost, g.spell_surcharge(pid, card.data),
-				pilot._mana_sources(g), card.data.x_color, g.mana_usage_keys(card.data, card))
+				pilot._spell_sources(g), card.data.x_color, g.mana_usage_keys(card.data, card))
 		if not (pilot._plan_spell_choice(g, card, max_x) as Dictionary).is_empty():
 			gained = maxf(gained, Evaluator.card_value(card.data))
 	g.unmake_to(mark)

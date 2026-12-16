@@ -622,7 +622,7 @@ func _refresh_note() -> void:
 		return
 	var refused := test_position.refusal()
 	if refused != "":
-		_note.text = refused
+		_note.text = RefusalText.said(refused)
 		return
 	_note.text = "The test begins in %s's turn, %s: no coin toss, no mulligan. In the duel, Restart test (under the large card, and in the Pause window) runs it again." % [
 		config.player_names[test_position.active_player],
@@ -924,7 +924,7 @@ func _clear_all() -> void:
 func build_test_config() -> DuelConfig:
 	var refused := test_position.refusal()
 	if refused != "":
-		_explain("This test cannot begin", refused)
+		_explain("This test cannot begin", RefusalText.said(refused))
 		return null
 	return config.for_test(test_position, randi() | 1, open_hands)
 

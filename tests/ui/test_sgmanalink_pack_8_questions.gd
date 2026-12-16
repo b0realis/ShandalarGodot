@@ -402,7 +402,7 @@ func test_a_block_the_seat_cannot_pay_for_is_refused_as_it_is_pencilled() -> voi
 	screen._pick_block(local_ogre)
 	assert_false(screen._block_map.has(_local(screen, bears[1]).id), "a second would cost 2 life")
 	assert_string_contains(screen._prompt_label.text,
-		"not enough life for all blocking costs (2 life)")
+		"Not enough life for all blocking costs (2 life)")
 	var view := referee.view(1)
 	assert_true(SgViewProtocol.game(view), "the watching seat's view stays valid")
 

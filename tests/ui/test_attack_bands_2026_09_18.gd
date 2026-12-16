@@ -287,7 +287,7 @@ func test_an_illegal_band_is_refused_with_the_engines_reason() -> void:
 	screen._band_candidate = bears.id
 	screen._on_card_clicked(hero)
 	assert_eq(screen._band_candidate, bears.id, "still asking")
-	assert_true(_prompt().begins_with("Illegal band. at most one creature in a band can lack banding."),
+	assert_true(_prompt().begins_with("Illegal band. At most one creature in a band can lack banding."),
 		"@PROMPT_BANDWITHWHOM entry 2 with the engine's reason: %s" % _prompt())
 	assert_true(_prompt().ends_with(DuelScreen.BAND_QUESTION))
 	assert_eq(screen._selected_bands.size(), 1, "the Hero's band is untouched")

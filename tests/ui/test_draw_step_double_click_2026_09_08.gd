@@ -280,4 +280,4 @@ func test_a_creature_out_of_reach_is_refused_as_before() -> void:
 	var bears := _stage("Grizzly Bears", Mtg.Step.MAIN1, 1)
 	var life := g.players[0].life
 	_double_click(bears)
-	_assert_refused_untouched(g, bears, "not enough mana", life)
+	_assert_refused_untouched(g, bears, "Not enough mana", life)

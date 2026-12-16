@@ -18,6 +18,9 @@ extends GutTest
 ## was never refused is final as before, and so is the next declaration.
 
 const CAP := "no more than 2 creatures can attack each combat"
+## The same refusal on the Situation Bar, where a refusal a person reads
+## begins with a capital ([RefusalText]; the follow-up of 2026-12-15).
+const CAP_SAID := "No more than 2 creatures can attack each combat"
 
 var screen: DuelScreen
 
@@ -114,7 +117,7 @@ func test_1997_a_refused_lineup_stays_and_the_bar_says_why_and_how() -> void:
 	assert_eq(screen._selected_attackers, [three[0].id, three[1].id, three[2].id],
 		"the lineup stays")
 	assert_eq(screen.mode, DuelScreen.Mode.ATTACKERS)
-	assert_eq(_prompt(), CAP + ". Attackers may be taken back.")
+	assert_eq(_prompt(), CAP_SAID + ". Attackers may be taken back.")
 
 
 func test_1997_a_refused_lineup_is_mended_by_taking_an_attacker_back() -> void:
@@ -210,7 +213,7 @@ func test_modern_a_refused_lineup_stays_with_the_plain_words() -> void:
 	assert_true(screen.game.rules.attackers_revocable, "control: the modern answer")
 	var three := _refused_lineup()
 	assert_eq(screen._selected_attackers.size(), 3, "the lineup stays")
-	assert_eq(_prompt(), CAP, "the engine's words, nothing added")
+	assert_eq(_prompt(), CAP_SAID, "the engine's words, nothing added")
 	screen._on_card_clicked(three[0])
 	assert_eq(screen._selected_attackers, [three[1].id, three[2].id])
 	screen._on_done()
@@ -224,7 +227,7 @@ func test_hotseat_the_seat_on_move_mends_its_refused_lineup_under_1997() -> void
 	screen.game.rules.attackers_revocable = false
 	var three := _refused_lineup(1)
 	assert_eq(screen._selected_attackers.size(), 3, "the lineup stays")
-	assert_eq(_prompt(), CAP + ". Attackers may be taken back.")
+	assert_eq(_prompt(), CAP_SAID + ". Attackers may be taken back.")
 	assert_true(screen._can_cancel())
 	screen._on_card_clicked(three[0])
 	assert_eq(screen._selected_attackers, [three[1].id, three[2].id])

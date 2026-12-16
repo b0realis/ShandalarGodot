@@ -438,6 +438,8 @@ def brief_card(card: dict, cast: dict | None, rules: bool, board: bool = False) 
     """One card of the brief. `board`: a permanent on the battlefield,
     whose printed keywords it has lost are said (`lost`)."""
     out: dict = {"id": card.get("id", ""), "name": card.get("name", "")}
+    if look_name(card):
+        out["look"] = look_name(card)   # this seat's own face-down card: the name under the mask
     if card.get("land"):
         out["land"] = True
     if card.get("creature"):
@@ -998,11 +1000,24 @@ def since_lines(delta: dict | None, seat: int) -> list[str]:
     return ["SINCE YOUR LAST DECISION:"] + out if out else []
 
 
+def look_name(card: dict | None) -> str:
+    """The name under the mask of this seat's OWN face-down permanent, or
+    "" (LAN protocol 39: the referee writes `look` only on the row of a
+    face-down permanent, in the view of the seat that controls it — CR
+    708.5). Read off a masked row alone, and only as text: anything else a
+    referee sends there names nothing."""
+    look = (card or {}).get("look")
+    return look if (card or {}).get("masked") is True and isinstance(look, str) and look else ""
+
+
 def _named(card: dict | None, ident=None) -> str:
-    """`Name c7` — a card as the compact view names it."""
+    """`Name c7` — a card as the compact view names it; the seat's own
+    face-down card by the name under its mask, `Serra Angel (face down)
+    c7`, as the referee's own labels word it."""
     card = card or {}
     ident = ident if ident is not None else card.get("id", "")
-    name = card.get("name") or "?"
+    look = look_name(card)
+    name = f"{look} (face down)" if look else (card.get("name") or "?")
     return f"{name} {ident}".strip()
 
 
@@ -1025,7 +1040,7 @@ def _permanent(card: dict, cards: dict, seat: int, rows: dict, holds: dict, view
     rules = str(card.get("rules") or "")
     keywords = decision_menu.keyword_words(card)
     flags = []
-    if card.get("masked"):
+    if card.get("masked") and not look_name(card):   # a named one says it in its name
         flags.append("face-down")
     if card.get("tapped"):
         flags.append("tapped")
@@ -1939,6 +1954,8 @@ def _expected_label(card: dict, seat: int) -> str:
     """What SgDuelActions.target_label calls a card on the table — the
     fallback for a referee whose tokens carry no handle."""
     name = "Face-down creature" if card.get("masked") else card.get("name", "")
+    if look_name(card) and card.get("controller") == seat:
+        name = f"{look_name(card)} (face down)"   # protocol 39: the seat's own
     owner = "yours" if card.get("controller") == seat else "opponent's"
     return f"{name} — {owner}" + (" (tapped)" if card.get("tapped") else "")
 
@@ -1970,6 +1987,9 @@ def resolve_target(word, slot: dict, refs: dict, cards: dict, seat: int) -> str 
         name = text.casefold()
         matches = [r for r in rows
                    if (r["what"] in cards and str(cards[r["what"]].get("name", "")).casefold() == name)
+                   # the seat's own face-down card, by the name under its mask
+                   or (r["what"] in cards and look_name(cards[r["what"]]).casefold() == name)
+                   or r["label"].casefold().startswith(name + " (face down) — ")
                    or r["label"].casefold() == name or r["label"].casefold().startswith(name + " — ")
                    or r["label"].casefold() == "ability: " + name
                    # a trigger as a "spell or ability" target (protocol 28)

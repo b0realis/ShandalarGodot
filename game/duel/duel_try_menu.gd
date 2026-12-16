@@ -452,7 +452,7 @@ func open_picker(pid: int, into_play: bool) -> void:
 				var why := game.try_out_play_refusal(card_name)
 				if why != "":
 					list.set_item_disabled(at, true)
-					list.set_item_tooltip(at, why)
+					list.set_item_tooltip(at, RefusalText.said(why))
 		if list.item_count > 0 and list.is_item_selectable(0):
 			list.select(0)
 			show_row.call(0)

@@ -103,7 +103,7 @@ static func cast(g: MtgGame, pilot) -> String:
 	if not pilot.profile.casts_timed_spells or g.active_player == pid \
 			or g.combat.attackers.is_empty() or not g.stack.is_empty():
 		return ""
-	var sources: Array = pilot._mana_sources(g)
+	var sources: Array = pilot._spell_sources(g)
 	var best: CardInstance = null
 	var best_pick: Dictionary = {}
 	for inst in g.players[pid].hand:

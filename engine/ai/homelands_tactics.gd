@@ -19,7 +19,7 @@ static func ban_lift_worth(g: MtgGame, pilot) -> float:
 		if body.is_creature(): cards.append(body)
 	cards.sort_custom(func(x: CardInstance, y: CardInstance) -> bool:
 		return Evaluator.card_value(x.data) > Evaluator.card_value(y.data))
-	var sources: Array = pilot._mana_sources(g)
+	var sources: Array = pilot._spell_sources(g)
 	var cost: ManaCost = null
 	var extra := 0
 	var worth := 0.0

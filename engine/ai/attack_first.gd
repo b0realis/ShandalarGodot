@@ -226,7 +226,7 @@ static func _payable_after(g: MtgGame, pilot, inst: CardInstance, attackers: Arr
 	for id in attackers:
 		away[int(id)] = true
 	var rest: Array = []
-	for row in pilot._mana_sources(g):
+	for row in pilot._spell_sources(g):
 		var src: CardInstance = row[0]
 		if src != null and away.has(src.id):
 			continue

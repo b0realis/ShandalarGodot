@@ -421,9 +421,12 @@ other seat's views across a duel are searched for the name, the rules
 text, the printed type line and the printing, and compared field for
 field against the same table with another card under the mask
 (`tests/unit/test_c1215b_flan_look_referee.gd`,
-`tests/ui/test_c1215b_flan_look_screen.gd`). Left as it was: a LAN
-seat's journal says `a face-down card` to both seats, where the local
-log names it to its controller; and a LAN question window shows no large
+`tests/ui/test_c1215b_flan_look_screen.gd`). Since the third pass of the
+same day a LAN seat's journal names its own face-down card as the local
+log does (`Serra Angel (face down) blocks Gray Ogre.`; `a face-down card`
+to the other seat, `SgJournal._name`), and a question's prompt names no
+other seat's face-down permanent (`SgDuelActions.prompt_for`). Left as it
+was: a LAN question window shows no large
 card for a hovered board line, so there the look is the line's words.
 
 **Two consequences worth knowing.** (a) `refresh()` used to `disabled =

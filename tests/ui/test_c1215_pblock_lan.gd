@@ -270,7 +270,7 @@ func test_the_referee_answers_caverns_of_despair() -> void:
 	var screen := _screen()
 	await _pump()
 	await _assert_referee_refuses(screen, [[one, a], [two, a], [three, b]],
-		"no more than 2 creatures can block each combat")
+		"No more than 2 creatures can block each combat")
 
 
 func test_the_referee_answers_a_lure_left_unblocked() -> void:

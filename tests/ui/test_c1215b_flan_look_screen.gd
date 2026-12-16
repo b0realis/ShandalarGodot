@@ -206,6 +206,22 @@ func test_the_seats_own_question_names_its_face_down_creature() -> void:
 		"the other seat's is listed without a name: %s" % [lines])
 
 
+## The duel log of a LAN seat is its own journal: the seat that controls
+## the card reads it by name, the other seat reads `A face-down card`.
+func test_the_seats_duel_log_names_its_own_face_down_creature() -> void:
+	advance_to_step(Mtg.Step.MAIN1)
+	_mask(0, "Serra Angel")
+	var host := _screen(0)
+	var guest := _screen(1)
+	await _pump()
+	assert_true(Array(host.game.log_lines).has("Serra Angel (face down) enters the battlefield."),
+		"its controller's log names it: %s" % [host.game.log_lines])
+	assert_true(Array(guest.game.log_lines).has("A face-down card enters the battlefield."),
+		"the other seat's log does not: %s" % [guest.game.log_lines])
+	for line: String in guest.game.log_lines:
+		assert_false(line.contains("Serra Angel"), "the other seat's log: %s" % line)
+
+
 # ================================================ what changes the look ==
 
 func test_the_look_goes_with_the_control_of_the_card() -> void:

@@ -1044,6 +1044,8 @@ static func graveyard_replay(g: MtgGame, pilot, inst: CardInstance) -> Dictionar
 	var pid: int = pilot.pid
 	var sources: Array = pilot._mana_sources(g)
 	var paid: Array = pilot._plan_taps_from(sources, inst.data.cost, g.spell_surcharge(pid, inst.data))
+	if paid.is_empty():   # a charged battery's counters, as the payment spends them (mana_stores.gd)
+		paid = pilot._plan_taps_from(pilot._spell_sources(g), inst.data.cost, g.spell_surcharge(pid, inst.data))
 	if paid.is_empty():
 		return {}
 	var left: int = URZA_TACTICS.rows_mana(_rows_without(sources, paid), true)

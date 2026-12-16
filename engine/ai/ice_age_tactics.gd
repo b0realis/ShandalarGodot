@@ -467,7 +467,7 @@ static func regrowth_choice(g: MtgGame, pilot, s: CardInstance, e: EffectBase) -
 	var rejection := String(e.ai_parameters.get("rejection", ""))
 	var rejections := 0
 	if rejection != "":
-		var sources: Array = pilot._mana_sources(g)
+		var sources: Array = pilot._spell_sources(g)
 		while rejections + 1 < worths.size():
 			var cost := ManaCost.parse(s.data.cost.text + rejection.repeat(rejections + 1))
 			if ManaPlanner.plan_from(sources, cost, 0).is_empty():

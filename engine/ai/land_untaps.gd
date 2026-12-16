@@ -335,7 +335,7 @@ static func _pips_wanted(g: MtgGame, pid: int, sources: Array) -> Dictionary:
 static func buy(g: MtgGame, pilot, units: Array, spell: CardInstance, cost: ManaCost,
 		extra: int, keys: Array, spared: Dictionary) -> String:
 	var pid: int = pilot.pid
-	var real: Array = pilot._sources_sparing(pilot._mana_sources(g), spared)
+	var real: Array = pilot._sources_sparing(pilot._spell_sources(g), spared)
 	var plan: Array = ManaPlanner.plan_from(real + rows(units), cost, extra, keys)
 	if plan.is_empty():
 		return ""
@@ -409,7 +409,7 @@ static func _tap_for(g: MtgGame, pid: int, u: Dictionary) -> bool:
 ## they are counted as standing. null when none of ours is offered.
 static func pick(g: MtgGame, pilot, candidates: Array[CardInstance], memo: Array) -> CardInstance:
 	var pid: int = pilot.pid
-	var sources: Array = pilot._mana_sources(g)
+	var sources: Array = pilot._spell_sources(g)
 	var base: Array = sources.duplicate()
 	for row in memo:
 		var land := g.find_instance(int(row[0]))

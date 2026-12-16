@@ -291,7 +291,7 @@ static func mana_burst(g: MtgGame, pilot, inst: CardInstance, intent: EffectInte
 	if source == null:
 		return {}
 	var available := 0
-	for s in pilot._mana_sources(g):
+	for s in pilot._spell_sources(g):
 		available += int(s[3])
 	var after := available - inst.data.cost.mana_value() + made
 	var enabled := 0.0
@@ -465,7 +465,7 @@ static func _candidates(g: MtgGame, pilot, want: Callable) -> Array[CardInstance
 		if not want.call(intent):
 			continue
 		if not looked:
-			sources = pilot._mana_sources(g)
+			sources = pilot._spell_sources(g)
 			looked = true
 		var surcharge: int = g.spell_surcharge(pid, inst.data)
 		if pilot._plan_taps_from(sources, inst.data.cost, surcharge,
@@ -532,7 +532,7 @@ static func _cast(g: MtgGame, pilot, inst: CardInstance, aim: CardInstance,
 	var reserve: Dictionary = pilot._held_reserve(g)
 	if not reserve.is_empty() and int(reserve.get("for", -1)) != inst.id \
 			and value < float(reserve["value"]) * 1.5 \
-			and pilot._plan_taps_from(pilot._mana_sources(g),
+			and pilot._plan_taps_from(pilot._spell_sources(g),
 				pilot._combined_cost(inst.data.cost, reserve["cost"]),
 				g.spell_surcharge(pilot.pid, inst.data)).is_empty():
 		return ""

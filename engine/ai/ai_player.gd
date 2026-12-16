@@ -462,7 +462,7 @@ func _fumble_spares_the_pool(game: MtgGame) -> bool:
 func _fumble_spares_lethal(game: MtgGame) -> bool:
 	if not profile.forecasts_tactics:
 		return false
-	var sources := _mana_sources(game)
+	var sources := _spell_sources(game)
 	for inst in game.playable_cards(pid):
 		if inst.is_land() or inst.data.spell_effects.is_empty() \
 				or _cast_gate(game, inst) != "":
@@ -792,7 +792,7 @@ func _land_drop_waits(game: MtgGame, land: CardInstance) -> bool:
 		return false
 	if _has_ability_wanting_mana(game):
 		return false
-	if _land_unlocks_a_cast(game, _mana_sources(game), land):
+	if _land_unlocks_a_cast(game, _spell_sources(game), land):
 		return false
 	return true
 
@@ -900,7 +900,7 @@ func _main2_mana_held(game: MtgGame) -> Dictionary:
 	if not profile.develops_late or game.active_player != pid \
 			or game.current_step() > Mtg.Step.DECLARE_ATTACKERS:
 		return out
-	var sources := _mana_sources(game)
+	var sources := _spell_sources(game)
 	var main2 := _main2_reserve(game, sources)
 	if main2.is_empty():
 		return out
@@ -1069,7 +1069,7 @@ static func _mana_per_tap(abilities: Array) -> int:
 ## units in.
 func _swap_unlocks_a_cast(game: MtgGame, land: CardInstance,
 		lost: Array[CardInstance]) -> bool:
-	var sources := _mana_sources(game)
+	var sources := _spell_sources(game)
 	var kept: Array = sources.filter(func(row: Array) -> bool:
 		return row[0] == null or not lost.has(row[0]))
 	var colours: Dictionary = {}
@@ -2530,7 +2530,7 @@ func _held_reserve(game: MtgGame) -> Dictionary:
 		if row >= 0:
 			held_cost = game.spell_cost_for(pid, inst.data, 0, row, inst)
 			if row_sources.is_empty():
-				row_sources = _mana_sources(game)
+				row_sources = _spell_sources(game)
 			var surcharge := game.spell_surcharge(pid, inst.data)
 			if game.object_costs_refusal(pid, game.spell_object_costs(inst.data, row, pid, inst), inst) != "":
 				continue
@@ -6594,7 +6594,7 @@ func _burn_chain(game: MtgGame, inst: CardInstance, intent: EffectIntent,
 	if not reachable:
 		return {}
 	var sources: Array = from_sources if not from_sources.is_empty() \
-		else _mana_sources(game)
+		else _spell_sources(game)
 	var surcharge := game.spell_surcharge(pid, inst.data)
 	var best: Dictionary = {}
 	var best_worth := 0.0
@@ -6662,7 +6662,7 @@ func _best_burn_chain(game: MtgGame) -> Dictionary:
 			break
 	if not any_creature:
 		return {}
-	var sources := _mana_sources(game)
+	var sources := _spell_sources(game)
 	for inst in candidates:
 		if _refused.has(str(inst.id)) or _cast_gate(game, inst) != "":
 			continue
@@ -6966,7 +6966,7 @@ static func _tap_count_is_x(data: CardData) -> bool:
 func _fire_tap_instant(game: MtgGame) -> String:
 	if not profile.holds_instants:
 		return ""
-	var sources := _mana_sources(game)
+	var sources := _spell_sources(game)
 	var best: CardInstance = null
 	var best_mark: CardInstance = null
 	var best_worth := TAP_CARD_BAR
@@ -7214,7 +7214,7 @@ func _life_for_mana_budget(game: MtgGame) -> int:
 func _lethal_life_mana(game: MtgGame) -> String:
 	if not profile.reads_lethal_x or not game.players[pid].life_for_mana:
 		return ""
-	var found := _lethal_x_off_life(game, null, _mana_sources(game))
+	var found := _lethal_x_off_life(game, null, _spell_sources(game))
 	if found.is_empty():
 		return ""
 	var inst: CardInstance = found["inst"]
@@ -7263,7 +7263,7 @@ func _fire_held_instant(game: MtgGame) -> String:
 	var opponent := game.opponent_of(pid)
 	var them := game.players[opponent]
 	var me := game.players[pid]
-	var sources := _mana_sources(game)
+	var sources := _spell_sources(game)
 	var best: CardInstance = null
 	var best_targets: Array = []
 	var best_value := 0.0
@@ -7636,7 +7636,7 @@ func _cast_in_window(game: MtgGame) -> String:
 		# same for every candidate — and most priority rounds never get
 		# this far, so neither is built until one does.
 		if not looked:
-			sources = _mana_sources(game)
+			sources = _spell_sources(game)
 			reserve = _held_reserve(game)
 			looked = true
 		var surcharge := game.spell_surcharge(pid, inst.data)
@@ -9809,7 +9809,7 @@ func _counter_order(game: MtgGame, top: StackItem, top_ref: TargetRef) -> Array:
 	if not profile.ranks_counters:
 		return hand
 	var open_mana := _their_open_mana(game, top.controller)
-	var sources := _mana_sources(game)
+	var sources := _spell_sources(game)
 	var rows: Array = []
 	for i in hand.size():
 		rows.append(_counter_key(game, hand[i], top_ref, open_mana, sources, i))
@@ -10081,7 +10081,7 @@ func _answered_later(game: MtgGame, top: StackItem, intent: EffectIntent) -> boo
 		return false
 	if intent.counters:
 		return false          # a counter-war is settled by the prize, not by this
-	var sources := _mana_sources(game)
+	var sources := _spell_sources(game)
 	var counter_price := 99
 	for inst in me.hand:
 		if _is_counterspell(inst.data):
@@ -10194,7 +10194,7 @@ func _try_counter(game: MtgGame) -> String:
 				var x := 0
 				if inst.data.cost.has_x:
 					var max_x := _max_affordable_x(game, inst.data.cost,
-						game.spell_surcharge(pid, inst.data) + OWN_GOAL.cast_mana_toll(game, self, inst), _mana_sources(game),   # the X leaves a toll on the cast
+						game.spell_surcharge(pid, inst.data) + OWN_GOAL.cast_mana_toll(game, self, inst), _spell_sources(game),   # the X leaves a toll on the cast
 						inst.data.x_color, game.mana_usage_keys(inst.data, inst))
 					if effect.target_spec.source_filter.is_valid():
 						# "COUNTER TARGET SPELL WITH MANA VALUE X" (Spell
@@ -11095,7 +11095,7 @@ func _tactical_response(game: MtgGame) -> String:
 	var chosen: CardInstance = null
 	for inst in game.players[pid].hand:
 		if not inst.data.is_type(Mtg.CardType.INSTANT) or _choice_modal(inst.data) \
-				or not game.could_afford(pid, inst.data):
+				or not _could_afford_spell(game, inst.data):
 			continue
 		var effect := EffectIntent.tactical_effect(inst.data.spell_effects)
 		if effect == null:
@@ -11108,7 +11108,7 @@ func _tactical_response(game: MtgGame) -> String:
 			var reserve := _held_reserve(game)
 			if not reserve.is_empty() and int(reserve.get("for", -1)) != inst.id \
 					and float(option["value"]) < float(reserve["value"]) * 1.5 \
-					and _plan_taps_from(_mana_sources(game),
+					and _plan_taps_from(_spell_sources(game),
 						_combined_cost(inst.data.cost, reserve["cost"]),
 						game.spell_surcharge(pid, inst.data)).is_empty():
 				continue
@@ -11194,7 +11194,7 @@ func _cast_response(game: MtgGame, inst: CardInstance, targets: Array,
 ## this seat can pay for.
 func _find_instant_removal_for(game: MtgGame, victim: CardInstance,
 		allow_bounce := true, any_row := false) -> CardInstance:
-	var sources := _mana_sources(game)
+	var sources := _spell_sources(game)
 	for inst in game.players[pid].hand:
 		if not inst.is_type(Mtg.CardType.INSTANT) or _choice_modal(inst.data):
 			continue
@@ -11240,7 +11240,7 @@ func _find_x_power_pump(game: MtgGame) -> Dictionary:
 		if not (effect is PumpEffect) or effect.self_mode or not effect.use_x_power:
 			continue
 		var max_x := _max_affordable_x(game, inst.data.cost,
-			game.spell_surcharge(pid, inst.data), _mana_sources(game),
+			game.spell_surcharge(pid, inst.data), _spell_sources(game),
 			inst.data.x_color, game.mana_usage_keys(inst.data, inst))
 		# An X paid in LIFE (Pack 9, Hatred) is bounded by the life, not
 		# the mana ([method _life_x_cap]).
@@ -12350,7 +12350,7 @@ func _study_responses(game: MtgGame, mine: Array[CardInstance],
 		return out
 	var extra := game.spell_surcharge(pid, pump.data)
 	if not _free_at(pump.data.cost, extra) and _plan_taps_from(
-		_mana_sources(game), pump.data.cost, extra, game.mana_usage_keys(pump.data, pump)).is_empty():
+		_spell_sources(game), pump.data.cost, extra, game.mana_usage_keys(pump.data, pump)).is_empty():
 		return out
 	for index in mini(mine.size(), 6):
 		if not game.target_legal_at(spec, TargetRef.card(mine[index]), pump, 0):
@@ -14430,6 +14430,36 @@ func _mana_sources(game: MtgGame) -> Array:
 	return rows
 
 
+## [method MtgGame.could_afford] as the computer reads it: the castable
+## mark's own answer, or — [member AiProfile.counts_stored_mana], a battery
+## of ours charged — the same question over the rows a spell's payment
+## spends ([method _spell_sources]). The mark itself is the owner's "X
+## window only" pick of 2026-12-15 and reads as it did: a person's spell
+## beside a charged battery is not marked castable until the battery is
+## tapped, so the computer asks its own question beside it.
+func _could_afford_spell(game: MtgGame, data: CardData) -> bool:
+	if game.could_afford(pid, data):
+		return true
+	if not profile.counts_stored_mana or not profile.banks_mana \
+			or not MANA_STORES.charged_store(game, pid):
+		return false
+	var surcharge: int = maxi(game.spell_surcharge(pid, data), -data.cost.generic) \
+		+ game.targeting_surcharge_floor(pid, data, null)
+	return not ManaPlanner.plan_from(MANA_STORES.judged_rows(game, self, ManaPlanner.sources(game, pid)),
+		game.spell_cost_for(pid, data), surcharge, game.mana_usage_keys(data)).is_empty()
+
+
+## [method _mana_sources] for a reading that judges a SPELL of ours — can it
+## be paid now, how large can its X be: a charged mana battery priced with
+## its counters, as the spell's payment spends them ([member
+## AiProfile.counts_stored_mana], [method MANA_STORES.judged_rows]; the cast
+## ranking reads them so since 2026-12-11). An ability's reading keeps
+## [method _mana_sources], as its payment does. Off, or with no battery
+## charged, the same rows.
+func _spell_sources(game: MtgGame) -> Array:
+	return MANA_STORES.judged_rows(game, self, _mana_sources(game))
+
+
 ## THE SOURCE THAT WOULD KILL US, left out of the plan — `{id: true}`,
 ## the same shape as the 1997 `Don't auto tap this card` mark.
 ##
@@ -14505,7 +14535,7 @@ func _pain_kills(game: MtgGame, src: Array, tap_plan: Array) -> bool:
 func _burn_kills(game: MtgGame, src: Array, tap_plan: Array, paid: int) -> bool:
 	if not profile.forecasts_tactics or not game.rules.mana_burn or tap_plan.is_empty():
 		return false
-	var left := _burn_left(src, tap_plan, paid)
+	var left := _burn_left(src, tap_plan, paid, game)
 	return left > 0 and left >= game.players[pid].life
 
 
@@ -14521,7 +14551,7 @@ func _burn_kills(game: MtgGame, src: Array, tap_plan: Array, paid: int) -> bool:
 func _burn_price(game: MtgGame, src: Array, tap_plan: Array, paid: int) -> float:
 	if not profile.forecasts_tactics or not game.rules.mana_burn or tap_plan.is_empty():
 		return 0.0
-	return float(_burn_left(src, tap_plan, paid)) \
+	return float(_burn_left(src, tap_plan, paid, game)) \
 		* minf(_life_price(game.players[pid].life), Evaluator.W_LIFE)
 
 
@@ -14577,10 +14607,14 @@ func _tap_toll_price(game: MtgGame, src: Array, tap_plan: Array) -> float:
 ## What the TAPS of [param tap_plan] (rows of [param src]) leave in the
 ## pool once [param paid] mana is spent — 0 when the plan taps nothing
 ## (mana already floating burns whatever we cast, so it is not charged to
-## this one) or leaves nothing over.
-func _burn_left(src: Array, tap_plan: Array, paid: int) -> int:
+## this one) or leaves nothing over. With [param game], a charged battery's
+## row priced with its counters makes only what the bill needs, as the
+## payment spends it ([member AiProfile.counts_stored_mana],
+## [method MANA_STORES.store_slack]).
+func _burn_left(src: Array, tap_plan: Array, paid: int, game: MtgGame = null) -> int:
 	var made := 0
 	var floating := 0
+	var slack := 0   # a store's counters the payment would not spend (mana_stores.gd)
 	for step in tap_plan:
 		if step[0] == null:
 			floating += 1
@@ -14588,10 +14622,12 @@ func _burn_left(src: Array, tap_plan: Array, paid: int) -> int:
 		for s in src:
 			if s[0] == step[0] and int(s[1]) == int(step[1]):
 				made += _row_output(s)
+				if game != null:
+					slack += MANA_STORES.store_slack(game, self, s)
 				break
 	if made <= 0:
 		return 0
-	return maxi(made + floating - paid, 0)
+	return maxi(made + floating - slack - paid, 0)
 
 
 ## All the mana one tap of source row [param s] makes ([method
@@ -14691,6 +14727,8 @@ func _plan_covers_with_floating(game: MtgGame, cost: ManaCost, extra: int,
 	if _cost_is_free(cost) and extra <= 0:
 		return true
 	var rows := ManaPlanner.sources(game, pid, _excluded_sources(game))
+	if usage_keys.has("spell"):   # a charged battery's counters, as a spell's payment spends them (mana_stores.gd)
+		rows = MANA_STORES.judged_rows(game, self, rows)
 	for unit in maxi(floating, 0):
 		# One unit of floating mana, in ManaPlanner.sources' own row shape.
 		rows.append([null, unit, Mtg.ManaColor.C, 1, 0, "", 0, 0])
@@ -14743,8 +14781,13 @@ func _ability_extra(game: MtgGame, who: int, source: CardInstance,
 ## [param sources]: a pre-built mana-source list (see [method _mana_sources]).
 func _max_affordable_x(game: MtgGame, cost: ManaCost, extra := 0,
 		sources: Array = [], x_color := 0, usage_keys: Array = []) -> int:
+	var excluded := _excluded_sources(game)
+	if sources.is_empty() and profile.counts_stored_mana and usage_keys.has("spell"):
+		# A spell's X sized with no rows given: the rows the planner would
+		# build, a charged battery priced with its counters (mana_stores.gd).
+		sources = MANA_STORES.judged_rows(game, self, ManaPlanner.sources(game, pid, excluded))
 	return ManaPlanner.max_affordable_x(game, pid, cost, extra, sources,
-		x_color, usage_keys, _excluded_sources(game))
+		x_color, usage_keys, excluded)
 
 
 # =============================================================== targeting --
@@ -16563,7 +16606,7 @@ func _wheel_this_turn(game: MtgGame, moved: int) -> bool:
 		var cost := game.spell_cost_for(pid, card.data)
 		var surcharge := game.spell_surcharge(pid, card.data)
 		if not (_cost_is_free(cost) and surcharge <= 0) \
-				and _plan_taps_from(_mana_sources(game), cost, surcharge,
+				and _plan_taps_from(_spell_sources(game), cost, surcharge,
 					game.mana_usage_keys(card.data, card)).is_empty():
 			continue
 		return true
@@ -17319,7 +17362,7 @@ func _buyback_row(game: MtgGame, data: CardData) -> int:
 ## own untapped sources only. [param x] is the X both rows are cast at
 ## (an X spell's buyback, [method _x_buyback_row]).
 func _buyback_starves(game: MtgGame, spell: CardInstance, row: int, x := 0) -> bool:
-	var sources := _mana_sources(game)
+	var sources := _spell_sources(game)
 	var surcharge := game.spell_surcharge(pid, spell.data) + _generic_x(spell.data, x)
 	var printed := game.spell_cost_for(pid, spell.data, x, 0, spell)
 	var bought := game.spell_cost_for(pid, spell.data, x, row, spell)
@@ -17410,7 +17453,7 @@ func _granted_row(game: MtgGame, data: CardData, inst: CardInstance = null) -> i
 	var surcharge := game.spell_surcharge(pid, data)
 	var printed := game.spell_cost_for(pid, data, 0, 0, spell)
 	var printed_payable := (_cost_is_free(printed) and surcharge <= 0) \
-		or not _plan_taps_from(_mana_sources(game), printed, surcharge,
+		or not _plan_taps_from(_spell_sources(game), printed, surcharge,
 			game.mana_usage_keys(data, spell)).is_empty()
 	var worth := _card_value(data)
 	var me := game.players[pid]
@@ -17466,7 +17509,7 @@ func _x_buyback_row(game: MtgGame, spell: CardInstance, x: int) -> int:
 	var cost := game.spell_cost_for(pid, data, x, row, spell)
 	var extra := _generic_x(data, x) + game.spell_surcharge(pid, data)
 	if not (_cost_is_free(cost) and extra <= 0) \
-			and _plan_taps_from(_mana_sources(game), cost, extra,
+			and _plan_taps_from(_spell_sources(game), cost, extra,
 				game.mana_usage_keys(data, spell)).is_empty():
 		return -1
 	return row if not _buyback_starves(game, spell, row, x) else -1
@@ -17544,7 +17587,7 @@ func _uncounterable(game: MtgGame, top_ref: TargetRef) -> bool:
 func _try_delay(game: MtgGame, top_ref: TargetRef) -> String:
 	if not profile.forecasts_tactics:
 		return ""
-	var sources := _mana_sources(game)
+	var sources := _spell_sources(game)
 	for inst in game.playable_cards(pid):
 		if _refused.has(str(inst.id)) or _cast_gate(game, inst) != "":
 			continue
@@ -17727,7 +17770,7 @@ func _fire_surplus_instants(game: MtgGame) -> String:
 	if over <= 0:
 		return ""
 	var opponent := game.opponent_of(pid)
-	var sources := _mana_sources(game)
+	var sources := _spell_sources(game)
 	for inst in answer_discard(game, pid, over):
 		if not inst.is_type(Mtg.CardType.INSTANT) or _choice_modal(inst.data) \
 				or inst.data.cost.has_x:
@@ -18213,7 +18256,7 @@ const NO_ROW := -2
 func _response_row(game: MtgGame, inst: CardInstance, any_row := false,
 		sources: Array = []) -> int:
 	if sources.is_empty():
-		sources = _mana_sources(game)
+		sources = _spell_sources(game)
 	var picked := _paying_mode(game, inst.data, inst)
 	if _row_payable(game, inst, picked, sources):
 		return picked
@@ -18253,7 +18296,7 @@ func _row_payable(game: MtgGame, inst: CardInstance, row: int, sources: Array) -
 ## counter open for their turn. [param sources] empty: built here.
 func _lasting_sources(game: MtgGame, sources: Array = []) -> Array:
 	if sources.is_empty():
-		sources = _mana_sources(game)
+		sources = _spell_sources(game)
 	return sources.filter(func(row: Array) -> bool: return row[0] != null)
 
 

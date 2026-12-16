@@ -37,6 +37,18 @@ extends RefCounted
 ## follows it this main phase. An ability's plan keeps the plain rows: a Rod
 ## ping at their end step does not drain the store.
 ##
+## AND EVERY OTHER READING OF A SPELL ([member AiProfile.counts_stored_mana],
+## campaign 2026-12-15b, fpool; [method judged_rows], [method store_slack]).
+## The readings outside the ranking — the responses and the held instant at
+## their end step, a counter's X, the fumble's lethal burn, the wish, the
+## land-drop reads — asked the plain rows and saw a charged battery as one
+## mana: a Spell Blast was sized at X = 1, a Terror read as unpayable, where
+## the payment would have spent the counters. They read the priced rows now
+## ([method AiPlayer._spell_sources]). And the mana a plan leaves to burn is
+## read as the payment makes it: the counters' share of a priced row is made
+## only as the bill needs it, so a lethal Bolt from the battery alone is no
+## longer refused at three life under mana burn.
+##
 ## WHEN TO BANK ([method charge_option], [method untap_answer],
 ## [method bank]). Mana left open at the opponent's end step is lost at our
 ## untap (CR 500.4, 106.4): a battery is charged then — it untaps in our own
@@ -103,6 +115,45 @@ static func spell_rows(g: MtgGame, pilot, rows: Array) -> Array:
 	if not banks(pilot):
 		return rows
 	return g._priced_rows(pilot.pid, rows)
+
+
+## THE STORE COUNTED WHEREVER A SPELL IS JUDGED ([member
+## AiProfile.counts_stored_mana], campaign 2026-12-15b, fpool): [param rows]
+## (a reading's [method AiPlayer._mana_sources]) priced as [method
+## spell_rows] prices them, for a reading outside the cast ranking that asks
+## whether a spell of ours can be paid now or how large its X can be — the
+## answer the payment itself gives ([method spell_plan]: the plain plan when
+## it pays, else the counters). [method AiPlayer._spell_sources] is every
+## such reading's. Off, the rows as they are.
+static func judged_rows(g: MtgGame, pilot, rows: Array) -> Array:
+	if not pilot.profile.counts_stored_mana:
+		return rows
+	return spell_rows(g, pilot, rows)
+
+
+## THE MANA A STORE NEED NOT MAKE (the same switch): of what source row
+## [param s] counts, the part a payment leaves in the store. A charged
+## battery's row priced with its counters ([method MtgGame._priced_rows])
+## makes only what the bill still needs — its own mana at least — since
+## every payment spends the fewest counters ([method counted],
+## `MtgGame._counted_step`), so the counters' share of the row never floats
+## to burn ([method AiPlayer._burn_left]). 0 for a plain row, for a storage
+## land (its stock is all it makes: the engine's hint spends it whole), for
+## any other row and with the switch off.
+static func store_slack(g: MtgGame, pilot, s: Array) -> int:
+	if not pilot.profile.counts_stored_mana or not banks(pilot) \
+			or s[0] == null or s.size() > 8:
+		return 0
+	var inst: CardInstance = s[0]
+	var index := int(s[1])
+	if not g._counter_source(pilot.pid, inst, index):
+		return 0
+	var ability := g.mana_ability_for(pilot.pid, inst, index)
+	var own := ability.amount_for(g, inst, pilot.pid)
+	if own <= 0:
+		return 0
+	var store := int(inst.counters.get(ability.any_number_counter_kind, 0)) * ability.bonus_per_counter
+	return clampi(int(s[3]) - own, 0, store)
 
 
 ## Is a counter source of [param pid]'s — a battery or a storage land with

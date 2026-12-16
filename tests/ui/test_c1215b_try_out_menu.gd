@@ -459,7 +459,7 @@ func test_a_refusal_is_said_on_the_bar_and_marks_nothing() -> void:
 	var hand := game.players[0].hand.size()
 	_choose(screen, 0, DuelTryMenu.Entry.DRAW)
 	assert_eq(game.players[0].hand.size(), hand)
-	assert_string_contains(screen._prompt_label.text, "waiting for a choice")
+	assert_string_contains(screen._prompt_label.text, "Waiting for a choice")
 	assert_false(screen.try_out().used, "a refused entry is not a use")
 	assert_null(screen.find_child("TryOutMark", true, false))
 	game.awaiting_choice = null

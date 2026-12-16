@@ -618,7 +618,7 @@ func test_a_block_the_player_cannot_pay_for_is_refused_as_it_is_pencilled() -> v
 	screen._pick_block(ogre)
 	assert_false(screen._block_map.has(bears[1].id), "a second would cost 2 life")
 	assert_string_contains(screen._prompt_label.text,
-		"not enough life for all blocking costs (2 life)")
+		"Not enough life for all blocking costs (2 life)")
 	assert_eq(screen._selected_blocker, bears[1].id,
 		"still in hand: the player may aim it elsewhere or put it down")
 	screen._on_confirm()   # the first Done puts the held creature down

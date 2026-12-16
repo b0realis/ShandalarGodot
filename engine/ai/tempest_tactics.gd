@@ -996,7 +996,7 @@ static func shadow_tools(g: MtgGame, pilot, victim: CardInstance, sign: int) -> 
 		var surcharge := g.spell_surcharge(pid, inst.data)
 		var cost := g.spell_cost_for(pid, inst.data)
 		if not (pilot._cost_is_free(cost) and surcharge <= 0) \
-				and pilot._plan_taps_from(sources, cost, surcharge,
+				and pilot._plan_taps_from(pilot._spell_sources(g), cost, surcharge,   # a charged battery's counters (mana_stores.gd)
 					g.mana_usage_keys(inst.data, inst)).is_empty():
 			continue
 		var price := Evaluator.card_value(inst.data)

@@ -130,7 +130,7 @@ static func _probe_entry(g: MtgGame, pid: int, land: CardInstance) -> Dictionary
 ## asked of the table the payment leaves: a spell the eaten lands could
 ## already pay for is not unlocked by trading them away.
 static func entry_unlocks(g: MtgGame, pilot, land: CardInstance, eaten: Array) -> bool:
-	var sources: Array = pilot._mana_sources(g)
+	var sources: Array = pilot._spell_sources(g)
 	var left: Array = sources.filter(func(row: Array) -> bool:
 		return row[0] == null or not eaten.has((row[0] as CardInstance).id))
 	var colours: Dictionary = {}
@@ -582,7 +582,7 @@ static func phase_tools(g: MtgGame, pilot, victim: CardInstance) -> Array:
 			var surcharge := g.spell_surcharge(pid, inst.data)
 			var cost := g.spell_cost_for(pid, inst.data, 0, mode)
 			if not (pilot._cost_is_free(cost) and surcharge <= 0) \
-					and pilot._plan_taps_from(sources, cost, surcharge,
+					and pilot._plan_taps_from(pilot._spell_sources(g), cost, surcharge,   # a charged battery's counters (mana_stores.gd)
 						g.mana_usage_keys(inst.data, inst)).is_empty():
 				continue
 			out.append({"price": Evaluator.card_value(inst.data), "kind": &"spell",
@@ -1135,7 +1135,7 @@ static func phase_swap_response(g: MtgGame, pilot) -> String:
 			or g.combat.attackers.is_empty() or not g.stack.is_empty():
 		return ""
 	var pid: int = pilot.pid
-	var sources: Array = pilot._mana_sources(g)
+	var sources: Array = pilot._spell_sources(g)
 	var swing := NAN
 	for inst in g.players[pid].hand:
 		if not carries_role(inst.data, &"phase_swap") or not g.casts_at_instant_speed(pid, inst) \
@@ -1226,7 +1226,7 @@ static func flash_creature_waits(g: MtgGame, pilot, inst: CardInstance) -> bool:
 			break
 	if not ambush:
 		return false
-	var sources: Array = pilot._mana_sources(g)
+	var sources: Array = pilot._spell_sources(g)
 	for other in g.players[pid].hand:
 		if other == inst or other.is_land() or pilot._refused.has(str(other.id)) \
 				or pilot._cast_gate(g, other) != "":
@@ -1281,7 +1281,7 @@ static func trick_aura_bonus(g: MtgGame, pilot) -> Vector2i:
 ## null: the largest lift that could be cast at instant speed and paid now.
 static func trick_aura_in_hand(g: MtgGame, pilot) -> CardInstance:
 	var pid: int = pilot.pid
-	var sources: Array = pilot._mana_sources(g)
+	var sources: Array = pilot._spell_sources(g)
 	var best: CardInstance = null
 	var best_sum := 0
 	for inst in g.players[pid].hand:
@@ -1303,7 +1303,7 @@ static func trick_aura_in_hand(g: MtgGame, pilot) -> CardInstance:
 ## `{inst, value}`, or {}.
 static func _flash_creature_in_hand(g: MtgGame, pilot) -> Dictionary:
 	var pid: int = pilot.pid
-	var sources: Array = pilot._mana_sources(g)
+	var sources: Array = pilot._spell_sources(g)
 	var best := {}
 	for inst in g.players[pid].hand:
 		if not inst.data.is_creature() or inst.data.is_aura() \
@@ -1436,7 +1436,7 @@ static func aura_trick(g: MtgGame, pilot) -> String:
 			or g.awaiting_blockers or not g.stack.is_empty():
 		return ""
 	var pid: int = pilot.pid
-	var sources: Array = pilot._mana_sources(g)
+	var sources: Array = pilot._spell_sources(g)
 	var best := {}
 	for inst in g.players[pid].hand:
 		if not inst.data.is_aura() or not inst.data.flash_rider \
@@ -1516,7 +1516,7 @@ static func save_by_ward(g: MtgGame, pilot) -> String:
 	var colours: int = top.card.cur_colors & (Mtg.ManaColor.W | Mtg.ManaColor.U
 		| Mtg.ManaColor.B | Mtg.ManaColor.R | Mtg.ManaColor.G)
 	var pid: int = pilot.pid
-	var sources: Array = pilot._mana_sources(g)
+	var sources: Array = pilot._spell_sources(g)
 	for t in top.targets:
 		if t == null or t.is_player or t.is_damage or t.is_ability:
 			continue
@@ -1743,7 +1743,7 @@ static func make_blocked_response(g: MtgGame, pilot) -> String:
 		rows.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return float(x["worth"]) > float(y["worth"]))
 		var x_count := 1
 		if e.target_count_is_x:
-			var sources: Array = pilot._mana_sources(g)
+			var sources: Array = pilot._spell_sources(g)
 			x_count = mini(rows.size(), pilot._max_affordable_x(g, inst.data.cost,
 				g.spell_surcharge(pid, inst.data), sources, inst.data.x_color,
 				g.mana_usage_keys(inst.data, inst)))
@@ -1949,7 +1949,7 @@ static func shield_tools(g: MtgGame, pilot, victim: TargetRef,
 			continue
 		var surcharge := g.spell_surcharge(pid, inst.data)
 		if not (pilot._cost_is_free(inst.data.cost) and surcharge <= 0) \
-				and pilot._plan_taps_from(sources, inst.data.cost, surcharge,
+				and pilot._plan_taps_from(pilot._spell_sources(g), inst.data.cost, surcharge,   # a charged battery's counters (mana_stores.gd)
 					g.mana_usage_keys(inst.data, inst)).is_empty():
 			continue
 		# A shield's whole job is this moment: priced at its mana, plus a
@@ -2355,7 +2355,7 @@ static func upkeep_ban(g: MtgGame, pilot) -> String:
 		return ""
 	var pid: int = pilot.pid
 	var foe: int = g.opponent_of(pid)
-	var sources: Array = pilot._mana_sources(g)
+	var sources: Array = pilot._spell_sources(g)
 	var reserve: Dictionary = pilot._held_reserve(g)
 	for inst in g.players[pid].hand:
 		if not inst.is_type(Mtg.CardType.INSTANT) or inst.data.spell_effects.is_empty() \
@@ -2679,7 +2679,7 @@ static func token_ambush(g: MtgGame, pilot) -> String:
 		return ""
 	var pid: int = pilot.pid
 	var life := g.players[pid].life
-	var sources: Array = pilot._mana_sources(g)
+	var sources: Array = pilot._spell_sources(g)
 	var attackers: Array[CardInstance] = pilot._declared_attackers(g)
 	var before: int = pilot._damage_through_blocks(g, attackers, pilot._untapped_creatures(g, pid), pid)
 	var best: CardInstance = null

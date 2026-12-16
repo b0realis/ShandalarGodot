@@ -1165,6 +1165,34 @@ var untaps_lands_for_mana := false
 ## 7 against 8. On in every preset: a battery never charged is a card that
 ## never does its work. The Sorcerer was not measured on its own.
 var banks_mana := false
+## THE STORE COUNTED WHEREVER A SPELL IS JUDGED (campaign 2026-12-15b,
+## fpool; [code]engine/ai/mana_stores.gd[/code], [method
+## AiPlayer._spell_sources]): does this profile, beside [member banks_mana],
+## count a charged mana battery's counters in every reading that asks
+## whether a spell of ours can be paid or how large its X can be, as the
+## cast ranking and the payment already did? Before, the readers outside
+## the ranking — the responses, the held instant at their end step, the
+## counters' X, the fumble's lethal burn, the land-drop and wish reads —
+## counted a charged battery as the one mana it makes with no counter
+## spent, so on a board where lands would have paid the computer passed (a
+## Spell Blast sized at X = 1, a Terror read as unpayable). And the mana a
+## plan leaves to burn ([method AiPlayer._burn_left]) is now read as the
+## payment makes it: a charged battery spends the fewest counters, so it
+## leaves nothing floating — a lethal Lightning Bolt from the battery alone
+## had been refused at three life under mana burn. Abilities keep the
+## plain rows, as their payment does. Off (or [member banks_mana] off),
+## every reading as before. MEASURED (seed 11, the five starters, 200 games
+## a pair, same-seed pairs, the control pair byte-identical in every run):
+## a Battery Black test deck (four Black Mana Batteries, Terror, Howl from
+## Beyond) Wizard 51.7% -> 53.4%, 17 games flipped to a win and none to a
+## loss of 1,000 (the 1997 rules 53.3% -> 54.7%, 14 against 0); Sorcerer
+## 54.8% -> 56.5%, 17 against 0; Magician 58.2% -> 59.3%, 12 against 1;
+## Apprentice a wash, 1 against 0 (it holds no instants). A Battery Blue
+## deck (counters) at the Wizard 26.7% -> 27.3%, 6 against 0; the 1997 High
+## Priest 2 against 0; Battery Red (the 2026-12-11 deck: every instant a
+## one-mana Bolt) and the 1997 Sainted One no game changed (the 1997 rules:
+## Battery Red 1 against 0). On in every preset.
+var counts_stored_mana := false
 ## THE STORAGE LANDS BANKED (the same campaign, fmana M1; Fallen Empires'
 ## Bottomless Vault, Dwarven Hold, Hollow Trees, Icatian Store, Sand Silos):
 ## does this profile, beside [member banks_mana], untap a storage land at the
@@ -2530,6 +2558,7 @@ static func apprentice() -> AiProfile:
 	profile.forecasts_tactics = true
 	profile.wakes_idle_cards = true
 	profile.banks_mana = true             # measured: see [member banks_mana]
+	profile.counts_stored_mana = true     # measured: see [member counts_stored_mana]
 	profile.activates_north_star = true   # measured: see [member activates_north_star]
 	profile.wakes_tempest_cards = true   # measured: see [member wakes_tempest_cards]
 	profile.fends_combat_damage = true   # measured: see [member fends_combat_damage]
@@ -2564,6 +2593,7 @@ static func magician() -> AiProfile:
 	profile.prices_threats = true
 	profile.untaps_lands_for_mana = true   # measured: see [member untaps_lands_for_mana]
 	profile.banks_mana = true             # measured: see [member banks_mana]
+	profile.counts_stored_mana = true     # measured: see [member counts_stored_mana]
 	profile.activates_north_star = true   # measured: see [member activates_north_star]
 	profile.times_sorcery_pumps = true     # measured: see [member times_sorcery_pumps]
 	profile.plays_combos = true   # the catalogue's loops; it searches for none
@@ -2605,6 +2635,7 @@ static func sorcerer() -> AiProfile:
 	profile.casts_keyword_tricks = true
 	profile.untaps_lands_for_mana = true
 	profile.banks_mana = true             # measured: see [member banks_mana]
+	profile.counts_stored_mana = true     # measured: see [member counts_stored_mana]
 	profile.activates_north_star = true   # measured: see [member activates_north_star]
 	profile.times_sorcery_pumps = true
 	profile.reads_gaze = true
@@ -2664,6 +2695,7 @@ static func wizard() -> AiProfile:
 	profile.casts_keyword_tricks = true
 	profile.untaps_lands_for_mana = true
 	profile.banks_mana = true             # measured: see [member banks_mana]
+	profile.counts_stored_mana = true     # measured: see [member counts_stored_mana]
 	profile.activates_north_star = true   # measured: see [member activates_north_star]
 	profile.times_sorcery_pumps = true
 	profile.reads_gaze = true

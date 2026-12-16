@@ -579,7 +579,7 @@ static func builds_to_a_cast(g: MtgGame, pilot, cost: int) -> bool:
 static func drop_refused(g: MtgGame, pilot, land: CardInstance, cost: int) -> bool:
 	var me = g.players[pilot.pid]
 	if not land.data.enters_tapped \
-			and pilot._land_unlocks_a_cast(g, pilot._mana_sources(g), land):
+			and pilot._land_unlocks_a_cast(g, pilot._spell_sources(g), land):
 		return false
 	if cost * TOLL_SHARE < int(me.life):
 		return land_is_idle(g, pilot)
@@ -1990,7 +1990,7 @@ static func x_permanent_refused(g: MtgGame, pilot, inst: CardInstance, sized: Di
 	var targets: Array = sized.get("targets", [])
 	var keys: Array = g.mana_usage_keys(data, inst)
 	var surcharge: int = g.spell_surcharge(pid, data)
-	var sources: Array = pilot._mana_sources(g)
+	var sources: Array = pilot._spell_sources(g)
 	var mana := 0
 	for perm in g.players[pid].battlefield:
 		if not perm.tapped and not perm.phased_out:
@@ -2222,7 +2222,7 @@ static func _toll_payable(g: MtgGame, pilot, inst: CardInstance, toll: Dictionar
 	var x := maxi(int(cost.x_count), 1) if cost.has_x else 0
 	var extra: int = int(g.spell_surcharge(pid, data)) + x + int(toll["mana"]) \
 		+ int(toll["by_value"]) * (data.cost.mana_value() + x)
-	var plan: Array = pilot._plan_taps_from(pilot._mana_sources(g), cost, extra,
+	var plan: Array = pilot._plan_taps_from(pilot._spell_sources(g), cost, extra,
 		g.mana_usage_keys(data, inst))
 	return not plan.is_empty() or pilot._free_at(cost, extra)
 

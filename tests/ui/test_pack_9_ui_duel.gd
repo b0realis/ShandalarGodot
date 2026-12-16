@@ -381,7 +381,7 @@ func test_a_licid_end_is_on_the_territory_menu_greyed_without_mana() -> void:
 	var id := _item(menu, "Pay {R}: end Test Licid's effect")
 	assert_ne(id, -1, "the licid's controller is offered its end")
 	assert_false(_item_live(menu, id), "no red mana: greyed")
-	assert_eq(menu.get_item_tooltip(menu.get_item_index(id)).begins_with("not enough mana"), true,
+	assert_eq(menu.get_item_tooltip(menu.get_item_index(id)).begins_with("Not enough mana"), true,
 		"the reason says so")
 	menu.hide()
 	screen._on_territory_menu_chosen(id)

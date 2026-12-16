@@ -786,7 +786,7 @@ func _act(pid: int, action: Dictionary) -> String:
 			# local screen's words ([method DuelScreen._block_check_stops_done];
 			# campaign 2026-12-15, pblock B1): the seat keeps its lineup.
 			var whole: String = SgDuelPresentation.DECLARATION.whole_block_refusal(game, pid, blocks)
-			if whole != "": return "Illegal block. %s." % whole
+			if whole != "": return "Illegal block. %s." % RefusalText.said(whole)
 			return game.declare_blockers(pid, blocks)
 		"damage":
 			if not game.awaiting_damage_assignment:

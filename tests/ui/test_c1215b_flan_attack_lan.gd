@@ -20,6 +20,9 @@ extends GameTest
 ##  * a view that takes a pencilled creature away does not break the seat.
 
 const CAP := "no more than 2 creatures can attack each combat"
+## The same refusal on the Situation Bar, where a refusal a person reads
+## begins with a capital ([RefusalText]; the follow-up of 2026-12-15).
+const CAP_SAID := "No more than 2 creatures can attack each combat"
 
 var referee: SgPracticeMatch
 var revision := 1
@@ -159,7 +162,7 @@ func test_modern_the_hosts_seat_keeps_a_refused_lineup_and_mends_it() -> void:
 	await _pump()
 	assert_eq(screen.mode, DuelScreen.Mode.ATTACKERS, "control: the seat chooses attackers")
 	await _send_and_be_refused(screen, three)
-	assert_eq(_prompt(screen), CAP, "the referee's words, nothing added")
+	assert_eq(_prompt(screen), CAP_SAID, "the referee's words, nothing added")
 	await _mend_and_declare(screen, three)
 
 
@@ -169,7 +172,7 @@ func test_modern_the_guests_seat_keeps_a_refused_lineup_and_mends_it() -> void:
 	await _pump()
 	assert_eq(screen.mode, DuelScreen.Mode.ATTACKERS, "control: the seat chooses attackers")
 	await _send_and_be_refused(screen, three)
-	assert_eq(_prompt(screen), CAP)
+	assert_eq(_prompt(screen), CAP_SAID)
 	await _mend_and_declare(screen, three)
 
 
@@ -189,7 +192,7 @@ func test_1997_a_refused_lineup_stays_is_explained_and_is_mended() -> void:
 	assert_false(screen._can_cancel())
 	screen._selected_attackers.clear()
 	await _send_and_be_refused(screen, three)
-	assert_eq(_prompt(screen), CAP + ". Attackers may be taken back.")
+	assert_eq(_prompt(screen), CAP_SAID + ". Attackers may be taken back.")
 	assert_true(screen._can_cancel(), "Cancel is offered over the refused lineup")
 	await _mend_and_declare(screen, three)
 

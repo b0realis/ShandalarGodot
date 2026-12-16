@@ -1439,7 +1439,7 @@ static func _shield(g: MtgGame, pilot, inst: CardInstance, e: EffectBase, body: 
 		return ""
 	if inst.data.cost.has_x:
 		var reach: int = pilot._max_affordable_x(g, inst.data.cost, g.spell_surcharge(pilot.pid, inst.data),
-			pilot._mana_sources(g), inst.data.x_color, g.mana_usage_keys(inst.data, inst))
+			pilot._spell_sources(g), inst.data.x_color, g.mana_usage_keys(inst.data, inst))
 		if reach < x:
 			return ""
 	if value < Evaluator.card_value(inst.data):

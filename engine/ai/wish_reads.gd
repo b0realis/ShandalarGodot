@@ -429,7 +429,9 @@ class Reading:
 	var ai
 	var pid: int
 	var spent: int
-	## The seat's untapped mana sources ([method ManaPlanner.sources]).
+	## The seat's untapped mana sources ([method ManaPlanner.sources]; a
+	## charged battery priced with its counters, [member
+	## AiProfile.counts_stored_mana]).
 	var src: Array
 	## Is a main phase of ours still to come this turn?
 	var main_left: bool
@@ -441,7 +443,9 @@ class Reading:
 		ai = p_ai
 		pid = p_ai.pid
 		spent = p_spent
-		src = ManaPlanner.sources(game, pid)
+		# A charged battery with its counters, as a spell's payment spends
+		# them (AiProfile.counts_stored_mana, mana_stores.gd).
+		src = p_ai.MANA_STORES.judged_rows(game, p_ai, ManaPlanner.sources(game, pid))
 		main_left = game.active_player == pid \
 			and Mtg.STEP_ORDER.find(game.current_step()) <= Mtg.STEP_ORDER.find(Mtg.Step.MAIN2)
 		total = ManaPlanner.max_affordable_x(game, pid, ManaCost.parse("{X}"), spent, src)

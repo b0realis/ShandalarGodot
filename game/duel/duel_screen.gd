@@ -1797,7 +1797,9 @@ func _report(err: String) -> void:
 		_flash_until_ms = 0
 		_clear_warning_ink()
 		return
-	_prompt_label.text = _hotseat_prompt(err)
+	# A refusal a person reads begins with a capital ([RefusalText]); the
+	# engine's own string is left as it travels everywhere else.
+	_prompt_label.text = _hotseat_prompt(RefusalText.said(err))
 	_prompt_label.add_theme_color_override("font_color", WARNING)
 	_prompt_label.add_theme_color_override("font_outline_color", WARNING_OUTLINE)
 	_prompt_label.add_theme_constant_override("outline_size", WARNING_OUTLINE_SIZE)
@@ -3216,7 +3218,7 @@ func _open_hand_action_menu(inst: CardInstance) -> void:
 		var play_at := _hand_action_menu.get_item_index(HAND_ACTION_CAST)
 		_hand_action_menu.set_item_disabled(play_at, play_why != "")
 		if play_why != "":
-			_hand_action_menu.set_item_tooltip(play_at, play_why)
+			_hand_action_menu.set_item_tooltip(play_at, RefusalText.said(play_why))
 	else:
 		_hand_action_menu.add_item("Cast %s" % card_name, HAND_ACTION_CAST)
 		var cast_why := game.cast_timing_refusal(inst.owner_id, inst)
@@ -3244,7 +3246,7 @@ func _open_hand_action_menu(inst: CardInstance) -> void:
 		var ability_at := _hand_action_menu.get_item_index(HAND_ACTION_ABILITY_BASE + index)
 		var why := _hand_ability_refusal(inst, index)
 		_hand_action_menu.set_item_disabled(ability_at, why != "")
-		_hand_action_menu.set_item_tooltip(ability_at, why if why != "" else ability.text)
+		_hand_action_menu.set_item_tooltip(ability_at, RefusalText.said(why) if why != "" else ability.text)
 	_popup_menu_at(_hand_action_menu, _pointer())
 
 
@@ -4976,7 +4978,7 @@ func _open_mode_menu(inst: CardInstance) -> void:
 			why = "no legal target"
 		if why != "" and not MtgGame.is_unpaid_refusal(why):
 			opt.disabled = true
-			opt.tooltip_text = why
+			opt.tooltip_text = RefusalText.said(why)
 		opt.pressed.connect(_on_mode_chosen.bind(i))
 		lines.add_child(opt)
 	# Cancel goes in the LIST COLUMN, not the dialog's foot: the enlarged
@@ -5306,7 +5308,7 @@ func _toggle_attacker(inst: CardInstance) -> void:
 		# their board is not a mistake.
 		if inst.controller_id == game.active_player \
 				and inst.zone == Mtg.Zone.BATTLEFIELD:
-			_set_prompt("Illegal attacker. %s" % _attack_refusal(inst))
+			_set_prompt("Illegal attacker. %s" % RefusalText.said(_attack_refusal(inst)))
 		return
 	if _selected_attackers.has(inst.id):
 		# Taking an attacker back. The 1997 game did NOT allow this
@@ -5325,7 +5327,7 @@ func _toggle_attacker(inst: CardInstance) -> void:
 			# @PROMPT_MAIN entry 6, UIStrings.txt:1063 — the original says
 			# "Illegal attacker." and stops; we keep the engine's reason
 			# after it, because our refusals are the player's only clue.
-			_set_prompt("Illegal attacker. %s" % why)
+			_set_prompt("Illegal attacker. %s" % RefusalText.said(why))
 			return
 		_selected_attackers.append(inst.id)
 		if not _band_partners(inst.id).is_empty():
@@ -5419,7 +5421,7 @@ func _answer_band_question(inst: CardInstance) -> void:
 	if why != "":
 		# @PROMPT_BANDWITHWHOM entry 2, with the engine's reason after it
 		# ("Illegal attacker." gets the same treatment).
-		_set_prompt("Illegal band. %s. %s" % [why, BAND_QUESTION])
+		_set_prompt("Illegal band. %s. %s" % [RefusalText.said(why), BAND_QUESTION])
 		return
 	_selected_bands = _selected_bands.filter(
 		func(other: Array) -> bool: return not other.has(inst.id))
@@ -5547,7 +5549,7 @@ func _pick_block(inst: CardInstance) -> void:
 			if not _block_map.has(inst.id):
 				var cannot := _cannot_block_anything(inst)
 				if cannot != "":
-					_set_prompt("Illegal block. %s" % cannot)
+					_set_prompt("Illegal block. %s" % RefusalText.said(cannot))
 					return
 			_selected_blocker = inst.id
 			# @PROMPT_DEFENDWHOM entry 1 / @PROMPT_CHOOSEBLOCKERS entry 2,
@@ -5580,7 +5582,7 @@ func _pick_block(inst: CardInstance) -> void:
 		if why != "":
 			# @PROMPT_DEFENDWHOM / @PROMPT_CHOOSEBLOCKERS, UIStrings.txt:993
 			# and :1139 — "Illegal block.", plus the engine's reason.
-			_set_prompt("Illegal block. %s" % why)
+			_set_prompt("Illegal block. %s" % RefusalText.said(why))
 			return
 		against = against.duplicate()
 		against.append(inst.id)
@@ -5594,7 +5596,7 @@ func _pick_block(inst: CardInstance) -> void:
 		tentative[_selected_blocker] = against
 		var owed := _block_life_fee(tentative)
 		if owed > 0 and game.players[defender].life < owed:
-			_set_prompt("Illegal block. not enough life for all blocking costs (%d life)" % owed)
+			_set_prompt("Illegal block. Not enough life for all blocking costs (%d life)" % owed)
 			return
 		_block_map[_selected_blocker] = against
 		# Keep holding it while it can still take another (the whole point
@@ -5782,7 +5784,7 @@ func _block_check_stops_done() -> bool:
 	var why := _whole_block_refusal()
 	if why == "":
 		return false
-	_report("Illegal block. %s." % why)
+	_report("Illegal block. %s." % RefusalText.said(why))
 	return true
 
 
@@ -11030,7 +11032,7 @@ func _add_special_items(menu: PopupMenu, entries: Array, base: int, seat: int) -
 		var why := _special_action_refusal(seat, entry)
 		var at := menu.get_item_index(base + i)
 		menu.set_item_disabled(at, why != "")
-		menu.set_item_tooltip(at, why)
+		menu.set_item_tooltip(at, RefusalText.said(why))
 
 
 ## The seat whose payments a CARD's mini-menu offers — the payer, never the
@@ -12172,7 +12174,7 @@ func _open_card_menu(inst: CardInstance, at: Vector2) -> void:
 			var ability_at := _card_menu.get_item_index(CARD_MENU_HAND_ABILITY_BASE + index)
 			var why := _hand_ability_refusal(inst, index)
 			_card_menu.set_item_disabled(ability_at, why != "")
-			_card_menu.set_item_tooltip(ability_at, why if why != "" else ability.text)
+			_card_menu.set_item_tooltip(ability_at, RefusalText.said(why) if why != "" else ability.text)
 	# `Choose the mana for its payments` ([member _choose_mana]): on a card
 	# whose own text asks for mana as it resolves — yours or an opponent's
 	# (a Nether Void's toll is asked by the Void).

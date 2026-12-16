@@ -1323,7 +1323,7 @@ const LOOP_UNIT_BASE := 7000
 ## guessed at (the lethal one is purpose 2).
 static func _hand_casts(g: MtgGame, pilot) -> Array:
 	var pid: int = pilot.pid
-	var rows: Array = pilot._mana_sources(g)
+	var rows: Array = pilot._spell_sources(g)
 	var lent: Array = rows.duplicate()
 	var room := 0
 	for card in g.players[pid].hand:

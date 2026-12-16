@@ -1072,7 +1072,11 @@ The owner's pick was "B: X window only": the castable mark
 (`ManaPlanner.max_affordable_x`) are untouched, so a charged battery
 counts for an X spell's window and not yet for the castable mark of an
 ordinary spell, and the computer's X is still one short under a floored
-reduction (Heartstone). What 1997 says of the number is only what the
+reduction (Heartstone). (Since the follow-up round's third pass: no
+decision of the computer's reads that Heartstone count, pinned by a test,
+and the computer counts a charged battery wherever it judges a spell —
+`AiProfile.counts_stored_mana`, measured; ROADMAP, "The follow-up
+round's third pass".) What 1997 says of the number is only what the
 double-click puts in — *"ALL of the mana you have available in your pool
 and from land sources"* (`Duel.hlp`, **Hands** and **Spells**) — so
 Channel's life is not counted in `(max: %d)`: it is paid from the
@@ -1128,11 +1132,12 @@ Bar's sum while paying now counts the share: a Soul Burn for X = 4 read
 LAN referee, the computer and the cast agree on every tested board
 (`ManaPool._share_payers`, `ManaCost.restricted_x_additional`,
 `ManaPlanner.CHARGE_KEY`, `_plan_beside_a_charge`, `MtgGame.max_x`,
-`DuelScreen._paying_prompt`). STILL OPEN: a North Star charge also pays
-the colored symbols of other additional costs (Taste of Paradise's
-repeated {1}{G}); Primitive Justice's automatic payment spends red before
-green and so gains no life where {1}{G} was payable; the computer's own
-count still reads a charged battery as one mana; and the bar shows the
+`DuelScreen._paying_prompt`). Accepted by the owner as they are (2026-12-15, "ok"): a North Star charge
+also pays the colored symbols of other additional costs (Taste of
+Paradise's repeated {1}{G}); Primitive Justice's automatic payment spends
+red before green and so gains no life where {1}{G} was payable. Since the
+third pass the computer counts a charged battery wherever it judges a
+spell (`AiProfile.counts_stored_mana`). STILL OPEN: the bar shows the
 right amount for Soul Burn's X without naming the X's colors — new
 wording there is the owner's to pick. `tests/unit/test_c1215b_fpool_pool.gd`,
 `tests/cards/test_c1215b_fpool_spend_as.gd`,
@@ -1815,10 +1820,11 @@ fan hand has no window. Built with it: beside the window the land piles
 lie where the Situation Bar's foot reaches, and a land whose name band
 is under the bar cannot be clicked, so tall land piles now start under
 the bar's one-line foot (`_keep_lands_under_the_bar`,
-`SqueezeRow.top_inset`); short piles do not move. STILL OPEN: the
-opponent's revealed hand hangs from its bar over the player's lands; a
-suggestion to open that list upward over the opponent's own half was
-pictured, not built. `tests/ui/test_c1215b_fhand_hand_home.gd`.
+`SqueezeRow.top_inset`); short piles do not move. The opponent's
+revealed hand hangs from its bar over the player's lands; a suggestion to
+open that list upward over the opponent's own half was pictured, and the
+owner ruled (2026-12-15, the third pass): "no it can and should hang" —
+not to be built. `tests/ui/test_c1215b_fhand_hand_home.gd`.
 
 Pinned by five new tests at the foot of `tests/ui/test_stack_hand.gd`,
 one of which drives the `H` key through the real duel screen.

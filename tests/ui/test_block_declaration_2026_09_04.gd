@@ -132,7 +132,7 @@ func test_a_tapped_creature_is_refused_at_the_pick_up() -> void:
 		"it never leaves its territory for the shield lane")
 	assert_false((screen._combat_lineup()[1] as Array).has(spider.id))
 	assert_string_contains(_prompt(), "Illegal block.")
-	assert_string_contains(_prompt(), "tapped")
+	assert_string_contains(_prompt(), "Tapped")
 	screen._on_done()
 	assert_false(screen.game.combat.blocked_attackers.has(djinn.id),
 		"and a tapped creature still blocks nothing")

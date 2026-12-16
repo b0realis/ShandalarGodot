@@ -478,7 +478,9 @@ static func outmaneuver(g: MtgGame, pilot, inst: CardInstance, e: EffectBase) ->
 	if targets.is_empty() or total < life:
 		return ""
 	var x := targets.size()
-	if ManaPlanner.plan(g, pid, g.spell_cost_for(pid, inst.data, x), g.spell_surcharge(pid, inst.data),
+	# A charged battery's counters, as the spell's payment spends them (mana_stores.gd).
+	if ManaPlanner.plan_from(pilot.MANA_STORES.judged_rows(g, pilot, ManaPlanner.sources(g, pid)),
+			g.spell_cost_for(pid, inst.data, x), g.spell_surcharge(pid, inst.data),
 			g.mana_usage_keys(inst.data, inst)).is_empty():
 		return ""
 	return pilot._cast_response(g, inst, targets, 0, "cast %s" % inst.data.card_name, x)

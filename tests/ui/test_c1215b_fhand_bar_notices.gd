@@ -293,7 +293,7 @@ func test_refusals_keep_the_red() -> void:
 	var bears := _summon("Grizzly Bears", 0)
 	screen._refresh()
 	screen._report("not enough mana for Craw Wurm ({4}{G}{G})")
-	_assert_refusal("not enough mana")
+	_assert_refusal("Not enough mana")
 	screen._report("Illegal block. Hurloon Minotaur must be blocked by at least 2 creatures.")
 	_assert_refusal("Illegal block.")
 	bears.phased_out = true

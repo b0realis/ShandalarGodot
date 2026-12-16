@@ -588,7 +588,7 @@ static func ambush(g: MtgGame, pilot) -> String:
 	var makers := _block_makers(g, pilot)   # [permanent, ability index, targets] rows
 	if candidates.is_empty() and makers.is_empty():
 		return ""
-	var sources: Array = pilot._mana_sources(g)
+	var sources: Array = pilot._spell_sources(g)
 	var base := defence_worth(g, pilot)
 	var best: CardInstance = null
 	var best_gain := 0.0

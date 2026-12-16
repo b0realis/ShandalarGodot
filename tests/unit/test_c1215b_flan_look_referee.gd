@@ -14,6 +14,17 @@ extends GameTest
 ## the journal's lines, the events, its questions, the effect notes, the
 ## stack's labels — is the same view whatever card lies under the mask, and
 ## holds none of the card's name, rules text, type words or printing.
+##
+## THE JOURNAL (the follow-up of the same day). A local player reads their
+## own face-down creature by name in the duel log (`Serra Angel blocks Gray
+## Ogre`, a line private to its controller; everyone else reads `A
+## face-down creature blocks Gray Ogre`). A LAN seat's journal is its own
+## ([SgJournal], one per seat, as the hands and draws need), and it said `A
+## face-down card blocks Gray Ogre.` to both seats. Now the seat that
+## controls the card reads `Serra Angel (face down) blocks Gray Ogre.` in
+## its own journal; the other seat's is word for word what it was. And a
+## question never names the other seat's face-down card in its prompt
+## (Twiddle: `Twiddle Serra Angel: tap or untap?` reached the caster).
 
 const PRINTING := "sec:98765"
 
@@ -74,6 +85,21 @@ func _line(choice: Dictionary, part: String) -> int:
 	return -1
 
 
+## Seat [param seat]'s journal lines, as its view carries them.
+func _journal(seat: int) -> Array:
+	var lines: Array = []
+	for entry: Dictionary in duel.view(seat).journal:
+		lines.append(String(entry.text))
+	return lines
+
+
+## Both seats pass until the spell on the stack asks its question.
+func _until_asked() -> void:
+	for _i in 4:
+		if g.awaiting_choice != null or g.stack.is_empty(): break
+		g.pass_priority(g.priority_player)
+
+
 ## Every string of [param value], keys included, in one lowercase text.
 func _words(value: Variant) -> String:
 	var out := PackedStringArray()
@@ -125,6 +151,10 @@ func _story(secret: String) -> Array:
 	var mine := duel._handle(0, card)
 	seen.append(["masked", duel.view(1)])
 	assert_eq(_row(duel.view(0), mine).get("look", ""), secret, "its controller's row carries the look")
+	assert_true(_journal(0).has("%s (face down) enters the battlefield." % secret),
+		"its controller's journal names it: %s" % [_journal(0)])
+	assert_true(_journal(1).has("A face-down card enters the battlefield."),
+		"the other seat's journal does not: %s" % [_journal(1)])
 	# The other seat's spell aims at it.
 	assert_ok(g.pass_priority(0))
 	var growth := give_hand(1, "Giant Growth")
@@ -167,6 +197,22 @@ func _story(secret: String) -> Array:
 	assert_ne(_line(view.choice, "Face-down creature — opponent's [%s]" % duel._handle(1, card)), -1,
 		"the other seat's question does not name it: %s" % [view.choice.options])
 	assert_ok(duel.act(1, {"op": "choice", "picks": [_line(view.choice, "Gray Ogre")]}))
+	# The other seat's spell asks about it by name (Twiddle).
+	var twiddle := give_hand(1, "Twiddle")
+	add_mana(1, Mtg.ManaColor.U)
+	assert_ok(g.cast_spell(1, twiddle, [TargetRef.card(card)]))
+	_until_asked()
+	assert_not_null(g.awaiting_choice, "control: Twiddle asks seat 1")
+	view = duel.view(1)
+	seen.append(["the other seat's Twiddle asks", view])
+	assert_eq(view.choice.prompt, "Twiddle a face-down creature: tap or untap?",
+		"the question does not name the other seat's card")
+	assert_ok(duel.act(1, {"op": "choice", "picks": [_line(view.choice, "Untap")]}))
+	for _i in 6:
+		if g.stack.is_empty() or g.awaiting_choice != null: break
+		g.pass_priority(g.priority_player)
+	assert_true(g.stack.is_empty() and card.face_down, "control: untapped, it stays face down")
+	seen.append(["twiddled", duel.view(1)])
 	# The other seat attacks; it blocks.
 	advance_to_step(Mtg.Step.DECLARE_ATTACKERS)
 	assert_ok(g.declare_attackers(1, [ogre.id]))
@@ -178,6 +224,10 @@ func _story(secret: String) -> Array:
 	assert_ok(duel.act(0, {"op": "block", "pairs": [[mine, duel._handle(0, ogre)]]}))
 	assert_true(card.face_down, "control: blocking does not turn it up")
 	seen.append(["blocked by it", duel.view(1)])
+	assert_true(_journal(0).has("%s (face down) blocks Gray Ogre." % secret),
+		"its controller's journal names the blocker: %s" % [_journal(0).slice(-4)])
+	assert_true(_journal(1).has("A face-down card blocks Gray Ogre."),
+		"the other seat's journal does not: %s" % [_journal(1).slice(-4)])
 	assert_not_null(giant)
 	for step: Array in seen:
 		assert_true(SgViewProtocol.game(step[1]), "%s: the other seat's view passes the wire check" % step[0])
@@ -190,7 +240,7 @@ func _story(secret: String) -> Array:
 func test_the_other_seats_view_never_holds_the_masked_card() -> void:
 	for secret: String in ["Serra Angel", "Sengir Vampire"]:
 		var seen := _story(secret)
-		assert_eq(seen.size(), 11, "control: every step was seen")
+		assert_eq(seen.size(), 13, "control: every step was seen")
 		for step: Array in seen:
 			_assert_holds_none(step[1], secret, "%s, %s" % [secret, step[0]])
 
@@ -311,6 +361,112 @@ func test_a_name_the_wire_would_refuse_is_not_sent_as_a_look() -> void:
 	var view := duel.view(0)
 	assert_false(_row(view, duel._handle(0, odd)).has("look"))
 	assert_true(SgViewProtocol.room(_room(0)), "and the view still passes")
+
+
+# ============================================================ the journal ==
+
+## The seat on move attacks with [param ogre] and the other seat's
+## [param card] blocks it, through the referee's own op.
+func _block_the_ogre(ogre: CardInstance, card: CardInstance) -> void:
+	advance_to_step(Mtg.Step.DECLARE_ATTACKERS)
+	assert_ok(g.declare_attackers(g.active_player, [ogre.id]))
+	for _i in 10:
+		if g.awaiting_blockers: break
+		g.pass_priority(g.priority_player)
+	assert_true(g.awaiting_blockers, "control: the blocks are asked")
+	var chooser := g.block_chooser()
+	assert_ok(duel.act(chooser, {"op": "block",
+		"pairs": [[duel._handle(chooser, card), duel._handle(chooser, ogre)]]}))
+
+
+func test_the_controllers_journal_names_its_own_face_down_card() -> void:
+	_table()
+	var ogre := put_battlefield(1, "Gray Ogre")
+	advance_to_step(Mtg.Step.MAIN1)
+	var card := _mask(0, "Serra Angel")
+	assert_true(_journal(0).has("Serra Angel (face down) enters the battlefield."), str(_journal(0)))
+	assert_true(_journal(1).has("A face-down card enters the battlefield."), str(_journal(1)))
+	advance_to_next_turn()
+	_block_the_ogre(ogre, card)
+	assert_true(card.face_down, "control: still face down")
+	assert_true(_journal(0).has("Serra Angel (face down) blocks Gray Ogre."), str(_journal(0).slice(-3)))
+	assert_true(_journal(1).has("A face-down card blocks Gray Ogre."), str(_journal(1).slice(-3)))
+	assert_false(_words(_journal(1)).contains("serra"), "nothing of it in the other seat's journal")
+	_assert_holds_none(duel.view(1), "Serra Angel", "after the block")
+	for seat in 2:
+		assert_true(SgViewProtocol.journal(duel.view(seat).journal), "seat %d's journal passes the wire check" % seat)
+		assert_true(SgViewProtocol.room(_room(seat)))
+	# Combat damage turns it face up (the Mask's own text): from here on it
+	# is an open card, named plainly to both seats.
+	for _i in 12:
+		if g.current_step() == Mtg.Step.COMBAT_END: break
+		g.pass_priority(g.priority_player)
+	assert_false(card.face_down, "control: the damage turned it up")
+	for seat in 2:
+		assert_true(_journal(seat).has("Serra Angel deals 4 damage to Gray Ogre."),
+			"seat %d reads the open card's name: %s" % [seat, _journal(seat).slice(-4)])
+
+
+func test_either_seats_journal_names_its_own() -> void:
+	_table()
+	advance_to_next_turn()
+	_mask(1, "Serra Angel")
+	assert_true(_journal(1).has("Serra Angel (face down) enters the battlefield."), str(_journal(1)))
+	assert_true(_journal(0).has("A face-down card enters the battlefield."), str(_journal(0)))
+	assert_false(_words(_journal(0)).contains("serra"))
+	_assert_holds_none(duel.view(0), "Serra Angel", "seat 0 reading seat 1's")
+
+
+## A line is written for whoever controls the card THEN: the seat that took
+## it reads its name from then on, the seat that lost it reads none.
+func test_the_journal_names_it_to_the_seat_that_controls_it_then() -> void:
+	_table()
+	var giant := put_battlefield(0, "Hill Giant")
+	advance_to_step(Mtg.Step.MAIN1)
+	var card := _mask(0, "Serra Angel")
+	g.change_control(card, 1)
+	assert_true(card.face_down and card.controller_id == 1, "control: seat 1 took it, face down")
+	_block_the_ogre(giant, card)
+	assert_true(_journal(1).has("Serra Angel (face down) blocks Hill Giant."),
+		"its new controller reads it: %s" % [_journal(1).slice(-3)])
+	assert_true(_journal(0).has("A face-down card blocks Hill Giant."),
+		"the seat that lost it does not: %s" % [_journal(0).slice(-3)])
+	assert_true(_journal(0).has("Serra Angel (face down) enters the battlefield."),
+		"what it read while it controlled the card stays read")
+	assert_false(_journal(1).has("Serra Angel (face down) enters the battlefield."),
+		"and nothing is written back into the other journal")
+
+
+# ========================================================== the questions ==
+
+func test_a_question_does_not_name_the_other_seats_face_down_card() -> void:
+	_table()
+	advance_to_step(Mtg.Step.MAIN1)
+	var card := _mask(0, "Serra Angel")
+	assert_ok(g.pass_priority(0))
+	var twiddle := give_hand(1, "Twiddle")
+	add_mana(1, Mtg.ManaColor.U)
+	assert_ok(g.cast_spell(1, twiddle, [TargetRef.card(card)]))
+	_until_asked()
+	assert_not_null(g.awaiting_choice, "control: Twiddle asks its caster")
+	var view := duel.view(1)
+	assert_eq(view.choice.prompt, "Twiddle a face-down creature: tap or untap?")
+	_assert_holds_none(view, "Serra Angel", "the other seat's Twiddle")
+	assert_true(SgViewProtocol.room(_room(1)))
+
+
+func test_a_question_names_the_asked_seats_own_face_down_card() -> void:
+	_table()
+	advance_to_step(Mtg.Step.MAIN1)
+	var card := _mask(0, "Serra Angel")
+	var twiddle := give_hand(0, "Twiddle")
+	add_mana(0, Mtg.ManaColor.U)
+	assert_ok(g.cast_spell(0, twiddle, [TargetRef.card(card)]))
+	_until_asked()
+	assert_not_null(g.awaiting_choice, "control: Twiddle asks its caster")
+	assert_eq(duel.view(0).choice.prompt, "Twiddle Serra Angel: tap or untap?",
+		"its controller's own question may name it")
+	_assert_holds_none(duel.view(1), "Serra Angel", "the seat that waits")
 
 
 # ======================================================= the wire's check ==

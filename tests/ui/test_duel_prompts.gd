@@ -68,7 +68,7 @@ func test_a_misclick_can_be_taken_back() -> void:
 	screen._on_card_clicked(spare[0])          # clicked again: deselected
 	screen._on_done()
 	assert_true(game.awaiting_discard, "Done with nothing picked is refused")
-	assert_string_contains(screen._prompt_label.text, "select 1 card")
+	assert_string_contains(screen._prompt_label.text, "Select 1 card")
 
 
 # ------------------------------------------ §1.4 the combat damage division --

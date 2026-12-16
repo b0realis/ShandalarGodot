@@ -2,7 +2,8 @@ class_name SgJournal
 extends RefCounted
 ## Audience-filtered, bounded online history. Never reads the referee's log,
 ## RNG, private deck lists or hidden card names. Text is derived only from
-## allowlisted public events and explicitly audience-authorized information.
+## allowlisted public events and explicitly audience-authorized information
+## — a seat's own face-down permanent among it ([method _name]).
 
 const LIMIT := 256
 var game: MtgGame
@@ -31,9 +32,24 @@ func _public(text: String, kind: String, pid := -1) -> void:
 ## A card's name as [param viewer] may know it, or a hidden stand-in written
 ## for the middle of a sentence ("Wizard draws a card."); [method _cap] puts
 ## one at the start of a sentence ("A face-down card dies.").
+##
+## A FACE-DOWN PERMANENT IS NAMED TO THE SEAT THAT CONTROLS IT (the
+## follow-up of 2026-12-15; CR 708.5: "You may look at ... face-down
+## permanents you control at any time"). The local duel log names it to its
+## controller in a line private to that seat ("Serra Angel blocks Gray
+## Ogre"; everyone else reads "A face-down creature blocks Gray Ogre" —
+## [method MtgGame.log_line]). Each seat has a journal of its own here, so
+## the controlling seat's reads `Serra Angel (face down) blocks Gray Ogre.`
+## — the words its own questions use ([method SgDuelActions
+## .own_face_down_words]) — and the other seat's reads `A face-down card
+## blocks Gray Ogre.`, as both did before. A line is worded once, for
+## whoever controls the card as it is written: what a seat read while the
+## card was its own stays read, and nothing is written back.
 func _name(card: CardInstance, viewer: int) -> String:
 	if card == null: return "an effect"
-	if card.face_down: return "a face-down card"
+	if card.face_down:
+		var own := SgDuelActions.own_face_down_words(card, viewer)
+		return own if own != "" else "a face-down card"
 	if card.zone in [Mtg.Zone.BATTLEFIELD, Mtg.Zone.GRAVEYARD, Mtg.Zone.STACK, Mtg.Zone.EXILE, Mtg.Zone.ANTE] \
 		or (card.zone == Mtg.Zone.HAND and (card.owner_id == viewer or card.revealed_in_hand or game.players[card.owner_id].hand_revealed)):
 		return card.data.card_name

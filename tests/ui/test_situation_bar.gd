@@ -157,7 +157,7 @@ func test_a_refusal_is_red_and_the_status_line_is_not() -> void:
 	var calm: Color = screen._prompt_label.get_theme_color("font_color")
 	assert_eq(calm, OriginalDialog.HIGHLIGHT, "the running line is the bar's own voice")
 	screen._report("not enough mana for Lightning Bolt ({R})")
-	assert_eq(screen._prompt_label.text, "not enough mana for Lightning Bolt ({R})")
+	assert_eq(screen._prompt_label.text, "Not enough mana for Lightning Bolt ({R})")
 	assert_eq(screen._prompt_label.get_theme_color("font_color"),
 		DuelScreen.WARNING, "a refusal is red")
 
