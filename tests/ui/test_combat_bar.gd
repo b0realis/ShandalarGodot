@@ -17,10 +17,14 @@ func before_each() -> void:
 
 
 ## These boards have no creature: an empty lineup declares itself unless a
-## Stop holds it (the smoothness campaign of 2026-12-16, sduel-5).
+## Stop holds it (the smoothness campaign of 2026-12-16, sduel-5). Held on
+## BOTH halves: the opening toss picks who goes first, and a bare table has
+## no computer seat, so the lineup may be either seat's (the swap test failed
+## whenever the second seat won the toss; the gate of 2026-12-16).
 func _hold_the_lineup() -> void:
-	screen.stops.set_marked(PhaseStops.Half.YOURS, PhaseStops.Bar.COMBAT,
-		CombatBar.Slot.DECLARE_ATTACKERS, true)
+	for half in [PhaseStops.Half.YOURS, PhaseStops.Half.OPPONENTS]:
+		screen.stops.set_marked(half, PhaseStops.Bar.COMBAT,
+			CombatBar.Slot.DECLARE_ATTACKERS, true)
 
 
 # ------------------------------------------------------- the seven icons --

@@ -4059,7 +4059,13 @@ know:
   (`SgDuelView._controller_may_look`; `docs/card-states.md` §5.1).
 - **The Situation Bar's sum while paying counts a share only certain
   colors may pay** (`DuelScreen._paying_prompt`: `Tap {6}{B}` for a Soul
-  Burn at X = 4, which read `Tap {2}{B}`).
+  Burn at X = 4, which read `Tap {2}{B}`), and since 2026-12-16 names its
+  colors: `Tap {6}{B} ({4} of it black or red)` (`SHARE_NOTE`; the colors
+  that may pay it there, `ManaPool.share_colors`: white too under
+  Sunglasses of Urza, white alone under Celestial Dawn, none named under
+  a North Star charge, whose any mana pays it; a LAN seat names the
+  card's own colors). The note counts down with the share and goes when
+  it is paid; beside a target's surcharge both share one parenthesis.
 - **The Situation Bar has three voices**: the standing sentence in its
   cool pale grey, a notice in 1997's pale yellow (`DuelScreen.NOTICE`,
   through `_note`: `Arrange your cards: on`, a Stop set, `Paused: Draw

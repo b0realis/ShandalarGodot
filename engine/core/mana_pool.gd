@@ -124,6 +124,22 @@ func _share_payers(mask: int, substitutions: Array) -> Array[int]:
 				out.append(color)
 	return out
 
+
+
+## THE COLORS THAT MAY PAY a share only the colours in [param mask] may
+## pay, as a Mtg.ManaColor mask: its own colours the spending rule lets pay
+## their own pip (not black or red under Celestial Dawn), and the colours
+## [method _share_payers] lends it. The Situation Bar names them while such
+## a share is paid (2026-12-16); [method can_pay] spends the same ones.
+func share_colors(mask: int, substitutions: Array) -> int:
+	var out := 0
+	for color in Mtg.WUBRG:
+		if (mask & color) != 0 and _pays_own_pip(color):
+			out |= color
+	for payer in _share_payers(mask, substitutions):
+		out |= payer
+	return out
+
 # --- end campaign 2026-12-15b fpool ---
 
 

@@ -27,8 +27,12 @@ extends RefCounted
 ##    the main thread. The handlers that only keep a record (the game's
 ##    recording, the computer's memory) run where the signal is raised, as
 ##    they do in the Deck Lab, whose games all run on threads.
-## Only a local table thinks so: a LAN table's referee speaks to the network
-## from the game's signals, and a replay has no computer.
+## Only a local table thinks through this gate. A LAN host's computer seats
+## think on threads of their own, one a table, by this gate's switch
+## ([method available]; [member SgLocalServer.bot_threads], the owner,
+## 2026-12-16: "implement it"): the host serves the seats the views taken
+## before each decision and holds their commands until it has landed. A
+## replay has no computer.
 
 ## The Options switch ([method available]); on unless switched off.
 const SETTING := "ai_thread"

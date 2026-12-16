@@ -102,6 +102,9 @@ func test_room_bot_is_a_real_wizard_private_pausable_and_cleaned_after_departure
 	player.set_process(false)
 	player._socket.close(-1)
 	await _until(func() -> bool: return not server._connected(room.seats[0]))
+	# A decision on its own thread may still be landing (2026-12-16): the
+	# pause starts once it has.
+	server.settle_bots()
 	var generation: int = room.match.state_generation
 	for i in 30: await get_tree().process_frame
 	assert_eq(room.match.state_generation, generation, "bot pauses for disconnected human")
@@ -290,6 +293,7 @@ func test_full_capacity_mixed_levels_and_removing_registration_bots_releases_ses
 	await _until(func() -> bool: return server._sessions.size() == 20)
 	await _act(owner, {"op": "t_start", "event": event.id})
 	await _until(func() -> bool: return server._rooms.size() == 3)
+	server.settle_bots()
 	for room: Dictionary in server._rooms.values():
 		for pid in 2:
 			var options: Dictionary = room.match.bot_options[pid]
@@ -307,6 +311,9 @@ func test_failed_bot_readiness_save_cannot_advance_another_live_table() -> void:
 	await _act(owner, {"op": "t_bots", "event": event.id, "count": 4, "bot": SgBotPlayer.defaults(), "deck": _deck()})
 	await _act(owner, {"op": "t_start", "event": event.id})
 	await _until(func() -> bool: return server._rooms.size() == 2)
+	# The tables' computers think on threads of their own (2026-12-16): no
+	# game is touched here while one does.
+	server.settle_bots()
 	var rooms := server._rooms.values()
 	assert_eq(rooms[0].match.game.concede(0), "")
 	assert_eq(server.tournament.collect_result(rooms[0]), "")

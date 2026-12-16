@@ -27,6 +27,11 @@ extends GameTest
 ##    lock somewhere above the line; it now asks whether a lock is HELD at
 ##    the line, sees `+=`, `x[a][b] =` and `x[k].append(` too, and reads
 ##    every script of [code]engine/[/code] and [code]cards/[/code].
+##  - (2026-12-16) the public record's names ([code]mpn_recorder.gd[/code]
+##    `_zone_names` and its kin, `_types_by_bits`), filled on a first ask
+##    while every recording ran on the main thread: the LAN host's computer
+##    seat now decides on a thread of its own and its table's record
+##    observes there. Built as the script loads, read-only after.
 
 const MT := preload("res://engine/ai/mirage_tactics.gd")
 const CA := preload("res://cards/sets/exo/_artifacts.gd")
@@ -75,13 +80,6 @@ const SAFE_STATICS := {
 	"engine/proxy_card.gd _data_cache": "the Deck Builder's proxies, main thread; the Lab refuses proxies",
 	"engine/deck_format.gd _restricted_lookup": "offences_of: DeckModel only, main thread (the Lab's legal() reads the const lists)",
 	"engine/deck_format.gd _banned_lookup": "offences_of: DeckModel only, main thread (the Lab's legal() reads the const lists)",
-	"engine/records/mpn_recorder.gd _zone_names": _MAIN,
-	"engine/records/mpn_recorder.gd _keyword_names": _MAIN,
-	"engine/records/mpn_recorder.gd _stack_kind_names": _MAIN,
-	"engine/records/mpn_recorder.gd _step_names": _MAIN,
-	"engine/records/mpn_recorder.gd _mana_keys": _MAIN,
-	"engine/records/mpn_recorder.gd _type_bits": _MAIN,
-	"engine/records/mpn_recorder.gd _types_by_bits": _MAIN,
 	"engine/community/community_card.gd _patterns": _MAKER,
 	"engine/community/card_import.gd _effects_by_word": _MAKER,
 	"engine/community/card_import.gd _simple": _MAKER,

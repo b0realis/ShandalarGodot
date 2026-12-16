@@ -159,22 +159,32 @@ func _host_table(second_bot := false) -> Dictionary:
 	return room
 
 
+## One poll of the host's computer seats, its decision landed. At a host
+## whose computer thinks on a thread of its own (SgLocalServer.bot_threads,
+## 2026-12-16) a step lands at a later poll; settled here at once, the step,
+## its timing (counted from [param now], the poll that started it) and its
+## publish are what one synchronous poll made.
+func _poll(now: int) -> void:
+	server._poll_bots(now)
+	server.settle_bots()
+
+
 func test_the_host_holds_the_bot_for_the_reading_pause_after_its_new_spell() -> void:
 	assert_eq(SgLocalServer.BOT_READING_MS, int(DuelScreen.OPPONENT_ACTION_SECONDS * 1000.0),
 		"the host's pause is the local screen's")
 	var cards := _swords_ready(1)
 	_host_table()
 	pilot.opening = func() -> String: return g.cast_spell(1, cards[1], [TargetRef.card(cards[0])])
-	server._poll_bots(10000)
+	_poll(10000)
 	assert_eq(pilot.acted, 1)
 	assert_eq(cards[1].zone, Mtg.Zone.STACK)
 	# The bot's pace (350 ms) has passed; the spell has not stood 2 s yet.
-	server._poll_bots(10400)
-	server._poll_bots(11999)
+	_poll(10400)
+	_poll(11999)
 	assert_eq(pilot.acted, 1, "the bot still holds its spell on the chain")
 	assert_eq(g.priority_player, 1)
 	assert_eq(cards[0].zone, Mtg.Zone.BATTLEFIELD, "its target is still there to see")
-	server._poll_bots(12000)
+	_poll(12000)
 	assert_eq(pilot.acted, 2, "then it passes, and the human seat answers")
 	assert_eq(g.priority_player, 0)
 	assert_eq(cards[1].zone, Mtg.Zone.STACK)
@@ -192,7 +202,7 @@ func test_the_human_seats_own_spell_does_not_slow_the_bots_answer() -> void:
 	assert_ok(g.cast_spell(0, growth, [TargetRef.card(bear)]))
 	assert_ok(g.pass_priority(0))
 	assert_eq(g.priority_player, 1)
-	server._poll_bots(10000)
+	_poll(10000)
 	assert_eq(pilot.acted, 1, "an empty reading list adds no pause")
 	await get_tree().process_frame
 
@@ -201,8 +211,8 @@ func test_a_table_of_two_bots_keeps_its_pace() -> void:
 	var cards := _swords_ready(1)
 	_host_table(true)
 	pilot.opening = func() -> String: return g.cast_spell(1, cards[1], [TargetRef.card(cards[0])])
-	server._poll_bots(10000)
-	server._poll_bots(10400)
+	_poll(10000)
+	_poll(10400)
 	assert_eq(pilot.acted, 2, "nobody at a table of two bots to read it")
 	await get_tree().process_frame
 
@@ -212,8 +222,8 @@ func test_the_network_tests_zero_pace_keeps_its_speed() -> void:
 	_host_table()
 	server.bot_pace_override = 0
 	pilot.opening = func() -> String: return g.cast_spell(1, cards[1], [TargetRef.card(cards[0])])
-	server._poll_bots(10000)
-	server._poll_bots(10000)
+	_poll(10000)
+	_poll(10000)
 	assert_eq(pilot.acted, 2)
 	await get_tree().process_frame
 
@@ -222,10 +232,10 @@ func test_the_reading_list_goes_with_its_room() -> void:
 	var cards := _swords_ready(1)
 	var room := _host_table()
 	pilot.opening = func() -> String: return g.cast_spell(1, cards[1], [TargetRef.card(cards[0])])
-	server._poll_bots(10000)
+	_poll(10000)
 	assert_eq(server._bot_reading.get("r1", {}).size(), 1)
 	room.seats[0] = 0   # the human left: the bot-only room closes
-	server._poll_bots(10100)
+	_poll(10100)
 	assert_false(server._rooms.has("r1"))
 	assert_false(server._bot_reading.has("r1"))
 	await get_tree().process_frame

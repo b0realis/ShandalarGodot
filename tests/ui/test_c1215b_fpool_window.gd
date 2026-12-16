@@ -249,11 +249,12 @@ func test_the_bar_counts_floating_black_against_the_x() -> void:
 	screen._x_spin.value = 4
 	screen._on_x_confirmed()
 	screen._on_card_clicked(victim)
-	assert_eq(screen._prompt_label.text, "CASTING: Soul Burn, Tap {6}{B}")
+	# Since 2026-12-16 the bar names the X's colors (test_c1216t_bar_x_colors.gd).
+	assert_eq(screen._prompt_label.text, "CASTING: Soul Burn, Tap {6}{B} ({4} of it black or red)")
 	for land in swamps.slice(0, 3):
 		screen._on_card_clicked(land)
 	await get_tree().process_frame
-	assert_eq(screen._prompt_label.text, "CASTING: Soul Burn, Tap {4}",
+	assert_eq(screen._prompt_label.text, "CASTING: Soul Burn, Tap {4} ({2} of it black or red)",
 		"three black floating: the {B} and two of the X; two more X and the {2} to go")
 
 

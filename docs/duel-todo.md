@@ -1137,9 +1137,14 @@ also pays the colored symbols of other additional costs (Taste of
 Paradise's repeated {1}{G}); Primitive Justice's automatic payment spends
 red before green and so gains no life where {1}{G} was payable. Since the
 third pass the computer counts a charged battery wherever it judges a
-spell (`AiProfile.counts_stored_mana`). STILL OPEN: the bar shows the
-right amount for Soul Burn's X without naming the X's colors — new
-wording there is the owner's to pick. `tests/unit/test_c1215b_fpool_pool.gd`,
+spell (`AiProfile.counts_stored_mana`). The bar names the X's colors
+since 2026-12-16 (the owner: "implement it"): `Tap {6}{B} ({4} of it
+black or red)`, the colors that may pay the share at that table (white
+too under Sunglasses of Urza, white alone under Celestial Dawn, none
+named under a North Star charge; a LAN seat names the card's own colors,
+its table carrying no spending effects) — `DuelScreen.SHARE_NOTE`,
+`share_colors`, `ManaPool.share_colors`,
+`tests/ui/test_c1216t_bar_x_colors.gd`. `tests/unit/test_c1215b_fpool_pool.gd`,
 `tests/cards/test_c1215b_fpool_spend_as.gd`,
 `tests/ai/test_c1215b_fpool_computer.gd`,
 `tests/ui/test_c1215b_fpool_window.gd`, `tests/ui/test_c1215b_fpool_lan.gd`.

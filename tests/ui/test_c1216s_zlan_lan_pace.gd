@@ -57,6 +57,16 @@ func _host_table(both_bots := false, pace := PACE) -> void:
 	server._rooms["r1"] = room
 
 
+## One poll of the host's computer seats, its decision landed. At a host
+## whose computer thinks on a thread of its own (SgLocalServer.bot_threads,
+## 2026-12-16) a step lands at a later poll; settled here at once, the step,
+## its timing (counted from [param now], the poll that started it) and its
+## publish are what one synchronous poll made.
+func _poll(now: int) -> void:
+	server._poll_bots(now)
+	server.settle_bots()
+
+
 ## The person passes (or declares nothing) until the bot is to act.
 func _person_answers() -> void:
 	var guard := 0
@@ -76,15 +86,15 @@ func test_on_the_persons_turn_the_bot_answers_at_a_third_of_its_pace() -> void:
 	assert_ok(g.pass_priority(0))
 	assert_eq(g.active_player, 0, "control: the person's turn")
 	assert_eq(int(referee.decision_state().actor), 1, "control: the bot is to act")
-	server._poll_bots(10000)
+	_poll(10000)
 	assert_eq(pilot.acted, 1)
 	assert_eq(int(server._bot_due["r1"]), 10000 + QUIET, "the next answer a third of the pace on")
 	assert_eq(int(server._bot_paced["r1"]), 10000 + QUIET, "and the hurried pause's floor with it")
 	_person_answers()
 	assert_eq(int(referee.decision_state().actor), 1, "control: the bot is to act again")
-	server._poll_bots(10000 + QUIET - 1)
+	_poll(10000 + QUIET - 1)
 	assert_eq(pilot.acted, 1, "not before")
-	server._poll_bots(10000 + QUIET)
+	_poll(10000 + QUIET)
 	assert_eq(pilot.acted, 2, "then it answers")
 	await get_tree().process_frame   # the host's deferred publish
 
@@ -94,7 +104,7 @@ func test_on_the_bots_own_turn_it_keeps_its_whole_pace() -> void:
 	_host_table()
 	assert_eq(g.active_player, 1, "control: the bot's turn")
 	assert_eq(int(referee.decision_state().actor), 1)
-	server._poll_bots(10000)
+	_poll(10000)
 	assert_eq(pilot.acted, 1)
 	assert_eq(int(server._bot_due["r1"]), 10000 + PACE)
 	await get_tree().process_frame
@@ -103,7 +113,7 @@ func test_on_the_bots_own_turn_it_keeps_its_whole_pace() -> void:
 func test_a_table_of_two_bots_keeps_its_whole_pace() -> void:
 	advance_to_step(Mtg.Step.MAIN1)
 	_host_table(true)
-	server._poll_bots(10000)
+	_poll(10000)
 	assert_eq(int(server._bot_due["r1"]), 10000 + PACE, "a computer's turn at a table of two bots")
 	await get_tree().process_frame
 
@@ -112,10 +122,10 @@ func test_quick_pace_and_the_tests_zero_pace() -> void:
 	advance_to_step(Mtg.Step.MAIN1)
 	_host_table(false, 100)
 	assert_ok(g.pass_priority(0))
-	server._poll_bots(10000)
+	_poll(10000)
 	assert_eq(int(server._bot_due["r1"]), 10033, "Quick: 100 ms x 1/3")
 	server.bot_pace_override = 0
 	_person_answers()
-	server._poll_bots(10033)
+	_poll(10033)
 	assert_eq(int(server._bot_due["r1"]), 10033, "zero stays zero")
 	await get_tree().process_frame

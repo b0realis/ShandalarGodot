@@ -73,6 +73,16 @@ func _host_table(second_bot := false) -> Dictionary:
 	return room
 
 
+## One poll of the host's computer seats, its decision landed. At a host
+## whose computer thinks on a thread of its own (SgLocalServer.bot_threads,
+## 2026-12-16) a step lands at a later poll; settled here at once, the step,
+## its timing (counted from [param now], the poll that started it) and its
+## publish are what one synchronous poll made.
+func _poll(now: int) -> void:
+	server._poll_bots(now)
+	server.settle_bots()
+
+
 ## The bot seat's main phase, its Swords to Plowshares ready for the
 ## human seat's Grizzly Bears.
 func _swords_ready() -> Array[CardInstance]:
@@ -88,7 +98,7 @@ func _cast_at(at: int) -> Array[CardInstance]:
 	var cards := _swords_ready()
 	_host_table()
 	pilot.opening = func() -> String: return g.cast_spell(1, cards[1], [TargetRef.card(cards[0])])
-	server._poll_bots(at)
+	_poll(at)
 	assert_eq(pilot.acted, 1)
 	assert_eq(cards[1].zone, Mtg.Zone.STACK)
 	assert_eq(int(server._bot_due["r1"]), at + SgLocalServer.BOT_READING_MS, "control: the pause")
@@ -98,9 +108,9 @@ func _cast_at(at: int) -> Array[CardInstance]:
 func test_the_hosts_seat_cuts_the_pause_to_the_bots_pace() -> void:
 	var cards := _cast_at(10000)
 	assert_true(server.hurry_reading(RESUME, 10100), "a pause was running")
-	server._poll_bots(10100 + PACE - 101)
+	_poll(10100 + PACE - 101)
 	assert_eq(pilot.acted, 1, "the bot's own pace still stands")
-	server._poll_bots(10000 + PACE)
+	_poll(10000 + PACE)
 	assert_eq(pilot.acted, 2, "then it acts, long before two seconds")
 	assert_eq(g.priority_player, 0, "and the human seat answers")
 	assert_eq(cards[0].zone, Mtg.Zone.BATTLEFIELD)
@@ -111,7 +121,7 @@ func test_the_hosts_seat_cuts_the_pause_to_the_bots_pace() -> void:
 func test_after_the_pace_the_bot_acts_at_once() -> void:
 	_cast_at(10000)
 	assert_true(server.hurry_reading(RESUME, 10800))
-	server._poll_bots(10800)
+	_poll(10800)
 	assert_eq(pilot.acted, 2)
 	await get_tree().process_frame
 
@@ -131,9 +141,9 @@ func test_only_the_tables_own_connected_seat_hurries() -> void:
 	server._sessions[1].peer = 0   # the seat is away
 	assert_false(server.hurry_reading(RESUME, 10100))
 	server._sessions[1].peer = 7
-	server._poll_bots(11999)
+	_poll(11999)
 	assert_eq(pilot.acted, 1, "the pause stood")
-	server._poll_bots(12000)
+	_poll(12000)
 	assert_eq(pilot.acted, 2)
 	await get_tree().process_frame
 
@@ -148,7 +158,7 @@ func test_no_pause_nothing_to_hurry() -> void:
 	assert_ok(g.cast_spell(0, growth, [TargetRef.card(bear)]))
 	assert_ok(g.pass_priority(0))
 	assert_false(server.hurry_reading(RESUME, 10000))
-	server._poll_bots(10000)
+	_poll(10000)
 	assert_eq(pilot.acted, 1)
 	assert_false(server.hurry_reading(RESUME, 10100), "the pace alone is not hurried")
 	await get_tree().process_frame
@@ -157,10 +167,10 @@ func test_no_pause_nothing_to_hurry() -> void:
 func test_the_pace_floor_goes_with_the_room() -> void:
 	advance_to_next_turn()   # the bot's turn: it is the one to act
 	var room := _host_table()
-	server._poll_bots(10000)
+	_poll(10000)
 	assert_true(server._bot_paced.has("r1"))
 	room.seats[0] = 0   # the human left: the bot-only room closes
-	server._poll_bots(10400)
+	_poll(10400)
 	assert_false(server._bot_paced.has("r1"))
 	server.stop()
 	assert_true(server._bot_paced.is_empty())
@@ -291,7 +301,7 @@ func test_the_hosts_lobby_hands_its_table_the_service() -> void:
 	holder.add_child(lobby)
 	await get_tree().process_frame
 	var now := Time.get_ticks_msec()
-	server._poll_bots(now)
+	_poll(now)
 	assert_eq(pilot.acted, 1)
 	lobby.service = server
 	lobby.client.online = true

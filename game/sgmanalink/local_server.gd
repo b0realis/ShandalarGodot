@@ -144,6 +144,64 @@ var _bot_reading: Dictionary = {}
 ## When each table's bot may step at its pace alone, by room id: its last
 ## step's time plus the pace — the floor [method hurry_reading] keeps.
 var _bot_paced: Dictionary = {}
+## [QoL] THE COMPUTER SEAT THINKS ON A THREAD OF ITS OWN AT A LAN TABLE TOO
+## (the owner, 2026-12-16, on the smoothness campaign's open item slan-5:
+## "implement it"). A computer seat's decision ([method AiPlayer.act],
+## through [method SgBotPlayer.step]) ran inside [method poll], on the
+## host's drawing thread: Wizard decisions of up to 148 ms on ordinary
+## boards and seconds on very wide ones froze the host's whole window and
+## every other table it referees. Where a local table thinks on a thread
+## ([method ThinkGate.available]: the Options switch, a build with threads,
+## two cores at least) the host now runs each such decision on a thread of
+## its own ([method _think]) and goes on polling, answering and drawing.
+##
+## ONE OWNER PER GAME, as [ThinkGate] has it. While a room's decision runs,
+## this thread never reads or writes that room's match, game, journal,
+## views, record or handles:
+##  - THE SNAPSHOT: its seats are served the views taken just before the
+##    decision started, the hall reads its table's life, turn and step from
+##    the same moment ([method table_summary]), and its duel is not over
+##    while it thinks ([method room_finished]);
+##  - HELD COMMANDS: a command of a seat of that table (a concession, a mana
+##    mark, a pass, an abandon) waits, unanswered, and runs here once the
+##    decision has landed, in the order they came — acknowledged then, so
+##    the revision rules say what they always said ("The room changed.
+##    Please try again." when the computer moved meanwhile; a concession and
+##    a mark are taken whatever moved). A tournament command, which may read
+##    or end any table, waits until no table thinks, and no new decision
+##    starts meanwhile ([member _after_thinking]). A disconnected seat of a
+##    thinking table expires once the decision has landed;
+##  - THE SIGNALS: the referee's own handlers of the game's signals (its
+##    journal, public record and handles) run on the decision's thread, as
+##    the Deck Lab's records do; a record's failure, which reaches the
+##    host's lobby, is kept and told on this thread ([method
+##    _record_failed_in]).
+## THE LANDING ([method _land]) does here what the synchronous path does
+## right after a step ([method _stepped]): the next wait counted from the
+## poll that started it, the reading pause, the revision, the tournament's
+## result, the publish; then the held commands. The same seed and the same
+## commands make the same duel: only the timing differs. The opening's
+## order and mulligan, and a step with no decision in it, stay here
+## ([method SgBotPlayer.thinks]). [method stop] waits for every decision
+## first ([method settle_bots]). Test-settable; never from a network command.
+var bot_threads := ThinkGate.available()
+## How many decisions may run at once: one core stays the host's own. The
+## other tables wait their turn in [method _poll_bots]' round.
+var bot_thread_limit := maxi(1, OS.get_processor_count() - 1)
+## Room id -> the decision running for it ([method _think]): `thread`, the
+## `match` it decides for, the poll's `now` and `pace` it started at, the
+## seats' `views` and `refused` marks, the `record` id, the hall's `table`
+## line, and the commands `held` for it.
+var _thinking: Dictionary = {}
+## Tournament commands that wait until no table thinks, in arrival order.
+var _after_thinking: Array = []
+## Record failures raised on a decision's thread, `[room id, message]`, kept
+## for this thread ([method _tell_held_failures]); guarded by the lock.
+var _held_failures: Array = []
+var _failures_lock := Mutex.new()
+## Whether the caches a decision's thread reads have been filled here
+## ([method _warm_shared_reads]).
+var _shared_reads_warm := false
 ## Encrypted connections told [constant HOST_CLOSED], kept open until the
 ## guest has read it: [{socket, until}] (see [method _tell_closing]).
 var _closing: Array = []
@@ -306,6 +364,10 @@ func start_local(requested_port := 17897) -> Error:
 
 
 func stop() -> void:
+	# Every decision running at a table is waited for and landed first: its
+	# move stands, a finished game's result reaches the tournament's
+	# checkpoint, and no thread outlives the tables (2026-12-16).
+	settle_bots()
 	_tell_closing()
 	CardPacks.unlock_catalogue(self)
 	_listener.stop()
@@ -329,6 +391,7 @@ func stop() -> void:
 	_bot_due.clear()
 	_bot_reading.clear()
 	_bot_paced.clear()
+	_after_thinking.clear()
 	_entries_from.clear()
 	_shelf = []
 	_shelf_revision = -1
@@ -394,6 +457,12 @@ func closing() -> int:
 
 
 func _notification(what: int) -> void:
+	# Freed without stop() (a tool's host freed by hand): a decision still
+	# running is waited for, so no thread outlives this host.
+	if what == NOTIFICATION_PREDELETE:
+		for think: Dictionary in _thinking.values():
+			(think.thread as Thread).wait_to_finish()
+		_thinking.clear()
 	# Freed right after stop() (the lobby's Disconnect): the guests get a
 	# moment to read why, then the connections go.
 	if what == NOTIFICATION_PREDELETE and not _closing.is_empty():
@@ -660,6 +729,9 @@ func _expire_disconnected(now: int) -> void:
 		if _is_bot(sid): continue
 		if tournament != null and tournament.holds(sid): continue
 		var session: Dictionary = _sessions[sid]
+		# A seat of a table whose computer thinks expires once the decision
+		# has landed: its abandon concedes that game ([member _thinking]).
+		if _thinking.has(String(session.room)): continue
 		var grace := LOBBY_GRACE_MS if session.room.is_empty() else RECONNECT_GRACE_MS
 		if session.peer == 0 and now - int(session.disconnected_at) >= grace: _abandon(sid)
 
@@ -669,6 +741,14 @@ func _abandon(sid: int) -> void:
 	var session: Dictionary = _sessions[sid]
 	var room_id: String = session.room
 	var room: Dictionary = _rooms.get(room_id, {})
+	# A seat of a table whose computer thinks leaves once the decision has
+	# landed: its concession is a move of that game ([member _thinking]).
+	if _thinking.has(room_id) and (room.get("seats", []) as Array).has(sid):
+		var held: Array = _thinking[room_id].held
+		for entry: Dictionary in held:
+			if int(entry.get("abandon", 0)) == sid: return
+		held.append({"abandon": sid})
+		return
 	# The organiser walking away vacates the chair, not the event: the
 	# session is gone with its resume code, but the event stays saved and
 	# running for [method reclaim_tournament] or a restored checkpoint. An
@@ -806,7 +886,6 @@ func _receive(id: int, message: Dictionary) -> void:
 	# each, refused ones too, were ~15 MiB a session, and one LAN peer with
 	# an open host's advertised access code can hold dozens of sessions.
 	var digest := JSON.stringify(message).sha256_text()
-	var ack: Dictionary
 	if seq <= int(session.seq):
 		var previous: Dictionary = session.acks.get(seq, {})
 		if previous.is_empty() or previous.digest != digest:
@@ -818,20 +897,79 @@ func _receive(id: int, message: Dictionary) -> void:
 	if seq != int(session.seq) + 1:
 		_drop(id)
 		return
+	# The client sends an unanswered command again every two seconds: one
+	# held while a computer thinks ([method _hold]) is answered when it runs.
+	if int(session.get("held", 0)) == seq:
+		return
+	if _hold(sid, message, digest):
+		return
+	_run_command(sid, message, digest)
+
+
+## [param sid]'s next command [param message] ([param digest] its replay
+## key), run and acknowledged now: to the session's connection, which is the
+## one it came from — or, for a command held while a computer thought, the
+## one the session has when it runs.
+func _run_command(sid: int, message: Dictionary, digest: String) -> void:
+	var session: Dictionary = _sessions[sid]
+	var seq := int(message.seq)
 	var error := "The room changed. Please try again."
 	var old_room: String = session.room
 	var old_revision := int(_rooms.get(old_room, {}).get("revision", -1))
 	if message.room == session.room:
 		error = _command(sid, message.action, int(message.revision))
-	ack = {"type": "ack", "seq": seq, "ok": error.is_empty(), "error": error}
+	var ack := {"type": "ack", "seq": seq, "ok": error.is_empty(), "error": error}
 	session.seq = seq
 	session.acks[seq] = {"digest": digest, "ack": ack}
 	session.acks.erase(seq - ACK_WINDOW)
-	_send(id, ack)
+	_send(int(session.peer), ack)
 	var current_room: String = session.room
 	var changed := current_room != old_room or int(_rooms.get(current_room, {}).get("revision", -1)) != old_revision
 	if current_room != old_room and not old_room.is_empty(): _publish(old_room, 0, true)
 	_publish(current_room if changed else "", sid, action_changes_listings(message.action.op) and changed)
+
+
+## What [param message] of [param sid] waits for before it may run: "room"
+## while the computer of the session's own table thinks, "all" for a
+## tournament command while any table thinks (it may read or end any of
+## them); "" when it runs now ([member _thinking]).
+func _waits_for(sid: int, message: Dictionary) -> String:
+	if _thinking.has(String(_sessions[sid].room)): return "room"
+	var action: Variant = message.get("action")
+	if action is Dictionary and String(action.get("op", "")).begins_with("t_") and not _thinking.is_empty():
+		return "all"
+	return ""
+
+
+## HELD WHILE A COMPUTER THINKS (2026-12-16, [member _thinking]): keeps
+## [param message] — [param sid]'s next command, [param digest] its replay
+## key — unanswered until what it waits for ([method _waits_for]) is over,
+## and says true; false when it may run now. One a session at most: the
+## client sends its next command only once this one is answered.
+func _hold(sid: int, message: Dictionary, digest: String) -> bool:
+	var waits := _waits_for(sid, message)
+	if waits.is_empty(): return false
+	var session: Dictionary = _sessions[sid]
+	session.held = int(message.seq)
+	var entry := {"sid": sid, "message": message, "digest": digest}
+	if waits == "room": _thinking[String(session.room)].held.append(entry)
+	else: _after_thinking.append(entry)
+	return true
+
+
+## Run a held [param entry] ([method _hold], or an abandon [method
+## _abandon] kept) — or hold it again if what it waits for is on again.
+func _run_held(entry: Dictionary) -> void:
+	if entry.has("abandon"):
+		_abandon(int(entry.abandon))
+		return
+	var sid := int(entry.sid)
+	var message: Dictionary = entry.message
+	if not _sessions.has(sid) or int(_sessions[sid].get("held", 0)) != int(message.seq):
+		return
+	_sessions[sid].erase("held")
+	if _hold(sid, message, String(entry.digest)): return
+	_run_command(sid, message, String(entry.digest))
 
 
 ## THE HOST'S COMMUNITY CARDS FOR A GUEST WHOSE CARDS DIFFER (2026-11-17):
@@ -931,7 +1069,7 @@ func _mpn_reply(sid: int, request: Dictionary) -> Dictionary:
 	var session: Dictionary = _sessions.get(sid, {})
 	var room: Dictionary = _rooms.get(session.get("room", ""), {})
 	if room.is_empty() or room.id != request.room or not room.seats.has(sid) \
-		or room.match == null or not room.match.game.game_over: return reply
+		or not room_finished(room): return reply
 	var archive := _record_of(room)
 	if archive == null or (request.record != "" and request.record != archive.record_id): return reply
 	var file := FileAccess.open(archive.path, FileAccess.READ)
@@ -1006,8 +1144,19 @@ func _attach_bots(room: Dictionary) -> void:
 
 
 func _poll_bots(now: int) -> void:
+	# A decision finished on its thread lands first, whatever holds play:
+	# its move is made, and its seats and held commands wait for it.
+	_land_thoughts(false)
+	var stepping := _after_thinking.is_empty()
+	if not stepping and _thinking.is_empty():
+		_run_after_thinking()
+		stepping = true
 	# One decision per table per poll, with round-robin fairness and a soft
-	# 12ms frame budget. A single bounded Wizard decision is not preemptible.
+	# 12ms frame budget. A single bounded Wizard decision is not preemptible:
+	# with [member bot_threads] it runs on a thread of its own ([method
+	# _think]) and this poll goes on; at most [member bot_thread_limit] at
+	# once. While a tournament command waits for every table ([member
+	# _after_thinking]) no table steps.
 	if tournament != null:
 		if not tournament.hold().is_empty(): return
 		tournament.prepare_bots()
@@ -1015,10 +1164,10 @@ func _poll_bots(now: int) -> void:
 		if not tournament.hold().is_empty(): return
 	var room_ids := _rooms.keys()
 	var started := Time.get_ticks_msec()
-	for offset in room_ids.size():
+	for offset in (room_ids.size() if stepping else 0):
 		var index := (_bot_cursor + offset) % room_ids.size()
 		var room: Dictionary = _rooms.get(room_ids[index], {})
-		if room.is_empty() or room.match == null or room.match.game.game_over: continue
+		if room.is_empty() or _thinking.has(room.id) or room.match == null or room.match.game.game_over: continue
 		if not _connected(room.seats[0]) or not _connected(room.seats[1]): continue
 		var match_game: SgPracticeMatch = room.match
 		var actor := int(match_game.decision_state().actor)
@@ -1028,16 +1177,19 @@ func _poll_bots(now: int) -> void:
 		# read from the moment the bot would answer it (h4-1).
 		_note_bot_reading(room, now, pace)
 		if now < int(_bot_due.get(room.id, 0)): continue
-		SgBotPlayer.step(match_game, match_game.bots[actor])
-		# Whose turn it is once the step is taken says how long the next
-		# one waits, as a local table arms its wait after each action.
-		var wait := _bot_wait(match_game, pace)
-		_bot_due[room.id] = now + wait
-		_bot_paced[room.id] = now + wait
-		_note_bot_reading(room, now, pace)
-		room.revision += 1
-		if tournament != null: tournament.collect_result(room)
-		_publish(room.id, 0, match_game.game.game_over)
+		var pilot: AiPlayer = match_game.bots[actor]
+		if bot_threads and SgBotPlayer.thinks(match_game, pilot):
+			if _thinking.size() >= bot_thread_limit:
+				# Every thread this host spares is thinking: this table is
+				# the first asked next time.
+				_bot_cursor = index
+				break
+			if not _think(room, pilot, now, pace):
+				SgBotPlayer.step(match_game, pilot)
+				_stepped(room, now, pace)
+		else:
+			SgBotPlayer.step(match_game, pilot)
+			_stepped(room, now, pace)
 		if tournament != null and not tournament.hold().is_empty(): break
 		if Time.get_ticks_msec() - started >= 12:
 			_bot_cursor = index + 1
@@ -1046,7 +1198,7 @@ func _poll_bots(now: int) -> void:
 	# occupying capacity forever. Tournament bots remain registered instead.
 	for room_id in _rooms.keys():
 		var room: Dictionary = _rooms[room_id]
-		if room.has("t_pair"): continue
+		if room.has("t_pair") or _thinking.has(room_id): continue
 		if room.seats.all(func(sid: int) -> bool: return sid == 0 or _is_bot(sid)):
 			for sid: int in room.seats:
 				if _is_bot(sid): _sessions[sid].room = ""
@@ -1061,6 +1213,155 @@ func _poll_bots(now: int) -> void:
 		if not _rooms.has(room_id): _bot_reading.erase(room_id)
 	for room_id in _bot_paced.keys():
 		if not _rooms.has(room_id): _bot_paced.erase(room_id)
+
+
+## What follows a computer seat's step at [param room], on this thread: the
+## step started at [param now] with its [param pace] — whether it ran here
+## or on a thread of its own ([method _land]).
+func _stepped(room: Dictionary, now: int, pace: int) -> void:
+	var match_game: SgPracticeMatch = room.match
+	# Whose turn it is once the step is taken says how long the next
+	# one waits, as a local table arms its wait after each action.
+	var wait := _bot_wait(match_game, pace)
+	_bot_due[room.id] = now + wait
+	_bot_paced[room.id] = now + wait
+	_note_bot_reading(room, now, pace)
+	room.revision += 1
+	if tournament != null: tournament.collect_result(room)
+	_publish(room.id, 0, match_game.game.game_over)
+
+
+## Start [param pilot]'s decision at [param room] on a thread of its own
+## ([member bot_threads]); [param now] and [param pace] are the poll's, for
+## [method _land]. The seats' views and the hall's line are taken here
+## first — the snapshot served while it thinks. False when the system gave
+## no thread: the caller steps here instead.
+func _think(room: Dictionary, pilot: AiPlayer, now: int, pace: int) -> bool:
+	var match_game: SgPracticeMatch = room.match
+	var think := {"match": match_game, "now": now, "pace": pace, "views": {}, "refused": {},
+		"record": "", "table": _table_now(match_game.game), "held": []}
+	# A person's seat's view at this revision: the one its last state was
+	# built from, kept by [method _room_game] — built now when not kept. A
+	# computer's seat is never sent one.
+	for seat in 2:
+		if _is_bot(room.seats[seat]): continue
+		think.views[seat] = _room_game(room, seat)
+		if _view_cache.get(room.id, {}).get("refused", {}).has(seat):
+			think.refused[seat] = true
+	var record := _record_of(room)
+	if record != null:
+		think.record = record.record_id
+	_warm_shared_reads()
+	var thread := Thread.new()
+	if thread.start(func() -> void: SgBotPlayer.step(match_game, pilot)) != OK:
+		return false
+	think.thread = thread
+	_thinking[room.id] = think
+	return true
+
+
+## Land each decision whose thread has finished — every one, waiting for
+## it, with [param wait] — on this thread ([method _land]).
+func _land_thoughts(wait: bool) -> void:
+	for room_id: String in _thinking.keys():
+		var think: Dictionary = _thinking[room_id]
+		var thread: Thread = think.thread
+		if not wait and thread.is_alive(): continue
+		thread.wait_to_finish()
+		_thinking.erase(room_id)
+		_land(room_id, think)
+
+
+## THE LANDING: [param think]'s decision has finished at [param room_id].
+## Here, as the synchronous path does right after the step: the failures
+## its record raised, then [method _stepped] from the poll that started it
+## (the same timing: the wait counts from that poll), then the commands held
+## for it, in the order they came.
+func _land(room_id: String, think: Dictionary) -> void:
+	_tell_held_failures()
+	var room: Dictionary = _rooms.get(room_id, {})
+	if not room.is_empty() and room.match == think.match:
+		_stepped(room, int(think.now), int(think.pace))
+	for entry: Dictionary in think.held:
+		_run_held(entry)
+
+
+## Wait for every decision running at this host's tables and land each one
+## here ([method _land]), with the commands held for it; then the commands
+## that waited for no table to think. For whatever must read a game now:
+## [method stop], a test that looks at a game.
+func settle_bots() -> void:
+	_land_thoughts(true)
+	_run_after_thinking()
+
+
+## The tournament commands that waited for no table to think, in order.
+func _run_after_thinking() -> void:
+	var waiting := _after_thinking.duplicate()
+	_after_thinking.clear()
+	for entry: Dictionary in waiting:
+		_run_held(entry)
+
+
+## Is [param room]'s duel over, as this thread may know it? Never while its
+## computer thinks: the decision started on a duel in play, and the game is
+## not read meanwhile ([member _thinking]). For the tournament's host too.
+func room_finished(room: Dictionary) -> bool:
+	if room.is_empty() or room.get("match") == null or _thinking.has(String(room.get("id", ""))):
+		return false
+	return (room.match as SgPracticeMatch).game.game_over
+
+
+## The hall's line of [param room]'s duel — `life`, `turn`, `step` — as it
+## stood when its computer started thinking, while it thinks; as it stands
+## otherwise ([method SgTournamentHost.view]).
+func table_summary(room: Dictionary) -> Dictionary:
+	var think: Dictionary = _thinking.get(String(room.get("id", "")), {})
+	if not think.is_empty():
+		return (think.table as Dictionary).duplicate(true)
+	return _table_now((room.match as SgPracticeMatch).game)
+
+
+static func _table_now(game: MtgGame) -> Dictionary:
+	return {"life": [game.players[0].life, game.players[1].life], "turn": game.turn_number,
+		"step": Mtg.Step.keys()[game.current_step()]}
+
+
+## THE CACHE A DECISION'S THREAD READS IS FILLED HERE FIRST. The
+## referee's handlers on a decision's thread reach a cache filled on a
+## first ask: the wire's plain-text pattern ([method SgViewProtocol.text]:
+## a coin flip's card for the table notice, a seat's own face-down card in
+## its journal). Two tables thinking at once, or one thinking while this
+## thread records another table's op, would fill it together. Filled here,
+## before the first decision's thread starts, it is only read after. (The
+## public record's names, MpnRecorder's `_zone_names` and its kin, are
+## built as that script loads.)
+func _warm_shared_reads() -> void:
+	if _shared_reads_warm: return
+	_shared_reads_warm = true
+	SgViewProtocol.text("warm")
+
+
+## A recording failure of [param room_id]'s referee ([method _watch_record]):
+## told at once on this thread; kept, when it was raised on a decision's,
+## for the landing to tell — the lobby that hears it draws.
+func _record_failed_in(room_id: String, message: String) -> void:
+	if ThinkGate.on_main():
+		record_failed.emit(room_id, message)
+		return
+	_failures_lock.lock()
+	_held_failures.append([room_id, message])
+	_failures_lock.unlock()
+
+
+## The record failures kept from decisions' threads, told in order.
+func _tell_held_failures() -> void:
+	_failures_lock.lock()
+	var kept := _held_failures.duplicate()
+	_held_failures.clear()
+	_failures_lock.unlock()
+	for failure: Array in kept:
+		record_failed.emit(String(failure[0]), String(failure[1]))
 
 
 ## The wait after a computer seat's step at [param match_game] with its
@@ -1108,7 +1409,7 @@ func hurry_reading(resume_code: String, now := -1) -> bool:
 	if _is_bot(sid) or not _connected(sid): return false
 	var room_id := String(_sessions[sid].room)
 	var room: Dictionary = _rooms.get(room_id, {})
-	if room.is_empty() or room.match == null or room.match.game.game_over: return false
+	if room.is_empty() or room.match == null or room_finished(room): return false
 	if now < 0: now = Time.get_ticks_msec()
 	var due := int(_bot_due.get(room_id, 0))
 	var floor_at := maxi(int(_bot_paced.get(room_id, 0)), now)
@@ -1316,7 +1617,9 @@ func _watch_record(room: Dictionary) -> void:
 	var match_value: SgPracticeMatch = room.get("match")
 	if match_value == null: return
 	var room_id := String(room.get("id", ""))
-	match_value.record_failed.connect(func(message: String) -> void: record_failed.emit(room_id, message))
+	# Raised on a decision's thread too ([member bot_threads]): the lobby
+	# hears it on its own ([method _record_failed_in]).
+	match_value.record_failed.connect(func(message: String) -> void: _record_failed_in(room_id, message))
 	if match_value.record_error != "":
 		record_failed.emit(room_id, match_value.record_error)
 
@@ -1381,10 +1684,15 @@ func _state(sid: int) -> Dictionary:
 			"decks": _deck_rule(own), "fixed_deck": String(own.get("fixed", {}).get("name", "")),
 			"rules": _table_rules(own), "game": _room_game(own, seat)}
 		# Only a record the host really has (h5-5): the seat's Export MPN
-		# is offered by this field.
-		var record := _record_of(own)
-		if record != null:
-			view.mpn = record.record_id
+		# is offered by this field. While the table's computer thinks, the
+		# record as it stood when it started ([member _thinking]).
+		var think: Dictionary = _thinking.get(String(own.id), {})
+		if not think.is_empty():
+			if String(think.record) != "": view.mpn = String(think.record)
+		else:
+			var record := _record_of(own)
+			if record != null:
+				view.mpn = record.record_id
 		# A seat whose deck holds community cards is tagged at the table.
 		var community := [not SgDeckCatalog.community_cards(own.decks[0]).is_empty(),
 			not SgDeckCatalog.community_cards(own.decks[1]).is_empty()]
@@ -1405,6 +1713,12 @@ func _state(sid: int) -> Dictionary:
 
 func _room_game(room: Dictionary, seat: int) -> Dictionary:
 	if room.match == null: return {}
+	# While the table's computer thinks, the view taken as it started: the
+	# game is the decision's, and a view is never built from it meanwhile
+	# ([member _thinking]; [method _publish] may have emptied the cache).
+	var think: Dictionary = _thinking.get(String(room.id), {})
+	if not think.is_empty() and think.match == room.match:
+		return think.views.get(seat, {})
 	var cached: Dictionary = _view_cache.get(room.id, {})
 	if cached.is_empty() or cached.revision != room.revision or cached.match != room.match:
 		cached = {"revision": room.revision, "match": room.match, "views": {}, "refused": {}}
@@ -1429,6 +1743,9 @@ func _room_game(room: Dictionary, seat: int) -> Dictionary:
 func _view_refused(sid: int) -> bool:
 	var room: Dictionary = _rooms.get(_sessions[sid].room, {})
 	if room.is_empty() or room.match == null: return false
+	var think: Dictionary = _thinking.get(String(room.id), {})
+	if not think.is_empty() and think.match == room.match:
+		return think.refused.has(room.seats.find(sid))
 	var cached: Dictionary = _view_cache.get(room.id, {})
 	return not cached.is_empty() and cached.match == room.match and cached.revision == room.revision \
 		and cached.refused.has(room.seats.find(sid))

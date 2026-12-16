@@ -130,34 +130,58 @@ func _sync_handles(cards: Array) -> void:
 ## 2026-12-04): `Mtg.Zone.keys()` and its kind made a new array for every
 ## card of every observation, and the type names were looked up bit by bit.
 ## Positional, as `keys()[value]` read them.
-static var _zone_names: PackedStringArray = []
-static var _keyword_names: PackedStringArray = []
-static var _stack_kind_names: PackedStringArray = []
-static var _step_names: PackedStringArray = []
+##
+## BUILT AS THE SCRIPT LOADS, READ-ONLY AFTER (2026-12-16). They were filled
+## on the first observation and the type names on the first sight of each
+## combination of types. Since the LAN host's computer seat decides on a
+## thread of its own, the referee's record observes there, and two tables
+## thinking at once would fill them together: the Deck Lab's crash of
+## 2026-12-06 was such a static, filled on a first ask by two threads
+## (`card_combos.gd`). Every combination of types is named here, once.
+static var _zone_names: PackedStringArray = _lowered(Mtg.Zone.keys())
+static var _keyword_names: PackedStringArray = _lowered(Mtg.Keyword.keys())
+static var _stack_kind_names: PackedStringArray = _lowered(Mtg.StackKind.keys())
+static var _step_names: PackedStringArray = _lowered(Mtg.Step.keys())
 ## [key, value] of Mtg.ManaColor and of Mtg.CardType, in their order.
-static var _mana_keys: Array = []
-static var _type_bits: Array = []
-## cur_types -> its names (shared, never edited: a row is compared and
-## copied on its way out, never changed in place).
-static var _types_by_bits := {}
+static var _mana_keys: Array = _pairs_of(Mtg.ManaColor, false)
+static var _type_bits: Array = _pairs_of(Mtg.CardType, true)
+## cur_types -> its names, for every combination of the type bits (shared,
+## never edited: a row is compared and copied on its way out, never changed
+## in place).
+static var _types_by_bits: Dictionary = _every_type_name()
 
-static func _build_names() -> void:
-	if not _zone_names.is_empty(): return
-	for key in Mtg.Zone.keys(): _zone_names.append(String(key).to_lower())
-	for key in Mtg.Keyword.keys(): _keyword_names.append(String(key).to_lower())
-	for key in Mtg.StackKind.keys(): _stack_kind_names.append(String(key).to_lower())
-	for key in Mtg.Step.keys(): _step_names.append(String(key).to_lower())
-	for key in Mtg.ManaColor: _mana_keys.append([key, Mtg.ManaColor[key]])
-	for key in Mtg.CardType: _type_bits.append([String(key).to_lower(), Mtg.CardType[key]])
+static func _lowered(keys: Array) -> PackedStringArray:
+	var out := PackedStringArray()
+	for key in keys: out.append(String(key).to_lower())
+	return out
+
+static func _pairs_of(names: Dictionary, lowered: bool) -> Array:
+	var out: Array = []
+	for key in names: out.append([String(key).to_lower() if lowered else key, names[key]])
+	return out
+
+static func _every_type_name() -> Dictionary:
+	var pairs := _pairs_of(Mtg.CardType, true)
+	var every := 0
+	for pair in pairs: every |= int(pair[1])
+	var out := {}
+	for bits in every + 1:
+		if bits & ~every: continue
+		var names: Array = []
+		for pair in pairs:
+			if bits & int(pair[1]): names.append(pair[0])
+		out[bits] = names
+	return out
 
 static func _types_of(bits: int) -> Array:
 	var names: Variant = _types_by_bits.get(bits)
-	if names == null:
-		names = []
-		for pair in _type_bits:
-			if bits & int(pair[1]): names.append(pair[0])
-		_types_by_bits[bits] = names
-	return names
+	if names != null:
+		return names
+	# A bit no CardType names: worked out each time, never kept.
+	var out: Array = []
+	for pair in _type_bits:
+		if bits & int(pair[1]): out.append(pair[0])
+	return out
 
 func _ref(card: CardInstance) -> String:
 	return "" if card == null else String(_handles.get(card.id, {}).get("id", ""))
@@ -223,7 +247,6 @@ func _target(target: TargetRef) -> Dictionary:
 	return {"object": _ref(game.find_instance(target.instance_id)), "amount": target.amount}
 
 func snapshot() -> Dictionary:
-	_build_names()
 	var cards := _public_cards()
 	_sync_handles(cards)
 	var objects := {}

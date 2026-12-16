@@ -28,6 +28,22 @@ static func create(pid: int, options: Dictionary) -> AiPlayer:
 	return AiPlayer.new(pid, profiles[int(options.level)])
 
 
+## Would [method step] ask [param pilot] for a decision ([method AiPlayer.act])
+## at [param referee] as it stands? Only then is the step worth a thread of
+## its own at the host ([method SgLocalServer._think]; the owner, 2026-12-16,
+## "implement it"): the opening's order and mulligan are cheap, and a step
+## that waits on a person's question does nothing. Read on the thread that
+## owns the game.
+static func thinks(referee: SgPracticeMatch, pilot: AiPlayer) -> bool:
+	var state := referee.decision_state()
+	return state.actor == pilot.pid and state.mode not in ["finished", "opening", "choice", "discard", "damage"]
+
+
+## One step of [param pilot]'s seat at [param referee]. At a host whose
+## computer seats think on threads ([member SgLocalServer.bot_threads]) a
+## step that [method thinks] runs on a thread of its own while the host's
+## main thread does not touch the game; every other step runs on the main
+## thread, as all did before.
 static func step(referee: SgPracticeMatch, pilot: AiPlayer) -> void:
 	var state := referee.decision_state()
 	if state.actor != pilot.pid or state.mode == "finished": return

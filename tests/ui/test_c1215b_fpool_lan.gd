@@ -140,7 +140,11 @@ func test_the_guest_pays_the_offered_x_by_hand_under_a_charge() -> void:
 	assert_false(referee.actions.draft.is_empty(), "and holds the announcement open")
 	assert_true(referee.actions.payment_reachable(), "in reach: the charge pays the X")
 	assert_eq(screen.mode, DuelScreen.Mode.PAYING, "so the guest's cast waits for its mana")
-	assert_eq(screen._prompt_label.text, "CASTING: Soul Burn, Tap {6}{B}", "and the bar's sum has the X in it")
+	# Since 2026-12-16 the bar names the X's colors. A LAN seat's table does
+	# not carry its seat's spending effects (the charge), so it names the
+	# card's own colors, which the charge's mana pays as though it were.
+	assert_eq(screen._prompt_label.text, "CASTING: Soul Burn, Tap {6}{B} ({4} of it black or red)",
+		"and the bar's sum has the X in it")
 	for land in islands:
 		screen._on_card_clicked(_local(screen, land))
 		await _pump()

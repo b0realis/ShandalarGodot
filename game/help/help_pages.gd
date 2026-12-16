@@ -413,6 +413,9 @@ static func _page_casting() -> Dictionary:
 		_text("The Spell Chain hangs down the left of the battlefield under its title, which counts the objects on it. The newest, which resolves first, shows whole, its tan band saying who put it there; the older ones lie under it showing only their names, as a pile of lands does. Rest the pointer on a name, or reach it with the keys, to lift that card whole and see what it aims at. The same ability of the same card used again and again in a row, aimed alike, stands as one card marked ×2, ×3 and so on, the mark counting down as they resolve."),
 		_heading("Paying manually"),
 		_text("When the prompt asks for mana, click your mana sources to pay. A tap ability cannot use an already-tapped permanent. Cancel before submitting if you want to abandon the spell."),
+		# THE BAR NAMES THE COLORS OF A SHARE ONLY CERTAIN COLORS MAY PAY
+		# (2026-12-16: DuelScreen._paying_prompt, SHARE_NOTE).
+		_text("The Situation Bar counts down the mana still owed as you pay. When only some colors may pay part of it, as with Soul Burn's X, it names them: Tap {6}{B} ({4} of it black or red)."),
 		# TAKING A MANA TAP BACK (campaign 2026-12-15: Settings.TAKE_BACK_MANA,
 		# ManaTakeback; the Options screen's last row, off by default).
 		_text("Take back mana, in Options (its last row, off unless you turn it on), lets you take a mana tap back: click a land you just tapped to untap it and take its mana back, and Cancel also untaps the lands you tapped for the spell you cancel. It works only while that mana is still in your pool and nothing else has happened, and only for a tap that did nothing but add mana: City of Brass, whose tap also deals damage to you, stays tapped. With it off, as in 1997, a tapped land stays tapped and a canceled spell's mana stays in your pool. It works at your own table only: a LAN table plays as with it off."),

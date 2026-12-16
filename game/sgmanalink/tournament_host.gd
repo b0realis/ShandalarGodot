@@ -63,7 +63,9 @@ func prepare_bots() -> void:
 		if not server()._is_bot(sid): continue
 		var session: Dictionary = server()._sessions[sid]
 		var room: Dictionary = server()._rooms.get(session.room, {})
-		if not room.is_empty() and room.match != null and room.match.game.game_over:
+		# Read every poll: never a game whose computer thinks on a thread of
+		# its own (2026-12-16, SgLocalServer.room_finished).
+		if server().room_finished(room):
 			session.room = ""
 			changed = true
 		var pair := event.pairing_for(player.id)
@@ -77,6 +79,9 @@ func prepare_bots() -> void:
 		server()._publish("*", 0, true)
 
 
+## Runs only while no table's computer thinks on a thread of its own: the
+## host holds a tournament command until then (2026-12-16, SgLocalServer
+## ._waits_for), since its ops may read and end any table's game.
 func command(sid: int, action: Dictionary, revision: int) -> String:
 	var op: String = action.op
 	# Commands concerning separate entrants may arrive together. Global
@@ -300,7 +305,7 @@ func departed(sid: int) -> void:
 func retire_empty_tables() -> void:
 	for room_id in server()._rooms.keys():
 		var room: Dictionary = server()._rooms[room_id]
-		if not room.has("t_pair") or not room.match.game.game_over: continue
+		if not room.has("t_pair") or not server().room_finished(room): continue
 		var held := false
 		for session: Dictionary in server()._sessions.values():
 			if session.room == room_id: held = true
@@ -326,9 +331,10 @@ func view(sid: int) -> Dictionary:
 	var tables: Array = []
 	for room: Dictionary in server()._rooms.values():
 		if not room.has("t_pair"): continue
-		var game: MtgGame = room.match.game
-		tables.append({"pair": room.t_pair, "life": [game.players[0].life, game.players[1].life],
-			"turn": game.turn_number, "step": Mtg.Step.keys()[game.current_step()]})
+		# As the table stood when its computer started thinking, while it
+		# thinks (2026-12-16, SgLocalServer.table_summary).
+		var table := server().table_summary(room)
+		tables.append({"pair": room.t_pair, "life": table.life, "turn": table.turn, "step": table.step})
 	# The view is the wire body SgLocalServer._state encodes on the spot:
 	# the event's own config, rounds and deck ride in it uncopied. Forty
 	# deep copies of sixteen approved decks per command were the fan-out's

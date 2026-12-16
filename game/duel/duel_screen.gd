@@ -3799,6 +3799,19 @@ func _submit_pending() -> void:
 ## for X = 4 read `Tap {2}{B}` with seven mana owed. Floating mana of the
 ## share's own colours pays it first; the rest of what floats only the
 ## generic part.
+##
+## AND THE BAR NAMES THE SHARE'S COLORS (the owner, 2026-12-16: "implement
+## it"). `Tap {6}{B}` did not say that four of the six must be black or
+## red: `Tap {6}{B} ({4} of it black or red)` does ([constant SHARE_NOTE],
+## [method share_colors]). The colors are the ones that may pay the share
+## here: its own, and the mana its payer may spend as though it were one of
+## them ([method ManaPool.share_colors]: white under Sunglasses of Urza or
+## Celestial Dawn, and under Celestial Dawn not black or red), so the note
+## and the pool agree. Floating mana of those
+## colors pays it first. Under a North Star charge, whose any mana pays a
+## share that is part of the mana cost, no color is named. A LAN seat's
+## table does not carry its seat's spending effects, so there the note
+## names the card's own colors.
 func _paying_prompt(targets: Array) -> String:
 	var card_name := _pending_card.data.card_name
 	var bill: Dictionary
@@ -3812,8 +3825,15 @@ func _paying_prompt(targets: Array) -> String:
 		bill = game.spell_payment(_pending_pid, _pending_card.data, _pending_x,
 			maxi(targets.size(), 1), _pending_card, _pending_mode, targets)
 		fee = game.targets_surcharge(targets, _pending_card)
-	var pool: ManaPool = game.players[_pending_pid].mana_pool
+	var player: MtgPlayer = game.players[_pending_pid]
+	var pool: ManaPool = player.mana_pool
 	var cost: ManaCost = bill["cost"]
+	# A North Star charge pays a share of the mana cost with any mana.
+	var wild := _pending_ability_index < 0 and player.any_color_spells > 0 \
+		and not cost.restricted_x_additional
+	# Under a charge the sum counts as it did (floating mana of the share's
+	# own colors pays it first), and the note names no color.
+	var share_mask := cost.restricted_x_mask if wild else share_colors(cost, player)
 	var pips := ""
 	var spare := 0
 	var share_spare := 0
@@ -3822,7 +3842,7 @@ func _paying_prompt(targets: Array) -> String:
 		var have := pool.amount_of(pair[0])
 		pips += ("{%s}" % pair[1]).repeat(maxi(need - have, 0))
 		spare += maxi(have - need, 0)
-		if (int(pair[0]) & cost.restricted_x_mask) != 0:
+		if (int(pair[0]) & share_mask) != 0:
 			share_spare += maxi(have - need, 0)
 	var share_due := cost.restricted_x_due(int(bill["extra"]))
 	var share := maxi(share_due - share_spare, 0)
@@ -3830,9 +3850,45 @@ func _paying_prompt(targets: Array) -> String:
 	var owed := ("{%d}" % generic if generic > 0 else "") + pips
 	var action := (ACTIVATING_ACTION if _pending_ability_index >= 0 else CASTING_ACTION) % card_name
 	var ask := "%s, %s" % [action, GRAB_MANA_PROMPT % (owed if owed != "" else "{0}")]
+	var notes: Array[String] = []
+	if share > 0 and not wild and share_mask != 0:
+		notes.append(SHARE_NOTE % [share, color_list(share_mask)])
 	if fee > 0:
-		ask += " ({%d} more for its target)" % fee
+		notes.append(TARGET_FEE_NOTE % fee)
+	if not notes.is_empty():
+		ask += " (%s)" % ", ".join(notes)
 	return ask
+
+
+## The bar's note on a share only certain colors may pay ([method
+## _paying_prompt]): `{4} of it black or red`.
+const SHARE_NOTE := "{%d} of it %s"
+## The bar's note on what a target adds (Pack 8, Kaervek's Torch).
+const TARGET_FEE_NOTE := "{%d} more for its target"
+
+
+## The colors that may pay [param cost]'s share only certain colors may
+## pay, for [param player], as a Mtg.ManaColor mask ([method
+## ManaPool.share_colors]): the share's own, and the colors the player may
+## spend as though they were one of them. 0 when the cost has no such share.
+static func share_colors(cost: ManaCost, player: MtgPlayer) -> int:
+	if cost.restricted_x_amount <= 0:
+		return 0
+	return player.mana_pool.share_colors(cost.restricted_x_mask, player.mana_substitutions)
+
+
+## [param mask]'s colors in WUBRG order, in words: `black or red`,
+## `white, black or red`.
+static func color_list(mask: int) -> String:
+	var words: Array[String] = []
+	for color in Mtg.WUBRG:
+		if (mask & color) != 0:
+			words.append(String(Mtg.COLOR_NAMES[color]).to_lower())
+	if (mask & Mtg.ManaColor.C) != 0:
+		words.append("colorless")
+	if words.size() <= 1:
+		return "".join(words)
+	return "%s or %s" % [", ".join(words.slice(0, words.size() - 1)), words.back()]
 
 
 ## [method _submit_pending] is on the engine's side of the door right now

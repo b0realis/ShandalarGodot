@@ -67,8 +67,22 @@ only their allowed views. The host contains the complete referee and must be
 trusted; these policies are not protection against a modified host executable.
 
 Work is paced per table and round-robin scheduled with a soft frame budget.
-A single bounded decision cannot be preempted; twenty simultaneous Wizards
-may still run slower on an older host. No bot work is done in a client GUI.
+No bot work is done in a client GUI.
+
+A computer seat decides on a thread of its own (since 2026-12-16), with the
+same switch as a local table: Options → Display, **Computer thinks in the
+background**, on a machine with two cores or more. The host's window and its
+other tables keep moving while it thinks; at most one decision a table, and
+one fewer at once than the machine has cores. While a table's computer
+thinks, nothing else touches that table's game: its seats are shown the table
+as it stood when the decision began, and a command a seat sends meanwhile is
+answered when the decision lands (usually within milliseconds; a move made
+stale by the computer's still reads "The room changed. Please try again.", a
+concession is taken). A tournament command waits for the running decisions.
+The opening's order and mulligan stay on the main thread. Switched off, or on
+one core, the decisions run between frames as before: a single one cannot be
+preempted, and twenty simultaneous Wizards may run slower on an older host.
+The same seed and the same commands give the same duel either way.
 
 This is deliberately distinct from a remote Wizard command adapter: bot actions
 do not travel out over TLS and back into the referee. TLS tests exercise human
