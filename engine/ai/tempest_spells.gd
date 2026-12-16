@@ -803,7 +803,11 @@ static func fade_away(g: MtgGame, pilot, inst: CardInstance) -> Dictionary:
 	for source in pilot._mana_sources(g):
 		ours_open += int(source[3])
 	ours_open -= inst.data.cost.mana_value()
-	var swing := _tax_loss(g, pilot, foe, int(pilot._their_open_mana(g, foe))) \
+	# Their {1}s are separate payments: each source once, a battery once
+	# (fopp, counts_their_mana — the row sum read a dual land twice).
+	var theirs_open: int = int(pilot._their_separate_mana(g, foe)) if pilot.profile.counts_their_mana \
+		else int(pilot._their_open_mana(g, foe))
+	var swing := _tax_loss(g, pilot, foe, theirs_open) \
 		- _tax_loss(g, pilot, pid, maxi(ours_open, 0))
 	return {} if swing < SWEEP_BAR else {"x": 0, "targets": [], "value": swing}
 

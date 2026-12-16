@@ -107,7 +107,7 @@ static func answer_for(g: MtgGame, pilot, inst: CardInstance) -> CardData:
 		if not _takes(answer, inst):
 			continue
 		if not pilot._their_payable(g, them, answer.cost,
-				g.spell_surcharge(them, answer)):
+				g.spell_surcharge(them, answer), {}, true):   # a spell: priced rows (fopp)
 			continue
 		return answer
 	return null

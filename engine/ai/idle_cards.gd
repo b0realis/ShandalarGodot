@@ -152,6 +152,25 @@ static func mana_of(g: MtgGame, who: int) -> int:
 	return reach
 
 
+## The mana [param who]'s charged counter sources keep beyond what [method
+## mana_of] reads (campaign 2026-12-16, fopp; [member
+## AiProfile.counts_their_mana]): a mana battery's charge counters and a
+## storage land's, one mana each per [member ManaAbility.bonus_per_counter].
+## Counters are public; a payment of theirs spends them (the payment's own
+## pricing, [method MtgGame._counters_priced]).
+static func stored_of(g: MtgGame, who: int) -> int:
+	var stored := 0
+	for perm in g.players[who].battlefield:
+		if perm.phased_out:
+			continue
+		for ability in perm.cur_mana_abilities:
+			if ability.any_number_counter_kind != "" and ability.bonus_per_counter > 0:
+				stored += int(perm.counters.get(ability.any_number_counter_kind, 0)) \
+					* ability.bonus_per_counter
+				break
+	return stored
+
+
 ## The mana our own hand asks of this turn: the dearest spell in it our
 ## table pays for (an X spell takes the lot).
 static func hand_need(g: MtgGame, pilot, reach: int) -> int:
@@ -186,6 +205,8 @@ static func vortex_option(g: MtgGame, pilot, s: CardInstance, index: int, window
 	if int(s.counters.get("vortex", 0)) > 0:
 		return {}   # already fed this upkeep
 	var lock := mana_of(g, victim) + 1
+	if pilot.profile.counts_their_mana:
+		lock += stored_of(g, victim)   # paid in one payment at their upkeep: the counters too (fopp)
 	var reach: int = pilot._mana_reach(g, null)
 	var lethal := g.players[victim].life <= 3
 	var spare := reach if lethal else reach - hand_need(g, pilot, reach)

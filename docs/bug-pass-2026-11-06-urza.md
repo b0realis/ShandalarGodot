@@ -123,7 +123,8 @@ New regression scripts (`test_urza_bugpass_<fixer>_*.gd`):
   face-down permanent's mana value (Illusionary Mask); Field of Dreams
   leaving mid-resolution leaves its top-card flag set until the next
   recalculation; `AiPlayer._their_open_mana` counts a dual land's rows
-  twice; Torch Song's verse counters are not in the AI's valuation.
+  twice (mended 2026-12-16 at the Sorcerer and the Wizard,
+  `AiProfile.counts_their_mana`); Torch Song's verse counters are not in the AI's valuation.
 - Abundance asks a person one question per revealed card for the bottom
   order (correct, many clicks); `PumpEffect.describe()` errors on
   self-pumps, which the AI never asks for.

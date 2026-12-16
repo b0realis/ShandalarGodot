@@ -398,11 +398,14 @@ static func unless_paid(game: MtgGame, payer: int, cost: ManaCost,
 ## mana, every source it may tap (a Fellwar Stone, a charged battery's
 ## counters — [method MtgGame._payment_rows]), a person's 1997 mana
 ## sources — so no amount is offered that the payment could not make.
-## [param cap] bounds the probe; -1 is none.
-static func most_payable(game: MtgGame, payer: int, cap := -1) -> int:
+## [param cap] bounds the probe; -1 is none. [param viewer] is the seat
+## asking when it is not [param payer] ([method MtgGame.can_afford_cost]):
+## then no hidden hand card of theirs is counted — the computer's read of
+## what the other seat can pay (`AiPlayer._their_open_mana`, fopp).
+static func most_payable(game: MtgGame, payer: int, cap := -1, viewer := -1) -> int:
 	var n := 0
 	while (cap < 0 or n < cap) \
-			and game.can_afford_cost(payer, ManaCost.parse("{%d}" % (n + 1))):
+			and game.can_afford_cost(payer, ManaCost.parse("{%d}" % (n + 1)), [], viewer):
 		n += 1
 	return n
 

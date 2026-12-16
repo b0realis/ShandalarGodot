@@ -2492,7 +2492,7 @@ static func role_choice(g: MtgGame, pilot, inst: CardInstance) -> Variant:
 		&"tariff":
 			var value := 0.0
 			var their_best := _highest_mv_creature(g, foe)
-			if their_best != null and pilot._their_open_mana(g, foe) < _tariff_mv(g, their_best):
+			if their_best != null and _tariff_unpaid(g, pilot, foe, their_best):
 				value += pilot._victim_value(g, their_best)
 			var our_best := _highest_mv_creature(g, pid)
 			if our_best != null:
@@ -2547,6 +2547,20 @@ static func _highest_mv_creature(g: MtgGame, seat: int) -> CardInstance:
 ## — and it priced the masked 2/2 as the victim the spell never takes.
 static func _tariff_mv(g: MtgGame, c: CardInstance) -> int:
 	return g.copiable_data(c).cost.mana_value()
+
+
+## Can [param foe] NOT pay Tariff's price for [param c] — "unless they pay
+## that creature's mana cost"? Off [member AiProfile.counts_their_mana],
+## their open mana against its mana value, as before; on (fopp,
+## 2026-12-16), the payment itself: that very cost, colors included, over
+## their priced rows ([method AiPlayer._their_payable], stored — a charged
+## battery with its counters), and a creature with no mana cost cannot have
+## it paid (the card's own resolution, CR 118.6).
+static func _tariff_unpaid(g: MtgGame, pilot, foe: int, c: CardInstance) -> bool:
+	if not pilot.profile.counts_their_mana:
+		return pilot._their_open_mana(g, foe) < _tariff_mv(g, c)
+	var text := g.copiable_data(c).cost.text
+	return text == "" or not pilot._their_payable(g, foe, ManaCost.parse(text), 0, {}, true)
 
 
 ## Could [param inst] deal damage at all this turn — the question a

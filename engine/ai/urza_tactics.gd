@@ -387,7 +387,7 @@ static func refrain_cash(g: MtgGame, pilot, s: CardInstance, e: EffectBase, x: i
 	var ref := TargetRef.card(top.card)
 	if e.target_spec == null or not e.target_spec.is_legal(g, ref, s):
 		return {}
-	if open_mana(g, top.controller) >= x:
+	if open_mana(g, top.controller, pilot) >= x:
 		return {}   # they pay, and the Refrain is gone for nothing
 	var worth := Evaluator.card_value(top.card.data)
 	if worth < 3.0:
@@ -1260,7 +1260,13 @@ static func mana_on_table(g: MtgGame, pilot) -> int:
 
 ## [param pid]'s open mana on the public board: the pool and the untapped
 ## sources ([method ManaPlanner.sources], read as the opponent sees them).
-static func open_mana(g: MtgGame, pid: int) -> int:
+## [param pilot] (fopp, 2026-12-16), the seat asking: with its [member
+## AiProfile.counts_their_mana] on, the engine's own reach of one payment
+## of theirs ([method AiPlayer._their_open_mana]) — a charged battery with
+## its counters, artifact-only mana left out.
+static func open_mana(g: MtgGame, pid: int, pilot = null) -> int:
+	if pilot != null and pilot.profile.counts_their_mana:
+		return int(pilot._their_open_mana(g, pid))
 	return g.players[pid].mana_pool.total() \
 		+ rows_mana(ManaPlanner.sources(g, pid, {}, false, g.opponent_of(pid)))
 

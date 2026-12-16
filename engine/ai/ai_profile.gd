@@ -1193,6 +1193,33 @@ var banks_mana := false
 ## one-mana Bolt) and the 1997 Sainted One no game changed (the 1997 rules:
 ## Battery Red 1 against 0). On in every preset.
 var counts_stored_mana := false
+## THE OTHER SEAT'S MANA, READ AS ITS PAYMENT MAKES IT (campaign
+## 2026-12-16, fopp; [method AiPlayer._their_open_mana], [method
+## AiPlayer._their_payable], [method AiPlayer._paid_through]): does this
+## profile read what the opponent can pay — a counter's tax, a ransom, a
+## spell they could cast — through the engine's own reach of the payment
+## ([method EffectBase.most_payable], [method MtgGame.can_afford_cost]
+## with our seat as the viewer, so nothing in their hand is counted), and
+## keep a soft counter they can pay through for a turn they cannot? Before,
+## their open mana was the planner's rows added up: a charged mana battery
+## was the one mana it makes with no counter spent (Power Sink's X named
+## too low and paid from the counters), a dual land two mana, a City of
+## Brass five, and Mishra's Workshop's artifact mana paid a tax; and a
+## Power Sink or a Force Spike they could pay was cast anyway when it was
+## the only answer in hand, a card thrown away. Abilities of theirs keep
+## the plain rows, as the payment of an ability does. Off, every reading
+## as before. MEASURED (seed 11, 200 games a pair, same-seed pairs, the
+## control pair byte-identical in every run; a Sink Blue test deck — four
+## Power Sinks, four Force Spikes — against seven battery and storage-land
+## decks, the 1997 Arzakon, Elvish Magi and High Priest among them): Wizard
+## 58.4% -> 59.6%, 34 games flipped to a win and 17 to a loss of 1,400 (the
+## 1997 rules 30 against 18; the five starters 17 against 10); Sorcerer
+## 51.3% -> 52.5%, 37 against 20; Magician a wash, 31 against 26; the
+## Apprentice holds no instants, no game changed. The 1997 Coral Reef (three
+## Power Sinks) a wash, 7 against 6 and 4 against 3. The read without the
+## hold changed 34 games of 1,400 (2 against 2): the strength is the hold.
+## On at the Sorcerer and the Wizard; off below, where it did not win.
+var counts_their_mana := false
 ## THE STORAGE LANDS BANKED (the same campaign, fmana M1; Fallen Empires'
 ## Bottomless Vault, Dwarven Hold, Hollow Trees, Icatian Store, Sand Silos):
 ## does this profile, beside [member banks_mana], untap a storage land at the
@@ -2636,6 +2663,7 @@ static func sorcerer() -> AiProfile:
 	profile.untaps_lands_for_mana = true
 	profile.banks_mana = true             # measured: see [member banks_mana]
 	profile.counts_stored_mana = true     # measured: see [member counts_stored_mana]
+	profile.counts_their_mana = true      # measured: see [member counts_their_mana]
 	profile.activates_north_star = true   # measured: see [member activates_north_star]
 	profile.times_sorcery_pumps = true
 	profile.reads_gaze = true
@@ -2696,6 +2724,7 @@ static func wizard() -> AiProfile:
 	profile.untaps_lands_for_mana = true
 	profile.banks_mana = true             # measured: see [member banks_mana]
 	profile.counts_stored_mana = true     # measured: see [member counts_stored_mana]
+	profile.counts_their_mana = true      # measured: see [member counts_their_mana]
 	profile.activates_north_star = true   # measured: see [member activates_north_star]
 	profile.times_sorcery_pumps = true
 	profile.reads_gaze = true

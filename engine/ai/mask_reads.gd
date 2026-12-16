@@ -123,6 +123,8 @@ static func bill_x(g: MtgGame, pilot, mask: CardInstance, index: int, card: Card
 ## Does the other side show a counter (the head's second case)?
 static func counter_shows(g: MtgGame, pilot) -> bool:
 	var foe: int = g.opponent_of(pilot.pid)
+	if pilot.profile.counts_their_mana:
+		return _counter_paid(g, pilot, foe)
 	var open := {}
 	var blue := {}
 	var floating := 0
@@ -145,6 +147,24 @@ static func counter_shows(g: MtgGame, pilot) -> bool:
 	var mana := open.size() + floating
 	for card in g.players[foe].graveyard:
 		if pilot._is_counterspell(card.data) and card.data.cost.mana_value() <= mana:
+			return true
+	return false
+
+
+## [method counter_shows] read as their payment makes it (campaign
+## 2026-12-16, fopp; [member AiProfile.counts_their_mana]): the same two
+## cases asked of the spell's own payment over their priced rows ([method
+## AiPlayer._their_payable], stored) — they could pay {U}{U}, or they could
+## pay {U} and the cost of a counterspell in their graveyard (its X at 0).
+## A Blue Mana Battery with a counter is {U}{U} by itself.
+static func _counter_paid(g: MtgGame, pilot, foe: int) -> bool:
+	if pilot._their_payable(g, foe, ManaCost.parse("{U}{U}"), 0, {}, true):
+		return true
+	if not pilot._their_payable(g, foe, ManaCost.parse("{U}"), 0, {}, true):
+		return false
+	for card in g.players[foe].graveyard:
+		if pilot._is_counterspell(card.data) \
+				and pilot._their_payable(g, foe, card.data.cost, 0, {}, true):
 			return true
 	return false
 

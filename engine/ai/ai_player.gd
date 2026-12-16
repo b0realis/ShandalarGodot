@@ -3054,6 +3054,7 @@ const SHOWN_ANSWERS := preload("res://engine/ai/shown_answers.gd")   # fread R1 
 const HUSH_READS := preload("res://engine/ai/hush_reads.gd")
 const NEGATOR_READS := preload("res://engine/ai/negator_reads.gd")
 const URZA_ENGINES := preload("res://engine/ai/urza_engines.gd")
+const URZA_TACTICS := preload("res://engine/ai/urza_tactics.gd")   # fopp (counts_their_mana): rows_mana
 
 
 ## Activate the best-scoring ability that clears the bar for [param moment],
@@ -9579,10 +9580,20 @@ func _shieldable(game: MtgGame, inst: CardInstance) -> bool:
 ## Hill Giant would never kill it — in [method _shieldable], [method
 ## _pump_reach], [method _answered_on_arrival] and [method
 ## _animatable_bodies] alike.
+##
+## [param stored] (campaign 2026-12-16, fopp; [member
+## AiProfile.counts_their_mana]): the cost is paid the way a SPELL or an
+## "unless they pay" TAX is — over the payment's own rows, a charged battery
+## or storage land with every counter ([method MtgGame._payment_rows], our
+## seat the viewer). Off (the default: an ability of theirs, whose payment
+## keeps the plain rows) or with the switch off, the plain rows as before.
 func _their_payable(game: MtgGame, who: int, cost: ManaCost, extra := 0,
-		spared: Dictionary = {}) -> bool:
+		spared: Dictionary = {}, stored := false) -> bool:
 	if cost == null or (_cost_is_free(cost) and extra == 0):
 		return true
+	if stored and profile.counts_their_mana:
+		return not ManaPlanner.plan_from(game._payment_rows(who, pid, spared),
+			cost, extra, []).is_empty()
 	return not ManaPlanner.plan(game, who, cost, extra, [], spared, pid).is_empty()
 
 
@@ -9733,11 +9744,65 @@ static func _unless_price(data: CardData) -> int:
 ##
 ## It is read through OUR seat ([method ManaPlanner.sources]'s viewer): a
 ## Spirit Guide hidden in their hand is not open mana we may know about.
-func _their_open_mana(game: MtgGame, who: int) -> int:
+##
+## AS THEIR PAYMENT MAKES IT (campaign 2026-12-16, fopp; [member
+## AiProfile.counts_their_mana]): the row sum (the switch off) reads a charged mana battery
+## as the one mana it makes with no counter spent, a dual land once per
+## color it makes (two Tundras are four, a City of Brass five) and the
+## artifact-only mana of Mishra's Workshop as tax money. A counter's tax, a
+## ransom, a Refrain's X is ONE payment made as the spell resolves ([method
+## EffectBase.unless_paid] — CR 118.12a), over the payment's own rows: each
+## source tapped once, a charged battery or storage land with every counter
+## ([method MtgGame._payment_rows]), restricted mana only where its key
+## allows. So with the switch on this is the engine's own reach of such a
+## payment ([method EffectBase.most_payable]), our seat the viewer: the
+## count cannot drift from what they can pay. [param cap] bounds the probe
+## for a question that has a ceiling (a Power Sink's largest X); off, it is
+## not read.
+func _their_open_mana(game: MtgGame, who: int, cap := -1) -> int:
+	if profile.counts_their_mana:
+		return EffectBase.most_payable(game, who, cap, pid)
 	var total := 0
 	for source in ManaPlanner.sources(game, who, {}, true, pid):
 		total += int(source[3])
 	return total
+
+
+## [param who]'s mana for SEPARATE payments of {1} (Fade Away's "for each
+## creature ... unless they pay {1}"; fopp): each source once, a charged
+## battery at the one mana it makes alone — each of those payments spends
+## the fewest counters, so a battery pays one {1} and is tapped — plus what
+## floats. Read through our seat ([method URZA_TACTICS.rows_mana]).
+func _their_separate_mana(game: MtgGame, who: int) -> int:
+	return URZA_TACTICS.rows_mana(ManaPlanner.sources(game, who, {}, true, pid), true)
+
+
+## A SOFT COUNTER THEY PAY THROUGH (campaign 2026-12-16, fopp; [member
+## AiProfile.counts_their_mana]): is [param inst]'s "counter target spell
+## unless its controller pays {N}" ([method _unless_price]) a price the
+## caster of [param top] can pay right now ([method _their_open_mana]) —
+## Power Sink's at the largest X we could name? Then the card is no counter
+## here: they pay, the spell resolves, and the card and our mana are gone
+## for a few of their mana that come back at their untap. [method
+## _try_counter] keeps it for a turn they are tapped low and asks the next
+## answer in the order. [forge] the same decision, `CounterAi.canPlayAI`
+## (forge-ai/src/main/java/forge/ai/ability/CounterAi.java:94-120, commit
+## b09a3d3f: `toPay <= usableManaSources` is CantAfford unless the card is
+## reusable). False with the switch off, for a hard counter, and when we
+## cannot name an X at all (the cast reads that itself).
+func _paid_through(game: MtgGame, inst: CardInstance, top: StackItem) -> bool:
+	if not profile.counts_their_mana:
+		return false
+	var price := _unless_price(inst.data)
+	if price == UNLESS_NONE:
+		return false
+	if price == UNLESS_X:
+		price = _max_affordable_x(game, inst.data.cost,
+			game.spell_surcharge(pid, inst.data) + OWN_GOAL.cast_mana_toll(game, self, inst),
+			_spell_sources(game), inst.data.x_color, game.mana_usage_keys(inst.data, inst))
+		if price <= 0:
+			return false
+	return _their_open_mana(game, top.controller, price) >= price
 
 
 ## The spec [method _try_counter] would fire [param inst] at this spell
@@ -10179,6 +10244,8 @@ func _try_counter(game: MtgGame) -> String:
 			continue
 		if _payout_burns(game, inst, top):
 			continue   # review 2026-10-21 (ai-4): a Mana Drain whose payout would only burn
+		if _paid_through(game, inst, top):
+			continue   # fopp (counts_their_mana): a price they can pay is no counter; kept
 		var tried := false   # this card's cast came back refused: never ask it twice
 		# Plain counterspells — but only when the spell CAN be countered by
 		# this card (Remove Soul only stops creature spells).
@@ -10233,7 +10300,7 @@ func _try_counter(game: MtgGame) -> String:
 						# else in hand that answers ahead of it.
 						x = max_x
 						if profile.ranks_counters:
-							var beyond := _their_open_mana(game, top.controller) + 1
+							var beyond := _their_open_mana(game, top.controller, max_x) + 1
 							if beyond <= max_x:
 								x = beyond
 						if x <= 0:

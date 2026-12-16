@@ -60,7 +60,7 @@ static func option(game: MtgGame, pilot, source: CardInstance, index: int,
 		return best
 	if name == "Heroism":
 		if not reacting or not combat or game.active_player == pid: return {}
-		if not ManaPlanner.plan(game, game.active_player, ManaCost.parse("{2}{R}"), 0, [], {}, pid).is_empty(): return {}
+		if pilot._their_payable(game, game.active_player, ManaCost.parse("{2}{R}"), 0, {}, true): return {}   # a tax: priced rows (fopp)
 		var gain := 0.0
 		for id in game.combat.attackers:
 			var attacker := game.find_instance(id)
@@ -87,7 +87,7 @@ static func option(game: MtgGame, pilot, source: CardInstance, index: int,
 		# opponent's public mana sources, not their hand or future choices.
 		for cost in [effect.first, effect.second]:
 			if cost == "": continue
-			if not ManaPlanner.plan(game, top.controller, ManaCost.parse(cost), 0, [], {}, pid).is_empty(): return {}
+			if pilot._their_payable(game, top.controller, ManaCost.parse(cost), 0, {}, true): return {}   # priced rows (fopp)
 		var value := Evaluator.card_value(top.card.data)
 		for target in top.targets:
 			if target.is_player: continue
@@ -126,7 +126,7 @@ static func option(game: MtgGame, pilot, source: CardInstance, index: int,
 		return {}
 	if name == "Tidal Flats":
 		if not reacting or not combat or game.active_player == pid: return {}
-		if not ManaPlanner.plan(game, game.active_player, ManaCost.parse("{1}"), 0, [], {}, pid).is_empty(): return {}
+		if pilot._their_payable(game, game.active_player, ManaCost.parse("{1}"), 0, {}, true): return {}   # priced rows (fopp)
 		var gain := 0.0
 		for id in game.combat.attackers:
 			var attacker := game.find_instance(id)

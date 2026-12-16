@@ -1763,7 +1763,7 @@ static func memory_jar(g: MtgGame, pilot, window: String) -> Dictionary:
 	var open: int = URZA_TACTICS.rows_mana(pilot._mana_sources(g), true)   # each source once (h5-2)
 	if open < 3:
 		return {}
-	var theirs: int = URZA_TACTICS.open_mana(g, g.opponent_of(pid))
+	var theirs: int = URZA_TACTICS.open_mana(g, g.opponent_of(pid), pilot)
 	var value := float(mini(open, 7)) * 0.75 - float(theirs) * 0.5
 	return {} if value < 2.0 else {"value": value, "targets": []}
 

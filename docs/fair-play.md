@@ -27,6 +27,9 @@ a particular counterspell or combat trick. Mana that lives IN a hand
 of that hand: the computer's count of what you can pay — a blocking tax, a
 spell tax, the mana a counter must beat — takes only the Guides you have
 revealed, while the rules themselves still let you exile a hidden one.
+The counters on your mana batteries and storage lands are public, and
+the computer counts them (`counts_their_mana`, 2026-12-16): it asks the
+engine what you could pay from your own seat's view, never from your hand.
 
 A spell you have cast is public too. The computer may remember the instant
 answers you have cast this duel, or in an earlier duel of the match — a

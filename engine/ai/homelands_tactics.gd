@@ -410,7 +410,7 @@ static func spell_shape(g: MtgGame, pilot, s: CardInstance, e: EffectBase) -> Va
 			refs.sort_custom(func(a: TargetRef, b: TargetRef) -> bool: return pilot._victim_value(g, g.find_instance(a.instance_id)) > pilot._victim_value(g, g.find_instance(b.instance_id)))
 			if refs.size() >= 2: return result(pilot._victim_value(g, g.find_instance(refs[1].instance_id)) + 2.0, [refs[0], refs[1]])
 		&"chain_tap_untap":
-			if not ManaPlanner.plan(g, 1 - pid, ManaCost.parse("{2}{U}"), 0, [], {}, pid).is_empty(): return {}
+			if pilot._their_payable(g, 1 - pid, ManaCost.parse("{2}{U}"), 0, {}, true): return {}   # a payment of theirs: priced rows (fopp)
 			var victim: CardInstance = pilot._best_tap_victim(g, s, e.target_spec)
 			if victim != null and victim.controller_id != pid and not victim.tapped: return result(pilot._victim_value(g, victim), [TargetRef.card(victim)])
 		&"blocking_first_strike":

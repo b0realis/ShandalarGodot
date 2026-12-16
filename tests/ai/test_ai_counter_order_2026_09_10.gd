@@ -198,8 +198,12 @@ func test_a_tapped_out_caster_costs_the_sink_one() -> void:
 func test_an_unpayable_x_out_of_reach_falls_back_to_the_maximum() -> void:
 	# Nine lands across the table and three Islands here: no X we can buy
 	# is a price they cannot pay, and with nothing else in hand the card
-	# is still the only answer there is.
-	var ai := _ai(_on())
+	# is still the only answer there is. With counts_their_mana (fopp,
+	# 2026-12-16) such a Sink is held instead
+	# (tests/ai/test_c1216_fopp_their_mana.gd): its switch off here.
+	var profile := _on()
+	profile.counts_their_mana = false
+	var ai := _ai(profile)
 	_pilot(3, ["Power Sink"])
 	_they_cast("Serra Angel", 9)
 	assert_string_contains(ai.act(g), "Power Sink")
@@ -226,7 +230,9 @@ func test_a_spike_they_cannot_pay_is_the_cheaper_answer() -> void:
 
 
 func test_the_null_answers_with_whichever_came_first() -> void:
-	var ai := _ai(_off())
+	var profile := _off()
+	profile.counts_their_mana = false   # its hold keeps the Spike too (fopp, 2026-12-16)
+	var ai := _ai(profile)
 	_pilot(8, ["Force Spike", "Counterspell"])
 	_they_cast("Serra Angel", 3)
 	assert_string_contains(ai.act(g), "Force Spike",
@@ -236,8 +242,12 @@ func test_the_null_answers_with_whichever_came_first() -> void:
 func test_a_soft_counter_alone_is_still_cast() -> void:
 	# The refusal is "not when something else answers", not "never": a
 	# Spike they can pay is still the only card in hand, and what it costs
-	# them is the card's own business.
-	var ai := _ai(_on())
+	# them is the card's own business. With counts_their_mana (fopp,
+	# 2026-12-16) it is held for a turn they cannot pay
+	# (tests/ai/test_c1216_fopp_their_mana.gd): its switch off here.
+	var profile := _on()
+	profile.counts_their_mana = false
+	var ai := _ai(profile)
 	_pilot(8, ["Force Spike"])
 	_they_cast("Serra Angel", 3)
 	assert_string_contains(ai.act(g), "Force Spike")
