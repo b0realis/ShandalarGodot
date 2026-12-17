@@ -16,7 +16,12 @@ extends RefCounted
 ## validates the state, not every event's payload, so a field of the wrong
 ## type reads as missing, never as an error. Its time and its text grow with
 ## the record, never faster (the MPN bug pass, 2026-12-04: a name multiplied
-## through handles, and four quadratic paths).
+## through handles, and four quadratic paths). A combat's damage is told on
+## the combat's own lines (finding mpn-9, the owner, 2026-12-17: "a death is
+## marked on the line that names the dead card, first strike gets its own
+## line, and an unblocked attacker's damage is told on its attack line"): the
+## attack line the life its attackers left, each block line who died in that
+## fight, a first-strike death told apart.
 
 const ARROW := "→"
 const ATTACK := "⚔"
@@ -31,6 +36,14 @@ const MARKS := {"graveyard": "†", "exile": "✕", "hand": "↩", "library": "�
 ## that ceased to exist; and the mark of any zone [constant MARKS] lacks.
 const HIDDEN := "⇥"
 const RESULTS := {"1-0": "1-0", "0-1": "0-1", "1/2-1/2": "½-½"}
+## The steps in which combat damage is dealt (mpn-9): a death there of a card
+## a fighter damaged is told on its combat line, and an attacker's damage to
+## a player on its attack line.
+const DAMAGE_STEPS := {"first_strike_damage": true, "combat_damage": true}
+const FIRST_STRIKE_STEP := "first_strike_damage"
+## The words before a mark of a card that died in the first-strike damage
+## step ("first strike † Benalish Hero"): plain words, as "regenerates".
+const FIRST_STRIKE := "first strike"
 ## EVERY SYMBOL THE MOVE LIST USES, explained where it begins, in the order
 ## a reader meets them.
 const LEGEND: Array = [
@@ -230,9 +243,10 @@ class _Action:
 	var index := 0
 	var ids: Array = []
 	var lives: Array = []       # [tag, life, lethal]
-	var gone: Array = []        # [name, mark]; a ⇥ a death replaced has mark ""
-	## The names it marks †, and each name's ⇥ entries with the first a
-	## death has not replaced (R3: a list scanned twice for each death).
+	var gone: Array = []        # [name, mark, first strike]; a ⇥ a death replaced has mark ""
+	## The names it marks †, by "1"/"0" (first strike or not) + name, and
+	## each name's ⇥ entries with the first a death has not replaced (R3: a
+	## list scanned twice for each death).
 	var _dead := {}
 	var _hidden := {}           # name -> [[indices into gone], next]
 	## A block: its attacker, then its blockers as runs of one name, kept in
@@ -241,23 +255,29 @@ class _Action:
 	var blocked_name := ""
 	var blockers: Array = []    # [name, count]
 	var blocker_count := 0
-	## A block's index of the first block in the unbroken run it ends.
-	var run_head := -1
 	## A life change of its own line: the tag, its life after.
 	var own_tag := ""
 	var own_life := 0
 	var own_lethal := false
 	## A land seen entering play, told as "+Forest" unless played.
 	var land_entering := false
+	## A COMBAT LINE (mpn-9): an attack or a block, and the handles it names
+	## as fighters — an attack its attackers, a block its blockers and the
+	## attacker.
+	var combat := false
+	var fighters := {}
+	## A comment or a regeneration: in the combat phase neither takes a card
+	## leaving play that the line before it would have.
+	var takes_no_marks := false
 
-	func add_gone(name_text: String, mark: String) -> void:
+	func add_gone(name_text: String, mark: String, first := false) -> void:
 		if mark == MpnMoveList.HIDDEN:
 			if not _hidden.has(name_text):
 				_hidden[name_text] = [[], 0]
 			(_hidden[name_text][0] as Array).append(gone.size())
 		elif mark == "†":
-			_dead[name_text] = true
-		gone.append([name_text, mark])
+			_dead[("1" if first else "0") + name_text] = true
+		gone.append([name_text, mark, first])
 
 	## A death replaces the first ⇥ of its name still written.
 	func replace_hidden(name_text: String) -> void:
@@ -267,8 +287,8 @@ class _Action:
 		gone[at[0][at[1]]][1] = ""
 		at[1] += 1
 
-	func marks_dead(name_text: String) -> bool:
-		return _dead.has(name_text)
+	func marks_dead(name_text: String, first := false) -> bool:
+		return _dead.has(("1" if first else "0") + name_text)
 
 	func add_blocker(name_text: String) -> void:
 		if not blockers.is_empty() and blockers[-1][0] == name_text:
@@ -278,7 +298,8 @@ class _Action:
 		blocker_count += 1
 
 	## The words, then what left play of it ("Bolt → Knight †"; the others
-	## after "; "), then the lives it left ("→ B 12").
+	## after "; ", a first-strike group as "first strike † Hero", never glued
+	## to the words), then the lives it left ("→ B 12").
 	func render() -> String:
 		var told := words
 		if blocker_count > 1:
@@ -294,15 +315,16 @@ class _Action:
 		for entry in gone:
 			if entry[1] == "":
 				continue
-			if not by_mark.has(entry[1]):
-				by_mark[entry[1]] = []
-				order.append(entry[1])
-			by_mark[entry[1]].append(entry[0])
+			var key: String = "%s %s" % [MpnMoveList.FIRST_STRIKE, entry[1]] if entry[2] else entry[1]
+			if not by_mark.has(key):
+				by_mark[key] = []
+				order.append(key)
+			by_mark[key].append(entry[0])
 		var others: PackedStringArray = []
 		var marked := false
 		for mark in order:
 			var rest: Array = (by_mark[mark] as Array).duplicate()
-			if not marked and told != "":
+			if not marked and told != "" and not String(mark).begins_with(MpnMoveList.FIRST_STRIKE):
 				for name_text in rest:
 					if told.ends_with(String(name_text)):
 						told += " " + String(mark)
@@ -370,6 +392,17 @@ class _Reading:
 	## their attack.
 	var owner_of := {}
 	var attack_of := {}
+	## This turn's fighters -> their combat line, the latest attack or block
+	## naming them (mpn-9).
+	var fought := {}
+	## Per player index, this turn's latest action telling that player's life
+	## (its index): an attacker's damage is told on its attack line only when
+	## no later line told that life, so lives read in the order they happened.
+	var life_at := {}
+	## The current step as written, and in it each handle's latest damage:
+	## handle -> the source's handle ("" for none).
+	var step := ""
+	var hit := {}
 	var first_draw_told := false
 	var result := ""
 
@@ -438,6 +471,12 @@ class _Reading:
 			owner_of[id] = action
 		return action
 
+	## [param id] fights on [param action], its combat line from now on.
+	func _fights(id: String, action: _Action) -> void:
+		if id != "":
+			action.fighters[id] = true
+			fought[id] = action
+
 	func _last() -> _Action:
 		if current.is_empty() or (current[2] as Array).is_empty():
 			return null
@@ -462,10 +501,15 @@ class _Reading:
 			if action != null:
 				action.own_tag = tags[pid]
 				action.own_life = int(change[1])
+				_told_life(int(pid), action)
 		var kept: Variant = pending.get(keep)
 		pending.clear()
 		if kept != null:
 			pending[keep] = kept
+
+	## [param action] tells the life of player [param pid].
+	func _told_life(pid: int, action: _Action) -> void:
+		life_at[pid] = maxi(int(life_at.get(pid, -1)), action.index)
 
 	func _start_turn(number: int) -> void:
 		_flush()
@@ -474,6 +518,9 @@ class _Reading:
 		cast_names.clear()
 		owner_of.clear()
 		attack_of.clear()
+		fought.clear()
+		life_at.clear()
+		hit.clear()
 		first_draw_told = false
 
 	func _state(data: Dictionary) -> void:
@@ -491,7 +538,11 @@ class _Reading:
 		elif data.has("active") and not current.is_empty():
 			current[1] = active
 		if data.has("step"):
-			var step := MpnMoveList.clean(data["step"])
+			var now := MpnMoveList.clean(data["step"])
+			# A step repeated whole is the same step: its damage is kept.
+			if now != step:
+				hit.clear()
+			step = now
 			phase = String(MpnMoveList.PHASES.get(step, MpnMoveList.clip(step)))
 		var removing := MpnMoveList._list(data.get("removed", []))
 		if not removing.is_empty():
@@ -572,10 +623,14 @@ class _Reading:
 
 	func _damage(data: Dictionary) -> void:
 		var pid := _tag_of(data.get("target", ""))
+		var source := MpnMoveList._id(data.get("source", ""))
+		var aim := MpnMoveList._id(data.get("target", ""))
+		if pid < 0 and aim != "":
+			# Damage to a card: who dealt it, for its death in this step.
+			hit[aim] = source
 		if pid < 0 or not pending.has(pid) or current.is_empty():
 			return
-		var source := MpnMoveList._id(data.get("source", ""))
-		var owner := _combat_line(source)
+		var owner := _combat_line(source, pid)
 		if owner == null and source != "" and owner_of.has(source):
 			owner = owner_of[source]
 		if owner == null and source != "":
@@ -589,26 +644,26 @@ class _Reading:
 			return
 		var after := int(pending[pid][1])
 		pending.erase(pid)
+		_told_life(pid, owner)
 		for entry in owner.lives:
 			if entry[0] == tags[pid]:
 				entry[1] = after
 				return
 		owner.lives.append([tags[pid], after, false])
 
-	## Where an attacker's damage ([param source]) is told: on its attack, or
-	## the blocks after it, when nothing else was done in the combat since;
-	## else on a line of its own closing the combat ("→ B 5") — never on a
-	## pump or a spell cast in between, which did not deal it. Null for a
-	## source that is no attacker of this turn. The blocks after the attack
-	## are known by the run the latest block ends, not walked (R3).
-	func _combat_line(source: String) -> _Action:
-		if source == "" or not attack_of.has(source):
+	## Where an attacker's combat damage to player [param pid] is told (mpn-9):
+	## on its attack line, whatever was done in the combat since — unless a
+	## later line already told that player's life (a burn spell, a mana burn):
+	## then on a line of its own closing the combat ("→ B 5"), so the lives
+	## read in the order they happened. Null outside the combat damage steps,
+	## or for a source that is no attacker of this turn.
+	func _combat_line(source: String, pid: int) -> _Action:
+		if source == "" or not attack_of.has(source) or not MpnMoveList.DAMAGE_STEPS.has(step):
 			return null
-		var actions: Array = current[2]
-		var at := (attack_of[source] as _Action).index
-		var last: _Action = actions[-1]
-		if last.index == at or (last.blocked_id != "" and last.run_head == at + 1):
-			return last
+		var attack: _Action = attack_of[source]
+		if int(life_at.get(pid, -1)) <= attack.index:
+			return attack
+		var last := _last()
 		if last.words == "" and last.gone.is_empty() and last.phase == phase:
 			return last
 		return _add("")
@@ -622,9 +677,13 @@ class _Reading:
 		if action != null and pid >= 0 and pending.has(pid):
 			action.lives.append([tags[pid], int(pending[pid][1]), false])
 			pending.erase(pid)
+			_told_life(pid, action)
 
-	## A card leaving play marks the action before it, in the same phase;
-	## else a line of its own ("† Bog Imp").
+	## A card leaving play marks: in a combat damage step, its combat line
+	## when a fighter dealt it its latest damage there (in the first-strike
+	## step a first-strike mark); else the action before it, in the same
+	## phase — in combat never a comment, a regeneration or a combat line not
+	## naming it; else a line of its own ("† Bog Imp").
 	func _gone(kind: String, data: Dictionary) -> void:
 		var id := MpnMoveList._id(data.get("object", ""))
 		var gone_name := _name(id)
@@ -642,17 +701,26 @@ class _Reading:
 		# Still public: where it went; out of sight: to a hand or a library
 		# unrevealed, or a token gone; any other zone the same (D10).
 		var mark := "†" if kind == "die" else String(MpnMoveList.MARKS.get(zone, MpnMoveList.HIDDEN))
-		var last := _last()
-		if last == null or last.phase != phase or last.own_tag != "":
-			last = _add("")
-			if last == null:
-				return
+		var first := false
+		var last: _Action = null
+		if id != "" and MpnMoveList.DAMAGE_STEPS.has(step) and fought.has(id) and fought.has(hit.get(id, "")):
+			# Combat damage: on the line that names it (mpn-9).
+			last = fought[id]
+			first = step == MpnMoveList.FIRST_STRIKE_STEP
+		else:
+			last = _last()
+			if last != null and phase == "combat" and (last.takes_no_marks or (last.combat and not last.fighters.has(id))):
+				last = null
+			if last == null or last.phase != phase or last.own_tag != "":
+				last = _add("")
+				if last == null:
+					return
 		if kind == "die":
 			# Its leave told it gone out of sight: a death says more.
 			last.replace_hidden(gone_name)
-			if last.marks_dead(gone_name):
+			if last.marks_dead(gone_name, first):
 				return
-		last.add_gone(gone_name, mark)
+		last.add_gone(gone_name, mark, first)
 
 	func _event(kind: String, data: Dictionary) -> void:
 		var actor := _tag_of(data.get("player", ""))
@@ -699,8 +767,10 @@ class _Reading:
 				if not ids.is_empty():
 					var action := _add("%s %s" % [MpnMoveList.ATTACK, MpnMoveList.counted(attackers)], actor, ids)
 					if action != null:
+						action.combat = true
 						for id in ids:
 							attack_of[id] = action
+							_fights(id, action)
 			"block":
 				var blocker := MpnMoveList._id(data.get("blocker", ""))
 				var attacker := MpnMoveList._id(data.get("attacker", ""))
@@ -711,14 +781,16 @@ class _Reading:
 						and last.actor == _actor_tag(actor):
 					last.add_blocker(_name(blocker))
 					last.blocked_name = _name(attacker)
+					_fights(blocker, last)
 				else:
 					var action := _add("%s blocks %s" % [_name(blocker), _name(attacker)], actor)
 					if action != null:
 						action.blocked_id = attacker if attacker != "" else "?"
 						action.blocked_name = _name(attacker)
 						action.add_blocker(_name(blocker))
-						var before: _Action = (current[2] as Array)[action.index - 1] if action.index > 0 else null
-						action.run_head = before.run_head if before != null and before.blocked_id != "" else action.index
+						action.combat = true
+						_fights(blocker, action)
+						_fights(attacker, action)
 			"enter":
 				var id := MpnMoveList._id(data.get("object", ""))
 				var entered := _name(id)
@@ -757,9 +829,13 @@ class _Reading:
 					cards.append("… +%d" % (shown - MpnMoveList.LIST_LIMIT))
 				_add("reveals " + ", ".join(cards), actor)
 			"regenerate":
-				_add(_name(MpnMoveList._id(data.get("object", ""))) + " regenerates", actor)
+				var saved := _add(_name(MpnMoveList._id(data.get("object", ""))) + " regenerates", actor)
+				if saved != null:
+					saved.takes_no_marks = true
 			"comment":
-				_add("{%s}" % MpnMoveList.clean(data.get("text", "")))
+				var said := _add("{%s}" % MpnMoveList.clean(data.get("text", "")))
+				if said != null:
+					said.takes_no_marks = true
 			"result":
 				result = String(MpnMoveList.RESULTS.get(MpnMoveList.clean(data.get("result", "")), ""))
 

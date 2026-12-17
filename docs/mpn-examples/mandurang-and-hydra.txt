@@ -90,9 +90,8 @@ Turn 16 · Hydra
   main 1   Mountain
            Onulet
            burns 1 → H 13
-  combat   ⚔ Shivan Dragon
+  combat   ⚔ Shivan Dragon → M 5
            uses Shivan Dragon ×6
-           → M 5
 Turn 17 · Mandurang
   upkeep   [H] Power Surge deals 3 → M 2
   main 1   Mountain

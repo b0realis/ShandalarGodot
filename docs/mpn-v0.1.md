@@ -54,8 +54,21 @@ Unknown information is not filled in from a later observation.
 Local duels also keep their recordings under `user://records`. The optional
 `records_folder` key in the `[options]` section of `settings.cfg` can point to
 another folder. Each duel has its own file; games in a local best-of match
-share a `Match` identifier and have separate `Game` numbers. This prototype
-exports **one duel at a time**, not a combined best-of-match container.
+(and in a Gauntlet round) share a `Match` identifier and have separate `Game`
+numbers.
+
+**A whole match in one file.** Past Games gathers a match's games together
+and can export them as one **match file**: an ordinary `.zip` named for the
+day and the players (`2026-12-17-Alice vs Bob.zip`) that holds each game's
+record unchanged (`game-1.mpn`, `game-2.mpn`, …) and `match.txt`, every
+game's move list with the score at the top. Any zip tool opens it, and each
+`.mpn` inside is an ordinary record. **Open MPN…** opens a match file too
+(in the browser it is kept with your recordings as `import-….zip`). The game
+checks every file inside before showing anything and refuses a match file
+that holds anything unexpected: more than 16 files, a damaged game, or games
+of two different matches. A match file is never removed to make room; Delete
+and Delete all remove it. The [specification](mpn-specification.md#match-bundles)
+describes the layout for other programs.
 Test hands and automated test/lab runs do not create player archives.
 A duel in which the Try out menu was used keeps none either: its recording is
 closed and removed at the first use, and its result window offers no Export MPN.
@@ -266,7 +279,7 @@ specific damage packet. Combat contains attacker handles and pairs in
 | `comment` | Human annotation, not authoritative state |
 
 Object events use `object`; acting seats use `player`. `attack` carries
-`objects`; `block` carries `attacker` and `blocker`. `damage` carries
+`objects`; `block` carries `attacker`, `blocker` and the blocking `player`; a band is told in a `comment`. `damage` carries
 `amount`, `source` and `target`. Source handles may be empty if no longer
 publicly identifiable. Exact payload fields are documented in the
 [implementer's specification](mpn-specification.md#6-event-vocabulary);

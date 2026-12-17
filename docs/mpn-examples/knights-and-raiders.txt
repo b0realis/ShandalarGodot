@@ -45,9 +45,8 @@ Turn 6 · Black Wizard
   main 1   Mountain
 Turn 7 · White Wizard
   main 1   Plains
-  combat   ⚔ Savannah Lions, White Knight
+  combat   ⚔ Savannah Lions, White Knight → B 8
            [B] Lightning Bolt → White Knight †
-           → B 8
 Turn 8 · Black Wizard
   main 1   Mountain
 Turn 9 · White Wizard

@@ -2,6 +2,10 @@ class_name MpnFiles
 extends RefCounted
 ## [QoL] Shared View/Cancel and Export MPN file dialogs. Imported records
 ## are data, never scripts; validate before opening or writing them.
+## A WHOLE MATCH (campaign 2026-12-17, mmatch): Open MPN… takes a match
+## file too — a `.zip` of a match's records ([MpnMatch]), checked as one
+## ([method MpnMatch.read_bundle]) before it is handed on — and
+## [method export_match] saves one.
 
 static func choose(owner: Node, selected: Callable) -> void:
 	if OS.has_feature("web"):
@@ -11,16 +15,55 @@ static func choose(owner: Node, selected: Callable) -> void:
 	picker.title = "View past-played games"
 	picker.access = FileDialog.ACCESS_FILESYSTEM
 	picker.file_mode = FileDialog.FILE_MODE_OPEN_FILE
-	picker.add_filter("*.mpn", "Magic Public Notation")
+	picker.add_filter("*.mpn, *.zip", "Magic Public Notation")
 	picker.ok_button_text = "View"
 	picker.cancel_button_text = "Cancel"
 	picker.current_dir = ProjectSettings.globalize_path(GamePaths.records_folder())
 	owner.add_child(picker)
 	picker.canceled.connect(picker.queue_free)
 	picker.file_selected.connect(func(path: String) -> void:
-		var parsed := MpnArchive.read(path)
-		if parsed.error != "": UiChrome.explain_popup(owner, "Cannot view MPN", parsed.error)
+		var refused := refusal(path)
+		if refused != "": UiChrome.explain_popup(owner, "Cannot view MPN", refused)
 		else: selected.call(path)
+		picker.queue_free())
+	picker.popup_centered(Vector2i(700, 480))
+
+## Why the file at [param path] cannot be viewed, or "": a match file (a
+## zip, known by its first bytes, or a file named `.zip`) read as one,
+## anything else as a record.
+static func refusal(path: String) -> String:
+	if MpnMatch.is_bundle(path) or path.get_extension().to_lower() == "zip":
+		return String(MpnMatch.read_bundle(path)["error"])
+	return String(MpnArchive.read(path)["error"])
+
+## EXPORT MATCH (campaign 2026-12-17, mmatch): the recordings [param paths]
+## of one match ([method MpnMatch.group]'s `paths`) saved as ONE `.zip`
+## ([method MpnMatch.bundle]) — a download on the web. What cannot be
+## packed is said, and no dialog opens.
+static func export_match(owner: Node, paths: Array[String]) -> void:
+	var made := MpnMatch.bundle(paths)
+	if String(made["error"]) != "":
+		UiChrome.explain_popup(owner, "Cannot export the match", String(made["error"]))
+		return
+	var bytes: PackedByteArray = made["bytes"]
+	if OS.has_feature("web"):
+		JavaScriptBridge.download_buffer(bytes, String(made["name"]), "application/zip")
+		return
+	var picker := FileDialog.new()
+	picker.title = "Export match — public game records"
+	picker.access = FileDialog.ACCESS_FILESYSTEM
+	picker.file_mode = FileDialog.FILE_MODE_SAVE_FILE
+	picker.add_filter("*.zip", "Match file")
+	picker.current_file = String(made["name"])
+	owner.add_child(picker)
+	picker.canceled.connect(picker.queue_free)
+	picker.file_selected.connect(func(path: String) -> void:
+		# As Export MPN: the exact path confirmed, never another name.
+		if path.get_extension().to_lower() != "zip":
+			UiChrome.explain_popup(owner, "Export match", "Please use a filename ending in .zip.")
+		else:
+			var ok := write_whole(path, bytes)
+			UiChrome.explain_popup(owner, "Export match", "Match saved." if ok else "Could not save the match.")
 		picker.queue_free())
 	picker.popup_centered(Vector2i(700, 480))
 
@@ -98,7 +141,7 @@ static func _choose_web(owner: Node, selected: Callable) -> void:
 	JavaScriptBridge.eval("""
 	(() => {
 	 const key = '%s', input = document.createElement('input');
-	 window[key] = null; input.type = 'file'; input.accept = '.mpn';
+	 window[key] = null; input.type = 'file'; input.accept = '.mpn,.zip';
 	 input.oncancel = () => { window[key] = {error:'cancel'}; };
 	 input.onchange = async () => {
 	  const f = input.files[0];
@@ -137,8 +180,12 @@ static func _choose_web(owner: Node, selected: Callable) -> void:
 ## records folder ([param folder]; "" the game's own) and handed to
 ## [param selected] by its path there. The same record brought in again
 ## is not kept twice: the copy already there is opened. The path, or ""
-## when refused (said in a popup over [param owner]).
+## when refused (said in a popup over [param owner]). A match file (a zip,
+## by its first bytes) is kept as `import-<id>.zip` ([method
+## _import_bundle]).
 static func import_bytes(owner: Node, bytes: PackedByteArray, selected: Callable, folder := "") -> String:
+	if MpnMatch.is_zip_bytes(bytes):
+		return _import_bundle(owner, bytes, selected, folder)
 	var parsed := MpnCodec.parse_bytes(bytes)
 	if parsed.error != "":
 		UiChrome.explain_popup(owner, "Cannot view MPN", parsed.error)
@@ -154,10 +201,35 @@ static func import_bytes(owner: Node, bytes: PackedByteArray, selected: Callable
 	selected.call(path)
 	return path
 
-## The record in [param folder] holding exactly [param bytes], or "".
-## Only a file of the same length is read to compare.
+## A match file brought in: written beside its place first, read there as
+## the untrusted zip it is ([method MpnMatch.read_bundle]), and only then
+## renamed into place; refused, nothing of it stays.
+static func _import_bundle(owner: Node, bytes: PackedByteArray, selected: Callable, folder := "") -> String:
+	var into := GamePaths.records_folder() if folder == "" else folder
+	var path := kept_copy(into, bytes)
+	if path == "":
+		DirAccess.make_dir_recursive_absolute(into)
+		path = into.path_join("import-" + MpnArchive.new_id() + ".zip")
+		var pending := Settings.pending_path(path)
+		if not write_whole(pending, bytes):
+			UiChrome.explain_popup(owner, "Cannot view MPN", "Could not store the imported file.")
+			return ""
+		# Said of "This file", never of the scratch name it was read under.
+		var refused := String(MpnMatch.read_bundle(pending)["error"]).replace(pending.get_file(), "This file")
+		if refused == "" and DirAccess.rename_absolute(pending, path) != OK:
+			refused = "Could not store the imported file."
+		if refused != "":
+			DirAccess.remove_absolute(pending)
+			UiChrome.explain_popup(owner, "Cannot view MPN", refused)
+			return ""
+	selected.call(path)
+	return path
+
+## The record in [param folder] holding exactly [param bytes], or "" —
+## a match file among [method MpnArchive.bundles] when [param bytes] are
+## a zip. Only a file of the same length is read to compare.
 static func kept_copy(folder: String, bytes: PackedByteArray) -> String:
-	for path in MpnArchive.files(folder):
+	for path in (MpnArchive.bundles(folder) if MpnMatch.is_zip_bytes(bytes) else MpnArchive.files(folder)):
 		var file := FileAccess.open(path, FileAccess.READ)
 		if file == null: continue
 		var length := file.get_length()

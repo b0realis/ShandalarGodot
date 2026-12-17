@@ -108,8 +108,12 @@ Your implementation is accepted when:
 - **Lives arrive before the damage that explains them**, in the reference
   recorder. Hold a life change pending until a `damage` (or `mana_burn`)
   claims it; tell it on its own line otherwise.
-- **Combat damage belongs to the combat**, not to a pump or a spell cast
-  between the attack and the damage: the move list's §6 says where it goes.
+- **Combat damage belongs to the combat's own lines**, not to the combat's
+  last line or a pump cast between the blocks and the damage: a death from
+  combat damage is marked on the block (or attack) line that names the dead
+  card, a first-strike death as `first strike †`, and an attacker's damage
+  to a player on its attack line. The record's steps and `damage` events
+  decide it (the move list's §5 and §6), never a card's rules text.
 - **Characters, not bytes**, when padding the phase and symbol columns —
   `⚔`, `†`, `→` are one character each.
 - **The minus in a life loss line is U+2212** (`W −2 → 18`), the plus ASCII.

@@ -201,6 +201,25 @@ static func files(directory := "") -> Array[String]:
 	return out
 
 
+## THE MATCH FILES KEPT IN THE FOLDER (campaign 2026-12-17, mmatch): every
+## `.zip` of [param directory] (the game's own folder when ""), by name,
+## last first — a bundle of a whole match ([MpnMatch]) brought in on the
+## web (`import-<id>.zip`, [method MpnFiles.import_bytes]) or put there by
+## the player. Listed by name only: [method MpnMatch.read_bundle] reads one
+## as the untrusted file it is when it is opened. [method files] never
+## lists them, and [method prune] never removes them.
+static func bundles(directory := "") -> Array[String]:
+	var out: Array[String] = []
+	var folder := GamePaths.records_folder() if directory == "" else directory
+	var dir := DirAccess.open(folder)
+	if dir == null: return out
+	for name in dir.get_files():
+		if name.get_extension().to_lower() == "zip": out.append(folder.path_join(name))
+	out.sort()
+	out.reverse()
+	return out
+
+
 ## THE FOLDER HAS A BOUND (campaign of 2026-11-26). Every duel that is not
 ## a test writes a recording of some 40 to 140 KB, and nothing removed
 ## one: a season of play was thousands of files that only a file manager
@@ -258,18 +277,20 @@ static func prune(directory := "", keep_records := KEEP_RECORDS, keep_bytes := K
 	return removed
 
 
-## Remove the recording at [param path_value] — only an `.mpn` file that
-## sits in [param directory] itself (the game's own folder when "").
+## Remove the recording at [param path_value] — only an `.mpn` file, or a
+## match file `.zip` ([method bundles]), that sits in [param directory]
+## itself (the game's own folder when "").
 static func delete(path_value: String, directory := "") -> bool:
 	var folder := GamePaths.records_folder() if directory == "" else directory
-	if path_value.get_extension().to_lower() != "mpn" or path_value != folder.path_join(path_value.get_file()):
+	if path_value.get_extension().to_lower() not in ["mpn", "zip"] or path_value != folder.path_join(path_value.get_file()):
 		return false
 	return FileAccess.file_exists(path_value) and DirAccess.remove_absolute(path_value) == OK
 
 
-## Remove every recording [method files] lists; how many went.
+## Remove every recording [method files] lists and every match file
+## [method bundles] does (Past Games' Delete all); how many went.
 static func delete_all(directory := "") -> int:
 	var removed := 0
-	for at in files(directory):
+	for at in files(directory) + bundles(directory):
 		if delete(at, directory): removed += 1
 	return removed

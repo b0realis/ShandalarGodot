@@ -4290,8 +4290,24 @@ Each fix in full: `docs/whole-project-review-2026-10-21.md`.
   public-state patch application; no executable replay commands.
 - `engine/records/mpn_recorder.gd`: neutral observer of typed events and
   public state; hidden-zone retirement, public reveals and probe exclusion.
+  Since 2026-12-17 (mpn-1..4) `_combat` names only creatures in play
+  (`_fighting`) and writes one pair for every live attacker a blocker blocks
+  (`attackers_blocked_by`, each band through `band_of`), `_tell_bands`
+  writes a band as a `comment` after the `attack`, and a `block` carries the
+  blocker's `player`. Test: `tests/unit/test_c1217m_mrec_combat.gd`.
 - `game/records/mpn_archive.gd`: metadata, independent match identifiers,
-  append/flush storage and archive listing under `records_folder`.
+  append/flush storage and archive listing under `records_folder`;
+  `bundles()` (kept match files; `delete`, `delete_all`, never `prune`).
+- `game/records/mpn_match.gd` (2026-12-17): `MpnMatch`, a whole match —
+  `group` / `peek` (recordings gathered by their `Match` header, ordered by
+  `Game`, the score by player name; headers and last events only) and the
+  match bundle (`bundle`, `bundle_bytes`, `bundle_name`, `is_bundle`,
+  `is_zip_bytes`, `read_bundle`, `game_number`): an ordinary ZIP of the
+  games' unchanged records plus `match.txt`, read through
+  `PluginPackage.zip_entries` without unpacking, every entry untrusted
+  (docs/mpn-specification.md §3). `MpnFiles.export_match` / `refusal`.
+  Tests: `tests/unit/test_c1217m_mmatch_group.gd`,
+  `test_c1217m_mmatch_bundle.gd`, `tests/ui/test_c1217m_mmatch_files.gd`.
 - `game/records/mpn_download.gd`: bounded, checked LAN chunk assembly.
 - `game/records/mpn_files.gd`: View/Cancel and export dialogs, local Web
   import/download, shared by Options, results and the viewer.
@@ -4308,10 +4324,14 @@ Each fix in full: `docs/whole-project-review-2026-10-21.md`.
   `HIDDEN`, `tags_of`, `counted`) — each turn under its player, one action a
   line under its phase, the symbols explained first; defined exactly by
   `docs/mpn-move-list.md`, acceptance pairs in `docs/mpn-examples/`
-  (`knights-and-raiders`, `mandurang-and-hydra`), the hand-off brief
+  (`knights-and-raiders`, `mandurang-and-hydra`, `goblins-and-treefolk`), the hand-off brief
   `docs/mpn-agent-brief.md`. `PastGamesScreen.show_move_list` /
   `move_list_bbcode` (the Move list view), `MpnFiles.export_text`;
   `MpnRecorder._retired` (a card gone out of sight named in its leave/die).
+  Since 2026-12-17 (mpn-9) a combat's damage is told where it happened:
+  `DAMAGE_STEPS`, `FIRST_STRIKE`; `_Reading.fought` (each fighter's attack
+  or block line), `hit` (each card's latest damage in the step), `life_at`.
+  Test: `tests/unit/test_c1217m_mlist_combat.gd`.
 - `tests/unit/test_mpn_records.gd`: hidden-state substitution, real combat
   and casts, public handles, quoting, parser rejection, reconstruction and
   importable specification examples (including CRLF and unterminated EOF).

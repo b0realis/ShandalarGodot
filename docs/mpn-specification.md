@@ -1,6 +1,6 @@
 # Magic Public Notation (MPN) 0.2 — implementer's specification
 
-Status: **draft**, 4 December 2026. Format identifier: `MPN/0.2`. Readers
+Status: **draft**, 4 December 2026; revised 17 December 2026 (combat pairs, match bundles). Format identifier: `MPN/0.2`. Readers
 of this draft also read `MPN/0.1` records (21 October 2026), with that
 version's meanings ([§11](#11-compatibility-and-extensions)).
 
@@ -43,7 +43,9 @@ and presents them; a *validator* additionally checks their structure and
 cross-record consistency. Passing a parser is not proof of conformance or privacy.
 
 One `.mpn` file contains one game (one duel), not an entire best-of match.
-Separate files can share match metadata. The supported coverage is
+The games of a match are separate files that share match metadata; they can
+travel together as one [match bundle](#match-bundles) of unchanged records
+([§3](#grouping-the-games-of-a-match)). The supported coverage is
 `public-observations`: selected public events and successive public-table
 observations. Observations may begin after the game has started. An initial
 snapshot is mandatory; reconstructing unrecorded earlier actions is forbidden.
@@ -139,6 +141,51 @@ Unknown header keys MAY carry bounded JSON data. Readers MUST accept them
 without interpreting them as executable instructions; preserving them is
 recommended. Custom keys SHOULD use `X.ProducerName.Field`. This is the
 extension point for public metadata, not a route around privacy requirements.
+
+### Grouping the games of a match
+
+The records that share one `Match` value are the games of one match. `Game`
+orders them; a record without `Game` has an unknown number and goes after the
+numbered ones. Two records MAY carry the same `Game` (a game begun again, for
+example after a saved match was resumed): a reader keeps both, in the order
+they started. A match of which only one record is at hand reads like a lone
+game. A reader MAY group an archive from each file's headers alone, which come
+first, and the last events (the `result`); it MUST still validate a record in
+full ([§9](#9-implementing-a-reader)) before presenting it.
+
+### Match bundles
+
+A match bundle carries a whole match in one file. It is an ordinary ZIP
+archive (classic ZIP, no ZIP64; each entry stored or deflated), named
+`.zip`, holding at its top level:
+
+| Entry | Content |
+|---|---|
+| `game-1.mpn` … `game-N.mpn` | The match's records, **unchanged, byte for byte**, numbered from 1 in the order the games were played: by `Game`, and in the order given where the number is unknown or repeated. |
+| `match.txt` | Optional. For people: the players and the score, then the [move list](mpn-move-list.md) of every game under a `Game N` heading, in UTF-8. A reader derives nothing from it. |
+
+Every `game-N.mpn` is a complete MPN record of its own, and all of them MUST
+carry the same `Match`. The bundle adds no header, manifest or syntax: an MPN
+reader handed one of its entries reads an ordinary record, and any ZIP tool
+unpacks it. `N` is written in decimal digits without a leading zero; entry
+names are exact and in lower case. A writer SHOULD name the file
+`<date>-<P1> vs <P2>.zip`, from `MatchStarted` (else the first game's
+`Started`) and the player names, reduced to characters every file system
+accepts.
+
+A reader treats every entry as **untrusted input**, whoever made the bundle:
+
+- know a bundle by its content (the ZIP signature), not by its name;
+- read the archive's own central directory before inflating anything, and
+  refuse an archive with a second directory or a ZIP64 record;
+- refuse more than 16 entries, an entry larger than one record may be
+  ([§10](#10-limits-errors-and-trust)), or entries that unpack to more than
+  64 MiB together; refuse a name that appears twice;
+- pass over entries of any other name unread; never write an entry to disk
+  or use its name as a path;
+- validate each record exactly as a file of its own ([§9](#9-implementing-a-reader)),
+  naming the entry when one is refused, and refuse records that disagree on
+  `Match`.
 
 ## 4. Identity and visibility
 
@@ -319,8 +366,17 @@ Required fields: `attackers` (array of object handles) and `blocks` (array
 of pairs `[blocker_handle, attacker_handle]`). No other fields are defined.
 Both arrays may be empty. A blocker MUST NOT silently acquire a guessed
 attacker; pair order is blocker first. Several pairs may share an attacker.
-These pairs do not encode damage-assignment order or bands. Defending
+A creature blocking several attackers (CR 509.1b), or a band blocked through
+one member (CR 702.22h), appears in one pair per attacker it blocks.
+These pairs do not encode damage-assignment order or which attackers form a
+band; a writer may say a band in a `comment` (§11). Defending
 planeswalkers/battles and multi-defender combat are outside this draft.
+
+Only objects on the battlefield are listed. A creature no longer in play
+(it died, left the battlefield or phased out; CR 506.4) is neither an
+attacker nor at either end of a pair, even before the combat ends. Earlier
+records can still list one; a reader SHOULD show only objects on the
+battlefield as attacking or blocking.
 
 Current combat and attachment references SHOULD identify current public
 objects. Stack targets and historical annotations can reference an earlier
@@ -667,8 +723,11 @@ the card had for every destination, `x` and `mode` appear only where a spell
 has them, a revealed hand is in name order, a shown library top gets a new
 handle after a shuffle, a Shahrazad sub-battle is marked by two `comment`
 events in the outer record, and the headers `X.ShandalarGodot.*` name the
-opening's rules (§3's custom keys; see the player guide). Its reader reads
-`MPN/0.1` and `MPN/0.2`.
+opening's rules (§3's custom keys; see the player guide). Since 17 December
+2026 its `combat` names only creatures in play and has a pair for every
+attacker a creature blocks (§5), a `block` names the blocking player, and a
+band is told in a `comment` right after its `attack` ("Benalish Hero and
+Grizzly Bears attack as a band."). Its reader reads `MPN/0.1` and `MPN/0.2`.
 
 Known differences from a full strict validator: its JSON parser does not
 explicitly reject duplicate object keys; serial parsing is permissive; it

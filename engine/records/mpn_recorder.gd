@@ -270,19 +270,47 @@ func snapshot() -> Dictionary:
 			if mode >= 0: row["mode"] = mode
 			for target in item.targets: row.targets.append(_target(target))
 		stack.append(row)
-	var attackers: Array = []
-	for id in game.combat.attackers:
-		var handle := _ref(game.find_instance(id))
-		if handle != "": attackers.append(handle)
-	var blocks: Array = []
-	for id in game.combat.blocks:
-		var blocker := _ref(game.find_instance(id))
-		var attacker := _ref(game.find_instance(game.combat.blocks[id]))
-		if blocker != "" and attacker != "": blocks.append([blocker, attacker])
 	return {"turn": game.turn_number, "active": game.active_player,
 		"step": "pregame" if game.turn_number == 0 else _step_names[game.current_step()],
 		"players": players, "objects": objects, "stack": stack,
-		"combat": {"attackers": attackers, "blocks": blocks}}
+		"combat": _combat()}
+
+## WHO FIGHTS WHOM (campaign 1217m, the MPN findings mpn-1..3 of
+## 2026-12-16). The engine keeps a creature that died in its combat until
+## the phase ends (a rules matter of its own), keeps a creature's second
+## and later blocks apart ([member CombatState.extra_blocks]), and lets a
+## blocker declared against one member of a band block the whole band
+## (CR 702.22h). The record said all three wrongly: a dead creature stayed
+## attacking or blocking as a graveyard object, Two-Headed Giant of Foriys
+## blocked only its first attacker, a band was blocked only where the block
+## was declared. Now only creatures in play are named (spec §5, CR 506.4),
+## and a blocker has one pair for every live attacker it blocks — the pairs
+## the engine's own BLOCKED events and the record's `block` events give, in
+## their order ([method MtgGame.declare_blockers]). A combat with none of
+## these is written as before, byte for byte.
+func _combat() -> Dictionary:
+	var attackers: Array = []
+	for id in game.combat.attackers:
+		var card := game.find_instance(id)
+		if _fighting(card): attackers.append(_ref(card))
+	var blocks: Array = []
+	for id in game.combat.blocks:
+		var blocker := game.find_instance(id)
+		if not _fighting(blocker): continue
+		var told := {}
+		for attacker_id in game.combat.attackers_blocked_by(id):
+			for member_id in game.combat.band_of(attacker_id):
+				if told.has(int(member_id)) or not game.combat.attackers.has(int(member_id)): continue
+				var attacker := game.find_instance(int(member_id))
+				if not _fighting(attacker): continue
+				told[int(member_id)] = true
+				blocks.append([_ref(blocker), _ref(attacker)])
+	return {"attackers": attackers, "blocks": blocks}
+
+## In play and public, with a handle: the only creatures a record's combat
+## names (a phased-out one is out of combat, CR 702.26b).
+func _fighting(card: CardInstance) -> bool:
+	return card != null and card.zone == Mtg.Zone.BATTLEFIELD and not card.phased_out and _ref(card) != ""
 
 ## Does [param item] announce an X (CR 107.3, 601.2b)? The engine's own
 ## readings: a spell whose mana cost has {X} ([member ManaCost.has_x]),
@@ -397,12 +425,36 @@ func _event(event: GameEvent) -> void:
 			kind = "block"
 			body["attacker"] = _ref(data.attacker)
 			body["blocker"] = _ref(data.blocker)
+			# Who blocks: the blocker's controller (mpn-4, spec §6 permits
+			# `player` on a `block`), so the move list tags a defender's block.
+			var blocker: CardInstance = data.get("blocker")
+			if blocker != null and blocker.controller_id in [0, 1]:
+				body["player"] = "P%d" % (blocker.controller_id + 1)
 		Mtg.EventType.DAMAGE_DEALT:
 			kind = "damage"
 			body["amount"] = int(data.amount)
 			body["source"] = _ref(data.get("source"))
 			body["target"] = "P%d" % (int(data.to_player) + 1) if data.has("to_player") else _ref(data.get("to_instance"))
 	if kind != "": _emit(kind, body)
+	if event.type == Mtg.EventType.DECLARED_ATTACKERS: _tell_bands()
+
+## A BAND, TOLD (campaign 1217m, mpn-3). MPN 0.2 has no field for a band
+## (CR 702.22), and spec §11 lets a `comment` describe a public action the
+## format has none for: one comment for each band of two or more, right
+## after the `attack`, naming its members as their rows name them, in the
+## band's order — "Benalish Hero and Grizzly Bears attack as a band.", a
+## band of three "A, B and C attack as a band.".
+func _tell_bands() -> void:
+	for band in game.combat.bands:
+		var names := PackedStringArray()
+		for id in band:
+			var card := game.find_instance(int(id))
+			if game.combat.attackers.has(int(id)) and _fighting(card):
+				names.append("Face-down card" if card.face_down else card.data.card_name)
+		if names.size() < 2: continue
+		var last := names[names.size() - 1]
+		names.remove_at(names.size() - 1)
+		_emit("comment", {"text": "%s and %s attack as a band." % [", ".join(names), last]})
 
 ## THE HANDLE A `leave` OR A `die` NAMES (MPN 0.2): the one [param card] had
 ## in the zone it LEFT — the battlefield. The engine tells a departure after

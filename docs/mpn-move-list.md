@@ -1,9 +1,21 @@
 # The MPN move list — a readable rendering of an MPN record
 
-Status: **draft**, 24 October 2026; revised 4 December 2026. This is the move
+Status: **draft**, 24 October 2026; revised 17 December 2026. This is the move
 list of [MPN 0.2](mpn-specification.md): it reads MPN 0.1 and MPN 0.2
 records alike (`[Notation "MPN/0.1"]`, `[Notation "MPN/0.2"]`), and one
 record renders to one text whichever version it is.
+
+**What changed from the 4 December rules.** A combat's damage is told on
+the combat's own lines. A card that died of combat damage is marked on the
+line that names it (its block, or the attack of an attacker no block names),
+not on the combat's last line; a death in the first-strike damage step reads
+`first strike † <name>`. An attacker's combat damage to a player is told on
+its attack line, not on the last block after it, and not on a line of its
+own after the spells cast in between unless one of them told that player's
+life. In combat, a comment or a regeneration no longer takes a card leaving
+play. The symbols are unchanged, and nothing outside the combat phase
+changed; three of the example move lists changed
+([section 9](#9-conformance-the-examples)).
 
 An MPN record is written for programs: numbered events with JSON payloads and
 snapshots of the public table. The **move list** is the same game told for
@@ -172,8 +184,12 @@ Keep:
   for a change not yet told ([section 6](#6-lives)), in the order they
   became pending;
 - **the active player** (`active`, kept from patch to patch: a patch that
-  leaves it out keeps the last one), **the current turn** and **the current
-  phase**.
+  leaves it out keeps the last one), **the current turn**, **the current
+  step** (the last `step`, cleaned) and **the current phase**;
+- **each card's latest damage**: for every `damage` whose `target` is a
+  handle (a string other than `P1` and `P2`), its `source` handle (none when
+  missing or `""`), the latest one per target; all forgotten when a turn
+  begins or the step changes ([section 5](#5-cards-leaving-play)).
 
 A card's **name** is its row's `name` in the table, else in the history,
 else the handle itself — each as a name ([section 1](#1-the-text)) — and
@@ -184,11 +200,14 @@ else the handle itself — each as a name ([section 1](#1-the-text)) — and
 1. `active`, when present, becomes the active player;
 2. when `turn` is present (a number) and differs from the current turn's
    number (or no turn has begun): tell the pending life changes ([section 6](#6-lives)),
-   then begin that turn with the active player and no lines. When `turn` is
-   absent or the same and `active` is present, the current turn's player
-   becomes the active player. (A writer may repeat the whole state in every
-   record; only a new number begins a turn.)
-3. `step`, when present: the current phase becomes its phase
+   then begin that turn with the active player and no lines, forgetting
+   every card's latest damage. When `turn` is absent or the same and `active`
+   is present, the current turn's player becomes the active player. (A
+   writer may repeat the whole state in every record; only a new number
+   begins a turn.)
+3. `step`, when present: when it differs from the current step, every
+   card's latest damage is forgotten (the same step repeated keeps it); it
+   becomes the current step, and the current phase its phase
    ([section 7](#7-turns-phases-and-lines));
 4. fold `removed` (keeping the history and the permanents just removed;
    when it is not empty, the arrivals start over), then `objects` (each row
@@ -202,7 +221,9 @@ else the handle itself — each as a name ([section 1](#1-the-text)) — and
 
 **Other records**:
 
-- `damage`, `mana_burn`: [section 6](#6-lives);
+- `damage`: to a handle, note its source as that card's latest damage
+  (above); to a player, [section 6](#6-lives);
+- `mana_burn`: [section 6](#6-lives);
 - `die`, `leave`: [section 5](#5-cards-leaving-play);
 - `tap`, `untap`, `mana`, `close`: nothing;
 - any other kind: first tell the pending life changes, then
@@ -222,7 +243,17 @@ event names (its `object`), an `attack`'s item its attackers, and a
 turn remembering a handle is that handle's **owner** for the turn, which a
 player's damage from it is told on ([section 6](#6-lives)). The items of
 `discard`, `regenerate` and `block` name cards but remember none: they deal
-no damage. Its words:
+no damage.
+
+**Combat lines.** The items of `attack` and `block` are the turn's **combat
+lines**. Each names its **fighters**: an attack its attackers; a block its
+blocker (a joined block all its blockers) and its attacker, when the event
+names one. A card's **combat line** is the latest combat line of the turn
+naming its handle: a blocked attacker's is its block, a creature blocking two
+attackers has the later block. A card that dies of combat damage is marked
+there ([section 5](#5-cards-leaving-play)); a turn begins with none.
+
+Its words:
 
 | Event | Words |
 |---|---|
@@ -252,9 +283,28 @@ entry of the [list](#1-the-text).
 
 ## 5. Cards leaving play
 
-`leave` and `die` mark the latest item of the current turn **when it is in
-the current phase and is not a life change of its own line**; otherwise they
-make a new item with empty words, which the mark fills (`† Bog Imp`).
+`leave` and `die` mark one item of the current turn, the first of:
+
+1. **Combat damage**: when the current step is a **combat damage step**
+   (`first_strike_damage` or `combat_damage`), the card has a handle and a
+   combat line ([section 4](#4-actions)), and the card's latest damage
+   ([section 3](#3-reading-the-record)) came from a **fighter** (a handle one
+   of the turn's combat lines names): the card's combat line. In
+   `first_strike_damage` the mark is a **first-strike mark**.
+2. **The latest item** of the current turn, when it is in the current phase
+   and is not a life change of its own line; in the `combat` phase also not
+   a `comment` item, not a `regenerate` item, and not a combat line that does
+   not name the card.
+3. Otherwise a new item with empty words, which the mark fills (`† Bog Imp`).
+
+So a card that dies of combat damage is told on the line of its own fight:
+a blocker or a blocked attacker on its block, an attacker no block names on
+its attack — not on the combat's last line, and not on a pump cast between
+the blocks and the damage. A card a spell or an ability killed (its latest
+damage came from no fighter: Lightning Bolt in the damage step, Pestilence)
+is told on that line as anywhere else, and a card no combat line names (an
+aura falling with its creature) on the spell or ability just before it, or
+on a line of its own: `† Lure`.
 
 - **The card**: the event's `object`; when it has none, the first of the
   permanents just removed (a `die` without an object crosses it off). With
@@ -276,15 +326,20 @@ make a new item with empty words, which the mark fills (`† Bog Imp`).
   `phased_out`, or one the reader does not know): `⇥`.
 - A `die` of a card that item already marks `⇥` replaces the first such mark
   (of that name), and a `die` of a name the item already marks `†` is not
-  told twice.
+  told twice (a first-strike `†` and another `†` count apart).
 
-**Writing the marks** on an item, by mark in the order first met: the first
-time a mark's cards include the one the item's words end with, the mark
-follows the words (`Lightning Bolt → White Knight †`) and that card is
-crossed off. Every mark's remaining cards then follow, each group as
-`<mark> <counted names>`, after `; ` (`Giant Growth → Timber Wolves; †
-Prismatic Dragon`) — or alone, for an item with no words (`† Island ×2`).
-Marks come after the words and before the lives.
+**Writing the marks** on an item, by **group** in the order first met — a
+group is a mark (`†`), or a mark's first-strike marks (`first strike †`):
+the first time a group's cards include the one the item's words end with,
+the mark follows the words (`Lightning Bolt → White Knight †`) and that card
+is crossed off; a first-strike group never does. Every group's remaining
+cards then follow, each as `<mark> <counted names>` or
+`first strike <mark> <counted names>`, after `; ` (`Giant Growth → Timber
+Wolves; † Prismatic Dragon`, `Benalish Hero blocks White Knight; first
+strike † Benalish Hero`) — or alone, for an item with no words
+(`† Island ×2`). Marks come after the words and before the lives.
+`first strike` is plain words, as `blocks` or `regenerates`: the symbols
+table does not list it.
 
 ## 6. Lives
 
@@ -295,11 +350,17 @@ its own.
 player's pending change, if any, and tells its "after" as the player's life
 on an item:
 
-1. **an attacker's damage** (the `source` is an attacker of this turn's
-   attacks): on its attack, or on the last `blocks` item right after it,
-   when that is the turn's latest item; otherwise on an item with empty
-   words at the end of the turn (one already there in the same phase, with
-   no marks, is used again);
+1. **an attacker's combat damage** (the current step is a combat damage
+   step, [section 5](#5-cards-leaving-play), and the `source` is an attacker
+   of this turn's attacks): on its attack line, the latest `attack` item of
+   the turn naming it — unless an item after that line already **tells**
+   this player's life (holds a life of theirs, or is their life change of
+   its own line: a spell aimed at them, a mana burn): then on an item with
+   empty words at the end of the turn (one already there in the same phase,
+   with no marks, is used again), so a player's lives read in the order they
+   happened. Attackers declared together share their attack line, which
+   tells the life they left (`⚔ War Mammoth, Ironroot Treefolk → R 14`); a
+   blocked attacker's damage to a player (trample) is told there too;
 2. else on the source's owner item for the turn;
 3. else, for a source handle: a new item `<source's name> deals <amount>`,
    whose actor is the source row's `controller` — a permanent's or a
@@ -380,9 +441,9 @@ conforms when it renders each `.mpn` to its `.txt` byte for byte.
 
 | Record | Move list | What it shows |
 |---|---|---|
-| [`knights-and-raiders.mpn`](mpn-examples/knights-and-raiders.mpn) | [`knights-and-raiders.txt`](mpn-examples/knights-and-raiders.txt) | a short game: lands, spells, an aura cast twice (`×2`), attacks, a response on the attacker's turn (`[B] … †`) with the combat's damage after it on its own line (`→ B 8`), an empty turn (`—`), the mate (`→ B 0#`) |
-| [`mandurang-and-hydra.mpn`](mpn-examples/mandurang-and-hydra.mpn) | [`mandurang-and-hydra.txt`](mpn-examples/mandurang-and-hydra.txt) | most of the notation: an aura falling with its creature (`†; †`), exile (`✕`), a life gain, a trigger's damage by its controller (`[H] Power Surge deals 1 → M 19`), mana burn, an X spell, blocks, abilities repeated (`uses Shivan Dragon ×6`) with the combat's damage after them (`→ M 5`), regeneration, extra draws, a spell hitting both players at the end (`→ M -5#, H 7`) |
-| [`goblins-and-treefolk.mpn`](mpn-examples/goblins-and-treefolk.mpn) | [`goblins-and-treefolk.txt`](mpn-examples/goblins-and-treefolk.txt) | an MPN 0.2 game between two computer players: double blocks with deaths on both sides (`†; † Goblin Balloon Brigade ×2`), an X spell answered by the other player (`Disintegrate X=5 → Ironroot Treefolk`, then `[G] Giant Growth`), exile (`✕`), the mate (`→ R -2#`) |
+| [`knights-and-raiders.mpn`](mpn-examples/knights-and-raiders.mpn) | [`knights-and-raiders.txt`](mpn-examples/knights-and-raiders.txt) | a short game: lands, spells, an aura cast twice (`×2`), attacks, a response on the attacker's turn (`[B] … †`) with the combat's damage on the attack line above it (`⚔ Savannah Lions, White Knight → B 8`), an empty turn (`—`), the mate (`→ B 0#`) |
+| [`mandurang-and-hydra.mpn`](mpn-examples/mandurang-and-hydra.mpn) | [`mandurang-and-hydra.txt`](mpn-examples/mandurang-and-hydra.txt) | most of the notation: an aura falling with its creature (`†; †`), exile (`✕`), a life gain, a trigger's damage by its controller (`[H] Power Surge deals 1 → M 19`), mana burn, an X spell, blocks, abilities repeated (`uses Shivan Dragon ×6`) with the combat's damage on the attack line above them (`⚔ Shivan Dragon → M 5`), regeneration, extra draws, a spell hitting both players at the end (`→ M -5#, H 7`) |
+| [`goblins-and-treefolk.mpn`](mpn-examples/goblins-and-treefolk.mpn) | [`goblins-and-treefolk.txt`](mpn-examples/goblins-and-treefolk.txt) | an MPN 0.2 game between two computer players: double blocks with deaths on both sides (`†; † Goblin Balloon Brigade ×2`), an attacker's damage on the attack line while the other attacker is blocked (`⚔ War Mammoth, Ironroot Treefolk → R 14`), an X spell answered by the other player (`Disintegrate X=5 → Ironroot Treefolk`, then `[G] Giant Growth`), exile (`✕`), the mate (`→ R -2#`) |
 
 The first two records are MPN 0.1. Written as an MPN 0.2 writer writes them — each
 `leave` and `die` naming the handle the card had in play, a stack entry
@@ -410,6 +471,14 @@ Turn 1 · Red Wizard
   the state just before has usually removed: its name is in the history,
   where it went in the arrivals. An MPN 0.1 record may name the new handle
   instead; both read to the same text.
+- **A combat's lines tell how its fights ended.** Its deaths and its damage
+  to a player are written on the attack and block lines, above anything cast
+  between the blocks and the damage: read a block line as the fight and its
+  result. Only the record's steps and `damage` events decide it, never a
+  card's rules text: a first strike is known by its step, a trample by an
+  attacker's damage to a player. A block event carrying a `player` (MPN 0.2
+  allows it) is tagged `[B]` like any other action of that player, and
+  reads the same otherwise.
 - **States come before their events** in the reference recorder (MPN §7
   permits it): the life a damage caused is usually already in the table when
   the `damage` event arrives. That is why changes are held pending and handed
@@ -421,8 +490,10 @@ Turn 1 · Red Wizard
 - **Keep the reading linear**: a record may hold 100,000 events and a patch
   4,096 rows. Build the text in one pass (a list of lines joined once); make
   each handle's name once, not at every reference; keep a joined block's
-  blockers as runs updated in place; know the marks an item holds, and the
-  names cast this turn, by a map rather than a search. The reference
-  implementation reads 150,000 hostile events in about a second.
+  blockers as runs updated in place; know the marks an item holds, the
+  names cast this turn, each fighter's combat line, each card's latest
+  damage and each player's latest life line by a map rather than a search.
+  The reference implementation reads 150,000 hostile events in about a
+  second.
 - **Nothing here changes the record.** The move list is derived; keep the
   MPN record as the file you write and exchange.

@@ -59,8 +59,8 @@ Turn 8 · Red Wizard
 Turn 9 · Green Wizard
   main 1   Forest
            Ironroot Treefolk
-  combat   ⚔ War Mammoth, Ironroot Treefolk
-           Gray Ogre ×2 block War Mammoth †; † Gray Ogre → R 14
+  combat   ⚔ War Mammoth, Ironroot Treefolk → R 14
+           Gray Ogre ×2 block War Mammoth †; † Gray Ogre
 Turn 10 · Red Wizard
   main 1   Mountain
 Turn 11 · Green Wizard
@@ -72,8 +72,8 @@ Turn 12 · Red Wizard
            [G] Giant Growth → Ironroot Treefolk
 Turn 13 · Green Wizard
   main 1   War Mammoth
-  combat   ⚔ Ironroot Treefolk ×2
-           Gray Ogre blocks Ironroot Treefolk; † Gray Ogre → R 5
+  combat   ⚔ Ironroot Treefolk ×2 → R 5
+           Gray Ogre blocks Ironroot Treefolk; † Gray Ogre
 Turn 14 · Red Wizard
   main 1   Mountain
            Disintegrate X=5 → Ironroot Treefolk ✕

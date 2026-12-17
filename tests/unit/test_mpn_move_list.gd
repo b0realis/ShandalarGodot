@@ -105,15 +105,16 @@ func test_every_mark_of_the_notation() -> void:
 		"Turn 1 · White Wizard",
 		"  main 1   Plains",
 		"           Holy Strength → Savannah Lions ×2",
-		"  combat   ⚔ Savannah Lions, White Knight",
-		"           Wall of Bone ×2 block White Knight † → B 16",
+		"  combat   ⚔ Savannah Lions, White Knight → B 16",
+		"           Wall of Bone ×2 block White Knight †",
 		"  main 2   [B] Swords to Plowshares → Savannah Lions ✕",
 		"           W +4 → 24",
 		"  end      discards Plains",
 		"           {a fine turn}",
 		"Turn 2 · Black Wizard",
 		"  main 1   Fireball X=30 → W -6#",
-		"", "0-1", ""]), "every mark, its place, the phases kept and the empty ones left out")
+		"", "0-1", ""]), "every mark, its place, the phases kept and the empty ones left out;"
+		+ " the unblocked attacker's damage on its attack line, the death on its block (mpn-9)")
 
 
 func test_the_tags_fall_back_and_a_record_before_turn_one() -> void:
