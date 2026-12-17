@@ -138,6 +138,7 @@ static func pages() -> Array:
 		_page_icons_builder_types(),
 	]],
 	["The adventure", _adventure_pages() + [_page_adventure_plugins()]],
+	["Game records", [_page_past_games()]],
 	["Abilities and card effects", preload("res://game/help/ability_glossary.gd").pages()],
 	]
 	var contents := {"title": "Help · Contents", "blocks": [
@@ -712,6 +713,38 @@ static func _page_adventure_plugins() -> Dictionary:
 		_text("Four small study places come with them, each a plugin of its own: in The Gambler's Den, Odo Three-Fingers throws bone dice for 50 gold a throw; The Riddle Stone asks one riddle and pays 100 gold for the right answer; The Wandering Collector pays 150 gold for each Ornithopter you hand over; in The Duelist's Ring, Marda Ironhand duels for a wager of 50 gold. None needs a card pack. Left unticked, they change nothing."),
 		_heading("Making your own"),
 		_text("The authors' guide comes in the expanded_adventure folder beside the game in the Windows, Linux, macOS, Raspberry Pi, Steam Deck and ArkOS packages: open GUIDE/index.html in any web browser; it needs no internet. It tells how a plugin is made, checked and packed, with every file of The Last Refuge explained, and how a places plugin is made, with a cheat sheet of every word a place can use. The Meta Quest, Android and browser packages carry no guide."),
+	]}
+
+
+## PAST GAMES (the owner, 2026-12-17: "Yes do it"): the game records and
+## their player — `game/records/past_games.gd` for the list and its
+## buttons, `mpn_player.gd` for the playback row, its keys and the speeds,
+## `docs/mpn-v0.1.md` for the player's guide these words agree with.
+static func _page_past_games() -> Dictionary:
+	# The duel log's key as bound NOW (MpnPlayer reads the same action).
+	var log_key := Controls.key_text("duel_log")
+	var log_words := "its Log button" if log_key == Controls.UNBOUND \
+		else "its Log button or %s" % log_key
+	var speeds := PackedStringArray()
+	for value in MpnPlayer.SPEEDS:
+		speeds.append(MpnPlayer.speed_text(value))
+	return {"title": "Past Games — watching a duel again", "blocks": [
+		_text("Every duel you play on this computer is recorded as it goes, and Past Games plays it back. Open it from Options › View past-played games, under Game records. A recording keeps what both players could see: hidden cards stay hidden, and nothing is played out again."),
+		_heading("The list and the table"),
+		_text("Your recordings are listed on the left, newest first. Choose one and the duel appears beside the list on the dueling table, with the real cards, each hand's window, the Situation Bar, and the large card showing the card that acted. Click a card to read its text in the large card. Info lists what the recording says about the duel, such as the players, when it was played and its rules."),
+		_heading("Playing it back"),
+		_text("Play (Space) runs the duel and Pause stops it. < and > (Left and Right) go one step, < Turn and Turn > a whole turn, |< and >| (Home and End) to the first and the last step, and the bar under the table goes anywhere at once."),
+		_text("While it plays you see what happened: a cast card flies to the Spell Chain, a land to its place, and a dying creature to its graveyard. The card that acted glows, damage floats over what it hit, and a life total that changed flashes. During an attack the Combat window shows the attackers and their blockers, with the Combat Bar in place of the Phase Bar; it only shows, and asks nothing."),
+		_text("The speed box offers %s. The minus key (-) slows it down and the plus key (+) speeds it up, and the game remembers your speed. By event, on unless you turn it off, keeps a cast or combat damage on the table longer than a tap. The duel's log opens with %s." % [", ".join(speeds), log_words]),
+		_text("Watch duel shows the same table full screen, with Info, Export and History. History or Escape goes back to Past Games at the same point."),
+		_heading("The move list"),
+		_text("Move list reads the duel as chess games are read: each turn under its player, one action a line under its phase, and a table at the top of every mark it uses. A death is marked on the line that names the card that died, first strike damage has a line of its own, and an attacker nobody blocked has its damage on its attack line. Copy puts the list on the clipboard, and Save text… writes it as a text file."),
+		_heading("A whole match"),
+		_text("The games of a match share one row, with the match's score, and each game is listed beneath it. Choose the match's row and the table shows its first game, with a numbered button for each game beside the word Game to jump between them. Watch match plays the games one after another, with a card between them saying who won each game. Export match… saves the whole match as one .zip file, and Open MPN… opens it again."),
+		_heading("Saving, opening and deleting"),
+		_text("Export… saves a copy of the chosen recording as an .mpn file, as Export MPN does on a duel's result window. Open MPN… opens an .mpn file or a match file kept anywhere. Delete removes the chosen recording and Delete all removes every one, each after asking."),
+		_text("The game keeps the newest 500 recordings, up to 64 MB: an older one is removed whole when a new recording starts. A match file and a recording you named yourself are never removed to make room."),
+		_text("At a LAN table either player can export the same recording from the result window, before leaving the table. A Test hands duel is not recorded, and neither is a duel in which the Try out menu was used."),
 	]}
 
 
@@ -2494,6 +2527,8 @@ const LINK_PHRASES := [
 	["World Magics", "Casting the World Magics"],
 	["World Magic", "Casting the World Magics"],
 	["Test hands", "Test hands — try a combo at once"],
+	["Past Games", "Past Games — watching a duel again"],
+	["game records", "Past Games — watching a duel again"],
 	["city list", "The map and the city list"],
 	["Campaign Settings", "Campaign Settings"],
 	["Ironman", "Ironman"],

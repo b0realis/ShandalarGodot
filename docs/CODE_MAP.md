@@ -4347,6 +4347,12 @@ Each fix in full: `docs/whole-project-review-2026-10-21.md`.
   (`bar_words`), the log's lines (`log_line`, `set_log`, `toggle_log`), a
   whole match (`set_match`, `open_match_game`, the card between games
   `show_between`), and `embedded` inside Past Games.
+- `game/help/help_pages.gd` `_page_past_games` (2026-12-17): the Help page
+  "Past Games — watching a duel again", the chapter Game records before the
+  abilities; it reads `MpnPlayer.SPEEDS` / `speed_text` and the `duel_log`
+  key as bound now; `LINK_PHRASES` "Past Games" and "game records" lead to it.
+  Test: `tests/ui/test_c1217h_past_games_help.gd` (every button, key and
+  speed the page names read off Options, Past Games and the player).
 - Tests (2026-12-17): `tests/ui/test_c1217m_mshow_fixes.gd`,
   `test_c1217m_mshow_table.gd` (the hand windows, the Combat window, the
   embedded table above its strip at three window sizes),
