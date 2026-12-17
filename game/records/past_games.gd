@@ -2,23 +2,27 @@ class_name PastGamesScreen
 extends Control
 ## [QoL] Read-only MPN history. Neither this view nor its graphical player
 ## runs recorded commands. The table is assembled solely from recorded values.
+##
+## ONE VIEWER (campaign 2026-12-17, the owner's pick): the recordings listed
+## on the left, the game-like player itself on the right ([MpnPlayer],
+## [member MpnPlayer.embedded]); Watch duel takes it full screen. The list
+## gathers the games of a match under one row ("Alice vs Bob · match 2–1",
+## [method MpnMatch.group]); chosen, the row's buttons are Watch match and
+## Export match…, and the player has a button a game. A match file (a
+## `.zip`, [method MpnMatch.read_bundle]) opens as a match too.
 
 var document := {}
+## The record shown and its folded state: the player's ([method _follow]).
 var cursor := 0
 var current_path := ""
 var archive_directory := "" # test seam; empty uses GamePaths
 var overlay := false
 var _paths: Array[String] = []
+## The match files kept in the folder ([method MpnArchive.bundles]).
+var _bundles: Array[String] = []
 var _games: ItemList
-var _events: ItemList
 var _title: Label
 var _notice: Label
-var _position: Label
-var _details: Label
-var _table: VBoxContainer
-var _slider: HSlider
-var _play: Button
-var _timer: Timer
 var _export: Button
 var _watch: Button
 var _moves: Button
@@ -26,29 +30,39 @@ var _delete: Button
 var _delete_all: Button
 var _open_file: Button
 var _move_list: Control
+## The full-screen player (Watch duel / Watch match).
 var _player: MpnPlayer
+## The player on the right of the list.
+var _embedded: MpnPlayer
 var _library: VBoxContainer
-var _detail_scroll: ScrollContainer
-var _changing := false
 var _state := {}
-## Record index -> the folded public state there, taken while the event
-## list is labelled (hunt 2026-10-21): a seek folds from the nearest one.
+## Record index -> the folded public state there, taken as the record is
+## opened (hunt 2026-10-21): a seek folds from the nearest one.
 ## Never edited in place: rows are shared, a state is replaced whole.
 var _checkpoints := {}
 ## Handle -> the last public name it had: a `leave` or `die` names the
 ## handle the card had where it left (MPN 0.2 §4), gone from the state by
 ## then — the record's own history names it.
 var _names := {}
+## The list's rows, one a line: `{"kind": "game", "path", "entry", "at"}`
+## (a recording; `entry` its match's [method MpnMatch.group] entry, {} for
+## a lone game), `{"kind": "match", "entry"}`, `{"kind": "bundle", "path"}`.
+var _rows: Array[Dictionary] = []
+## The match the game shown belongs to: `{"players", "score", "games"
+## ([member MpnPlayer.match_games]), "paths", "bundle"}`; {} for a lone game.
+var _match: Dictionary = {}
+## The match's own row (or a match file) is chosen: Watch and Export act
+## on the whole match, Delete on all its games.
+var _whole_match := false
 
 ## THE VIEWER'S BOUNDS (MPN bug pass 2026-12-04). A record is someone
 ## else's file: two objects with 8,192-letter names and a hundred attacks
 ## of 4,096 handles each — a 2 MB file — made 13 GB of event labels, and
 ## the newest file opened by itself. Every name is cut to [constant
 ## NAME_CHARS] (63 and "…"), every list to [constant LIST_NAMES] names and
-## ", … +N"; a row of the event list to [constant ROW_CHARS], the details
-## to [constant DETAIL_CHARS]; Info's headers to [constant VALUE_CHARS]
-## each and [constant INFO_LINES] lines in all; the table to [constant
-## TILES] cards a side, the rest counted.
+## ", … +N"; a line of the log to [constant ROW_CHARS], the Situation Bar's
+## words to [constant DETAIL_CHARS]; Info's headers to [constant
+## VALUE_CHARS] each and [constant INFO_LINES] lines in all.
 const NAME_CHARS := 64
 const LIST_NAMES := 32
 const ROW_CHARS := 160
@@ -59,9 +73,10 @@ const VALUE_CHARS := 400
 ## fit the smallest screen, 800 high ([method info_lines] counts them).
 const INFO_WIDTH := 760.0
 const INFO_LINES := 30
-const TILES := MpnProjection.MAX_VISIBLE / 2
 ## Rows held by all checkpoints together; past it they are thinned.
 const CHECKPOINT_ROWS := 262144
+## The indent of a match's games under its row.
+const GAME_INDENT := "     "
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -125,6 +140,7 @@ func _ready() -> void:
 	_games = ItemList.new()
 	_games.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_games.custom_minimum_size.x = 230
+	_games.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_games.item_selected.connect(_choose_game)
 	library.add_child(_games)
 	var folder := _light("Local duels are kept here. Both LAN players can export the same public MPN from the result screen.\nOpen a saved file to view it.\n" + kept_words(), 15)
@@ -139,49 +155,14 @@ func _ready() -> void:
 	_notice = _light("No recorded game selected. Older diagnostic logs cannot be reconstructed as MPN.", 15)
 	_notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	right.add_child(_notice)
-	var controls := HBoxContainer.new()
-	right.add_child(controls)
-	controls.add_child(_button("|<", func() -> void: seek(0)))
-	controls.add_child(_button("<", func() -> void: seek(cursor - 1)))
-	_play = _button("Play", _toggle_play)
-	controls.add_child(_play)
-	controls.add_child(_button(">", func() -> void: seek(cursor + 1)))
-	controls.add_child(_button(">|", func() -> void: seek(_record_count() - 1)))
-	_position = _light("0 / 0", 16)
-	_position.clip_text = true
-	_position.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_position.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	controls.add_child(_position)
-	_slider = HSlider.new()
-	_slider.step = 1
-	_slider.value_changed.connect(func(value: float) -> void:
-		if not _changing: seek(int(value)))
-	right.add_child(_slider)
-	_table = VBoxContainer.new()
-	_table.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_table.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_table.add_theme_constant_override("separation", 10)
-	right.add_child(_table)
-	_details = _light("Select a public card to read its recorded details.", 15)
-	_details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_details.custom_minimum_size.y = 44
-	var detail_scroll := ScrollContainer.new()
-	_detail_scroll = detail_scroll
-	detail_scroll.custom_minimum_size.y = 64
-	detail_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	detail_scroll.add_child(_details)
-	right.add_child(detail_scroll)
-	_events = ItemList.new()
-	_events.custom_minimum_size.y = 130
-	_events.item_selected.connect(seek)
-	right.add_child(_events)
-	_timer = Timer.new()
-	_timer.wait_time = 0.7
-	_timer.timeout.connect(func() -> void:
-		if cursor + 1 >= _record_count(): _stop()
-		else: seek(cursor + 1))
-	add_child(_timer)
+	_embedded = MpnPlayer.new()
+	_embedded.embedded = true
+	_embedded.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	right.add_child(_embedded)
+	_embedded.keys_held = func() -> bool:
+		return is_instance_valid(_move_list) or UiChrome.open_popup(self) != null
+	_embedded.moved.connect(_follow)
+	_embedded.game_opened.connect(_follow_game)
 	refresh()
 	resized.connect(_fit)
 	_fit.call_deferred()
@@ -208,28 +189,6 @@ static func _give_ring_back(viewport: Viewport, opener: WeakRef, hidden: bool) -
 	control.grab_focus(hidden)
 
 
-## THE NEWEST RECORDING, OPEN (smoothness campaign 2026-12-01): the list's
-## top row — the game's own recordings are dated and listed first, newest
-## first, an imported or self-named file after them ([method
-## MpnArchive.files]) — opened and selected, the ring on Play. With none
-## (or one that cannot be read, said on the notice) the ring is on `Open
-## MPN…`, never left on a control under the viewer. True when a recording
-## opened.
-func open_newest() -> bool:
-	if not _paths.is_empty() and open_record(_paths[0]):
-		_games.select(0)
-		_games.ensure_current_is_visible()
-		return true
-	_open_file.grab_focus()
-	return false
-
-func _fit() -> void:
-	_library.visible = size.x >= 1000
-	var compact := size.y < 700
-	_notice.visible = not compact
-	_events.custom_minimum_size.y = 70 if compact else 130
-	_detail_scroll.custom_minimum_size.y = 30 if compact else 64
-
 static func _light(text: String, font_size: int) -> Label:
 	var label := Label.new()
 	label.text = text
@@ -239,27 +198,218 @@ static func _light(text: String, font_size: int) -> Label:
 	if font != null: label.add_theme_font_override("font", font)
 	return label
 
+## THE NEWEST RECORDING, OPEN (smoothness campaign 2026-12-01): the
+## game's own recordings are dated and listed first, newest first, an
+## imported or self-named file after them ([method MpnArchive.files]) —
+## the newest opened and its row lit, the ring on Play. With none (or one
+## that cannot be read, said on the notice) the ring is on `Open MPN…`,
+## never left on a control under the viewer. True when a recording opened.
+func open_newest() -> bool:
+	if not _paths.is_empty():
+		var row := _row_of(_paths[0])
+		_choose_game(row)
+		if current_path == _paths[0]:
+			_games.select(row)
+			_games.ensure_current_is_visible()
+			return true
+	_open_file.grab_focus()
+	return false
+
+func _fit() -> void:
+	_library.visible = size.x >= 1000
+	_notice.visible = size.y >= 700
+
 func _button(text: String, action: Callable) -> Button:
 	var button := UiChrome.menu_button(text, Vector2(50, 36), 17)
 	button.pressed.connect(action)
 	return button
 
+## THE LIST, A MATCH A ROW (campaign 2026-12-17): the recordings gathered
+## by their `Match` header ([method MpnMatch.group], from each file's first
+## and last lines): a match's row over a row a game, a lone game on a row
+## of its own, then the match files kept in the folder.
 func refresh() -> void:
 	_paths = MpnArchive.files(archive_directory)
+	_bundles = MpnArchive.bundles(archive_directory)
 	_games.clear()
-	for path in _paths:
-		# Listing does not parse entire matches or expose local paths in a
-		# shared screenshot. Players' names appear after a record is opened.
-		var filename := path.get_file()
-		var label := filename
-		if filename.length() >= 16 and filename[8] == "T" and filename[15] == "Z":
-			label = "%s-%s-%s %s:%s:%s" % [filename.substr(0, 4), filename.substr(4, 2), filename.substr(6, 2), filename.substr(9, 2), filename.substr(11, 2), filename.substr(13, 2)]
-		_games.add_item(label)
-	if _paths.is_empty(): _games.add_item("No games recorded yet")
-	if _paths.is_empty(): _games.set_item_disabled(0, true)
-	_delete_all.disabled = _paths.is_empty()
-	_delete.disabled = not _paths.has(current_path)
-	if _paths.has(current_path): _games.select(_paths.find(current_path))
+	_rows.clear()
+	for entry in MpnMatch.group(_paths):
+		var paths: Array = entry["paths"]
+		if String(entry["match"]) != "" and paths.size() > 1:
+			_add_row({"kind": "match", "entry": entry}, match_words(entry))
+			for i in paths.size():
+				_add_row({"kind": "game", "path": String(paths[i]), "entry": entry, "at": i},
+					GAME_INDENT + game_words(entry, i))
+		else:
+			_add_row({"kind": "game", "path": String(paths[0]), "entry": {}, "at": 0}, lone_words(entry))
+	for path in _bundles:
+		_add_row({"kind": "bundle", "path": path}, "Match file · %s" % clip_name(path.get_file()))
+	if _rows.is_empty():
+		_games.add_item("No games recorded yet")
+		_games.set_item_disabled(0, true)
+	_delete_all.disabled = _rows.is_empty()
+	_light_current_row()
+
+func _add_row(row: Dictionary, words: String) -> void:
+	_rows.append(row)
+	_games.add_item(words)
+
+## "Alice vs Bob · match 2–1" (", 1 drawn" when a game was).
+static func match_words(entry: Dictionary) -> String:
+	var players: Array = entry["players"]
+	var score: Array = entry["score"]
+	var said := "%s vs %s · match %d–%d" % [clip_name(players[0]), clip_name(players[1]), int(score[0]), int(score[1])]
+	return said + (", %d drawn" % int(score[2]) if int(score[2]) > 0 else "")
+
+## "Game 2 · Bob won" — the winner by the names that game was recorded
+## under; "a draw", or "no result" for a game that was stopped.
+static func game_words(entry: Dictionary, at: int) -> String:
+	var games: Array = entry["games"]
+	var number := int(games[at]) if int(games[at]) > 0 else at + 1
+	return "Game %d · %s" % [number, _outcome(entry, at)]
+
+static func _outcome(entry: Dictionary, at: int) -> String:
+	var result := String((entry["results"] as Array)[at])
+	if result == "1/2-1/2": return "a draw"
+	if result != "1-0" and result != "0-1": return "no result"
+	return "%s won" % _winner(entry, at)
+
+## The winner of game [param at] by name, from that recording's headers.
+static func _winner(entry: Dictionary, at: int) -> String:
+	var names: Array = MpnMatch.peek(String((entry["paths"] as Array)[at]))["players"]
+	return clip_name(names[0 if String((entry["results"] as Array)[at]) == "1-0" else 1])
+
+## A lone game: "Alice vs Bob · 12-16 19:52:10" (the date and time its
+## file is named for; the file's name when it is not a dated one).
+static func lone_words(entry: Dictionary) -> String:
+	var path := String((entry["paths"] as Array)[0])
+	var when: String = MpnPlayer.listed_name(path)
+	if when != path.get_file(): when = when.substr(5)
+	var players: Array = entry["players"]
+	if String(players[0]) == "" and String(players[1]) == "": return MpnPlayer.listed_name(path)
+	return "%s vs %s · %s" % [clip_name(players[0]), clip_name(players[1]), when]
+
+## The games of a match as the player takes them ([member
+## MpnPlayer.match_games]): a title each and the card after it, "Game 1
+## to Alice · 1–0", the score running in the order of the match's names.
+static func match_games(entry: Dictionary) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var players: Array = entry["players"]
+	var score := [0, 0]
+	var paths: Array = entry["paths"]
+	for at in paths.size():
+		var number := int((entry["games"] as Array)[at])
+		if number <= 0: number = at + 1
+		out.append({"path": String(paths[at]), "title": "Game %d" % number,
+			"after": _after_words(number, _outcome(entry, at), _winner(entry, at) if _outcome(entry, at).ends_with(" won") else "", players, score)})
+	return out
+
+## The card after a game: "Game 1 to Alice · 1–0", "Game 2: a draw · 1–0",
+## "Game 3: no result · 1–1". [param score] is counted on as it is read.
+static func _after_words(number: int, outcome: String, winner: String, players: Array, score: Array) -> String:
+	if winner != "":
+		var seat := 1 if winner == clip_name(players[1]) and winner != clip_name(players[0]) else 0
+		score[seat] += 1
+		return "Game %d to %s · %d–%d" % [number, winner, score[0], score[1]]
+	return "Game %d: %s · %d–%d" % [number, outcome, score[0], score[1]]
+
+## The row lit: the match's own row while the whole match is chosen, else
+## the recording shown, or none (one opened from elsewhere).
+func _light_current_row() -> void:
+	var at := -1
+	for i in _rows.size():
+		var row := _rows[i]
+		if _whole_match and row["kind"] == "match" and _same_match(row["entry"]): at = i
+		elif _whole_match and row["kind"] == "bundle" and row["path"] == _match.get("bundle", ""): at = i
+		elif not _whole_match and row["kind"] == "game" and row["path"] == current_path: at = i
+		if at >= 0: break
+	if at >= 0: _games.select(at)
+	else: _games.deselect_all()
+	_delete.disabled = _deletable().is_empty()
+
+func _same_match(entry: Dictionary) -> bool:
+	var mine: Array = _match.get("paths", [])
+	var theirs: Array = entry["paths"]
+	return not mine.is_empty() and mine.size() == theirs.size() and String(mine[0]) == String(theirs[0])
+
+## A record's result ("1-0", "0-1", "1/2-1/2"), "" when it has none.
+static func _result_in(parsed: Dictionary) -> String:
+	var records: Array = parsed.get("records", [])
+	for i in range(records.size() - 1, maxi(-1, records.size() - 8), -1):
+		if records[i].kind == "result": return String(records[i].data.get("result", ""))
+	return ""
+
+## How the list names the recording at [param path]: its row's words, a
+## game of a match with the match's players before them.
+func _row_words(path: String) -> String:
+	var at := _row_of(path)
+	if at < 0: return MpnPlayer.listed_name(path)
+	var entry: Dictionary = _rows[at]["entry"]
+	if entry.is_empty(): return _games.get_item_text(at)
+	var players: Array = entry["players"]
+	return "%s vs %s · %s" % [clip_name(players[0]), clip_name(players[1]), game_words(entry, int(_rows[at]["at"]))]
+
+## The list row of the recording at [param path], or -1.
+func _row_of(path: String) -> int:
+	for i in _rows.size():
+		if _rows[i]["kind"] == "game" and _rows[i]["path"] == path: return i
+	return -1
+
+## A row clicked opens its recording, its match or its match file. ONE THAT
+## CANNOT BE OPENED (MPN bug pass 2026-12-04) left its row lit over the
+## recording still shown, and Delete, Watch, Move list and Export all acted
+## on that other recording: the row of the one shown is lit again.
+func _choose_game(index: int) -> void:
+	if index < 0 or index >= _rows.size():
+		return
+	var row := _rows[index]
+	match row["kind"]:
+		"bundle": open_bundle(String(row["path"]))
+		"match":
+			var entry: Dictionary = row["entry"]
+			if open_record(String((entry["paths"] as Array)[0])): _show_match(entry, 0, true)
+		_:
+			var entry: Dictionary = row["entry"]
+			if open_record(String(row["path"])) and not entry.is_empty(): _show_match(entry, int(row["at"]), false)
+	_light_current_row()
+
+## The game shown is game [param at] of [param entry]'s match; [param
+## whole]: the match's own row was chosen.
+func _show_match(entry: Dictionary, at: int, whole: bool) -> void:
+	_match = {"players": entry["players"], "score": entry["score"], "games": match_games(entry),
+		"paths": (entry["paths"] as Array).duplicate(), "bundle": ""}
+	_whole_match = whole
+	_embedded.set_match(_match["games"], at)
+	_dress()
+
+## The title and the buttons for what is shown.
+func _dress() -> void:
+	_watch.text = "Watch match" if _whole_match else "Watch duel"
+	_export.text = "Export match…" if _whole_match else "Export…"
+	if document.is_empty(): return
+	var headers: Dictionary = document.headers
+	if _whole_match:
+		var players: Array = _match["players"]
+		var score: Array = _match["score"]
+		_title.text = "%s  vs  %s  ·  match %d–%d" % [clip_name(players[0]), clip_name(players[1]), int(score[0]), int(score[1])]
+	else:
+		_title.text = "%s  vs  %s" % [clip_name(headers["Player.P1"]), clip_name(headers["Player.P2"])]
+	_notice.text = "%s · %s\nPublic observations, not a complete rules replay. %s" % [clip_name(headers.Started),
+		clip_name(_text_or(headers.get("RulesProfile"), "Rules not specified")),
+		"Finished." if document.finished else "Incomplete / stopped: no final result recorded."]
+
+## What Delete would remove: the recording shown, every recording of the
+## match chosen, or the match file chosen; [] for a file opened from
+## elsewhere.
+func _deletable() -> Array[String]:
+	var out: Array[String] = []
+	if _whole_match and String(_match.get("bundle", "")) != "":
+		if _bundles.has(String(_match["bundle"])): out.append(String(_match["bundle"]))
+	elif _whole_match:
+		for path in _match.get("paths", []):
+			if _paths.has(String(path)): out.append(String(path))
+	elif _paths.has(current_path): out.append(current_path)
+	return out
 
 ## What the screen says of the folder's bound ([constant
 ## MpnArchive.KEEP_RECORDS], [constant MpnArchive.KEEP_BYTES]).
@@ -267,39 +417,72 @@ static func kept_words() -> String:
 	return "The newest %d recordings are kept, up to %d MB; older ones are removed as new duels are recorded." \
 		% [MpnArchive.KEEP_RECORDS, MpnArchive.KEEP_BYTES >> 20]
 
-## DELETE (campaign of 2026-11-26): the open recording, asked first; only
-## one of the list — a file opened from elsewhere (Open MPN…) is not this
-## screen's to remove. Cancel holds the focus when the question opens.
+## DELETE (campaign of 2026-11-26): what is chosen, asked first — the
+## recording shown, a match's recordings, or a match file; only of the
+## list — a file opened from elsewhere (Open MPN…) is not this screen's to
+## remove. Cancel holds the focus when the question opens.
 func ask_delete() -> Control:
-	if not _paths.has(current_path): return null
-	_stop()
-	return UiChrome.action_popup(self, "Delete this recording?",
-		"%s will be removed from your recordings. This cannot be undone." % _games.get_item_text(_paths.find(current_path)), [
+	var going := _deletable()
+	if going.is_empty(): return null
+	_embedded.stop()
+	var title := "Delete this recording?"
+	var words := "%s will be removed from your recordings. This cannot be undone." % _row_words(going[0])
+	if _whole_match and String(_match.get("bundle", "")) != "":
+		title = "Delete this match file?"
+		words = "%s will be removed from your recordings. This cannot be undone." % clip_name(going[0].get_file())
+	elif _whole_match:
+		title = "Delete this match?"
+		words = "Its %d recordings will be removed from your recordings. This cannot be undone." % going.size()
+	return UiChrome.action_popup(self, title, words, [
 		{"label": "Cancel", "name": "Cancel", "cancel": true},
 		{"label": "Delete", "name": "Delete", "callable": delete_current}])
 
 func ask_delete_all() -> Control:
-	if _paths.is_empty(): return null
-	_stop()
-	return UiChrome.action_popup(self, "Delete all recordings?",
-		"All %d of your recordings will be removed. This cannot be undone." % _paths.size() if _paths.size() != 1 \
-			else "Your one recording will be removed. This cannot be undone.", [
+	if _paths.is_empty() and _bundles.is_empty(): return null
+	_embedded.stop()
+	return UiChrome.action_popup(self, "Delete all recordings?", delete_all_words(_paths.size(), _bundles.size()), [
 		{"label": "Cancel", "name": "Cancel", "cancel": true},
 		{"label": "Delete all", "name": "DeleteAll", "callable": delete_all}])
 
+## Delete all's question: the recordings and the match files it removes.
+static func delete_all_words(recordings: int, bundles: int) -> String:
+	var files := "%d match file%s" % [bundles, "" if bundles == 1 else "s"]
+	if bundles == 0:
+		return "All %d of your recordings will be removed. This cannot be undone." % recordings if recordings != 1 \
+			else "Your one recording will be removed. This cannot be undone."
+	if recordings == 0:
+		return "Your %s will be removed. This cannot be undone." % files
+	if recordings == 1:
+		return "Your one recording and your %s will be removed. This cannot be undone." % files
+	return "All %d of your recordings and your %s will be removed. This cannot be undone." % [recordings, files]
+
 func delete_current() -> bool:
-	if not _paths.has(current_path) or not MpnArchive.delete(current_path, _folder()):
+	var going := _deletable()
+	var removed := 0
+	for path in going:
+		if MpnArchive.delete(path, _folder()): removed += 1
+	if going.is_empty() or removed < going.size():
 		_notice.text = "The recording could not be deleted."
+		refresh()
 		return false
-	_closed_record("The recording was deleted.")
+	_closed_record("The recording was deleted." if going.size() == 1 and not going[0].ends_with(".zip") \
+		else "The match was deleted." if going.size() > 1 else "The match file was deleted.")
 	return true
 
 func delete_all() -> int:
+	var recordings := MpnArchive.files(archive_directory).size()
+	var bundles := MpnArchive.bundles(archive_directory).size()
 	var removed := MpnArchive.delete_all(_folder())
-	var left := MpnArchive.files(archive_directory).size()
-	var words := "%d recording%s deleted." % [removed, "" if removed == 1 else "s"]
+	var left_recordings := MpnArchive.files(archive_directory).size()
+	var left_bundles := MpnArchive.bundles(archive_directory).size()
+	var gone := recordings - left_recordings
+	var gone_bundles := bundles - left_bundles
+	var words := "%d recording%s deleted." % [gone, "" if gone == 1 else "s"]
+	if gone_bundles > 0:
+		words = "%d recording%s and %d match file%s deleted." % [gone, "" if gone == 1 else "s", gone_bundles, "" if gone_bundles == 1 else "s"]
+	var left := left_recordings + left_bundles
 	if left > 0: words += " %d could not be deleted." % left
-	if _paths.has(current_path) and not FileAccess.file_exists(current_path): _closed_record(words)
+	if not document.is_empty() and not FileAccess.file_exists(current_path): _closed_record(words)
 	else:
 		_notice.text = words
 		refresh()
@@ -312,6 +495,7 @@ func _folder() -> String:
 ## the list read again, the focus on a button that is still live.
 func _closed_record(words: String) -> void:
 	close_move_list()
+	_embedded.close_document()
 	document = {}
 	current_path = ""
 	cursor = 0
@@ -319,19 +503,14 @@ func _closed_record(words: String) -> void:
 	_state = {}
 	_checkpoints = {}
 	_names = {}
-	_events.clear()
+	_match = {}
+	_whole_match = false
 	_export.disabled = true
 	_watch.disabled = true
 	_moves.disabled = true
+	_dress()
 	_title.text = "Choose a recording"
 	_notice.text = words
-	_position.text = "0 / 0"
-	_details.text = "Select a public card to read its recorded details."
-	_changing = true
-	_slider.max_value = 0
-	_slider.value = 0
-	_changing = false
-	_draw_table()
 	refresh()
 	_focus_after_delete()
 
@@ -344,64 +523,103 @@ func _focus_after_delete() -> void:
 	if not is_inside_tree() or UiChrome.open_popup(self) != null: return
 	var owner_now := get_viewport().gui_get_focus_owner()
 	if owner_now != null and owner_now.is_visible_in_tree() and not (owner_now is Button and (owner_now as Button).disabled): return
-	if _games.is_visible_in_tree() and not _paths.is_empty(): _games.grab_focus()
+	if _games.is_visible_in_tree() and not _rows.is_empty(): _games.grab_focus()
 	else:
 		for child in _delete.get_parent().get_children():
 			if child is Button and not (child as Button).disabled:
 				(child as Button).grab_focus()
 				break
 
-## A row clicked opens its recording. ONE THAT CANNOT BE OPENED (MPN bug
-## pass 2026-12-04) left its row lit over the recording still shown, and
-## Delete — its question naming the shown one's date — Watch duel, Move
-## list and Export all acted on that other recording: the row of the one
-## shown is lit again.
-func _choose_game(index: int) -> void:
-	if index >= 0 and index < _paths.size() and not open_record(_paths[index]):
-		_light_current_row()
-
-## The list's lit row is the recording shown, or none (one opened from
-## elsewhere, or nothing open).
-func _light_current_row() -> void:
-	if _paths.has(current_path): _games.select(_paths.find(current_path))
-	else: _games.deselect_all()
-
+## A recording, or a match file ([method open_bundle]), opened on the
+## player; true when it could be read. A recording opened from here on is
+## a game of its own until [method _show_match] says otherwise.
 func open_record(path: String) -> bool:
-	_stop()
+	if MpnMatch.is_bundle(path) or path.get_extension().to_lower() == "zip":
+		return open_bundle(path)
 	var parsed := MpnArchive.read(path)
 	if String(parsed.get("error", "")) != "":
 		_notice.text = String(parsed.error)
 		return false
+	_match = {}
+	_whole_match = false
+	_embedded.set_match([], 0)
+	_open_document(parsed, path)
+	_embedded.open_document(document, path, 0, {"checkpoints": _checkpoints, "names": _names})
+	_embedded.take_ring()
+	return true
+
+func _open_document(parsed: Dictionary, path: String) -> void:
+	close_move_list()
 	document = parsed
 	current_path = path
 	_export.disabled = false
 	_watch.disabled = false
 	_moves.disabled = false
-	_delete.disabled = not _paths.has(path)
-	_light_current_row()
-	var headers: Dictionary = document.headers
-	_title.text = "%s  vs  %s" % [clip_name(headers["Player.P1"]), clip_name(headers["Player.P2"])]
-	_notice.text = "%s · %s\nPublic observations, not a complete rules replay. %s" % [clip_name(headers.Started),
-		clip_name(_text_or(headers.get("RulesProfile"), "Rules not specified")),
-		"Finished." if document.finished else "Incomplete / stopped: no final result recorded."]
-	_events.clear()
-	# The record folded once ([method fold_document]), each row labelled
-	# as it is reached, never longer than [constant ROW_CHARS].
-	var records: Array = document.records
-	var finished: bool = document.finished
-	var events := _events
-	var read := fold_document(records, func(i: int, state: Dictionary, names: Dictionary) -> void:
-		events.add_item("%d  %s" % [i + 1, event_label(records[i], state, headers, finished, names, ROW_CHARS)]))
+	# The record folded once ([method fold_document]), for its checkpoints
+	# and the names its handles had.
+	var read := fold_document(document.records)
 	_checkpoints = read.checkpoints
 	_names = read.names
-	_changing = true
-	_slider.max_value = maxi(0, _record_count() - 1)
-	_changing = false
 	_state = {}
-	cursor = -1
-	seek(0)
-	_play.grab_focus()
+	cursor = 0
+	_dress()
+	_light_current_row()
+
+## A MATCH FILE OPENED (campaign 2026-12-17): read whole as the untrusted
+## file it is ([method MpnMatch.read_bundle]; nothing of it is written
+## anywhere), its games on the player as a match, the first shown. A file
+## that is not one is said on the notice, and the game shown stays.
+func open_bundle(path: String) -> bool:
+	var read := MpnMatch.read_bundle(path)
+	if String(read["error"]) != "":
+		_notice.text = String(read["error"])
+		return false
+	var games: Array[Dictionary] = []
+	var first: Dictionary = (read["games"] as Array)[0]["parsed"]
+	var players := [clip_name(first.headers.get("Player.P1", "")), clip_name(first.headers.get("Player.P2", ""))]
+	var score := [0, 0]
+	var draws := 0
+	for game: Dictionary in read["games"]:
+		var parsed: Dictionary = game["parsed"]
+		var number := MpnMatch.game_number(String(game["name"]))
+		var result := _result_in(parsed)
+		var winner := ""
+		var outcome := "a draw" if result == "1/2-1/2" else "no result"
+		if result == "1-0" or result == "0-1":
+			winner = clip_name(parsed.headers.get("Player.P1" if result == "1-0" else "Player.P2", ""))
+			outcome = "%s won" % winner
+		elif result == "1/2-1/2": draws += 1
+		games.append({"document": parsed, "bytes": game["bytes"], "name": String(game["name"]),
+			"path": "", "title": "Game %d" % number, "after": _after_words(number, outcome, winner, players, score)})
+	_open_document(first, path)
+	_match = {"players": players, "score": [score[0], score[1], draws], "games": games, "paths": [], "bundle": path}
+	_whole_match = true
+	_embedded.set_match(games, 0)
+	_embedded.open_match_game(0)
+	_dress()
+	_light_current_row()
+	_embedded.take_ring()
 	return true
+
+## The player moved: the screen's record is where it is.
+func _follow(index: int) -> void:
+	cursor = index
+	_state = _embedded._state
+
+## Another game of the match opened in the player (its own button).
+func _follow_game(_at: int) -> void:
+	document = _embedded.document
+	_checkpoints = _embedded._checkpoints
+	_names = _embedded._names
+	if String(_match.get("bundle", "")) == "": current_path = _embedded.current_path
+	cursor = _embedded.cursor
+	_state = _embedded._state
+	_dress()
+	_light_current_row()
+
+func _show_info() -> void:
+	if document.is_empty(): return
+	UiChrome.explain_popup(self, "Game information", header_words(document), INFO_WIDTH)
 
 ## THE RECORD FOLDED ONCE, IN PLACE (MPN bug pass 2026-12-04). Opening
 ## folded every record with [method MpnCodec.apply_patch], a new state each
@@ -530,7 +748,12 @@ static func _event_words(record: Dictionary, state: Dictionary, headers: Diction
 			# Room left for the count: ", … +4096".
 			return "%s attacks: %s" % [player, _object_list(attackers if attackers is Array else [], state, headers, names, chars - player.length() - 24)]
 		"regenerate": return "%s regenerates" % subject
-		"damage": return "%s → %s: %s damage" % [_object_label(data.get("source", ""), state, headers, names), _object_label(data.get("target", ""), state, headers, names), _number_text(data.get("amount"))]
+		"damage":
+			# A source the record could not name (a spell gone from the chain
+			# as its damage landed) is left out: "Bob: 3 damage".
+			var hit := "%s: %s damage" % [_object_label(data.get("target", ""), state, headers, names), _number_text(data.get("amount"))]
+			var source: Variant = data.get("source", "")
+			return hit if source is String and source == "" else "%s → %s" % [_object_label(source, state, headers, names), hit]
 		"block": return "%s blocks %s" % [_object_label(data.get("blocker", ""), state, headers, names), _object_label(data.get("attacker", ""), state, headers, names)]
 		"reveal":
 			var cards: Variant = data.get("cards", [])
@@ -559,10 +782,6 @@ static func _object_label(id: Variant, state: Dictionary, headers: Dictionary, n
 	var title: Variant = row.get("name", "Object") if row is Dictionary else names.get(id, "Object")
 	return "%s [%s]" % [clip_name(title), clip_name(id)]
 
-func _show_info() -> void:
-	if document.is_empty(): return
-	UiChrome.explain_popup(self, "Game information", header_words(document), INFO_WIDTH)
-
 ## INFO, BOUNDED (MPN bug pass 2026-12-04): every header's whole JSON went
 ## into one wrapped label — up to some 31 MB of headers, a popup taller
 ## than any screen. The record's own Notation first (MPN/0.1 or 0.2), then
@@ -576,7 +795,7 @@ static func header_words(parsed: Dictionary, lines := INFO_LINES) -> String:
 	var rest := headers.size() - (1 if headers.has("Notation") else 0)
 	for key in headers:
 		if key == "Notation": continue
-		var line := "%s: %s" % [clip_name(key), clip_text(JSON.stringify(headers[key]), VALUE_CHARS)]
+		var line := "%s: %s" % [clip_name(key), clip_text(_header_value(headers[key]), VALUE_CHARS)]
 		var cost := info_lines(line)
 		# The last line kept for the count when more follow.
 		if used + cost > lines - (1 if rest > 1 else 0): break
@@ -585,6 +804,14 @@ static func header_words(parsed: Dictionary, lines := INFO_LINES) -> String:
 		rest -= 1
 	if rest > 0: out.append("… +%d more" % rest)
 	return "\n".join(out)
+
+## A header's value as its JSON, a whole number written whole: JSON's
+## numbers are read as floats, and Info said "Game: 1.0" (mpn-7,
+## campaign 2026-12-17).
+static func _header_value(value: Variant) -> String:
+	if value is float and is_finite(value) and value == floorf(value) and absf(value) < 1e15:
+		return str(int(value))
+	return JSON.stringify(value)
 
 ## The lines [param text] takes in an Info popup: broken as its label
 ## breaks them, in the body face, a little narrower than the popup's text.
@@ -600,177 +827,59 @@ static func info_lines(text: String) -> int:
 		count += maxi(1, paragraph.get_line_count())
 	return count
 
+## The record at [param index] on the player (and so here, [method _follow]).
 func seek(index: int) -> void:
 	if document.is_empty(): return
-	index = clampi(index, 0, _record_count() - 1)
-	# A step folds the one record; any other seek folds from the nearest
-	# checkpoint at or before it, or from the state shown when that is
-	# nearer ([method fold_to]). It folded from the initial observation, and
-	# a 20,000-record history took 1-2 s for each step of a drag of the seek
-	# bar (hunt 2026-10-21). No simulated actions or card catalogue needed.
-	_state = fold_to(document.records, _checkpoints, _state, cursor, index)
-	cursor = index
-	_changing = true
-	_slider.value = cursor
-	_changing = false
-	_events.select(cursor)
-	_events.ensure_current_is_visible()
-	_position.text = "%d / %d · Turn %d · %s" % [cursor + 1, _record_count(), int(_state.get("turn", 0)), clip_name(_state.get("step", "pregame")).replace("_", " ")]
-	_draw_table()
-	_details.text = event_label(document.records[cursor], _state, document.headers, document.finished, _names)
-
-## THE TABLE, BOUNDED (MPN bug pass 2026-12-04): a button a card for every
-## object, with no cap, where the graphical player refuses past [constant
-## MpnProjection.MAX_VISIBLE]. At most [constant TILES] cards a side are
-## drawn and the rest counted under them; two looks a draw, not one a card.
-func _draw_table() -> void:
-	for child in _table.get_children():
-		_table.remove_child(child)
-		child.queue_free()
-	if not _state.has("players"): return
-	var stack: Array = _state.get("stack", [])
-	if not stack.is_empty():
-		var names: Array[String] = []
-		var below := maxi(0, stack.size() - LIST_NAMES)
-		if below > 0: names.append("… +%d below" % below)
-		for item in stack.slice(below):
-			var targets: Variant = item.targets
-			names.append(clip_name(item.name) + " " + clip_name(JSON.stringify(targets.slice(0, 4)) + (" +%d" % (targets.size() - 4) if targets.size() > 4 else "")))
-		var chain := _light("Spell Chain (bottom → top)\n" + "\n".join(names), 16)
-		chain.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		_table.add_child(chain)
-	var combat: Dictionary = _state.get("combat", {})
-	var attacking := {}
-	for id in combat.get("attackers", []): attacking[id] = true
-	var blocking := {}
-	for pair in combat.get("blocks", []):
-		if not blocking.has(pair[0]): blocking[pair[0]] = []
-		blocking[pair[0]].append(pair[1])
-	var sides: Array = [[], []]
-	var counted := [0, 0]
-	for id in _state.objects:
-		var card: Dictionary = _state.objects[id]
-		var side := int(card.controller if card.zone in ["battlefield", "phased_out", "stack"] else card.owner)
-		if side != 0 and side != 1: continue
-		counted[side] += 1
-		if sides[side].size() < TILES: sides[side].append(card)
-	var compact := size.y < 700
-	for pid in [1, 0]:
-		var group := VBoxContainer.new()
-		var panel := UiChrome.panel_around(group, 10)
-		panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		_table.add_child(panel)
-		var player: Dictionary = _state.players[pid]
-		var name_value: String = document.headers["Player.P%d" % (pid + 1)]
-		var title := UiChrome.body_label("%s  ·  %d life%s" % [clip_name(name_value), int(player.life), "  ·  Active" if int(_state.get("active", -1)) == pid else ""], 21)
-		title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		group.add_child(title)
-		var mana: Array[String] = []
-		for color in ["W", "U", "B", "R", "G", "C"]:
-			var count := int(player.mana.get(color, 0))
-			if count > 0: mana.append("%s %d" % [color, count])
-		var info := UiChrome.body_label("Hand: %d cards (hidden unless revealed)   ·   Library: %d   ·   Poison: %d   ·   Mana: %s" % [int(player.hand), int(player.library), int(player.get("poison", 0)), "empty" if mana.is_empty() else " · ".join(mana)], 15)
-		info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		group.add_child(info)
-		var cards_scroll := ScrollContainer.new()
-		cards_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		cards_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-		group.add_child(cards_scroll)
-		var flow := HFlowContainer.new()
-		flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		flow.add_theme_constant_override("h_separation", 8)
-		flow.add_theme_constant_override("v_separation", 8)
-		cards_scroll.add_child(flow)
-		var style := StyleBoxFlat.new()
-		style.bg_color = Color("323b46") if pid == 0 else Color("493829")
-		style.set_border_width_all(2)
-		style.border_color = Color("c8b78e")
-		style.set_corner_radius_all(5)
-		style.content_margin_left = 8
-		style.content_margin_right = 8
-		for card: Dictionary in sides[pid]:
-			var id: String = card.id
-			var tile := Button.new()
-			tile.custom_minimum_size = Vector2(140 if compact else 150, 60 if compact else 82)
-			tile.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			var stats := "  %d/%d" % [int(card.power), int(card.toughness)] if card.creature else ""
-			var fighting := " · attacking" if attacking.has(id) else ""
-			if blocking.has(id):
-				var blocked: Array = blocking[id]
-				var shown: Array[String] = []
-				for attacker in blocked.slice(0, LIST_NAMES): shown.append(String(attacker))
-				fighting += " · blocking " + clip_list(shown, blocked.size())
-			tile.text = "%s%s\n%s · %s%s%s" % [clip_name(card.name), stats, id, card.zone,
-				" · tapped" if card.tapped else "", " · %d damage" % int(card.damage) if card.damage else ""]
-			tile.text += fighting
-			tile.tooltip_text = tile.text
-			if compact:
-				tile.text = "%s%s\n%s%s%s" % [clip_name(card.name), stats, id,
-					" · tapped" if card.tapped else "", " · %d dmg" % int(card.damage) if card.damage else ""]
-				tile.text += " · attacking" if attacking.has(id) else " · blocking" if blocking.has(id) else ""
-			tile.add_theme_font_size_override("font_size", 13 if compact else 15)
-			tile.add_theme_stylebox_override("normal", style)
-			# The row itself: rows are replaced whole, never edited.
-			tile.pressed.connect(_show_card.bind(card))
-			flow.add_child(tile)
-		if counted[pid] > sides[pid].size():
-			var more := UiChrome.body_label("… +%d more public cards, too many to draw here." % (counted[pid] - sides[pid].size()), 15)
-			more.name = "MoreCards"
-			group.add_child(more)
-		if flow.get_child_count() == 0: group.add_child(UiChrome.body_label("No public cards in this observation.", 16))
-
-func _show_card(card: Dictionary) -> void:
-	_details.text = "%s [%s] · %s%s · %d damage · %s\n%s" % [clip_name(card.name), card.id, card.zone,
-		" · tapped" if card.tapped else "", int(card.damage), clip_name(_text_or(card.get("printing"), "")),
-		clip_text(_text_or(card.get("rules_text"), "Identity is not public." if card.face_down else "Rules text not recorded."), DETAIL_CHARS * 2)]
-	if not card.counters.is_empty(): _details.text += "\nCounters: " + clip_text(JSON.stringify(card.counters), VALUE_CHARS)
+	_embedded.seek(index)
 
 func _record_count() -> int:
 	return document.get("records", []).size()
 
-func _toggle_play() -> void:
-	if document.is_empty(): return
-	if not _timer.is_stopped():
-		_stop()
-		return
-	if cursor == _record_count() - 1: seek(0)
-	_play.text = "Pause"
-	_timer.start()
-
-func _stop() -> void:
-	if _timer != null: _timer.stop()
-	if _play != null: _play.text = "Play"
-
 func _open_picker() -> void:
-	_stop()
+	_embedded.stop()
 	# The list read again first: a file brought in on the web is a copy in
 	# the folder, listed and lit like the others.
 	MpnFiles.choose(self, func(path: String) -> bool:
 		refresh()
 		return open_record(path))
 
+## Export… a recording; Export match… the match chosen as one file — a
+## match file chosen is saved as it is.
 func _export_picker() -> void:
 	if document.is_empty(): return
-	_stop()
-	MpnFiles.export_bytes(self, FileAccess.get_file_as_bytes(current_path), current_path.get_file())
+	_embedded.stop()
+	if _whole_match and String(_match.get("bundle", "")) != "":
+		var bundle := String(_match["bundle"])
+		MpnFiles.export_bytes(self, FileAccess.get_file_as_bytes(bundle), bundle.get_file())
+	elif _whole_match:
+		var paths: Array[String] = []
+		paths.assign(_match["paths"])
+		MpnFiles.export_match(self, paths)
+	else: MpnFiles.export_bytes(self, FileAccess.get_file_as_bytes(current_path), current_path.get_file())
 
+## WATCH DUEL / WATCH MATCH: the player full screen, at the game and the
+## record shown; back here at the game and the record it left.
 ## THE RING GOES WITH THE DUEL AND COMES BACK (bug campaign 2026-12-02):
-## hiding this screen took the ring off Watch duel and the player took
-## none, so a pad's D-pad and A did nothing while watching, and nothing
-## again back here. The player's Play has it while watching — shown as
-## Watch's was, hidden after a click — and Watch duel has it again after.
+## the full-screen player's Play has it while watching — shown as Watch's
+## was, hidden after a click — and Watch has it again after.
 func watch_duel() -> void:
 	if document.is_empty() or is_instance_valid(_player): return
-	_stop()
+	_embedded.stop()
 	var holder := get_viewport().gui_get_focus_owner()
 	var hidden := holder == null or not holder.has_focus(true)
 	_player = MpnPlayer.new()
 	get_parent().add_child(_player)
-	_player.open_document(document, current_path, cursor, {"checkpoints": _checkpoints, "names": _names})
+	if not _match.is_empty():
+		_player.set_match(_match["games"], _embedded.match_index)
+	_player.open_document(document, _embedded.current_path, _embedded.cursor, {"checkpoints": _checkpoints, "names": _names})
+	_player.current_bytes = _embedded.current_bytes
+	_player.current_name = _embedded.current_name
 	_player.closed.connect(func(index: int) -> void:
 		var now := get_viewport().gui_get_focus_owner() if is_inside_tree() else null
 		var ring_hidden := now == null or not now.has_focus(true)
 		show()
+		if is_instance_valid(_player) and _player.match_index != _embedded.match_index and _player.match_index >= 0:
+			_embedded.open_match_game(_player.match_index)
 		seek(index)
 		_player = null
 		if _watch.is_visible_in_tree():
@@ -786,7 +895,7 @@ func watch_duel() -> void:
 func show_move_list() -> Control:
 	if document.is_empty():
 		return null
-	_stop()
+	_embedded.stop()
 	close_move_list()
 	# Read once, kept: Copy and Save text give the game shown, whatever the
 	# screen under the list does meanwhile.
@@ -872,7 +981,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	# reaches every node's _unhandled_input before any _unhandled_key_input,
 	# so Options under the viewer read Escape first and went to the title,
 	# the viewer with it. Escape, a pad's B, a headset's or a handheld's
-	# back: the move list closed, else the popup over the viewer, else Back.
+	# back: the move list closed, else the popup over the viewer, else the
+	# card or pile looked at on the player, else Back.
 	if not is_visible_in_tree() or not event.is_action_pressed("ui_cancel"):
 		return
 	if is_instance_valid(_move_list):
@@ -886,6 +996,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				UiChrome.dismiss_popup(popup)
 			else:
 				popup.queue_free()
+		elif _embedded._table.inspection_open():
+			_embedded._table.dismiss_inspection()
 		elif overlay:
 			queue_free()
 		else:
@@ -925,19 +1037,10 @@ static func _bb(text: Variant) -> String:
 func _exit_tree() -> void:
 	if is_instance_valid(_player): _player.queue_free()
 
+## Left, Right, Home, End, Space, − and + are the player's ([method
+## MpnPlayer._unhandled_key_input]); here only the move list's Escape.
 func _unhandled_key_input(event: InputEvent) -> void:
-	if not is_visible_in_tree(): return
-	if is_instance_valid(_move_list):
-		if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
-			close_move_list()
-			get_viewport().set_input_as_handled()
-		return
-	if event is InputEventKey and event.pressed and not event.echo:
-		match event.keycode:
-			KEY_LEFT: seek(cursor - 1)
-			KEY_RIGHT: seek(cursor + 1)
-			KEY_HOME: seek(0)
-			KEY_END: seek(_record_count() - 1)
-			KEY_SPACE: _toggle_play()
-			_: return
+	if not is_visible_in_tree() or not is_instance_valid(_move_list): return
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+		close_move_list()
 		get_viewport().set_input_as_handled()

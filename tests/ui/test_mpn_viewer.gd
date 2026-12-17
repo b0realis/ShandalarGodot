@@ -109,10 +109,14 @@ func test_optional_fields_from_another_writer_cannot_crash_either_view() -> void
 	add_child_autofree(screen)
 	assert_true(screen.open_record(path))
 	assert_true(screen._notice.text.contains("Rules not specified"))
-	screen._show_card(screen._state.objects.values()[0])
-	assert_true(screen._details.text.contains("Rules text not recorded"))
+	# Past Games is the game-like player (campaign 2026-12-17): a card
+	# looked at fills the Showcase, the record's words are the player's.
+	var table := screen._embedded._table
+	var handle: String = screen._state.objects.keys()[0]
+	table._on_card_clicked(table.projection.find_instance(table.projection.local_id(handle)))
+	assert_true(table._card_preview._shown.data.oracle_text.contains("Rules text not recorded"))
 	screen.seek(1)
-	assert_true(screen._details.text.contains("Unknown player draws ?"))
+	assert_true(screen._embedded._caption.text.contains("Unknown player draws ?"))
 	screen.watch_duel()
 	assert_eq(screen._player.cursor, 1)
 	screen._player.close_player()

@@ -19,11 +19,15 @@ func test_the_replay_table_hides_the_dont_auto_tap_button() -> void:
 	assert_eq(NoAutoTapMark.shown(), before, "and the player's switch is as it was")
 
 
-func test_no_strip_button_stands_on_a_replays_table() -> void:
+## The Log button excepted (campaign 2026-12-17, the owner's pick): it
+## opens the duel's log window over the replay, a way of looking that
+## writes nothing.
+func test_no_strip_button_but_the_log_stands_on_a_replays_table() -> void:
 	var table: MpnDuelTable = MpnDuelTable.new()
 	add_child_autofree(table)
 	await get_tree().process_frame
-	for button: Control in [table._arrange_button, table._expand_button, table._log_button,
+	for button: Control in [table._arrange_button, table._expand_button,
 			table._screen_options_button, table._no_auto_tap_button, table._effect_cards_button]:
 		if button != null:
 			assert_false(button.visible, "%s is hidden in a replay" % button.name)
+	assert_true(table._log_button.visible, "the duel's Log button")

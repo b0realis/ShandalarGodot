@@ -201,7 +201,7 @@ func test_the_newest_recording_is_open_and_selected_and_the_ring_comes_back() ->
 	var viewer: PastGamesScreen = options.open_past_games(FOLDER)
 	assert_eq(viewer.current_path, _paths[0], "the list's top row, the newest, is open")
 	assert_true(viewer._games.is_selected(0), "and selected in the list")
-	assert_true(viewer._play.has_focus(), "the ring on Play")
+	assert_true(viewer._embedded._play.has_focus(), "the ring on Play (the player's, campaign 2026-12-17)")
 	# Open MPN… keeps the file box for a file kept elsewhere.
 	viewer._open_picker()
 	var picker: FileDialog = null

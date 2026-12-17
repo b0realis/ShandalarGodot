@@ -16,7 +16,7 @@ func _init() -> void:
 
 static func refusal(state: Dictionary) -> String:
 	if state.get("objects", {}).size() > MAX_VISIBLE or state.get("stack", []).size() > MAX_VISIBLE:
-		return "This observation is too large for the graphical table. Use the history view."
+		return "This observation is too large for the graphical table. Read it in the Move list."
 	return ""
 
 func local_id(handle: String) -> int:

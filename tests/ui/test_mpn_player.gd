@@ -121,7 +121,11 @@ func test_duel_action_controls_are_disconnected_and_inputs_cannot_play() -> void
 	assert_false(table.game.game_over)
 	assert_eq(player.cursor, 0)
 	assert_true(table._ais.is_empty())
-	assert_false(table._situation_bar.visible)
+	# The Situation Bar stands (campaign 2026-12-17: it says the step), with
+	# nothing on it to answer.
+	assert_true(table._situation_bar.visible)
+	for button in [table._pass_button, table._cancel_button, table._skip_button]:
+		assert_false(button.visible)
 	await get_tree().process_frame
 
 func test_inspection_is_cleared_when_rewinding_or_a_public_card_disappears() -> void:
@@ -214,11 +218,14 @@ func test_table_and_hand_labels_fit_above_toolbar_and_piles_are_read_only() -> v
 	await get_tree().process_frame
 	await get_tree().process_frame
 	var table := player._table
-	assert_lte(table.get_global_rect().end.y, player._caption.global_position.y)
+	assert_lte(table.get_global_rect().end.y, player._slider.global_position.y)
+	# The hands are the duel's hand windows (campaign 2026-12-17), each in
+	# its own half of the board.
 	var board := table._board_area()
-	assert_true(board.encloses(table._hand_badges[0].get_global_rect()))
-	assert_true(board.encloses(table._hand_badges[1].get_global_rect()))
-	assert_gte(table._hand_badges[0].global_position.y, board.position.y + board.size.y * 0.5)
+	assert_true(board.encloses(table._hand_rows[1].get_global_rect()))
+	assert_true(board.encloses(table._hand_rows[0].get_global_rect()))
+	assert_gte(table._hand_rows[1].global_position.y, board.position.y + board.size.y * 0.5)
+	assert_lt(table._hand_rows[0].global_position.y, board.position.y + board.size.y * 0.5)
 	table._on_grave_pile_clicked(0)
 	assert_true(table.inspection_open())
 	assert_eq(table._grave_view.get_global_transform().get_scale(), Vector2.ONE)

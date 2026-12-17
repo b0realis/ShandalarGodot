@@ -111,13 +111,18 @@ func test_a_hostile_newest_record_opens_quickly_with_cut_labels() -> void:
 	assert_eq(screen.current_path, path)
 	assert_lt(took, 8000, "opened in %d ms" % took)
 	assert_lte(screen._title.text.length(), 2 * PastGamesScreen.NAME_CHARS + 8, "the title's names are cut")
-	for i in screen._events.item_count:
-		assert_lte(screen._events.get_item_text(i).length(), PastGamesScreen.ROW_CHARS + 8, "row %d" % i)
+	# Past Games is the game-like player (campaign 2026-12-17): the record's
+	# words are its Situation Bar's, its log's lines a row's length.
+	var embedded := screen._embedded
+	embedded.set_log(true)
+	for line in embedded._table._duel_log.text().split("\n"):
+		assert_lte(line.length(), PastGamesScreen.ROW_CHARS + 8, "a log line")
 	screen.seek(50)
-	assert_lte(screen._details.text.length(), PastGamesScreen.DETAIL_CHARS)
-	assert_string_contains(screen._details.text, "…")
-	assert_string_contains(screen._details.text, "attacks: ")
-	assert_true(screen._details.text.contains(", … +"), "the rest of the list is counted")
+	var said := embedded._table._prompt_label.text
+	assert_lte(said.length(), PastGamesScreen.DETAIL_CHARS)
+	assert_string_contains(said, "…")
+	assert_string_contains(said, "attacks: ")
+	assert_true(said.contains(", … +"), "the rest of the list is counted")
 	screen.watch_duel()
 	var player := screen._player
 	assert_not_null(player)
@@ -130,7 +135,10 @@ func test_a_hostile_newest_record_opens_quickly_with_cut_labels() -> void:
 	await get_tree().process_frame
 
 
-func test_the_table_draws_a_capped_number_of_cards_and_counts_the_rest() -> void:
+## Past Games is the game-like player (campaign 2026-12-17): its text
+## tiles, drawn to a cap, are gone; a table past the player's own cap is
+## refused and said so, in Past Games as in Watch duel.
+func test_a_table_too_large_to_draw_is_refused_and_said_so() -> void:
 	var objects: Array = []
 	for i in 600:
 		objects.append(_row(i + 1, "Grizzly Bears", 0))
@@ -138,12 +146,10 @@ func test_the_table_draws_a_capped_number_of_cards_and_counts_the_rest() -> void
 	var path := _write("crowd.mpn", _text([["state", _first(objects)]]))
 	var screen := _screen()
 	assert_true(screen.open_record(path))
-	var tiles := screen._table.find_children("*", "Button", true, false)
-	assert_eq(tiles.size(), PastGamesScreen.TILES + 1, "the cap on one side, the other's one card")
-	var more := screen._table.find_child("MoreCards", true, false) as Label
-	assert_not_null(more, "the cards not drawn are counted")
-	assert_string_contains(more.text, "+%d more" % (600 - PastGamesScreen.TILES))
-	assert_lte(PastGamesScreen.TILES, MpnProjection.MAX_VISIBLE)
+	var player := screen._embedded
+	assert_false(player._table.visible, "no table of 601 cards")
+	assert_true(player._caption.visible)
+	assert_eq(player._caption.text, MpnProjection.refusal(screen._state))
 	await get_tree().process_frame
 
 
@@ -284,9 +290,9 @@ func test_a_handle_gone_from_the_state_is_named_from_its_history() -> void:
 		["state", {"removed": ["o3"]}], ["die", {"object": "o3"}]]))
 	var screen := _screen()
 	assert_true(screen.open_record(path))
-	assert_eq(screen._events.get_item_text(2), "3  Grizzly Bears [o3] dies")
 	screen.seek(2)
-	assert_eq(screen._details.text, "Grizzly Bears [o3] dies")
+	assert_eq(screen._embedded._caption.text, "Grizzly Bears [o3] dies")
+	assert_eq(screen._embedded._table._prompt_label.text, "Grizzly Bears dies")
 	screen.watch_duel()
 	assert_eq(screen._player._caption.text, "Grizzly Bears [o3] dies")
 	screen._player.close_player()

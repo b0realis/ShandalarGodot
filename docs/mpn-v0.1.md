@@ -20,18 +20,29 @@ At the end of a duel, choose **Export MPN** on the left of the
 win/loss popup's bottom row and save the `.mpn` file. **OK** is on the right and
 remains the main action. **Options → View past-played games** opens the
 history viewer on your newest recording; **Open MPN…** there opens a file kept
-elsewhere, and Escape (or B) closes the viewer back to Options. The viewer offers
-previous/next, first/last, a seek bar and automatic playback. Click a public
-card tile for its recorded rules text; **Info** shows the metadata. No card
-pack, card-art download or simulation is required to read an archive.
+elsewhere, and Escape (or B) closes the viewer back to Options. The viewer
+lists your recordings on the left and shows the chosen game on the familiar
+duel table on the right, with your installed skin and card art. Click a card
+for its recorded rules text in the Showcase; **Info** shows the metadata. No
+card pack, card-art download or simulation is required to read an archive.
 
-Choose **Watch duel** to see the recording on the familiar duel table, with
-your installed skin and card art. It shows recorded life, mana, public cards,
-tapped states, counters, damage, the spell chain and recorded block/target
-arrows. Hidden hands remain counts; their public cards can be inspected.
-There are previous/next-turn buttons, playback speed and a seek bar. Left/
-Right step, Space plays/pauses, Home/End jump, and **History** or Escape
-returns to the same point in the text view. Inspecting a pile pauses progress.
+The table shows recorded life, mana, public cards, tapped states, counters,
+damage, the spell chain and recorded block/target arrows, and it looks like
+the duel: each hand is the duel's hand window ("Bob (4)"), with any card the
+record shows in it face up beneath; the Situation Bar names the step or what
+happened; the Showcase shows the card that acted. While it plays, a cast card
+flies to the spell chain, a land to its place and a dying creature to its
+graveyard, the card that acted glows, damage floats over what it hit and a
+life total that changed flashes. During an attack the 1997 Combat window
+shows the attackers and blockers (read-only), with the Combat Bar in place of
+the Phase Bar. The duel's log opens with its Log button or the L key.
+Choose **Watch duel** to watch the same table full screen. There are
+previous/next-turn buttons, a seek bar and a speed box from .25× to 8× (the
+− and + keys slow down and speed up; the game remembers the speed). **By
+event**, on unless you turn it off, keeps a cast or combat damage on the
+table longer than a tap. Left/Right step, Space plays/pauses, Home/End jump,
+and **History** or Escape returns to Past Games at the same point.
+Inspecting a pile pauses progress.
 
 Choose **Move list** to read the game as a move list, as chess games are
 read: each turn under its player, one action a line under its phase (untap,
@@ -45,8 +56,8 @@ stays MPN: the move list is read from it, word for word as
 
 This is a read-only reconstruction, **not a playable resumed duel**. Detailed
 damage assignment, prevention shields, choices, effects and timing that were
-not recorded are omitted. Combat participants stay on the battlefield; the
-viewer does not invent a live combat decision window. Artwork and printed
+not recorded are omitted. The Combat window shows only the recorded
+attackers and blocks; it asks nothing. Artwork and printed
 mana costs may come from your current local catalogue, but recorded public
 state and rules text take precedence. Missing art/cards still have text.
 Unknown information is not filled in from a later observation.
@@ -57,8 +68,11 @@ another folder. Each duel has its own file; games in a local best-of match
 (and in a Gauntlet round) share a `Match` identifier and have separate `Game`
 numbers.
 
-**A whole match in one file.** Past Games gathers a match's games together
-and can export them as one **match file**: an ordinary `.zip` named for the
+**A whole match.** Past Games lists a match as one row ("Alice vs Bob ·
+match 2–1") with its games beneath it. With the match row chosen, **Watch
+match** plays the games one after another, with a card between them ("Game 1
+to Alice · 1–0") and Game 1 2 3 buttons to jump between them, and **Export
+match…** saves the whole match as one **match file**: an ordinary `.zip` named for the
 day and the players (`2026-12-17-Alice vs Bob.zip`) that holds each game's
 record unchanged (`game-1.mpn`, `game-2.mpn`, …) and `match.txt`, every
 game's move list with the score at the top. Any zip tool opens it, and each

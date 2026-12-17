@@ -4311,14 +4311,46 @@ Each fix in full: `docs/whole-project-review-2026-10-21.md`.
 - `game/records/mpn_download.gd`: bounded, checked LAN chunk assembly.
 - `game/records/mpn_files.gd`: View/Cancel and export dialogs, local Web
   import/download, shared by Options, results and the viewer.
-- `game/records/past_games.gd/.tscn`: read-only table/history viewer with
-  stepping, seeking, playback, recorded card details and metadata.
+- `game/records/past_games.gd/.tscn`: the history viewer — since
+  2026-12-17 the list on the left (a match as one row over its games:
+  `match_words`, `game_words`, `lone_words`, `match_games`, from
+  `MpnMatch.group`; kept match files listed and deletable; Open MPN… opens a
+  bundle through `MpnMatch.read_bundle`) and an embedded `MpnPlayer` on the
+  right (the owner's pick D2; the text tiles, event list and Play are gone);
+  Watch duel / Watch match open it full screen and come back to the same
+  game and record; Export match…; Delete on a match row removes its games;
+  Info, Move list, metadata (`header_words`: a whole number reads whole).
 - `game/records/mpn_projection.gd`: detached public display values for duel
   widgets, with bounded visible objects and no rules simulation.
 - `game/records/mpn_duel_table.gd`: the duel's graphical furniture in a
-  read-only mode; unknown effects and detailed combat choices are omitted.
-- `game/records/mpn_player.gd`: graphical MPN playback, speed/turn/step
-  navigation, bounded seek checkpoints and return to the history viewer.
+  read-only mode, looking like the game (2026-12-17, the owner's picks A3 and
+  C1): the duel's hand windows with publicly shown cards (`_seat_hand_bars`,
+  `_hand_shown`), the Situation Bar (`say`), the Showcase of the card that
+  acted (`showcase`, `display_card`), the read-only 1997 Combat window and
+  Combat Bar (`_fit_combat_window`), the duel's log as a toggle (`open_log`,
+  `append_log`, `close_log`), the seats' recorded names; windows dragged
+  without saving their place (`_keep_place_unsaved`); the lower land row kept
+  above the strip at any embedded scale (`_keep_lands_under_the_bar`); the
+  places the cues fly between (`card_rects`, `hand_rect`, `life_rect`,
+  `library_rect`, `graveyard_rect`, `flash_life`).
+- `game/records/mpn_event_show.gd` (2026-12-17): `MpnEventShow`, what
+  happened shown on the replay's table from the record alone (the owner's
+  pick B1): a cast flies to the chain, a land to its place, a card that died
+  to its graveyard, a draw to the hand; the acting card glows; damage floats
+  over what took it; a life total flashes (`show_record`, `_state_cues`,
+  `_fly`, `_glow`, `_float`); a step too short for a flight gets the glow.
+- `game/records/mpn_player.gd`: graphical MPN playback, turn/step
+  navigation, bounded seek checkpoints and return to the history viewer;
+  since 2026-12-17 six speeds .25×–8× (`SPEEDS`, `set_speed`,
+  `change_speed`, − and +, remembered as `mpn_replay_speed`), By event
+  pacing (`step_seconds`, on by default), the Situation Bar's words
+  (`bar_words`), the log's lines (`log_line`, `set_log`, `toggle_log`), a
+  whole match (`set_match`, `open_match_game`, the card between games
+  `show_between`), and `embedded` inside Past Games.
+- Tests (2026-12-17): `tests/ui/test_c1217m_mshow_fixes.gd`,
+  `test_c1217m_mshow_table.gd` (the hand windows, the Combat window, the
+  embedded table above its strip at three window sizes),
+  `test_c1217m_mshow_speed.gd`, `test_c1217m_mshow_match.gd`.
 - `engine/records/mpn_move_list.gd` (2026-10-24): `MpnMoveList`, a record
   read as a move list for people (`text`, `read_game`, `LEGEND`, `MARKS`,
   `HIDDEN`, `tags_of`, `counted`) — each turn under its player, one action a
