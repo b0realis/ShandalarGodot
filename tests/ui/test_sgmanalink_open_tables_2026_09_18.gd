@@ -286,8 +286,8 @@ func test_protocol_21_carries_the_deck_rule_and_refuses_the_old_host_shape() -> 
 	# register, burn and coin events and nine sound cues. 39 (2026-12-15,
 	# the follow-up round): a card row's optional `look`, the name of a
 	# face-down permanent in its controller's own view.
-	assert_eq(SgProtocol.VERSION, 40)
-	assert_eq(SgProtocol.SUBPROTOCOL, "sgmanalink-local-v40")
+	assert_eq(SgProtocol.VERSION, 41)
+	assert_eq(SgProtocol.SUBPROTOCOL, "sgmanalink-local-v41")
 	assert_eq(SgLanDiscovery.MAX_PACKET, 16384, "room for the certificate inside an open advert")
 	var message := func(action: Dictionary) -> Dictionary:
 		return {"v": SgProtocol.VERSION, "type": "command", "seq": 1, "room": "", "revision": 0, "action": action}

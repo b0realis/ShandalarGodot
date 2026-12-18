@@ -47,6 +47,11 @@ const OVERLAP := 17.0
 ## implied a second card size that no longer exists, which is exactly the
 ## confusion this pass was opened to remove.
 const COMPACT_FACE_HEIGHT := MiniCard.SIZE.y
+## THE ROW'S PITCH in this pile: [constant OVERLAP], or taller for a finger
+## on the upright table's hand window (campaign 2026-12-18, [method
+## StackHand.set_row_pitch]) — a covered card then shows its title bar and
+## the top of its picture. Set before the pile is populated.
+var row_pitch := OVERLAP
 
 ## The footprint a TURNED card occupies: [constant MiniCard.SIZE] with its
 ## axes swapped, and not one pixel of slack. `MiniCard.TURN_HOLDER_SIZE`
@@ -164,7 +169,7 @@ func populate(cards: Array, hidden: bool, click_cb: Callable,
 		rows.append(holder)
 		faces.append(face)
 		turned.append(not strips and face != null and face.wants_rotation())
-	var boxes := layout_boxes(turned, strips)
+	var boxes := layout_boxes(turned, strips, row_pitch)
 	var span := boxes[0]
 	for i in rows.size():
 		var holder := rows[i]
@@ -229,24 +234,24 @@ func populate(cards: Array, hidden: bool, click_cb: Callable,
 ##
 ## [param strips] is the hidden/collapsed pile, which is a list of 17px
 ## bands and nothing else — see [method populate].
-static func layout_boxes(turned: Array, strips := false) -> Array[Rect2]:
+static func layout_boxes(turned: Array, strips := false, pitch := OVERLAP) -> Array[Rect2]:
 	var boxes: Array[Rect2] = []
 	if turned.is_empty():
 		return boxes
 	var here := Vector2.ZERO
 	for i in turned.size():
-		var box := _box_size(turned[i], strips)
+		var box := _box_size(turned[i], strips, pitch)
 		boxes.append(Rect2(here, box))
 		if i == turned.size() - 1:
 			break
-		var next := _box_size(turned[i + 1], strips)
+		var next := _box_size(turned[i + 1], strips, pitch)
 		if turned[i] and not strips:
 			# Title edge on the RIGHT: step LEFT, sharing the centre line.
-			here = Vector2(here.x + box.x - OVERLAP - next.x,
+			here = Vector2(here.x + box.x - pitch - next.x,
 				here.y + (box.y - next.y) / 2.0)
 		else:
 			# Title edge on TOP: step DOWN, sharing the centre line.
-			here = Vector2(here.x + (box.x - next.x) / 2.0, here.y + OVERLAP)
+			here = Vector2(here.x + (box.x - next.x) / 2.0, here.y + pitch)
 	# The leftward steps run negative; slide the whole cascade back so the
 	# pile's own rectangle starts at its top-left corner like any other.
 	var origin := boxes[0].position
@@ -259,9 +264,9 @@ static func layout_boxes(turned: Array, strips := false) -> Array[Rect2]:
 	return boxes
 
 
-static func _box_size(is_turned: bool, strips: bool) -> Vector2:
+static func _box_size(is_turned: bool, strips: bool, pitch := OVERLAP) -> Vector2:
 	if strips:
-		return Vector2(WIDTH, OVERLAP)
+		return Vector2(WIDTH, pitch)
 	return TURNED_SIZE if is_turned else MiniCard.SIZE
 
 
@@ -276,8 +281,8 @@ func pile_height(count: int, hidden := false) -> float:
 	if count == 0:
 		return 0.0
 	if hidden or collapsed:
-		return count * OVERLAP
-	return (count - 1) * OVERLAP + COMPACT_FACE_HEIGHT
+		return count * row_pitch
+	return (count - 1) * row_pitch + COMPACT_FACE_HEIGHT
 
 
 ## Does a card in this pile show the "you may act on this" ring as well as
@@ -435,7 +440,7 @@ func _turn_rows(key: Array) -> void:
 	var turned: Array = []
 	for shape in key[key.size() - 1]:
 		turned.append(shape is Array and bool(shape[0]))
-	var boxes := layout_boxes(turned, _hidden or collapsed)
+	var boxes := layout_boxes(turned, _hidden or collapsed, row_pitch)
 	var span := boxes[0]
 	var at := 0
 	for child in get_children():
@@ -551,7 +556,7 @@ func _keep_listed_rows(was: Array, key: Array, highlights: Array) -> bool:
 		var face := _face_in(order[at])
 		faces.append(face)
 		turned.append(not strips and face != null and face.wants_rotation())
-	var boxes := layout_boxes(turned, strips)
+	var boxes := layout_boxes(turned, strips, row_pitch)
 	var span := boxes[0]
 	for i in order.size():
 		var holder: Button = order[i]

@@ -1448,7 +1448,7 @@ func _command(sid: int, action: Dictionary, revision: int) -> String:
 	# a fresher table could make wrong. And a command a mark alone made
 	# stale is not stale either ([method _marks_alone_since]).
 	if not room.is_empty() and revision != int(room.revision) and op != "concede" \
-		and op != "mana_mark" and not (op == "leave" and finished) \
+		and op != "mana_mark" and op != "payments_by_hand" and not (op == "leave" and finished) \
 		and not _marks_alone_since(room, revision):
 		return "The room changed. Please try again."
 	if op == "host":
@@ -1553,7 +1553,9 @@ func _command(sid: int, action: Dictionary, revision: int) -> String:
 	var error: String = room.match.act(seat, action)
 	# A refused cast may still change its private target-count/payment draft;
 	# multi-step payments can also change rules state before a later refusal.
-	if op == "mana_mark" and generation == room.match.state_generation \
+	# A seat's Choose mana by hand switch (protocol 41) moves the room on the
+	# same way: a preference, never a move.
+	if (op == "mana_mark" or op == "payments_by_hand") and generation == room.match.state_generation \
 			and draft == room.match.actions.draft:
 		# A mark moves the room on as a mark (campaign 2026-12-01,
 		# [method _mark_bump]): never a move the other seat's command can

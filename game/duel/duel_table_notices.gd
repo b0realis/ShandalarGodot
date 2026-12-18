@@ -194,7 +194,9 @@ func territory_room(seat: int) -> Rect2:
 	var bar_top := seam
 	var bar_bottom := seam
 	var bar: Control = screen._situation_bar
-	if bar != null:
+	# Upright the bar is at the foot, under the hand, not on the seam
+	# ([UprightTable], campaign 2026-12-18): each territory is whole.
+	if bar != null and not screen.upright_on():
 		bar_top = minf(seam, bar.global_position.y)
 		bar_bottom = maxf(seam, bar.global_position.y + bar.size.y * bar.scale.y)
 	if seat == int(screen._human_seat()):

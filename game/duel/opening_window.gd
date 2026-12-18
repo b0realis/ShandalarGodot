@@ -241,6 +241,13 @@ func _init() -> void:
 func replace_antes(content: Control) -> void:
 	for child in _ante_row.get_children(): child.hide()
 	_ante_row.add_child(content)
+	_replaced = content
+	_replaced_width = content.custom_minimum_size.x
+	if _upright:
+		fit_shape()
+		# Once more when the page is filled in (it is built after it takes
+		# the antes' place): only then is its width known (hupright-7).
+		fit_shape.call_deferred()
 
 
 ## Fill the two ante slots from [param viewer]'s point of view — the seat
@@ -305,13 +312,13 @@ func _render_hand() -> void:
 		_hand.present(_hand_shown, true, _hand_revealed, _examine,
 			func(_inst: CardInstance): pass,
 			func(_inst: CardInstance): return MiniCard.Highlight.NONE)
-		_hand.position = (HAND_CENTRE - _hand.size / 2.0).round()
+		_place_hand()
 		return
 	_hand.populate(_hand_shown, false,
 		func(_inst: CardInstance) -> void: pass,
 		func(_inst: CardInstance) -> int: return MiniCard.Highlight.NONE)
 	# Re-centred on every call: the stack is as tall as its cards.
-	_hand.position = (HAND_CENTRE - _hand.size / 2.0).round()
+	_place_hand()
 
 
 func _toggle_private_hand() -> void:
@@ -384,7 +391,7 @@ func set_answers(answers: Array) -> void:
 	for entry in answers:
 		var answer: int = entry["answer"]
 		var btn := _dialog.add_button(entry["label"])
-		btn.custom_minimum_size = BUTTON_SIZE
+		btn.custom_minimum_size = _button_size(answers.size())
 		btn.disabled = bool(entry.get("disabled", false))
 		btn.set_meta("answer", answer)
 		btn.pressed.connect(func() -> void:
@@ -498,3 +505,188 @@ func press(label: String) -> bool:
 			btn.pressed.emit()
 			return true
 	return false
+
+
+# --- the upright table (campaign 2026-12-18, oport) ---
+## UPRIGHT ([UprightTable], layout B): the window is as wide as the upright
+## canvas less a margin, the two cards stand side by side at the size that
+## width allows (five sixths of full size on a 16:9 phone, two thirds on a
+## taller one — larger on the screen than a desk's full size), the hand
+## window under them, and the answers along the foot a finger tall. Turned
+## sideways again it is the window it always was.
+const UPRIGHT_MARGIN := 8.0
+const UPRIGHT_BUTTON_H := 44.0
+
+var _upright := false
+## The cards' holders while upright: a card drawn smaller keeps a box of
+## the size it is drawn at.
+var _card_holders: Array[Control] = []
+## The rows the hand window takes under the cards while upright.
+var _hand_room: Control = null
+## A page that stands in the antes' place ([method replace_antes]) and the
+## width it asked for.
+var _replaced: Control = null
+var _replaced_width := 0.0
+## The cards' scale while upright.
+var _card_scale := 1.0
+
+
+func _ready() -> void:
+	get_viewport().size_changed.connect(fit_shape)
+	fit_shape()
+
+
+## Is the window laid out for the upright table?
+func is_upright() -> bool:
+	return _upright
+
+
+## Lay the window out for the canvas it stands on: upright while the
+## window's canvas is the upright table's ([UprightMode]), as ever when not.
+func fit_shape() -> void:
+	if not is_inside_tree():
+		return
+	if UprightMode.is_upright_canvas(get_window()):
+		_lay_upright(get_viewport_rect().size)
+	elif _upright:
+		_lay_sideways()
+
+
+func _button_size(count: int) -> Vector2:
+	if not _upright:
+		return BUTTON_SIZE
+	var inner := _dialog.size.x - 2.0 * OriginalDialog.MARGIN
+	var gap := 12.0 * maxf(count - 1, 0)
+	return Vector2(minf(BUTTON_SIZE.x, floorf((inner - gap) / maxf(count, 1))), UPRIGHT_BUTTON_H)
+
+
+## The head's height: its own, or a folded lead's or status's.
+func _head_height() -> float:
+	var head_h := HEAD_HEIGHT
+	for words in [_lead, _status]:
+		var label := words as Label
+		# Only a line laid out at its width knows its height.
+		if label.size.x >= 100.0:
+			head_h = maxf(head_h, minf(label.get_combined_minimum_size().y, 2.0 * HEAD_HEIGHT))
+	return head_h
+
+
+## The height the antes' row takes upright: a caption and a card, or the
+## page that stands in their place.
+func _ante_height() -> float:
+	var ante_h := CAPTION_HEIGHT + CAPTION_GAP + CardPreview.SIZE.y * _card_scale
+	if _replaced != null:
+		ante_h = maxf(ante_h, _replaced.get_combined_minimum_size().y)
+	return ante_h
+
+
+func _lay_upright(canvas: Vector2) -> void:
+	_upright = true
+	var w := minf(canvas.x - 2.0 * UPRIGHT_MARGIN, SIZE.x)
+	var inner := w - 2.0 * OriginalDialog.MARGIN
+	_card_scale = clampf((inner - CARD_GAP) / (2.0 * CardPreview.SIZE.x), 0.3, 1.0)
+	for i in _cards.size():
+		var card := _cards[i]
+		var holder: Control = _card_holders[i] if i < _card_holders.size() else null
+		if holder == null:
+			holder = Control.new()
+			holder.name = "CardHolder%d" % i
+			holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			holder.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			var column := card.get_parent()
+			column.add_child(holder)
+			column.move_child(holder, card.get_index())
+			column.remove_child(card)
+			holder.add_child(card)
+			_card_holders.append(holder)
+		holder.custom_minimum_size = CardPreview.SIZE * _card_scale
+		card.position = Vector2.ZERO
+		card.scale = Vector2(_card_scale, _card_scale)
+		_captions[i].custom_minimum_size.x = CardPreview.SIZE.x * _card_scale
+	if _replaced != null:
+		_replaced.custom_minimum_size.x = inner
+		_fold_grids(inner)
+	_ante_row.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	if _hand_room == null:
+		_hand_room = Control.new()
+		_hand_room.name = "HandRoom"
+		_hand_room.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_dialog.body().add_child(_hand_room)
+	var hand_h := _hand.size.y if _hand != null else 0.0
+	_hand_room.custom_minimum_size.y = hand_h
+	var h := 2.0 * OriginalDialog.MARGIN + _head_height() + 2.0 * BODY_SEPARATION + _ante_height() \
+		+ hand_h + COLUMN_SEPARATION + UPRIGHT_BUTTON_H + 12.0
+	h = minf(h, canvas.y - 2.0 * UPRIGHT_MARGIN)
+	_dialog.size = Vector2(w, h)
+	_dialog.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_KEEP_SIZE)
+	for btn in _buttons:
+		btn.custom_minimum_size = _button_size(_buttons.size())
+	_place_hand()
+
+
+## A PAGE IN THE ANTES' PLACE NO WIDER THAN THE WINDOW UPRIGHT (the bug
+## campaign of 2026-12-18, hupright-7): a LAN seat's match panel sets its
+## rules two to a row, unwrapped, and on a tall phone's 480-unit canvas
+## that ran past the window's right edge. Upright, while the page is wider
+## than [param inner], each grid in it stands in one column; sideways it
+## has its columns back ([method _lay_sideways]).
+const SIDEWAYS_COLUMNS := &"sideways_columns"
+
+
+func _fold_grids(inner: float) -> void:
+	for node in _replaced.find_children("*", "GridContainer", true, false):
+		var grid := node as GridContainer
+		if grid.columns <= 1 or _replaced.get_combined_minimum_size().x <= inner + 0.5:
+			continue
+		grid.set_meta(SIDEWAYS_COLUMNS, grid.columns)
+		grid.columns = 1
+
+
+func _lay_sideways() -> void:
+	_upright = false
+	_card_scale = 1.0
+	for i in _card_holders.size():
+		var holder := _card_holders[i]
+		var card := _cards[i]
+		var column := holder.get_parent()
+		holder.remove_child(card)
+		column.add_child(card)
+		column.move_child(card, holder.get_index())
+		column.remove_child(holder)
+		holder.queue_free()
+		card.scale = Vector2.ONE
+		_captions[i].custom_minimum_size.x = CardPreview.SIZE.x
+	_card_holders.clear()
+	if _replaced != null:
+		_replaced.custom_minimum_size.x = _replaced_width
+		for node in _replaced.find_children("*", "GridContainer", true, false):
+			if node.has_meta(SIDEWAYS_COLUMNS):
+				(node as GridContainer).columns = int(node.get_meta(SIDEWAYS_COLUMNS))
+				node.remove_meta(SIDEWAYS_COLUMNS)
+	_ante_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	if _hand_room != null:
+		_hand_room.get_parent().remove_child(_hand_room)
+		_hand_room.queue_free()
+		_hand_room = null
+	_dialog.size = SIZE
+	_dialog.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_KEEP_SIZE)
+	for btn in _buttons:
+		btn.custom_minimum_size = BUTTON_SIZE
+	_place_hand()
+
+
+## The hand window: between the two figures sideways ([constant
+## HAND_CENTRE]), under the two cards upright.
+func _place_hand() -> void:
+	if _hand == null:
+		return
+	if not _upright:
+		_hand.position = (HAND_CENTRE - _hand.size / 2.0).round()
+		return
+	# Where the body puts the room under the cards: the column's margin, the
+	# head (taller when a long lead folds), the antes, a gap after each.
+	var top := OriginalDialog.MARGIN + _head_height() + 2.0 * BODY_SEPARATION + _ante_height()
+	_hand.position = Vector2(roundf((_dialog.size.x - _hand.size.x) * 0.5), roundf(top))
+	if _hand_room != null and not is_equal_approx(_hand_room.custom_minimum_size.y, _hand.size.y):
+		fit_shape.call_deferred()
+# --- end the upright table ---

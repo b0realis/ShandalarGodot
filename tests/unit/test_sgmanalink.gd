@@ -183,7 +183,10 @@ func test_text_effect_snapshots_are_public_detached_and_cleared() -> void:
 	duel.game = g
 	var cards := duel._cards(1, [host])
 	assert_true(SgViewProtocol.cards(cards))
-	assert_eq(cards[0].text_effects, [{"kind": "land_type", "from": "swamp", "to": "island"}])
+	# Protocol 41 (campaign 2026-12-18): with who made it ("" outside any
+	# resolution) and whether it ends at end of turn.
+	assert_eq(cards[0].text_effects, [{"kind": "land_type", "from": "swamp", "to": "island",
+		"source": "", "until_eot": false}])
 	assert_false(JSON.stringify(cards).contains("SECRET"))
 	cards[0].text_effects[0].to = "forest"
 	assert_eq(host.text_changes[0].to, "island", "the snapshot cannot mutate the engine")
@@ -191,7 +194,8 @@ func test_text_effect_snapshots_are_public_detached_and_cleared() -> void:
 	cards = duel._cards(1, [host])
 	assert_true(cards[0].text_effects.is_empty(), "a masked snapshot reveals no effect history")
 	assert_true(SgViewProtocol.cards(cards))
-	cards[0].text_effects = [{"kind": "land_type", "from": "swamp", "to": "island"}]
+	cards[0].text_effects = [{"kind": "land_type", "from": "swamp", "to": "island",
+		"source": "Magical Hack", "until_eot": false}]
 	assert_false(SgViewProtocol.cards(cards), "the client also rejects masked effect history")
 	host.face_down = false
 	g.return_to_hand(host)
@@ -199,11 +203,13 @@ func test_text_effect_snapshots_are_public_detached_and_cleared() -> void:
 
 
 func test_text_effect_protocol_rejects_malformed_or_unbounded_records() -> void:
+	# Protocol 41 (campaign 2026-12-18): each record names its source ("" when
+	# the host may not say) and says whether it ends at end of turn.
 	var valid := [
-		{"kind": "land_type", "from": "swamp", "to": "island"},
-		{"kind": "color_word", "from": Mtg.ManaColor.W, "to": Mtg.ManaColor.G},
-		{"kind": "mana_color", "from": Mtg.ManaColor.W, "to": Mtg.ManaColor.C},
-		{"kind": "circle_color", "to": Mtg.ManaColor.G},
+		{"kind": "land_type", "from": "swamp", "to": "island", "source": "Magical Hack", "until_eot": false},
+		{"kind": "color_word", "from": Mtg.ManaColor.W, "to": Mtg.ManaColor.G, "source": "Whim of Volrath", "until_eot": true},
+		{"kind": "mana_color", "from": Mtg.ManaColor.W, "to": Mtg.ManaColor.C, "source": "", "until_eot": false},
+		{"kind": "circle_color", "to": Mtg.ManaColor.G, "source": "Balduvian Shaman", "until_eot": false},
 	]
 	assert_true(SgViewProtocol.text_effects(valid))
 	assert_true(SgViewProtocol.text_effects(JSON.parse_string(JSON.stringify(valid))))
@@ -215,7 +221,11 @@ func test_text_effect_protocol_rejects_malformed_or_unbounded_records() -> void:
 		[{"kind": "color_word", "from": 1, "to": Mtg.ManaColor.C}],
 		[{"kind": "mana_color", "from": 1, "to": 1.5}],
 		[{"kind": "circle_color", "to": 1, "private": "secret"}],
-		[{"kind": "circle_color", "to": NAN}]]:
+		[{"kind": "circle_color", "to": NAN}],
+		[{"kind": "land_type", "from": "swamp", "to": "island"}],
+		[{"kind": "land_type", "from": "swamp", "to": "island", "source": "../x", "until_eot": false}],
+		[{"kind": "land_type", "from": "swamp", "to": "island", "source": 7, "until_eot": false}],
+		[{"kind": "land_type", "from": "swamp", "to": "island", "source": "", "until_eot": 1}]]:
 		assert_false(SgViewProtocol.text_effects(invalid), str(invalid))
 	var oversized: Array = []
 	oversized.resize(SgProtocol.MAX_CARDS + 1)

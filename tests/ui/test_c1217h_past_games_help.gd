@@ -81,10 +81,12 @@ func test_the_page_is_its_own_chapter_before_the_abilities() -> void:
 			heading = i
 	assert_gt(heading, 0, "Contents has the chapter Game records")
 	if heading > 0:
+		# Since 2026-12-18 the chapter has a second page, Players and your
+		# record, after this one.
 		var entries: Array = contents[heading + 1].get("entries", [])
-		assert_eq(entries.size(), 1)
+		assert_eq(entries.size(), 2)
 		if not entries.is_empty():
-			assert_eq(int(entries[0]["page"]), at, "its one page is this one")
+			assert_eq(int(entries[0]["page"]), at, "its first page is this one")
 	var next: Dictionary = contents[heading + 2] if heading > 0 and heading + 2 < contents.size() else {}
 	assert_eq(next.get("text", ""), "Abilities and card effects",
 		"the abilities stay the final chapter, right after this one")

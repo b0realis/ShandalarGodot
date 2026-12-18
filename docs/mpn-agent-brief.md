@@ -68,7 +68,12 @@ Parse and validate as §9–§10 require (fail closed: a malformed record is an
 error, not a partial game), fold `state` patches into the public table at any
 serial, and never execute anything a record says. Read `MPN/0.1` records as
 well, with 0.1's meanings (the specification's §11 lists the differences),
-and refuse a version you do not implement, naming it.
+and refuse a version you do not implement, naming it. Hold a file from
+elsewhere to the specification strictly (§12, §13): report every problem
+with its line, as the reference's strict validator
+`engine/records/mpn_validator.gd` does. Repair a recording cut off by a
+crash only as an explicit step that writes another file and marks its end
+(§10).
 
 ### 3. Show the move list
 

@@ -115,12 +115,13 @@ const SEATS := {"agent": {}, "apprentice": {"level": 0, "unfair": false},
 ## refused as unknown ops until the bug campaign of 2026-12-16 (hlan-1):
 ## `mana_mark` (protocol 33, "Choose the mana for its payments"), `spend`
 ## (34, a cast's mana given by hand, issue #24) and `draw` (36, the 1997
-## potential draw). tests/tools/test_c1216h_xlan_referee_ops.gd holds the
-## list to the wire's.
+## potential draw); `payments_by_hand` (41, the seat's Choose mana by hand,
+## campaign 2026-12-18) joined with the wire.
+## tests/tools/test_c1216h_xlan_referee_ops.gd holds the list to the wire's.
 const DUEL_OPS := ["concede", "order", "keep", "mulligan", "pass", "play", "tap", "mana",
 	"prepare", "autoprepare", "autopay", "submit", "cancel", "choice", "special",
 	"attack", "attack_bands", "block", "damage", "discard", "discard_special",
-	"mana_mark", "spend", "draw"]
+	"mana_mark", "spend", "draw", "payments_by_hand"]
 ## The keys a duel op MAY carry beyond its [constant SgProtocol.FIELDS] ones,
 ## as [method SgProtocol.valid] takes them: a `submit` that chooses its mana
 ## by hand (protocol 34), a `mana` tap's color.
@@ -318,6 +319,8 @@ THE ANSWERS (stdin), one JSON object a line, the game's wire actions
   any time  {"op":"concede"}
             {"op":"mana_mark","card":ID,"on":true|false}  "Choose the
              mana for its payments" on a permanent of yours
+            {"op":"payments_by_hand","on":true|false}  "Choose mana
+             by hand": a payment asked as a card resolves holds the pool
   A line may carry "seat": it must be the seat the decision named.
 
 EXIT CODES

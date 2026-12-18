@@ -148,6 +148,29 @@ const GANG_POOL := 6
 var gang_limit := GANG_LIMIT
 var gang_pool := GANG_POOL
 
+## WHO DIVIDES A BLOCKED ATTACKER'S DAMAGE (campaign 2026-12-18, oai;
+## [member AiProfile.reads_formations], [member
+## AiProfile.reads_their_formations]): Defensive Formation — "Rather than
+## the attacking player, you assign the combat damage of each creature
+## attacking you" — on OUR side (`_a_divides`: their attacker's damage
+## among our blockers is ours to divide) or on THEIRS (`_d_divides`:
+## our attacker's among theirs). The defending side then spreads it to kill
+## the fewest ([method _divided_dead]) and nothing tramples over its
+## blockers. Both false — the attacker divides — on a model built by hand
+## and with the switch off, which is the model as it always was. Two flags
+## of the public board (a Formation in play), set by [method set_divides];
+## private, so the model's public fields stay the flat per-creature arrays
+## `tests/ai/test_ai_crack_back_2026_09_05.gd` pins.
+var _a_divides := false
+var _d_divides := false
+
+
+## Who divides: [param ours] — we divide their attackers' damage among our
+## blockers; [param theirs] — they divide ours among theirs.
+func set_divides(ours: bool, theirs: bool) -> void:
+	_a_divides = ours
+	_d_divides = theirs
+
 ## THE 1997 BOARD TERMS (campaign 2026-12-09, A5; [method
 ## Evaluator.weighted_life]): the three weights the combat study's
 ## exchange adds ([method AiCombatStudy._board_terms]), copied from the
@@ -485,10 +508,19 @@ func resolve_block(attacker: int, blockers: Array, ours_attacks: bool) -> Array:
 	if pre > 0 and pre >= atk_soak and _regen_of_attacker(attacker, ours_attacks) != 0:
 		return [false, 0, 0]
 	# --- 2. the damage order, then lethal-first down it (CR 510.1c).
-	var order := _damage_order(attacker, blockers, atk_pow, ours_attacks, shrink)
 	var remaining := atk_pow
 	var dead := gone
 	var knocked := 0   # regenerated out of combat by this damage (CR 701.15a)
+	var order: Array[int] = []
+	# ...unless the DEFENDING side divides it (Defensive Formation, [member
+	# set_divides]): the fewest deaths, nothing through.
+	if (_d_divides if ours_attacks else _a_divides):
+		var divided := _divided_dead(attacker, blockers, atk_pow, ours_attacks, shrink)
+		dead |= divided.x
+		knocked |= divided.y
+		remaining = 0
+	else:
+		order = _damage_order(attacker, blockers, atk_pow, ours_attacks, shrink)
 	for b in order:
 		var need: int = _soak_of(b, ours_attacks) - int(shrink.get(b, 0))
 		var give := mini(remaining, maxi(need, 0))
@@ -522,6 +554,35 @@ func resolve_block(attacker: int, blockers: Array, ours_attacks: bool) -> Array:
 		if atk_pow >= life or float(atk_pow) > killed_value + through:
 			return [atk_immune == 0 and total >= maxi(1, atk_soak), 0, atk_pow]
 	return [atk_dies, dead, through]
+
+
+## THE DEFENDER'S DIVISION of [param power] among [param blockers] (Defensive
+## Formation; [method set_divides]): `(dead, knocked)` bitmasks, as the defending
+## pilot divides it ([method AiPlayer.assign_combat_damage]'s free division)
+## — a body the damage cannot finish (already dying, immune, the damage
+## prevented) takes it all, nobody dies (a regenerator that takes lethal is
+## knocked out of the combat, CR 701.15a); else nobody when every body's room
+## below lethal holds it; else the ONE body worth least. Ties on model index.
+func _divided_dead(attacker: int, blockers: Array, power: int, ours_attacks: bool,
+		shrink: Dictionary) -> Vector2i:
+	if power <= 0:
+		return Vector2i.ZERO
+	var room := 0
+	for b in blockers:
+		var left: int = _soak_of(b, ours_attacks) - int(shrink.get(b, 0))
+		if left <= 0 or _raw_onto_blocker(attacker, b, ours_attacks) <= 0:
+			return Vector2i.ZERO
+		if _immune_of(b, ours_attacks) != 0:
+			var regen := power >= left and _regen_of_blocker(b, ours_attacks) != 0
+			return Vector2i(0, (1 << b) if regen else 0)
+		room += left - 1
+	if room >= power:
+		return Vector2i.ZERO
+	var cheapest := -1
+	for b in blockers:
+		if cheapest < 0 or _value_of(b, ours_attacks) < _value_of(cheapest, ours_attacks) - 1e-9:
+			cheapest = b
+	return Vector2i(1 << cheapest, 0)
 
 
 ## The CR 509.2 damage-assignment order for one gang — see

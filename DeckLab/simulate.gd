@@ -296,6 +296,28 @@ OPTIONS
                       finished first — the seed in the name says which
                       game each one was, so `--deck-a A --deck-b B --seed
                       S --games 1` replays it.
+  --bundle            With --record: beside each game log, a REPORT
+                      BUNDLE that somebody else can play again on their
+                      own machine — OUT/records/<the log's name>.zip:
+                      the log, both decks' exact lists, the seed, the
+                      rules (every switch), both pilots' AI settings,
+                      the game, Godot and card-pack versions, the stall
+                      or failure and where the game stood, its MPN
+                      record and a README.txt that says how to replay
+                      it. After the run each such game is played once
+                      more, alone, for its record and to check that it
+                      replays. Without --record it records the stalls
+                      (--record stalls). A game that was in play when a
+                      run crashed gets a bundle from --resume.
+  --replay-bundle PATH
+                      Play the game in a bundle (the .zip, or the folder
+                      it was unzipped to) again and say whether it went
+                      the same way: the same result and the same log,
+                      line for line. A bundle from another version, other
+                      sources or other card packs says so. Takes only
+                      --out DIR (the replay's replay.json, game.log and
+                      game.mpn), --quiet and --no-banner; a wrapper's
+                      --procs, --jobs, --no-elo are let be.
   --export-decisions DIR
                       Training data for a decision model: one JSON line
                       per decision a computer seat made — its own view of
@@ -496,6 +518,8 @@ WHAT GOES WHERE
            report.txt, sweep.json, sweep.csv, games.csv — a --sweep
                                   (the last is every game's fingerprint).
            cards.csv              — with --cards, in every mode.
+           records/               — with --record, a log a game; with
+                                  --bundle, a .zip bundle beside each.
            The Elo ledger lives at --elo-file and persists across runs.
 
 EXIT CODES
@@ -505,6 +529,9 @@ EXIT CODES
   3  no Godot binary (deck_lab.sh; set GODOT=/path/to/godot)
   4  a --sweep ran to the end, but its control pair did not replay the
      null game for game — the report says which game moved first
+  5  --replay-bundle played the game, and it went another way than the
+     bundle's — the report says where, and whether that was to be
+     expected (0 is the same result and the same log)
   A refusal before any game (every 2, and the 1 of an --out that cannot
   be written) also prints ONE line of JSON on stdout — {"error": {"exit",
   "kind", "message", "flag", "suggestions", ...}} — so a program driving
@@ -777,6 +804,12 @@ func _main(argv: PackedStringArray) -> int:
 				{"kind": "option", "flag": "--resume"})
 		_resume_chrome = chrome
 		return _resume(line[1])
+	# THE REPORT BUNDLE'S REPLAY (2026-12-18), before anything else is
+	# read, like the resume: the bundle holds the line, the packs and the
+	# decks, and anything typed beside it but --out and the chrome would
+	# be a second opinion on the game.
+	if argv.has("--replay-bundle"):
+		return _replay_bundle_line(argv)
 	# THE CARD PACKS GO ON BEFORE THE PARSER RUNS (2026-09-25), the way
 	# `--group` is read first: a folder given to --gauntlet or --matrix is
 	# expanded as it is parsed, and a deck of Ice Age cards is a deck of
@@ -1071,6 +1104,13 @@ func _main(argv: PackedStringArray) -> int:
 		# games its first half recorded.
 		if _resume_dir == "" and not bool(opts.dry_run):
 			clear_records(String(_duel_opts["record_dir"]))
+	# THE REPORT BUNDLES (--bundle, 2026-12-18): made by THIS process after
+	# the games ([method _bundle_records]), so nothing of them rides to a
+	# worker; the stall guard does, for the test that shortens it.
+	_bundling = bool(opts.get("bundle", false)) and String(opts.record) != "" \
+		and not bool(opts.dry_run)
+	if stall_steps > 0:
+		_duel_opts["max_steps"] = stall_steps
 	# THE DECISION RECORDS (--export-decisions, 2026-12-11): the folder is
 	# made and emptied of an older run's record files (a resume keeps its
 	# first half's), and rides in the duel options so a worker process
@@ -1945,6 +1985,12 @@ func _note_in_play(tasks: Array) -> void:
 	for game in games:
 		printerr("  pair %d, seed %d: %s" % [int(game.pair), int(game.seed), String(game.what)])
 		printerr("    " + shell_line(PackedStringArray(game.replay)))
+	# THE REPORT BUNDLE of each (--bundle, 2026-12-18), written before they
+	# are played again — that play may be the crash again.
+	if _bundling:
+		for task in tasks:
+			if wanted.has(task_key(task)):
+				_bundle_crash(task, "This game was in play when its run stopped (a crash, a kill or a power cut); if the run crashed, it is one of the games to play alone. Played again, a crash is the crash again.")
 
 
 # --------------------------------------------- the sources a run plays --
@@ -2014,9 +2060,13 @@ func _relaunch_refusal() -> String:
 func _records_json(opts: Dictionary) -> Dictionary:
 	if String(opts.record) == "":
 		return {}
-	return {"filter": opts.record, "max": int(opts.record_max),
+	var out := {"filter": opts.record, "max": int(opts.record_max),
 		"written": records_in(String(_duel_opts.get("record_dir", ""))),
 		"dir": RECORDS_DIR}
+	# THE REPORT BUNDLES (--bundle, 2026-12-18): a key only when asked for.
+	if bool(opts.get("bundle", false)):
+		out["bundles"] = bundles_in(String(_duel_opts.get("record_dir", "")))
+	return out
 
 
 ## THE NEXT LINE, or null. A tournament's is its own best N at five
@@ -2118,6 +2168,10 @@ func _plan_of(mode: String, opts: Dictionary, decks: Array[DeckList], pairs: Arr
 	# Present only when asked for, like the keys above.
 	if bool(opts.get("cards", false)):
 		plan["cards"] = true
+	if String(opts.record) != "":
+		plan["record"] = opts.record
+	if bool(opts.get("bundle", false)):
+		plan["bundle"] = true
 	return plan
 
 
@@ -2213,6 +2267,10 @@ func _play_tasks(opts: Dictionary, jobs: int, unit: String) -> float:
 		_tasks = all_tasks
 		_results = all_results
 	_check_sources()
+	# THE REPORT BUNDLES (--bundle, 2026-12-18): after every game, on this
+	# thread, while nothing else plays ([method _bundle_records]).
+	if _bundling:
+		_bundle_records()
 	return elapsed
 
 
@@ -2491,6 +2549,7 @@ func _gather(slices: Array, exe: String, root: String, unit: String,
 					if int(slice["attempts"]) >= FAN_ATTEMPTS or refusal != "" \
 							or not _launch(exe, root, slice):
 						printerr(_abandon_message(s, slice, last_beat))
+						_bundle_abandoned(slice, last_beat)
 						if refusal != "":
 							printerr(refusal)
 						return false
@@ -2973,6 +3032,26 @@ func _play_duel(seat_decks: Array, seat_profiles: Array, duel_seed: int,
 	if ante > 0:
 		for pid in 2:
 			game.stake_ante(pid, ante, false)
+	# A GAME PLAYED AGAIN FOR ITS REPORT BUNDLE (2026-12-18, [member
+	# _capture]): alone, on the main thread, after the run or by
+	# `--replay-bundle`. It writes nothing of the run's own (no game log,
+	# no decision record, no census) and is watched — its MPN record and
+	# the engine's errors — from where a duel screen starts recording.
+	# Otherwise `_capture` is empty and everything below is as it was.
+	var capturing := not _capture.is_empty()
+	var watch: LabBundle.Watch = null
+	# When this play of the match began — its first duel, which is the
+	# first played (the bug-fix campaign 2026-12-18, hrec-6): the record's
+	# `MatchStarted`, never a later duel's own start.
+	if capturing and not _capture.has("match_started"):
+		_capture["match_started"] = Time.get_datetime_string_from_system(true) + "Z"
+	# (Duel 0 of a match is the whole match: each duel is watched, and the
+	# last one played is what is kept.)
+	if capturing and (int(_capture.get("duel", 0)) == 0
+			or int(context.get("duel", 0)) == int(_capture.get("duel", 0))):
+		watch = LabBundle.Watch.new(game, LabBundle.mpn_headers(game,
+			String(_capture.get("key", "")), maxi(1, int(context.get("duel", 0))),
+			String(_duel_opts.get("format", "")), String(_capture.get("match_started", ""))))
 	# THE OPENING. `game.start()` is exactly `deal_opening_hands()` then
 	# `start_duel()`, so the two paths were never actually different — what
 	# the Lab lacked was the MULLIGAN OFFER the duel screen makes between
@@ -2984,7 +3063,8 @@ func _play_duel(seat_decks: Array, seat_profiles: Array, duel_seed: int,
 	# listening from before the first decision; otherwise null and the
 	# duel is played exactly as before.
 	var exporter: DecisionExport = null
-	if String(_duel_opts.get("export_dir", "")) != "" and not context.is_empty():
+	if String(_duel_opts.get("export_dir", "")) != "" and not context.is_empty() \
+			and not capturing:
 		exporter = DecisionExport.new(game, _export_meta(context, seat_profiles))
 	game.deal_opening_hands(7)
 	if bool(_duel_opts.get("mulligan", false)):
@@ -3000,10 +3080,23 @@ func _play_duel(seat_decks: Array, seat_profiles: Array, duel_seed: int,
 	# THE CARD CENSUS (--cards): from the kept hands on, so the opening
 	# hand is the one that was kept; null and unbuilt otherwise.
 	var card_census: CardCensus = CardCensus.new(game) \
-		if bool(_duel_opts.get("cards", false)) else null
+		if bool(_duel_opts.get("cards", false)) and not capturing else null
 	game.start_duel(0)
-	var finished := AiPlayer.play_out(game, ai0, ai1) if exporter == null \
-		else exporter.play_out(ai0, ai1)
+	# THE STALL GUARD is AiPlayer.play_out's own unless the run was given
+	# another ([member stall_steps], for a test that needs a stall).
+	var finished := false
+	var stall := ""
+	if capturing:
+		var played := LabBundle.play_out(game, ai0, ai1,
+			int(_duel_opts.get("max_steps", LabBundle.MAX_STEPS)))
+		finished = bool(played["finished"])
+		stall = String(played["stall"])
+	elif _duel_opts.has("max_steps"):
+		finished = AiPlayer.play_out(game, ai0, ai1, int(_duel_opts["max_steps"])) \
+			if exporter == null else exporter.play_out(ai0, ai1, int(_duel_opts["max_steps"]))
+	else:
+		finished = AiPlayer.play_out(game, ai0, ai1) if exporter == null \
+			else exporter.play_out(ai0, ai1)
 	var out := {
 		"winner": game.winner,
 		"turns": game.turn_number,
@@ -3022,7 +3115,10 @@ func _play_duel(seat_decks: Array, seat_profiles: Array, duel_seed: int,
 	# records keep the shape they have always had.
 	if bool(_duel_opts.get("fingerprint", false)):
 		out["fingerprint"] = "\n".join(game.log_lines).md5_text()
-	if String(_duel_opts.get("record", "")) != "" and not context.is_empty():
+	if watch != null:
+		_capture_game(game, out, stall, watch, [ai0, ai1], context)
+	if String(_duel_opts.get("record", "")) != "" and not context.is_empty() \
+			and not capturing:
 		_record_game(game, out, context)
 	if exporter != null \
 			and exporter.finish(out, String(_duel_opts["export_dir"]), DecisionExport.file_stem(context)) < 0:
@@ -3393,6 +3489,730 @@ static func clear_records(dir: String) -> void:
 	for file_name in found.get_files():
 		if file_name.ends_with(RECORD_EXTENSION):
 			found.remove(file_name)
+		# And an older run's report bundles (--bundle, 2026-12-18) — the
+		# Lab's own names only, finished or cut off.
+		elif not record_stem_parts(file_name.trim_suffix(LabBundle.PART)
+				.trim_suffix(LabBundle.EXTENSION)).is_empty() \
+				and (file_name.ends_with(LabBundle.EXTENSION)
+					or file_name.ends_with(LabBundle.EXTENSION + LabBundle.PART)):
+			found.remove(file_name)
+
+
+# ------------------------------------------------- THE REPORT BUNDLE --
+
+## THE REPORT BUNDLE (2026-12-18, Feature Ledger builder-073; the owner:
+## "a fuller stall/bug report bundle in the Deck Lab"). A game log says
+## what happened; it does not let somebody else see it happen. With
+## `--bundle`, every game `--record` keeps gets a `.zip` beside its log —
+## the log, both decks' exact lists, every setting, both pilots, the
+## versions and packs, the stall or failure and where the game stood, its
+## MPN record and a README — and `--replay-bundle PATH` plays it again on
+## any machine and says whether it went the same way. DeckLab/lab_bundle.gd
+## holds the bundle itself; this is the run's half.
+##
+## A SEPARATE SWITCH, NOT A NEW --record DEFAULT: `--record` writes `.log`
+## files, its `written` counts them, and AGENTS.md, this README and the MCP
+## server's `record` all promise that folder of logs; a bundle costs a
+## second play of its game. So `--record` is what it was, and `--bundle`
+## adds the bundles (alone, `--record stalls`, the games a report is for).
+##
+## MADE AFTER THE GAMES, ON THE MAIN THREAD ([method _bundle_records]):
+## each recorded game is played once more, alone, from its task — the MPN
+## recorder registers itself in a static list (`Subgame.watchers`) the
+## pool's threads must not share, and only a game played alone can be
+## watched for the engine's errors. That second play is also the check: its
+## log is compared with the run's, line for line, and the bundle says so.
+const LabBundle := preload("res://DeckLab/lab_bundle.gd")
+## `--replay-bundle` played the game and it went another way.
+const EXIT_NOT_REPRODUCED := 5
+## Whether this run makes bundles (the parent only; set in [method _main]).
+var _bundling := false
+## THE GAME BEING PLAYED AGAIN FOR A BUNDLE — `{duel, key}`, read by
+## [method _play_duel] — and, once it is over, what it was. Empty in every
+## ordinary game: only the main thread sets it, and only while no other
+## game plays (after the pool, or in `--replay-bundle`).
+var _capture: Dictionary = {}
+## FOR A TEST: the stall guard's length (AiPlayer.play_out's `max_steps`)
+## for every game of the run, 0 for the engine's own — so a test can make a
+## stalled game in a second. No switch sets it.
+var stall_steps := 0
+
+
+## A record file's stem — `pair3_seed41_arm2_duel3_stalled` — as
+## `{pair, seed, arm, duel, outcome}`, or `{}` for any other name.
+static func record_stem_parts(stem: String) -> Dictionary:
+	var pattern := RegEx.create_from_string(
+		"^pair(\\d{1,9})_seed(\\d{1,16})(?:_arm(\\d{1,9}))?(?:_duel(\\d{1,2}))?_(a_won|a_lost|drawn|stalled|in_play)$")
+	var found := pattern.search(stem)
+	if found == null:
+		return {}
+	return {"pair": int(found.get_string(1)), "seed": int(found.get_string(2)),
+		"arm": int(found.get_string(3)) if found.get_string(3) != "" else -1,
+		"duel": int(found.get_string(4)) if found.get_string(4) != "" else 0,
+		"outcome": found.get_string(5)}
+
+
+## How many report bundles [param dir] holds.
+static func bundles_in(dir: String) -> int:
+	var found := DirAccess.open(dir)
+	if found == null:
+		return 0
+	var n := 0
+	for file_name in found.get_files():
+		if file_name.ends_with(LabBundle.EXTENSION) \
+				and not record_stem_parts(file_name.trim_suffix(LabBundle.EXTENSION)).is_empty():
+			n += 1
+	return n
+
+
+## AFTER THE GAMES: a bundle for every game log of the run's records/ that
+## has none yet (a resume makes the ones its first half did not), from the
+## task the log names. Each game is played once more, alone, for its MPN
+## record and its check. A game that cannot be bundled is said and skipped
+## — the run's result never depends on it.
+func _bundle_records() -> void:
+	var dir := String(_duel_opts.get("record_dir", ""))
+	var found := DirAccess.open(dir) if dir != "" else null
+	if found == null:
+		return
+	var stems := PackedStringArray()
+	for file_name in found.get_files():
+		if file_name.ends_with(RECORD_EXTENSION) and not FileAccess.file_exists(
+				dir.path_join(file_name.get_basename() + LabBundle.EXTENSION)):
+			stems.append(file_name.get_basename())
+	if stems.is_empty():
+		return
+	stems.sort()
+	var by_key := {}
+	for i in _tasks.size():
+		by_key[task_key(_tasks[i])] = i
+	printerr("deck_lab: making %d report bundle%s in %s (each game is played once more, alone)"
+		% [stems.size(), "" if stems.size() == 1 else "s", dir])
+	for stem in stems:
+		var parts := record_stem_parts(stem)
+		var key := "%d/%d/%d" % [int(parts.get("arm", -1)), int(parts.get("pair", 0)), int(parts.get("seed", 0))]
+		if parts.is_empty() or not by_key.has(key):
+			continue
+		var why := _bundle_game(_tasks[by_key[key]], parts, dir, stem)
+		if why != "":
+			printerr("deck_lab: no report bundle for %s: %s" % [stem, why])
+
+
+## One recorded game's bundle: its log as the run wrote it, and the game
+## played again alone for the rest. "" when the bundle was written.
+func _bundle_game(task: Dictionary, parts: Dictionary, dir: String, stem: String) -> String:
+	var log_text := FileAccess.get_file_as_string(dir.path_join(stem + RECORD_EXTENSION))
+	if log_text == "":
+		return "its log cannot be read"
+	var logged := LabBundle.log_parts(log_text)
+	var captured := _play_again(task, int(parts.duel), bundle_match_key(task))
+	if not bool(captured.get("done", false)):
+		return "the game could not be played again"
+	var manifest := _bundle_manifest(task, int(parts.duel))
+	var outcome := String(parts.outcome)
+	var original: PackedStringArray = PackedStringArray(logged.lines)
+	var difference := LabBundle.first_difference(original, captured.lines)
+	var stood: Dictionary = captured.stood
+	var deck_a := String(task.get("name_a", "deck A"))
+	manifest["outcome"] = outcome
+	manifest["stall"] = String(captured.stall) if outcome == "stalled" else ""
+	manifest["what"] = LabBundle.reason_text(outcome, String(manifest.stall), stood, deck_a,
+		int(_duel_opts.get("max_steps", LabBundle.MAX_STEPS)))
+	manifest["game"]["turns"] = int(String(logged.header.get("turns", str(captured.turns))))
+	manifest["game"]["log_lines"] = original.size()
+	manifest["game"]["fingerprint"] = "\n".join(original).md5_text()
+	manifest["stood"] = stood
+	manifest["errors"] = captured.errors
+	if int(captured.errors.get("count", 0)) > 0:
+		manifest["what"] = String(manifest.what) + " The engine reported %d error%s while it was played again; the first: %s" % [
+			int(captured.errors.count), "" if int(captured.errors.count) == 1 else "s",
+			String((captured.errors.first as Array)[0]) if not (captured.errors.first as Array).is_empty() else "?"]
+	manifest["checked"] = {"replayed": true, "same_log": difference.is_empty(),
+		"same_outcome": String(captured.outcome) == outcome}
+	var members := {LabBundle.LOG: log_text}
+	if difference.is_empty():
+		members[LabBundle.MPN] = String(captured.mpn)
+	else:
+		manifest["checked"]["difference"] = difference
+		manifest["what"] = String(manifest.what) + " Played again on the machine that made this bundle, it went another way (from log line %d): the game is not reproducible here, which is itself the bug to report." % int(difference.line)
+	return _write_bundle(dir, stem, manifest, task, members)
+
+
+## A game that was in play when its process stopped — named by `--resume`
+## (THE RESUME) or by the abandon line of a slice no worker could finish —
+## gets a bundle BEFORE anything plays it again: there is no log to keep
+## and no second play (the second play may be the crash). Its replay plays
+## it to the end; a crash there is the crash again.
+func _bundle_crash(task: Dictionary, why: String) -> void:
+	var dir := String(_duel_opts.get("record_dir", ""))
+	if not _bundling or dir == "":
+		return
+	DirAccess.make_dir_recursive_absolute(dir)
+	var context := _record_context(task, 0 if bool(task.get("a_on_play", true)) else 1, 0)
+	var stem := record_file_name(context, "in_play").get_basename()
+	var manifest := _bundle_manifest(task, 0)
+	manifest["outcome"] = "in_play"
+	manifest["stall"] = ""
+	manifest["what"] = why
+	manifest["checked"] = {"replayed": false,
+		"why": "a game in play when its process stopped is not played again by the run that names it"}
+	var refused := _write_bundle(dir, stem, manifest, task, {})
+	if refused != "":
+		printerr("deck_lab: no report bundle for %s: %s" % [stem, refused])
+	else:
+		printerr("  its report bundle: %s" % dir.path_join(stem + LabBundle.EXTENSION))
+
+
+## The slice no worker could finish: the game its last heartbeat was on
+## ([method _abandon_message] names the same one).
+func _bundle_abandoned(slice: Dictionary, last_beat: int) -> void:
+	if not _bundling:
+		return
+	var at := mini(int(slice["lo"]) + maxi(last_beat, 0), int(slice["hi"]) - 1)
+	if at < 0 or at >= _tasks.size():
+		return
+	_bundle_crash(_tasks[at], ("A worker process died %d times on the slice of the run that held this game, and its last heartbeat was on this game: it is most likely the game that crashed. "
+		+ "Played again, a crash is the crash again.") % int(slice.get("attempts", 0)))
+
+
+## PLAY [param task] AGAIN, alone, on this thread, watching duel
+## [param duel] (0: a free-play game, or the last duel of a match) — what
+## the bundle and the replay know of the game: its log, how it ended, where
+## it stood, its MPN record, the engine's errors. `{}` (no `done`) when it
+## could not be played. [param key] names the match in the record
+## ([method bundle_match_key]).
+func _play_again(task: Dictionary, duel: int, key: String) -> Dictionary:
+	_capture = {"duel": duel, "key": key}
+	_play_task(task)
+	var captured := _capture
+	_capture = {}
+	return captured
+
+
+## [method _play_duel]'s half of a game played again: what it was, into
+## [member _capture].
+func _capture_game(game: MtgGame, out: Dictionary, stall: String, watch: LabBundle.Watch,
+		seats: Array, context: Dictionary) -> void:
+	var stood := LabBundle.where_it_stood(game)
+	var ended := bool(out["finished"])
+	watch.finish(ended, "" if ended else LabBundle.reason_text("stalled", stall, stood, "",
+		int(_duel_opts.get("max_steps", LabBundle.MAX_STEPS))))
+	var a_seat := int(context.get("a_seat", 0))
+	var outcome := "stalled"
+	if ended:
+		if bool(out["drawn"]):
+			outcome = "drawn"
+		elif int(out["winner"]) == a_seat:
+			outcome = "a_won"
+		else:
+			outcome = "a_lost"
+	_capture["done"] = true
+	_capture["lines"] = game.log_lines.duplicate()
+	_capture["outcome"] = outcome
+	_capture["turns"] = int(out["turns"])
+	_capture["stall"] = stall
+	_capture["stood"] = stood
+	_capture["mpn"] = watch.text()
+	_capture["errors"] = watch.errors.summary()
+	_capture["forks"] = LabBundle.forks_of(game.rules)
+	_capture["a_seat"] = a_seat
+	_capture["knobs"] = [LabBundle.knobs_of((seats[0] as AiPlayer).profile),
+		LabBundle.knobs_of((seats[1] as AiPlayer).profile)]
+
+
+## THE MATCH A BUNDLED GAME BELONGS TO, as its MPN record's `Match` is made
+## from it (the bug-fix campaign 2026-12-18, hrec-6: it was each duel's
+## file name, so games 2 and 3 of a match never grouped in Past Games):
+## the task — arm, pair and seed ([method task_key]) — and its two decks'
+## names. Every duel of one match shares it, a replay of any of them has
+## it again (bundle.json carries all five, whatever the zip is renamed
+## to), and another match of the run, or a game of other decks, has
+## another.
+static func bundle_match_key(task: Dictionary) -> String:
+	return "%s %s | %s" % [task_key(task), String(task.get("name_a", "deck A")), String(task.get("name_b", "deck B"))]
+
+
+## A deck's load error as a replay's refusal says it (the bug-fix campaign
+## 2026-12-18, hrec-3): its line and what is wrong there, never the line's
+## own text — a bundle is untrusted, and a refusal does not quote a file
+## it refuses. A card this game does not have is still named (the README:
+## "it says which"), on one line and clipped.
+static func bundle_deck_error(error: String) -> String:
+	var got := error.find(", got '")
+	if got >= 0:
+		return error.substr(0, got)
+	var said := ""
+	for i in mini(error.length(), 120):
+		said += " " if error.unicode_at(i) < 32 else error[i]
+	return said + ("…" if error.length() > 120 else "")
+
+
+## bundle.json without the game's outcome: who played whom with what,
+## under which settings, made by what.
+func _bundle_manifest(task: Dictionary, duel: int) -> Dictionary:
+	var specs := [String(task.get("profile_a", "wizard")), String(task.get("profile_b", "wizard"))]
+	var rules := RulesOptions.new()
+	apply_rules(rules, _duel_opts)
+	var settings := {"rules": String(_duel_opts.get("rules", RulesOptions.DEFAULT_PRESET)),
+		"rule_overrides": (_duel_opts.get("rule_overrides", {}) as Dictionary).duplicate(),
+		"forks": LabBundle.forks_of(rules),
+		"lives": Array(_duel_opts.get("lives", [20, 20])).duplicate(),
+		"ante": int(_duel_opts.get("ante", 0)),
+		"names": Array(_duel_opts.get("names", ["SeatZero", "SeatOne"])).duplicate(),
+		"mulligan": bool(_duel_opts.get("mulligan", true)),
+		"best_of": int(_duel_opts.get("best_of", MatchState.FREE_PLAY)),
+		"sideboard": bool(_duel_opts.get("sideboard", false)),
+		"format": String(_duel_opts.get("format", "")),
+		"max_steps": int(_duel_opts.get("max_steps", LabBundle.MAX_STEPS))}
+	var decks := {}
+	var pilots := {}
+	for side in 2:
+		var letter := "a" if side == 0 else "b"
+		var deck_name := String(task.get("name_" + letter, "deck " + letter.to_upper()))
+		decks[letter] = {"name": deck_name,
+			"file": LabBundle.DECK_A if side == 0 else LabBundle.DECK_B,
+			"from": _deck_file_of(deck_name).get_file(),
+			"cards": (task.get("deck_" + letter, []) as Array).size(),
+			"sideboard": (task.get("sb_" + letter, []) as Array).size()}
+		pilots[letter] = {"spec": specs[side], "knobs": LabBundle.knobs_of(_pilot(side, specs[side]).profile)}
+	var stamp := {}
+	for path in _sources_stamp:
+		stamp[String(path)] = String(_sources_stamp[path])
+	return {
+		"format": LabBundle.FORMAT, "format_version": LabBundle.FORMAT_VERSION,
+		"made": Time.get_datetime_string_from_system(true) + "Z",
+		"game": {"seed": int(task.get("seed", 0)), "pair": int(task.get("pair", 0)),
+			"arm": int(task.get("arm", -1)), "duel": duel,
+			"a_on_play": bool(task.get("a_on_play", true))},
+		"decks": decks, "pilots": pilots, "settings": settings,
+		"made_by": {"version": LabConsole.version(), "git": LabConsole.git_sha(),
+			"godot": String(Engine.get_version_info().get("string", "")),
+			"packs": bundle_packs(), "sources": stamp},
+		"run_argv": LabBundle.shareable_argv(_argv),
+	}
+
+
+## The packs in force, each with what names its cards: the pack's id, its
+## label, its file, its version and a content hash — the SHA-256 of the
+## checksums its manifest holds for its card data (catalog and cards), so
+## two copies of a pack whose cards differ never pass for one.
+static func bundle_packs() -> Array:
+	var out: Array = []
+	var packs := card_packs()
+	for id in packs_on():
+		var entry := {"id": String(id), "name": PacksScript.label_for(String(id)),
+			"file": PacksScript.file_name_for(String(id)), "version": "", "content": ""}
+		if packs != null:
+			var info: Dictionary = packs.info(String(id))
+			entry["version"] = str(info.get("version", ""))
+			var sums: Variant = info.get("checksums", {})
+			if sums is Dictionary and (sums as Dictionary).get("metadata") is Dictionary:
+				entry["content"] = LabBundle.sha256(JSON.stringify(sums["metadata"], "", true).to_utf8_buffer())
+		out.append(entry)
+	return out
+
+
+## Write one bundle into [param dir] as `<stem>.zip`: the decks from the
+## task, the README, the command lines, and every member's hash in
+## bundle.json. "" when it was written.
+func _write_bundle(dir: String, stem: String, manifest: Dictionary, task: Dictionary,
+		members: Dictionary) -> String:
+	var packs_needed := []
+	var packs := card_packs()
+	for side in 2:
+		var letter := "a" if side == 0 else "b"
+		var names: Array[String] = []
+		for card_name in task.get("deck_" + letter, []):
+			names.append(String(card_name))
+		for card_name in task.get("sb_" + letter, []):
+			names.append(String(card_name))
+		packs_needed = packs.packs_required_by(names) if packs != null else []
+		members[LabBundle.DECK_A if side == 0 else LabBundle.DECK_B] = LabBundle.deck_text(
+			String(task.get("name_" + letter, "")), task.get("deck_" + letter, []),
+			task.get("sb_" + letter, []), packs_needed)
+	var file_name := stem + LabBundle.EXTENSION
+	var plain := bundle_plain_line(manifest)
+	manifest["replay"] = {"command": ["DeckLab/deck_lab.sh", "--replay-bundle", file_name],
+		"plain": Array(plain), "plain_text": shell_line(plain),
+		"note": bundle_plain_note(manifest)}
+	manifest["has_log"] = members.has(LabBundle.LOG)
+	manifest["has_mpn"] = members.has(LabBundle.MPN)
+	var sums := {}
+	for member in members:
+		sums[member] = LabBundle.sha256(LabBundle._bytes_of(members[member]))
+	manifest["files"] = sums
+	members[LabBundle.README] = LabBundle.readme(manifest, file_name)
+	members[LabBundle.MANIFEST] = JSON.stringify(manifest, "  ") + "\n"
+	return LabBundle.write(dir.path_join(file_name), members)
+
+
+## The `--format` word for a [DeckFormat] value ("" for none).
+static func format_flag(format: String) -> String:
+	if format == "":
+		return ""
+	for word in FORMAT_FLAGS:
+		if String(FORMAT_FLAGS[word]) == format:
+			return String(word)
+	return ""
+
+
+## A bundle's settings as this Lab's own switches — what `--replay-bundle`
+## hands the parser, so a bundle's values are checked by the rules every
+## command line is checked by. The pilots go in deck order (deck A's on
+## `--profile-a`), and `--deck-a/-b` are the bundle's member names, which
+## the parser only notes.
+static func bundle_settings_argv(m: Dictionary) -> PackedStringArray:
+	var s: Dictionary = m.get("settings", {})
+	var line := PackedStringArray(["--deck-a", LabBundle.DECK_A, "--deck-b", LabBundle.DECK_B,
+		"--profile-a", String(m.get("pilots", {}).get("a", {}).get("spec", "")),
+		"--profile-b", String(m.get("pilots", {}).get("b", {}).get("spec", ""))])
+	line.append_array(_bundle_duel_flags(s))
+	return line
+
+
+static func _bundle_duel_flags(s: Dictionary) -> PackedStringArray:
+	var line := PackedStringArray(["--rules", String(s.get("rules", RulesOptions.DEFAULT_PRESET))])
+	var overrides: Dictionary = s.get("rule_overrides", {})
+	var keys := overrides.keys()
+	keys.sort()
+	for key in keys:
+		line.append_array(PackedStringArray(["--rule", "%s=%s" % [key, "on" if bool(overrides[key]) else "off"]]))
+	var lives: Array = s.get("lives", [20, 20])
+	var names: Array = s.get("names", ["SeatZero", "SeatOne"])
+	line.append_array(PackedStringArray(["--lives", "%d,%d" % [int(lives[0]), int(lives[1])],
+		"--ante", str(int(s.get("ante", 0))),
+		"--names", "%s,%s" % [String(names[0]), String(names[1])],
+		"--mulligan", "on" if bool(s.get("mulligan", true)) else "off"]))
+	if int(s.get("best_of", MatchState.FREE_PLAY)) != MatchState.FREE_PLAY:
+		line.append_array(PackedStringArray(["--best-of", str(int(s.best_of))]))
+		if bool(s.get("sideboard", false)):
+			line.append_array(PackedStringArray(["--sideboard", "on"]))
+	var format := format_flag(String(s.get("format", "")))
+	if format != "":
+		line.append_array(PackedStringArray(["--format", format]))
+	return line
+
+
+## THE GAME AS A PLAIN COMMAND LINE, for the README: the bundle's two decks
+## under BUNDLE_DIR, the seed, the pilots and every setting. Deck A plays
+## first in game 0 of a run, so a game deck A played on the draw seats the
+## other deck as deck A (the same seats, the same game: [method
+## _replay_line]); in a match the two decks keep their sides — which deck
+## sideboards first is part of the game — and the line plays two matches
+## from the seed before, the second being this one.
+static func bundle_plain_line(m: Dictionary) -> PackedStringArray:
+	var game: Dictionary = m.get("game", {})
+	var s: Dictionary = m.get("settings", {})
+	var decks := ["BUNDLE_DIR/" + LabBundle.DECK_A, "BUNDLE_DIR/" + LabBundle.DECK_B]
+	var pilots := [String(m.get("pilots", {}).get("a", {}).get("spec", "wizard")),
+		String(m.get("pilots", {}).get("b", {}).get("spec", "wizard"))]
+	var seed := int(game.get("seed", 0))
+	var games := 1
+	if not bool(game.get("a_on_play", true)):
+		if int(s.get("best_of", MatchState.FREE_PLAY)) != MatchState.FREE_PLAY and seed > 0:
+			seed -= 1
+			games = 2
+		else:
+			decks.reverse()
+			pilots.reverse()
+	var line := PackedStringArray(["DeckLab/deck_lab.sh", "--deck-a", decks[0], "--deck-b", decks[1],
+		"--profile-a", pilots[0], "--profile-b", pilots[1],
+		"--seed", str(seed), "--games", str(games)])
+	line.append_array(_bundle_duel_flags(s))
+	var ids := PackedStringArray()
+	for pack in m.get("made_by", {}).get("packs", []):
+		ids.append(String(pack.get("id", "")))
+	line.append_array(PackedStringArray(["--packs", ",".join(ids) if not ids.is_empty() else "none",
+		"--record", "all", "--procs", "1", "--jobs", "1", "--no-elo"]))
+	return line
+
+
+## What the README says under the plain line, when there is more to say.
+static func bundle_plain_note(m: Dictionary) -> String:
+	var game: Dictionary = m.get("game", {})
+	var s: Dictionary = m.get("settings", {})
+	var notes := PackedStringArray()
+	if int(s.get("best_of", MatchState.FREE_PLAY)) != MatchState.FREE_PLAY \
+			and not bool(game.get("a_on_play", true)):
+		notes.append("It plays two matches; the second is this one.")
+	if int(game.get("duel", 0)) > 0:
+		notes.append("This game is duel %d of its match." % int(game.duel))
+	if int(s.get("max_steps", LabBundle.MAX_STEPS)) != LabBundle.MAX_STEPS:
+		notes.append("This game was played with a stall guard of %d steps, which only --replay-bundle sets." % int(s.max_steps))
+	return " ".join(notes)
+
+
+# ------------------------------------------------- --replay-bundle --
+
+## `--replay-bundle PATH` and what may stand beside it: `--out DIR`, and the
+## chrome (`--quiet`, `--no-banner`). What a wrapper always adds — `--procs
+## N`, `--jobs N`, `--progress MODE`, `--no-elo`, `--no-svg` (the MCP server
+## adds `--no-elo`; a run wrapper, `--procs`/`--jobs`, as `--resume` takes
+## them) — is read and let be: one game, on this thread, rates nothing and
+## draws nothing.
+const REPLAY_IGNORES := ["--no-elo", "--no-svg"]
+const REPLAY_IGNORES_VALUE := ["--procs", "--jobs", "--progress"]
+
+
+func _replay_bundle_line(argv: PackedStringArray) -> int:
+	var path := ""
+	var out_dir := ""
+	var i := 0
+	while i < argv.size():
+		var word := String(argv[i])
+		if word == "--quiet" or word == "--no-banner":
+			_quiet = _quiet or word == "--quiet"
+			_banner_wanted = false
+			i += 1
+			continue
+		if word in REPLAY_IGNORES:
+			i += 1
+			continue
+		if word in ["--replay-bundle", "--out"] or word in REPLAY_IGNORES_VALUE:
+			if i + 1 >= argv.size():
+				return _refuse(2, "%s needs a value  (%s)" % [word, FLAG_HINTS[word]],
+					{"kind": "option", "flag": word})
+			if word == "--replay-bundle":
+				if path != "":
+					return _refuse(2, "--replay-bundle takes one bundle", {"kind": "option", "flag": word})
+				path = String(argv[i + 1])
+			elif word == "--out":
+				out_dir = String(argv[i + 1])
+			i += 2
+			continue
+		return _refuse(2, "--replay-bundle takes only --out DIR, --quiet and --no-banner beside it — the game's settings are in the bundle (not '%s')" % word,
+			{"kind": "option", "flag": "--replay-bundle"})
+	_argv = argv
+	return _replay_bundle(path, out_dir)
+
+
+## The last replay's account, for a test to read where a shell reads
+## stdout and the exit code (like [member last_error]).
+var last_replay: Dictionary = {}
+
+
+## PLAY A BUNDLE'S GAME AGAIN and say whether it went the same way. The
+## bundle is untrusted: read within its limits ([method LabBundle.read]),
+## bundle.json checked ([method LabBundle.manifest_error]), the packs read
+## as `--packs` reads them, the settings put through [method _parse_args],
+## the decks through [DeckList]'s strict parse — and only then a game is
+## played, from a task built here. Exit 0 the same result and log, 5
+## another way, 2 a bundle this Lab cannot play, 1 an `--out` it cannot
+## write.
+func _replay_bundle(path: String, out_dir: String) -> int:
+	var shown := path.get_file() if path.get_file() != "" else path
+	var refused := {"kind": "bundle", "path": path, "flag": "--replay-bundle"}
+	var read := LabBundle.read(ProjectSettings.globalize_path(path))
+	if read.has("error"):
+		return _refuse(2, "cannot replay: %s" % read.error, refused)
+	var files: Dictionary = read.files
+	var json := JSON.new()
+	if json.parse(PackedByteArray(files[LabBundle.MANIFEST]).get_string_from_utf8()) != OK:
+		return _refuse(2, "cannot replay %s: its %s is not JSON" % [shown, LabBundle.MANIFEST], refused)
+	var bad := LabBundle.manifest_error(json.data)
+	if bad != "":
+		return _refuse(2, "cannot replay %s: %s" % [shown, bad], refused)
+	var m: Dictionary = json.data
+	# THE PACKS, as `--packs` reads them: a pack this game does not have is
+	# a refusal that names it, never a game of proxies.
+	var ids := PackedStringArray()
+	for pack in m.made_by.get("packs", []):
+		ids.append(String(pack.id))
+	var chosen := parse_packs(",".join(ids) if not ids.is_empty() else "none", available_packs())
+	if chosen.has("error"):
+		return _refuse(2, "cannot replay %s: it was played with %s, and %s" % [shown,
+			", ".join(ids), String(chosen.error)], refused)
+	var refusal := enable_packs(chosen.ids)
+	if refusal != "":
+		return _refuse(2, "cannot replay %s: %s" % [shown, refusal], refused)
+	_packs_in_force = chosen.ids
+	# THE SETTINGS, through the parser every command line goes through.
+	var opts := _parse_args(bundle_settings_argv(m))
+	if opts.has("error") or opts.has("help"):
+		return _refuse(2, "cannot replay %s: its settings are not ones this Lab plays (%s)"
+			% [shown, String(opts.get("error", "help"))], refused)
+	# THE DECKS, strictly: a card this game does not know refuses the replay.
+	var lists: Array[DeckList] = []
+	for member in [LabBundle.DECK_A, LabBundle.DECK_B]:
+		if not files.has(member):
+			return _refuse(2, "cannot replay %s: it holds no %s" % [shown, member], refused)
+		var deck := DeckList.from_text(PackedByteArray(files[member]).get_string_from_utf8(), member)
+		if not deck.errors.is_empty() or deck.cards.is_empty():
+			var errors := PackedStringArray()
+			for error in deck.errors.slice(0, 3):
+				errors.append(bundle_deck_error(String(error)))
+			return _refuse(2, "cannot replay %s: its %s does not load here (%s)" % [shown, member,
+				"; ".join(errors) if not errors.is_empty() else "no cards"], refused)
+		lists.append(deck)
+	if not bool(opts.quiet) and not _quiet:
+		_banner()
+	_duel_opts = _duel_options(opts)
+	_duel_opts["record"] = ""
+	_duel_opts["max_steps"] = int(m.settings.get("max_steps", LabBundle.MAX_STEPS))
+	LabSources.warm_up()
+	var game: Dictionary = m.game
+	var task := {"pair": int(game.get("pair", 0)), "arm": int(game.get("arm", -1)),
+		"seed": int(game.seed), "a_on_play": bool(game.a_on_play),
+		"deck_a": lists[0].cards, "deck_b": lists[1].cards,
+		"sb_a": lists[0].sideboard, "sb_b": lists[1].sideboard, "dealt": "",
+		"profile_a": String(opts.profile_a), "profile_b": String(opts.profile_b),
+		"name_a": String(m.decks.a.name), "name_b": String(m.decks.b.name)}
+	var started := Time.get_ticks_msec()
+	var captured := _play_again(task, int(game.get("duel", 0)), bundle_match_key(task))
+	if not bool(captured.get("done", false)):
+		return _refuse(1, "the game in %s could not be played" % shown, refused)
+	last_replay = _replay_verdict(m, files, captured, (Time.get_ticks_msec() - started) / 1000.0)
+	last_replay["bundle"] = shown
+	print("\n".join(replay_report(last_replay)))
+	if out_dir != "":
+		var out_absolute := ProjectSettings.globalize_path(out_dir)
+		DirAccess.make_dir_recursive_absolute(out_absolute)
+		if not DirAccess.dir_exists_absolute(out_absolute) \
+				or not _write(out_absolute.path_join("replay.json"), JSON.stringify(last_replay, "  ") + "\n") \
+				or not _write(out_absolute.path_join(LabBundle.LOG), "\n".join(captured.lines) + "\n") \
+				or not _write(out_absolute.path_join(LabBundle.MPN), String(captured.mpn)):
+			return _refuse(1, "cannot write the replay into '%s'" % out_dir,
+				{"kind": "out", "path": out_dir, "flag": "--out"})
+	return 0 if bool(last_replay.reproduced) else EXIT_NOT_REPRODUCED
+
+
+## The replay's account: what the bundle said, what the game did now,
+## whether they are the same, and everything that differs between the
+## machine that made the bundle and this one — which is what says whether a
+## difference was to be expected.
+func _replay_verdict(m: Dictionary, files: Dictionary, captured: Dictionary, seconds: float) -> Dictionary:
+	var was := String(m.outcome)
+	var now := String(captured.outcome)
+	var bundle_lines := PackedStringArray()
+	var has_log := files.has(LabBundle.LOG)
+	if has_log:
+		bundle_lines = PackedStringArray(LabBundle.log_parts(
+			PackedByteArray(files[LabBundle.LOG]).get_string_from_utf8()).lines)
+	var difference := LabBundle.first_difference(bundle_lines, captured.lines) if has_log else {}
+	var same := was == now and (not has_log or difference.is_empty())
+	var notes := PackedStringArray()
+	var made: Dictionary = m.made_by
+	if String(made.get("version", "")) != LabConsole.version():
+		notes.append("it was made by Shandalar %s; this is %s" % [String(made.get("version", "?")), LabConsole.version()])
+	var commit := LabConsole.git_sha()
+	if String(made.get("git", "")) != "" and commit != "" and String(made.git) != commit:
+		notes.append("it was made at commit %s; this checkout is at %s" % [String(made.git).substr(0, 12), commit.substr(0, 12)])
+	var godot := String(Engine.get_version_info().get("string", ""))
+	if String(made.get("godot", "")) != godot:
+		notes.append("it was played on Godot %s; this is Godot %s" % [String(made.get("godot", "?")), godot])
+	var here := {}
+	for pack in bundle_packs():
+		here[String(pack.id)] = String(pack.content)
+	for pack in made.get("packs", []):
+		var content := String((pack as Dictionary).get("content", ""))
+		if content != "" and String(here.get(String(pack.id), "")) != content:
+			notes.append("%s here is not the bundle's: its card data differ" % String(pack.id))
+	var moved := bundle_sources_changed(made.get("sources", {}))
+	if not moved.is_empty():
+		notes.append("%d of the scripts it was played with differ here (%s)" % [moved.size(), LabSources.named(moved)])
+	var forks: Dictionary = m.settings.get("forks", {})
+	var forks_here: Dictionary = captured.get("forks", {})
+	var rule_notes := PackedStringArray()
+	for key in forks:
+		if not forks_here.has(String(key)):
+			rule_notes.append("%s (unknown here)" % key)
+		elif bool(forks[key]) != bool(forks_here[String(key)]):
+			rule_notes.append("%s is %s here" % [key, "on" if bool(forks_here[String(key)]) else "off"])
+	for key in forks_here:
+		if not forks.has(String(key)):
+			rule_notes.append("%s (new here)" % key)
+	if not rule_notes.is_empty():
+		notes.append("the rules differ: " + ", ".join(rule_notes))
+	var changed := LabBundle.changed_members(m, files)
+	if not changed.is_empty():
+		notes.append("its files changed after it was made: " + ", ".join(changed))
+	var stood: Dictionary = captured.stood
+	return {"reproduced": same, "comparable": notes.is_empty(), "differences": Array(notes),
+		"was": {"outcome": was, "turns": int(m.game.get("turns", 0)), "log_lines": bundle_lines.size(),
+			"stall": String(m.get("stall", "")), "what": String(m.get("what", "")), "has_log": has_log},
+		"now": {"outcome": now, "turns": int(captured.turns), "log_lines": (captured.lines as PackedStringArray).size(),
+			"stall": String(captured.stall),
+			"what": LabBundle.reason_text(now, String(captured.stall), stood, String(m.decks.a.name),
+				int(m.settings.get("max_steps", LabBundle.MAX_STEPS))),
+			"errors": captured.errors, "stood": stood},
+		"first_difference": difference, "seconds": snappedf(seconds, 0.01),
+		"game": "%s on the play against %s, seed %d" % _seats_words(m)}
+
+
+static func _seats_words(m: Dictionary) -> Array:
+	var a := "%s (%s)" % [String(m.decks.a.name), String(m.pilots.a.spec)]
+	var b := "%s (%s)" % [String(m.decks.b.name), String(m.pilots.b.spec)]
+	return [a, b, int(m.game.seed)] if bool(m.game.a_on_play) else [b, a, int(m.game.seed)]
+
+
+## The scripts a bundle was played with whose files here are not the same
+## (their MD5): project paths only (`res://`, no `..`), at most a few
+## thousand — a bundle cannot make this look anywhere else.
+static func bundle_sources_changed(sources: Variant) -> PackedStringArray:
+	var out := PackedStringArray()
+	if not (sources is Dictionary):
+		return out
+	var seen := 0
+	for path in sources:
+		seen += 1
+		if seen > 5000:
+			break
+		var file := String(path)
+		if not file.begins_with("res://") or file.contains("..") or not file.ends_with(".gd"):
+			continue
+		if LabSources.file_stamp(file) != String(sources[path]):
+			out.append(file)
+	out.sort()
+	return out
+
+
+## The replay's report, for stdout.
+static func replay_report(verdict: Dictionary) -> PackedStringArray:
+	var was: Dictionary = verdict.get("was", {})
+	var now: Dictionary = verdict.get("now", {})
+	var lines := PackedStringArray([
+		"Deck Lab replay: %s" % String(verdict.get("bundle", "")),
+		"  the game:   %s" % String(verdict.get("game", "")),
+		"  the bundle: %s" % _replay_said(was),
+		"  played now: %s" % _replay_said(now),
+	])
+	var errors: Dictionary = now.get("errors", {})
+	if int(errors.get("count", 0)) > 0:
+		lines.append("  the engine reported %d error%s; the first: %s" % [int(errors.count),
+			"" if int(errors.count) == 1 else "s", String((errors.get("first", ["?"]) as Array)[0])])
+	var differences: Array = verdict.get("differences", [])
+	if differences.is_empty():
+		lines.append("  made on: the same version, scripts, card packs and rules as here")
+	else:
+		lines.append("  made on another setup than this one:")
+		for note in differences:
+			lines.append("    - " + String(note))
+	var first: Dictionary = verdict.get("first_difference", {})
+	if bool(verdict.get("reproduced", false)):
+		lines.append("REPRODUCED: the same result%s." % (", and the same log line for line" if bool(was.get("has_log", false)) else ""))
+	else:
+		lines.append("NOT REPRODUCED: the game went another way.")
+		if not first.is_empty():
+			lines.append("  the logs part at line %d:" % int(first.line))
+			lines.append("    bundle: %s" % String(first.bundle))
+			lines.append("    now:    %s" % String(first.replay))
+		if not bool(was.get("has_log", false)):
+			lines.append("  The bundle's game was in play when its run stopped, and it holds no log; played now it ended as above.")
+		elif differences.is_empty():
+			lines.append("  The same version, scripts, packs and rules played it another way: that is a bug to report, with this bundle.")
+		else:
+			lines.append("  This setup differs from the one that made the bundle (above), so a different game is to be expected.")
+	return lines
+
+
+static func _replay_said(side: Dictionary) -> String:
+	var what := String(side.get("what", ""))
+	if what == "":
+		what = String(side.get("outcome", ""))
+	var lines := int(side.get("log_lines", 0))
+	if String(side.get("outcome", "")) == "in_play":
+		return what.get_slice(".", 0) + "."
+	return "%s %s log line%s." % [what, LabConsole.commas(lines), "" if lines == 1 else "s"]
 
 
 ## ONE MATCH — the original's `&Best of:` (`Program/Text.res:2862`), which
@@ -3452,6 +4272,10 @@ func _run_one_match(task: Dictionary) -> Dictionary:
 		watchers[1 - a_seat] = memories[1]
 		var duel := _play_duel(seat_decks, seat_profiles, seeder.randi() | 1,
 			watchers, _record_context(task, a_seat, duels + 1))
+		# A MATCH PLAYED AGAIN FOR ONE OF ITS DUELS (THE REPORT BUNDLE) stops
+		# once that duel is watched: what came after it is not the question.
+		if bool(_capture.get("done", false)) and int(_capture.get("duel", 0)) > 0:
+			break
 		note_duel(notes, duel)
 		duels += 1
 		turns_total += int(duel["turns"])
@@ -3967,6 +4791,7 @@ const FLAG_HINTS := {
 	"--record-max": "--record-max N: at most N game logs per run, default 50 (0 = no cap; a thousand logs is a gigabyte)",
 	"--export-decisions": "--export-decisions DIR: one JSON line per decision (the deciding seat's view, its legal options, its pick, the outcome), one DIR/<game>.jsonl file a game",
 	"--resume": "--resume OUT: finish the interrupted run in OUT from its run.json and checkpoint.jsonl; takes no other switch but --quiet, --no-banner, --progress, --procs and --jobs",
+	"--replay-bundle": "--replay-bundle PATH: play the game in a report bundle (--bundle) again and say whether it went the same way (exit 0) or another way (exit 5); takes only --out DIR, --quiet and --no-banner",
 }
 
 ## The flags that take no value. Same contract as [constant FLAG_HINTS]:
@@ -3981,6 +4806,7 @@ const TOGGLE_HINTS := {
 	"--no-banner": "--no-banner: keep the progress bar, drop the artwork",
 	"--dry-run": "--dry-run: print the plan as JSON on stdout and play nothing",
 	"--cards": "--cards: count the cards each seat saw and played, and write cards.csv (a sweep's games.csv gains six columns)",
+	"--bundle": "--bundle: with --record, a report bundle beside each game log (OUT/records/<name>.zip) that plays the game again anywhere; alone it records the stalls",
 }
 
 
@@ -4122,6 +4948,10 @@ func _parse_args(argv: PackedStringArray) -> Dictionary:
 		# RECORD_FILTERS writes the engine's own log of each game the
 		# filter admits, up to `record_max` files (0 = every one).
 		"record": "", "record_max": RECORD_MAX_DEFAULT,
+		# THE REPORT BUNDLES (2026-12-18): a .zip beside each game log
+		# --record keeps; alone, --record stalls. `replay_bundle` is read
+		# by `_main` before this parser runs, like `resume`.
+		"bundle": false, "replay_bundle": "",
 		# THE DECISION RECORDS (2026-12-11): "" writes none; a folder
 		# gets one .jsonl file a game ([DecisionExport]).
 		"export_decisions": "",
@@ -4192,6 +5022,8 @@ func _parse_args(argv: PackedStringArray) -> Dictionary:
 					opts.dry_run = true
 				"--cards":
 					opts.cards = true
+				"--bundle":
+					opts.bundle = true
 			i += 1
 			continue
 		if not FLAG_HINTS.has(arg):
@@ -4333,6 +5165,8 @@ func _parse_args(argv: PackedStringArray) -> Dictionary:
 			# Read by `_main` before this parser runs (THE RESUME); it is
 			# in the table so that the parser is total over it.
 			"--resume": opts.resume = value
+			# Likewise (THE REPORT BUNDLE): `_main` takes the line first.
+			"--replay-bundle": opts.replay_bundle = value
 			# [MatchState.LENGTHS] AND NOTHING ELSE — 1, 3
 			# or 5, for that class's own reasons:
 			# `@DIALOG_ENDEXP1DUEL_MATCHPROGRESS` ships exactly
@@ -4383,6 +5217,10 @@ func _parse_args(argv: PackedStringArray) -> Dictionary:
 			"--control-deck-a": opts.control_a = value
 			"--control-deck-b": opts.control_b = value
 		i += 1
+	# A BUNDLE IS OF A RECORDED GAME (2026-12-18): `--bundle` alone keeps
+	# the games it was made for, the stalls; with a filter, that filter's.
+	if bool(opts.bundle) and String(opts.record) == "":
+		opts.record = "stalls"
 	if _is_unfair_run(opts):
 		opts.no_elo = true
 		if not opts.sweep.is_empty():
@@ -6077,3 +6915,9 @@ func _stall_warning(per_pair_stats: Array, opts: Dictionary,
 	printerr("  to either side. Please report it — `--seed %d` with these decks and"
 		% int(opts.seed))
 	printerr("  these settings reproduces it exactly.")
+	# THE REPORT TO SEND (--bundle, 2026-12-18).
+	if _bundling and String(opts.record) in ["stalls", "all"]:
+		printerr("  OUT/records/ holds a report bundle of each (up to --record-max): send")
+		printerr("  one with the report; `--replay-bundle PATH` plays it again.")
+	else:
+		printerr("  `--bundle` keeps a report bundle of each stalled game to send with it.")

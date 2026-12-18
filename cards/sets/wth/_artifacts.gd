@@ -210,7 +210,7 @@ class ForgePump extends PumpEffect:
 		# CR 613.1d (layer 4): a type ADDED until end of turn, bound to this
 		# object — forgotten if it leaves (CR 400.7).
 		game.continuous.add_floating_static(source, StaticAbility.new(_artifact_until_eot.bind(body.id, body.layer_timestamp),
-			"Is an artifact in addition to its other types until end of turn.").changing_types(),
+			"Is an artifact in addition to its other types until end of turn.").changing_types().declaring_dependency([], [&"type:artifact"]),
 			ContinuousEffects.Duration.END_OF_TURN, -1, false, body.id)
 		game.recalculate()
 	static func _artifact_until_eot(g: MtgGame, _s: CardInstance, id: int, stamp: int) -> void:

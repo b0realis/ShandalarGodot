@@ -252,8 +252,10 @@ static func prune(directory := "", keep_records := KEEP_RECORDS, keep_bytes := K
 	var dir := DirAccess.open(folder)
 	if dir == null: return 0
 	var names: Array[String] = []
+	var cut_copies := {}
 	for name in dir.get_files():
 		if is_recorded_name(name): names.append(name)
+		elif name.ends_with(".mpn" + CUT_TAIL): cut_copies[name] = true
 	names.sort()
 	names.reverse()      # newest first
 	var kept := 0
@@ -267,24 +269,92 @@ static func prune(directory := "", keep_records := KEEP_RECORDS, keep_bytes := K
 		if not full:
 			full = kept >= keep_records
 			if not full:
-				var size := FileAccess.get_size(at)
+				# A recording's cut copy ([method repair]) counts with it.
+				var size := maxi(0, FileAccess.get_size(at))
+				if cut_copies.has(name + CUT_TAIL): size += maxi(0, FileAccess.get_size(cut_copy(at)))
 				full = bytes + size > keep_bytes
-				bytes += maxi(0, size)
+				bytes += size
 		if at == spare or not full:
 			kept += 1
 		elif not dir.is_link(name) and DirAccess.remove_absolute(at) == OK:
 			removed += 1
+			if cut_copies.has(name + CUT_TAIL): DirAccess.remove_absolute(cut_copy(at))
 	return removed
 
 
 ## Remove the recording at [param path_value] — only an `.mpn` file, or a
 ## match file `.zip` ([method bundles]), that sits in [param directory]
-## itself (the game's own folder when "").
+## itself (the game's own folder when "") — and the cut copy a repair kept
+## beside it ([method cut_copy]).
 static func delete(path_value: String, directory := "") -> bool:
 	var folder := GamePaths.records_folder() if directory == "" else directory
 	if path_value.get_extension().to_lower() not in ["mpn", "zip"] or path_value != folder.path_join(path_value.get_file()):
 		return false
-	return FileAccess.file_exists(path_value) and DirAccess.remove_absolute(path_value) == OK
+	if not FileAccess.file_exists(path_value) or DirAccess.remove_absolute(path_value) != OK:
+		return false
+	if FileAccess.file_exists(cut_copy(path_value)):
+		DirAccess.remove_absolute(cut_copy(path_value))
+	return true
+
+
+## A RECORDING CUT OFF, REPAIRED (campaign 2026-12-18, builder-067; the
+## owner: "do: … a repair tool for a recording cut off by a crash").
+## [method _write] flushes each line whole, but a crash, a kill or a lost
+## power in the middle of one leaves it unfinished at the end of the file
+## (or a run of NUL bytes): the reader refuses the recording, rightly
+## (spec §10: never a silent repair). Past Games says so and offers
+## Repair ([method PastGamesScreen.ask_repair]); [method repair] then keeps
+## every whole line, drops the cut one and marks the end with a comment
+## and `close {"reason":"recording-cut-off"}` — never a result ([method
+## MpnValidator.repair], as the game reads its own recordings). The
+## repaired record takes the recording's own place and name, so the list,
+## its match and the folder's bound ([method prune]) treat it as the
+## player's own recording it is; the cut file is kept untouched beside it
+## as `<name>.cut` ([method cut_copy]) — never listed, and removed with
+## the recording by Delete, Delete all and the bound, its size counted
+## with it.
+const CUT_TAIL := ".cut"
+
+
+## Where a repair keeps the cut file of the recording at [param path_value].
+static func cut_copy(path_value: String) -> String:
+	return path_value + CUT_TAIL
+
+
+## What [method repair] would do with the recording at [param path_value]:
+## [method MpnValidator.repair]'s answer (a cut last line only), `cut`
+## true when that is all that is wrong with it.
+static func diagnose(path_value: String) -> Dictionary:
+	var file := FileAccess.open(path_value, FileAccess.READ)
+	if file == null: return {"error": "Cannot open this recording.", "cut": false}
+	if file.get_length() > MpnCodec.MAX_BYTES:
+		file.close()
+		return {"error": "Record exceeds the 32 MiB prototype limit.", "cut": false}
+	var bytes := file.get_buffer(file.get_length())
+	file.close()
+	return MpnValidator.repair(bytes, false, true)
+
+
+## Repair the recording at [param path_value] — only an `.mpn` of
+## [param directory] itself (the game's own folder when ""), cut at its
+## last line: the cut file renamed beside it, the repaired record written
+## in its place ([method Settings.write_atomically]), the cut file put back
+## when that fails. [method diagnose]'s answer, `error` "" when done.
+static func repair(path_value: String, directory := "") -> Dictionary:
+	var folder := GamePaths.records_folder() if directory == "" else directory
+	if path_value.get_extension().to_lower() != "mpn" or path_value != folder.path_join(path_value.get_file()):
+		return {"error": "Only a recording in your recordings folder can be repaired here.", "cut": false}
+	var fixed := diagnose(path_value)
+	if String(fixed.error) != "": return fixed
+	var copy := cut_copy(path_value)
+	if FileAccess.file_exists(copy):
+		fixed.error = "A cut copy of this recording is already kept beside it."
+	elif DirAccess.rename_absolute(path_value, copy) != OK:
+		fixed.error = "Its file could not be moved aside."
+	elif Settings.write_atomically(path_value, fixed.bytes) != OK:
+		DirAccess.rename_absolute(copy, path_value)
+		fixed.error = "The repaired recording could not be written."
+	return fixed
 
 
 ## Remove every recording [method files] lists and every match file

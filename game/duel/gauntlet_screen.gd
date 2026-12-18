@@ -431,7 +431,10 @@ func _apply_options() -> bool:
 	# YOUR NAME IS THE ONE YOU GO BY IN MAGIC BATTLE (0.50.66 bug campaign,
 	# a leftover): "You" here alone, and the engine's third-person lines
 	# read "You wins!" ([method SetupScreen.your_name]).
-	config.player_names[0] = SetupScreen.your_name()
+	# THE PLAYER PLAYING NOW runs the gauntlet, counted in their record; a
+	# guest under the name they go by, never a player's (campaign
+	# 2026-12-18, oprof: [method PlayerProfiles.seat_name]).
+	config.player_names[0] = PlayerProfiles.seat_name(SetupScreen.your_name())
 	# The deck's name, for the splash under your portrait and the duel's
 	# sidebar — the deck you chose, or the one the run drew for you when
 	# `your_deck` was "" (nothing named it before the 2026-09-08 playtest
@@ -691,6 +694,7 @@ func _play_match(round_config: DuelConfig, taken: Dictionary = {}) -> void:
 ## after it at all.
 func _show_announcement(round_config: DuelConfig) -> void:
 	_close_window()
+	_sideways_now()
 	_resume_bed()
 	# Measured, not guessed: two lines and a foot. The round window is 250
 	# for five lines and this is the same stone at the same rhythm — the
@@ -861,6 +865,7 @@ func _drop_match() -> void:
 func _show_round_window(lines: Array[String]) -> void:
 	if _window != null:
 		_window.queue_free()
+	_sideways_now()
 	_resume_bed()
 	# The run's last word wears the End of Duel ground, whose bevel is the
 	# only INSET one in the set — the same treatment the duel's own
@@ -955,6 +960,7 @@ func _close_window() -> void:
 ## A deck the run cannot use. `@GAUNTLETERRORS`' own words, then out —
 ## the original shows a message box and returns to its startup screen.
 func _end_run_on_error(message: String) -> void:
+	_sideways_now()
 	state.quit()
 	# Over, so not to be taken up again (P4): the same deck would end it.
 	MatchSaves.clear_gauntlet(run_id)
@@ -1009,3 +1015,24 @@ func _refuse_round(message: String) -> void:
 func _leave() -> void:
 	if is_inside_tree() and get_tree().current_scene == self:
 		get_tree().change_scene_to_file("res://game/main.tscn")
+
+
+# --- campaign 2026-12-18 oshell: the Gauntlet's windows sideways ---
+## THE GAUNTLET'S OWN WINDOWS ARE SIDEWAYS (the owner's scope, 2026-12-18:
+## the duel is upright wherever it is played, the Gauntlet's own screen
+## stays sideways; [UprightMode]). A round's duel claims the upright canvas
+## as it opens; when one of this screen's windows goes up after it — the
+## round window over the finished duel, the next opponent's announcement, a
+## deck refused — the finished duel lets the canvas go and lays its table
+## out sideways again ([method DuelScreen.let_go_upright]), and the canvas
+## is the landscape one at once. On a canvas that is not upright (the
+## switch off, a screen held sideways) nothing happens.
+func _sideways_now() -> void:
+	var window := get_window()
+	if window == null or not UprightMode.is_upright_canvas(window):
+		return
+	var duel: DuelScreen = _match.duel_on_table() if is_instance_valid(_match) else null
+	if duel != null:
+		duel.let_go_upright()
+	UprightMode.release(window, true)
+# --- end campaign 2026-12-18 oshell ---

@@ -175,11 +175,16 @@ func ingest(room: Dictionary) -> void:
 		# aside key, as at a local table — counted in the readouts, out of
 		# every payment's reach, shown on the mana panel while the cast
 		# waits (DuelScreen._picks_from_pool). Never more than floats.
+		# Protocol 41: the seventh count, of the colorless held aside, the
+		# artifact mana (Mishra's Workshop's) — held under its own key, as a
+		# local table holds it, so `Spend 1 mana: artifact` is live here too.
 		var aside: Array = presentation.draft.get("aside", []) if pid == 0 else []
 		for i in 6:
-			var held := clampi(int(aside[i]), 0, int(dto.mana_colors[i])) if aside.size() == 6 else 0
+			var held := clampi(int(aside[i]), 0, int(dto.mana_colors[i])) if aside.size() == 7 else 0
+			var artifact := clampi(int(aside[6]), 0, held) if i == 5 and aside.size() == 7 else 0
 			p.mana_pool.add(colors[i], int(dto.mana_colors[i]) - held)
-			if held > 0: p.mana_pool.add_restricted(colors[i], held, ManaPool.ASIDE)
+			if held - artifact > 0: p.mana_pool.add_restricted(colors[i], held - artifact, ManaPool.ASIDE)
+			if artifact > 0: p.mana_pool.add_restricted(colors[i], artifact, ManaPool.ASIDE + ":artifact")
 		p.battlefield.assign(_zone(dto.battlefield, Mtg.Zone.BATTLEFIELD))
 		# Phased out under this seat's control (Pack 8): on the table, not
 		# on the battlefield list (CR 702.26b) — DuelScreen._table_cards.

@@ -71,6 +71,14 @@ var subgame: Subgame = null
 var _subgame_owner: DuelScreen = null
 var _subgame_table: DuelScreen = null
 var _subgame_notice: Control = null
+## THE UPRIGHT TABLE (campaign 2026-12-18; [UprightTable], [UprightMode]):
+## the seat that lays this screen out upright, made the first time it is
+## wanted; [member _upright_armed] while the screen follows the window.
+var _upright: UprightTable = null
+var _upright_armed := false
+## The places of the cards moved by hand in the OTHER orientation, kept
+## apart ([method _swap_placements]).
+var _placements_aside: Dictionary = {}
 var mode: int = Mode.NORMAL
 var hidden_hands: Array[int] = []
 ## Private hotseat state is local to this duel, never a saved reveal.
@@ -825,6 +833,7 @@ func _ready() -> void:
 	# After the deal, when the seats are known ([method _debug_win_seat]).
 	_build_debug_win_line()
 	_sync_window_close()   # smoothness 2026-12-07, duel 6
+	_arm_upright()   # campaign 2026-12-18: the upright table
 
 
 # ================================================================ game glue --
@@ -923,6 +932,7 @@ func _new_game() -> void:
 	# A placement and a `Don't auto tap` mark are both about THIS table
 	# (§2.3b, `@MENU_SMALLCARD`): a new duel starts with neither.
 	_placements.clear()
+	_placements_aside.clear()   # campaign 2026-12-18: the upright places too
 	_no_auto_tap.clear()
 	_choose_mana.clear()
 	_takeback = ManaTakeback.new()   # 2026-12-15: a new duel has no tap to take back
@@ -1202,6 +1212,9 @@ func _on_game_over(winner_id: int) -> void:
 	# a verdict that had not appeared, and its OK free this screen while
 	# `_on_game_over` still sat on the countdown timer (2026-09-02).
 	_result_pending = true
+	# The players' records (2026-12-18): each seat linked to a player
+	# counts this verdict from its own side ([DuelRecordBook]).
+	DuelRecordBook.duel_ended(self, winner_id)
 	duel_finished.emit(winner_id)
 	_set_prompt(verdict)
 	_pass_button.disabled = true
@@ -1291,8 +1304,8 @@ func _show_result_window(verdict: String) -> void:
 		"%s  %d life" % [game.players[0].player_name, game.players[0].life], 14))
 	_over_dialog.body().add_child(OriginalDialog.wrapped(
 		"%s  %d life" % [game.players[1].player_name, game.players[1].life], 14))
-	for line in next_draw_lines():
-		_over_dialog.body().add_child(OriginalDialog.wrapped(line, 14))
+	for row in next_draw_rows():   # 2026-12-18 D4: the next draws as pictures
+		_over_dialog.body().add_child(row)
 	_over_dialog.fit_height()
 
 
@@ -1459,6 +1472,72 @@ func next_draw_lines() -> PackedStringArray:
 			else "%s next draw:" % _seat_word(pid)
 		lines.append("%s\n%s" % [head, library[-1].data.card_name])
 	return lines
+
+
+## THE NEXT DRAWS AS PICTURES (campaign 2026-12-18, oduel D4; the owner's
+## pick, "A small cards"). 1997's window drew each seat's next draw as a
+## card under its caption (magic.exe `post_duel_draws_dialog_proc`,
+## 0x0049d9b4: `DrawFullCard` into one rectangle a seat; pointing at a card
+## showed it in the Showcase). Here they are the table's own small card
+## ([MiniCard] at [constant NEXT_DRAW_SCALE]) side by side under the
+## captions [method next_draw_lines] words — the player's first, the cards
+## along one bottom line whatever a caption folds to. The captions are
+## 1997's: `%s next draw:` takes the name as it is, no possessive (the
+## program fills it from `copy_opponent_name_prefix`, 0x00449bef, which
+## adds nothing). Pointing at a card shows it in the Showcase; a card no
+## seat may see (a LAN seat's library is face-down stand-ins) shows its
+## back and stays face down. One row, [constant NEXT_DRAWS_NAME]; none
+## while the switch is off or both libraries are empty.
+const NEXT_DRAWS_NAME := "NextDraws"
+const NEXT_DRAW_SCALE := 0.85
+
+
+func next_draw_rows() -> Array[Control]:
+	var out: Array[Control] = []
+	var lines := next_draw_lines()
+	if lines.is_empty():
+		return out
+	var row := HBoxContainer.new()
+	row.name = NEXT_DRAWS_NAME
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 12)
+	var at := 0
+	for pid in 2:
+		var library: Array = game.players[pid].library
+		if library.is_empty() or at >= lines.size():
+			continue
+		var inst: CardInstance = library[-1]
+		var column := VBoxContainer.new()
+		column.alignment = BoxContainer.ALIGNMENT_END
+		column.add_theme_constant_override("separation", 4)
+		var caption := OriginalDialog.wrapped(lines[at].get_slice("\n", 0), 14)
+		caption.custom_minimum_size.x = MiniCard.SIZE.x * NEXT_DRAW_SCALE
+		caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		column.add_child(caption)
+		var holder := Control.new()
+		holder.custom_minimum_size = MiniCard.SIZE * NEXT_DRAW_SCALE
+		holder.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var card := MiniCard.new(inst, game)
+		card.face_down = inst.face_down
+		card.scale = Vector2.ONE * NEXT_DRAW_SCALE
+		card.focus_mode = Control.FOCUS_NONE
+		card.mouse_entered.connect(func() -> void:
+			if _card_preview == null:
+				return
+			if card.face_down:
+				_card_preview.hover_back(inst)
+			else:
+				_card_preview.hover_card(inst))
+		card.mouse_exited.connect(func() -> void:
+			if _card_preview != null:
+				_card_preview.hover_ended())
+		holder.add_child(card)
+		column.add_child(holder)
+		row.add_child(column)
+		at += 1
+	out.append(row)
+	return out
 
 
 ## Is the End of Duel window still up? Read by [MatchScreen], which must
@@ -2910,6 +2989,8 @@ func _bar_drawn_height() -> float:
 ## resize read it as before — and only when the place changes, so the
 ## refresh that runs this costs nothing.
 func _seat_situation_bar(at := Vector2.INF) -> void:
+	if upright_on():
+		return   # upright, the bar has its own seat ([UprightTable])
 	var left := BAR_SEAT.x
 	var top := BAR_SEAT.y
 	if at != Vector2.INF:
@@ -4866,7 +4947,12 @@ func _exit_tree() -> void:
 		# Gone before its decision ended: the decision is waited for, and
 		# what it raised is not drawn by a screen out of the tree.
 		_end_thought(false)
+	# A duel left before its verdict is "left unfinished" in the players'
+	# records, never a loss ([DuelRecordBook]) — read only once the
+	# computer's thought has ended, so the game is not read under it.
+	DuelRecordBook.duel_left(self)
 	_claim_window_close(false)   # smoothness 2026-12-07, duel 6: as it was found
+	_disarm_upright(true)   # campaign 2026-12-18: the window goes back sideways
 	Subgame.drop(game)   # a sub-battle left unfinished goes with the screen
 	if _public_archive != null:
 		_public_archive.close()
@@ -7348,6 +7434,11 @@ func _build_choice_overlay(choice: PlayerChoice) -> void:
 	# clicks. The player saw the question and clicked its lines; the hidden
 	# Pause window's buttons under them answered (Exit game among them).
 	dialog.z_index = 0
+	if upright_on():
+		# Upright, scaled to the canvas BEFORE it enters: entering, a window
+		# wider than the screen is cut to it ([method OriginalDialog.keep_on_screen])
+		# and its lines, set for its own width, would run out of it.
+		_scale_dialog(dialog)
 	scrim.add_child(dialog)
 	# THE UI SCALE REACHES IT TOO (0.50.65 bug campaign, k3-3): it stands on
 	# its scrim, not on this screen, so [method _on_child_entered_for_scale]
@@ -10504,6 +10595,8 @@ func _refresh() -> void:
 	_update_damage_markers()
 	_update_effect_cards()
 	_repopulate_graveyard()
+	if _upright != null:
+		_upright.refreshed()   # campaign 2026-12-18: the upright table's own
 	PerfLog.span("screen refresh", perf_start)
 	# LAST: a standing Run to / Done order takes the duel as far as it can.
 	# Here rather than in a blocking loop of its own, so that a run waiting
@@ -10540,17 +10633,21 @@ func _pile_holds_a_target(pid: int) -> bool:
 ## The exile pile's hover text: the zone's own 1997 name and what is in it.
 ## A face-down card (Knowledge Vault) is listed but never named — nobody
 ## may look at it.
+##
+## IN THE TABLE'S WORDS (campaign 2026-12-18, oduel D3): `out-of-play
+## cards` under the 1997 rules preset, `exiled cards (out of play)` under
+## the modern ones ([method ExilePlate.hover]) — and the stand-in plate
+## without the skin is named to match as the hover text is written.
 func _exile_tooltip(pid: int) -> String:
 	var whose := config.seat_name(pid) + "'s" if config.private_hotseat() \
 		else ("Your" if pid == _human_seat() else config.seat_name(pid) + "'s")
-	var gone := game.players[pid].exile
-	if gone.is_empty():
-		return "%s exiled cards (out of play) — empty" % whose
+	if _exile_icons.size() == 2:
+		ExilePlate.name_bare_plate(_exile_icons[pid], game)
 	var names := PackedStringArray()
-	for card in gone:
+	for card in game.players[pid].exile:
 		# c12 h4-6: [method _may_show_face], so not before Show hand.
 		names.append(card.data.card_name if _may_show_face(card) else "(face down)")
-	return "%s exiled cards (out of play)\n%s" % [whose, "\n".join(names)]
+	return ExilePlate.hover(game, whose, names)
 
 
 ## The graveyard plate's tooltip — the twin of [method _exile_tooltip].
@@ -10868,6 +10965,8 @@ func _update_combat() -> void:
 		_combat_window.visible = showing
 	if _window_icon != null and _bar_holder != null:
 		_window_icon.visible = open and _combat_minimized
+		if upright_on():
+			return   # upright it stands on the Situation Bar ([UprightTable])
 		# The strip's blank centre band: Winbk_Phase runs the opponent's
 		# eight icons from y=2 and the player's from y=431 of 760.
 		var scale_y: float = _bar_holder.size.y / CombatBar.SHEET_SIZE.y
@@ -11656,8 +11755,16 @@ func _open_duel_log() -> void:
 	# opponent's territory. The clamp needs a viewport, so after add.
 	var room := get_viewport_rect().size
 	var ui_scale := DuelScreenOptions.ui_scale()
+	if upright_on():
+		# Upright: its own place ([UprightTable]), over the opponent's
+		# territory, at the width the canvas has.
+		ui_scale = minf(ui_scale, (room.x - 16.0) / DuelLog.SIZE.x)
+		window.pos_key = UprightTable._upright_key(DuelLog.POS_SETTING)
 	window.set_ui_scale(ui_scale)   # the polish pass: the UI scale
-	window.place(Vector2(room.x - DuelLog.SIZE.x * ui_scale - 12.0, 8.0))
+	if upright_on():
+		window.place(Vector2(roundf((room.x - DuelLog.SIZE.x * ui_scale) * 0.5), UprightTable.STRIP + 8.0))
+	else:
+		window.place(Vector2(room.x - DuelLog.SIZE.x * ui_scale - 12.0, 8.0))
 	window.set_names(PackedStringArray([game.players[0].player_name,
 		game.players[1].player_name]))
 	# THE REFILL READS THE LOG THE SAME WAY the line-by-line follow does
@@ -11698,6 +11805,8 @@ func _fit_duel_log() -> void:
 	# Its SEAT, not where it stands now: over a pile opened for a target
 	# the bar stands at the board's foot for a while (issue #20).
 	var bar_top := size.y * _situation_bar.anchor_top + BAR_SEAT.y
+	if upright_on():
+		bar_top = _upright.room_above_bar()   # upright the bar is at the foot
 	_duel_log.keep_above(bar_top - DUEL_LOG_BAR_GAP)
 
 
@@ -12334,6 +12443,8 @@ func _hand_over_to(next: Control) -> void:
 		next.free()
 		return
 	_handing_over = true
+	if not (next is DuelScreen):
+		_disarm_upright()   # upright: sideways now, so [param next] is built sideways (hupright-8)
 	if _over_dialog != null and is_instance_valid(_over_dialog):
 		_over_dialog.queue_free()
 	_over_dialog = null
@@ -13178,7 +13289,7 @@ func _open_graveyard_menu(pid: int, at: Vector2) -> void:
 	if _grave_menu == null or game == null:
 		return
 	_grave_menu.set_meta("pid", pid)
-	CardMenu.build(_grave_menu, CardMenu.GRAVEYARD)
+	CardMenu.build(_grave_menu, CardMenu.graveyard_table(game))   # 2026-12-18 D3: by the rules
 	var players: Array = game.players
 	var live := [not players[pid].graveyard.is_empty(), not players[pid].exile.is_empty(),
 		not (players[0].ante.is_empty() and players[1].ante.is_empty())]
@@ -13405,6 +13516,7 @@ func _screen_options_door() -> void:
 ## already written) and the chain's words.
 func _on_screen_options_closed() -> void:
 	_screen_options_dialog = null
+	_check_upright()   # `Upright table:` (campaign 2026-12-18)
 	_apply_ui_scale()
 	if _card_preview != null:   # `Showcase on hover:`
 		_card_preview.hover_pause_ms = DuelScreenOptions.hover_pause_ms()
@@ -13431,7 +13543,10 @@ func _on_screen_options_closed() -> void:
 func _apply_ui_scale() -> void:
 	var s := DuelScreenOptions.ui_scale()
 	if _situation_bar != null:
-		_situation_bar.scale = Vector2(s, s)
+		# Upright the whole table is drawn at 125-150% and the bar spans the
+		# canvas: it keeps its own size there ([UprightTable]).
+		var bar_scale := 1.0 if upright_on() else s
+		_situation_bar.scale = Vector2(bar_scale, bar_scale)
 		_pivot_situation_bar()
 	for child in get_children():
 		if child is PopupMenu:
@@ -13483,6 +13598,8 @@ func _on_child_entered_for_scale(node: Node) -> void:
 ## [method OriginalDialog.keep_on_screen] measures it as drawn.
 func _scale_dialog(dialog: Control) -> void:
 	var s := DuelScreenOptions.ui_scale()
+	if upright_on():
+		s = _upright.dialog_scale(dialog, s)   # upright: never wider than the canvas
 	dialog.scale = Vector2(s, s)
 	dialog.pivot_offset = dialog.size * 0.5
 	if not dialog.has_meta(&"ui_scale_pivot"):
@@ -13506,6 +13623,12 @@ func _scale_dialog(dialog: Control) -> void:
 ## going), on a new scale and on a new screen size.
 func _fit_prompt() -> void:
 	if _prompt_label == null or _situation_bar == null or size.x <= 0.0:
+		return
+	if upright_on():
+		# Upright the sentence fills the bar between its phase icon and its
+		# buttons, and folds onto the bar's second row when it is long.
+		_prompt_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_prompt_label.custom_minimum_size.x = floorf(maxf(size.x - _bar_chrome_width() - 2.0, 80.0))
 		return
 	var s := maxf(_situation_bar.scale.x, 0.01)
 	var room := (size.x - _situation_bar.position.x - BAR_RIGHT_MARGIN) / s
@@ -15832,6 +15955,16 @@ func _fan_steps(inst: CardInstance) -> int:
 ## The current text-changing effects, including Pack 3's Circle rewrite. UI
 ## reminders derived from the recorded rules state (or the online public
 ## snapshot), not extra permanents, attachments or legal targets.
+##
+## EACH NAMES THE CARD THAT MADE IT AND SAYS HOW LONG IT LASTS (campaign
+## 2026-12-18, oduel D1): the engine keeps both beside the change ([method
+## MtgGame.text_change_notes]) — Whim of Volrath's change ends at end of
+## turn, and Mind Bend's is Mind Bend's. This table names a change only
+## where nothing else does: a Balduvian Shaman's Circle (one card makes
+## it), a change made outside any resolution, a LAN view that does not
+## carry the source. Every text-changing card of the pool: Magical Hack,
+## Sleight of Mind, Quarum Trench Gnomes, Balduvian Shaman (Pack 3), Mind
+## Bend (Pack 8), Whim of Volrath (Pack 9, until end of turn).
 const TEXT_CHANGE_SOURCES := {
 	"land_type": "Magical Hack",
 	"color_word": "Sleight of Mind",
@@ -15845,14 +15978,26 @@ func _text_change_ghost_data(inst: CardInstance) -> Array[CardData]:
 	var out: Array[CardData] = []
 	if inst == null or inst.face_down or inst.zone not in [Mtg.Zone.BATTLEFIELD, Mtg.Zone.STACK]:
 		return out
-	var changes: Array = inst.get_meta("sg_text_effects", inst.text_changes).duplicate()
+	# A LAN guest's card carries the host's changes in its view
+	# (`sg_text_effects`, [SgCardPresentation]); a local one asks the engine.
+	var changes: Array = []
+	if inst.has_meta("sg_text_effects"):
+		changes = (inst.get_meta("sg_text_effects") as Array).duplicate()
+	elif game != null:
+		changes = game.text_change_notes(inst)
+	else:
+		changes = inst.text_changes.duplicate()
 	# Pack 3's limited Circle rewrite keeps its chosen color in public
 	# memory rather than text_changes. Read it, without loading pack scripts.
 	if inst.memory.has("shaman_circle_color"):
 		changes.append({"kind": "circle_color", "to": inst.memory.shaman_circle_color})
 	for change in changes:
 		var kind := String(change.get("kind", ""))
-		var source_name := String(TEXT_CHANGE_SOURCES.get(kind, "Text change"))
+		var source_name := String(change.get("source", ""))
+		if source_name == "":
+			source_name = String(TEXT_CHANGE_SOURCES.get(kind, "Text change"))
+		var lasts := "Lasts until end of turn." if bool(change.get("until_eot", false)) \
+			else "Lasts until the affected object leaves play."
 		var key := JSON.stringify([inst.data.card_name, change])
 		if not _text_change_ghosts.has(key):
 			var from_word := str(change.get("from", "")).capitalize()
@@ -15876,7 +16021,7 @@ func _text_change_ghost_data(inst: CardInstance) -> Array[CardData]:
 			var data := source.shallow_copy() if source != null \
 				else CardData.new(source_name, "", Mtg.CardType.ENCHANTMENT)
 			data.oracle("Effect reminder on %s.\n%s\n" % [inst.data.card_name, explanation]
-				+ "Applied in order with the other text changes. Lasts until the affected object leaves play.\n"
+				+ "Applied in order with the other text changes. %s\n" % lasts
 				+ "Visual reminder only — not a permanent, Aura, or legal target.")
 			_text_change_ghosts[key] = data
 		out.append(_text_change_ghosts[key])
@@ -17323,6 +17468,13 @@ var _rows_decided := false
 ## and 60% down (`Magic.exe` 0x494B73) and never remembered a move; ours
 ## keeps a dragged place ([method StackHand._remember_position]).
 func hand_home() -> Vector2:
+	if upright_on() and _half_rows[0] != null:
+		# Upright: against the right edge, its title bar just under the
+		# seam, which is the top of your territory ([UprightTable]).
+		var mine := (_half_rows[0] as Control).get_parent() as Control
+		var screen_w := size.x if size.x > 0.0 else get_viewport_rect().size.x
+		return Vector2(maxf(screen_w - StackHand.WIDTH - HAND_HOME_GAP, 0.0),
+			mine.position.y + HAND_HOME_DROP)
 	return hand_home_on(size if size.x > 0.0 else get_viewport_rect().size)
 
 
@@ -17416,7 +17568,7 @@ func _keep_lands_under_the_bar() -> void:
 		return
 	var s := DuelScreenOptions.ui_scale()
 	var inset := 0.0
-	if _situation_bar != null:
+	if _situation_bar != null and not upright_on():   # upright the bar is at the foot
 		var foot := _situation_bar.global_position.y + _bar_line_height() * s
 		inset = maxf(roundf(foot + 2.0 - row.global_position.y), 0.0)
 	row.top_inset = inset
@@ -17650,14 +17802,14 @@ func _player_panel(pid: int, life_first := true) -> Control:
 	exile_icon.texture = ExilePlate.plate(config.panel_colors[pid]) \
 		if grave_texture != null else null
 	if exile_icon.texture == null:
-		exile_icon.add_child(_bare_plate("Exile"))
+		exile_icon.add_child(_bare_plate(String(ExilePlate.words(game)["bare"])))
 	exile_icon.custom_minimum_size = Vector2(40, 60)
 	exile_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	exile_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	exile_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT
 	exile_icon.mouse_filter = Control.MOUSE_FILTER_STOP
 	exile_icon.set_meta("pad_target", true)
-	exile_icon.tooltip_text = "Exiled cards (out of play)"
+	exile_icon.tooltip_text = String(ExilePlate.words(game)["plate"])
 	# `@MENU_GRAVEYARD`'s three views live in ONE overlay, so this plate
 	# opens the very viewer the graveyard does — the exile section is
 	# already in it — rather than a second one of its own.
@@ -18454,3 +18606,158 @@ func try_out() -> DuelTryMenu:
 func try_out_window_open() -> bool:
 	return _try_out != null and _try_out.window_open()
 # --- end the Try out block ---
+
+
+# --- campaign 2026-12-18 (oport): the upright table ---
+## THE UPRIGHT TABLE ([UprightTable], [UprightMode]; the owner's layout B,
+## "the thumb table"). The screen CLAIMS the window as it opens and
+## whenever the window changes size: while `Upright table:` is on and the
+## window is clearly taller than wide, the window's canvas becomes an
+## upright one and [UprightTable] takes this screen's pieces and lays them
+## out upright; turned sideways again, every piece goes back where it came
+## from. It RELEASES the window as it leaves. A sub-battle's table
+## (Shahrazad) follows the canvas its main table claimed. Off — the
+## default — nothing here is made and the duel is the game as it was.
+func _arm_upright() -> void:
+	if _upright_armed or not is_inside_tree():
+		return
+	_upright_armed = true
+	var window := get_window()
+	if window != null and not window.size_changed.is_connected(_check_upright):
+		window.size_changed.connect(_check_upright)
+	_check_upright()
+
+
+## [param leaving]: called from [method _exit_tree], the screen's pieces
+## already out of the tree.
+func _disarm_upright(leaving := false) -> void:
+	if not _upright_armed:
+		return
+	_upright_armed = false
+	var window := get_window()
+	if window != null and window.size_changed.is_connected(_check_upright):
+		window.size_changed.disconnect(_check_upright)
+	if subgame == null:
+		if not _leaves_for_a_sideways_screen(window):
+			UprightMode.release(window)
+		elif not leaving:
+			UprightMode.release(window, true)
+		elif is_queued_for_deletion():
+			# Freed with this screen: its pieces, out of the tree already,
+			# no longer hear the window change size.
+			_deafen_pieces(window)
+			UprightMode.release(window, true)
+		else:
+			UprightMode.release_when_gone(window)
+	elif _subgame_owner != null and is_instance_valid(_subgame_owner):
+		_subgame_owner._check_upright.call_deferred()
+
+
+## LEAVING FOR A SCREEN WITH NO UPRIGHT LAYOUT the canvas goes sideways at
+## once (the bug campaign of 2026-12-18, hupright-8), as the title and
+## Magic Battle let it go: the world screen an adventure duel was played
+## over, the Test hands screen of `Quit and edit`, the lobby a LAN duel
+## ends in, any holder that is not an upright screen. Otherwise the next
+## screen was built and drawn on the upright canvas for its first moments.
+## NOT at once while another screen holds the window upright (the next
+## duel of a match or of `Restart test`, a LAN seat's next game, the match
+## around this duel: [method UprightMode.held_by_other]), nor when this
+## duel is the scene the tree is swapping (End of Duel to the title,
+## `Exit` to Magic Battle — both upright screens, whose claim follows;
+## a scene handed over to a screen of ours, [method _hand_over_to], says
+## where it goes). The canvas not upright (the switch off), nothing changes.
+func _leaves_for_a_sideways_screen(window: Window) -> bool:
+	if window == null or not UprightMode.is_upright_canvas(window):
+		return false
+	if not _handing_over and is_inside_tree() and get_tree().current_scene == self:
+		return false
+	return not UprightMode.held_by_other(window, self)
+
+
+## This screen's own pieces stop listening to [param window]'s size:
+## only those already out of the tree with it, as it is freed.
+func _deafen_pieces(window: Window) -> void:
+	for link: Dictionary in window.size_changed.get_connections():
+		var callable: Callable = link.get("callable", Callable())
+		var piece := callable.get_object() as Node
+		if piece != null and is_ancestor_of(piece) and not piece.is_inside_tree():
+			window.size_changed.disconnect(callable)
+
+
+## Whether this table holds the window upright now ([method
+## UprightMode.held_by_other]): a main table, following the window, laid
+## out upright. A sub-battle's table follows its main table's claim.
+func holds_upright() -> bool:
+	return _upright_armed and subgame == null and upright_on() and is_inside_tree() \
+		and not is_queued_for_deletion()
+
+
+## A FINISHED DUEL UNDER A SIDEWAYS SCREEN'S WINDOW lets the window go and
+## lays its table out sideways again: a Gauntlet round's duel under the
+## round window (campaign 2026-12-18, oshell: the duel is upright wherever
+## it is played, the Gauntlet's own screen stays sideways). It claims no
+## more; the owner sets the canvas.
+func let_go_upright() -> void:
+	_disarm_upright()
+	_set_upright(false)
+
+
+## Claim the window and lay the table out for its shape. Also after the
+## switch was changed in Duel Screen Options.
+func _check_upright() -> void:
+	if not _upright_armed or not is_inside_tree() or _upright_checking:
+		return
+	# The claim sets the window's canvas, and the window says at once that
+	# its size changed: that echo is this same check, not a new one.
+	_upright_checking = true
+	var want := false
+	if subgame == null:
+		want = UprightMode.claim(get_window())
+	else:
+		want = UprightMode.is_upright_canvas(get_window())
+	_set_upright(want)
+	_upright_checking = false
+
+
+var _upright_checking := false
+
+
+func _set_upright(on: bool) -> void:
+	if on == upright_on():
+		if on:
+			_upright.layout()
+		return
+	if on:
+		if _upright == null:
+			_upright = UprightTable.new()
+			_upright.screen = self
+			add_child(_upright)
+			var root := _upright.landscape_root()
+			move_child(_upright, root.get_index() + 1 if root != null else 1)
+		_upright.engage()
+	elif _upright != null:
+		_upright.disengage()
+
+
+## Is the table laid out upright now?
+func upright_on() -> bool:
+	return _upright != null and _upright.active
+
+
+## The cards moved by hand keep two sets of places, one upright and one
+## sideways: turning the screen swaps them, and the table is rebuilt from
+## the set of the new shape. A card that has since left the table loses
+## its place in both.
+func _swap_placements() -> void:
+	var aside := _placements_aside
+	_placements_aside = _placements
+	_placements = aside
+	if game == null:
+		return
+	for id in _placements.keys():
+		var inst := game.find_instance(int(id))
+		if inst == null or inst.zone != Mtg.Zone.BATTLEFIELD:
+			_placements.erase(id)
+	# (The table is redrawn from the new set by the refresh that follows a
+	# turn, [method UprightTable._after_turn].)
+# --- end the upright table ---

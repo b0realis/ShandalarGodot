@@ -138,7 +138,7 @@ static func pages() -> Array:
 		_page_icons_builder_types(),
 	]],
 	["The adventure", _adventure_pages() + [_page_adventure_plugins()]],
-	["Game records", [_page_past_games()]],
+	["Game records", [_page_past_games(), _page_players()]],
 	["Abilities and card effects", preload("res://game/help/ability_glossary.gd").pages()],
 	]
 	var contents := {"title": "Help · Contents", "blocks": [
@@ -284,7 +284,7 @@ static func _page_table() -> Dictionary:
 		_text("Cancel takes back one thing at a time: with windows up it closes the one on top, a LAN table's own window included, and with nothing left to cancel it opens the Pause window, as at the duel's opening."),
 		_text("The Pause window offers three buttons: Return to game, Concede duel (it asks first, and a conceded duel counts as a loss), and one way out named for where it goes: Quit to battle menu in Magic Battle, and Quit to main menu in a Gauntlet, an adventure or at a LAN table. Over a test it offers Return to game, Restart test and Quit and edit."),
 		_heading("Hand, library and graveyard"),
-		_text("Your hand holds cards you can play. The face-down library supplies draws. Click either graveyard to inspect discarded cards; the menu also gives access to exile."),
+		_text("Your hand holds cards you can play. The face-down library supplies draws. Click either graveyard to inspect discarded cards; the menu also opens the exiled cards, which the 1997 rules call the out-of-play cards (View the out-of-play cards)."),
 		# THE HAND WINDOW'S SCROLLBAR (2026-12-15: StackHand.scroll, lit_arrows;
 		# the list stops at its two ends).
 		_text("A hand window that would run past the foot of the screen lists what fits, ending with your newest card, and has a slim scrollbar on its right edge. Its two arrows, the mouse wheel over it and the bar scroll the list, and an arrow lights up while cards lie off the list that way. The title bar still counts every card."),
@@ -313,12 +313,14 @@ static func _page_table() -> Dictionary:
 		_text("The button with three sliders under the large card opens Duel Screen Options: Name targets and X in the duel log; Colorblind-safe mana colors (a mana symbol for each color on the small cards in place of the stripes); UI scale (the Situation Bar, the dialogs and questions, the Pause window, the menus and the duel log at 100%%, 115%%, 130%% or 150%%; the cards keep their size, and so do the coin toss and the opening hand's window); and the Attack-all key: while you choose attackers, %s puts every creature that can attack into the attack, and Done sends it — where attackers are final (the 1997 rule), the first press asks on the Situation Bar and a second press commits them. Its Duel Options... button opens the 1997 Duel Options." % Controls.key_text("duel_attack_all")),
 		# THE THREE CHOICES OF 2026-12-15 (DuelScreenOptions.HOVER_PAUSE_LABEL,
 		# ManaBurnWindow.LABEL, CoinFlipShow.LABEL), in the window's own words.
-		_text("Three more rows are choices. Showcase on hover: At once, After a short pause or After half a second (1997). When the pointer comes onto a card, the Showcase shows it at once, or only when the pointer has rested there; a click, a right-click look and the keys show a card at once either way. At once unless you choose otherwise."),
+		_text("Four more rows are choices (the fourth, Upright table, below). Showcase on hover: At once, After a short pause or After half a second (1997). When the pointer comes onto a card, the Showcase shows it at once, or only when the pointer has rested there; a click, a right-click look and the keys show a card at once either way. At once unless you choose otherwise."),
 		_text("Mana Burn! window: Off, Window (1997) or Short notice. When unspent mana burns, the window stands in the burned player's territory for three seconds, or until any key, click or pad button; the short notice is one line over the Situation Bar. Off unless you choose it."),
 		_text("Coin flips from cards: Log only, Window (1997) or Short notice. The window names the card and whose flip it is, turns the coin and keeps a tally of a run; one press ends the turning, a second closes it. With Show coin flip animations off the coin is shown already down. Log only unless you choose it."),
 		# THE TRY OUT MENU (the follow-up round of 2026-12-15: DuelTryMenu,
 		# DuelScreenOptions.TRY_OUT_LABEL), off by default.
 		_text("Try out menu, off unless you tick it, adds Try out as the last line of the menu a right-click on a territory opens, in a Free play duel against the computer; a Test hands duel always has that line, and its page says what the line does. The first use shows Try out used. This duel is not recorded. and the duel keeps no game record. It is never offered at a LAN table, a hotseat, a match, the Gauntlet or in the adventure."),
+		# THE UPRIGHT TABLE (campaign 2026-12-18: UprightMode.LABEL, WORDS), off by default.
+		_text("Upright table, Off unless you choose When the screen is upright, lays out the title menu, Magic Battle and the duel upright on a phone or tablet held upright, with Done and Cancel under your thumb; every other screen stays sideways."),
 		# THE EFFECT CARDS (campaign 2026-12-15: EffectCards, EffectCardLayer).
 		_heading("Show invisible effects"),
 		_text("Show invisible effects, on the table's and a card's right-click menu, shows the effect cards: each lasting effect a spell or ability left on a card stands behind that card as a yellow card, titled by its kind and wearing the picture of the card it came from. Rest the pointer on one to read it on the large card. A delayed effect with no card under it stands at the top of its player's territory."),
@@ -424,9 +426,9 @@ static func _page_casting() -> Dictionary:
 		_text("While a spell waits for its mana, clicking a dual land, Birds of Paradise or City of Brass taps it for the color the cost still needs; you are asked only when the choice is really yours. Fellwar Stone and Reflecting Pool make the color the cost still needs too, and so does automatic mana payment; a Stone or Pool you marked Don't auto tap this card asks for its color whenever you tap it."),
 		_text("Don't auto tap this card, on a card's right-click menu, keeps that mana source out of automatic mana payment until you choose it again; you can still tap the card yourself. The button with a struck-through tap arrow under the large card shows which of your cards wear the mark."),
 		_heading("Pay for attacker, Pay for blocker"),
-		_text("When a card such as Propaganda, Elephant Grass or Koskun Falls makes a creature's attack or block cost something, the game asks about each such creature, in the 1997 words: \"Grizzly Bears can't attack unless its controller pays {3}. Pay for attacker?\" No leaves that creature out and the rest of your attack (or blocks) stands; Yes pays. You choose the mana yourself when Choose mana by hand is on, when you hold Shift as you press Done, or when the card asking for it wears Choose the mana for its payments; otherwise the game pays as it does for a spell. A creature whose cost can no longer be paid stays out without a question."),
+		_text("When a card such as Propaganda, Elephant Grass or Koskun Falls makes a creature's attack or block cost something, the game asks about each such creature, in the 1997 words: \"Grizzly Bears can't attack unless its controller pays {3}. Pay for attacker?\" No leaves that creature out and the rest of your attack (or blocks) stands; Yes pays. You choose the mana yourself when Choose mana by hand is on, when you hold Shift as you press Done, or when the card asking for it wears Choose the mana for its payments; with Choose mana by hand on, mana in your pool waits too, and each step offers Spend 1 mana with its color, Tap a card for mana or Tap the rest for me, at a LAN table as well; otherwise the game pays as it does for a spell. A creature whose cost can no longer be paid stays out without a question."),
 		_text("Choose the mana for its payments, on the right-click menu of a card that asks for mana while it resolves (Mana Vault's upkeep, echo, cumulative upkeep, an opponent's Nether Void), lets you pick which of your cards pay it, one at a time, with Tap the rest for me as the last choice. Without the mark the game pays automatically, unless Choose mana by hand is on. The same button under the large card shows it as a tap arrow on a pale blue disc. It works at a LAN table too."),
-		_text("At your own table, Choose mana by hand also has you choose the mana for every payment a card asks of you as it resolves, such as Mana Vault's {4} or a Nether Void's toll, whether or not the card wears the mark. A Fellwar Stone or a charged mana battery can pay those payments too; paying by hand, you name its color when the choice is yours, or how many counters to spend."),
+		_text("Choose mana by hand also has you choose the mana for every payment a card asks of you as it resolves, such as Mana Vault's {4} or a Nether Void's toll, whether or not the card wears the mark, at a LAN table too: mana in your pool waits, and each step offers Spend 1 mana with its color, Tap a card for mana or Tap the rest for me. A Fellwar Stone or a charged mana battery can pay those payments too; paying by hand, you name its color when the choice is yours, or how many counters to spend."),
 		_heading("Targets are checked again"),
 		_text("A spell or ability with no legal targets left does not resolve. A creature with protection can make a matching colored target illegal. Not all effects target: an effect that affects all creatures can still affect protected ones."),
 		_text("A spell that divides its damage, such as Fireball, splits it among all the targets chosen when it is cast. A target gone when it resolves loses its share; the others take no more."),
@@ -732,6 +734,7 @@ static func _page_past_games() -> Dictionary:
 		_text("Every duel you play on this computer is recorded as it goes, and Past Games plays it back. Open it from Options › View past-played games, under Game records. A recording keeps what both players could see: hidden cards stay hidden, and nothing is played out again."),
 		_heading("The list and the table"),
 		_text("Your recordings are listed on the left, newest first. Choose one and the duel appears beside the list on the dueling table, with the real cards, each hand's window, the Situation Bar, and the large card showing the card that acted. Click a card to read its text in the large card. Info lists what the recording says about the duel, such as the players, when it was played and its rules."),
+		_text("The list at the head of your recordings shows everyone's games or one player's (see Players and your record). Delete all works while it shows everyone's."),
 		_heading("Playing it back"),
 		_text("Play (Space) runs the duel and Pause stops it. < and > (Left and Right) go one step, < Turn and Turn > a whole turn, |< and >| (Home and End) to the first and the last step, and the bar under the table goes anywhere at once."),
 		_text("While it plays you see what happened: a cast card flies to the Spell Chain, a land to its place, and a dying creature to its graveyard. The card that acted glows, damage floats over what it hit, and a life total that changed flashes. During an attack the Combat window shows the attackers and their blockers, with the Combat Bar in place of the Phase Bar; it only shows, and asks nothing."),
@@ -743,8 +746,25 @@ static func _page_past_games() -> Dictionary:
 		_text("The games of a match share one row, with the match's score, and each game is listed beneath it. Choose the match's row and the table shows its first game, with a numbered button for each game beside the word Game to jump between them. Watch match plays the games one after another, with a card between them saying who won each game. Export match… saves the whole match as one .zip file, and Open MPN… opens it again."),
 		_heading("Saving, opening and deleting"),
 		_text("Export… saves a copy of the chosen recording as an .mpn file, as Export MPN does on a duel's result window. Open MPN… opens an .mpn file or a match file kept anywhere. Delete removes the chosen recording and Delete all removes every one, each after asking."),
+		_text("Open MPN… checks a file from elsewhere against the MPN rules before anything shows: a file that does not follow them is refused, and the game names the line and the reason. A large file is checked in the background behind Checking the file…, which Cancel stops."),
+		_text("A recording cut off when the game stopped while writing it says so when you choose it, and offers Repair. Repair asks first, keeps every whole line, marks where the recording was cut off and keeps the cut file beside it; it never makes up a result."),
 		_text("The game keeps the newest 500 recordings, up to 64 MB: an older one is removed whole when a new recording starts. A match file and a recording you named yourself are never removed to make room."),
 		_text("At a LAN table either player can export the same recording from the result window, before leaving the table. A Test hands duel is not recorded, and neither is a duel in which the Try out menu was used."),
+	]}
+
+
+static func _page_players() -> Dictionary:
+	return {"title": "Players and your record", "blocks": [
+		_heading("Players"),
+		_text("Each person who plays on this computer can be a player with a record of their own. The Player button on the title screen, just above the set symbols, shows who is playing now and opens the Players window."),
+		_text("Choose a row there to play as that player, or Play as Guest to play without being counted. Add player… asks for a name and an emblem, one of the five mana symbols. Rename… changes the chosen player's name or emblem. Delete… asks first, then removes the player with their record and their list of games. The recordings in Past Games are kept."),
+		_text("When a player is added, the game looks for older recordings with a seat of that name and offers once to count them. A seat's own name, such as Player 1 or Guest, cannot be a player's name."),
+		_heading("Playing as a player"),
+		_text("In Magic Battle the button beside each name lists the players. Pick one and the seat plays as that player, counted in their record; their emblem shows on the button. Type any other name and the seat is a guest, not counted. The player playing now sits in Seat 1, unless Seat 2 already holds them. Two players can share a hotseat duel and it counts for both, but one player cannot sit in both seats."),
+		_text("The Gauntlet plays as the player playing now. At a LAN table the same button sits beside your name, and your own seat counts for your player. In Shandalar every duel counts for the player playing now."),
+		_heading("The player record"),
+		_text("Player record… in the Players window opens a player's page. It shows wins, losses and draws with the share won, the current and longest streaks, and the last ten duels. Tables count by opponent (the computer by level, people, Shandalar's creatures), by way of playing, by rules and by deck, with the matches won and lost. A duel left before its end counts as left unfinished, never as a loss. Test hands duels, duels in which the Try out menu was used and AI Demo duels are never counted."),
+		_text("The page lists the player's recorded games; a click opens one in Past Games, which then shows that player's games. Clear record asks first and starts the counts again from nothing; the list of games and the recordings are kept."),
 	]}
 
 
@@ -2529,6 +2549,8 @@ const LINK_PHRASES := [
 	["Test hands", "Test hands — try a combo at once"],
 	["Past Games", "Past Games — watching a duel again"],
 	["game records", "Past Games — watching a duel again"],
+	["Players window", "Players and your record"],
+	["Player record", "Players and your record"],
 	["city list", "The map and the city list"],
 	["Campaign Settings", "Campaign Settings"],
 	["Ironman", "Ironman"],

@@ -6,7 +6,8 @@ const F := preload("res://cards/sets/fem/_rules.gd")
 static func configure(c: CardData) -> bool:
 	match c.card_name:
 		"Melting":
-			c.static_ability(StaticAbility.new(_melting, "All lands are no longer snow.").changing_types())
+			c.static_ability(StaticAbility.new(_melting, "All lands are no longer snow.").changing_types() \
+				.declaring_dependency([&"type:land"], [&"supertype:snow"]))
 		"Blizzard":
 			c.castable_only_when(_cast_with_snow)
 			c.static_ability(StaticAbility.new(_lock_flying, "Flying creatures don't untap."))

@@ -204,3 +204,61 @@ static func _paint(src: Image) -> Image:
 		if mx > 0 and mx < w - 1 and my > 0 and my < h - 1:
 			img.set_pixel(mx, my, rim)
 	return img
+
+
+# ------------------------------------------- the pile's name, by the rules --
+#
+# "VIEW THE OUT-OF-PLAY CARDS" (campaign 2026-12-18, oduel D3; the owner's
+# pick, "By rules preset"). The clean 1997 `@MENU_GRAVEYARD` names this pile
+# `View the out-of-play cards` (s30/assets/text/Uistrings.txt:904; the
+# `View exiled cards` we shipped is Manalink's edit of the same line,
+# docs/duel-todo.md:2615), and the 1997 manual puts removed cards in the
+# "out of play" area (p.118). At a table playing the 1997 rules preset the
+# pile wears that family of words — the menu entry, the viewer's section
+# titles ([method GraveyardView.section_title]), the plate's hover text and
+# its stand-in without the skin — and under the modern presets (or a mix
+# of one's own) it says "exiled", the word the cards' own text uses, as it
+# always did. A LAN seat's game carries its table's rules
+# ([SgDuelProjection]), so it says what the table plays by.
+
+## The 1997 words, `@MENU_GRAVEYARD` entry 2's family. [1997]
+const OUT_OF_PLAY_WORDS := {"menu": "View the out-of-play cards", "noun": "out-of-play cards",
+	"hover": "%s out-of-play cards", "plate": "Out-of-play cards", "bare": "Out of play"}
+## The modern words, as the pile said them before.
+const EXILE_WORDS := {"menu": "View exiled cards", "noun": "exiled cards",
+	"hover": "%s exiled cards (out of play)", "plate": "Exiled cards (out of play)",
+	"bare": "Exile"}
+
+
+## Does [param game]'s table play the 1997 rules preset — the one the
+## Options screen calls `1997 — Fifth Edition`? A mix of one's own is not.
+static func out_of_play(game: MtgGame) -> bool:
+	return game != null and game.rules != null and game.rules.preset() == "fifth"
+
+
+## The pile's words at [param game]'s table ([constant OUT_OF_PLAY_WORDS]
+## or [constant EXILE_WORDS]).
+static func words(game: MtgGame) -> Dictionary:
+	return OUT_OF_PLAY_WORDS if out_of_play(game) else EXILE_WORDS
+
+
+## The plate's hover text: [param whose] pile ("Your", "Cromer's") and the
+## names of what is in it, or that it is empty.
+static func hover(game: MtgGame, whose: String, names: PackedStringArray) -> String:
+	var head: String = String(words(game)["hover"]) % whose
+	return "%s — empty" % head if names.is_empty() else "%s\n%s" % [head, "\n".join(names)]
+
+
+## The stand-in plate's caption without the skin ([method
+## DuelScreen._bare_plate]) put in [param game]'s table's word. The 1997
+## words take two lines in the 40-pixel plate.
+static func name_bare_plate(plate_icon: Control, game: MtgGame) -> void:
+	if plate_icon == null:
+		return
+	for child in plate_icon.get_children():
+		if not child is Panel:
+			continue
+		for caption in child.get_children():
+			if caption is Label:
+				(caption as Label).text = String(words(game)["bare"])
+				(caption as Label).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

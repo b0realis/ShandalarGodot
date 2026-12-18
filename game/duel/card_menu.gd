@@ -198,6 +198,18 @@ const GRAVEYARD: Array[Dictionary] = [
 	{"label": "Help...", "live": true},
 ]
 
+
+## `@MENU_GRAVEYARD` as a table plays it (campaign 2026-12-18, oduel D3; the
+## owner's pick, "By rules preset"): [constant GRAVEYARD] — whose second
+## entry is Manalink's edit — under the modern presets, and the clean 1997
+## table's `View the out-of-play cards` (s30/assets/text/Uistrings.txt:904)
+## under the 1997 one ([method ExilePlate.out_of_play]). Same rows, same
+## ids, so the menu's answers do not change.
+static func graveyard_table(game: MtgGame) -> Array[Dictionary]:
+	var table: Array[Dictionary] = GRAVEYARD.duplicate(true)
+	table[1]["label"] = String(ExilePlate.words(game)["menu"])
+	return table
+
 ## The label every table's last entry carries.
 const HELP := "Help..."
 ## The Showcase's second entry.

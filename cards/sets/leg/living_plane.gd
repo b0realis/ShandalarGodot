@@ -27,7 +27,8 @@ func build() -> CardData:
 		.with_supertypes(Mtg.Supertype.WORLD) \
 		.static_ability(StaticAbility.new(
 			_apply, "All lands are creatures that are still lands.") \
-			.changing_types().part_of(KEY)) \
+			.changing_types().part_of(KEY) \
+			.declaring_dependency([&"type:land"], [&"type:creature"])) \
 		.static_ability(StaticAbility.new(
 			_size, "The lands it animates have base power and toughness 1/1.") \
 			.setting_base_pt().part_of(KEY)) \

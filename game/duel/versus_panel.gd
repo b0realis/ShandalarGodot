@@ -78,6 +78,10 @@ func build_panel(config: DuelConfig, title := "", show_decks := true) -> Control
 	board.offset_bottom = SPLASH.y * 0.5
 	board.mouse_filter = Control.MOUSE_FILTER_PASS
 	add_child(board)
+	_versus_board = board
+	if not resized.is_connected(fit_board):
+		resized.connect(fit_board)
+	fit_board()
 
 	var art := GameSkin.texture("versus_splash")
 	if art != null:
@@ -192,3 +196,24 @@ func make_label(text: String, size: int) -> Label:
 	label.add_theme_constant_override("shadow_offset_y", 1)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return label
+
+
+
+# --- the upright table (campaign 2026-12-18, oport) ---
+## The board, and the scale it is asked for ([method DuelPause.set_ui_scale]).
+var _versus_board: Control = null
+var _board_scale := 1.0
+
+
+## NEVER WIDER THAN THE SCREEN: the 500 x 400 board drawn at the scale it is
+## asked for, or smaller where the canvas has less room — an upright
+## table's 480-unit canvas ([UprightTable]) — about its centre. On a desk
+## it is the scale asked for, as ever.
+func fit_board() -> void:
+	if _versus_board == null or not is_inside_tree():
+		return
+	var room := get_viewport_rect().size - Vector2(16.0, 16.0)
+	var k := minf(_board_scale, minf(room.x / SPLASH.x, room.y / SPLASH.y))
+	_versus_board.pivot_offset = SPLASH * 0.5
+	_versus_board.scale = Vector2(k, k)
+# --- end the upright table ---

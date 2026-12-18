@@ -211,7 +211,7 @@ fork and measured at scale.
 |---|---|
 | 3.4 | Menace pre-flight would mean first inventing the restriction it pre-flights. No card in our pool has menace. Revisit only if one arrives. **Since then (checked 2026-10-13):** the optional packs carry menace — Goblin War Drums (Pack 2), Imposing Visage (Pack 3), Gorilla War Cry (Pack 5) — and the engine has the rule: `CardInstance.cur_min_blockers`, which `MtgGame.declare_blockers` enforces by refusing "…must be blocked by at least N creatures". The screen still has no pre-flight of its own on Done; the engine's refusal is what the player sees. **BUILT 2026-12-15** (the duel-screen campaign): count plates on such attackers, the Situation Bar's count, and a Done that answers a short block before anything is sent and keeps the blocks — §3.4. |
 | 3.9 | (Built 2026-10-28, 0.50.65: targets and X named by the log's readers, Duel Screen Options.) The stack's description reaching the message bar. Verified WORSE than the item claimed: `StackItem.description` carries neither targets nor X, so there was never anything to forward. Weighed twice more (§6.10, §6.8) and still not cheap; it needs a naming function plus two description sites, and every test that reads the log. **The two sites are `MtgGame.cast_spell` (the `SIMPLIFIED:` marker, `"%s casts %s"`) and `MtgGame.activate_ability` (`"%s activates %s: %s"`) — re-found 2026-09-11, because `docs/ROADMAP.md`'s row for it still cites the line numbers they had before the engine grew past them, and a row that points at the wrong line is how the next pass loses an hour.** |
-| 9.8 | `auto-cast` / `Don't Auto Tap` / `locked land`. Blocked behind `@MENU_MANAPOOL`'s per-mana spends, which our one-call `cast_spell` has no half-paid state to spend into — a held-open payment of §1.3's shape. **BUILT 2026-09-03 without that payment:** the left double-click auto-cast (`DuelScreen._auto_cast`) and the per-card `Don't auto tap this card` tick (`DuelScreen._no_auto_tap`). Only the per-mana spends stay grey. |
+| 9.8 | `auto-cast` / `Don't Auto Tap` / `locked land`. Blocked behind `@MENU_MANAPOOL`'s per-mana spends, which our one-call `cast_spell` has no half-paid state to spend into — a held-open payment of §1.3's shape. **BUILT 2026-09-03 without that payment:** the left double-click auto-cast (`DuelScreen._auto_cast`) and the per-card `Don't auto tap this card` tick (`DuelScreen._no_auto_tap`). Only the per-mana spends stay grey. **The spends since:** live while a cast or an ability paid by hand waits for its mana (issue #24, 0.70.27: Choose mana by hand or Shift+click — the held-open payment); and since 2026-12-18 (the open-items campaign; the owner: "Yes, under the switch") also in a payment a card asks for as it resolves — an echo, an upkeep, Mana Vault's {4}, an "unless you pay" toll — under Options' Choose mana by hand (`PlayerCommand.holds_pool`): the floating mana is held, 1997's own part paid at once, and the payer asked `Spend 1 mana: <color>`, `Tap a card for mana` or `Tap the rest for me` before each card. That is where 1997 had them live (`charge_mana`, the one payment routine, waited for a source or a pool color); outside a payment they stay grey, as in 1997. §1.3's foot. |
 
 Two sections are reference rather than work: **§6.0** (the names the original
 gives its own screen) and **§6.20** (what the manual adds), and they stay.
@@ -377,7 +377,9 @@ itself wears a 2px yellow ring whenever it holds a legal target
 player the answer is not on the battlefield.
 
 **The item was one view short.** `@MENU_GRAVEYARD` (`UIStrings.txt:901`) is
-`View the graveyard` / `View exiled cards` / `View both antes`, so the
+`View the graveyard` / `View exiled cards` / `View both antes` (the clean
+1997 table's second entry is `View the out-of-play cards`, which a table
+playing the 1997 rules preset says since 2026-12-18 — §6.12), so the
 overlay shows all THREE zones in that order, and the `CARD_IN_ANTE` hole
 this section flagged is closed by the same file rather than needing its
 own. Section titles are `@CUECARD_OTHER`'s: `Your graveyard (%d)` /
@@ -679,6 +681,28 @@ Pinned by `tests/unit/test_choice_preflight.gd` (12), the §1.3 half of
 `shot_choice_upkeep.png`, `shot_choice_card.png`,
 `shot_choice_sacrifice.png`. Two numbered passes in
 `docs/duel-screen-design.md`.
+
+**THE POOL IN A HELD PAYMENT (2026-12-18, the open-items campaign).** A
+payment a card asks for as it resolves — an echo, a cumulative upkeep,
+Mana Vault's {4}, a Nether Void toll, an "unless you pay" — is one of
+these held questions when the payer chooses mana by hand (the 2026-12-10
+rules-engine campaign), but the floating mana paid first, by itself. 1997
+had one payment routine for all of them (`charge_mana`, magic.exe
+0x00432f00): it paid by itself only each colored pip from floating mana of
+its color and the generic from floating colorless, then waited for a
+source or a pool color — `Spend 1 mana: %s` (`@MENU_MANAPOOL`) was live
+exactly while it waited. Under Options' `Choose mana by hand` (off by
+default) such a payment now holds the pool the same way
+(`PlayerCommand.holds_pool`, `_hold_pool`, `_spend_step`): 1997's part is
+paid at once, and before each card the payer is asked, as an OPTION
+question held like the card question beside it, `Spend 1 mana: black` …
+`Spend 1 mana: colorless`, `Tap a card for mana` or `Tap the rest for me`;
+what was not given floats again (`MtgGame.try_pay`). The same for a seat
+at the screen, a hotseat's other seat and a LAN seat (the
+`payments_by_hand` op, protocol 41). Off, nothing changes. A cast or an
+ability paid by hand already waited for the pool's mana (issue #24).
+Pinned by `tests/ui/test_c1218o_oduel_pool_spends.gd` and
+`tests/ui/test_c1218o_oduel_resolution_spends.gd`.
 
 ### 1.4 [1997] Combat damage among several blockers is assigned by the engine, not the attacker — DONE (2026-08-31)
 
@@ -3412,12 +3436,13 @@ reads the result and pays out) and is not built.
 `tests/unit/test_c1215b_try_out_doors.gd`,
 `tests/ui/test_c1215b_try_out_menu.gd`.
 
-#### 6.3c A PHONE HELD UPRIGHT — a kept suggestion, NOT BUILT (2026-12-15, the follow-up round)
+#### 6.3c A PHONE HELD UPRIGHT — a kept suggestion (2026-12-15, the follow-up round), BUILT 2026-12-18 (the open-items campaign): layout B over the title, Magic Battle and the duel
 
 The second half of the owner's sentence in §6.3b ("phone portrait layout
 ... show me a suggestion"). Shown, the owner ruled: "Not now, keep it on
 the wishlist". Nothing is built. This is the record of what was found and
-shown, so a later pass need not start over; it is kept here, beside the
+shown, so a later pass need not start over (what was built on 2026-12-18
+is at the foot of this item); it is kept here, beside the
 other item of that sentence, because the players' guides
 (`docs/handhelds.md`, `docs/android-experimental.md`) ship with the
 packages and hold no design notes.
@@ -3494,6 +3519,79 @@ virtual display, and the millimetres and points are arithmetic for a
 6-inch screen. The re-seat was pictured at rest and through one cast,
 not played. Changing the orientation at run time on the Android template
 was not tried.
+
+**BUILT 2026-12-18 (the open-items campaign).** The owner: "do: the phone
+portrait layout"; shown the three layouts again, the owner picked **"B
+thumb table"** and the scope **"Title, Magic Battle, duel"** — the
+builder's first slice. The switch is the Duel Screen Options row
+`Upright table:` (`Off`, the default, or `When the screen is upright`;
+key `upright_table`; `UprightMode.LABEL`, `WORDS`, `TIP`). With it off the
+game is exactly as it was, positions and pictures pinned.
+
+- **What lays itself out upright** while the switch is on and the window
+  is at least 1.3 times taller than wide (`UprightMode.wanted`): the title
+  menu (the painting across the top, the card pool and the globe under it,
+  the entries in one column of large buttons at the foot, the Player strip
+  above the set badges); Magic Battle in one column (the seats one above
+  the other, every list, field and box a finger tall, Back and Go! at the
+  foot); a Magic Battle match between its duels and its Sideboard window;
+  the duel with its windows; and the End of Duel window. The canvas is
+  576 x 1024 design units on a 16:9 phone (125%) and 480 x 1040 from 2:1
+  (150%), measured against a 720-pixel-wide phone (`UprightMode.canvas_for`).
+- **The duel is layout B as pictured** (`UprightTable`, which takes the
+  duel screen's own pieces, no copies, and gives every one back when the
+  screen turns sideways): the opponent's strip with the six option buttons
+  three to a row; the two territories, the seam free for the Combat
+  window; your hand, the fan above the bar (a second row past eight cards
+  at 125%, past six at 150%) or the 1997 hand window with rows 34 units
+  apart; the Situation Bar across the width with the phase being played at
+  its left end — a tap lays the whole Phase Bar, or the Combat Bar, flat
+  over it — and a large Done, Cancel and Skip at its right end (Done 84 x
+  52 units, about 11 x 6.8 mm on a 6-inch phone); your registers at the
+  foot with the mana pool laid flat. The Showcase is folded and rises over
+  the half the finger is not on; the Spell Chain's column runs down the
+  left edge.
+- **Everything "What does not come along by itself" listed for the duel
+  came along:** the opening (the splash, the coin toss, the opening hand's
+  window with its two cards side by side at the size the width allows);
+  the Combat window across the seam; the Phase Bar and the Combat Bar laid
+  flat; the hand window's finger-sized rows; the mini-menus' taller rows
+  and the option buttons; the X window, the question windows and the
+  Pause window drawn no wider than the canvas; the duel log over the
+  opponent's territory; the Mana Burn! and coin windows; the End of Duel
+  window. Windows and cards moved by hand keep upright places apart from
+  their sideways ones (`hand_stack_pos_upright`,
+  `opp_hand_stack_pos_upright`, `combat_window_pos_upright`,
+  `duel_log_pos_upright`; a card's placement for this duel only).
+- **What stays sideways**: every other screen — the Deck Builder, the
+  adventure's world and its panes, Options, Help, Past Games, Test hands,
+  the Gauntlet's own screens, the LAN lobby. Opened from an upright
+  screen, each is drawn sideways from its first frame
+  (`UprightMode.release(window, true)`), and Back to an upright screen
+  claims the canvas again. The Gauntlet's duels and the adventure's duels
+  are duels and go upright; a Gauntlet's match window follows the
+  Gauntlet, sideways. The suggested line asking to turn the phone on a
+  sideways screen was not built.
+- **Every seat**: a hotseat (each seat's window at the right edge over its
+  own territory) and a LAN seat (`SgDuelView`) get the same table, each
+  device for its own shape; nothing of it goes over the wire. Turning the
+  device mid-duel re-seats the table both ways.
+- **The device**: a phone or tablet build asks the system to follow the
+  sensor only while the switch is on and an upright-capable screen shows,
+  and holds the device sideways (`SCREEN_SENSOR_LANDSCAPE`, the project's
+  `window/handheld/orientation=4`) otherwise. A browser tab locks nothing:
+  held upright with the switch on, it gets the same screens. The installed
+  web app, which its manifest holds sideways, is asked through the page to
+  follow the device while the switch is on and an upright screen shows,
+  and let go after (`UprightMode.web_orientation_script`; the bug campaign
+  of 2026-12-18, hupright-4).
+- **Still not verified**: no real phone and no real finger. The tests and
+  the picture tours ran on virtual displays (720x1280, 720x1560, 1080x1920
+  and an upright tablet's 1200x1920), and the millimetres are arithmetic
+  for a 6-inch screen. Tests: `tests/ui/test_c1218o_oport_*.gd` (the duel)
+  and `tests/ui/test_c1218o_oshell_*.gd` (the title, Magic Battle, the
+  match). The ROADMAP entry "2026-12-18 — The open-items campaign" has the
+  rest.
 
 ### 6.4 [1997] The Duel Options panel — DONE (2026-09-01)
 
@@ -3613,7 +3711,15 @@ the specification (`Duel.hlp`, topic **Dueling Options**):
   (`UIStrings.txt:527`) to the End of Duel window: two strings and no
   more, `Your next draw:` and `%s next draw:`. A seat with an empty
   library gets no line — it drew itself to death and the window has just
-  said so.
+  said so. **As cards since 2026-12-18** (the open-items campaign; the
+  owner's pick "A small cards"): the 1997 window drew each seat's next
+  card under its caption (`post_duel_draws_dialog_proc`, magic.exe
+  0x0049d9b4, `DrawFullCard` into one rectangle a seat; pointing at it
+  showed it in the Showcase), where ours wrote the names. Now each seat's
+  next draw is the table's small card at 85% under its caption, side by
+  side, yours first (`DuelScreen.next_draw_rows`); pointing at one shows it
+  in the Showcase, and a card the seat may not see shows its back. The
+  captions take the name as it is, no possessive, as 1997's did.
 - `Your territory background` paints the player's own half only:
   *"You cannot do anything to change the background in your opponent's
   territory; it matches the predominant color in her deck."*
@@ -5058,6 +5164,20 @@ the layout: the card menu stays "as today" (2026-12-15).
 
 `@MENU_GRAVEYARD` (`:901`): `View the graveyard` / `View exiled cards` /
 `View both antes` / `Help...` — §1.2 and the ante view, from the original.
+**The out-of-play words, by rules preset (2026-12-18, the open-items
+campaign; the owner's pick "By rules preset").** `View exiled cards` is
+Manalink's edit; the clean 1997 table (`s30/assets/text/Uistrings.txt:904`)
+reads `View the out-of-play cards`, and the 1997 manual puts removed cards
+in the "out of play" area (p.118). At a table playing the 1997 rules
+preset (`1997 — Fifth Edition`) the pile wears that family of words: the
+menu's `View the out-of-play cards` (`CardMenu.graveyard_table`), the
+viewer's `Your out-of-play cards (N)` / `Cromer out-of-play cards (N)`
+(`GraveyardView.section_title`), the plate's hover `Your out-of-play cards`
+and `Out-of-play cards`, and `Out of play` on the plate without the skin
+(`ExilePlate.words`). Under the modern presets and a mix of one's own it
+says `exiled`, the word the cards' own text uses, as before. 1997 had no
+plate, viewer section or cue card for this pile: the menu entry was its one
+string. A LAN seat says what its table plays by.
 
 `@MENU_LIBRARY` (`:878`): `Count library cards` / `Help...`.
 
@@ -5128,6 +5248,15 @@ original had. (The auto-tap came first after all: the double-click
 auto-cast, 2026-09-03, plans the whole payment at once, so the spends
 are still grey.) Note the seventh column, `artifact`: that pool is already
 modelled (`ManaPool`'s restricted pool); only the command is missing.
+**Since built:** the held-open payment came with issue #24 (0.70.27: a cast
+or an ability paid by hand waits for its mana, and the spends are live
+while it waits), and on 2026-12-18 a payment a card asks for as it
+resolves holds the pool too, under Choose mana by hand (§1.3's foot). The
+1997 program, read since: the pool's menu appended a spend only while
+`charge_mana` (0x00432f00) waited for the player's mana
+(`wndproc_MAGICGAME_ManaSummaryClass`, 0x00539550) — so live in every
+payment held open, grey outside, which is ours now. A LAN seat's aside
+carries the artifact count (protocol 41).
 
 Pinned by `tests/ui/test_card_menus.gd` (17 tests).
 

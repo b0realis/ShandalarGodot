@@ -14,8 +14,8 @@ provisional recommendation, not a measured minimum. There is no x86 APK.
    Allow installation from that particular browser/file manager when Android
    asks. Only install files you trust; revoke that permission afterwards.
 2. Open **Shandalar (Experimental)**. The plain appearance is playable without
-   downloading anything else. The game is always drawn sideways (landscape),
-   either way up: hold a phone sideways.
+   downloading anything else. The game is drawn sideways (landscape),
+   either way up: hold a phone sideways (or turn on Upright table, below).
 3. For the classic appearance, leave `skin/original_skin.zip` zipped, copy it
    to the device's Downloads, then choose it in **Options → Skin**. Restart
    the game when prompted. The `-with-skin` ZIP includes this file; installing
@@ -52,6 +52,14 @@ Touch plays the game. Enable the fullscreen large-card reader in Options
 for a small display; the Android Back button/gesture acts as Escape. The
 existing handheld controls and battery-saving options apply. Desktop Python
 tools in this archive are for a computer, not a promise of a phone CLI.
+
+**Upright table** (in a duel: Duel Screen Options, the button with three
+sliders under the large card; off by default). Set it to **When the
+screen is upright** and hold the phone upright: the title menu, Magic
+Battle and the duel then lay themselves out upright, with Done and Cancel
+under your thumb. Every other screen stays sideways. The phone follows the
+way you hold it only while the switch is on and one of those screens
+shows; otherwise the game stays sideways as before.
 
 The package ID is `com.b0realis.shandalar.android`; Quest keeps
 `com.b0realis.shandalar`. The two installations and their saves are separate.

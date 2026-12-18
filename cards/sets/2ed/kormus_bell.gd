@@ -33,7 +33,8 @@ func build() -> CardData:
 	return CardData.new("Kormus Bell", "{4}", Mtg.CardType.ARTIFACT) \
 		.static_ability(StaticAbility.new(
 			_ring, "All Swamps are creatures that are still lands.") \
-			.changing_types().part_of(KEY)) \
+			.changing_types().part_of(KEY) \
+			.declaring_dependency([&"type:land", &"subtype:swamp"], [&"type:creature"])) \
 		.static_ability(StaticAbility.new(
 			_paint, "The Swamps it animates are black.") \
 			.changing_colors().part_of(KEY)) \

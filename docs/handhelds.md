@@ -52,6 +52,15 @@ drawing while it decides. Measured on the desk in an AI Demo: no frame over
 own. On one core, or in the browser build without threads, it thinks on the
 drawing thread as before. Off: always the drawing thread.
 
+**Upright table** (in a duel: Duel Screen Options, the button with three
+sliders under the large card; off by default). A handheld held sideways
+never meets it. On a phone or tablet held upright, or in a window clearly
+taller than it is wide, **When the screen is upright** lays the title menu, Magic
+Battle and the duel out upright, with Done and Cancel under your thumb;
+every other screen stays sideways. An Android build follows the way the
+device is held only while the switch is on and one of those screens
+shows.
+
 ## Controller pointer
 
 The game's own pad pointer (**Options → Display → Pad pointer**) turns a

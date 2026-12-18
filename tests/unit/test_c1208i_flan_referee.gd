@@ -119,7 +119,9 @@ func test_a_cast_paid_by_hand_spends_only_what_was_given() -> void:
 	_waiting(duel, board)
 	var view: Dictionary = duel.view(0)
 	assert_true(SgViewProtocol.game(view), "a valid 34 view")
-	assert_eq(view.presentation.draft.get("aside"), [0, 0, 3, 0, 0, 0], "the seat is told what waits aside")
+	# Seven counts since protocol 41 (campaign 2026-12-18): the last, of the
+	# colorless, the artifact mana.
+	assert_eq(view.presentation.draft.get("aside"), [0, 0, 3, 0, 0, 0, 0], "the seat is told what waits aside")
 	assert_false(duel.view(1).presentation.draft.has("aside"), "the other seat is told nothing of it")
 	assert_eq(view.players[0].mana_colors[2], 3, "the readout still counts it")
 	assert_ok(duel.act(0, {"op": "spend", "color": B, "count": 2}))
@@ -263,15 +265,16 @@ func test_a_hostile_aside_in_a_view_is_refused_or_held_to_the_pool() -> void:
 	var board := _board(duel)
 	_waiting(duel, board)
 	var view: Dictionary = duel.view(0)
-	for bad: Variant in [[1, 2, 3], [0, 0, -1, 0, 0, 0], [0, 0, "3", 0, 0, 0], "3", {"B": 3},
-			[0, 0, 3, 0, 0, 0, 0], [0, 0, 1.5, 0, 0, 0]]:
+	# Seven counts since protocol 41: a six-count (protocol 40) aside is refused.
+	for bad: Variant in [[1, 2, 3], [0, 0, -1, 0, 0, 0, 0], [0, 0, "3", 0, 0, 0, 0], "3", {"B": 3},
+			[0, 0, 3, 0, 0, 0], [0, 0, 3, 0, 0, 0, 0, 0], [0, 0, 1.5, 0, 0, 0, 0]]:
 		var forged: Dictionary = view.duplicate(true)
 		forged.presentation.draft.aside = bad
 		assert_false(SgViewProtocol.game(forged), str(bad))
 	# Well formed, but more than the pool holds: the projection holds it to
 	# what floats, never makes mana.
 	var forged: Dictionary = view.duplicate(true)
-	forged.presentation.draft.aside = [9, 0, 99, 0, 0, 0]
+	forged.presentation.draft.aside = [9, 0, 99, 0, 0, 0, 0]
 	assert_true(SgViewProtocol.game(forged))
 	var projection := SgDuelProjection.new()
 	projection.ingest({"id": "r1", "seat": 0, "names": ["A", "B"], "game": forged, "deck": {},

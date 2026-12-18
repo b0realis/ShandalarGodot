@@ -74,16 +74,31 @@ func _open(verdict: String) -> OriginalDialog:
 	return screen._over_dialog
 
 
+## The captions over the next draws' cards (campaign 2026-12-18: the next
+## draws are pictures, [method DuelScreen.next_draw_rows]).
+func _captions(dialog: OriginalDialog) -> Array[Label]:
+	var out: Array[Label] = []
+	var row := dialog.body().get_node_or_null(DuelScreen.NEXT_DRAWS_NAME)
+	if row == null:
+		return out
+	for column in row.get_children():
+		out.append(column.get_child(0) as Label)
+	return out
+
+
 func test_the_usual_window_keeps_its_measured_size() -> void:
 	var dialog: OriginalDialog = await _open("You won!")
-	assert_eq(dialog.size, USUAL, "four short lines need no more than 1997 measured")
+	assert_eq(dialog.size, USUAL, "the usual lines and the two cards need no more than 1997 measured")
 	var lines := _lines(dialog)
-	assert_eq(lines.size(), 5, "the title, two life lines, two next draws")
+	# Updated 2026-12-18 (oduel D4): the next draws are two small cards under
+	# their captions, no longer two text rows.
+	assert_eq(lines.size(), 3, "the title and two life lines")
 	for i in 3:
 		assert_eq(lines[i].get_line_count(), 1, lines[i].text)
-	for i in [3, 4]:
-		assert_eq(lines[i].get_line_count(), 2,
-			"the caption and, under it, the card: " + lines[i].text)
+	var captions := _captions(dialog)
+	assert_eq(captions.size(), 2, "two next draws")
+	for caption in captions:
+		assert_lte(caption.get_line_count(), 2, caption.text)
 
 
 func test_the_next_draw_names_the_card_on_its_own_row() -> void:
@@ -105,7 +120,7 @@ func test_a_gauntlet_opponent_named_after_its_deck_folds_inside_the_window() -> 
 	assert_eq(dialog.size.x, USUAL.x, "the art's width is kept")
 	assert_eq(column.size.x, inner, "the column no longer widens past the ground")
 	var lines := _lines(dialog)
-	assert_eq(lines.size(), 5)
+	assert_eq(lines.size(), 3, "the title and two life lines (the next draws are cards)")
 	for line in lines:
 		assert_eq(line.autowrap_mode, TextServer.AUTOWRAP_WORD_SMART, line.text)
 		assert_eq(line.size.x, inner, "the row is as wide as the column: " + line.text)
@@ -113,7 +128,15 @@ func test_a_gauntlet_opponent_named_after_its_deck_folds_inside_the_window() -> 
 			"and no row of it is clipped: " + line.text)
 	assert_gte(lines[0].get_line_count(), 2, "the title folds")
 	assert_gte(lines[2].get_line_count(), 2, "the opponent's life line folds")
-	assert_gte(lines[4].get_line_count(), 3, "the caption, the name's fold and the card")
+	var captions := _captions(dialog)
+	assert_eq(captions.size(), 2)
+	if captions.size() == 2:
+		var caption := captions[1]
+		assert_eq(caption.autowrap_mode, TextServer.AUTOWRAP_WORD_SMART)
+		assert_gte(caption.get_line_count(), 3, "the opponent's caption folds over its card")
+		assert_eq(caption.get_visible_line_count(), caption.get_line_count(), "unclipped")
+		assert_true(dialog.get_global_rect().encloses(caption.get_global_rect()),
+			"inside the window")
 
 
 func test_the_window_grows_to_hold_the_rows_and_stays_centred() -> void:

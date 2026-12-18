@@ -442,6 +442,12 @@ func _relayout() -> void:
 	lit.atlas = sheet
 	lit.region = active_region(_is_player_seat, _slot)
 	_active.texture = lit
+	_ground.visible = not flat
+	if flat:
+		_relayout_flat()
+		return
+	for cell in _cells:
+		cell.visible = false
 
 	var sx := size.x / COLUMN_W
 	var sy := size.y / SHEET_SIZE.y
@@ -454,3 +460,61 @@ func _relayout() -> void:
 		# The Stop dot rides beside its icon, as it does on the Phase Bar.
 		_dots[i].position = Vector2(size.x - 13.0,
 			(SLOT_Y[i] + CELL.y * 0.5) * sy - 10.0)
+
+
+
+# --- the upright table (campaign 2026-12-18, oport): the bar laid flat ---
+## LAID FLAT for the upright table ([UprightTable], layout B), as the Phase
+## Bar is ([member PhaseBar.flat]): the seven sub-phase icons of the seat's
+## column cut one by one and set in one row, each with its click, its
+## mini-menu, its cue card and its Stop's dot.
+var flat := false:
+	set(value):
+		if flat == value:
+			return
+		flat = value
+		_relayout()
+
+var _cells: Array[TextureRect] = []
+
+
+## The rectangle icon [param slot] takes while the bar lies flat: the bar's
+## width in seven.
+func flat_rect(slot: int) -> Rect2:
+	var pitch := Vector2(size.x / float(SLOT_Y.size()), size.y)
+	return Rect2(Vector2(pitch.x * clampi(slot, 0, SLOT_Y.size() - 1), 0.0), pitch)
+
+
+func _relayout_flat() -> void:
+	var column := _ground.texture
+	if _cells.is_empty():
+		for i in SLOT_Y.size():
+			var cell := TextureRect.new()
+			cell.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			cell.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			add_child(cell)
+			move_child(cell, _active.get_index())
+			_cells.append(cell)
+	var pitch := Vector2(size.x / float(SLOT_Y.size()), size.y)
+	var face := CELL * minf(pitch.x / CELL.x, pitch.y / CELL.y) * 0.9
+	for i in _zones.size():
+		var cut: AtlasTexture = _cells[i].texture as AtlasTexture
+		if cut == null:
+			cut = AtlasTexture.new()
+			_cells[i].texture = cut
+		if cut.atlas != column:
+			cut.atlas = column
+		cut.region = Rect2(CELL_X, SLOT_Y[i], CELL.x, CELL.y)
+		_cells[i].visible = column != null
+		var box := flat_rect(i)
+		var icon := Rect2(box.position + (box.size - face) * 0.5, face)
+		_cells[i].position = icon.position
+		_cells[i].size = icon.size
+		_zones[i].position = box.position
+		_zones[i].size = box.size
+		_dots[i].position = Vector2(icon.end.x - 9.0, icon.position.y - 4.0)
+	var lit := flat_rect(_slot)
+	_active.position = lit.position + (lit.size - face) * 0.5
+	_active.size = face
+# --- end the upright table ---

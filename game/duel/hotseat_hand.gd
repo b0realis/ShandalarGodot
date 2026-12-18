@@ -101,7 +101,7 @@ func populate(hand: Array, hidden: bool, click_cb: Callable,
 			back.add_theme_stylebox_override("panel", box)
 			back.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			back.focus_mode = Control.FOCUS_NONE
-			back.position.y = i * CardPile.OVERLAP
+			back.position.y = i * _pile.row_pitch
 			_backs.add_child(back)
 		_backs.size = Vector2(CardPile.WIDTH, _pile.pile_height(rows))
 		_backs.clip_contents = is_collapsed()

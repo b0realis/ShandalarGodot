@@ -65,6 +65,7 @@ and `tools/shandalar_mcp.py` behind `mcp`.
 | 2 | the command line was wrong — a flag, a value, a deck or list file that is not there or is not legal |
 | 3 | no Godot binary (`GODOT=/path/to/godot`; the shell wrappers answer `-V` without one) |
 | 4 | Lab `--sweep` only: the run finished and wrote its files, but the control pair did not replay game for game — the results are suspect |
+| 5 | Lab `--replay-bundle` only: the bundle's game was played and it went another way than the bundle's (another result, or the logs part); the report says where and whether that was to be expected |
 
 ## The refusal as data
 
@@ -114,8 +115,9 @@ Deck Lab plan keys: `tool`, `mode` (`duel` `gauntlet` `matrix`
 without it: the base cards alone, since 2026-12-16), `packs_on` (the packs
 the card registry held — what the games were played with),
 `rated`, `format`, `rules`, `out`, `estimate` (`seconds`, at a nominal
-rate the note says is a guess — the run measures its own). Tournament
-adds `field[]`, `gauntlet[]`, `top`; a sweep adds `knob`, `values`,
+rate the note says is a guess — the run measures its own). With
+`--record` the plan adds `record` (the filter); with `--bundle`,
+`"bundle": true`. Tournament adds `field[]`, `gauntlet[]`, `top`; a sweep adds `knob`, `values`,
 `null`, `arms[]`, `pairs[]`, `control`, and `total` is arms × pairs ×
 games.
 
@@ -148,7 +150,9 @@ worker processes, `--packs 1,3|all|none`, `--profile-a/-b NAME[:knob=v]`,
 `modern_mana_burn`, the player's table, since 0.50.16), `--format
 unrestricted|wild|type1|type1.5|highlander`, `--group NAME` (one deck
 group of an expanded folder — `tournament` is the good decks), `--top N`,
-`--record losses|stalls|all` (`--record-max N`, default 50),
+`--record losses|stalls|all` (`--record-max N`, default 50), `--bundle`
+(a report bundle beside each recorded game; alone, `--record stalls`),
+`--replay-bundle PATH` (play a bundle's game again; below),
 `--export-decisions DIR` (training records; see Decision models),
 `--cards` (the card census: `cards.csv`, below), `--out DIR`,
 `--resume OUT` (below). `--help` lists every switch; the tables it is read from are the
@@ -158,7 +162,8 @@ Files in `--out` after exit 0: `report.txt` (= stdout), **`results.json`**,
 `matchups.csv`, `winrates.svg`, `turns.svg`, **`run.json`**; tournament
 adds `standings.csv` and `top.txt`; a sweep writes `report.txt`,
 **`sweep.json`**, `sweep.csv`, `games.csv`, `run.json` instead; with
-`--record`, a `records/` folder of game logs; with `--export-decisions
+`--record`, a `records/` folder of game logs (with `--bundle`, a report
+bundle `.zip` beside each); with `--export-decisions
 DIR`, one `.jsonl` file of decision records a game in DIR (each written
 whole or not at all; one that cannot be written is said on stderr, the
 run exits 1 and `--resume` plays that game again — 2026-12-16); with `--cards`,
@@ -234,6 +239,50 @@ thousand logs is a gigabyte) — exact per process, "about N" across
 `records{filter,max,written,dir}` only when the switch was used. The
 seed in the name replays that game: `--seed S --games 1` on the same
 pair.
+
+`results.json` / `sweep.json`'s `records` gains `bundles` (how many report
+bundles `records/` holds) only when `--bundle` was given.
+
+### `--bundle` and `--replay-bundle PATH` — a game to play again elsewhere
+
+`--bundle` writes, beside each log `--record` keeps, `OUT/records/<the
+log's name>.zip` (alone it is `--record stalls`). Members: `bundle.json`
+(`format` `shandalar-deck-lab-bundle`, `format_version` 1, `outcome` —
+`a_won` `a_lost` `drawn` `stalled` `in_play` — `stall` `steps`|`idle`|"",
+`what`, `game{seed,pair,arm,duel,a_on_play,turns,log_lines,fingerprint}`,
+`decks.a/b{name,file,from,cards,sideboard}`, `pilots.a/b{spec,knobs}`,
+`settings{rules,rule_overrides,forks,lives,ante,names,mulligan,best_of,
+sideboard,format,max_steps}`, `made_by{version,git,godot,packs[{id,name,
+file,version,content}],sources}`, `stood`, `errors{count,warnings,first}`,
+`checked{replayed,same_log,same_outcome,difference}`,
+`replay{command,plain,plain_text,note}`, `run_argv` (paths reduced to file
+names), `has_log`, `has_mpn`, `files{member: sha256}`), `deck_a.deck`,
+`deck_b.deck`, `game.log`, `game.mpn` (MPN/0.2: its `Match` header is the
+match's — the task's arm, pair and seed and its two decks — so every duel
+of one match and every replay of it share it, and `MatchStarted` is when
+that play of the match began, its first duel; a record that reaches MPN's
+100,000 events stops two short, so its closing `comment` and `close` fit)
+and `README.txt`. Each bundled game is played once more after the run,
+alone, for its MPN record and to check its log. A `--resume` of a `--bundle` run writes
+`pairP_seedS_in_play.zip` (no log) for each game that was in play, before
+playing it again.
+
+`DeckLab/deck_lab.sh --replay-bundle PATH` (a `.zip`, or the folder it was
+unzipped to) plays that game again: exit 0 the same result and the same
+log, 5 another way, 2 a bundle this Lab cannot play (`kind: "bundle"`:
+not a zip, a member over its limit or twice, a wrong `bundle.json` field,
+a pack, profile knob, rules fork or card this game does not have; in an
+unzipped bundle, a member that is a symbolic link, wherever it points, or
+that is not a regular file, refused by its name before any member is
+read). A deck's refusal gives the line number and what is wrong there,
+never the line's own text (a bundle is untrusted); a card this game does
+not have is still named. It
+takes only `--out DIR`, `--quiet`, `--no-banner`; `--procs`, `--jobs`,
+`--progress`, `--no-elo`, `--no-svg` are let be. It writes no `run.json`:
+its `--out` holds `replay.json` (`reproduced`, `comparable`,
+`differences[]`, `was`, `now`, `first_difference`, `game`, `seconds`,
+`bundle`), `game.log` and `game.mpn`. Through the MCP server: the `lab`
+tool's `replay_bundle` (below), the path fenced like a deck.
 
 ### `--resume OUT` — finishing an interrupted run
 
@@ -438,7 +487,9 @@ as one JSON line and plays nothing.
   (mana set aside while a cast is paid by hand), a `submit` option's
   `hand` text — and `concede: true` always. Since 2026-12-16 `ops[]` holds
   every duel op a LAN guest may send — `mana_mark`, `spend` and `draw`
-  too — and a program answers `{"op":"draw"}`,
+  too, and since 2026-12-18 `payments_by_hand` (protocol 41: the seat's
+  Choose mana by hand, so a payment asked as a card resolves holds its
+  pool) — and a program answers `{"op":"draw"}`,
   `{"op":"spend","color":C,"count":N}`,
   `{"op":"mana_mark","card":ID,"on":B}`, a `submit` with `"hand":true`
   and a `mana` line with `"color":C`, as a seat at a LAN table does. **`casts` and
@@ -662,7 +713,14 @@ written** — the answer is `check_deck`'s), `convert_deck`; `autodeck`,
 over 4 is slower in one process, not faster — `procs` is where the
 speed is, and the Lab notes it on stderr (2026-12-07); a line
 that names no `out` runs into `workspace/runs/lab-STAMP`, so its answer
-carries `run`, `results` and `next` like any other),
+carries `run`, `results` and `next` like any other; `bundle: true` with
+`record` keeps a report bundle of each recorded game, and
+`replay_bundle: PATH` — a bundle in the workspace or the checkout, with
+only `out` and `timeout` beside it — plays its game again instead of a
+run and answers with `verdict` (`REPRODUCED` or `NOT REPRODUCED`),
+`replay` (the Lab's `replay.json`), `exit` (0 the same game, 5 another
+way: an answer, not an error), `report`, `out` and `files`; a raw `argv`
+holding `--replay-bundle` is answered the same way, 2026-12-18),
 `lab_resume`, `read_run`, `lab_next` (runs `run.json`'s `next.argv`);
 `referee_start`, `referee_join`, `referee_host`, `referee_act`,
 `referee_cast`, `referee_play_land`, `referee_view`,
@@ -1070,7 +1128,7 @@ bare name is put there; `--elo-file` may also name the Lab's
 `decks/ratings.txt`), or the tool refuses with `kind: "path"` (since
 2026-11-10; raw deck switches in `argv` / `extra_args` are fenced like
 a named deck, `--export-decisions` like `--out` (2026-12-11),
-`--cards` needs no fence (it names no file: `cards.csv` goes into the run's own `--out`; the `lab` tool takes `cards: true`), and
+`--cards` needs no fence (it names no file: `cards.csv` goes into the run's own `--out`; the `lab` tool takes `cards: true`), `--replay-bundle` is fenced like a deck but must be a `.zip` or a folder (2026-12-18), and
 `user://` paths and `--worker` are refused); a deck a tool
 names (`check_deck`, `lab`, `autodeck`'s `keep`, the referee's seats)
 passes as typed when the door will find it — an absolute path, a path
@@ -1215,6 +1273,47 @@ the converted deck's report on stdout; 2 on anything else (a missing
 argument, a deck with problems or no cards, an unknown extension, a file
 that would not write — the reason on stderr). No JSON envelope here yet.
 
+## MPN Check — `./tools/mpn_check.sh FILE.mpn ...`
+
+The strict MPN validator and the repair of a recording cut off by a crash
+(2026-12-18; `tools/mpn_check.gd`, `MpnValidator`; the format is
+`docs/mpn-specification.md`, §12 and §13, §10 for the repair). Not a verb
+of the door.
+
+```
+./tools/mpn_check.sh FILE.mpn [FILE.mpn ...]           check each file strictly
+./tools/mpn_check.sh --repair FILE.mpn [--out NEW.mpn]  a repaired copy of a cut one
+./tools/mpn_check.sh -h | --help                        the manual;  -V | --version
+```
+
+A check reads each file and changes nothing. Stdout is the report, one
+line a problem, as a compiler's: `FILE:LINE: reason` (`LINE` 0 is the file
+as a whole) and `FILE:LINE: warning: reason` (what the specification says
+a writer should not do; it does not make a file invalid), then a line for
+the file — `FILE: valid MPN/0.2 record, 412 events, finished` or `FILE:
+not valid: 2 problems, 1 warning`. At most 50 problems and 50 warnings
+are listed, the rest counted. MPN/0.1 records are checked by 0.1's own
+meanings. Every limit the game's own reader keeps is checked too, so a
+file called valid is one the game opens: a header key of at most 128
+characters, and at most 8,192 public objects at once in an MPN/0.1 record
+as in an MPN/0.2 one.
+
+`--repair FILE` (one file) keeps every whole line up to the last one that
+is valid, leaves out the rest (the unfinished last line a crash leaves)
+and ends the copy with a `comment` that says what was left out and
+`close {"reason":"recording-cut-off"}` — never a result. The copy goes to
+`--out`, else beside FILE as `NAME-repaired.mpn`; FILE is never changed
+and no existing file is written over. A file that is whole is answered
+`valid; nothing to repair, no file written`, exit 0.
+
+**Exit codes**: 0 every file is valid (`--repair`: the copy was written,
+or the file is whole); 1 a file is not valid (`--repair`: it cannot be
+repaired, or the copy could not be written); 2 the command line was
+wrong — an unknown switch, no file, a file that is not there, `--out`
+without `--repair`, `--repair` with more than one file — said on stderr as
+`mpn_check: … (try --help)`, no JSON envelope; 3 no Godot (the wrapper's
+own; `-V` is answered without one). No banner: stdout is the report.
+
 ## The game itself
 
 `godot --path .` (or the released binary) takes `--deck-lab`,
@@ -1222,7 +1321,7 @@ that would not write — the reason on stderr). No JSON envelope here yet.
 tool inside the game binary (what a release's `deck_lab.sh`,
 `auto_deck.sh`, `lab_query.sh` and `referee.sh` are), and
 `--verify-pack-1` … `--verify-pack-5`, `--verify-pack-8`,
-`--verify-pack-9` and `--verify-pack-10`; the LAN protocol is 40 since the smoothness campaign of 2026-12-16, 0.70.33 (39 since the follow-up round of 2026-12-15, 38 earlier that day, 37 since 2026-12-11, 36 at 0.70.32; `SgProtocol.VERSION`;
+`--verify-pack-9` and `--verify-pack-10`; the LAN protocol is 41 since the open-items campaign of 2026-12-18 (40 since the smoothness campaign of 2026-12-16, 0.70.33; 39 since the follow-up round of 2026-12-15, 38 earlier that day, 37 since 2026-12-11, 36 at 0.70.32; `SgProtocol.VERSION`;
 `docs/sgmanalink-*.md`). Headless soaks and audits live under `tools/*.gd`
 (`./tools/duel_soak.sh --help`). `./run_tests.sh` is the gate:
 trust its exit code, not the printed tally.

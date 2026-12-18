@@ -331,9 +331,19 @@ func reading_abilities() -> StaticAbility:
 ## reads every type, a [member reads_abilities] reader every ability, and
 ## a static flagged neither reads nothing of its layer and depends on
 ## nothing. Empty writes: everything its layer writes (the safe answer: a
-## reader waits for it). Chaosphere and Escaped Shapeshifter (layer 6) and
-## Opalescence (layer 4) say exactly what they read and write; the land-type
-## readers do not need to — their layer tries the other effect instead
+## reader waits for it). Chaosphere and Escaped Shapeshifter (layer 6),
+## Opalescence and — since the campaign of 2026-12-18 — every other layer-4
+## writer that decides by a type whom it animates (Kormus Bell: `type:land`
+## and `subtype:swamp`; Titania's Song and Animate Artifact: `type:artifact`
+## and `type:creature`) say exactly what they read and write; a layer-4
+## writer that read a type without saying so would apply before an effect
+## that changes it (a census test lists the pool's). A FLOATING layer-4
+## static (built as a spell or an ability resolves — Arcum's Weathervane's
+## "becomes snow") says what it writes: one that declares nothing writes
+## every type, and a declared reader (Melting) then waits for it whatever
+## the timestamps (bug-fix campaign 2026-12-18, hduel-2; a second census
+## reads the source for them). The land-type readers
+## do not need to — their layer tries the other effect instead
 ## ([method ContinuousEffects._land_type_depends]).
 var dependency_reads: Array[StringName] = []
 var dependency_writes: Array[StringName] = []

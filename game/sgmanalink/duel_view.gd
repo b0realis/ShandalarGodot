@@ -152,6 +152,10 @@ func present(room: Dictionary, online: bool, busy: bool, hosting := false, ended
 		_build_ui()
 		_build_network_controls()
 		_built = true
+		# The upright table, as the local duel has it (campaign 2026-12-18):
+		# each device lays its own table out for its own shape, and nothing
+		# of it goes over the wire.
+		_arm_upright.call_deferred()
 		# Rejoining a finished duel has no previous painted total to animate.
 		for pid in 2: _last_life[pid] = game.players[pid].life
 		_play_music()
@@ -176,6 +180,11 @@ func present(room: Dictionary, online: bool, busy: bool, hosting := false, ended
 			_play_sfx("sfx_shuffle")
 		_run_coin_toss(projection.local_seat(int(room.game.presentation.toss)))
 	_update_opening()
+	# This seat's Choose mana by hand switch, told to the referee once
+	# seated and again whenever it changes (protocol 41): a payment a card
+	# asks for as it resolves then holds the pool as at a local table.
+	# Deferred, so no command is sent from inside a presentation.
+	if _online and _built: _send_payments_by_hand.call_deferred()
 	_presenting = false
 
 
@@ -277,6 +286,23 @@ func _toggle_choose_mana(inst: CardInstance) -> void:
 		else "%s: pays its costs automatically" % inst.data.card_name)
 	var error := projection.send({"op": "mana_mark", "card": handle, "on": on})
 	if not error.is_empty(): _report(error)
+
+
+## The Choose mana by hand value the referee holds for this seat: off until
+## told otherwise, so a seat with the switch off sends nothing at all.
+var _payments_by_hand_sent := false
+
+
+## Tells the referee this seat's Choose mana by hand switch when it is not
+## the value last told (protocol 41, the `payments_by_hand` op).
+func _send_payments_by_hand() -> void:
+	if not _online or not _built or projection == null:
+		return
+	var on := Settings.choose_mana_by_hand()
+	if _payments_by_hand_sent == on:
+		return
+	if projection.send({"op": "payments_by_hand", "on": on}).is_empty():
+		_payments_by_hand_sent = on
 
 
 # ------------------- CHOOSING THE MANA BY HAND AT A NETWORK TABLE (issue #24) --
@@ -480,6 +506,8 @@ func _update_banner() -> void:
 	# banner kept "Reconnecting… The game reconnects by itself" over a host
 	# that had closed, its reason shown nowhere; Reconnect asked it again.
 	_banner_button.text = "Leave table" if _final else "Reconnect"
+	# Never wider than the canvas: an upright table's is 480-576 wide.
+	_banner_text.custom_minimum_size.x = minf(520.0, maxf(size.x - 180.0, 200.0))
 	_connection_banner.reset_size()
 	var area := _board_area()
 	var origin := get_global_rect().position

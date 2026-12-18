@@ -674,16 +674,22 @@ static func _spores(g: MtgGame, s: CardInstance, _e: GameEvent) -> void:
 	var upkeep := TriggeredAbility.new(Mtg.EventType.UPKEEP_START, _fungus_upkeep,
 		"At the beginning of your upkeep, remove a fungus counter from this creature.",
 		F._your_upkeep).capturing(F._source_context)
-	g.continuous.add_floating_static(s, StaticAbility.new(_fungus_grants.bind(other.id, other.layer_timestamp, upkeep),
+	# The grant is an effect made NOW (CR 613.7b): a "loses all abilities"
+	# older than it leaves it alone, a newer one takes it (CR 613.7) —
+	# [method ContinuousEffects.ability_removed_since], since the untap lock
+	# is a live field the layer-6 strip does not clear (campaign 2026-12-18).
+	var granted := g.continuous.next_timestamp()
+	g.continuous.add_floating_static(s, StaticAbility.new(_fungus_grants.bind(other.id, other.layer_timestamp, upkeep, granted),
 		"This creature doesn't untap during your untap step if it has a fungus counter on it.") \
 		.changing_abilities().granting_triggers([Mtg.EventType.UPKEEP_START]),
-		ContinuousEffects.Duration.INDEFINITE, -1, false, other.id)
+		ContinuousEffects.Duration.INDEFINITE, -1, false, other.id, {}, granted)
 	g.recalculate()
 
 
-static func _fungus_grants(g: MtgGame, _s: CardInstance, id: int, stamp: int, upkeep: TriggeredAbility) -> void:
+static func _fungus_grants(g: MtgGame, _s: CardInstance, id: int, stamp: int, upkeep: TriggeredAbility, granted := -1) -> void:
 	var i := g.find_instance(id)
-	if not g.is_present(i) or i.layer_timestamp != stamp or i.cur_abilities_silenced: return
+	if not g.is_present(i) or i.layer_timestamp != stamp \
+			or g.continuous.ability_removed_since(i, granted): return
 	i.cur_triggered_abilities.append(upkeep)
 	if int(i.counters.get("fungus", 0)) > 0:
 		i.cur_skips_untap = true

@@ -210,6 +210,10 @@ func _init() -> void:
 ## it", so a player who has never moved it is not pinned to a position
 ## chosen on somebody else's resolution.
 const POS_SETTING := "combat_window_pos"
+## The key this window keeps its place under: [constant POS_SETTING], or the
+## upright table's own ([method keep_place_under]; campaign 2026-12-18), so
+## a place left on an upright screen never moves the sideways window.
+var pos_key := POS_SETTING
 ## The minimise gadget's glyph (`@MENU_ATTACK`'s Minimize).
 const MINIMIZE_GLYPH := "▼"
 ## A press moves a pixel or two under the finger; without a threshold
@@ -238,7 +242,7 @@ func _on_bar_input(event: InputEvent) -> void:
 		else:
 			if _dragging and _drag_moved:
 				_user_positioned = true
-				Settings.set_value(POS_SETTING, position)
+				Settings.set_value(pos_key, position)
 			_dragging = false
 	elif event is InputEventMouseMotion and _dragging:
 		if event.global_position.distance_to(_drag_from) > DRAG_SLOP:
@@ -262,9 +266,9 @@ func _clamp_on_screen() -> void:
 
 ## Put it back where the player left it, if they ever moved it.
 func restore_position() -> void:
-	if not Settings.has_value(POS_SETTING):
+	if not Settings.has_value(pos_key):
 		return
-	var saved: Variant = Settings.get_value(POS_SETTING, Vector2.ZERO)
+	var saved: Variant = Settings.get_value(pos_key, Vector2.ZERO)
 	if saved is Vector2:
 		_user_positioned = true
 		position = saved
@@ -498,3 +502,17 @@ func band_groups() -> Array:
 func _on_minimize_pressed() -> void:
 	minimized = true
 	minimize_toggled.emit(true)
+
+
+
+# --- the upright table (campaign 2026-12-18, oport) ---
+## Keep the window's place under [param key] from now on: the place stored
+## there, if the player ever left one, or the table's own place for it (the
+## seam) — [method fit] puts it there at the next refresh.
+func keep_place_under(key: String) -> void:
+	if key == pos_key:
+		return
+	pos_key = key
+	_user_positioned = false
+	restore_position()
+# --- end the upright table ---

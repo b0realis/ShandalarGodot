@@ -1,6 +1,6 @@
 # Magic Public Notation (MPN) 0.2 — implementer's specification
 
-Status: **draft**, 4 December 2026; revised 17 December 2026 (combat pairs, match bundles). Format identifier: `MPN/0.2`. Readers
+Status: **draft**, 4 December 2026; revised 17 December 2026 (combat pairs, match bundles) and 18 December 2026 (recovery marks, strict validation). Format identifier: `MPN/0.2`. Readers
 of this draft also read `MPN/0.1` records (21 October 2026), with that
 version's meanings ([§11](#11-compatibility-and-extensions)).
 
@@ -607,6 +607,11 @@ or skip a numbered line. An explicit recovery tool MAY save a valid prefix
 to a **different file**, reporting which tail was dropped and preserving the
 original. Never invent a result during recovery. Line flushing reduces lost
 history but is not a guarantee against disk failure or a cut mid-write.
+A recovery tool SHOULD keep only whole lines, up to the last one that
+validates and applies, and mark the end it made, so a reader of the copy
+sees that it was recovered: a `comment` that says what was left out, then
+`close {"reason":"recording-cut-off"}` — or, when the kept prefix already
+ends in a `close`, a `#` line comment instead.
 
 Plain text can be edited. No username, result, hash or shared download proves
 the host honest, the player authenticated, or the game legal. Checksums can
@@ -695,6 +700,9 @@ wrong with it), then test these boundaries:
 | `close` without result or clean EOF without result | Outcome unknown. |
 | Records after `close`, or gameplay after `result` | Reject. |
 | Cut mid-JSON, excessive line/file/depth/collection | Explicit bounded failure, not partial success. |
+| Leading byte-order mark, serial `01` or `+1`, two spaces between a line's parts | Reject in strict validation (a reader MAY take surrounding spaces). |
+| Handle upserted after its removal, stack handle that returns, reference to a never-public handle | Reject in strict validation. |
+| Last line cut off without its line feed | Explicit failure; recovery only to another file, marked, never a result (§10). |
 | Recording enabled vs disabled | Same gameplay and gameplay RNG state. |
 
 Also test historical references after removal, optional-field deletion on
@@ -729,18 +737,49 @@ attacker a creature blocks (§5), a `block` names the blocking player, and a
 band is told in a `comment` right after its `attack` ("Benalish Hero and
 Grizzly Bears attack as a band."). Its reader reads `MPN/0.1` and `MPN/0.2`.
 
-Known differences from a full strict validator: its JSON parser does not
-explicitly reject duplicate object keys; serial parsing is permissive; it
-accepts more whitespace/header-key forms; it does not validate timestamp
-syntax, most annotation schemas, every optional object/stack field, counter
-values, or global reference lifetimes, and it does not reject a handle both
-removed and upserted in one patch, duplicate `removed` entries or duplicate
-stack handles; it passes over a leading byte-order mark. It accepts signed `damage` values
-within the numeric range even though writers should never use negative marked
-damage. Its per-line bound is checked after trimming and after skipping line
-comments. Passing this parser is therefore weaker than passing this draft's
-strict checks. Its writer enforces file/record budgets but does not prevalidate
-every schema/line/collection bound before writing.
+Its reader is lenient where this draft lets a reader be, and on purpose, so
+that the game's records of every version keep opening: it does not reject
+duplicate object keys or JSON the strict grammar does not have (a comma
+before a closing bracket, `01`, a raw control character in a string), takes
+a serial with a sign or leading zero and more whitespace/header-key forms,
+does not check timestamps, most annotation schemas, every optional
+object/stack field, counter values or the lifetimes of handles, takes
+negative marked `damage`, measures a line after trimming it and skipping
+comments, and passes over a leading byte-order mark. Passing the reader is
+therefore weaker than passing this draft's strict checks.
+
+Since 18 December 2026 the implementation has a **strict validator** beside
+it, `engine/records/mpn_validator.gd` (`MpnValidator.validate_bytes`), which
+closes those gaps. It rejects duplicate header and JSON object keys and JSON
+outside RFC 8259; a serial that is not plain digits; anything but one space
+between a line's parts; a header key outside §2's form; timestamps outside
+§3's form (`Z` or a numeric offset, on a real date); any annotation field
+§6 does not define or types otherwise; optional object and stack fields of
+the wrong type; negative or fractional counters and negative marked
+`damage`; a handle both removed and upserted in one patch, a `removed`
+entry or stack handle given twice, a handle upserted after its removal, a
+stack handle that returns, and a reference to a handle never public in the
+record; and a leading byte-order mark. It also keeps every limit the
+game's reader keeps, so a record it calls valid is one the game opens: a
+header key, like every decoded JSON object key, is at most 128 characters
+(§10), and an `MPN/0.1` record, which set no bound of its own (§11), may
+hold at most 8,192 public objects at once, as `MPN/0.2` may. It measures
+every physical line, comments included, before anything is trimmed. It returns every problem
+with its line, and warns without rejecting where this draft says a
+validator SHOULD warn or a writer SHOULD NOT: spaces around a line, the
+removal of an absent handle, a current combat or attachment that names an
+object no longer in the public state, a new handle not numbered above the
+earlier ones, counts past §10's numeric bound. It does not check what only
+a rules engine knows (whether a stack item with `x` or `mode` has one,
+which handle a `leave` names) or a masked face-down card's placeholders,
+and it takes an integer written `2.0` (§2). The game holds a file from
+elsewhere to it — Open MPN…, the browser's import, each game of a match
+file — and so does `tools/mpn_check.sh`, whose `--repair` writes a cut
+recording's valid prefix to a new file as §10 describes; Past Games offers
+the same repair for one of the player's own recordings whose last line was
+cut. Neither the reader nor the validator certifies privacy or legal play.
+Its writer enforces file/record budgets but does not prevalidate every
+schema/line/collection bound before writing.
 
 The recorder follows existing coarse state callbacks and selected typed
 events. It does not capture every public choice, cost, pass, mana-production

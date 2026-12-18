@@ -52,6 +52,18 @@ const MANA_MARK_MALFORMED := "That mark is not understood."
 const MANA_MARK_NO_PAYMENT := "That card asks for no mana payment."
 const MANA_MARK_COMPUTER := "The computer pays for this seat."
 const MANA_MARK_FULL := "Too many cards are marked."
+## THE SEATS' `CHOOSE MANA BY HAND` (protocol 41, campaign 2026-12-18, oduel
+## D2 — the owner: "Yes, under the switch"). Per seat, the switch its own
+## screen sends on the `payments_by_hand` op ([method set_payments_by_hand]):
+## on, a payment a card asks of that seat as it resolves holds the seat's
+## floating mana and asks it ([method PlayerCommand.holds_pool]), as at a
+## local table. Kept here and handed to the seat's agent
+## ([member HumanAgent.payments_by_hand]) at the next op no question holds a
+## resolution open — the pre-flight's replays read the agent as it was —
+## and again to the agent of a duel put on this table afresh. null: the seat
+## has not said, and its agent is left as it is.
+var payments_by_hand: Array = [null, null]
+const PAYMENTS_BY_HAND_MALFORMED := "That switch is not understood."
 
 
 func set_bot(pid: int, options: Dictionary) -> bool:
@@ -224,6 +236,32 @@ func set_mana_mark(pid: int, handle: Variant, on: Variant) -> String:
 		marks[card.id] = card.layer_timestamp
 	_hand_mana_marks(pid)
 	return ""
+
+
+## [param pid]'s `Choose mana by hand` ([member payments_by_hand]) from its
+## `payments_by_hand` op — UNTRUSTED input, typed here as well as on the
+## wire. A person's seat only: a computer or a bot pays for itself. Taken
+## at any moment, like a mana mark; handed to the agent once no question
+## holds a resolution open ([method _hand_payments_by_hand]). "" or the
+## refusal; a refusal changes nothing.
+func set_payments_by_hand(pid: int, on: Variant) -> String:
+	if pid not in [0, 1]: return "No such seat."
+	if not on is bool: return PAYMENTS_BY_HAND_MALFORMED
+	var agent: DecisionAgent = game.agents[pid] if pid < game.agents.size() else null
+	if not agent is HumanAgent: return MANA_MARK_COMPUTER
+	payments_by_hand[pid] = bool(on)
+	return ""
+
+
+## Each person's seat's agent wears its seat's switch — never while a
+## question holds a resolution open or a probe runs.
+func _hand_payments_by_hand() -> void:
+	if game == null or game.awaiting_choice != null or game.is_probing(): return
+	for pid in mini(2, game.agents.size()):
+		var agent: DecisionAgent = game.agents[pid]
+		if payments_by_hand[pid] != null and agent is HumanAgent \
+				and (agent as HumanAgent).payments_by_hand != bool(payments_by_hand[pid]):
+			(agent as HumanAgent).payments_by_hand = bool(payments_by_hand[pid])
 
 
 ## Is the card of instance [param id] still the object [param stamp] marked —
@@ -432,9 +470,13 @@ func _text_effects(card: CardInstance) -> Array:
 	if card.zone not in [Mtg.Zone.BATTLEFIELD, Mtg.Zone.STACK]:
 		return []
 	# Only public reminder facts, never the card's arbitrary private memory.
-	var effects := card.text_changes.duplicate(true)
+	# Since protocol 41 (campaign 2026-12-18, oduel D1) each says who made
+	# it and whether it ends at end of turn ([method MtgGame.text_change_notes]),
+	# so a seat's reminder names that card and its end as the host's does.
+	var effects: Array = game.text_change_notes(card)
 	if card.memory.has("shaman_circle_color"):
-		effects.append({"kind": "circle_color", "to": card.memory.shaman_circle_color})
+		effects.append({"kind": "circle_color", "to": card.memory.shaman_circle_color,
+			"source": "Balduvian Shaman", "until_eot": false})
 	return effects.slice(-SgProtocol.MAX_CARDS)
 
 
@@ -599,6 +641,7 @@ func act(pid: int, action: Dictionary) -> String:
 	var pools := _pool_state()
 	settle_aside()
 	var error := _act(pid, action)
+	_hand_payments_by_hand()
 	settle_aside()
 	if _pool_state() != pools: state_generation += 1
 	return error
@@ -636,6 +679,8 @@ func _act(pid: int, action: Dictionary) -> String:
 	# any moment, whoever decides now (the local menu is open then too).
 	if op == "mana_mark":
 		return set_mana_mark(pid, action.get("card"), action.get("on"))
+	if op == "payments_by_hand":
+		return set_payments_by_hand(pid, action.get("on"))
 	if op == "concede":
 		return game.concede(pid)
 	var state := decision_state()

@@ -51,6 +51,9 @@ var _panel_content: Control
 
 var _deck_options: Array[OptionButton] = []
 var _name_edits: Array[LineEdit] = []
+## The player button beside each name field (campaign 2026-12-18, oprof:
+## [ProfileSeatButton]); the field itself stays in [member _name_edits].
+var _profile_buttons: Array[ProfileSeatButton] = []
 var _life_spins: Array[SpinBox] = []
 var _difficulty_options: Array[OptionButton] = []
 var _unfair_checks: Array[CheckBox] = []
@@ -284,6 +287,10 @@ func _ready() -> void:
 	# headless) — in the colours of the decks picked now, and again as a
 	# pick brings colours not warmed yet ([method _warm_duel]).
 	_warm_duel()
+	# HELD UPRIGHT, THE SCREEN LAYS ITSELF OUT FOR A THUMB ([method
+	# _claim_upright]); sideways, or with the switch off, nothing moves.
+	_claim_upright()
+	get_window().size_changed.connect(_claim_upright)
 	# THE KEYBOARD AND THE D-PAD START ON THE MODE ROW (2026-09-27, the
 	# Steam Deck release): the chosen mode holds the focus, so the first
 	# arrow moves from something and Enter presses something, as on the
@@ -581,6 +588,7 @@ func _build_ui() -> void:
 		seat_box.custom_minimum_size.x = 300
 		seat_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		seat_row.add_child(seat_box)
+		_seat_boxes.append(seat_box)
 		# THE SEAT'S DICE (the owner, 2026-11-07: "a small randomize button
 		# … at the top where most common changes are … the player and
 		# opponent should have separate randomize buttons"), beside the
@@ -639,8 +647,13 @@ func _build_ui() -> void:
 		var name_edit := LineEdit.new()
 		name_edit.text = "Player %d" % (pid + 1)
 		name_edit.max_length = SEAT_NAME_MAX
-		seat_box.add_child(name_edit)
+		# THE PLAYER BESIDE THE NAME (campaign 2026-12-18, oprof): the field
+		# in one row with its player button, a note under both.
+		var name_row := ProfileSeatButton.row_for(name_edit, "Seat %d" % (pid + 1), pid,
+			func() -> String: return _default_name(pid, _mode))
+		seat_box.add_child(name_row)
 		_name_edits.append(name_edit)
+		_profile_buttons.append(name_row.get_meta(&"profile_button"))
 
 		seat_box.add_child(UiChrome.body_label("Starting life:"))
 		var life_spin := SpinBox.new()
@@ -695,6 +708,9 @@ func _build_ui() -> void:
 
 		seats.add_child(UiChrome.panel_around(seat_row, 10.0))
 	content.add_child(seats)
+	_profile_buttons[0].partner = _profile_buttons[1]
+	_profile_buttons[1].partner = _profile_buttons[0]
+	_seats_row = seats
 	content.add_child(_build_territory_row(0))
 	content.add_child(_build_territory_row(1))
 
@@ -723,6 +739,7 @@ func _build_ui() -> void:
 	var explain := UiChrome.menu_button("?", Vector2(34, 30))
 	explain.pressed.connect(_explain_formats)
 	format_row.add_child(explain)
+	_format_explain = explain
 	content.add_child(format_row)
 	_format_note = UiChrome.body_label("", 13)
 	_format_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -1546,6 +1563,8 @@ var _open_popup: Control = null
 ## Escape knows what is up ([method _unhandled_input]).
 func _explain(title: String, body: String, width := 470.0) -> Control:
 	_open_popup = UiChrome.explain_popup(self, title, body, width)
+	if _upright:
+		fit_popup(_open_popup, size.x - 24.0)
 	return _open_popup
 
 
@@ -1794,6 +1813,7 @@ func _apply_mode(mode: int) -> void:
 		_name_edits[pid].editable = true
 		if _is_auto_name(_name_edits[pid].text):
 			_name_edits[pid].text = _default_name(pid, mode)
+		if pid < _profile_buttons.size(): _profile_buttons[pid].seat_is_person(not seat_is_ai)   # oprof: a computer's seat has no player
 	_pace_row.visible = mode == BattleMode.DEMO
 	# SEAT 2'S OWN TERRITORY ROW, at a hotseat table only (the owner,
 	# 2026-11-18): see [method _build_territory_row].
@@ -1911,6 +1931,7 @@ func _restore_choices() -> void:
 	_pace_slider.value = float(_remembered("demo_pace", _pace_slider.value))
 	_apply_mode(mode)
 	_apply_match_mode()
+	_profile_buttons[0].prefill_active()   # oprof: the player playing now sits in Seat 1
 
 
 ## A DECK JUST BUILT OPENS MAGIC BATTLE (smoothness campaign 2026-12-01):
@@ -2096,6 +2117,7 @@ func _open_test_hands() -> void:
 	if config == null:
 		return          # refused, and the refusal is on screen
 	_remember_choices()
+	_go_sideways_now()
 	var bench = load("res://game/test_hands_screen.tscn").instantiate()
 	bench.config = config
 	_leaving = true
@@ -2160,6 +2182,13 @@ func _match_for(config: DuelConfig) -> MatchScreen:
 ## a duel starting: the deck a seat named, the deck `<random deck>` drew
 ## and the name the duel will repeat for it are all decided in here.
 func _build_config() -> DuelConfig:
+	# ONE PLAYER, ONE SEAT (campaign 2026-12-18, oprof): the same player in
+	# both seats of a hotseat duel is refused before anything is dealt.
+	var twice := ProfileSeatButton.same_player_refusal([_name_edits[0].text, _name_edits[1].text],
+		[not _seat_is_ai(0, _mode), not _seat_is_ai(1, _mode)])
+	if twice != "":
+		_explain("Seat 2 cannot play as this player", twice)
+		return null
 	var config := DuelConfig.new()
 	config.hotseat_privacy = _mode == BattleMode.HOTSEAT
 	# The seed is settled BEFORE anything random happens, and travels with
@@ -2267,3 +2296,327 @@ func _build_config() -> DuelConfig:
 	config.sideboard_between_duels = _sideboard_check.button_pressed \
 		and config.best_of != MatchState.FREE_PLAY
 	return config
+
+
+# --- campaign 2026-12-18 oshell: Magic Battle upright ---
+## MAGIC BATTLE HELD UPRIGHT (the owner, 2026-12-18: layout "B, the thumb
+## table", for the title menu, Magic Battle and the duel; [UprightMode],
+## `docs/duel-todo.md` §6.3c). With the switch on and the window clearly
+## taller than wide, the screen claims an upright canvas and lays the same
+## settings out in one column for a finger: the panel fills the canvas,
+## the two seats stand one above the other, each territory row takes two
+## lines (its caption beside its preview, its two lists beneath), every
+## list, field and box is a finger tall, the lists open with rows to match,
+## and `Back` and `Go!` lie side by side, large, at the foot where the thumb
+## rests. Nothing is dropped or folded away: it is the screen sideways,
+## re-seated. Sideways, or with the switch off, nothing here runs: every
+## value changed is written down first ([member _upright_kept]), every node
+## moved goes back to its place ([member _upright_moves]) and the
+## containers made for the upright column are dropped.
+##
+## Leaving for a screen with no upright layout of its own (Test hands)
+## lets the canvas go at once ([method _go_sideways_now]), so that screen's
+## first frame is drawn sideways; `Back` to the title, `Go!` into the duel
+## or a match and `Resume match` hand the canvas over to a screen that
+## claims it again.
+
+## A field's or a list's height upright, and a box's.
+const UPRIGHT_FIELD := 44.0
+const UPRIGHT_BOX := 40.0
+## `Back` and `Go!` upright: layout B's Done, about 6.8 mm under a thumb.
+const UPRIGHT_ACTION := 52.0
+const UPRIGHT_ACTION_FONT := 26
+## The rows of an open list upright: letters and the air between them.
+const UPRIGHT_LIST_FONT := 20
+const UPRIGHT_LIST_GAP := 16
+## A popup's buttons upright.
+const UPRIGHT_POPUP_BUTTON := 48.0
+
+var _seats_row: HBoxContainer
+var _seat_boxes: Array[VBoxContainer] = []
+var _format_explain: Button
+## Whether the screen is laid out upright now.
+var _upright := false
+## Leaving for a screen with no upright layout: the canvas is let go.
+var _sideways_held := false
+## `[object, property, value sideways]`, in the order they were changed.
+var _upright_kept: Array = []
+## `[node, parent sideways, index there]`, in the order they were moved.
+var _upright_moves: Array = []
+## The containers the upright column made, dropped as it turns sideways.
+var _upright_made: Array[Node] = []
+## The open lists' windows the upright rows were given to: `[popup, it
+## had a font size of its own, it had a row gap of its own, its largest
+## size sideways]`.
+var _upright_lists: Array = []
+
+
+## The window asks again: on the switch and the window's shape.
+func _claim_upright() -> void:
+	if _sideways_held or _leaving or not is_inside_tree() or is_queued_for_deletion():
+		return
+	_set_upright(UprightMode.claim(get_window()))
+
+
+func _set_upright(on: bool) -> void:
+	if on != _upright:
+		_upright = on
+		var focused := get_viewport().gui_get_focus_owner()
+		if on:
+			_seat_upright()
+		else:
+			_seat_sideways()
+		# A control moved between containers lets the ring go: it comes back.
+		if focused != null and is_instance_valid(focused) and focused.is_inside_tree() \
+				and get_viewport().gui_get_focus_owner() == null:
+			focused.grab_focus()
+	if on:
+		_size_lists()
+	_fit_popups()
+
+
+## Write down [param property] of [param object] as it is sideways, then
+## give it [param value].
+func _keep(object: Object, property: StringName, value: Variant) -> void:
+	_upright_kept.append([object, property, object.get(property)])
+	object.set(property, value)
+
+
+## [param node] into [param parent] at [param at] (the end for -1), its
+## place sideways written down.
+func _move(node: Node, parent: Node, at := -1) -> void:
+	_upright_moves.append([node, node.get_parent(), node.get_index()])
+	node.get_parent().remove_child(node)
+	parent.add_child(node)
+	if at >= 0:
+		parent.move_child(node, at)
+
+
+## A container for the upright column only, dropped as it turns sideways.
+func _made(container: BoxContainer, separation: int) -> BoxContainer:
+	container.add_theme_constant_override("separation", separation)
+	_upright_made.append(container)
+	return container
+
+
+## A control a finger tall: [param height] at least, its width as it was
+## unless [param width] says otherwise.
+func _finger(control: Control, height: float, width := -1.0) -> void:
+	var was := control.custom_minimum_size
+	_keep(control, &"custom_minimum_size",
+		Vector2(was.x if width < 0.0 else width, maxf(was.y, height)))
+
+
+func _seat_upright() -> void:
+	_upright_kept.clear()
+	_upright_moves.clear()
+	_upright_made.clear()
+	# THE MODES: three buttons sharing the width.
+	for button in _mode_buttons:
+		_keep(button, &"custom_minimum_size", Vector2(0.0, UPRIGHT_ACTION - 4.0))
+		_keep(button, &"size_flags_horizontal", Control.SIZE_EXPAND_FILL)
+	# THE SEATS, one above the other.
+	var stacked: VBoxContainer = _made(VBoxContainer.new(), 10)
+	stacked.name = "UprightSeats"
+	_panel_content.add_child(stacked)
+	_panel_content.move_child(stacked, _seats_row.get_index())
+	for seat in _seats_row.get_children():
+		_move(seat, stacked)
+	_keep(_seats_row, &"visible", false)
+	for box in _seat_boxes:
+		_keep(box, &"custom_minimum_size", Vector2.ZERO)
+	for option in _deck_options:
+		_finger(option, UPRIGHT_FIELD, 0.0)
+	var fields: Array = []
+	fields.append_array(_name_edits)
+	fields.append_array(_life_spins)
+	fields.append_array(_difficulty_options)
+	for field in fields:
+		_finger(field, UPRIGHT_FIELD)
+	# The life's arrows a finger wide.
+	for spin in _life_spins:
+		_keep(spin, &"theme_override_constants/buttons_width", int(UPRIGHT_FIELD))
+	for dice in _dice_buttons:
+		_finger(dice, UPRIGHT_FIELD, UPRIGHT_FIELD)
+	for check in _unfair_checks:
+		_finger(check, UPRIGHT_BOX)
+	# THE PORTRAIT'S NAME over its two arrows, which grow to a finger.
+	for pid in _portrait_captions.size():
+		var caption: Label = _portrait_captions[pid]
+		var row := caption.get_parent() as HBoxContainer
+		if row == null:
+			continue
+		_move(caption, row.get_parent(), row.get_index())
+		_keep(row, &"alignment", BoxContainer.ALIGNMENT_CENTER)
+		_keep(row, &"theme_override_constants/separation", 12)
+		for arrow in _portrait_arrows[pid]:
+			_finger(arrow, UPRIGHT_BOX, UPRIGHT_BOX)
+	# EACH TERRITORY ROW ON TWO LINES: its caption beside its preview, its
+	# two lists beneath them. Inside the row, so a hotseat table still
+	# shows or hides seat 2's row as one ([method _apply_mode]).
+	for row in _territory_rows:
+		var parts := row.get_children()
+		if parts.size() != 4:
+			continue
+		var lines: VBoxContainer = _made(VBoxContainer.new(), 6)
+		lines.name = "UprightLines"
+		lines.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var top: HBoxContainer = _made(HBoxContainer.new(), 8)
+		var lists: HBoxContainer = _made(HBoxContainer.new(), 8)
+		lines.add_child(top)
+		lines.add_child(lists)
+		row.add_child(lines)
+		_move(parts[0], top)
+		_keep(parts[0], &"size_flags_horizontal", Control.SIZE_EXPAND_FILL)
+		_move(parts[3], top)
+		for list in [parts[1], parts[2]]:
+			_move(list, lists)
+			_keep(list, &"size_flags_horizontal", Control.SIZE_EXPAND_FILL)
+			_keep(list, &"clip_text", true)
+			_finger(list, UPRIGHT_FIELD, 0.0)
+	# THE FORMAT, THE MATCH, THE SEED, THE REST.
+	_finger(_format_option, UPRIGHT_FIELD)
+	_finger(_format_explain, UPRIGHT_FIELD, UPRIGHT_FIELD)
+	_keep(_format_note, &"custom_minimum_size", Vector2.ZERO)
+	for check in [_ante_check, _free_play, _best_of_check, _sideboard_check]:
+		_finger(check, UPRIGHT_BOX)
+	_finger(_best_of_option, UPRIGHT_FIELD)
+	_finger(_seed_edit, UPRIGHT_FIELD)
+	_finger(_pace_slider, UPRIGHT_FIELD, 150.0)
+	if _resume_button != null:
+		_finger(_resume_button, UPRIGHT_FIELD)
+	for name in ["ResumeMatchAbout", "TestHandsPurpose"]:
+		var about := find_child(name, true, false) as Control
+		if about != null:
+			_keep(about, &"custom_minimum_size", Vector2.ZERO)
+	_finger(_test_hands_button, UPRIGHT_FIELD)
+	# `BACK` AND `GO!`, side by side across the foot.
+	_keep(_action_row, &"theme_override_constants/separation", 12)
+	for button in _action_row.get_children():
+		_keep(button, &"custom_minimum_size", Vector2(0.0, UPRIGHT_ACTION))
+		_keep(button, &"size_flags_horizontal", Control.SIZE_EXPAND_FILL)
+		_keep(button, &"theme_override_font_sizes/font_size", UPRIGHT_ACTION_FONT)
+	# ANYTHING ELSE A FINGER WORKS ON a finger tall, a button as wide: a
+	# control another part of the game puts beside a seat's name comes
+	# along with its row (the seats move whole, and the rows of the name,
+	# the life and the lists are never taken apart) and is sized here like
+	# the rest.
+	for node in _panel.find_children("*", "Control", true, false):
+		var control := node as Control
+		if not (control is BaseButton or control is LineEdit or control is SpinBox or control is Slider) \
+				or (control is LineEdit and control.get_parent() is SpinBox):
+			continue
+		var least := control.get_combined_minimum_size()
+		var narrow := control is BaseButton and least.x < UPRIGHT_BOX
+		if least.y >= UPRIGHT_BOX and not narrow:
+			continue
+		var was := control.custom_minimum_size
+		_keep(control, &"custom_minimum_size", Vector2(maxf(was.x, UPRIGHT_BOX) if narrow else was.x,
+			maxf(was.y, UPRIGHT_BOX)))
+	# THE LISTS OPEN WITH ROWS A FINGER TALL.
+	_upright_lists.clear()
+	for option in find_children("*", "OptionButton", true, false):
+		var popup := (option as OptionButton).get_popup()
+		_upright_lists.append([popup, popup.has_theme_font_size_override("font_size"),
+			popup.has_theme_constant_override("v_separation"), popup.max_size])
+		popup.add_theme_font_size_override("font_size", UPRIGHT_LIST_FONT)
+		popup.add_theme_constant_override("v_separation", UPRIGHT_LIST_GAP)
+	_fit_panel()
+
+
+## Back to the screen as it was built: every moved node to its place, every
+## written-down value put back, the upright containers gone.
+func _seat_sideways() -> void:
+	for i in range(_upright_moves.size() - 1, -1, -1):
+		var move: Array = _upright_moves[i]
+		var node: Node = move[0]
+		node.get_parent().remove_child(node)
+		(move[1] as Node).add_child(node)
+		(move[1] as Node).move_child(node, int(move[2]))
+	_upright_moves.clear()
+	for i in range(_upright_kept.size() - 1, -1, -1):
+		var kept: Array = _upright_kept[i]
+		(kept[0] as Object).set(kept[1], kept[2])
+	_upright_kept.clear()
+	for container in _upright_made:
+		if is_instance_valid(container):
+			container.get_parent().remove_child(container)
+			container.free()
+	_upright_made.clear()
+	for entry in _upright_lists:
+		var popup := entry[0] as Window
+		if not is_instance_valid(popup):
+			continue
+		if not entry[1]:
+			popup.remove_theme_font_size_override("font_size")
+		if not entry[2]:
+			popup.remove_theme_constant_override("v_separation")
+		popup.max_size = entry[3]
+	_upright_lists.clear()
+	_fit_panel()
+
+
+## An open list no larger than the canvas: a deck's name longer than the
+## width is cut at the edge, as the closed list cuts it.
+func _size_lists() -> void:
+	var most := Vector2i(maxi(int(size.x) - 16, 1), maxi(int(size.y) - 16, 1))
+	for entry in _upright_lists:
+		if is_instance_valid(entry[0]):
+			(entry[0] as Window).max_size = most
+
+
+## Leaving for a screen with no upright layout: the canvas is let go now,
+## so that screen is built and drawn sideways from its first frame.
+func _go_sideways_now() -> void:
+	if not _upright:
+		return
+	_sideways_held = true
+	var window := get_window()
+	UprightMode.release(window)
+	UprightMode.release(window, true)   # sideways at once: the next screen has no upright layout
+
+
+## Leaving the tree: the canvas is let go ([method UprightMode.release]).
+func _exit_tree() -> void:
+	var window := get_window()
+	if window != null and window.size_changed.is_connected(_claim_upright):
+		window.size_changed.disconnect(_claim_upright)
+	UprightMode.release(window)
+
+
+## The popup open as the screen turns: fitted upright, as it was made
+## sideways ([method fit_popup]).
+func _fit_popups() -> void:
+	if is_instance_valid(_open_popup) and not _open_popup.is_queued_for_deletion():
+		fit_popup(_open_popup, size.x - 24.0 if _upright else -1.0)
+
+
+## [param veil], a [UiChrome] popup, fitted to [param width] (its own
+## width when that is less) with its buttons a finger tall, or as it was
+## made with a negative width. What it was made at is kept on its panel.
+## (The title has the same: `MainScreen.fit_popup`, not named here, so
+## this file still compiles without the autoloads the title names.)
+static func fit_popup(veil: Control, width: float) -> void:
+	for panel in veil.get_children():
+		if not panel is PanelContainer:
+			continue
+		var box := panel as PanelContainer
+		if not box.has_meta(&"made_width"):
+			if width < 0.0:
+				return
+			box.set_meta(&"made_width", box.custom_minimum_size.x)
+		var made := float(box.get_meta(&"made_width"))
+		var fitted := made if width < 0.0 else minf(made, width)
+		box.custom_minimum_size.x = fitted
+		for label in box.find_children("*", "Label", true, false):
+			if (label as Label).autowrap_mode != TextServer.AUTOWRAP_OFF:
+				(label as Label).custom_minimum_size.x = fitted - 60.0
+		for button in box.find_children("*", "Button", true, false):
+			if not button.has_meta(&"made_height"):
+				button.set_meta(&"made_height", (button as Control).custom_minimum_size.y)
+			var made_height := float(button.get_meta(&"made_height"))
+			(button as Control).custom_minimum_size.y = made_height if width < 0.0 \
+				else maxf(made_height, UPRIGHT_POPUP_BUTTON)
+		box.size = Vector2.ZERO
+		box.position = ((veil.size - box.size) * 0.5).round()
+# --- end campaign 2026-12-18 oshell ---

@@ -181,6 +181,75 @@ var holds_negators := false
 ## nothing. Off, none of it.
 var wakes_urza_engines := false
 
+## THE SACRIFICE OUTLETS' ONE PICK (campaign 2026-12-18, oai; Feature Ledger
+## duel-104; engine/ai/outlet_picks.gd): the body a "Sacrifice a <thing>"
+## cost eats — an activation of ours or a spell's additional cost (Barrin,
+## Phyrexian Ghoul, Martyr's Cause, Plaguelord, Goblin Bombardment, Tinker,
+## Crop Rotation, Raze and every other outlet of the pool) — is picked by one
+## picker: a body that leaves anyway first (their spell on the stack kills
+## it, the declared combat kills it for nothing, it is gone at the end step,
+## its echo goes unpaid), then the least valuable; never the outlet itself
+## or the activation's own target while anything else pays, never a body
+## the declared combat needs for lethal or to live, never a blocker their
+## next swing needs to be met. The scorer charges that body's price. Off,
+## the cheapest body by worth, as before. OFF in every preset, built and
+## kept for a later measurement: a wash at the Wizard (Outlet Black —
+## Phyrexian Ghoul, Bloodshot Cyclops, Stronghold Assassin, Plaguelord,
+## Attrition, Goblin Bombardment, Fling — against the five starters, Packs
+## 9-10, seed 1218, 100 games a pairing an arm: -2.0 to +2.0 points, 7 games
+## flipped to a win against 5; Mountain Artillery alone, seed 2218, 300
+## games: 0.0, 1 against 1). Extruder's own pick does not need it.
+var picks_outlet_fodder := false
+
+## EXTRUDER (the same campaign; outlet_picks.gd `extrude_option`): "Sacrifice
+## an artifact: put a +1/+1 counter on target creature", read by its shape —
+## an artifact a spell of theirs or an unpaid echo dooms is turned into a
+## counter first, a declared combat the counter wins is bought with the
+## artifact that costs least, and at their end step an artifact worth less
+## than a counter is turned into one; the counter goes on our creature that
+## does most with it, never on a body that dies anyway. Off, Extruder idles.
+## On at the Sorcerer and the Wizard, the rungs that pay a sacrifice ([member
+## pays_sacrifices]; below them it cannot fire): Extruder Artifacts against
+## the five starters, Packs 9-10, seed 1218, 100 games a pairing an arm —
+## Wizard +6.0 to +17.0 points (Mountain Artillery 23.0% -> 40.0%, clear),
+## 56 games flipped to a win against 6; under the 1997 rules +4.7 to +14.0,
+## 51 against 4; Sorcerer +5.0 to +14.0, 56 against 6. Since the bug
+## campaign of 2026-12-18 (hai-2, hai-3) a creature their burn on the stack
+## kills and one counter saves is saved first, and a body a shield in reach
+## regenerates is not fed to it: Wizard +6.0 to +18.0, 57 against 5;
+## Sorcerer +5.0 to +13.0, 58 against 8 (the same seed and decks).
+var feeds_extruders := false
+
+## DEFENSIVE FORMATION'S DIVISION, OURS (the same campaign;
+## formation_reads.gd): "Rather than the attacking player, you assign the
+## combat damage of each creature attacking you" — with our Formation in
+## play the block models read that WE divide their attacker's damage among
+## our gang: spread to kill the fewest (none when the gang's room holds it,
+## else the one we mind least), nothing trampling over. A double block that
+## kills the attacker and loses nobody is made (the ladder's rung 1.1 and
+## the combat study), a gang and its reinforcement are priced by what our
+## division gives up, a trampler is blocked like any attacker. Off, every
+## model has the attacker divide, as before. On from the Magician up:
+## Formation White (White Knights with three Defensive Formations) against
+## the five starters, Packs 9-10, seed 1218, 100 games a pairing an arm —
+## Wizard 0.0 to +2.0 points, none worse, 5 games flipped to a win against
+## 2 (1997 rules 0.0 to +4.0, 7 against 2); Magician 0.0 to +1.0, 5 against
+## 2; Sorcerer 0.0 to +2.0, 6 against 4 (bug campaign 2026-12-18, hai-4).
+## A gang that a gaze or flanking costs bodies whatever the division is
+## priced with them (hai-1, formation_reads.gd `gang_dead`).
+var reads_formations := false
+
+## DEFENSIVE FORMATION'S DIVISION, THEIRS (the same campaign): our attack's
+## forecasts read THEIR Formation the same way — their gang on our attacker
+## divided to lose the fewest of theirs ([method CombatSearch.set_divides]),
+## our trampler spilling nothing over their blockers. Its own switch because
+## it is the half that holds attackers back. Off, as before. OFF in every
+## preset: a wash against a Formation that the opponent's own blocks do not
+## read (Wizard, seed 1218, 200 games an arm: Big Green against Formation
+## White -1.5 points, 6 games flipped to a win against 9; Mountain Artillery
+## 0.0, none flipped).
+var reads_their_formations := false
+
 ## Probability in [0, 1] that an intended action degrades — a cast skipped,
 ## an attacker left home, a block dropped. Rolled on MtgGame.rng, so a
 ## seeded duel replays the same mistakes.
@@ -2634,6 +2703,7 @@ static func magician() -> AiProfile:
 	profile.hushes_combat_damage = true
 	profile.reads_negators = true
 	profile.wakes_urza_engines = true
+	profile.reads_formations = true   # measured: see [member reads_formations]
 	return profile
 
 ## Third difficulty: rarely fumbles, plays a balanced game.
@@ -2699,6 +2769,8 @@ static func sorcerer() -> AiProfile:
 	profile.hushes_combat_damage = true
 	profile.reads_negators = true
 	profile.wakes_urza_engines = true
+	profile.feeds_extruders = true    # measured: see [member feeds_extruders]
+	profile.reads_formations = true   # measured: see [member reads_formations]
 	return profile
 
 ## Top difficulty: no mistakes at all — it plays the same decision code as
@@ -2763,6 +2835,8 @@ static func wizard() -> AiProfile:
 	profile.hushes_combat_damage = true
 	profile.reads_negators = true
 	profile.wakes_urza_engines = true
+	profile.feeds_extruders = true    # measured: see [member feeds_extruders]
+	profile.reads_formations = true   # measured: see [member reads_formations]
 	profile.turn_search_nodes = 48   # measured: see [member turn_search_nodes]
 	return profile
 

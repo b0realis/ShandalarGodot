@@ -696,7 +696,9 @@ const SPEND_NO_CAST := "No spell or ability is waiting for mana you choose."
 const SPEND_TOO_MUCH := "Your mana pool does not hold that much of that mana."
 const SPEND_UNUSABLE := "That mana can't pay for this."
 const SPEND_MALFORMED := "That mana is not understood."
-## The six counts of a view's `presentation.draft.aside`, in this order.
+## The first six counts of a view's `presentation.draft.aside`, in this
+## order; the seventh is the colorless that is artifact mana
+## ([method aside_counts], protocol 41).
 const ASIDE_ORDER: Array[int] = [Mtg.ManaColor.W, Mtg.ManaColor.U, Mtg.ManaColor.B,
 	Mtg.ManaColor.R, Mtg.ManaColor.G, Mtg.ManaColor.C]
 ## Where [method aside_rows]' unit numbers start, clear of the pool's own
@@ -759,6 +761,11 @@ func spend(pid: int, color: Variant, count: Variant) -> String:
 static func aside_counts(pool: ManaPool) -> Array:
 	var out: Array = []
 	for color in ASIDE_ORDER: out.append(pool.aside_of(color))
+	# Protocol 41 (campaign 2026-12-18, oduel D2): the seventh count, of the
+	# colorless, the mana that may be spent only on artifacts (Mishra's
+	# Workshop — the pool's one artifact mana, colorless), so a seat's
+	# `Spend 1 mana: artifact` is live as at a local table.
+	out.append(int(pool.aside_buckets().get("artifact", {}).get(Mtg.ManaColor.C, 0)))
 	return out
 
 

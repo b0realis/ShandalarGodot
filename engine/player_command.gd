@@ -366,10 +366,14 @@ static func _row_label(s: Array) -> String:
 ## returned when the seat takes it ([method pay_by_hand]). [param serve],
 ## when valid, is called with the question's [enum PlayerChoice.Kind] just
 ## before each question is put — a payment outside a resolution parks the
-## seat's answer there ([method pay_by_hand]).
+## seat's answer there ([method pay_by_hand]). [param held]: the floating
+## mana a held payment keeps aside for the seat's word, as usable floating
+## rows ([method _held_rows]) — counted where a land must leave the rest
+## payable, never as mana already given (bug-fix campaign 2026-12-18,
+## hduel-1).
 static func _choose_step(game: MtgGame, victim: int, asking: String, rows: Array,
 		step: Array, cost: ManaCost, extra: int, usage: Array,
-		land_prompt := "", decline := "", serve := Callable()) -> Array:
+		land_prompt := "", decline := "", serve := Callable(), held: Array = []) -> Array:
 	var planned: CardInstance = step[0]
 	var owed := ManaPlanner._owed_after_floating(cost, extra, rows, usage)
 	var of_land := {}   # land id -> its rows
@@ -399,7 +403,7 @@ static func _choose_step(game: MtgGame, victim: int, asking: String, rows: Array
 			var converter: bool = s.size() > 8 and s[8] is Dictionary and s[8].get("cost") != null
 			var mine := land == planned and _is_step(s, step)
 			if not mine and (converter or not ManaPlanner._row_pays(s, owed, usage, false)
-					or ManaPlanner.plan_from(others + ManaPlanner._row_as_floating(s),
+					or ManaPlanner.plan_from(others + held + ManaPlanner._row_as_floating(s),
 						cost, extra, usage).is_empty()):
 				continue
 			var as_step := step if mine else ManaPlanner.step_of(s)
@@ -410,7 +414,7 @@ static func _choose_step(game: MtgGame, victim: int, asking: String, rows: Array
 			continue
 		helps[land.id] = good
 		lands.append(land)
-		spare = spare or not ManaPlanner.plan_from(others, cost, extra, usage).is_empty()
+		spare = spare or not ManaPlanner.plan_from(others + held, cost, extra, usage).is_empty()
 	if not lands.has(planned):
 		return step
 	var land := planned
@@ -534,18 +538,50 @@ static func chooses_payment(game: MtgGame, pid: int) -> bool:
 ## pre-flight: the engine probes the payment itself and [param serve] is
 ## called with each question's kind just before it is put, so the seat's
 ## answer can be parked for it ([method MtgGame._hold_tax_taps]).
+##
+## [param hold_pool] (campaign 2026-12-18, oduel D2 — [method holds_pool];
+## an attack or block tax's since the bug-fix campaign, hduel-4 — [method
+## holds_pool_for_tax]): the floating mana waits for the seat's word as
+## well — what 1997 paid by itself is given at once ([method _hold_pool]),
+## and before each card the seat is asked whether to spend a mana of the
+## pool ([method _spend_step]); the card steps count the mana still held
+## as the seat's to give, and never spend it ([method _card_hint]). The
+## caller pays, then gives back what was not given ([method
+## MtgGame.try_pay], [method MtgGame.declare_attackers]); a payment left
+## short gives it all back here, so the caller's plan pays as it always
+## did. True then as well: the floating mana moved, and the caller plans
+## afresh.
 static func pay_by_hand(game: MtgGame, pid: int, cost: ManaCost, usage: Array,
-		excluded: Dictionary, plan: Array, serve := Callable()) -> bool:
+		excluded: Dictionary, plan: Array, serve := Callable(), hold_pool := false) -> bool:
 	var asking := game.current_resolution_source()
 	var tapped := false
 	var walk: Array = plan.duplicate()
+	if hold_pool:
+		_hold_pool(game, pid, cost, usage)
+		walk = []
 	for tap in MAX_TAPS:
 		# Covered, the way the payment then spends the pool — Sunglasses of
 		# Urza's white as red included ([method ManaPlanner.pool_covers]).
 		if ManaPlanner.pool_covers(game, pid, cost, 0, usage):
 			break
+		if hold_pool:
+			var given := _spend_step(game, pid, asking, cost, usage, excluded, serve)
+			if given == SPEND_REST:
+				_release_pool(game, pid)
+				break
+			if given >= 0:
+				walk = []
+				continue
 		var rows: Array = game._payment_rows(pid, -1, excluded)
-		if walk.is_empty():
+		# THE HELD MANA IS STILL THE SEAT'S (bug-fix campaign 2026-12-18,
+		# hduel-1): the card steps are planned with it counted, as mana the
+		# seat may yet give, and none of it is spent here — planned without
+		# it, a rest the cards alone could not pay found no card to ask, and
+		# the pool was handed back and spent first ([method _card_hint]).
+		var held: Array = _held_rows(game.players[pid].mana_pool) if hold_pool else []
+		if hold_pool:
+			walk = _card_hint(rows, held, cost, usage)
+		elif walk.is_empty():
 			walk = ManaPlanner.plan_from(rows, cost, 0, usage)
 		while not walk.is_empty() and walk[0][0] == null:
 			walk.pop_front()   # mana already floating
@@ -556,13 +592,13 @@ static func pay_by_hand(game: MtgGame, pid: int, cost: ManaCost, usage: Array,
 		var prompt := ("%s: choose a card to tap for mana (%s left to pay)." % [asking, left]) \
 			if asking != "" else "Choose a card to tap for mana (%s left to pay)." % left
 		var chosen := _choose_step(game, pid, asking, rows, step, cost, 0, usage,
-			prompt, TAP_THE_REST, serve)
+			prompt, TAP_THE_REST, serve, held)
 		if chosen.is_empty():
 			break   # "Tap the rest for me": the caller plans what is left
 		if chosen != step:
 			walk = []
 		# A charged battery: how many counters (fpay P1(b), [method _count_step]).
-		var counted := _count_step(game, pid, chosen, rows, cost, usage, serve)
+		var counted := _count_step(game, pid, chosen, rows + held, cost, usage, serve)
 		if not counted.is_empty():
 			chosen = counted
 			walk = []
@@ -572,7 +608,205 @@ static func pay_by_hand(game: MtgGame, pid: int, cost: ManaCost, usage: Array,
 		tapped = true
 		if refused != "":
 			break
-	return tapped
+	if hold_pool and not ManaPlanner.pool_covers(game, pid, cost, 0, usage):
+		_release_pool(game, pid)   # short: the caller's plan pays, floating first
+	return tapped or hold_pool
+
+
+# -------------------------------- the pool's mana, by hand, in a resolution --
+#
+# SPEND 1 MANA IN A PAYMENT A CARD ASKS FOR AS IT RESOLVES (campaign
+# 2026-12-18, oduel D2; the owner: "Yes, under the switch"). With Options'
+# `Choose mana by hand` on, an echo, an upkeep, Mana Vault's {4} or an
+# "unless you pay" toll spent the floating mana first, by itself; a cast
+# paid by hand waits for the pool's mana to be given (issue #24). 1997 had
+# ONE payment for all of them: `charge_mana` (magic.exe 0x00432f00) paid by
+# itself only each colored pip from floating mana of its color and the
+# generic from floating colorless (`auto_pay_colored_mana`), then waited
+# for the player to give a source or a pool color — `Spend 1 mana: %s`,
+# `@MENU_MANAPOOL`, live while it waited (0x00539550). So with the switch
+# on the pool waits here too: the seat is asked, before each card, whether
+# a mana of the pool goes in — the menu's own words, in its order — or a
+# card is tapped, or the rest is left to the plan ("Tap the rest for me",
+# which spends the floating mana first, as before). The question is one of
+# the resolution's like the card question it stands beside, so the
+# pre-flight holds it for a person at the screen, a hotseat's other seat
+# and a LAN seat alike. Off — the default — nothing here runs.
+
+## `@MENU_MANAPOOL`'s spends (UIStrings.txt:890), in its order. [1997]
+const SPEND_ORDER: Array[int] = [Mtg.ManaColor.B, Mtg.ManaColor.U, Mtg.ManaColor.G,
+	Mtg.ManaColor.R, Mtg.ManaColor.W, Mtg.ManaColor.C]
+const SPEND_WORDS := {
+	Mtg.ManaColor.B: "Spend 1 mana: black",
+	Mtg.ManaColor.U: "Spend 1 mana: blue",
+	Mtg.ManaColor.G: "Spend 1 mana: green",
+	Mtg.ManaColor.R: "Spend 1 mana: red",
+	Mtg.ManaColor.W: "Spend 1 mana: white",
+	Mtg.ManaColor.C: "Spend 1 mana: colorless",
+}
+## The line that goes on to the card question.
+const TAP_A_CARD := "Tap a card for mana"
+## [method _spend_step]'s answers other than a colour given.
+const SPEND_TAP := -1
+const SPEND_REST := -2
+const SPEND_NONE := -3
+
+
+## Does [param pid]'s payment, asked right now inside a resolution, hold
+## the floating mana for the seat's word? Only when the seat chooses this
+## payment by hand ([method chooses_payment]) because Options' `Choose mana
+## by hand` is on ([method DecisionAgent.wants_payments_by_hand]) — a card
+## marked alone keeps today's payment — and mana floats with none set aside
+## already.
+static func holds_pool(game: MtgGame, pid: int) -> bool:
+	if not chooses_payment(game, pid):
+		return false
+	var agent: DecisionAgent = game.agents[decision_seat(game, pid)]
+	var pool: ManaPool = game.players[pid].mana_pool
+	return agent != null and agent.wants_payments_by_hand() \
+		and pool.total() > 0 and not pool.has_aside()
+
+
+## Does [param pid]'s ATTACK OR BLOCK TAX, tapped by hand ("Pay for
+## attacker?", [method MtgGame._tap_tax_by_hand]), hold the floating mana for
+## the seat's word as a resolution's payment does (bug-fix campaign
+## 2026-12-18, hduel-4)? When the seat's `Choose mana by hand` is on — the
+## Options switch at its own table, the `payments_by_hand` op at a LAN table
+## ([method DecisionAgent.wants_payments_by_hand]) — and mana floats with
+## none set aside already. Shift on Done alone, a marked card alone, or the
+## switch off: the floating mana pays first, as before.
+static func holds_pool_for_tax(game: MtgGame, pid: int) -> bool:
+	if pid < 0 or pid >= game.agents.size():
+		return false
+	var agent: DecisionAgent = game.agents[decision_seat(game, pid)]
+	var pool: ManaPool = game.players[pid].mana_pool
+	return agent != null and agent.wants_payments_by_hand() \
+		and pool.total() > 0 and not pool.has_aside()
+
+
+## Set [param pid]'s floating mana aside ([constant ManaPool.ASIDE]) and give
+## back at once what 1997 paid by itself: each colored pip of [param cost]
+## from floating mana of its color, the generic from floating colorless.
+## Journaled.
+static func _hold_pool(game: MtgGame, pid: int, cost: ManaCost, usage: Array) -> void:
+	var pool: ManaPool = game.players[pid].mana_pool
+	game._rec(pool, &"_mana")
+	game._rec(pool, &"_restricted")
+	pool.set_aside_all()
+	for color in cost.colored:
+		for unit in int(cost.colored[color]):
+			if not pool.take_back(int(color), usage):
+				break
+	for unit in cost.generic:
+		if not pool.take_back(Mtg.ManaColor.C, usage):
+			break
+
+
+## Everything [param pid]'s pool holds aside goes back. Journaled.
+static func _release_pool(game: MtgGame, pid: int) -> void:
+	var pool: ManaPool = game.players[pid].mana_pool
+	if not pool.has_aside():
+		return
+	game._rec(pool, &"_mana")
+	game._rec(pool, &"_restricted")
+	pool.return_aside()
+
+
+## Where [method _held_rows]' unit numbers start: clear of the pool's own,
+## of [method ManaPlanner._row_as_floating]'s and of the duel screen's
+## stand-ins for the same mana (SgDuelActions.aside_rows).
+const HELD_UNIT_BASE := 300000
+
+
+## The mana [param pool] holds aside, one unit a row, as floating rows of
+## the key it came from — usable where the payment may spend that mana
+## (the engine's twin of SgDuelActions.aside_rows). Reads only.
+static func _held_rows(pool: ManaPool) -> Array:
+	var rows: Array = []
+	var buckets := pool.aside_buckets()
+	for home in buckets:
+		for color in buckets[home]:
+			for unit in int(buckets[home][color]):
+				rows.append([null, HELD_UNIT_BASE + rows.size(), int(color), 1, 0,
+					String(home), 0, 0])
+	return rows
+
+
+## THE CARD "Tap a card for mana" GOES ON TO (bug-fix campaign 2026-12-18,
+## hduel-1), as `[step]`, or `[]` when no card can be tapped: the first card
+## step of a plan that counts the [param held] mana as the seat's to give,
+## else of one over the cards alone, else the first card that pays
+## something still owed and leaves the rest payable with the held mana — a
+## card the seat may tap where the held mana alone would pay (BBB held, a
+## {3} toll, one Island). [param rows]: the payment's ([method
+## MtgGame._payment_rows]), the held mana among them unusable. Reads only.
+static func _card_hint(rows: Array, held: Array, cost: ManaCost, usage: Array) -> Array:
+	for planned: Array in [ManaPlanner.plan_from(rows + held, cost, 0, usage),
+			ManaPlanner.plan_from(rows, cost, 0, usage)]:
+		for step: Array in planned:
+			if step[0] != null:
+				return [step]
+	var owed := ManaPlanner._owed_after_floating(cost, 0, rows, usage)
+	for s: Array in rows:
+		if s[0] == null or (s.size() > 8 and s[8] is Dictionary and s[8].get("cost") != null) \
+				or not ManaPlanner._row_pays(s, owed, usage, false):
+			continue
+		var land: CardInstance = s[0]
+		var others := rows.filter(func(o: Array) -> bool: return o[0] != land)
+		if not ManaPlanner.plan_from(others + held + ManaPlanner._row_as_floating(s),
+				cost, 0, usage).is_empty():
+			return [ManaPlanner.step_of(s)]
+	return []
+
+
+## ONE MANA OF THE POOL, OR A CARD: the seat is asked, in the menu's words,
+## for each color waiting aside that this payment may spend and that pays
+## something still owed; then "Tap a card for mana" when a card can be
+## tapped — planned with the held mana counted, so a card question always
+## follows it ([method _card_hint], hduel-1) — and "Tap the rest for me".
+## The color given (put back where
+## the payment reaches it), or [constant SPEND_TAP], [constant SPEND_REST],
+## [constant SPEND_NONE] (nothing in the pool to give). [param serve] as in
+## [method _choose_step].
+static func _spend_step(game: MtgGame, pid: int, asking: String, cost: ManaCost,
+		usage: Array, excluded: Dictionary, serve := Callable()) -> int:
+	var pool: ManaPool = game.players[pid].mana_pool
+	var rows: Array = game._payment_rows(pid, -1, excluded)
+	var owed := ManaPlanner._owed_after_floating(cost, 0, rows, usage)
+	var buckets := pool.aside_buckets()
+	var colors: Array[int] = []
+	for color in SPEND_ORDER:
+		if int(owed["generic"]) <= 0 and not (owed["pips"] as Dictionary).has(color):
+			continue
+		for home in buckets:
+			if int((buckets[home] as Dictionary).get(color, 0)) > 0 \
+					and ManaPool.key_usable(String(home), usage):
+				colors.append(color)
+				break
+	if colors.is_empty():
+		return SPEND_NONE
+	var labels: Array[String] = []
+	for color in colors:
+		labels.append(String(SPEND_WORDS[color]))
+	var tap_line := -1
+	if not _card_hint(rows, _held_rows(pool), cost, usage).is_empty():
+		tap_line = labels.size()
+		labels.append(TAP_A_CARD)
+	labels.append(TAP_THE_REST)
+	var left := _owed_text(owed)
+	var prompt := ("%s: spend mana from your mana pool, or tap a card (%s left to pay)." % [asking, left]) \
+		if asking != "" else "Spend mana from your mana pool, or tap a card (%s left to pay)." % left
+	if serve.is_valid():
+		serve.call(PlayerChoice.Kind.OPTION)
+	var picked := game.agents[pid].choose_option(game, pid, labels, prompt, 0)
+	if picked >= 0 and picked < colors.size():
+		game._rec(pool, &"_mana")
+		game._rec(pool, &"_restricted")
+		pool.take_back(colors[picked], usage)
+		return colors[picked]
+	if picked == tap_line:
+		return SPEND_TAP
+	return SPEND_REST
 
 
 ## HOW MANY COUNTERS, when the seat tapping by hand named a charged

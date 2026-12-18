@@ -99,7 +99,8 @@ static func configure(c: CardData) -> bool:
 			c.spell(LivingDeath.new())
 		"Nature's Revolt":
 			c.static_ability(StaticAbility.new(_revolt_type,
-				"All lands are 2/2 creatures that are still lands.").changing_types())
+				"All lands are 2/2 creatures that are still lands.").changing_types() \
+				.declaring_dependency([&"type:land"], [&"type:creature"]))
 			c.static_ability(StaticAbility.new(_revolt_size,
 				"All lands are 2/2 (their base power and toughness).").setting_base_pt())
 		"Root Maze":

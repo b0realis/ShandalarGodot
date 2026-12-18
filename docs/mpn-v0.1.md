@@ -324,14 +324,26 @@ state resumption and proof of private legality require a different format.
 The writer flushes each line; to make room it removes whole old recordings,
 never part of one. A complete prefix without a `result` is visibly incomplete.
 A malformed/truncated line is refused; the viewer never guesses missing
-JSON or a winner. Recovering a crash-cut last line is a possible future
-repair tool, not a silent import behavior.
+JSON or a winner. A recording cut off in the middle of its last line, as
+when the game stops while writing it, is said as such when you choose it in
+Past Games, which asks whether to **Repair** it. Repair keeps every whole
+line, marks the end with a comment and a `close` (never a result) and keeps
+the cut file beside the repaired one as `….mpn.cut`, removed with it.
+Nothing is repaired without asking.
 
 Prototype limits are 32 MiB per file, 100,000 records, 1 MiB per physical
 line, bounded JSON nesting and collection sizes. Reaching a write limit
 keeps the already written prefix. Native write failures are reported.
-The parser checks the sequence and public-state shape; it is not a full
-semantic validator or a privacy certificate for files authored elsewhere.
+**Open MPN…** holds a file from elsewhere (and every game in a match file)
+strictly to the [specification](mpn-specification.md#13-reference-implementation-and-gaps)
+and refuses it, with the line and the reason, before anything shows; your
+own recordings in the list are read as before, so the records of older
+versions keep opening. A large file is checked in the background behind a
+short "Checking the file…" note, which Cancel stops; the screen keeps
+drawing meanwhile. `tools/mpn_check.sh FILE.mpn` runs the same check on
+the command line, and `tools/mpn_check.sh --repair FILE.mpn` writes a cut
+recording's repaired copy to a new file. Neither is a privacy certificate
+for files authored elsewhere.
 The graphical table limits an observation to 512 public objects and 512
 stack items; larger observations remain available in the history view with
 an explicit explanation rather than a silently incomplete table.

@@ -5278,8 +5278,15 @@ func declare_attackers(pid: int, attacker_ids: Array, band_list: Array = []) -> 
 	# for a Propaganda's {2}; and a payment that fails refuses the attack
 	# before anything else is spent. Until then the Islands went first, the
 	# {2} then failed unread, and the Leviathan attacked untaxed.
-	if attack_mana > 0 and not try_pay(pid, ManaCost.parse("{%d}" % attack_mana),
-			[], attack_payers_barred):
+	# hduel-4: the floating mana a by-hand tax held waits aside while the
+	# planner pays — a part not tapped by hand plans as before, with it.
+	if hand_mana > 0 and attack_mana > hand_mana:
+		_release_tax_pool(pid)
+	var attack_paid := attack_mana <= 0 or try_pay(pid, ManaCost.parse("{%d}" % attack_mana),
+			[], attack_payers_barred)
+	if hand_mana > 0:
+		_release_tax_pool(pid)
+	if not attack_paid:
 		return "not enough mana to pay the combined attack cost {%d}" % attack_mana
 	for inst in declared:
 		for cost in inst.cur_attack_costs:
@@ -5635,10 +5642,13 @@ func _ask_pay_for_blockers(pid: int, chooser: int, declared_blocks: Dictionary,
 ## Does [param pid] tap by hand for [param inst]'s attack-tax entry
 ## [param cost]? The hand-paying mode, or a mark on the card imposing it:
 ## the entry's `source` (Propaganda, Elephant Grass, Koskun Falls), else the
-## creature itself (Marauder) or an Aura on it (Brainwash).
+## creature itself (Marauder) or an Aura on it (Brainwash). The seat's
+## `Choose mana by hand` counts as the mode too (bug-fix campaign
+## 2026-12-18, hduel-4): a LAN seat's switch arrives on its
+## `payments_by_hand` op, and the wire carries no mode of its own.
 func _tax_by_hand(pid: int, inst: CardInstance, cost: Dictionary) -> bool:
 	var agent: DecisionAgent = agents[pid]
-	if agent.wants_mana_by_hand():
+	if agent.wants_mana_by_hand() or agent.wants_payments_by_hand():
 		return true
 	var imposers: Array[CardInstance] = []
 	if cost.has("source"):
@@ -5681,7 +5691,7 @@ func _block_tax_hand_mana(pid: int, chooser: int, blocks: Dictionary) -> int:
 		var fee: int = declaration.block_fee(self, {blocker_id: against})
 		if fee <= 0:
 			continue
-		var by_hand := agent.wants_mana_by_hand()
+		var by_hand := agent.wants_mana_by_hand() or agent.wants_payments_by_hand()   # hduel-4
 		var imposers: Array[CardInstance] = [find_instance(int(blocker_id))]
 		for attacker_id in against:
 			var attacker := find_instance(int(attacker_id))
@@ -5741,14 +5751,27 @@ func _hold_tax_taps(pid: int, cost: ManaCost, barred: Dictionary,
 ## The seat names the sources for [param cost] one tap at a time
 ## ([method PlayerCommand.pay_by_hand], "Tap the rest for me" handing the
 ## rest back), its questions wearing [param source_name]; the caller's
-## [method try_pay] then plans and pays what is still owed.
+## [method try_pay] then plans and pays what is still owed. Under the seat's
+## `Choose mana by hand` the floating mana waits for its word as a
+## resolution's payment's does ([method PlayerCommand.holds_pool_for_tax],
+## bug-fix campaign 2026-12-18, hduel-4): what was not given stays aside
+## for the caller to give back ([method _release_tax_pool]).
 func _tap_tax_by_hand(pid: int, cost: ManaCost, barred: Dictionary, source_name: String) -> void:
 	var outer := _turn_source
 	_turn_source = source_name
 	var plan: Variant = _payment_plan(pid, cost, [], -1, barred)
 	PlayerCommand.pay_by_hand(self, pid, cost, [], barred,
-		plan if plan is Array else [], _serve_tax_answer.bind(pid))
+		plan if plan is Array else [], _serve_tax_answer.bind(pid),
+		PlayerCommand.holds_pool_for_tax(self, pid))
 	_turn_source = outer
+
+
+## After a combat tax tapped by hand ([method _tap_tax_by_hand]): the
+## floating mana it held and the seat did not give floats again. Journaled;
+## nothing to do when nothing was held.
+func _release_tax_pool(pid: int) -> void:
+	if players[pid].mana_pool.has_aside():
+		PlayerCommand._release_pool(self, pid)
 
 
 ## Just before a by-hand tap question is put ([method _tap_tax_by_hand]):
@@ -5920,7 +5943,12 @@ func declare_blockers(chooser: int, block_map: Dictionary) -> String:
 				{"kind": "blockers", "pid": chooser, "map": block_map}):
 			return ""
 		_tap_tax_by_hand(pid, hand_cost, {}, PAY_FOR_BLOCKER)
-	if block_fee > 0 and not try_pay(pid, ManaCost.parse("{%d}" % block_fee)):
+	if hand_fee > 0 and block_fee > hand_fee:
+		_release_tax_pool(pid)   # hduel-4: as the attack tax's
+	var block_paid := block_fee <= 0 or try_pay(pid, ManaCost.parse("{%d}" % block_fee))
+	if hand_fee > 0:
+		_release_tax_pool(pid)
+	if not block_paid:
 		return "unable to pay blocking costs"
 	if block_life > 0:
 		# Paying life is losing it (CR 119.4, 118.3).
@@ -9424,6 +9452,36 @@ func _forget_x(inst: CardInstance) -> void:
 		inst.color_override = -1
 		inst.color_override_ts = 0
 		inst.cur_colors = inst.data.color_mask()
+	_end_text_changes(inst)
+
+
+## A TEXT CHANGE made to a SPELL (Magical Hack, Sleight of Mind on the
+## stack) ends as it leaves the stack other than as the permanent it
+## resolves into (bug-fix campaign 2026-12-18, hduel-3): countered —
+## to the graveyard, the library's top, exile, or onto the battlefield
+## "instead" (Desertion: a new object, not the spell resolving) — resolved
+## or fizzled into the graveyard, exiled, the card is a new object (CR
+## 400.7) and reads as printed wherever it goes and when it is cast again.
+## Only the permanent a resolving permanent spell becomes keeps the change
+## (CR 400.7a), and that path never comes here. The rows kept beside the
+## changes ([member _text_change_sources], [member _eot_text_changes]) go
+## with them. Journaled; the card's characteristics are reset to the
+## printed ones as a departure's are.
+func _end_text_changes(inst: CardInstance) -> void:
+	if inst == null or inst.text_changes.is_empty():
+		return
+	_rec(inst, &"text_changes")
+	inst.text_changes.clear()
+	var id := inst.id
+	if _text_change_sources.any(func(row: Dictionary) -> bool: return int(row["id"]) == id):
+		_rec(self, &"_text_change_sources")
+		_text_change_sources = _text_change_sources.filter(
+			func(row: Dictionary) -> bool: return int(row["id"]) != id)
+	if _eot_text_changes.any(func(row: Dictionary) -> bool: return int(row["id"]) == id):
+		_rec(self, &"_eot_text_changes")
+		_eot_text_changes = _eot_text_changes.filter(
+			func(row: Dictionary) -> bool: return int(row["id"]) != id)
+	inst.reset_characteristics()
 
 
 ## A spell is leaving the stack WITHOUT resolving (countered, exiled, put
@@ -10809,7 +10867,11 @@ func mana_value_of(inst: CardInstance) -> int:
 ## Make [param inst] a copy of [param source_data] (Clone, Copy Artifact,
 ## Vesuvan Doppelganger's upkeep). [param extra_types] is OR'd on top for
 ## "except it's an enchantment in addition to its other types" (Copy
-## Artifact); [param keep_own_colors] leaves the copy its own colours
+## Artifact) — INTO the values it adopts, since an exception of a copy
+## effect becomes part of the copiable values (CR 707.9b): a Clone of a
+## Copy Artifact is an enchantment too (campaign 2026-12-18; until then the
+## type rode on [member CardInstance.added_types], which no copy reads);
+## [param keep_own_colors] leaves the copy its own colours
 ## (Vesuvan Doppelganger's "it doesn't copy that creature's color").
 ## A licid that is an Aura stays one, an Aura copy of [param source_data]
 ## (bug pass 2026-10-06, [method licid_rewrite]).
@@ -10838,6 +10900,11 @@ func become_copy(inst: CardInstance, source_data: CardData,
 		# with it.
 		values = (source_data.licid_base if source_data.licid_base != null \
 			else source_data).shallow_copy().with_colors(own_colors)
+	if (values.types & extra_types) != extra_types:
+		if values == source_data:   # never the shared definition itself
+			values = (source_data.licid_base if source_data.licid_base != null \
+				else source_data).shallow_copy()
+		values.types |= extra_types
 	# A licid that is an Aura keeps being one: the copy rewrites the values
 	# UNDER its effect (CR 613.1a before 613.1d/f; [method licid_rewrite]).
 	inst.data = licid_rewrite(inst, values)
@@ -10848,7 +10915,6 @@ func become_copy(inst: CardInstance, source_data: CardData,
 	if inst.data.card_name != was_name \
 			or ((inst.data.supertypes & Mtg.Supertype.LEGENDARY) != 0) != was_legend:
 		note_identity_change(inst)
-	inst.added_types |= extra_types
 	# A nameless definition is what copying a face-down creature adopts
 	# (see [method copiable_data]); the line says that and no more.
 	log_line("%s becomes a copy of %s" % [
@@ -12355,11 +12421,17 @@ func try_pay(pid: int, cost: ManaCost, usage_keys: Array = [],
 	# owed after "Tap the rest for me" is planned afresh here. Unmarked
 	# (the default), a computer seat's, or outside a resolution (an attack
 	# or block tax, a special action), the plan below pays as before.
-	if PlayerCommand.chooses_payment(self, pid) \
-			and PlayerCommand.pay_by_hand(self, pid, cost, usage_keys, excluded, plan):
-		plan = _payment_plan(pid, cost, usage_keys, -1, excluded)
-		if plan == null:
-			plan = []
+	# With `Choose mana by hand` on, the floating mana waits for the seat's
+	# word too (campaign 2026-12-18, oduel D2, [method
+	# PlayerCommand.holds_pool]); what it did not give goes back once paid.
+	var holding := false
+	if PlayerCommand.chooses_payment(self, pid):
+		holding = PlayerCommand.holds_pool(self, pid)
+		if PlayerCommand.pay_by_hand(self, pid, cost, usage_keys, excluded, plan,
+				Callable(), holding):
+			plan = _payment_plan(pid, cost, usage_keys, -1, excluded)
+			if plan == null:
+				plan = []
 	# THE ENGINE IS PAYING (bug pass 0.60.19, h1-1): a tap below that asks
 	# (Fertile Ground's colour, Metalworker's count) is answered by this
 	# plan, never held — see [member _engine_paying].
@@ -12386,7 +12458,10 @@ func try_pay(pid: int, cost: ManaCost, usage_keys: Array = [],
 			var rest: Variant = _payment_plan(pid, cost, usage_keys, -1, excluded)
 			walk = rest if rest is Array else []
 	_engine_paying -= 1
-	if not _spend_pool(pid, cost, usage_keys):
+	var paid := _spend_pool(pid, cost, usage_keys)
+	if holding and players[pid].mana_pool.has_aside():
+		PlayerCommand._release_pool(self, pid)   # what was not given floats again
+	if not paid:
 		return false   # a tap trigger disturbed the pool — refuse safely
 	log_line("%s pays %s" % [players[pid].player_name,
 		cost.text if cost.text != "" else "{0}"])
@@ -14699,6 +14774,7 @@ func _arrival_refused(inst: CardInstance, why: String) -> void:
 		_:
 			if not home.graveyard.has(inst):
 				_spell_goes_home(inst)
+				_end_text_changes(inst)   # off the stack unresolved (hduel-3)
 				_land_in_graveyard(inst)   # a refused permanent SPELL (Forbidden Crypt applies)
 	_emit_state()
 
@@ -15432,6 +15508,12 @@ func change_text(inst: CardInstance, kind: String, from_value: Variant,
 		_rec(self, &"_eot_text_changes")
 		_eot_text_changes.append({"id": inst.id, "stamp": inst.layer_timestamp,
 			"index": inst.text_changes.size(), "change": change.duplicate()})
+	# WHO MADE IT, kept beside it as well ([member _text_change_sources]).
+	_rec(self, &"_text_change_sources")
+	if inst.text_changes.is_empty():
+		_text_change_sources = _text_change_sources.filter(
+			func(row: Dictionary) -> bool: return int(row["id"]) != inst.id)
+	_text_change_sources.append({"id": inst.id, "source": floating_effect_source()})
 	inst.text_changes.append(change)
 	log_line("%s's text changes: %s becomes %s%s" % [
 		inst.data.card_name, str(from_value), str(to_value),
@@ -22060,6 +22142,52 @@ func gain_control_while(victim: CardInstance, pid: int, predicate: Callable,
 ## [method _expire_eot_text_changes]; journaled where it is written.
 var _eot_text_changes: Array = []
 
+## WHO MADE EACH TEXT CHANGE (campaign 2026-12-18, oduel D1): one `{id,
+## source}` row per [method change_text], in the order the changes were
+## made — `source` the name of the spell or ability resolving as it was
+## made ([method floating_effect_source]; "" when none resolved or its name
+## may not be said). The duel screen's reminder names that card rather than
+## guessing one from the change's kind (Mind Bend's change is not Magical
+## Hack's, Whim of Volrath's not Sleight of Mind's). Kept BESIDE the change,
+## like [member _eot_text_changes], so every entry of [member
+## CardInstance.text_changes] keeps the `{kind, from, to}` shape SGManalink
+## validates; read through [method text_change_notes]. The rows of an
+## object whose text changes ended with it (it left the battlefield, CR
+## 400.7) are dropped when the id's next change is made. Journaled where it
+## is written.
+var _text_change_sources: Array = []
+
+
+## THE TEXT CHANGES ON [param inst] AS A SCREEN SAYS THEM (campaign
+## 2026-12-18, oduel D1): its [member CardInstance.text_changes] in the
+## order they apply, each a fresh `{kind, from, to, source, until_eot}` —
+## the card that made it ([member _text_change_sources]; "" when the engine
+## kept none) and whether it ends at end of turn ([member
+## _eot_text_changes]). Public, presentation only; writes nothing.
+func text_change_notes(inst: CardInstance) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if inst == null:
+		return out
+	var sources: Array[String] = []
+	for row in _text_change_sources:
+		if int(row["id"]) == inst.id:
+			sources.append(String(row["source"]))
+	# The rows line up with the changes from the END: the newest change is
+	# the newest row, whatever came before either.
+	var shift := inst.text_changes.size() - sources.size()
+	for i in inst.text_changes.size():
+		var note: Dictionary = inst.text_changes[i].duplicate()
+		var at := i - shift
+		note["source"] = sources[at] if at >= 0 and at < sources.size() else ""
+		note["until_eot"] = false
+		for row in _eot_text_changes:
+			if int(row["id"]) == inst.id and int(row["stamp"]) == inst.layer_timestamp \
+					and int(row["index"]) == i and row["change"] == inst.text_changes[i]:
+				note["until_eot"] = true
+				break
+		out.append(note)
+	return out
+
 
 ## Drop every until-end-of-turn TEXT CHANGE ([member _eot_text_changes]) —
 ## [method _finish_cleanup] runs it with the turn's other "until end of
@@ -22082,8 +22210,24 @@ func _expire_eot_text_changes() -> void:
 		var at := int(row["index"])
 		if at >= inst.text_changes.size() or inst.text_changes[at] != row["change"]:
 			continue
+		_drop_text_change_source(inst, at)
 		_rec(inst, &"text_changes")
 		inst.text_changes.remove_at(at)
+
+
+## The [member _text_change_sources] row of [param inst]'s change number
+## [param at], about to end: removed with it, so the rows still line up
+## with the changes ([method text_change_notes]). Journaled.
+func _drop_text_change_source(inst: CardInstance, at: int) -> void:
+	var rows: Array[int] = []
+	for i in _text_change_sources.size():
+		if int(_text_change_sources[i]["id"]) == inst.id:
+			rows.append(i)
+	var row := at - (inst.text_changes.size() - rows.size())
+	if row < 0 or row >= rows.size():
+		return
+	_rec(self, &"_text_change_sources")
+	_text_change_sources.remove_at(rows[row])
 
 
 # --- Pack 9 E6: Stack (delayed spells, "can't be countered") ---

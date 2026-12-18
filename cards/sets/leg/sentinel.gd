@@ -4,13 +4,14 @@ extends CardScript
 ##         target creature blocking or blocked by this creature. (This
 ##         effect lasts indefinitely.)
 ##
-## Implementation: the new base toughness is written into the Sentinel's own
-## card memory and applied by a static marked
-## StaticAbility.setting_base_pt(), which is CR 613 layer 7b — so counters
-## and pumps still layer on top of it, and the number itself lasts
-## INDEFINITELY rather than expiring at cleanup, which is what the printed
-## parenthetical asks for and what a floating until-end-of-turn set could
-## not give.
+## Implementation: the new base toughness is a floating CR 613 layer-7b set
+## with no duration ([method ContinuousEffects.add_until_eot_base_pt],
+## Duration.INDEFINITE) — counters and pumps still layer on top of it, the
+## number lasts until the Sentinel leaves the battlefield, as the printed
+## parenthetical asks, and it is stamped as the ability resolves (CR
+## 613.7b): it beats a Sorceress Queen set made before it and loses to one
+## made after it. Until the layer-system campaign (2026-12-18) it was a
+## static at the Sentinel's own timestamp, so an older Queen's 0/2 won.
 ##
 ## The power is read once, when the ability resolves (CR 608.2h): the
 ## Sentinel keeps the number, not a link to the creature, so killing the
@@ -28,17 +29,9 @@ func build() -> CardData:
 		.with_subtypes(["shapeshifter"]) \
 		.activated(ActivatedAbility.new("", false, [MeasureEffect.new()],
 			"{0}: Change this creature's base toughness to 1 plus the power of target creature blocking or blocked by this creature.")) \
-		.static_ability(StaticAbility.new(
-			_apply, "This creature's base toughness is what it last measured.") \
-			.setting_base_pt()) \
 		.oracle("{0}: Change this creature's base toughness to 1 plus the power of "
 			+ "target creature blocking or blocked by this creature. (This effect "
 			+ "lasts indefinitely.)")
-
-
-static func _apply(_game: MtgGame, source: CardInstance) -> void:
-	if source.memory.has("base_toughness"):
-		source.cur_toughness = int(source.memory["base_toughness"])
 
 
 class MeasureEffect extends EffectBase:
@@ -66,8 +59,10 @@ class MeasureEffect extends EffectBase:
 		var other := game.find_instance(target.instance_id)
 		if other == null:
 			return
-		# LAST KNOWN INFORMATION (CR 608.2h): the number, not the link.
-		source.memory["base_toughness"] = other.cur_power + 1
+		# LAST KNOWN INFORMATION (CR 608.2h): the number, not the link —
+		# an effect made now (CR 613.7b) that lasts indefinitely.
+		game.continuous.add_until_eot_base_pt(source.id, -1, other.cur_power + 1,
+			false, ContinuousEffects.Duration.INDEFINITE, -1, -1, false, {}, true)
 		game.recalculate()
 		game.check_state_based_actions()
 

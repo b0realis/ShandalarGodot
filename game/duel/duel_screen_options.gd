@@ -271,12 +271,20 @@ static func window(on_door: Callable = Callable()) -> OriginalDialog:
 		+ "in the window, in duel_log.txt and on the Spell Chain's cards.", "LogTargets"))
 
 	box.add_child(OriginalDialog.label("Seeing and playing:", 14, true))
-	box.add_child(_check(COLORBLIND_LABEL, colorblind_mana(), set_colorblind_mana,
-		"The small cards show a mana symbol for each color a card makes, in place of the colored stripes.",
-		"Colorblind"))
-
+	# THE COLORBLIND SWITCH AND THE UI SCALE SHARE A ROW (the bug campaign
+	# of 2026-12-18, hupright-10): the `Upright table:` row made the window
+	# 34 rows taller, and at 150% on a desk's 800 rows it no longer fitted —
+	# its last rows went behind a scroll. Side by side these two give the
+	# rows back ([constant SHARED_ROW_ROWS]): the window is as tall as before.
 	var scale_row := HBoxContainer.new()
 	scale_row.add_theme_constant_override("separation", 10)
+	scale_row.add_child(_check(COLORBLIND_LABEL, colorblind_mana(), set_colorblind_mana,
+		"The small cards show a mana symbol for each color a card makes, in place of the colored stripes.",
+		"Colorblind"))
+	var scale_gap := Control.new()
+	scale_gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scale_gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	scale_row.add_child(scale_gap)
 	var scale_label := OriginalDialog.label(UI_SCALE_LABEL + ":", 14)
 	scale_label.tooltip_text = UI_SCALE_TIP
 	scale_label.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -308,6 +316,11 @@ static func window(on_door: Callable = Callable()) -> OriginalDialog:
 		set_hover_pause_ms(HOVER_PAUSES[index]))
 	hover_row.add_child(pauses)
 	box.add_child(hover_row)
+	# THE UPRIGHT TABLE (the owner, 2026-12-18: layout B, "Title, Magic
+	# Battle, duel"), off by default ([UprightMode]).
+	box.add_child(_choice_row(UprightMode.LABEL, UprightMode.WORDS, UprightMode.mode(),
+		func(index: int) -> void: UprightMode.set_mode(index), UprightMode.TIP, "UprightTable"))
+	dialog.size.y += UPRIGHT_ROWS - SHARED_ROW_ROWS
 
 	var attack_row := HBoxContainer.new()
 	attack_row.add_theme_constant_override("separation", 10)
@@ -332,6 +345,12 @@ static func window(on_door: Callable = Callable()) -> OriginalDialog:
 
 # --- campaign 2026-12-15: the Mana Burn! window and a card's coin flip ---
 ## The heading over the two rows, and the rows the window grows by.
+## The rows the `Upright table:` line takes (campaign 2026-12-18).
+const UPRIGHT_ROWS := 34.0
+## The rows given back by the colorblind switch and the UI scale sharing a
+## row (hupright-10): the window is the 500 rows it was before the
+## `Upright table:` line, which a 150% scale still fits on 800 rows.
+const SHARED_ROW_ROWS := 34.0
 const TABLE_NOTICES_HEADING := "Shown on the table:"
 const TABLE_NOTICES_ROWS := 102.0
 

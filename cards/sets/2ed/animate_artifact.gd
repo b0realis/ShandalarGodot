@@ -41,7 +41,8 @@ func build() -> CardData:
 		.enchants(TargetSpec.new(TargetSpec.Kind.PERMANENT, "target artifact", _is_artifact)) \
 		.static_ability(StaticAbility.new(_animate,
 			"As long as enchanted artifact isn't a creature, it's an artifact creature.") \
-			.changing_types().part_of(KEY)) \
+			.changing_types().part_of(KEY) \
+			.declaring_dependency([&"type:artifact", &"type:creature"], [&"type:creature"])) \
 		.static_ability(StaticAbility.new(_size,
 			"As long as enchanted artifact isn't a creature, its power and toughness are each equal to its mana value.") \
 			.setting_base_pt().part_of(KEY)) \
@@ -58,10 +59,13 @@ static func _host(game: MtgGame, source: CardInstance) -> CardInstance:
 
 
 ## Layer 4: the creature type, while the host is not a creature already —
-## and the host is named as the one the effect applies to.
+## and the host is named as the one the effect applies to. Only an
+## ARTIFACT: a host an earlier layer-4 effect made something else (Soul
+## Sculptor's "becomes an enchantment", which this waits for, CR 613.8a) is
+## no "enchanted artifact" until the Aura falls off (campaign 2026-12-18).
 static func _animate(game: MtgGame, source: CardInstance) -> void:
 	var host := _host(game, source)
-	if host == null or host.is_creature():
+	if host == null or host.is_creature() or not host.is_type(Mtg.CardType.ARTIFACT):
 		return
 	host.cur_types |= Mtg.CardType.CREATURE
 	game.continuous.lock_in(source, KEY, host)

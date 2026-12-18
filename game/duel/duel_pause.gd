@@ -230,8 +230,10 @@ static func _fence(buttons: Array[Button]) -> void:
 func set_ui_scale(value: float) -> void:
 	if _board == null:
 		return
+	_board_scale = value
 	_board.pivot_offset = SPLASH * 0.5
 	_board.scale = Vector2(value, value)
+	fit_board()   # never wider than an upright canvas (campaign 2026-12-18)
 
 
 ## The entry in place [param index] was pressed: its action, by the table

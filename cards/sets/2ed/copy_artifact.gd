@@ -5,9 +5,10 @@ extends CardScript
 ##         other types.
 ##
 ## Implementation: the same enters-as-a-copy replacement Clone uses, with
-## ENCHANTMENT OR'd into the copy's types (CardInstance.added_types, which
-## survives every recalculation) — so it is still hit by Disenchant either
-## way, and a copied mana rock really taps for mana.
+## ENCHANTMENT OR'd into the values it copies (MtgGame.become_copy) — the
+## exception is a copiable value itself (CR 707.9b), so a Clone of it is an
+## enchantment too — so it is still hit by Disenchant either way, and a
+## copied mana rock really taps for mana.
 ##
 ## The choice on resolution is the acting seat's own, asked through their
 ## DecisionAgent: a human seat is held open on it (docs/duel-todo.md

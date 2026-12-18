@@ -366,6 +366,8 @@ same tournament at `--procs 1` and `--procs 3`).
 | `--export-decisions DIR` | training data for a decision model (2026-12-11): one JSON line per decision a computer seat made — its own view of the table (its hand; the opponent's hand as a count and only the cards it has shown; library sizes; face-down names only where that seat may look), every legal option (pass, a land, a spell in each payment row it can pay, an activated ability; the creatures that may attack; every legal blocker-attacker pair; a question's answers; keep or mulligan), its pick, and how the game ended for it. One `DIR/pairP_seedS[_armA][_duelD].jsonl` file a game; line 1 is a header (`format: shandalar-decisions`, `version: 1`, `doc`: every field in words, `game`: seed, decks, pilots, rules, winner, turns, records). The pilots are the teachers (`--profile-a/-b`, `wizard` by default). Only decisions with two or more options are written. `results.json` gains `decisions{dir,files,bytes,format,version}`. A file is written whole or not at all: a record that cannot be written (a full disk, a locked file) is said on stderr, the run is not a result (exit 1), and `--resume OUT` plays that game again (robustness campaign 2026-12-16). Off, nothing is built and a seeded run is byte-identical; on, the games are the same games (DeckLab/decision_export.gd) | off |
 | `--cards` | which cards the won games had (2026-12-15): each seat's kept opening hand, its later draws and what it cast or played, with the game turn of the first time, are counted, and the run writes `cards.csv` — one row per card of each deck of each matchup: `deck, against, card, copies, games, winrate`, then the deck's games and win rate where the card was in the opening hand (`opening_*`), seen at all (`seen_*`, with its Wilson interval), never seen (`unseen_*`, and `seen_minus_unseen`), played (`played_*`), and `first_turn_avg`, `first_turn_median`. The report prints the same table for the deck under test: a duel's deck A, a gauntlet's deck A over all its opponents (also the file's first table, `against` = `all N opponents`), a tournament's best deck over the gauntlet (a tournament's file has one table a deck: `the gauntlet` for a field deck, `the field` for a gauntlet deck); a matrix gets the file and a line naming it. A `--sweep` writes the table per arm (`pair,value,arm` first) and adds six cells a game to `games.csv` — `a_opening,a_drawn,a_played,b_opening,b_drawn,b_played`: `Name*copies`, and `Name*times@first turn` for the plays, cards by name joined by `\|`, a match's duels by `+`, and `\| * @ + %` inside a name as `%7C %2A %40 %2B %25`. A match (`--best-of`) counts its DUELS, each with its own winner, and a card that came in from the sideboard has `copies` 0. Only decided games count. A card that reached the hand without a draw (a tutor, a Regrowth) counts only when it is played; a spell cast by another hand than its owner's is not its deck's play; `random` has no list and no table. Games are added up as they land — threads, `--procs`, `--resume` — so the file is the same at any job or process count and a run of any length holds tables, not games. Off, nothing is counted and a seeded run is byte-identical; on, the games are the same games (DeckLab/card_census.gd) | off |
 | `--record-max N` | at most N logs per run; `0` is no cap. Exact per process, "about N" across `--procs` workers, each of which counts the folder before it writes. A thousand logs is a gigabyte | 50 |
+| `--bundle` | with `--record`: a **report bundle** beside each game log, `OUT/records/<the log's name>.zip` — the log, both decks' exact lists, the seed, the rules (the preset, the overrides and every fork's value), both pilots' AI profiles knob by knob, the game, commit, Godot and card-pack versions (each pack with a content hash), the stall or failure reason and where the game stood, the game's MPN record and a `README.txt` — for somebody else to play again on their own machine. Each such game is played once more after the run, alone, for its record and to check that it replays. Without `--record`, `--record stalls`. A game in play when a run crashed gets one from `--resume` (2026-12-18, [the report bundle](#the-report-bundle--a-game-somebody-else-can-play-again-2026-12-18)) | off |
+| `--replay-bundle PATH` | play the game in a bundle (the `.zip`, or the folder it was unzipped to) again and say whether it went the same way: the same result and the same log, line for line (exit 0), or another way (exit 5, with where the logs part and whether a difference was to be expected — another version, other scripts, other card packs, other rules). A bundle this Lab cannot play is refused (exit 2) with what is wrong. Takes only `--out DIR` (the replay's `replay.json`, `game.log`, `game.mpn`), `--quiet` and `--no-banner`; a wrapper's `--procs`, `--jobs`, `--progress`, `--no-elo` and `--no-svg` are let be | — |
 | `--resume OUT` | finish the run in OUT that was interrupted: its `run.json` says `exit: null` (or `exit: 1` with its checkpoint kept: a run that played but could not write its files, 2026-12-16) and its `checkpoint.jsonl` holds the games that landed. The line that started it is read back from `run.json`, those games are kept, the rest are played, and the report is written as if nothing had happened. The whole command — anything typed beside it is refused (2026-09-27, [the resume](#the-resume-2026-09-27)) but for `--quiet`, `--no-banner` and `--progress MODE`, which change only how it prints (2026-10-03) | — |
 | `--deck-pool LIST\|DIR` | what `random` draws from (see below) | `decks/` |
 | `--packs LIST` | the card packs in force for THIS RUN: `all` (every pack found), `none` (the base cards alone), or ids — `pack-3,pack-7`, or bare `3,7`. In memory only, workers included; the game's own setting is never written. Omitted, the base cards alone, whatever packs the game has switched on — the same games on every machine (2026-12-16; see [the packs](#the-card-packs----packs-2026-09-25)) | none |
@@ -669,7 +671,7 @@ DeckLab/deck_lab.sh --deck-a decks/1997/ancients/dracur.deck --deck-b big_green.
 ```
 
 `KNOB` is any `AiProfile` knob (`pays_sacrifices`, `casts_timed_spells`, `counts_cards`, `levels_boards`,
-`paces_draws`, `holds_duplicates`, `animates_to_attack`, `times_sweeps`, `trusts_abyss`, `pumps_to_attack`, `breathes_plainly`, `spends_counters`, `ranks_counters`, `tutors_for_the_turn`, `reads_gaze`, `reads_manlands`, `reads_pumps`, `counters_by_shape`, `reads_lethal_x`, `minds_pain`, `fits_auras`, `holds_repeats`, `feeds_worst`, `spares_own`, `prices_liabilities`, `checks_before_casting`, `reinforces_blocks`, `minds_the_vise`, `runs_loops`, `holds_the_closer`, `counts_the_race`, `reads_race`, `holds_tricks`, `prices_offers`, `pays_the_rent`, `buys_life`, `swaps_life`, `takes_the_turn`, `blocks_several`, `reads_several_blocks`, `wakes_idle_cards`, `weighs_sliver_lords`, `counts_own_x_burn`, `prices_threats`, `casts_keyword_tricks`, `answers_dooms`, `fends_combat_damage`, `blocks_with_companions`, `splits_prevention`, `holds_empty_discards`, `weighs_gifts`, `untaps_lands_for_mana`, `times_sorcery_pumps`, `banks_mana`, `counts_stored_mana`, `counts_their_mana`, `banks_storage`, `activates_north_star`, `prices_extra_turns`, `spends_their_mana`, `reads_shown_answers`, `holds_for_shown_answers`, `shields_heads`, `commands_last_answer`, `pumps_before_spells`, `breaths_in_crack_back`, `wakes_tempest_cards`, `hushes_combat_damage`, `reads_negators`, `holds_negators`, `wakes_urza_engines`, `turn_search_nodes=0,48`, `counter_threshold=4,5,6`, `holds_x_burn=0,3,5`, `crack_back_margin=0,6,10`, `aggression=0.3,0.7`, `w_hand=1.5,2.0,2.5`, `defender_scale=0,0.4`, `ability_bonus=0,0.5`, `gang_limit=2,4`, `gang_pool=4,8`, `life_by_creatures=0.5,1`, `empty_board_penalty=4,8`, `mana_by_color=1,2`, ...); the values read as
+`paces_draws`, `holds_duplicates`, `animates_to_attack`, `times_sweeps`, `trusts_abyss`, `pumps_to_attack`, `breathes_plainly`, `spends_counters`, `ranks_counters`, `tutors_for_the_turn`, `reads_gaze`, `reads_manlands`, `reads_pumps`, `counters_by_shape`, `reads_lethal_x`, `minds_pain`, `fits_auras`, `holds_repeats`, `feeds_worst`, `spares_own`, `prices_liabilities`, `checks_before_casting`, `reinforces_blocks`, `minds_the_vise`, `runs_loops`, `holds_the_closer`, `counts_the_race`, `reads_race`, `holds_tricks`, `prices_offers`, `pays_the_rent`, `buys_life`, `swaps_life`, `takes_the_turn`, `blocks_several`, `reads_several_blocks`, `wakes_idle_cards`, `weighs_sliver_lords`, `counts_own_x_burn`, `prices_threats`, `casts_keyword_tricks`, `answers_dooms`, `fends_combat_damage`, `blocks_with_companions`, `splits_prevention`, `holds_empty_discards`, `weighs_gifts`, `untaps_lands_for_mana`, `times_sorcery_pumps`, `banks_mana`, `counts_stored_mana`, `counts_their_mana`, `banks_storage`, `activates_north_star`, `prices_extra_turns`, `spends_their_mana`, `reads_shown_answers`, `holds_for_shown_answers`, `shields_heads`, `commands_last_answer`, `pumps_before_spells`, `breaths_in_crack_back`, `wakes_tempest_cards`, `hushes_combat_damage`, `reads_negators`, `holds_negators`, `wakes_urza_engines`, `feeds_extruders`, `reads_formations`, `reads_their_formations`, `picks_outlet_fodder`, `turn_search_nodes=0,48`, `counter_threshold=4,5,6`, `holds_x_burn=0,3,5`, `crack_back_margin=0,6,10`, `aggression=0.3,0.7`, `w_hand=1.5,2.0,2.5`, `defender_scale=0,0.4`, `ability_bonus=0,0.5`, `gang_limit=2,4`, `gang_pool=4,8`, `life_by_creatures=0.5,1`, `empty_board_penalty=4,8`, `mana_by_color=1,2`, ...); the values read as
 the knob's own type, so `pays_sacrifices=maybe` and `counter_threshold=x`
 are refused with exit 2, as is a knob that does not exist. The null is
 `off` for a boolean and the seat-A preset's own value for a number unless
@@ -1266,7 +1268,8 @@ reads THEIR pumpers, so a breather deck in seat B moves it.
 `reads_shown_answers` and `holds_for_shown_answers` an opponent that casts
 an instant creature answer (Big Green casts none, so it is a control).
 `hushes_combat_damage`, `reads_negators`, `holds_negators`,
-`wakes_urza_engines` and `wakes_tempest_cards` fire only on Pack 8–10
+`wakes_urza_engines`, `wakes_tempest_cards`, `feeds_extruders`,
+`reads_formations` and `reads_their_formations` fire only on Pack 8–10
 cards: `--packs 8,9,10`, with Control Vanilla White vs Control Vanilla
 Green as the control. `turn_search_nodes` is like `w_hand`: any main phase
 with two casts on offer can move, so read the control's counts; a 40
@@ -1406,7 +1409,8 @@ Printed to stdout AND written to `--out`:
 - **turns.svg** — game-length histograms per matchup on a shared axis.
 - **run.json** — the run about itself, written first with `exit: null`
   and last with the exit (below).
-- **records/** — with `--record`, one engine log per admitted game.
+- **records/** — with `--record`, one engine log per admitted game; with
+  `--bundle`, a report bundle (`.zip`) beside each (2026-12-18).
 - **DIR/*.jsonl** — with `--export-decisions DIR`, one file of decision
   records a game (2026-12-11).
 - **cards.csv** — with `--cards` (2026-12-15), in every mode: per card, the
@@ -1566,6 +1570,108 @@ ones played now are then not one experiment, and stderr says so. With
 `--procs`, the parent's abandon line names the game the last heartbeat
 was on the same way, with its replay line.
 
+### The report bundle — a game somebody else can play again (2026-12-18)
+
+A game log says what happened; it does not let anybody else see it
+happen. `--bundle` writes, beside each log `--record` keeps, one `.zip`
+that holds everything a person on another machine needs to play that one
+game again:
+
+    DeckLab/deck_lab.sh --deck-a my_brew.deck --gauntlet decks/ --games 500 --bundle --no-elo
+
+keeps the stalled games (`--bundle` alone is `--record stalls`; with
+`--record losses` or `all` it bundles those) as
+`OUT/records/pair2_seed1007_stalled.log` and
+`OUT/records/pair2_seed1007_stalled.zip`:
+
+| Member | What it holds |
+|---|---|
+| `bundle.json` | `format` (`shandalar-deck-lab-bundle`), `format_version` (1), `made`; `outcome` (`a_won`, `a_lost`, `drawn`, `stalled`, `in_play`), `stall` (`steps`: the stall guard ran out; `idle`: neither computer had anything to do) and `what`, the sentence that says it; `game` (`seed`, `pair`, `arm`, `duel`, `a_on_play`, `turns`, `log_lines`, `fingerprint`); `decks.a/b` (`name`, `file`, `from` — the deck's file name, never its folder — `cards`, `sideboard`); `pilots.a/b` (`spec`, e.g. `wizard:pays_sacrifices=off`, and `knobs`, every knob of the AI profile it built); `settings` (`rules`, `rule_overrides`, `forks` — every fork's value — `lives`, `ante`, `names`, `mulligan`, `best_of`, `sideboard`, `format`, `max_steps`); `made_by` (`version`, `git`, `godot`, `packs` — `id`, `name`, `file`, `version` and `content`, the SHA-256 of the checksums the pack's manifest holds for its card data — and `sources`, the MD5 of every script the run compiled); `stood`, where the game stood when it ended (`turn`, `step`, `active`, `priority`, each seat's `life`, `hand`, `library`, `graveyard` and `battlefield`, the `stack` top first, the log's `last_lines`); `errors` (the engine's errors while it was played again: `count`, `warnings`, the `first` five); `checked` (`replayed`, `same_log`, `same_outcome`, and `difference` when they part); `replay` (`command`, `plain`, `plain_text`, `note`); `run_argv` (the run's line, a path reduced to its file name); `files` (the SHA-256 of every other member) |
+| `deck_a.deck`, `deck_b.deck` | the two lists the game played, as the Deck Builder writes a deck (`# requires-pack:` lines, `name:`, `N Card`, `SB: N Card`), in the exact order of the game's library: consecutive copies are one line, so the list reads back as the same array and the same seed shuffles the same library |
+| `game.log` | the `--record` file itself, header and all |
+| `game.mpn` | the game's MPN record (MPN/0.2, `Mode` `deck-lab`, the headers a duel's recording carries): Past Games opens it. A game that did not end has no invented result: a `comment` says why and a `close` ends it. Its `Match` is the match's (the task's arm, pair and seed and its two decks), so every duel of one match, and every replay of it, shares it and Past Games groups them; `MatchStarted` is when that play of the match began, its first duel (2026-12-18). A record that reaches MPN's 100,000 events stops two short, so its comment and `close` fit and Past Games still opens it |
+| `README.txt` | why the bundle was made, what is in it, the two ways to play it again, what made it |
+
+**A zip, not a folder**: one file to attach to a report or send, and a
+replay reads its members in memory — nothing is unpacked, so no name
+inside can reach a path outside. An unzipped bundle (a folder holding
+`bundle.json`) is read the same way: those fixed names inside it, nothing
+else, and never through a link — a member that is a symbolic link,
+wherever it points, or that is not a regular file (a FIFO, a device) is
+refused by its name before any member is read (exit 2, `kind: "bundle"`;
+2026-12-18), so nothing outside the folder is read or quoted.
+
+**A switch of its own, not `--record`'s new default**: `--record` writes
+`.log` files, its `written` counts them, and AGENTS.md, this manual and
+the MCP server's `record` all promise that folder of logs; and a bundle
+costs its game a second play. So `--record` is what it was, and `--bundle`
+adds the bundles; `results.json`'s `records` gains `bundles` (their count)
+only then, and a `--dry-run` plan says `"bundle": true`.
+
+**Made after the games, each game played once more, alone.** The MPN
+recorder registers itself in a static list (`Subgame.watchers`) that the
+pool's threads must not share, and only a game played alone can be watched
+for the engine's errors. So after the last game the run plays each
+recorded game again from its task, on the main thread, watching it; that
+second play is also the check — its log is compared with the run's, line
+for line. A game that plays another way the second time keeps the run's
+log, drops the record, and says so in `what` and `checked.difference`:
+a seeded game that does not replay on the machine that played it is the
+bug to report. A match's duel is played as that duel of its match (the
+match stops there). A crash bundle is not played again (that play may be
+the crash).
+
+**A game in play when its run stopped.** A crash takes the process, and no
+bundle can be written by a process that is gone. `--resume OUT` of a run
+made with `--bundle` writes a bundle for each game that was in play
+(`pairP_seedS_in_play.zip`: no log, `checked.replayed` false) before it
+plays them again; so does a run whose slice no worker could finish, for the
+game its last heartbeat was on. `--replay-bundle` plays such a game to the
+end: a crash there is the crash again, and a game that ends says "NOT
+REPRODUCED" with how it ended.
+
+**The replay.**
+
+    DeckLab/deck_lab.sh --replay-bundle OUT/records/pair2_seed1007_stalled.zip
+
+reads the bundle within its limits (the zip's own list of files is walked
+before a reader opens it — its size at most 64 MiB, at most 64 entries,
+one list, no zip64, each known member once and within its own limit:
+`bundle.json` 4 MiB, a deck 1 MiB, `game.log` 64 MiB, `game.mpn` 32 MiB,
+`README.txt` 256 KiB), checks `bundle.json` field by field, puts the packs
+through `--packs`' own reading (a pack this game does not have is a
+refusal naming it), the settings through the Lab's own parser (an unknown
+knob or rules fork is a refusal), the decks through the strict deck parse
+(an unknown card is a refusal; a deck's refusal gives the line number and
+what is wrong there, never the line's own text, since a bundle is
+untrusted — a card this game does not have is still named), and then plays
+the game from a task built from those — never a script, a path or a
+command from the bundle. It
+prints:
+
+    Deck Lab replay: pair0_seed5_stalled.zip
+      the game:   Big Green (wizard) on the play against White Knights (wizard), seed 5
+      the bundle: The game did not end: the stall guard stopped it at End of Combat of turn 2, after 30 rounds of the computers' moves. 17 log lines.
+      played now: The game did not end: the stall guard stopped it at End of Combat of turn 2, after 30 rounds of the computers' moves. 17 log lines.
+      made on: the same version, scripts, card packs and rules as here
+    REPRODUCED: the same result, and the same log line for line.
+
+(that bundle is a test's, with the stall guard cut to 30). A bundle made
+elsewhere lists what differs instead — another version, another commit,
+another Godot, a pack whose card data differ, the scripts that are not the
+same files, a rules fork that answers otherwise or is new, a member changed
+after the bundle was made — and when the game goes another way, says where
+the logs part and whether that was to be expected. Exit 0 the same game,
+5 another way, 2 a bundle this Lab cannot play; `--out DIR` keeps the
+replay's own `replay.json` (`reproduced`, `comparable`, `differences`,
+`was`, `now`, `first_difference`), `game.log` and `game.mpn`.
+
+The README in the bundle also gives the game as a plain line, the decks
+under `BUNDLE_DIR` (the folder it was unzipped to): the deck on the play
+as deck A, as `--resume`'s replay lines do; a match keeps its sides (which
+deck sideboards first is part of the game) and plays from the seed before,
+two matches, the second being this one.
+
 ## Two channels: the instrument and the human
 
 **stdout is the instrument** — the report, byte for byte the text that
@@ -1641,7 +1747,8 @@ was wrong (bad flag, missing or illegal deck, a `--sweep` knob or value the
 profile cannot read); 3 no Godot binary (`deck_lab.sh`; set
 `GODOT=/path/to/godot`); 4 a `--sweep` ran to the end and wrote its files,
 but its control pair did not replay the null game for game — the report
-names the first game that moved. Whatever the code, a run that made its
+names the first game that moved; 5 `--replay-bundle` played its game and
+it went another way than the bundle's (2026-12-18). Whatever the code, a run that made its
 `--out` folder leaves `run.json` there with the code in it.
 
 **The refusal as data** (2026-09-27): every refusal *before a game* — every
@@ -2481,6 +2588,7 @@ The guide also ships with the release's tools; reading it starts no engine.
 | `tools/deck_convert.sh` / `tools/deck_convert.gd` | format converter (.deck/.dec ↔ .dck) |
 | `DeckLab/simulate.gd` | the tool: CLI parsing, thread fan-out, reporting |
 | `DeckLab/decision_export.gd` | class DecisionExport: `--export-decisions DIR`, one JSON line per computer decision (the seat's view, every legal option, its pick, the outcome), one `.jsonl` file a game; reads only (2026-12-11) |
+| `DeckLab/lab_bundle.gd` | the report bundle behind `--bundle` and `--replay-bundle` (preloaded as `LabBundle`, no `class_name`): the deck text, the copy of `AiPlayer.play_out` that says why a game did not end, where a game stood, the MPN headers and the watch (the MPN recorder and the engine's errors) of a game played again, the zip written whole or not at all and read within its limits, `bundle.json`'s checks, the README (2026-12-18) |
 | `DeckLab/card_census.gd` | the card census behind `--cards`: the listener (a duel's kept hands, draws and plays; reads only), the tables games are folded into as they land, `cards.csv`, the report's block and a sweep's six `games.csv` cells (2026-12-15) |
 | `DeckLab/sim_stats.gd` | Wilson intervals, matchup summaries (unit-tested) |
 | `DeckLab/svg_charts.gd` | dependency-free SVG charts (bars, histograms, matrix heatmap) |
@@ -2499,9 +2607,12 @@ The guide also ships with the release's tools; reading it starts no engine.
 | `tests/tools/test_auto_deck_cli.gd` | the AutoDeck CLI: every switch and refusal, the cartesian walk, the seeds, and the promise that a row of `decks.csv` rebuilds its deck |
 | `tests/tools/test_lab_for_machines_2026_09_27.gd` | the two tools as a program drives them: the refusal envelope's shape and kinds, `--dry-run`'s plans (duel, tournament, sweep, AutoDeck) and that a dry run makes no folder |
 | `tests/tools/test_lab_records_and_queries_2026_09_27.gd` | `--record` and its cap, `run.json` and `next` for a duel, a tournament, a sweep and the AutoDeck, the Lab Query's three answers and its refusals, the one door |
+| `tests/tools/test_c1218o_olab_bundle.gd` | `--bundle` and `--replay-bundle`: the switches, a deck written in its exact order, a two-game run's bundles member by member, the MPN record and its headers, the copy of `play_out`, a replay from the zip and from a folder, a bundle from another version, a changed log (exit 5) |
+| `tests/tools/test_c1218o_olab_bundle_trust.gd` | a stalled game's bundle and its replay to the same stall, a match's second duel, the bundle `--resume` writes for a game in play and the one an abandoned slice gets, and every untrusted bundle refused by what is wrong: not there, not a zip, no `bundle.json`, a member that lies about its size or comes twice, a wrong field, a profile knob or rules fork this Lab does not know, a missing pack, a deck that does not load |
 | `tests/tools/test_lab_resume_2026_09_27.gd` | `--resume`: the checkpoint, the line read back from `run.json`, the games kept and the games played, what is refused beside it |
 | `tests/tools/test_c1216r_yai_lab_files.gd` | the robustness campaign of 2026-12-16: a run whose report could not be written resumed from its kept games, a failed run that kept none refused, a decision record written whole or not at all and a run whose record failed (exit 1) finished by `--resume`, the turn search's line in the report and `run.json` |
 | `tests/tools/test_referee_2026_09_27.gd` | the referee: hello, decision, refused and result lines, the options per mode, a refused answer asked again, the pipe's ends (EOF, twenty refusals, the turn limit, the decision cap), self-play, a joined table through the client's face, a table by name, the kept game's socket (handshake, token, resume, idle), the doors |
 | `tests/tools/test_mcp_2026_09_27.gd` | the MCP server against the real engine: `tools/test_shandalar_mcp.py`'s live half (a deck written and checked, a duel to its end through the pilot, the Lab's plan), and the pins of the door, the release and the pages |
 | `tools/test_shandalar_mcp.py` | the MCP server against a fake door: the protocol, the self-describing catalogue, the quoted refusals, the deck files, the path rule, the game session, the pilot, the pins |
+| `tools/test_c1218o_olab_mcp_bundle.py` | the MCP server's fence on `--replay-bundle`: a bundle outside the checkout and the workspace, a `user://` path or a climb out refused, a file that is not a bundle refused, a bundle or an unzipped bundle's folder inside passed (a bare name is the workspace's), a deck still a deck; the `lab` tool's `bundle` and `replay_bundle` (its `verdict`, `replay` and exit 0 or 5 read from `replay.json`, the Lab's refusal as the answer, nothing else beside it) and a raw `--replay-bundle` line read as a replay, never as a run |
 | `tools/test_auto_deck_cli_sh.py` | the AutoDeck CLI's shell wrapper: `-V` without an engine, exit 3 with no Godot, the exec line |

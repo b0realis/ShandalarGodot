@@ -506,6 +506,6 @@ func test_a_garbled_look_fails_the_wire_check() -> void:
 
 
 func test_the_version_moved_and_38_is_still_named() -> void:
-	assert_eq(SgProtocol.VERSION, 40)
-	assert_eq(SgProtocol.SUBPROTOCOL, "sgmanalink-local-v40")
+	assert_eq(SgProtocol.VERSION, 41)
+	assert_eq(SgProtocol.SUBPROTOCOL, "sgmanalink-local-v41")
 	assert_true(SgProtocol.subprotocols().has("sgmanalink-local-v38"), "a 38 build is told, not hung up on")

@@ -84,7 +84,8 @@ func build() -> CardData:
 static func _animate_every_artifact() -> StaticAbility:
 	return StaticAbility.new(
 		_apply, "Each noncreature artifact becomes an artifact creature.") \
-		.changing_types().part_of(KEY)
+		.changing_types().part_of(KEY) \
+		.declaring_dependency([&"type:artifact", &"type:creature"], [&"type:creature"])
 
 
 static func _silence_every_animated_artifact() -> StaticAbility:

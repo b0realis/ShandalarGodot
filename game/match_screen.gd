@@ -235,6 +235,10 @@ var _sb_buttons: Array = [null, null]
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	# HELD UPRIGHT, A MATCH STAYS UPRIGHT BETWEEN ITS DUELS ([method
+	# _claim_upright]); sideways, or with the switch off, nothing moves.
+	_claim_upright()
+	get_window().size_changed.connect(_claim_upright)
 	if not resume_from.is_empty():
 		_take_up(resume_from)
 		return
@@ -582,6 +586,8 @@ func _show_window() -> void:
 	# window now grows to its row, and `Continue match` (or the last
 	# window's OK) holds the keyboard, as the duel's own windows do.
 	fit_to_buttons(dialog)
+	if _upright:
+		_upright_window(dialog)
 	go_on.grab_focus()
 
 
@@ -757,6 +763,8 @@ func _open_sideboard(pid: int) -> void:
 	# (`@DIALOGBUTTONS` — "OK", "Cancel", "Done").
 	_sb_done = dialog.add_button("Done")
 	_sb_done.pressed.connect(_close_sideboard)
+	if _upright:
+		_upright_sideboard(dialog, beside, holder)
 	_refresh_sideboard()
 	add_child(dialog)
 	# ...and the keyboard comes with it, so Enter answers THIS window
@@ -845,6 +853,8 @@ func _pile_column(heading: String, from_main: bool) -> Control:
 		var line := OriginalDialog.choice_line("%d  %s" % [
 			counted(pile)[card_name], card_name])
 		line.pressed.connect(_move_one.bind(String(card_name), from_main))
+		if _upright:
+			line.custom_minimum_size.y = UPRIGHT_LINE
 		line.mouse_entered.connect(_show_sideboard_card.bind(String(card_name)))
 		line.focus_entered.connect(_show_sideboard_card.bind(String(card_name)))
 		rows.add_child(line)
@@ -945,3 +955,124 @@ func _sideboard_rows(pile: int) -> VBoxContainer:
 	if _sb_columns == null or pile < 0 or pile >= _sb_columns.get_child_count():
 		return null
 	return _sb_columns.get_child(pile).find_child("Rows", true, false) as VBoxContainer
+
+
+# --- campaign 2026-12-18 oshell: the match upright ---
+## A MATCH HELD UPRIGHT (the owner, 2026-12-18: layout "B, the thumb
+## table"; the match's windows belong to the Magic Battle → duel flow that
+## lays itself out upright; [UprightMode], `docs/duel-todo.md` §6.3c). A
+## match of Magic Battle's own, new or taken up again, claims the upright
+## canvas as it starts and keeps it between its duels (each duel claims it
+## too). Its between-duels window then stands at the foot, where the thumb
+## rests, the canvas's width wide, its buttons one above the other and a
+## finger tall; the Sideboard window fills the canvas, the card over the
+## two piles, every line a finger tall, Done across its foot. Turning the
+## device builds an open window again in the other shape. An owner's match
+## (a Gauntlet round) claims nothing: its duel claims the canvas, its
+## windows follow it, and its owner lets it go. Sideways, or with the
+## switch off, nothing here runs: the windows are built as they always were.
+
+## The windows' margin from the canvas's edges: a window's own least
+## ([constant OriginalDialog.SCREEN_MARGIN]), so it is never cut again.
+const UPRIGHT_MARGIN := 24.0
+const UPRIGHT_FOOT := 24.0
+## A button upright: layout B's Done, about 6.8 mm under a thumb.
+const UPRIGHT_BUTTON := 52.0
+const UPRIGHT_BUTTON_FONT := 22
+## A Sideboard line upright, and the card above the piles.
+const UPRIGHT_LINE := 40.0
+const UPRIGHT_PREVIEW_SCALE := 0.5
+
+## Whether the match is laid out upright now.
+var _upright := false
+
+
+## The window asks again: on the switch and the window's shape. An open
+## window is built again in the new shape (the Sideboard one over it too).
+## An owner's match claims nothing: it follows the canvas its duel claims
+## and its owner lets go ([method GauntletScreen._sideways_now]).
+func _claim_upright() -> void:
+	if not is_inside_tree() or is_queued_for_deletion():
+		return
+	var on := UprightMode.is_upright_canvas(get_window()) if reports_to_owner \
+		else UprightMode.claim(get_window())
+	var turned := on != _upright
+	_upright = on
+	if not (turned or on) or not is_instance_valid(_window) or _window.is_queued_for_deletion():
+		return
+	var boarding := _sb_pid if _sideboard_open() else -1
+	# The size the deck must go back in at is the one it came out at, not
+	# the size it has now, part way through the swap.
+	var back_at := _sb_size
+	if boarding >= 0:
+		_sb_dialog.queue_free()
+		_sb_dialog = null
+	_show_window()
+	if boarding >= 0:
+		_open_sideboard(boarding)
+		_sb_size = back_at
+		_refresh_sideboard()
+
+
+## The between-duels window upright: its buttons stacked, a finger tall;
+## the canvas's width; at the foot.
+func _upright_window(dialog: OriginalDialog) -> void:
+	var area := get_viewport().get_visible_rect().size
+	var row := dialog._buttons
+	var stack := VBoxContainer.new()
+	stack.name = "UprightButtons"
+	stack.add_theme_constant_override("separation", 10)
+	var column := row.get_parent()
+	column.add_child(stack)
+	column.move_child(stack, row.get_index())
+	for child in row.get_children():
+		var button := child as Button
+		if button == null:
+			continue
+		row.remove_child(button)
+		stack.add_child(button)
+		button.custom_minimum_size = Vector2(0.0, UPRIGHT_BUTTON)
+		button.add_theme_font_size_override("font_size", UPRIGHT_BUTTON_FONT)
+	row.visible = false
+	var wide := area.x - 2.0 * UPRIGHT_MARGIN
+	dialog.size = Vector2(wide, 0.0)
+	dialog.fit_height()
+	dialog.keep_on_screen()
+	dialog.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	dialog.position = Vector2(UPRIGHT_MARGIN,
+		maxf(UPRIGHT_FOOT, area.y - dialog.size.y - UPRIGHT_FOOT)).round()
+
+
+## The Sideboard window upright: the canvas less its margins, the card
+## over the two piles and smaller, Done across the foot.
+func _upright_sideboard(dialog: OriginalDialog, beside: HBoxContainer, holder: Control) -> void:
+	var area := get_viewport().get_visible_rect().size
+	dialog.size = area - Vector2(2.0 * UPRIGHT_MARGIN, 2.0 * UPRIGHT_MARGIN)
+	dialog.set_anchors_and_offsets_preset(Control.PRESET_CENTER,
+		Control.PRESET_MODE_KEEP_SIZE)
+	beside.remove_child(holder)
+	dialog.body().add_child(holder)
+	dialog.body().move_child(holder, beside.get_index())
+	holder.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	holder.custom_minimum_size = CardPreview.SIZE * UPRIGHT_PREVIEW_SCALE
+	_sb_preview.scale = Vector2.ONE * UPRIGHT_PREVIEW_SCALE
+	beside.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_sb_done.custom_minimum_size = Vector2(0.0, UPRIGHT_BUTTON)
+	_sb_done.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_sb_done.add_theme_font_size_override("font_size", UPRIGHT_BUTTON_FONT)
+
+
+## The duel on the table, or null between duels: for an owner whose own
+## screen lets the canvas go when a round's duel is over.
+func duel_on_table() -> DuelScreen:
+	return _duel if is_instance_valid(_duel) else null
+
+
+## Leaving the tree: the canvas is let go ([method UprightMode.release]).
+func _exit_tree() -> void:
+	var window := get_window()
+	if window != null and window.size_changed.is_connected(_claim_upright):
+		window.size_changed.disconnect(_claim_upright)
+	if not reports_to_owner:
+		UprightMode.release(window)
+# --- end campaign 2026-12-18 oshell ---

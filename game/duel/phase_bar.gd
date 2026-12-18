@@ -242,6 +242,11 @@ func _relayout() -> void:
 	lit.atlas = sheet
 	lit.region = active_region(_active_half, _active_slot)
 	_active.texture = lit
+	_ground.visible = not flat
+	if flat:
+		_relayout_flat(sheet)
+		return
+	_show_flat_cells(false)
 
 	var sx := size.x / COLUMN_W
 	var sy := size.y / SHEET_SIZE.y
@@ -256,3 +261,73 @@ func _relayout() -> void:
 		# where the single marker used to sit.
 		_dots[i].position = Vector2(size.x - 13.0,
 			(cell_y + CELL.y * 0.5) * sy - 10.0)
+
+
+
+# --- the upright table (campaign 2026-12-18, oport): the bar laid flat ---
+## LAID FLAT for the upright table ([UprightTable], layout B): the sixteen
+## icons cut one by one from the 1997 strip and set in two rows of eight —
+## the opponent's turn above, yours below, the order the upright strip reads
+## top to bottom — each icon with its own click, its mini-menu, its cue
+## card and its Stop's red dot, exactly as upright. Off: the strip as ever.
+var flat := false:
+	set(value):
+		if flat == value:
+			return
+		flat = value
+		_relayout()
+
+## The icons' own pictures while the bar lies flat (the upright strip draws
+## them as one picture, [member _ground]).
+var _cells: Array[TextureRect] = []
+
+
+## The pitch of one icon laid flat: the bar's width in eight, its height in
+## two.
+func flat_pitch() -> Vector2:
+	return Vector2(size.x / float(SLOTS), size.y / 2.0)
+
+
+## The rectangle icon [param slot] of [param half] takes while the bar lies
+## flat, in the bar's own units: the whole pitch, so a fingertip anywhere on
+## it lands.
+func flat_rect(half: int, slot: int) -> Rect2:
+	var pitch := flat_pitch()
+	return Rect2(Vector2(pitch.x * clampi(slot, 0, SLOTS - 1), pitch.y * clampi(half, 0, 1)), pitch)
+
+
+func _show_flat_cells(on: bool) -> void:
+	for cell in _cells:
+		cell.visible = on
+
+
+func _relayout_flat(sheet: Texture2D) -> void:
+	if _cells.is_empty():
+		for i in SLOTS * 2:
+			var cell := TextureRect.new()
+			cell.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			cell.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			var cut := AtlasTexture.new()
+			cut.atlas = sheet
+			cut.region = Rect2(CELL_X, slot_y(i / SLOTS, i % SLOTS), CELL.x, CELL.y)
+			cell.texture = cut
+			add_child(cell)
+			move_child(cell, _active.get_index())
+			_cells.append(cell)
+	_show_flat_cells(true)
+	var pitch := flat_pitch()
+	var face := CELL * minf(pitch.x / CELL.x, pitch.y / CELL.y) * 0.9
+	for i in _zones.size():
+		var box := flat_rect(i / SLOTS, i % SLOTS)
+		var icon := Rect2(box.position + (box.size - face) * 0.5, face)
+		_cells[i].position = icon.position
+		_cells[i].size = icon.size
+		_zones[i].position = box.position
+		_zones[i].size = box.size
+		_dots[i].position = Vector2(icon.end.x - 9.0, icon.position.y - 4.0)
+	var lit := Rect2(flat_rect(_active_half, _active_slot).position
+		+ (pitch - face) * 0.5, face)
+	_active.position = lit.position
+	_active.size = lit.size
+# --- end the upright table ---

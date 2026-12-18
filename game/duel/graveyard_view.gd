@@ -344,7 +344,9 @@ static func section_title(game: MtgGame, pid: int, human: int, zone: int,
 		count: int) -> String:
 	var noun := "graveyard"
 	match zone:
-		Mtg.Zone.EXILE: noun = "exiled cards"
+		# The 1997 rules preset's table says `out-of-play cards`, the modern
+		# ones `exiled cards` (campaign 2026-12-18, [method ExilePlate.words]).
+		Mtg.Zone.EXILE: noun = String(ExilePlate.words(game)["noun"])
 		Mtg.Zone.ANTE: noun = "ante"
 	if pid == human:
 		return "Your %s (%d)" % [noun, count]

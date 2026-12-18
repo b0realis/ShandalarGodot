@@ -1,0 +1,346 @@
+class_name PlayerProfiles
+extends RefCounted
+## [QoL] THE PLAYERS OF THIS COMPUTER (the owner, 2026-12-18: "a new player
+## input menu just above the set icons at the game's main menu, where
+## players can freely enter their names, delete players, add other
+## players. So basically, each can have her own profile of the game").
+## 1997's shell had one player, its Screen Name page and its record
+## (`Uistrings.txt` @SHELLPAGE_SCREENNAME); ours keeps any number.
+##
+## A PROFILE: `{id, name, emblem, made, purse}` — an id drawn at random and
+## never given again (the ids of deleted players are kept in `retired`),
+## a name cleaned as a seat's name is ([method MtgGame.clean_seat_name]),
+## unique ignoring case and at most [constant NAME_MAX] letters, an emblem
+## (one of the five mana colors, [constant EMBLEMS]), the day it was made
+## (ISO, UTC) and `purse`, a whole number kept for later and shown
+## nowhere. The ACTIVE player is one id, or none: the guest.
+##
+## A SEAT IS LINKED BY ITS NAME ([method by_name]): a seat whose name is a
+## player's name plays for that player and its duels count for them
+## ([DuelRecordBook]); any other name is a guest's, counted nowhere. Picking
+## a player beside a name field writes the name; typing another unlinks.
+##
+## THE FILE, `user://profiles.json` ([member file]): written whole beside
+## the old and only then put in its place ([method Settings.write_atomically]),
+## the file as it was kept first as `.bak`; read field by field, a profile
+## kept only with an id and a name. A file that does not read is read from
+## its `.bak`, and set aside as `.bad` (`.bad2` …) at the next write —
+## never written over, never lost silently ([method save_doc]).
+
+const FILE := "user://profiles.json"
+## Where the players are kept: the tests point it elsewhere.
+static var file := FILE
+const FORMAT := "shandalar-players"
+const FORMAT_VERSION := 1
+const BACKUP_TAIL := ".bak"
+const ABOUT := "The players of this computer: each one's id (never given again; deleted ones are kept in retired), name, emblem (W, U, B, R or G), and the day it was made. active: the id of the player playing now, or empty for a guest. Each player's duels are counted in duel_record.json."
+## The most players kept, and the longest name.
+const MOST := 40
+const NAME_MAX := 24
+## THE SEATS' OWN NAMES, which no player may take (the bug-fix campaign of
+## 2026-12-18, hprof-4): a seat named so is a guest's, never counted —
+## Magic Battle's and the Gauntlet's "Player 1" and "Player 2", the
+## computer's (Magic Battle's `AI_NAMES` and the names it once wrote), the
+## LAN table's "Guest", "Guest 7" and "Guest host", "You" and "Opponent".
+## Compared ignoring case ([method is_seat_name]).
+const SEAT_NAMES := ["Player 1", "Player 2", "Guest", "Guest host", "You", "Opponent", "HAL 9000", "HAL 9001",
+	"AI Apprentice", "AI Magician", "AI Sorcerer", "AI Wizard"]
+## The most a file read here may hold ([method load_doc]).
+const READ_MOST := 8 * 1024 * 1024
+## The five emblems, a mana color each, in the color wheel's order.
+const EMBLEMS := ["W", "U", "B", "R", "G"]
+const EMBLEM_WORDS := {"W": "white", "U": "blue", "B": "black", "R": "red", "G": "green"}
+
+## The file as last read or written: [method _doc]. The game's own thread
+## only; dropped whenever [member file] changes.
+static var _kept := {}
+static var _kept_path := ""
+
+
+# --------------------------------------------------------------- reading --
+
+## Every player, in the order they were made.
+static func all() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for row in _doc()["profiles"]: out.append((row as Dictionary).duplicate())
+	return out
+
+
+static func count() -> int:
+	return (_doc()["profiles"] as Array).size()
+
+
+## The player with [param id], or {}.
+static func by_id(id: String) -> Dictionary:
+	if id == "": return {}
+	for row in _doc()["profiles"]:
+		if String(row["id"]) == id: return (row as Dictionary).duplicate()
+	return {}
+
+
+## The player whose name is exactly [param name] — the link of a seat — or {}.
+static func by_name(name: String) -> Dictionary:
+	var wanted := clean(name)
+	if wanted == "": return {}
+	for row in _doc()["profiles"]:
+		if String(row["name"]) == wanted: return (row as Dictionary).duplicate()
+	return {}
+
+
+## The player playing now, or {} for the guest.
+static func active() -> Dictionary:
+	return by_id(active_id())
+
+
+static func active_id() -> String:
+	var id := String(_doc()["active"])
+	return id if not by_id(id).is_empty() else ""
+
+
+## The name the first seat plays under where no field asks for one (the
+## Gauntlet): the player playing now, else [param guest] — unless that is a
+## player's name, when the guest is "Player 1" (a guest is never counted).
+static func seat_name(guest: String) -> String:
+	var player := active()
+	if not player.is_empty(): return String(player["name"])
+	return "Player 1" if not by_name(guest).is_empty() else guest
+
+
+## Whether the file was found damaged (and is read from its `.bak`, or
+## empty): the Players window says so.
+static func damaged() -> bool:
+	return bool(_doc()["damaged"])
+
+
+## [param text] as a player's name: no control letters, no spaces around
+## it, at most [constant NAME_MAX] letters.
+static func clean(text: String) -> String:
+	return MtgGame.clean_seat_name(text).strip_edges().left(NAME_MAX).strip_edges()
+
+
+## Why [param text] cannot be a player's name, or "" when it can be one —
+## [param except] the player being renamed.
+static func name_refusal(text: String, except := "") -> String:
+	var name := clean(text)
+	if name == "": return "Type a name."
+	if is_seat_name(name): return "%s is a seat's own name: choose another." % name
+	for row in _doc()["profiles"]:
+		if String(row["id"]) != except and String(row["name"]).to_lower() == name.to_lower():
+			return "%s is already a player." % String(row["name"])
+	return ""
+
+
+## Whether [param name] is one of the seats' own names ([constant
+## SEAT_NAMES], and "Guest <n>"), ignoring case.
+static func is_seat_name(name: String) -> bool:
+	var lower := name.strip_edges().to_lower()
+	for seat in SEAT_NAMES:
+		if lower == String(seat).to_lower(): return true
+	return lower.begins_with("guest ") and lower.substr(6).is_valid_int()
+
+
+# --------------------------------------------------------------- writing --
+
+## A new player named [param text] wearing [param emblem]: `{profile}` or
+## `{error}` (the refusal's words).
+static func add(text: String, emblem := "W") -> Dictionary:
+	var refusal := name_refusal(text)
+	if refusal != "": return {"error": refusal}
+	var doc := _doc().duplicate(true)
+	if (doc["profiles"] as Array).size() >= MOST:
+		return {"error": "There are %d players already: delete one first." % MOST}
+	var profile := {"id": _new_id(doc), "name": clean(text), "emblem": emblem if emblem in EMBLEMS else "W",
+		"made": Time.get_datetime_string_from_system(true) + "Z", "purse": 0}
+	(doc["profiles"] as Array).append(profile)
+	if not _save(doc): return {"error": "The players could not be written."}
+	return {"profile": profile.duplicate()}
+
+
+## Rename the player [param id]; the refusal's words, or "".
+static func rename(id: String, text: String) -> String:
+	var refusal := name_refusal(text, id)
+	if refusal != "": return refusal
+	var doc := _doc().duplicate(true)
+	for row in doc["profiles"]:
+		if String(row["id"]) == id:
+			row["name"] = clean(text)
+			return "" if _save(doc) else "The players could not be written."
+	return "No such player."
+
+
+static func set_emblem(id: String, emblem: String) -> bool:
+	if not emblem in EMBLEMS: return false
+	var doc := _doc().duplicate(true)
+	for row in doc["profiles"]:
+		if String(row["id"]) == id:
+			row["emblem"] = emblem
+			return _save(doc)
+	return false
+
+
+## Make [param id] the player playing now ("" for the guest).
+static func set_active(id: String) -> bool:
+	if id != "" and by_id(id).is_empty(): return false
+	var doc := _doc().duplicate(true)
+	doc["active"] = id
+	return _save(doc)
+
+
+## Delete the player [param id] with their counts and their list of games
+## ([method DuelRecordBook.forget]); never a recording. Their id is never
+## given again.
+static func delete(id: String) -> bool:
+	var doc := _doc().duplicate(true)
+	var kept: Array = []
+	for row in doc["profiles"]:
+		if String(row["id"]) != id: kept.append(row)
+	if kept.size() == (doc["profiles"] as Array).size(): return false
+	doc["profiles"] = kept
+	(doc["retired"] as Array).append(id)
+	if String(doc["active"]) == id: doc["active"] = ""
+	if not _save(doc): return false
+	DuelRecordBook.forget(id)
+	return true
+
+
+static func _new_id(doc: Dictionary) -> String:
+	var taken := {}
+	for row in doc["profiles"]: taken[String(row["id"])] = true
+	for id in doc["retired"]: taken[String(id)] = true
+	var id := ""
+	while id == "" or taken.has(id):
+		id = Crypto.new().generate_random_bytes(6).hex_encode()
+	return id
+
+
+# ------------------------------------------------------------- the file --
+
+static func _doc() -> Dictionary:
+	if _kept_path != file or _kept.is_empty():
+		_kept = _read_profiles()
+		_kept_path = file
+	return _kept
+
+
+## Forget what was read: the next question reads the file again.
+static func read_again() -> void:
+	_kept = {}
+
+
+static func _read_profiles() -> Dictionary:
+	var read := load_doc(file, FORMAT, FORMAT_VERSION)
+	var out := {"active": "", "profiles": [], "retired": [], "damaged": bool(read["damaged"]),
+		"good": read.get("good", PackedByteArray())}
+	var data: Dictionary = read["data"]
+	var names := {}
+	var rows: Variant = data.get("profiles", [])
+	if rows is Array:
+		for value in rows:
+			var row := _profile(value)
+			if row.is_empty() or names.has(String(row["name"]).to_lower()) or (out["profiles"] as Array).size() >= MOST:
+				continue
+			names[String(row["name"]).to_lower()] = true
+			(out["profiles"] as Array).append(row)
+	var retired: Variant = data.get("retired", [])
+	if retired is Array:
+		for id in retired:
+			if id is String and (id as String).length() <= 64: (out["retired"] as Array).append(id)
+	if data.get("active") is String: out["active"] = String(data["active"])
+	return out
+
+
+## A profile of the file, each field of its kind; {} without an id and a name.
+static func _profile(value: Variant) -> Dictionary:
+	if not value is Dictionary: return {}
+	var row: Dictionary = value
+	var id: Variant = row.get("id")
+	var name: Variant = row.get("name")
+	if not id is String or not name is String: return {}
+	if (id as String).is_empty() or (id as String).length() > 64 or not (id as String).is_valid_hex_number():
+		return {}
+	if clean(name) == "": return {}
+	var emblem := String(row.get("emblem", "W")) if row.get("emblem") is String else "W"
+	var made := String(row.get("made", "")) if row.get("made") is String else ""
+	var purse: Variant = row.get("purse", 0)
+	return {"id": id, "name": clean(name), "emblem": emblem if emblem in EMBLEMS else "W",
+		"made": made.left(32), "purse": int(purse) if (purse is int or purse is float) and float(purse) >= 0 else 0}
+
+
+static func _save(doc: Dictionary) -> bool:
+	var data := {"format": FORMAT, "version": FORMAT_VERSION, "about": ABOUT, "active": doc["active"],
+		"profiles": doc["profiles"], "retired": doc["retired"]}
+	var ok := save_doc(file, data, doc.get("good", PackedByteArray()), bool(doc.get("damaged", false)))
+	read_again()
+	return ok
+
+
+# ------------------------------------- a small JSON file kept whole (shared) --
+
+## The file at [param path] read as [param format] up to [param version]:
+## `{data, damaged, good}` — `data` its object ({} when none), `damaged`
+## whether the file was there and did not read, `good` its bytes when it
+## read whole (the next write's `.bak`). A file gone, empty or unreadable is
+## read from its `.bak` when that reads ([member DuelRecordBook] uses it too,
+## with a larger [param most]).
+static func load_doc(path: String, format: String, version: int, most := READ_MOST) -> Dictionary:
+	var bytes := _bytes_at(path, most)
+	var out := _parse(bytes, format, version)
+	if bytes.is_empty() or bool(out["damaged"]):
+		var backup := _parse(_bytes_at(path + BACKUP_TAIL, most), format, version)
+		if not bool(backup["damaged"]) and not (backup["data"] as Dictionary).is_empty():
+			backup["damaged"] = out["damaged"]
+			backup.erase("good")
+			return backup
+	return out
+
+
+static func _parse(bytes: PackedByteArray, format: String, version: int) -> Dictionary:
+	if bytes.is_empty(): return {"data": {}, "damaged": false}
+	var json := JSON.new()
+	var data: Variant = json.data if json.parse(bytes.get_string_from_utf8()) == OK else null
+	if not data is Dictionary or String((data as Dictionary).get("format", "")) != format \
+			or not ((data as Dictionary).get("version") is float or (data as Dictionary).get("version") is int) \
+			or int((data as Dictionary)["version"]) < 1 or int((data as Dictionary)["version"]) > version:
+		return {"data": {}, "damaged": true}
+	return {"data": data, "damaged": false, "good": bytes}
+
+
+## [param data] written to [param path] whole or not at all, read back; the
+## file as it was ([param good], when it read whole) kept first as `.bak`;
+## a damaged one ([param damaged]) set aside as `.bad` first, never copied.
+static func save_doc(path: String, data: Dictionary, good: PackedByteArray, damaged: bool) -> bool:
+	return save_bytes(path, JSON.stringify(data, "\t").to_utf8_buffer(), good, damaged)
+
+
+## [method save_doc] of the file's own [param bytes], read back up to
+## [param most] ([method load_doc]'s).
+static func save_bytes(path: String, bytes: PackedByteArray, good: PackedByteArray, damaged: bool,
+		most := READ_MOST) -> bool:
+	if bytes.size() > most:
+		push_warning("PlayerProfiles: %s would not read back whole: not written" % path)
+		return false
+	var folder := path.get_base_dir()
+	if not DirAccess.dir_exists_absolute(folder) and DirAccess.make_dir_recursive_absolute(folder) != OK:
+		return false
+	if damaged and FileAccess.file_exists(path):
+		var aside := path + ".bad"
+		var n := 2
+		while FileAccess.file_exists(aside):
+			aside = "%s.bad%d" % [path, n]
+			n += 1
+		DirAccess.rename_absolute(path, aside)
+	elif not good.is_empty():
+		Settings.write_atomically(path + BACKUP_TAIL, good)
+	if Settings.write_atomically(path, bytes) != OK or _bytes_at(path, most) != bytes:
+		push_warning("PlayerProfiles: cannot write %s" % path)
+		return false
+	return true
+
+
+static func _bytes_at(path: String, most := READ_MOST) -> PackedByteArray:
+	if not FileAccess.file_exists(path): return PackedByteArray()
+	var opened := FileAccess.open(path, FileAccess.READ)
+	if opened == null: return PackedByteArray()
+	var bytes := opened.get_buffer(mini(opened.get_length(), most))
+	opened.close()
+	return bytes

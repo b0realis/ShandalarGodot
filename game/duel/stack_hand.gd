@@ -120,6 +120,15 @@ var title_word := "Your hand"
 ## dragging one never moves the other.
 var settings_key := "hand_stack_pos"
 
+## THE LOWEST ROW THE LIST MAY REACH (the bug campaign of 2026-12-18,
+## hupright-6), in canvas units like [member Control.global_position]: set
+## by a screen whose foot is not the window's to cover — the upright table
+## ([UprightTable]) gives the player's window the Situation Bar's top and a
+## hotseat seat's window its own seat's foot, so a long hand scrolls there
+## rather than running under the bar and over the piles. INF, as ever
+## elsewhere: the foot of the screen ([method _foot]).
+var foot_limit := INF
+
 ## THE BAR IS ALL THERE IS while the hand is hidden — no list, no
 ## face-down strips, the count on the bar being the whole point (manual
 ## p.114). The opponent's window sets this; a hotseat seat looking away
@@ -493,12 +502,13 @@ var _setting_bar := false
 
 
 ## The row the window may reach down to: the foot of the screen it stands
-## on (its parent's rectangle; the viewport's without one).
+## on (its parent's rectangle; the viewport's without one), or [member
+## foot_limit] where that is higher.
 func _foot() -> float:
 	var holder := get_parent() as Control
 	if holder != null and holder.size.y > 0.0:
-		return holder.get_global_rect().end.y
-	return get_viewport_rect().size.y
+		return minf(holder.get_global_rect().end.y, foot_limit)
+	return minf(get_viewport_rect().size.y, foot_limit)
 
 
 ## How many of [param count] cards the window lists where it stands: what
@@ -803,3 +813,23 @@ func _relist_now() -> void:
 		return
 	_relist()
 # --- end the smoothness campaign of 2026-12-16 (sduel-2) ---
+
+
+
+# --- the upright table (campaign 2026-12-18, oport) ---
+## The window's rows [param pitch] apart: [constant CardPile.OVERLAP] at a
+## desk, taller for a finger on the upright table ([UprightTable]). The
+## window lists its hand again at the new pitch.
+func set_row_pitch(pitch: float) -> void:
+	if is_equal_approx(_pile.row_pitch, pitch):
+		return
+	_pile.row_pitch = pitch
+	_pile._built_key = []
+	if is_inside_tree() and (not _hand.is_empty() or _listed_of > 0):
+		_relist()
+
+
+## The window's row pitch now.
+func row_pitch() -> float:
+	return _pile.row_pitch
+# --- end the upright table ---

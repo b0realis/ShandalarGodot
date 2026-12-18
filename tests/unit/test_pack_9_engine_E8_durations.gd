@@ -208,7 +208,13 @@ func test_an_eot_text_change_keeps_the_shape_the_network_validates() -> void:
 	var keys: Array = forest.text_changes[0].keys()
 	keys.sort()
 	assert_eq(keys, ["from", "kind", "to"], "the duration is kept beside the change")
-	assert_true(SgViewProtocol.text_effects(forest.text_changes.duplicate(true)))
+	# Protocol 41 (campaign 2026-12-18): the network carries each change with
+	# who made it and its end, as the engine says them (text_change_notes).
+	var notes := g.text_change_notes(forest)
+	assert_true(SgViewProtocol.text_effects(notes))
+	assert_true(bool(notes[0]["until_eot"]))
+	assert_false(SgViewProtocol.text_effects(forest.text_changes.duplicate(true)),
+		"a bare change without its source and end is a protocol-40 row")
 
 
 func test_an_eot_change_on_a_permanent_that_left_and_came_back_is_not_reapplied() -> void:

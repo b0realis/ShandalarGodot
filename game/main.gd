@@ -151,6 +151,7 @@ func _ready() -> void:
 		bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 		add_child(bg)
+		_painting = bg
 
 	# The season's greeting, over the painting and under everything else
 	# ([ChristmasGreeting]); nothing outside the Christmas weeks.
@@ -195,6 +196,7 @@ func _ready() -> void:
 	# higher than before.
 	box.position += Vector2(-271, -26)
 	add_child(box)
+	_menu_column = box
 
 	var battle := _menu_button("Magic Battle")
 	battle.pressed.connect(_open.bind("res://game/setup_screen.tscn", battle))
@@ -287,6 +289,7 @@ func _ready() -> void:
 	status.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	status.position += Vector2(-10, -8)
 	add_child(status)
+	_online_corner = status
 
 	# THE ART ON ITS WAY. A web build with no skin stored fetches the skin
 	# and card packs from beside its page. Reserve only the available corner
@@ -347,6 +350,7 @@ func _ready() -> void:
 	corner.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	corner.position += Vector2(10, -8)
 	add_child(corner)
+	_catalogue_corner = corner
 
 	# Still the corner voice, not UiChrome's: this label sits on the title
 	# PAINTING, whose bottom-left third measures 69/255 (PIL, 2026-09-03),
@@ -393,9 +397,18 @@ func _ready() -> void:
 	packs.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	packs.pack_clicked.connect(_open_pack_notice)
 	pool_row.add_child(packs)
+	# THE PLAYER, just above the set badges (campaign 2026-12-18, oprof):
+	# who is playing, and the Players window ([ProfileStrip]).
+	corner.add_child(ProfileStrip.new())
 	corner.add_child(pool_row)
 	CardPacks.changed.connect(_on_card_pack_changed)
 	CardPacks.rescanned.connect(_refresh_version)
+
+	# HELD UPRIGHT, THE TITLE LAYS ITSELF OUT FOR A THUMB ([method
+	# _claim_upright]); sideways, or with the switch off, nothing moves.
+	# Before the notices below, so they are fitted to the canvas.
+	_claim_upright()
+	get_window().size_changed.connect(_claim_upright)
 
 	# THE TITLE SCREEN HAS MUSIC, and it is the SHELL'S — one bed, looping,
 	# held by the `ShellMusic` autoload so it carries on unbroken into
@@ -499,6 +512,7 @@ func _process(_delta: float) -> void:
 		return
 	var path := _pending_open
 	_let_go()
+	_leaving_to = path
 	get_tree().change_scene_to_file(path)
 
 
@@ -623,6 +637,8 @@ func _open_manalink_notice() -> void:
 	var viewport := get_viewport()
 	var before: Control = viewport.gui_get_focus_owner() if viewport != null else null
 	_manalink_notice = load("res://game/sgmanalink/lobby.gd").new()
+	# The lobby has no upright layout: the title goes sideways under it.
+	_hold_sideways(true)
 	add_child(_manalink_notice)
 	# THE RING BACK TO THE GLOBE (smoothness campaign 2026-12-01, F8): the
 	# lobby closed left nothing focused, and the arrows and a pad's D-pad
@@ -632,6 +648,7 @@ func _open_manalink_notice() -> void:
 	var opener: Control = before if before != null else _manalink_button
 	var hidden := before == null or not before.has_focus(true)
 	_manalink_notice.tree_exited.connect(_ring_back.bind(weakref(opener), hidden))
+	_manalink_notice.tree_exited.connect(_hold_sideways.bind(false))
 
 
 ## [param was] takes the ring back once a window over the title closed,
@@ -1461,6 +1478,7 @@ func _open(scene_path: String, button: Button = null) -> void:
 	if scene_path in POOL_SCREENS and CardRegistry.is_loading():
 		_hold(scene_path, button)
 		return
+	_leaving_to = scene_path
 	get_tree().change_scene_to_file(scene_path)
 
 
@@ -1513,6 +1531,411 @@ func _ring_on_return(column: Control) -> void:
 	if button == null or not button.visible or button.focus_mode == Control.FOCUS_NONE:
 		return
 	button.grab_focus(_left_hidden)
+
+
+# --- campaign 2026-12-18 oshell: the upright title ---
+## THE TITLE HELD UPRIGHT (the owner, 2026-12-18: layout "B, the thumb
+## table", for the title menu, Magic Battle and the duel; [UprightMode],
+## `docs/duel-todo.md` §6.3c). With the switch on and the window clearly
+## taller than wide, the title claims an upright canvas (576 or 480 design
+## units wide) and lays itself out for a thumb: the painting across the top,
+## fitted to the width so that MAGIC and The Gathering read whole; the
+## wordmark, the card pool and the globe under it; the eight entries in one
+## column of large buttons at the foot, where the thumb rests; the version
+## line beneath them. Sideways, or with the switch off, nothing here moves
+## anything: every value the upright layout changes is written down before
+## it changes ([member _upright_kept]) and put back as the screen turns
+## sideways again, and the nodes made for it are dropped.
+const UPRIGHT_COLUMN_WIDTH := 360.0
+## An entry's height: layout B's Done (about 6.8 mm under a thumb), and the
+## least it shrinks to where the canvas is short (an upright tablet).
+const UPRIGHT_BUTTON_HEIGHT := 52.0
+const UPRIGHT_BUTTON_LEAST := 44.0
+const UPRIGHT_GAP := 8.0
+const UPRIGHT_MARGIN := 10.0
+## The entries' letters, as a share of their height (21 at 36 sideways).
+const UPRIGHT_FONT_SHARE := 0.54
+## Where the painting's lettering ends, as a share of its height: the g of
+## "Gathering" reaches row 256 of its 480 (the column's note in [method
+## _ready]). Nothing of the title is laid over the painting above it.
+const LOGO_BOTTOM := 256.0 / 480.0
+## The painting's own shape, 640x480.
+const PAINTING_ASPECT := 0.75
+## The ground under the painting: its last rows average 37, 39, 43, and the
+## painting fades into it over its foot.
+const UPRIGHT_GROUND := Color8(37, 39, 43)
+const UPRIGHT_FADE := 48.0
+## A popup's buttons upright: a finger tall.
+const UPRIGHT_POPUP_BUTTON := 48.0
+## The screens the title opens that lay themselves out upright too: the
+## canvas waits for their claim. Every other one is drawn sideways from its
+## first frame ([method _exit_tree]).
+const UPRIGHT_SCREENS: Array[String] = ["res://game/setup_screen.tscn"]
+## A player's strip on the title wears this group; upright it sits just
+## above the set badges, in the card pool's corner, wherever it was built.
+const PROFILE_STRIP_GROUP := &"title_profile_strip"
+
+var _painting: TextureRect = null
+var _menu_column: VBoxContainer
+var _online_corner: VBoxContainer
+var _catalogue_corner: VBoxContainer
+## Whether the title is laid out upright now.
+var _upright := false
+## `[object, property, value sideways]`, in the order they were changed.
+var _upright_kept: Array = []
+## The nodes the upright layout made: the ground, the painting's fade and
+## the foot the version line moves into.
+var _upright_ground: ColorRect = null
+var _upright_fade: TextureRect = null
+var _upright_foot: VBoxContainer = null
+var _upright_hooked := false
+## The lobby is open over the title: the title stays sideways under it.
+var _sideways_held := false
+## The screen the title is leaving for, once it is leaving.
+var _leaving_to := ""
+## A strip moved into the card pool's corner upright: `[node, parent
+## sideways, index there, its place sideways]`.
+var _strip_moves: Array = []
+
+
+## The window asks again: on the switch, the window's shape and, for a
+## screen the title opens over itself, whether it is held sideways.
+func _claim_upright() -> void:
+	if _sideways_held or not is_inside_tree() or is_queued_for_deletion():
+		return
+	_set_upright(UprightMode.claim(get_window()))
+
+
+func _set_upright(on: bool) -> void:
+	if on != _upright:
+		_upright = on
+		if on:
+			_seat_upright()
+		else:
+			_seat_sideways()
+	if on:
+		_place_upright()
+	_fit_popups()
+
+
+## Write down [param properties] of [param object] as they are sideways.
+func _keep_sideways(object: Object, properties: Array) -> void:
+	for property in properties:
+		_upright_kept.append([object, StringName(property), object.get(property)])
+
+
+const _PLACE := ["anchor_left", "anchor_top", "anchor_right", "anchor_bottom",
+	"offset_left", "offset_top", "offset_right", "offset_bottom",
+	"grow_horizontal", "grow_vertical"]
+
+
+func _seat_upright() -> void:
+	_upright_kept.clear()
+	for node in [_menu_column, _online_corner, _catalogue_corner]:
+		_keep_sideways(node, _PLACE)
+	_keep_sideways(_menu_column, ["theme_override_constants/separation"])
+	for button in _menu_column.get_children():
+		_keep_sideways(button, ["custom_minimum_size", "theme_override_font_sizes/font_size"])
+	for label in [_fetching, _version_label]:
+		_keep_sideways(label, ["horizontal_alignment"])
+	if _painting != null:
+		_keep_sideways(_painting, _PLACE)
+		_upright_ground = ColorRect.new()
+		_upright_ground.name = "UprightGround"
+		_upright_ground.color = UPRIGHT_GROUND
+		_upright_ground.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_upright_ground.set_anchors_preset(Control.PRESET_FULL_RECT)
+		add_child(_upright_ground)
+		move_child(_upright_ground, 0)
+		var fade := Gradient.new()
+		fade.set_color(0, Color(UPRIGHT_GROUND, 0.0))
+		fade.set_color(1, UPRIGHT_GROUND)
+		var ramp := GradientTexture2D.new()
+		ramp.gradient = fade
+		ramp.fill_from = Vector2(0, 0)
+		ramp.fill_to = Vector2(0, 1)
+		ramp.width = 4
+		ramp.height = 64
+		_upright_fade = TextureRect.new()
+		_upright_fade.name = "UprightFade"
+		_upright_fade.texture = ramp
+		_upright_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_upright_fade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		_upright_fade.stretch_mode = TextureRect.STRETCH_SCALE
+		add_child(_upright_fade)
+		move_child(_upright_fade, _painting.get_index() + 1)
+	# THE VERSION LINE GOES TO THE FOOT, under the column; the globe stays
+	# where it is, alone in its corner, which moves up beside the wordmark.
+	_upright_foot = VBoxContainer.new()
+	_upright_foot.name = "UprightFoot"
+	_upright_foot.add_theme_constant_override("separation", 2)
+	_upright_foot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_upright_foot)
+	for label in [_fetching, _version_label]:
+		_online_corner.remove_child(label)
+		_upright_foot.add_child(label)
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	for node in [_menu_column, _online_corner, _catalogue_corner, _upright_foot]:
+		node.set_anchors_preset(Control.PRESET_TOP_LEFT)
+		node.grow_horizontal = Control.GROW_DIRECTION_END
+		node.grow_vertical = Control.GROW_DIRECTION_END
+	if _painting != null:
+		_painting.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_menu_column.add_theme_constant_override("separation", int(UPRIGHT_GAP))
+	if not _upright_hooked:
+		_upright_hooked = true
+		resized.connect(_place_upright)
+		# A notice opened upright is fitted before its first frame, and a
+		# strip added later is seated.
+		child_entered_tree.connect(func(_child: Node) -> void:
+			if _upright:
+				_fit_popups.call_deferred()
+				_place_upright_later())
+		for node in [_menu_column, _catalogue_corner, _online_corner]:
+			node.minimum_size_changed.connect(_place_upright_later)
+
+
+## Back to the title as it was built: the moved lines into their corner at
+## their places, every written-down value put back, the made nodes gone.
+func _seat_sideways() -> void:
+	for i in range(_strip_moves.size() - 1, -1, -1):
+		var move: Array = _strip_moves[i]
+		var strip := move[0] as Control
+		if not is_instance_valid(strip):
+			continue
+		if strip.get_parent() != null:
+			strip.get_parent().remove_child(strip)
+		(move[1] as Node).add_child(strip)
+		(move[1] as Node).move_child(strip, mini(int(move[2]), (move[1] as Node).get_child_count() - 1))
+		var place: Dictionary = move[3]
+		for property in place:
+			strip.set(property, place[property])
+	_strip_moves.clear()
+	if _upright_foot != null:
+		for label in [_fetching, _version_label]:
+			_upright_foot.remove_child(label)
+		_online_corner.add_child(_fetching)
+		_online_corner.move_child(_fetching, 0)
+		_online_corner.add_child(_version_label)
+		_upright_foot.free()
+		_upright_foot = null
+	for node in [_upright_ground, _upright_fade]:
+		if node != null:
+			node.free()
+	_upright_ground = null
+	_upright_fade = null
+	for i in range(_upright_kept.size() - 1, -1, -1):
+		var kept: Array = _upright_kept[i]
+		(kept[0] as Object).set(kept[1], kept[2])
+	# The containers took their new sizes after the offsets were put back:
+	# the offsets once more, now that the sizes are the old ones again.
+	_put_offsets_back.call_deferred(_upright_kept.duplicate())
+	_upright_kept.clear()
+
+
+func _put_offsets_back(kept: Array) -> void:
+	if _upright:
+		return
+	for entry in kept:
+		if String(entry[1]).begins_with("offset_"):
+			(entry[0] as Object).set(entry[1], entry[2])
+
+
+func _place_upright_later() -> void:
+	if _upright and not _place_asked:
+		_place_asked = true
+		_place_upright_now.call_deferred()
+
+
+var _place_asked := false
+
+
+func _place_upright_now() -> void:
+	_place_asked = false
+	_place_upright()
+
+
+## The upright title, from the foot up: the version line; the column, its
+## entries as tall as the room allows between [constant
+## UPRIGHT_BUTTON_LEAST] and [constant UPRIGHT_BUTTON_HEIGHT]; the card
+## pool with the globe at its right; and the painting across the top, made
+## smaller (centred on the ground) only where the canvas is too short for
+## its lettering to stay clear of everything below it.
+func _place_upright() -> void:
+	if not _upright or not is_inside_tree():
+		return
+	var area := size
+	if area.x <= 0.0 or area.y <= 0.0:
+		return
+	_seat_strips()
+	var m := UPRIGHT_MARGIN
+	var foot := _upright_foot.get_combined_minimum_size()
+	_upright_foot.position = Vector2(m, area.y - 6.0 - foot.y)
+	_upright_foot.size = Vector2(area.x - 2.0 * m, foot.y)
+	var bottom := _upright_foot.position.y - UPRIGHT_GAP
+	var pool := _catalogue_corner.get_combined_minimum_size()
+	var buttons: Array[Button] = []
+	for child in _menu_column.get_children():
+		if child is Button and (child as Button).visible:
+			buttons.append(child)
+	var n := maxi(buttons.size(), 1)
+	var lettering := area.x * PAINTING_ASPECT * LOGO_BOTTOM + UPRIGHT_GAP
+	var globe := _online_corner.get_combined_minimum_size()
+	# The globe beside the wordmark, or over the corner where something of
+	# the card pool would reach under it.
+	var above := globe.y + UPRIGHT_GAP if _globe_crowds_pool(area, pool, globe) else 0.0
+	var room := bottom - pool.y - UPRIGHT_GAP - above - lettering
+	var tall := clampf(floorf((room - (n - 1) * UPRIGHT_GAP) / n),
+		UPRIGHT_BUTTON_LEAST, UPRIGHT_BUTTON_HEIGHT)
+	var wide := minf(UPRIGHT_COLUMN_WIDTH, area.x - 4.0 * m)
+	var letters := roundi(tall * UPRIGHT_FONT_SHARE)
+	for button in buttons:
+		# Only what differs: a font set again tells the column its size
+		# changed, which asks for this again.
+		if button.custom_minimum_size != Vector2(wide, tall):
+			button.custom_minimum_size = Vector2(wide, tall)
+		if not button.has_theme_font_size_override("font_size") \
+				or button.get_theme_font_size("font_size") != letters:
+			button.add_theme_font_size_override("font_size", letters)
+	var column := Vector2(wide, n * tall + (n - 1) * UPRIGHT_GAP)
+	_menu_column.position = Vector2(roundf((area.x - wide) * 0.5), bottom - column.y)
+	_menu_column.size = column
+	var top := _menu_column.position.y - UPRIGHT_GAP - pool.y
+	_catalogue_corner.position = Vector2(m, top)
+	_catalogue_corner.size = pool
+	_online_corner.position = Vector2(area.x - m - globe.x, top - above)
+	_online_corner.size = globe
+	if _painting != null:
+		var high := area.x * PAINTING_ASPECT
+		var clear := top - above - UPRIGHT_GAP
+		if high * LOGO_BOTTOM > clear:
+			high = maxf(clear / LOGO_BOTTOM, 0.0)
+		var picture := Vector2(roundf(high / PAINTING_ASPECT), roundf(high))
+		_painting.position = Vector2(roundf((area.x - picture.x) * 0.5), 0.0)
+		_painting.size = picture
+		_upright_fade.position = Vector2(_painting.position.x, picture.y - UPRIGHT_FADE)
+		_upright_fade.size = Vector2(picture.x, UPRIGHT_FADE)
+
+
+## Whether, with the corner's top at 0, anything in it would reach under
+## the globe at the canvas's right edge.
+func _globe_crowds_pool(area: Vector2, pool: Vector2, globe: Vector2) -> bool:
+	return _crowds(_catalogue_corner, pool.x, 0.0,
+		area.x - UPRIGHT_MARGIN - globe.x - UPRIGHT_GAP, globe.y)
+
+
+## Whether a row of [param column] (a column [param wide] wide whose top
+## is at [param top]) above [param low] reaches right of [param left]; a
+## column within it is looked into row by row.
+func _crowds(column: VBoxContainer, wide: float, top: float, left: float, low: float) -> bool:
+	var y := top
+	var gap := float(column.get_theme_constant("separation"))
+	for child in column.get_children():
+		var row := child as Control
+		if row == null or not row.visible:
+			continue
+		if y >= low:
+			return false
+		var least := row.get_combined_minimum_size()
+		var span := wide if row.size_flags_horizontal & Control.SIZE_FILL else least.x
+		if UPRIGHT_MARGIN + span > left:
+			if not (row is VBoxContainer) or _crowds(row as VBoxContainer, span, y, left, low):
+				return true
+		y += least.y + gap
+	return false
+
+
+## A player's strip ([constant PROFILE_STRIP_GROUP]) built outside the card
+## pool's corner goes into it upright, just above the set badges, so it
+## stands with them and the column leaves room for it.
+func _seat_strips() -> void:
+	var pool_row := _catalogue_corner.find_child("CardPool", false, false)
+	if pool_row == null or not is_inside_tree():
+		return
+	for node in get_tree().get_nodes_in_group(PROFILE_STRIP_GROUP):
+		var strip := node as Control
+		if strip == null or not is_ancestor_of(strip) or _catalogue_corner.is_ancestor_of(strip):
+			continue
+		var place := {}
+		for property in _PLACE + ["size_flags_horizontal"]:
+			place[property] = strip.get(property)
+		_strip_moves.append([strip, strip.get_parent(), strip.get_index(), place])
+		strip.get_parent().remove_child(strip)
+		_catalogue_corner.add_child(strip)
+		_catalogue_corner.move_child(strip, pool_row.get_index())
+		strip.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+
+
+## The popups already open as the title turns: no wider than the canvas
+## upright, as they were made sideways ([method fit_popup]).
+func _fit_popups() -> void:
+	for child in get_children():
+		if child is Control and child.is_in_group(UiChrome.POPUP_GROUP):
+			fit_popup(child, size.x - 24.0 if _upright else -1.0)
+
+
+## [param veil], a [UiChrome] popup, fitted to [param width] (its own
+## width when that is less) with its buttons a finger tall, or as it was
+## made with a negative width. What it was made at is kept on its panel.
+## (Magic Battle has the same, `SetupScreen.fit_popup`, not named here so
+## the title's compile does not take that screen's in.)
+static func fit_popup(veil: Control, width: float) -> void:
+	for panel in veil.get_children():
+		if not panel is PanelContainer:
+			continue
+		var box := panel as PanelContainer
+		if not box.has_meta(&"made_width"):
+			if width < 0.0:
+				return
+			box.set_meta(&"made_width", box.custom_minimum_size.x)
+		var made := float(box.get_meta(&"made_width"))
+		var fitted := made if width < 0.0 else minf(made, width)
+		box.custom_minimum_size.x = fitted
+		for label in box.find_children("*", "Label", true, false):
+			if (label as Label).autowrap_mode != TextServer.AUTOWRAP_OFF:
+				(label as Label).custom_minimum_size.x = fitted - 60.0
+		for button in box.find_children("*", "Button", true, false):
+			if not button.has_meta(&"made_height"):
+				button.set_meta(&"made_height", (button as Control).custom_minimum_size.y)
+			var made_height := float(button.get_meta(&"made_height"))
+			(button as Control).custom_minimum_size.y = made_height if width < 0.0 \
+				else maxf(made_height, UPRIGHT_POPUP_BUTTON)
+		box.size = Vector2.ZERO
+		box.position = ((veil.size - box.size) * 0.5).round()
+
+
+## Leaving the tree: the canvas is let go ([method UprightMode.release]),
+## and for a screen with no upright layout it is the landscape one at once,
+## so that screen's first frame is drawn sideways.
+func _exit_tree() -> void:
+	var window := get_window()
+	if window != null and window.size_changed.is_connected(_claim_upright):
+		window.size_changed.disconnect(_claim_upright)
+	UprightMode.release(window)
+	if _upright and _leaving_to != "" and not _leaving_to in UPRIGHT_SCREENS and window != null:
+		UprightMode.release(window, true)   # sideways at once: the next screen has no upright layout
+
+
+## The lobby is open over the title, which has no upright layout of its
+## own: the title is sideways under it and the canvas is let go at once;
+## it is claimed again as the lobby closes.
+func _hold_sideways(on: bool) -> void:
+	if on:
+		if _sideways_held:
+			return
+		_sideways_held = true
+		if not _upright:
+			return
+		_set_upright(false)
+		var window := get_window()
+		UprightMode.release(window)
+		UprightMode.release(window, true)   # sideways at once: the next screen has no upright layout
+		return
+	if not _sideways_held:
+		return
+	_sideways_held = false
+	_claim_upright.call_deferred()
+# --- end campaign 2026-12-18 oshell ---
 
 
 # --- campaign 2026-10-12 f-settings: settings.cfg trouble, said once ---

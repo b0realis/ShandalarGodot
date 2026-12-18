@@ -2507,6 +2507,21 @@ func _sacrifice_fodder_ok(game: MtgGame, inst: CardInstance) -> bool:
 	if inst.data.additional_sacrifice.is_empty():
 		return true
 	var want: Dictionary = inst.data.additional_sacrifice
+	# THE ONE PICK (campaign 2026-12-18, [member AiProfile.picks_outlet_fodder]):
+	# the body the picker would give, at its price — a doomed one is free, a
+	# blocker their next swing needs is not (outlet_picks.gd).
+	if profile.picks_outlet_fodder:
+		var legal: Array[CardInstance] = []
+		for perm in game.players[pid].battlefield:
+			if bool(want["filter"].call(perm)):
+				legal.append(perm)
+		if legal.is_empty():
+			return false
+		var table: Dictionary = OUTLET_PICKS.prices(game, self, legal)
+		var least := INF
+		for id in table:
+			least = minf(least, float(table[id]))
+		return least <= Evaluator.card_value(inst.data)
 	var cheapest := -1.0
 	for perm in game.players[pid].battlefield:
 		if not bool(want["filter"].call(perm)):
@@ -3081,6 +3096,8 @@ const HUSH_READS := preload("res://engine/ai/hush_reads.gd")
 const NEGATOR_READS := preload("res://engine/ai/negator_reads.gd")
 const URZA_ENGINES := preload("res://engine/ai/urza_engines.gd")
 const URZA_TACTICS := preload("res://engine/ai/urza_tactics.gd")   # fopp (counts_their_mana): rows_mana
+const OUTLET_PICKS := preload("res://engine/ai/outlet_picks.gd")   # campaign 2026-12-18 (picks_outlet_fodder, feeds_extruders)
+const FORMATION_READS := preload("res://engine/ai/formation_reads.gd")   # campaign 2026-12-18 (reads_formations, reads_their_formations)
 
 
 ## Activate the best-scoring ability that clears the bar for [param moment],
@@ -3203,7 +3220,17 @@ func _try_activate(game: MtgGame, moment: int = Moment.MAIN,
 			chosen_payment.usage, _spared_for(game, source, ability, best["targets"]))
 	if not paid:
 		return ""
+	# THE OUTLET IN FLIGHT (campaign 2026-12-18, outlet_picks.gd): the cost
+	# question that follows knows which outlet asks, its targets and the
+	# body an arm chose.
+	var flight: bool = best.has("fodder") or (profile.picks_outlet_fodder and ability.sacrifice_filter.is_valid())
+	if flight:
+		set_meta(OUTLET_PICKS.FLIGHT, {"turn": game.turn_number, "step": game.current_step(),
+			"id": source.id, "index": int(best["index"]), "targets": best["targets"],
+			"fodder": int(best.get("fodder", -1))})
 	var err := game.activate_ability(pid, source, int(best["index"]), best["targets"], chosen_x)
+	if flight:
+		remove_meta(OUTLET_PICKS.FLIGHT)
 	if err != "":
 		game.log_line("(AI activation of %s refused: %s)" % [source.data.card_name, err], null, "", pid,
 			"(AI activation refused)")   # the source may be a card in its hand
@@ -3302,7 +3329,7 @@ func _ability_available(game: MtgGame, inst: CardInstance, index: int,
 				or ability.sacrifice_any_number:
 			return false
 		if ability.sacrifice_filter.is_valid() \
-				and _sacrifice_fodder(game, inst, ability) == null:
+				and not _has_sacrifice_body(game, inst, ability):
 			return false   # the engine would refuse it AFTER the mana was paid
 		if ability.sacrifice_count > 1:
 			var legal := 0
@@ -3481,7 +3508,9 @@ func _ability_option(game: MtgGame, inst: CardInstance, index: int, moment: int)
 	var ability: ActivatedAbility = inst.cur_activated_abilities[index]
 	var intent := EffectIntent.read(ability.effects, inst.data.card_name)
 	var tactical := EffectIntent.tactical_effect(ability.effects) if profile.uses_tactical_effects else null
-	var expansion: Variant = IDLE_CARDS.option(game, self, inst, index, Moment.keys()[moment])   # Pack 8–10 idle cards (A6)
+	var expansion: Variant = OUTLET_PICKS.extrude_option(game, self, inst, index, Moment.keys()[moment])   # Extruder (outlet_picks.gd, feeds_extruders)
+	if expansion == null:
+		expansion = IDLE_CARDS.option(game, self, inst, index, Moment.keys()[moment])   # Pack 8–10 idle cards (A6)
 	if expansion == null:
 		expansion = TEMPEST_IDLE.option(game, self, inst, index, Moment.keys()[moment])   # the Tempest cards played plainly (tempest_idle.gd)
 	if expansion == null:
@@ -3812,7 +3841,10 @@ func _ability_option(game: MtgGame, inst: CardInstance, index: int, moment: int)
 		value = float(shrink["value"])
 	else:
 		return {}   # pumps, regeneration, mana, untaps, unknowns: not here
-	var sacrifice := _sacrifice_price(game, inst, ability)
+	# An arm that chose the body its sacrifice eats priced it itself
+	# (outlet_picks.gd `extrude_option`, feeds_extruders) and states its bar.
+	var self_priced: bool = expansion != null and bool(expansion.get("sacrifice_priced", false))
+	var sacrifice := 0.0 if self_priced else _sacrifice_price(game, inst, ability, targets)
 	if sacrifice > 0.0:
 		# A BODY IS NOT MANA ABOUT TO BE LOST. The sink's low bar is for
 		# mana the untap step would waste; a Strip Mine costs the same
@@ -3825,6 +3857,7 @@ func _ability_option(game: MtgGame, inst: CardInstance, index: int, moment: int)
 	value -= price
 	var out := {"inst": inst, "index": index, "targets": targets, "value": value}
 	if expansion != null and expansion.has("x"): out["x"] = int(expansion.x)
+	if self_priced: out["fodder"] = int(expansion.get("fodder", -1))
 	if own_bar >= 0.0:
 		out["bar"] = own_bar
 	if keep_source_untapped:
@@ -4876,6 +4909,17 @@ func _mana_reach(game: MtgGame, exclude: CardInstance) -> int:
 	return reach
 
 
+## Has [param ability] of [param inst] a body to sacrifice at all? The
+## legality half of [method _sacrifice_fodder] — the same answer, without the
+## pick (campaign 2026-12-18: the picker reads forecasts, legality needs none).
+func _has_sacrifice_body(game: MtgGame, inst: CardInstance,
+		ability: ActivatedAbility) -> bool:
+	for perm in game.players[pid].battlefield:
+		if (perm != inst or ability.sacrifice_may_be_source) and ability.sacrifice_filter.call(perm):
+			return true
+	return false
+
+
 ## The body a "sacrifice a <desc>" rider would eat: the least valuable
 ## permanent of ours the filter accepts — the same list the engine
 ## builds ([method MtgGame.activate_ability]) and the same choice
@@ -4883,6 +4927,12 @@ func _mana_reach(game: MtgGame, exclude: CardInstance) -> int:
 ## price the scorer charges is the body that goes. Null = no legal body.
 func _sacrifice_fodder(game: MtgGame, inst: CardInstance,
 		ability: ActivatedAbility) -> CardInstance:
+	if profile.picks_outlet_fodder:   # the one pick (outlet_picks.gd)
+		var legal: Array[CardInstance] = []
+		for perm in game.players[pid].battlefield:
+			if (perm != inst or ability.sacrifice_may_be_source) and ability.sacrifice_filter.call(perm):
+				legal.append(perm)
+		return OUTLET_PICKS.pick(game, self, legal, inst, {}, OUTLET_PICKS.outlet_surcharge(game, self, inst, ability))
 	var best: CardInstance = null
 	var best_value := 0.0
 	for perm in game.players[pid].battlefield:
@@ -4913,7 +4963,7 @@ func _black_symbol_price(game: MtgGame, cost: ManaCost) -> float:
 	return total
 
 func _sacrifice_price(game: MtgGame, inst: CardInstance,
-		ability: ActivatedAbility) -> float:
+		ability: ActivatedAbility, targets: Array = []) -> float:
 	var price := _black_symbol_price(game, ability.cost)
 	if not ability.object_costs.is_empty(): price += ALLIANCES_TACTICS.object_price(game, self, inst, ability.object_costs)
 	if ability.sacrifice_cost:
@@ -4922,7 +4972,11 @@ func _sacrifice_price(game: MtgGame, inst: CardInstance,
 	# casting it again — what a returned nonland permanent costs anywhere.
 	if ability.return_cost:
 		price += maxf(1.0, inst.data.cost.mana_value() * 0.75)
-	if ability.sacrifice_filter.is_valid():
+	# THE ONE PICK (campaign 2026-12-18, [member AiProfile.picks_outlet_fodder]):
+	# the bodies the picker eats, at the picker's prices (outlet_picks.gd).
+	if ability.sacrifice_filter.is_valid() and profile.picks_outlet_fodder:
+		price += OUTLET_PICKS.price(game, self, inst, ability, targets)
+	elif ability.sacrifice_filter.is_valid():
 		var prices: Array[float] = []
 		for body in game.players[pid].battlefield:
 			if (body != inst or ability.sacrifice_may_be_source) and ability.sacrifice_filter.call(body):
@@ -7410,6 +7464,7 @@ func _respond_action(game: MtgGame) -> String:
 		var last := _c2s_last_use(game)
 		if last == "" and profile.forecasts_tactics: last = SPELL_TIMING.respond_own(game, self)   # the regeneration that takes their dying creature (spell_timing.gd)
 		if last == "" and profile.answers_dooms: last = _save_from_the_stack(game, true)   # our own doom on our own permanent (doom_reads.gd)
+		if last == "" and profile.feeds_extruders: last = OUTLET_PICKS.feed_echo(game, self)   # the echo we let go, fed to Extruder (outlet_picks.gd)
 		return last
 	if profile.mistake_chance > 0.0 and game.rng.randf() < profile.mistake_chance \
 			and not _fumble_spares_the_pool(game):   # campaign fix-ai-c (w6-6)
@@ -12669,6 +12724,8 @@ func _damage_through_blocks_read(game: MtgGame, candidates: Array[CardInstance],
 			total += inst.cur_power
 	if hitters.is_empty() or blockers.is_empty():
 		return total
+	# The defender's Formation holds a trampler on its blocker (reads_formations / reads_their_formations).
+	var spill_held: bool = FORMATION_READS.divides(game, self, defender)
 	var stopped: Array = []
 	for inst in hitters:
 		var row: Array[int] = []
@@ -12676,7 +12733,7 @@ func _damage_through_blocks_read(game: MtgGame, candidates: Array[CardInstance],
 			var held := 0
 			if CombatState.block_illegality(game, blocker, inst, defender, true, pid) == "":
 				held = inst.cur_power
-				if inst.has_keyword(Mtg.Keyword.TRAMPLE):
+				if inst.has_keyword(Mtg.Keyword.TRAMPLE) and not spill_held:
 					held = mini(held, maxi(blocker.cur_toughness - blocker.damage, 0))
 			row.append(held)
 		stopped.append(row)
@@ -13057,7 +13114,7 @@ func _build_combat_model_with(game: MtgGame, mine: Array[CardInstance],
 		# Pack 10 E6 (reads_gaze): a trampler whose damage THEY divide
 		# (Defensive Formation) spills nothing — they keep it on the gang.
 		search.a_trample[i] = 1 if inst.has_keyword(Mtg.Keyword.TRAMPLE) \
-			and not (profile.reads_gaze and game.players[defender].assigns_attackers_damage) else 0
+			and not ((profile.reads_gaze or profile.reads_their_formations) and game.players[defender].assigns_attackers_damage) else 0
 		search.a_bypass[i] = 1 if inst.cur_damage_as_unblocked or inst.cur_damage_as_unblocked_forced else 0
 		search.a_soak[i] = maxi(inst.cur_toughness - inst.damage, 0)
 		search.a_first[i] = 1 if inst.has_keyword(Mtg.Keyword.FIRST_STRIKE) else 0
@@ -13101,7 +13158,7 @@ func _build_combat_model_with(game: MtgGame, mine: Array[CardInstance],
 		search.d_free[j] = 0 if (inst.tapped or inst.phased_out) else 1
 		search.d_can_attack[j] = COMBAT_READS.swings_back(game, self, inst, 1 if _could_attack_next_turn(game, inst) else 0)   # who untaps under a flip or a lock (combat_reads.gd)
 		search.d_trample[j] = 1 if inst.has_keyword(Mtg.Keyword.TRAMPLE) \
-			and not (profile.reads_gaze and game.players[pid].assigns_attackers_damage) else 0
+			and not ((profile.reads_gaze or profile.reads_formations) and game.players[pid].assigns_attackers_damage) else 0
 		search.d_bypass[j] = 1 if inst.cur_damage_as_unblocked or inst.cur_damage_as_unblocked_forced else 0
 		search.d_soak[j] = maxi(inst.cur_toughness - inst.damage, 0)
 		# Their PAID first strike counts (campaign 2026-10-12 f-aiA, b5-5),
@@ -13139,6 +13196,10 @@ func _build_combat_model_with(game: MtgGame, mine: Array[CardInstance],
 			search.hit_ours[cell] = _damage_after_prevention(theirs[j], mine[i])
 			search.hit_theirs[cell] = _damage_after_prevention(mine[i], theirs[j])
 	search.dress(game, pid, defender, profile, mine, theirs)   # gang width, the 1997 board terms (combat_search.gd)
+	# Who divides a blocked attacker's damage: a Defensive Formation's side
+	# (campaign 2026-12-18, formation_reads.gd, reads_formations / reads_their_formations).
+	search.set_divides(FORMATION_READS.divides(game, self, pid),
+		FORMATION_READS.divides(game, self, defender))
 	search.seal()
 	return search
 
@@ -13372,13 +13433,14 @@ func _cohort_value(game: MtgGame, group: Array[CardInstance],
 	if profile.studies_combat:
 		var result := _studied_exchange(game, group, blockers, defender)
 		if not result.is_empty(): return float(result["value"])
+	var spill_held: bool = FORMATION_READS.divides(game, self, defender)   # the defender's Formation (reads_formations / reads_their_formations)
 	var pairs: Array = []
 	for blocker in blockers:
 		for attacker in group:
 			if CombatState.block_illegality(game, blocker, attacker, defender, true, pid) != "":
 				continue
 			var soaked := attacker.cur_power
-			if attacker.has_keyword(Mtg.Keyword.TRAMPLE):
+			if attacker.has_keyword(Mtg.Keyword.TRAMPLE) and not spill_held:
 				soaked = mini(soaked, maxi(blocker.cur_toughness - blocker.damage, 0))
 			var gain := _face_damage_value(game, soaked, defender)
 			# THEIR PUMPS ARE PUBLIC (2026-09-10, [member
@@ -13431,7 +13493,7 @@ func _cohort_value(game: MtgGame, group: Array[CardInstance],
 			through += attacker.cur_power
 			continue
 		var blocker: CardInstance = blocked[attacker.id]
-		if attacker.has_keyword(Mtg.Keyword.TRAMPLE):
+		if attacker.has_keyword(Mtg.Keyword.TRAMPLE) and not spill_held:
 			through += maxi(
 				attacker.cur_power - maxi(blocker.cur_toughness - blocker.damage, 0), 0)
 		if _dies_memo(game, memo, attacker, blocker, Vector2i.ZERO,
@@ -14111,10 +14173,11 @@ func _reinforce_blocks(game: MtgGame, attackers: Array[CardInstance],
 			continue
 		var spent := false
 		var finished := _band_kills(game, attacker, band)
+		var formation: bool = FORMATION_READS.ours(game, self)   # reads_formations
 		for body in band:
 			# The chump and the trade are not what this is for: a band that
 			# has already paid a body is not the "safe block" Forge records.
-			if _dies_to(game, body, attacker, Vector2i.ZERO,
+			if not formation and _dies_to(game, body, attacker, Vector2i.ZERO,
 					_rampage_vector(attacker, band.size(), game)):
 				spent = true
 			# THE GAZE finishes it without the arithmetic ever agreeing
@@ -14191,6 +14254,22 @@ func _reinforcement_band(game: MtgGame, attacker: CardInstance,
 	var trial: Array[CardInstance] = band.duplicate()
 	var added: Array[CardInstance] = []
 	var spare: Array[CardInstance] = []
+	# OUR FORMATION (campaign 2026-12-18, reads_formations): a body is safe in
+	# the band when our division of the whole band loses nobody, alone or not.
+	if FORMATION_READS.ours(game, self):
+		var worth := Evaluator.permanent_value(attacker, profile)
+		var now := _reinforcement_price(game, attacker, band)   # what the band alone gives up
+		for body in legal:
+			if _damage_from(body, attacker) <= 0:
+				continue
+			trial.append(body)
+			added.append(body)
+			if _band_kills(game, attacker, trial):
+				var price := _reinforcement_price(game, attacker, trial)
+				return added if price <= now or price <= worth * 1.5 else []
+			if trial.size() >= CombatSearch.GANG_LIMIT:
+				break
+		return []
 	for body in legal:
 		var grown := _rampage_vector(attacker, trial.size() + 1, game)
 		if _dies_to(game, body, attacker, Vector2i.ZERO, grown) \
@@ -14228,6 +14307,8 @@ func _reinforcement_band(game: MtgGame, attacker: CardInstance,
 func _reinforcement_price(game: MtgGame, attacker: CardInstance,
 		band: Array[CardInstance]) -> float:
 	var grown := _rampage_vector(attacker, band.size(), game)
+	if FORMATION_READS.ours(game, self):   # our division's loss (formation_reads.gd)
+		return FORMATION_READS.gang_price(game, self, attacker, band, grown)
 	var price := 0.0
 	for body in band:
 		if _dies_to(game, body, attacker, Vector2i.ZERO, grown):
@@ -14279,7 +14360,7 @@ func _damage_after_value_blocks(game: MtgGame, attackers: Array[CardInstance],
 			stopped += _absorbed_by(game, blocker, attacker, shares, band)
 		if stopped == 0:
 			through += attacker.cur_power
-		elif attacker.has_keyword(Mtg.Keyword.TRAMPLE):
+		elif attacker.has_keyword(Mtg.Keyword.TRAMPLE) and not FORMATION_READS.ours(game, self):
 			# RAMPAGE feeds the trampler too (2026-09-10): the surplus is
 			# measured against the size the gang MAKES it, which is the
 			# same direction the trampler's overflow was fixed in — under-
@@ -14489,7 +14570,12 @@ func _best_block_for(game: MtgGame, attacker: CardInstance,
 	var attacker_value := Evaluator.permanent_value(attacker, profile)
 	if profile.forecasts_tactics and COMBAT_READS.worthless_tomorrow(game, attacker):
 		attacker_value = 0.0   # sacrificed at end of turn anyway (combat_reads.gd)
-	var tramples := attacker.has_keyword(Mtg.Keyword.TRAMPLE)
+	# OUR DEFENSIVE FORMATION (campaign 2026-12-18, [member
+	# AiProfile.reads_formations]; formation_reads.gd): we divide its damage,
+	# so nothing tramples over our blockers and a gang loses what OUR
+	# division gives up.
+	var formation: bool = FORMATION_READS.ours(game, self)
+	var tramples := attacker.has_keyword(Mtg.Keyword.TRAMPLE) and not formation
 	# THE SIZE IT WILL BE ONCE BLOCKED (Pack 9 bug pass, 2026-10-06,
 	# forecasts_tactics): Spined Sliver's +1/+1 per blocker counts from the
 	# first, so every single-block rung asks about the grown body
@@ -14502,6 +14588,12 @@ func _best_block_for(game: MtgGame, attacker: CardInstance,
 		if _dies_to(game, attacker, blocker, grown) \
 				and not _dies_to(game, blocker, attacker, Vector2i.ZERO, grown):
 			return [blocker.id]
+	# 1.1) Our Formation's gang: two that kill it and that our division
+	#      leaves both alive (formation_reads.gd, reads_formations).
+	if formation:
+		var safe: Array[int] = FORMATION_READS.safe_gang(game, self, attacker, legal)
+		if not safe.is_empty():
+			return safe
 	# 1.5) Free absorb: a wall (or other no-attack body) that survives the
 	#      hit soaks the damage at zero cost — what walls are FOR. Only
 	#      defenders/zero-power bodies volunteer; real attackers stay free.
@@ -14575,6 +14667,9 @@ func _best_block_for(game: MtgGame, attacker: CardInstance,
 							+ _rampage_bonus(attacker, 2, game) + grows.y:
 					var price := Evaluator.permanent_value(legal[i], profile) \
 						+ Evaluator.permanent_value(legal[j], profile)
+					if formation:   # what our division gives up (formation_reads.gd)
+						price = FORMATION_READS.gang_price(game, self, attacker, [legal[i], legal[j]],
+							_rampage_vector(attacker, 2, game) + grows)
 					if price <= attacker_value * 1.5 or desperate:
 						return [legal[i].id, legal[j].id]
 	# 4) Chump: only when the race says so — throw the cheapest body, and
@@ -17286,6 +17381,14 @@ func answer_card(game: MtgGame, p_pid: int, candidates: Array[CardInstance],
 	# ...nor the target of the spell being cast (campaign fix-ai-a, w6-12).
 	var spare_targets := paying and p_pid == pid and not _cost_spares.is_empty() \
 		and candidates.any(func(c: CardInstance) -> bool: return not _cost_spares.has(c.id))
+	# THE ONE PICK (campaign 2026-12-18, outlet_picks.gd): a "Select <thing>
+	# to sacrifice." cost of ours — the body an arm chose, else the picker
+	# ([member AiProfile.picks_outlet_fodder]); null keeps the answer below.
+	if paying and p_pid == pid:
+		var picked: CardInstance = OUTLET_PICKS.answer(game, self, candidates, asked, prompt,
+			freed, _cost_spares if spare_targets else {})
+		if picked != null:
+			return picked
 	var best: CardInstance = null
 	for inst in candidates:
 		if inst == freed or (spare_targets and _cost_spares.has(inst.id)):

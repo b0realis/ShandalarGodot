@@ -135,7 +135,9 @@ func show_introduction() -> void:
 func _fit_titles() -> void:
 	for title in _deck_titles:
 		if title.size.x <= 1.0: return
-	var room: float = SLOT - _panel.get_theme_stylebox("panel").get_minimum_size().y
+	# Upright (campaign 2026-12-18) the folded panel has more height than the
+	# sideways slot, so the rules keep their size there.
+	var room: float = (SLOT + 140.0 if is_upright() else SLOT) - _panel.get_theme_stylebox("panel").get_minimum_size().y
 	while _column.get_combined_minimum_size().y > room:
 		var trimmed := false
 		for title in _deck_titles:

@@ -59,6 +59,9 @@ const SIZE := Vector2(460.0, 320.0)
 ## Where the player last put it, remembered like the hand's and the
 ## combat window's are. Absence means "where the screen puts it".
 const POS_SETTING := "duel_log_pos"
+## The key the window keeps its place under: [constant POS_SETTING], or the
+## upright table's own (campaign 2026-12-18), set before [method place].
+var pos_key := POS_SETTING
 ## A press moves a pixel or two under the finger; without a threshold
 ## every click on the bar would read as a drag. [StackHand]'s number.
 const DRAG_SLOP := 4.0
@@ -452,7 +455,7 @@ func _on_bar_input(event: InputEvent) -> void:
 			_drag_offset = _drag_from - global_position
 		else:
 			if _dragging and _drag_moved:
-				Settings.set_value(POS_SETTING, position)
+				Settings.set_value(pos_key, position)
 			_dragging = false
 	elif event is InputEventMouseMotion and _dragging:
 		if event.global_position.distance_to(_drag_from) > DRAG_SLOP:
@@ -530,8 +533,8 @@ func _fit_height() -> void:
 ## clamp needs a viewport.
 func place(default_at: Vector2) -> void:
 	position = default_at
-	if Settings.has_value(POS_SETTING):
-		var saved: Variant = Settings.get_value(POS_SETTING, Vector2.ZERO)
+	if Settings.has_value(pos_key):
+		var saved: Variant = Settings.get_value(pos_key, Vector2.ZERO)
 		if saved is Vector2:
 			position = saved
 	_clamp_on_screen()

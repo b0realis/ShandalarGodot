@@ -78,9 +78,11 @@ extends RefCounted
 ## try each other the same way ([method _silencer_depends]). The other
 ## passes compare what their statics DECLARE they read and write ([member
 ## StaticAbility.dependency_reads]): a card-type reader (Opalescence) waits
-## for every layer-4 writer that does not say it leaves card types alone,
-## and among the layer-6 readers Escaped Shapeshifter's flying goes before
-## Chaosphere's "creatures without flying". Layer 3's text changes of one
+## for every layer-4 writer that does not say it leaves card types alone, a
+## writer that animates by a type (Kormus Bell's Swamps) waits for every
+## effect that may change that type (campaign 2026-12-18), and among the
+## layer-6 readers Escaped Shapeshifter's flying goes before Chaosphere's
+## "creatures without flying". Layer 3's text changes of one
 ## object are ordered the same way ([method CardInstance._apply_text_changes]).
 ##
 ## ONE EFFECT, SEVERAL LAYERS (CR 613.6, Pack 10). A source that loses its
@@ -473,16 +475,19 @@ func add_until_eot_animation(instance_id: int, add_types: int,
 ## lasts_turn] is the turn the effect is created on, which
 ## UNTIL_END_OF_UPKEEP_OF needs (Halfdane's borrowed body). [param ends_on]
 ## (Pack 10 E3): an event that ends it, see [constant Duration.UNTIL_EVENT].
+## [param toughness_exact]: the toughness is set even when negative and the
+## power is left alone (Sentinel's "base toughness becomes 1 plus the power
+## of ..." facing a creature with power -2).
 func add_until_eot_base_pt(instance_id: int, power: int, toughness: int,
 		until_end_of_combat := false, lasts := Duration.END_OF_TURN,
 		lasts_pid := -1, lasts_turn := -1, exact := false,
-		ends_on: Dictionary = {}) -> void:
+		ends_on: Dictionary = {}, toughness_exact := false) -> void:
 	if _phased(instance_id): return   # CR 702.26e
 	_rec(&"_base_pt")
 	_base_pt.append(_ending_on({
 		"instance_id": instance_id,
-		"set_power": power >= 0 or exact, "power": power,
-		"set_toughness": toughness >= 0 or exact, "toughness": toughness,
+		"set_power": (power >= 0 or exact) and not toughness_exact, "power": power,
+		"set_toughness": toughness >= 0 or exact or toughness_exact, "toughness": toughness,
 		"until_combat": until_end_of_combat,
 		"lasts": lasts, "lasts_pid": lasts_pid, "lasts_turn": lasts_turn,
 		"ts": _stamp(),   # Pack 9 E5: layer 7b in timestamp order (CR 613.7)
@@ -1748,13 +1753,24 @@ func recalculate(game: MtgGame) -> void:
 	#
 	# SIMPLIFIED (docs/ROADMAP.md, "Simplified layers"): CR 613.8 is asked
 	# of the board (the other effect tried in place) for the land retypers
-	# and the silencers only; the card-type writers and readers of layer 4,
+	# and the silencers only; the other writers and readers of layer 4,
 	# layers 5 and 6 and layer 7b compare what their statics DECLARE they
 	# read and write ([member StaticAbility.dependency_reads] — a static
-	# that declares nothing writes everything of its layer), the land
-	# retypers still go before every other layer-4 effect by construction,
-	# a characteristic-defining P/T (7a) shares the 7b clock, and layers 1
-	# and 2 and the 7c pass are not analysed. See [LayerDependency].
+	# that declares nothing writes everything of its layer and reads
+	# nothing), so a new static that reads without declaring it is missed;
+	# every one in the pool declares (campaign 2026-12-18, a census test).
+	# Three orders stand by construction because no pair of cards in the
+	# pool reaches a different answer (tests/unit/test_c1218o_olayer_*):
+	# the land retypers go before every other layer-4 effect (the one
+	# effect a retyper depends on, Soul Sculptor ending a land's land type,
+	# also strips all the retyper wrote); a characteristic-defining P/T
+	# (7a) shares the 7b clock (its object is older than every 7b effect
+	# that can reach it, and Humility removes it first); and layer 1 is
+	# the copy itself, the newest last, with Volrath's Shapeshifter's text
+	# derived first ([method _graveyard_top_copies]). Layer 2 is a
+	# timestamp list run to a fixed point (engine/core/control_layers.gd),
+	# and the 7c pass walks entry order because additions commute. See
+	# [LayerDependency].
 	var land_entries := _land_type_entries(type_sources)
 	var land_reader := false
 	for entry in land_entries:
@@ -1856,6 +1872,13 @@ func recalculate(game: MtgGame) -> void:
 			inst.cur_power += delta.x * n
 			inst.cur_toughness += delta.y * n
 
+	# LAYER 7c ADDS, AND ADDITIONS COMMUTE (campaign 2026-12-18, the
+	# ledger's duel-007 L4): every P/T this pass writes — an anthem, an
+	# Aura's bonus — is a "+N/+N", like the floating pumps below and the
+	# counters above, so the entry order this walk follows cannot change a
+	# power or a toughness (tests/unit/test_c1218o_olayer_layers_seven_two_one.gd).
+	# What SETS one is 7b, what READS one waits for pass 5; the rules
+	# effects beside them (CR 613.10) keep this walk's order.
 	for inst in static_sources:
 		var silenced := inst.cur_abilities_silenced
 		if silenced and not _started.has(inst.id):
@@ -2229,6 +2252,17 @@ func _restore_newer_durationless_grants(inst: CardInstance) -> void:
 ## set then sorts after every static and an animation before them, which
 ## is where the old passes put them. A characteristic-defining setter that
 ## READS an ability waits for [method _cda_readers_pass].
+##
+## 7a ON THE 7b CLOCK (CR 613.4a; the ledger's duel-007 L3, campaign
+## 2026-12-18). A characteristic-defining P/T (Nightmare's Swamps) is a
+## setter at its own object's timestamp, so it goes before every 7b effect
+## that can reach that object in the pool: a floating set (Sorceress Queen,
+## Island of Wak-Wak) has to target the object and is newer, and the 7b
+## statics that reach other permanents either come with "loses all
+## abilities" (Humility, which removes the definition first) or reach only
+## lands, enchantments and noncreature artifacts, none of which defines its
+## own P/T. A pass of its own would change no answer; the pins are in
+## tests/unit/test_c1218o_olayer_layers_seven_two_one.gd.
 func _layer_seven_b(game: MtgGame, static_sources: Array[CardInstance],
 		sorted := false) -> void:
 	# THE COMMON BOARD: no floating setter, no animation, nothing on the
@@ -2377,6 +2411,16 @@ func _cda_readers_pass(game: MtgGame, static_sources: Array[CardInstance]) -> bo
 ## copiable values and follows nothing (CR 707.2). A copy of the UNshifted
 ## printed card has the ability itself and follows ITS controller's
 ## graveyard. A phased-out permanent is left as it is.
+##
+## LAYER 1's ORDER (the ledger's duel-007 L4, campaign 2026-12-18). Every
+## other copy effect of the pool (Clone, Copy Artifact, Vesuvan
+## Doppelganger, Unstable Shapeshifter) REPLACES the copiable values once
+## ([method MtgGame.become_copy]), so the newest is the one that stands —
+## CR 613.7's order. The text derived here is the one layer-1 effect that
+## applies beside another, and it depends on it (it exists only on the
+## values a copy gave, CR 613.8a): it is derived first in every pass from
+## whatever values the object holds, and a later copy that brings no such
+## ability ends it for good.
 ##
 ## A Shapeshifter that used a licid's text and is an Aura (bug pass
 ## 2026-10-06, CR 611.2c): the text changes UNDER the licid effect — the
@@ -2613,10 +2657,30 @@ func _continues(source: CardInstance, ability: StaticAbility) -> bool:
 ## else in the pool makes a noncreature artifact a creature in layer 4 (Jade
 ## Statue, Karn and Xenic Poltergeist animate through [member _animations],
 ## pass 1, before every static).
+##
+## THE WRITERS THAT READ (campaign 2026-12-18, the ledger's duel-007 L2). A
+## writer that decides by a TYPE whom it animates declares what it reads
+## ([member StaticAbility.dependency_reads]: Kormus Bell's land Swamps,
+## Living Lands' Forests, Living Plane's, Nature's Revolt's and Melting's
+## lands, the Song's and Animate Artifact's creature-ness) and waits for
+## every entry that writes it (CR 613.8a-b, [method _type_depends]) — the
+## Song and the Aura still in a loop. Until then only the card-type readers
+## waited: a Swamp Kormus Bell animated and Soul Sculptor made an enchantment
+## was named by the older Bell first and stayed black, although it is no
+## Swamp once the Sculptor applies (CR 205.1a). A writer that declares
+## nothing reads nothing — it applies to what it is attached to or to one
+## object (Transmogrifying Licid, Thran Forge, Arcum's Weathervane); the
+## census in tests/unit/test_c1218o_olayer_layer_four.gd keeps the pool's
+## statics classified. Such a writer that declares nothing still WRITES
+## every type, so a declared reader waits for it whatever the timestamps:
+## a FLOATING one says what it writes (Arcum's Weathervane: the snow
+## supertype alone, so Melting and it go by timestamp — bug-fix campaign
+## 2026-12-18, hduel-2), and tests/unit/test_c1218o_fduel_layer_four_floaters.gd
+## keeps the floaters classified from the source.
 func _layer_four_writers(game: MtgGame, type_sources: Array[CardInstance]) -> void:
 	var readers := _layer_four_readers(type_sources)
 	if readers.is_empty() and _type_changes.is_empty() and not _floating_writers() \
-			and not _reattached(type_sources):
+			and not _reattached(type_sources) and not _reading_writers(type_sources):
 		for inst in type_sources:
 			if inst.cur_abilities_silenced:
 				continue
@@ -2655,8 +2719,8 @@ func _layer_four_writers(game: MtgGame, type_sources: Array[CardInstance]) -> vo
 		entries.append(reader)
 	if entries.size() > 1:
 		entries.sort_custom(_by_timestamp_then_entry)
-	if not readers.is_empty():
-		entries.assign(LayerDependency.order(entries, _type_depends))
+		if not readers.is_empty() or _type_reads_declared(entries):
+			entries.assign(LayerDependency.order(entries, _type_depends))
 	for entry in entries:
 		if entry.has("change"):
 			_apply_type_change(game, entry["change"])
@@ -2685,11 +2749,14 @@ const _TYPE_KEYS: Array[StringName] = [&"type:*", &"subtype:*", &"supertype:*"]
 
 ## CR 613.8a, DECLARED, for the layer-4 writers and the card-type readers:
 ## [param a] depends on [param b] when [param a] reads a type [param b]
-## writes ([member StaticAbility.dependency_reads]). Only a reader reads;
-## an animation, a type change or a static that declares nothing writes
-## every type — so Opalescence still waits for each of them, as it did as a
-## second wave — and Opalescence itself writes only the creature type, so
-## two of them are independent and go by timestamp.
+## writes ([member StaticAbility.dependency_reads]). A card-type reader
+## reads every type unless it says otherwise; a writer reads what it
+## declares (Kormus Bell: a land with the Swamp type) and nothing when it
+## declares nothing. An animation, a type change or a static that declares
+## nothing writes every type — so Opalescence still waits for each of them,
+## as it did as a second wave, and so does the Bell for Soul Sculptor's
+## "becomes an enchantment" — and Opalescence itself writes only the
+## creature type, so two of them are independent and go by timestamp.
 static func _type_depends(a: Dictionary, b: Dictionary) -> bool:
 	if not a.has("ability"):
 		return false
@@ -2700,6 +2767,34 @@ static func _type_depends(a: Dictionary, b: Dictionary) -> bool:
 	if b.has("ability"):
 		writes = (b["ability"] as StaticAbility).dependency_writes_or(_TYPE_KEYS)
 	return LayerDependency.declared(reads, writes)
+
+
+## Does an entry of [param entries] declare what it reads
+## ([member StaticAbility.dependency_reads])? Then [method
+## _layer_four_writers] orders them by [method _type_depends].
+static func _type_reads_declared(entries: Array) -> bool:
+	for entry in entries:
+		if entry.has("ability") \
+				and not (entry["ability"] as StaticAbility).dependency_reads.is_empty():
+			return true
+	return false
+
+
+## Do two or more live layer-4 writers stand among [param sources], one of
+## them declaring what it reads? Then the board's order is not enough: the
+## reader may have to wait for a newer writer ([method _type_depends]).
+## One writer alone, or writers that read nothing, keep the walk.
+static func _reading_writers(sources: Array[CardInstance]) -> bool:
+	var writers := 0
+	var reads := false
+	for inst in sources:
+		if inst.cur_abilities_silenced:
+			continue
+		for ability in inst.data.static_abilities:
+			if _runs_in(ability, _StaticPass.TYPES):
+				writers += 1
+				reads = reads or not ability.dependency_reads.is_empty()
+	return reads and writers > 1
 
 
 ## Does any of [param sources] carry an attachment timestamp ([method

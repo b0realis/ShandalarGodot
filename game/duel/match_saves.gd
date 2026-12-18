@@ -269,6 +269,7 @@ static func config_from_json(value: Variant) -> DuelConfig:
 		config.unfair[pid] = _flag(_at(saved.get("unfair"), pid))
 		var pilot: Variant = _at(saved.get("pilots"), pid)
 		config.pilots[pid] = null if pilot == null else _pilot(_text(pilot))
+	_players_by_id(config, saved.get("player_ids"))
 	config.hotseat_privacy = _flag(saved.get("hotseat_privacy"))
 	var pace: Variant = saved.get("pace")
 	config.pace = clampf(float(pace), 0.0, 5.0) if _is_number(pace) else 0.35
@@ -282,6 +283,36 @@ static func config_from_json(value: Variant) -> DuelConfig:
 	config.record_match = _text(saved.get("record_match")).left(64)
 	config.record_started = _text(saved.get("record_started")).left(64)
 	return config
+
+
+## THE SEATS' PLAYERS BY ID (the bug-fix campaign of 2026-12-18, fprof,
+## hprof-13; an optional key, `player_ids`, the file's version kept): a
+## person's seat saved with a player's id takes that player's name now, so
+## a match or a run taken up after a rename counts for them; a seat whose
+## player has gone, or a guest's, is nobody's — never whoever took its
+## name since, which goes back to the seat's own name ("Player 1" …, which
+## no player may take). A save without the key is read by name, as before.
+static func _players_by_id(config: DuelConfig, ids: Variant) -> void:
+	if not ids is Array:
+		return
+	for pid in 2:
+		if config.pilots[pid] != null:
+			continue
+		var player := PlayerProfiles.by_id(_text(_at(ids, pid)).left(64))
+		if not player.is_empty():
+			config.player_names[pid] = String(player["name"])
+		elif not PlayerProfiles.by_name(config.player_names[pid]).is_empty():
+			config.player_names[pid] = "Player %d" % (pid + 1)
+
+
+## The id of the player each person's seat of [param config] plays for
+## ("" for a guest or the computer): [method _players_by_id]'s key.
+static func _player_ids(config: DuelConfig) -> Array:
+	var ids := []
+	for pid in 2:
+		ids.append("" if config.pilots[pid] != null
+			else String(PlayerProfiles.by_name(String(config.player_names[pid])).get("id", "")))
+	return ids
 
 
 ## A seat's pilot by its preset's name; a name this build does not know is
@@ -340,7 +371,8 @@ static func config_json(config: DuelConfig) -> Dictionary:
 		"sideboards": [_plain(config.sideboards[0]), _plain(config.sideboards[1])],
 		"printings": [(config.printings[0] as Dictionary).duplicate(),
 			(config.printings[1] as Dictionary).duplicate()],
-		"player_names": _plain(config.player_names), "deck_names": _plain(config.deck_names),
+		"player_names": _plain(config.player_names), "player_ids": _player_ids(config),
+		"deck_names": _plain(config.deck_names),
 		"portraits": _plain(config.portraits), "lives": [config.lives[0], config.lives[1]],
 		"pilots": pilots, "hotseat_privacy": config.hotseat_privacy,
 		"unfair": [config.unfair[0], config.unfair[1]], "panel_colors": _plain(config.panel_colors),

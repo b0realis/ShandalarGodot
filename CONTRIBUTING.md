@@ -514,13 +514,18 @@ timestamp, and the order is decided again after each application. The land
 retypers and the silencers find a dependency by trying the other effect on
 the board; the other passes compare what their statics declare they read
 and write (`StaticAbility.dependency_reads` / `dependency_writes`; a static
-that declares nothing writes everything of its layer). It is still
-bounded: the land retypers go before every other layer-4 effect by
-construction, a characteristic-defining P/T shares the 7b clock, and layers
-1, 2 and 7c are not analysed. Read the `SIMPLIFIED` entry in
-`ContinuousEffects.recalculate` (`engine/continuous.gd`) and the ROADMAP's
-"Simplified layers" row before extending this machinery, and declare the
-reads and writes of a new static that reads what another effect writes.
+that declares nothing writes everything of its layer and reads nothing).
+It is still bounded: dependency is declared, not tried, outside the land
+types, the silencers and the text changes; and three orders stand by
+construction because no pair of cards in the pool reaches another answer —
+the land retypers first in layer 4, a characteristic-defining P/T on the
+7b clock, layer 1's copies newest last — each pinned by a test (layer 2
+runs to a fixed point, and 7c's additions commute). Read the `SIMPLIFIED`
+entry in `ContinuousEffects.recalculate` (`engine/continuous.gd`) and the
+ROADMAP's "Simplified layers" row before extending this machinery, and
+declare the reads and writes of a new static that reads what another effect
+writes (a layer-4 writer that decides by a type whom it animates included:
+a census test lists the pool's).
 
 Use these references for the detail rather than duplicating it here:
 

@@ -116,8 +116,15 @@ extends RefCounted
 ## and the client appends them to what it holds (the newest 256 kept). The
 ## field's shape is unchanged, its meaning is not: a 39 seat would read a
 ## short journal as the whole one, so the version moved.
-const VERSION := 40
-const SUBPROTOCOL := "sgmanalink-local-v40"
+## PROTOCOL 41 (the campaign of 2026-12-18): a text change in a seat's view
+## names the card that made it and whether it ends at end of turn
+## (`text_effects`: `source`, `until_eot`); a waiting payment's aside carries
+## a seventh count, the artifact-only colorless; and a person's seat sends
+## its Choose mana by hand switch (`payments_by_hand`), so a payment a card
+## asks for as it resolves holds the pool for that seat as at a local table.
+## A 40 seat's six-count aside is refused, so the version moved.
+const VERSION := 41
+const SUBPROTOCOL := "sgmanalink-local-v41"
 ## THE OPEN TABLE (2026-09-18): a table is hosted with a deck rule — "own"
 ## (everyone brings a deck) or "fixed" (the host's deck is dealt to both).
 const DECK_RULES := ["own", "fixed"]
@@ -138,6 +145,9 @@ const FIELDS := {
 	"discard_special": ["card"],
 	"order": ["play"], "mana": ["card", "index"],
 	"mana_mark": ["card", "on"],
+	# Protocol 41 (campaign 2026-12-18, oduel D2): the seat's `Choose mana
+	# by hand` for the payments a card asks for as it resolves.
+	"payments_by_hand": ["on"],
 	"spend": ["color", "count"],
 	# The 1997 potential draw (RulesOptions.potential_draws): take one.
 	"draw": [],
@@ -393,6 +403,7 @@ static func valid(message: Dictionary) -> bool:
 		"t_ready": return action.value is bool and integer(action.round, 0, SgTournament.MAX_ROUNDS) and integer(action.game, 0, SgTournament.MAX_GAMES)
 		"play", "tap", "discard_special": return short_text(action.card, 16)
 		"mana_mark": return short_text(action.card, 16) and action.on is bool
+		"payments_by_hand": return action.on is bool
 		"attack", "discard":
 			if not action.cards is Array or action.cards.size() > MAX_CARDS:
 				return false

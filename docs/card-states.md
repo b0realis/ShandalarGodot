@@ -252,6 +252,22 @@ card memory and hidden-card history are never sent. This requires matching
 protocol-14 builds on both ends. Reminders are hidden while the target is
 face-down so their text cannot reveal its printed identity.
 
+Since 2026-12-18 (the open-items campaign) each reminder names the card
+that really made the change and says how long it lasts. Until then it was
+named by the kind of change (a land type was always Magical Hack's, a
+color word always Sleight of Mind's) and always said "Lasts until the
+affected object leaves play.". The engine now keeps the source beside each
+change (`MtgGame.text_change_notes`: the resolving spell or ability's
+name, and whether the change ends at end of turn), so Mind Bend's reminder
+is Mind Bend's, and Whim of Volrath's says "Lasts until end of turn." and
+goes at cleanup. The kind-based name is left only where no source is
+known: a change made outside any resolution, or Balduvian Shaman's Circle,
+which one card makes. The text-changing cards of the pool: Magical Hack,
+Sleight of Mind, Quarum Trench Gnomes, Balduvian Shaman (Pack 3), Mind Bend
+(Pack 8) and Whim of Volrath (Pack 9). A LAN seat's reminder says the
+same: since protocol 41 each change in a seat's view carries `source` (""
+when the host may not say) and `until_eot`.
+
 ### 3.7 What is deliberately NOT on a small card
 
 * **The set icon / set letters.** They live on the **enlarged card** in the

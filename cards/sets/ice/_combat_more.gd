@@ -38,9 +38,12 @@ static func configure(c: CardData) -> bool:
 static func _weather_target(i: CardInstance, snow: bool) -> bool:
 	var is_snow := (i.cur_supertypes & Mtg.Supertype.SNOW) != 0
 	return i.is_land() and (not is_snow and (i.cur_supertypes & Mtg.Supertype.BASIC) != 0 if snow else is_snow)
+# CR 613.8a (bug-fix campaign 2026-12-18, hduel-2): the floater says it
+# writes the snow supertype alone and reads nothing, so Melting (which reads
+# "land") does not wait for it: the newer of the two wins (CR 613.7).
 static func _weather(g: MtgGame, s: CardInstance, _pid: int, t: TargetRef, _x: int, snow: bool) -> void:
 	var i := g.find_instance(t.instance_id)
-	g.continuous.add_floating_static(s, StaticAbility.new(_snow_type.bind(i.id, snow), "Snow supertype changed.").changing_types(), ContinuousEffects.Duration.INDEFINITE, -1, false, i.id)
+	g.continuous.add_floating_static(s, StaticAbility.new(_snow_type.bind(i.id, snow), "Snow supertype changed.").changing_types().declaring_dependency([], [&"supertype:snow"]), ContinuousEffects.Duration.INDEFINITE, -1, false, i.id)
 	g.recalculate()
 static func _snow_type(g: MtgGame, _s: CardInstance, id: int, snow: bool) -> void:
 	var i := g.find_instance(id)

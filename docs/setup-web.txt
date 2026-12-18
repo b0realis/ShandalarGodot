@@ -54,6 +54,11 @@ addresses or clearing browser storage.
 On a tablet the game types the mouse for your finger: tap clicks, hold
 and lift right-clicks, drag drags, a swipe scrolls a list; Options >
 Display > Touch controls is Auto / On / Off. The table is landscape.
+Upright table (in a duel: Duel Screen Options; off by default) lays the
+title, Magic Battle and the duel out upright on a phone or tablet held
+upright, in a browser tab and in the installed web app (the Home Screen
+icon) alike: while it is on and one of those screens shows, the page
+asks the browser to follow the way the device is held.
 Getting Started (https://b0realis.github.io/ShandalarGodot/) walks
 through hosting, the Home Screen icon, offline play and saves on a
 tablet, step by step.

@@ -124,6 +124,9 @@ PLAY_GUIDE = "tools/agentic-playgude-mtg.md"
 WORKSPACE = "workspace"
 # What a deck file is called — the suffixes the door reads a deck from.
 DECK_SUFFIXES = (".deck", ".dec", ".dck", ".txt")
+# A Deck Lab report bundle (`--bundle`, `--replay-bundle`, 2026-12-18): the
+# zip, or the folder it was unzipped to.
+BUNDLE_SUFFIXES = (".zip",)
 DEFAULT_TIMEOUT = 900
 DECISION_TIMEOUT = 120
 MANUALS = ("door", "lab", "autodeck", "query", "referee", "convert")
@@ -3292,18 +3295,23 @@ class Server:
         """Is `path` (resolved) the checkout, the workspace or under either?"""
         return any(path == home or home in path.parents for home in (self.root, self.workspace))
 
-    def readable(self, path: Path, typed: str, tool: str, flag: str, folder: bool = True) -> Path:
+    def readable(self, path: Path, typed: str, tool: str, flag: str, folder: bool = True,
+                 suffixes: tuple = DECK_SUFFIXES) -> Path:
         """A deck a tool reads (the bug campaign c12, h5-6): fenced — under
         the checkout or the workspace — and a deck file by its
-        suffix, or (where `folder`) a folder of them. Returns it resolved."""
+        suffix, or (where `folder`) a folder of them. Returns it resolved.
+        `suffixes`: another kind of file read the same way (a report bundle,
+        BUNDLE_SUFFIXES, 2026-12-18)."""
         resolved = path.resolve()
         if not self.within(resolved):
             raise refusal(tool, "path", f"`{flag}` must lie under {self.root} or {self.workspace}: {typed}",
                           flag=flag, path=typed)
         if resolved.is_dir() and folder:
             return resolved
-        if resolved.exists() and (not resolved.is_file() or resolved.suffix.lower() not in DECK_SUFFIXES):
-            raise refusal(tool, "path", f"`{flag}` must be a deck file ({', '.join(DECK_SUFFIXES)}): {typed}",
+        if resolved.exists() and (not resolved.is_file() or resolved.suffix.lower() not in suffixes):
+            kind = "a deck file" if suffixes == DECK_SUFFIXES else \
+                "a report bundle (or the folder one was unzipped to)"
+            raise refusal(tool, "path", f"`{flag}` must be {kind} ({', '.join(suffixes)}): {typed}",
                           flag=flag, path=typed)
         return resolved
 
@@ -3339,7 +3347,7 @@ class Server:
             path = base.with_name(f"{base.name}-{n}")
         return path
 
-    def deck_arg(self, text, tool: str = "deck", flag: str = "deck") -> str:
+    def deck_arg(self, text, tool: str = "deck", flag: str = "deck", suffixes: tuple = DECK_SUFFIXES) -> str:
         """A deck a tool names for the door. As typed when the door will find it
         itself (an absolute path, a path under the checkout or under `decks/`);
         a file or folder in the workspace — where `write_deck` and the AutoDeck
@@ -3347,7 +3355,8 @@ class Server:
         else as typed, so `random` and the door's own words pass through and the
         door's refusal (with what it tried) is the answer. A path is fenced
         (`readable`): one outside the checkout and the workspace, or a file that
-        is not a deck, is refused before the door ever reads it."""
+        is not a deck, is refused before the door ever reads it. `suffixes`:
+        another kind of file named the same way (a report bundle, 2026-12-18)."""
         text = str(text)
         if not text.strip():
             return text
@@ -3360,21 +3369,21 @@ class Server:
             if engine.group(1).lower() != "res":
                 raise refusal(tool, "path", f"`{flag}` must lie under {self.root} or {self.workspace}: {text}",
                               flag=flag, path=text)
-            self.readable(self.root / text[len("res://"):], text, tool, flag)
+            self.readable(self.root / text[len("res://"):], text, tool, flag, suffixes=suffixes)
             return text
         if Path(text).is_absolute():
-            self.readable(Path(text), text, tool, flag)
+            self.readable(Path(text), text, tool, flag, suffixes=suffixes)
             return text
         if ".." in Path(text).parts:
             # Climbing out is refused whether or not something is there.
-            self.readable(self.root / text, text, tool, flag)
+            self.readable(self.root / text, text, tool, flag, suffixes=suffixes)
         for candidate in (self.root / text, self.root / "decks" / text):
             if candidate.exists():
-                self.readable(candidate, text, tool, flag)
+                self.readable(candidate, text, tool, flag, suffixes=suffixes)
                 return text
         mine = self.workspace / text
         if mine.exists():
-            return str(self.readable(mine, text, tool, flag))
+            return str(self.readable(mine, text, tool, flag, suffixes=suffixes))
         return text
 
     def deck_list(self, text, tool: str = "deck", flag: str = "deck") -> str:
@@ -3530,7 +3539,10 @@ class Server:
                        "`run.json` (its `next.argv` is the run that settles what this one left "
                        "open) and `results.json`/`sweep.json` (matchups trimmed to `limit`). "
                        "`dry_run` answers with the plan and plays nothing. Runs are not rated "
-                       "unless `rated` is true.",
+                       "unless `rated` is true. `replay_bundle` plays the game of a report "
+                       "bundle (`record` with `bundle`) again instead, and answers with its "
+                       "`verdict` (REPRODUCED or NOT REPRODUCED), `replay` (the Lab's "
+                       "`replay.json`) and `exit` (0 the same game, 5 another way).",
                        {"deck_a": prop("string", "the deck under test, as typed, under `decks/` "
                                        "or in the workspace (a deck `write_deck` wrote, by its file name)"),
                         "deck_b": prop("string", "the opponent, or `random`"),
@@ -3564,6 +3576,18 @@ class Server:
                         "control_deck_b": prop("string", "the sweep's control pair, deck B"),
                         "record": prop("string", "keep the engine's log of some games: `losses`, `stalls` or `all`"),
                         "record_max": prop("integer", "at most this many recorded games (default 50)"),
+                        "bundle": prop("boolean", "with `record`: a report bundle beside each recorded "
+                                       "game (`records/<name>.zip`: the log, both decks, every setting, "
+                                       "the versions and packs, where the game stood, its MPN record), "
+                                       "to play again with `replay_bundle`; alone it records the stalls"),
+                        "replay_bundle": prop("string", "a report bundle (`records/<name>.zip`, or the "
+                                              "folder it was unzipped to, in the workspace or the "
+                                              "checkout) to play again instead of a run: the answer's "
+                                              "`verdict` is REPRODUCED (the same result and the same "
+                                              "log, exit 0) or NOT REPRODUCED (exit 5), `replay` is the "
+                                              "Lab's `replay.json` (`differences` names what differs "
+                                              "from the machine that made the bundle). Takes only "
+                                              "`out` and `timeout` beside it"),
                         "cards": prop("boolean", "count the cards each seat saw and played: the run "
                                       "also writes `cards.csv` (per card, the deck's win rate in the "
                                       "games where it was in the opening hand, seen, never seen and "
@@ -4270,6 +4294,9 @@ class Server:
     WRITE_SWITCHES = ("--out", "--resume", "--elo-file", "--export-decisions")
     DECK_SWITCHES = ("--deck-a", "--deck-b", "--control-deck-a", "--control-deck-b", "--keep", "--list")
     POOL_SWITCHES = ("--gauntlet", "--matrix", "--field", "--deck-pool")
+    # A report bundle the Lab reads (2026-12-18): fenced as a deck is, and a
+    # bundle — a `.zip` or an unzipped bundle's folder — not a deck file.
+    BUNDLE_SWITCHES = ("--replay-bundle",)
     # `--worker IN OUT [BEAT]` turns the Lab into a fanned-out run's child,
     # which reads IN and writes OUT wherever they are.
     WORKER_SWITCH = "--worker"
@@ -4291,7 +4318,7 @@ class Server:
             if flag == self.WORKER_SWITCH:
                 raise refusal(tool, "option", f"`{flag}` is the Lab's own, for the children of a run it "
                               "fans out; a line cannot start one", flag=flag)
-            if flag not in self.WRITE_SWITCHES + self.DECK_SWITCHES + self.POOL_SWITCHES:
+            if flag not in self.WRITE_SWITCHES + self.DECK_SWITCHES + self.POOL_SWITCHES + self.BUNDLE_SWITCHES:
                 checked.append(arg)
                 index += 1
                 continue
@@ -4309,6 +4336,8 @@ class Server:
                     out = path
             elif flag in self.DECK_SWITCHES:
                 checked.extend([flag, self.deck_arg(value, tool, flag)])
+            elif flag in self.BUNDLE_SWITCHES:
+                checked.extend([flag, self.deck_arg(value, tool, flag, BUNDLE_SUFFIXES)])
             else:
                 checked.extend([flag, self.deck_list(value, tool, flag)])
             index += 1
@@ -4358,14 +4387,36 @@ class Server:
     LAB_FLAGS = ("deck_a", "deck_b", "gauntlet", "matrix", "field", "deck_pool", "group", "games",
                  "seed", "jobs", "procs", "packs", "profile_a", "profile_b", "top", "best_of",
                  "sideboard", "rules", "format", "lives", "mulligan", "sweep", "null",
-                 "control_deck_a", "control_deck_b", "record", "record_max", "cards")
+                 "control_deck_a", "control_deck_b", "record", "record_max", "cards", "bundle")
     LAB_DECKS = ("deck_a", "deck_b", "control_deck_a", "control_deck_b")
     # `deck_pool` is a pool like these (`--deck-pool LIST|DIR`): fenced as
     # one deck, the items of a comma list went through unchecked (2026-11-10).
     LAB_DECK_LISTS = ("gauntlet", "matrix", "field", "deck_pool")
 
+    # What may stand beside `replay_bundle` (2026-12-18): the replay is the
+    # bundle's game, so every other switch would be a second opinion on it.
+    REPLAY_ARGUMENTS = ("replay_bundle", "out", "timeout", "limit")
+
+    def replay_argv(self, args: dict) -> tuple[list[str], Path | None]:
+        """`replay_bundle`: the Lab's `--replay-bundle PATH --out DIR`, the
+        bundle fenced like a deck (`BUNDLE_SWITCHES`), the folder the
+        workspace's."""
+        tool = "lab"
+        extra = sorted(key for key, value in args.items()
+                       if key not in self.REPLAY_ARGUMENTS and value not in (None, False, "", []))
+        if extra:
+            raise refusal(tool, "option", "`replay_bundle` plays the bundle's own game and takes only "
+                          f"`out` and `timeout` beside it, not {', '.join('`%s`' % k for k in extra)}",
+                          flag="replay_bundle")
+        bundle = str(args["replay_bundle"])
+        out = self.writable(args["out"], tool, "out") if args.get("out") else self.default_out("replay")
+        argv, _ = self.fenced_args(["--replay-bundle", bundle], tool)
+        return argv + ["--out", str(out), "--quiet"], out
+
     def lab_argv(self, args: dict) -> tuple[list[str], Path | None]:
         tool = "lab"
+        if args.get("replay_bundle"):
+            return self.replay_argv(args)
         if args.get("argv"):
             argv = self.strings(args["argv"], tool, "argv")
             argv, out = self.fenced_args(argv, tool)
@@ -4416,6 +4467,8 @@ class Server:
             # stderr); an explicit `--progress` beats the off `--quiet` implies.
             argv = argv + ["--progress", "json"]
         done = self.run("lab", argv, timeout=timeout, on_stderr=reporter)
+        if "--replay-bundle" in argv:
+            return self.read_replay(argv, out, done)
         if "--dry-run" in argv:
             return {"plan": self.quote("lab", done, require_json=True), "argv": argv}
         parsed = self.quote("lab", done, ok=(0, 4))
@@ -4428,6 +4481,23 @@ class Server:
             result.update(self.read_run(out, int(args.get("limit") or RESULT_LIMIT)))
         elif isinstance(parsed, dict):
             result["stdout"] = parsed
+        return result
+
+    def read_replay(self, argv: list[str], out: Path | None, done: subprocess.CompletedProcess) -> dict:
+        """A `--replay-bundle` line's answer (2026-12-18): exit 0 the same
+        game, 5 another way — both answers, not errors — with the Lab's
+        `replay.json` from its `--out`. It writes no `run.json`, so it is
+        never read as a run."""
+        self.quote("lab", done, ok=(0, 5))
+        result: dict = {"exit": done.returncode, "argv": argv, "report": done.stdout,
+                        "verdict": "REPRODUCED" if done.returncode == 0 else "NOT REPRODUCED"}
+        if out is not None:
+            result["out"] = self.spoken(out)
+            replay = out / "replay.json"
+            if replay.is_file():
+                result["replay"] = self.read_json(replay, "lab")
+            if out.is_dir():
+                result["files"] = sorted(self.spoken(p) for p in out.iterdir())
         return result
 
     def out_from_output(self, *texts: str) -> Path | None:

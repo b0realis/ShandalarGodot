@@ -17,7 +17,8 @@ func build() -> CardData:
 	return CardData.new("Living Lands", "{3}{G}", Mtg.CardType.ENCHANTMENT) \
 		.static_ability(StaticAbility.new(
 			_awaken, "All Forests are creatures that are still lands.") \
-			.changing_types().part_of(KEY)) \
+			.changing_types().part_of(KEY) \
+			.declaring_dependency([&"type:land", &"subtype:forest"], [&"type:creature"])) \
 		.static_ability(StaticAbility.new(
 			_size, "The Forests it animates have base power and toughness 1/1.") \
 			.setting_base_pt().part_of(KEY)) \

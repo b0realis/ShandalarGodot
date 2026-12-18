@@ -137,6 +137,11 @@ func _ready() -> void:
 	library.custom_minimum_size.x = 230
 	split.add_child(library)
 	library.add_child(_light("Your recordings", 19))
+	_player_filter = OptionButton.new()
+	_player_filter.name = "PlayerFilter"
+	_player_filter.tooltip_text = "Everyone's games, or one player's."
+	_player_filter.item_selected.connect(func(at: int) -> void: show_player(String(_player_filter.get_item_metadata(at))))
+	library.add_child(_player_filter)
 	_games = ItemList.new()
 	_games.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_games.custom_minimum_size.x = 230
@@ -212,7 +217,9 @@ func open_newest() -> bool:
 			_games.select(row)
 			_games.ensure_current_is_visible()
 			return true
-	_open_file.grab_focus()
+	# A question asked meanwhile ([method ask_repair]) keeps the ring.
+	if UiChrome.open_popup(self) == null:
+		_open_file.grab_focus()
 	return false
 
 func _fit() -> void:
@@ -231,6 +238,7 @@ func _button(text: String, action: Callable) -> Button:
 func refresh() -> void:
 	_paths = MpnArchive.files(archive_directory)
 	_bundles = MpnArchive.bundles(archive_directory)
+	_filter_by_player()
 	_games.clear()
 	_rows.clear()
 	for entry in MpnMatch.group(_paths):
@@ -247,7 +255,7 @@ func refresh() -> void:
 	if _rows.is_empty():
 		_games.add_item("No games recorded yet")
 		_games.set_item_disabled(0, true)
-	_delete_all.disabled = _rows.is_empty()
+	_delete_all.disabled = _rows.is_empty() or player_filter != ""
 	_light_current_row()
 
 func _add_row(row: Dictionary, words: String) -> void:
@@ -533,12 +541,17 @@ func _focus_after_delete() -> void:
 ## A recording, or a match file ([method open_bundle]), opened on the
 ## player; true when it could be read. A recording opened from here on is
 ## a game of its own until [method _show_match] says otherwise.
-func open_record(path: String) -> bool:
+## [param read]: what Open MPN…'s check already read of the file ([method
+## MpnFiles.examine]) — opened as it is, so a large file is not read and
+## parsed again on this frame (the bug-fix campaign 2026-12-18: 2.1 s for
+## a 17.8 MB record); empty, the file is read here.
+func open_record(path: String, read: Dictionary = {}) -> bool:
 	if MpnMatch.is_bundle(path) or path.get_extension().to_lower() == "zip":
-		return open_bundle(path)
-	var parsed := MpnArchive.read(path)
+		return open_bundle(path, read)
+	var parsed := read if read.has("records") else MpnArchive.read(path)
 	if String(parsed.get("error", "")) != "":
 		_notice.text = String(parsed.error)
+		ask_repair(path)
 		return false
 	_match = {}
 	_whole_match = false
@@ -547,6 +560,46 @@ func open_record(path: String) -> bool:
 	_embedded.open_document(document, path, 0, {"checkpoints": _checkpoints, "names": _names})
 	_embedded.take_ring()
 	return true
+
+## A RECORDING CUT OFF (campaign 2026-12-18, builder-067; the owner: "do:
+## … a repair tool for a recording cut off by a crash"). One of the list's
+## own recordings that does not open only because its last line is
+## unfinished — the game stopped while writing it — is said as such, and
+## Repair is asked, Cancel first, as Delete asks ([method
+## MpnArchive.repair]: every whole line kept, the end marked, the cut file
+## kept beside it). A recording damaged elsewhere, and a file opened from
+## elsewhere, keep the reader's own words. The question, or null.
+func ask_repair(path: String) -> Control:
+	if not _paths.has(path) or not is_inside_tree():
+		return null
+	var told := MpnArchive.diagnose(path)
+	if String(told.get("error", "")) != "":
+		return null
+	_notice.text = "This recording was cut off in the middle of its last line, as when the game stops while writing it."
+	_embedded.stop()
+	return UiChrome.action_popup(self, "Repair this recording?",
+		"%s ends in the middle of a line, as when the game stops while writing it. Repair keeps its %d whole events, marks where it was cut off and keeps the cut file beside it."
+			% [_row_words(path), int(told.kept_events)], [
+		{"label": "Cancel", "name": "Cancel", "cancel": true},
+		{"label": "Repair", "name": "Repair", "callable": repair_recording.bind(path)}])
+
+
+## REPAIR, asked ([method ask_repair]): the recording at [param path]
+## repaired in its place, then opened there and its row lit.
+func repair_recording(path: String) -> bool:
+	var done := MpnArchive.repair(path, _folder())
+	if String(done.error) != "":
+		_notice.text = "The recording could not be repaired. " + String(done.error)
+		return false
+	refresh()
+	var row := _row_of(path)
+	if row >= 0:
+		_choose_game(row)
+	else:
+		open_record(path)
+	_notice.text = "The recording was repaired: its %d whole events were kept and the unfinished last line was left out. The cut file is kept beside it." % int(done.kept_events)
+	return true
+
 
 func _open_document(parsed: Dictionary, path: String) -> void:
 	close_move_list()
@@ -569,8 +622,9 @@ func _open_document(parsed: Dictionary, path: String) -> void:
 ## file it is ([method MpnMatch.read_bundle]; nothing of it is written
 ## anywhere), its games on the player as a match, the first shown. A file
 ## that is not one is said on the notice, and the game shown stays.
-func open_bundle(path: String) -> bool:
-	var read := MpnMatch.read_bundle(path)
+## [param given]: the match file as Open MPN…'s check already read it.
+func open_bundle(path: String, given: Dictionary = {}) -> bool:
+	var read := given if given.has("games") else MpnMatch.read_bundle(path)
 	if String(read["error"]) != "":
 		_notice.text = String(read["error"])
 		return false
@@ -839,9 +893,11 @@ func _open_picker() -> void:
 	_embedded.stop()
 	# The list read again first: a file brought in on the web is a copy in
 	# the folder, listed and lit like the others.
-	MpnFiles.choose(self, func(path: String) -> bool:
+	# What the check read is opened, never read again ([method open_record]).
+	var opened := func(path: String, read: Dictionary) -> bool:
 		refresh()
-		return open_record(path))
+		return open_record(path, read)
+	MpnFiles.choose(self, opened, true)
 
 ## Export… a recording; Export match… the match chosen as one file — a
 ## match file chosen is saved as it is.
@@ -1044,3 +1100,48 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
 		close_move_list()
 		get_viewport().set_input_as_handled()
+
+
+# --- campaign 2026-12-18 (oprof): one player's games ---
+## THE PLAYERS' FILTER at the head of the list: "Everyone", or one player
+## ([PlayerProfiles]) — then only the recordings on that player's list of
+## games ([method DuelRecordBook.game_names]) are listed, and no match file.
+## Hidden while there is no player. Delete all waits for "Everyone" (it
+## removes every recording, not only those shown).
+var player_filter := ""
+var _player_filter: OptionButton
+const EVERYONE := "Everyone"
+
+
+## Show only the games of player [param id] ("" everyone), [param path]
+## opened when it is one of them, else the newest.
+func show_player(id: String, path := "") -> void:
+	player_filter = id if not PlayerProfiles.by_id(id).is_empty() else ""
+	refresh()
+	var row := _row_of(path) if path != "" else -1
+	if row >= 0:
+		_choose_game(row)
+	elif not _paths.has(current_path):
+		open_newest()
+
+
+func _filter_by_player() -> void:
+	if _player_filter == null: return
+	if PlayerProfiles.by_id(player_filter).is_empty(): player_filter = ""
+	_player_filter.clear()
+	_player_filter.add_item(EVERYONE)
+	_player_filter.set_item_metadata(0, "")
+	for player in PlayerProfiles.all():
+		_player_filter.add_icon_item(ProfileEmblem.icon(String(player["emblem"])), String(player["name"]))
+		_player_filter.set_item_metadata(_player_filter.item_count - 1, String(player["id"]))
+		if String(player["id"]) == player_filter: _player_filter.select(_player_filter.item_count - 1)
+	if player_filter == "": _player_filter.select(0)
+	_player_filter.visible = _player_filter.item_count > 1
+	if player_filter == "": return
+	var mine := DuelRecordBook.game_names(player_filter)
+	var kept: Array[String] = []
+	for path in _paths:
+		if mine.has(path.get_file()): kept.append(path)
+	_paths = kept
+	_bundles = [] as Array[String]
+# --- end campaign 2026-12-18 (oprof) ---

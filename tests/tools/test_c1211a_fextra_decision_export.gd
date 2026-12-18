@@ -102,10 +102,12 @@ func test_a_game_plays_the_same_with_the_records_as_without() -> void:
 
 func test_off_it_is_never_built() -> void:
 	var source := FileAccess.get_file_as_string("res://DeckLab/simulate.gd")
-	assert_true(source.contains("var finished := AiPlayer.play_out(game, ai0, ai1) if exporter == null"),
+	# Re-pinned 2026-12-18: the report bundle's capture (`--bundle`) took
+	# its own branch before these, and the exporter stays out of it.
+	assert_true(source.contains("finished = AiPlayer.play_out(game, ai0, ai1) if exporter == null"),
 		"the plain loop is the plain loop")
-	assert_true(source.contains("if String(_duel_opts.get(\"export_dir\", \"\")) != \"\" and not context.is_empty():\n\t\texporter = DecisionExport.new("),
-		"an exporter only where a folder was given")
+	assert_true(source.contains("if String(_duel_opts.get(\"export_dir\", \"\")) != \"\" and not context.is_empty() \\\n\t\t\tand not capturing:\n\t\texporter = DecisionExport.new("),
+		"an exporter only where a folder was given, never in a bundle's capture")
 
 
 # ----------------------------------------------------------- the file --

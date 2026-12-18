@@ -255,7 +255,12 @@ static func text_effects(value: Variant) -> bool:
 		if not effect is Dictionary or not effect.get("kind") is String:
 			return false
 		var circle: bool = effect.kind == "circle_color"
-		if not SgProtocol.exact(effect, ["kind", "to"] if circle else ["kind", "from", "to"]):
+		# Protocol 41 (campaign 2026-12-18, oduel D1): who made the change
+		# ("" when the host may not say) and whether it ends at end of turn.
+		if not SgProtocol.exact(effect, (["kind", "to"] if circle else ["kind", "from", "to"])
+				+ ["source", "until_eot"]):
+			return false
+		if not effect.until_eot is bool or not (literal_empty(effect.source) or card_name(effect.source)):
 			return false
 		if effect.kind == "land_type":
 			if not effect.from is String or not effect.to is String \
@@ -720,11 +725,14 @@ static func presentation(value: Variant) -> bool:
 			or not SgProtocol.short_text(target.token, 16) or not target_reference(target.ref): return false
 	if not value.draft is Dictionary: return false
 	# Protocol 34: the mana a cast paid by hand holds aside, six counts
-	# (SgDuelActions.ASIDE_ORDER), only while it holds any for this seat.
+	# (SgDuelActions.ASIDE_ORDER), only while it holds any for this seat;
+	# since protocol 41 a seventh, the colorless that is artifact mana
+	# (never more than the colorless). A six-count aside is refused.
 	var draft_keys := ["card", "kind", "index", "x", "mode", "reachable"]
 	if value.draft.has("aside"):
 		draft_keys.append("aside")
-		if not numbers(value.draft.aside, 6) or value.draft.aside.size() != 6: return false
+		if not numbers(value.draft.aside, 7) or value.draft.aside.size() != 7 \
+				or int(value.draft.aside[6]) > int(value.draft.aside[5]): return false
 	if not value.draft.is_empty() and (not SgProtocol.exact(value.draft, draft_keys) \
 		or not value.draft.reachable is bool \
 		or not SgProtocol.short_text(value.draft.card, 16) or value.draft.kind not in ["spell", "ability", "mana"] \
