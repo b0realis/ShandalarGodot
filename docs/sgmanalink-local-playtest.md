@@ -31,7 +31,7 @@ The offline AI-versus-AI demo by itself does not test LAN networking.
 ## Two computers on the same network
 
 Use matching **0.50.37 development builds** (2026-10-27: matching builds of
-the same version, protocol 30; 0.70.0 uses protocol 31, later builds 32, 0.70.18 as folded on 2026-11-30 33, 0.70.27 34, 0.70.32 36, builds since 2026-12-11 37, builds since 2026-12-15 38, builds since the follow-up round of that day 39, and 0.70.33 40) and enabled packs on both computers. The older
+the same version, protocol 30; 0.70.0 uses protocol 31, later builds 32, 0.70.18 as folded on 2026-11-30 33, 0.70.27 34, 0.70.32 36, builds since 2026-12-11 37, builds since 2026-12-15 38, builds since the follow-up round of that day 39, 0.70.33 40, and 0.80.0 41) and enabled packs on both computers. The older
 0.20.0 release does not contain this LAN milestone.
 
 1. Open the main-menu globe on both computers. In **Identity**, enter a name

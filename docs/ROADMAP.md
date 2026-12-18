@@ -24247,6 +24247,10 @@ The owner, in the same words as the campaign above: "#then at the end one bug fi
 - **Left.** The web manifest stays landscape: the installed app follows the device only through the page's request, which a browser may refuse. (Past Games reading the chosen file once more on the screen's frame after Open MPN… had checked it was mended the same day: `MpnFiles` keeps what the check read and `PastGamesScreen.open_record` / `open_bundle` take it — the opening frame of a 2.4 MB record 106–123 ms → 16 ms; `tests/ui/test_c1218o_frec_open_read_once.gd`.)
 - **Revisions.** LAN protocol 41; `SgCompatibility.RULES_REVISION` "sgmanalink-open-items-campaign-2026-12-18"; saves v9; no settings revision.
 
+## 2026-12-18 — Version 0.80.0
+
+Version 0.80.0 (Android version code 80000), on the owner's "At the end we will bump the version to 0.80.0": the open-items campaign of 2026-12-18 (the layer system's leftovers and four card fixes, the text-change reminder, the pool held in every payment made by hand, the out-of-play words by rules preset, the next draws as cards, the upright table for the title, Magic Battle, its matches and the duel, Pack 10 AI, the strict MPN validator and the repair of a cut recording, player profiles and their records, the Deck Lab's report bundle) and the bug campaign over it. Its notes are `docs/releases/0.80.0.md`; LAN protocol 41, so both players need 0.80.0; saves v9; no settings revision. The public MPN repository has the strict validator beside its reference reader (MPN 0.2, revised 18 December 2026). The Feature Ledger's rows name the commit each change came in.
+
 ## THE CARD CENSUS (2026-12-15) — `--cards`: which cards the won games had
 
 The Lab said a deck won 54.5% and could not say with which cards. `--cards`

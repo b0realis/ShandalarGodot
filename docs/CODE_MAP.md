@@ -511,6 +511,10 @@ Version 0.70.11, Android version code 70011; `docs/releases/0.70.11.md`,
   `DuelScreen._drop_departed_mana_marks`. Tests:
   `tests/**/test_c1127k_lanmark_*.gd`.
 
+## 0.80.0 (2026-12-18) — player profiles, the upright table, the layer system's leftovers, the strict MPN validator and repair, Pack 10 AI, the Deck Lab's report bundle
+
+Version 0.80.0, Android version code 80000; `docs/releases/0.80.0.md`. Its code is the section below (the open-items campaign and its bug campaign, 2026-12-18). LAN protocol 41; `SgCompatibility.RULES_REVISION` "sgmanalink-open-items-campaign-2026-12-18"; saves v9; no settings revision.
+
 ## The open-items campaign (2026-12-18) — the layer system's leftovers, the text-change reminder, the pool held in a resolution's payment, the out-of-play words, the next draws as cards, the upright table, Pack 10 AI, the strict MPN validator and repair, player profiles and records, the Deck Lab's report bundle
 
 The owner's "Ok do: …" over ten open items of the Feature Ledger; eight builders side by side, merged; the ROADMAP entry "2026-12-18 — The open-items campaign". The bug campaign over it is the last bullet group (the ROADMAP entry "2026-12-18 — The bug campaign over the open-items campaign"). Revisions: LAN protocol 41 (`SgProtocol`); `SgCompatibility.RULES_REVISION` "sgmanalink-open-items-campaign-2026-12-18"; saves v9; no settings revision — the new keys `upright_table`, `hand_stack_pos_upright`, `opp_hand_stack_pos_upright`, `combat_window_pos_upright` and `duel_log_pos_upright` are read with their defaults.
