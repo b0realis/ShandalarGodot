@@ -5,9 +5,9 @@ extends GutTest
 ## lasts while the finger rests; the phase being played stands at the bar's
 ## left end and a tap lays the whole Phase Bar flat over the bar, its icons
 ## a finger large, a run to one of them putting it away; the mini-menus'
-## rows grow for a finger upright and go back sideways; the fan takes a
-## second row past eight cards at 125% and past six at 150%, and the table
-## makes room for it.
+## rows grow for a finger upright and go back sideways; past eight cards at
+## 125% and past six at 150% the fan is one sliding row (campaign
+## 2026-12-18, hfan: it took a second row before), and the table holds it.
 
 const Fixture := preload("res://tests/support/c1218o_oport_fixture.gd")
 
@@ -145,7 +145,7 @@ func test_the_mini_menus_rows_grow_for_a_finger_upright_only() -> void:
 	assert_false(s._card_menu.has_theme_constant_override("v_separation"), "sideways: the menu as it was")
 
 
-func test_the_fan_takes_a_second_row_past_eight_at_125_and_past_six_at_150() -> void:
+func test_the_fan_slides_in_one_row_past_eight_at_125_and_past_six_at_150() -> void:
 	for case in [[Vector2i(720, 1280), 8], [Vector2i(720, 1560), 6]]:
 		var size: Vector2i = case[0]
 		var one_row: int = case[1]
@@ -156,12 +156,13 @@ func test_the_fan_takes_a_second_row_past_eight_at_125_and_past_six_at_150() -> 
 		await fx.open(p)
 		var fan := fx.screen._hand_rows[1] as FanHand
 		assert_eq(FanHand.row_capacity(fan.size.x), one_row, "%s: one row holds %d" % [size, one_row])
-		assert_eq(fan.custom_minimum_size.y, FanHand.ONE_ROW_HEIGHT + FanHand.BACK_ROW_RISE,
-			"%s: %d cards take a second row" % [size, one_row + 1])
+		assert_true(fan.sliding(), "%s: %d cards slide in one row (hfan)" % [size, one_row + 1])
+		assert_eq(fan.custom_minimum_size.y, FanHand.ONE_ROW_HEIGHT,
+			"%s: %d cards keep one row's height" % [size, one_row + 1])
 		await wait_process_frames(2)
 		assert_eq(fx.faults().size(), 0, "%s: %s" % [size, "; ".join(fx.faults())])
 		assert_true(Fixture.drawn(fan).end.y <= Fixture.drawn(fx.screen._situation_bar).position.y + 0.5,
-			"%s: the two rows above the bar" % size)
+			"%s: the row above the bar" % size)
 		fx.screen.queue_free()
 		fx.stage.queue_free()
 		await wait_process_frames(2)

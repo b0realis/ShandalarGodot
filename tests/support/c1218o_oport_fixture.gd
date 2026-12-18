@@ -55,6 +55,10 @@ func restore() -> void:
 			Settings.clear_value(key)
 		else:
 			Settings.set_value(key, _saved[key])
+	# A duel that leaves lets the canvas go after UprightMode.RELEASE_WAIT
+	# (2026-12-18, hfan): wait that out here, so the release lands in this
+	# test and never resets the canvas of the next file's test.
+	await test.get_tree().create_timer(UprightMode.RELEASE_WAIT + 0.05).timeout
 	var window := test.get_window()
 	window.size = _window_size
 	window.content_scale_size = UprightMode.LANDSCAPE

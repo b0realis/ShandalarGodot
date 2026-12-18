@@ -24251,6 +24251,15 @@ The owner, in the same words as the campaign above: "#then at the end one bug fi
 
 Version 0.80.0 (Android version code 80000), on the owner's "At the end we will bump the version to 0.80.0": the open-items campaign of 2026-12-18 (the layer system's leftovers and four card fixes, the text-change reminder, the pool held in every payment made by hand, the out-of-play words by rules preset, the next draws as cards, the upright table for the title, Magic Battle, its matches and the duel, Pack 10 AI, the strict MPN validator and the repair of a cut recording, player profiles and their records, the Deck Lab's report bundle) and the bug campaign over it. Its notes are `docs/releases/0.80.0.md`; LAN protocol 41, so both players need 0.80.0; saves v9; no settings revision. The public MPN repository has the strict validator beside its reference reader (MPN 0.2, revised 18 December 2026). The Feature Ledger's rows name the commit each change came in.
 
+## 2026-12-18 — A big hand slides (0.80.0)
+
+The owner, on the upright table's pictures: "What if there are many more cards in hand? Maybe left and right arrows to cycle?" Shown real-size pictures of a hand of 12, 20 and 30 cards — today's squeeze, pages that stop at the ends, one sliding row, pages that go round — the owner picked "B one sliding row", the hand window's arrows keeping their 1997 meaning ("Keep them different"), and then "This implement this also for fan hold in normal Layout" as "A Duel Screen Options choice".
+
+- **The sliding row** (`FanHand`, game/duel/fan_hand.gd). Once a hand no longer fits one legible row (`MIN_SPACING` 56; eight cards at 125%, six at 150%, fourteen sideways) the fan stays one row at that spacing: a drag of more than 8 units slides it and cancels the card's press (a shorter press is still a tap), the wheel and the pad's right stick move it a card a notch, and the ‹ › tabs at its ends (`SlideTab`) glide most of a row, dim at the end and glow yellow while a card you can play now lies that way (`SlideEnds`); a slim bar under it says where the view is. A draw brings the newest card back whole; a played card leaves the view where it is. A hand that fits one row is as it was.
+- **Where.** Always on the upright table (`UprightTable` turns it on and off with the table); sideways by Duel Screen Options' new choice "Big hand:" — "Two rows", the default and the game as it was, or "Sliding row" (`duel_big_hand`; it shares the Try out menu's row, so the window still fits at UI scale 150%). Screen-only: a hotseat and a LAN seat slide as a local seat does, and nothing goes on the wire.
+- **Left.** The D-pad does not hop onto the tabs (the pad layer does not look inside the fan); the right stick slides the row and the pointer presses a tab.
+- **Tests.** `tests/ui/test_c1218h_hfan_sliding_row.gd`, `tests/ui/test_c1218h_hfan_lan_seat.gd`; `tests/ui/test_c1218o_oport_reading.gd` now expects the upright fan's one sliding row where it pinned a second row.
+
 ## THE CARD CENSUS (2026-12-15) — `--cards`: which cards the won games had
 
 The Lab said a deck won 54.5% and could not say with which cards. `--cards`

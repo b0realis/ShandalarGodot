@@ -3542,8 +3542,10 @@ game is exactly as it was, positions and pictures pinned.
   duel screen's own pieces, no copies, and gives every one back when the
   screen turns sideways): the opponent's strip with the six option buttons
   three to a row; the two territories, the seam free for the Combat
-  window; your hand, the fan above the bar (a second row past eight cards
-  at 125%, past six at 150%) or the 1997 hand window with rows 34 units
+  window; your hand, the fan above the bar (since 2026-12-18, the owner's
+  pick "B one sliding row": past eight cards at 125%, past six at 150%, one
+  row that slides under a finger, the wheel or the ‹ › tabs at its ends,
+  which glow when a playable card lies that way) or the 1997 hand window with rows 34 units
   apart; the Situation Bar across the width with the phase being played at
   its left end — a tap lays the whole Phase Bar, or the Combat Bar, flat
   over it — and a large Done, Cancel and Skip at its right end (Done 84 x

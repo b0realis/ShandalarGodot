@@ -558,6 +558,8 @@ The owner's "Ok do: …" over ten open items of the Feature Ledger; eight builde
   - Records and tools (hrec-2 … hrec-6). `DeckLab/lab_bundle.gd`: `Watch._record` stops two events short of MPN's 100,000; `_read_folder` refuses a member that is a link or not a regular file; `mpn_headers(game, match_key, game_number, format, match_started := "")`. `DeckLab/simulate.gd`: `bundle_match_key` (the match's `Match`, shared by its duels and their replays), `_capture["match_started"]`, `bundle_deck_error` (a deck refusal by line number, never the line's text). `engine/records/mpn_validator.gd`: `_header` bounds a key at 128 characters, an MPN/0.1 record at 8,192 public objects, `_stack` keeps its handles in a Dictionary, `_combat_now(ctx, number, removed := null)` over `combat_named` (no quadratic crafted file). `game/records/mpn_files.gd`: `check_later`, `import_later`, `check_size`, `bytes_refusal`, `QUICK_BYTES` (256 KiB), `CHECKING` ("Checking the file…"), `CHECK_GROUP`, `_keep_record`, `_import_bundle`, `_settle_bundle` (a large file read and checked on a worker thread behind a note with Cancel). `tools/mpn_check.gd`: `HELP` names the reader's limits. Tests: `tests/tools/test_c1218o_frec_bundle.gd`, `tests/tools/test_c1218o_frec_bundle_match.gd`, `tests/ui/test_c1218o_frec_open_mpn.gd`, `tests/unit/test_c1218o_frec_limits.gd`, `tests/unit/test_c1218o_frec_crafted.gd`; `tests/unit/test_c1218o_ompn_validator.gd` updated.
   - Pack 10 AI (hai, hunted and fixed after its merge): `FormationReads.gang_dead` / `safe_gang` count a gaze and flanking (`_division_victim`); `OutletPicks._stack_doom` skips a body whose regeneration is in reach, and `_save_option` (first) saves a creature their burn on the stack would kill with one counter paid by the cheapest artifact, never Extruder itself. Tests: `tests/ai/test_c1218o_hai_formation_gaze.gd`, `tests/ai/test_c1218o_hai_extruder_burn.gd`.
 
+- **A big hand slides** (after the bug campaign, the owner's pick "B one sliding row"; ROADMAP "2026-12-18 — A big hand slides"). `game/duel/fan_hand.gd` `FanHand`: the sliding row past one legible row (drag past 8 units, the wheel, the pad's right stick, inner classes `SlideTab` — the ‹ › tabs, their glow for a playable card — and `SlideEnds`; the bar; the newest card brought back on a draw); `game/duel/upright_table.gd` turns it on with the table; `game/duel/duel_screen_options.gd` the "Big hand:" choice (`duel_big_hand`, Two rows by default), on the Try out menu's row. Tests: `tests/ui/test_c1218h_hfan_sliding_row.gd`, `tests/ui/test_c1218h_hfan_lan_seat.gd`.
+
 ## 0.70.33 (2026-12-18) — the AI, duel-screen and whole-game campaigns and the game records since 0.70.32
 
 Version 0.70.33, Android version code 70033; `docs/releases/0.70.33.md`. Its code is the nine sections below, from a LAN host's computer on its own thread (2026-12-16) back to the AI campaign (2026-12-11), and the game records of 2026-12-17 in "Public game history — MPN prototype". LAN protocol 40.
@@ -17150,7 +17152,11 @@ shandalar/
 │                              is an ALIAS of MiniCard.SIZE, never a size
 │                              of its own (it carried 96x120 until the
 │                              fortieth pass); when a row will not fit the
-│                              COUNT gives — a second row BEHIND the first.
+│                              COUNT gives — a second row BEHIND the first,
+│                              or (2026-12-18) the sliding row: always on the
+│                              upright table, sideways by Big hand: Sliding
+│                              row (`duel_big_hand`); inner classes SlideEnds,
+│                              SlideTab (the ‹ › tabs, their glow).
 │
 ├── addons/gut/              Vendored GUT 9.6.1 test framework (unmodified)
 └── docs/

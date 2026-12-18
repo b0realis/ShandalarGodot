@@ -46,6 +46,11 @@ extends RefCounted
 ##    once, after a short pause, or after the 1997 game's own half second
 ##    ([member CardPreview.hover_pause_ms], campaign 2026-12-15).
 ##
+## AND `Big hand:` (campaign 2026-12-18, hfan) — [constant FanHand.BIG_HAND_KEY]:
+## `Two rows` (the game as it was) / `Sliding row` — on the `Try out menu`
+## row: with the fan of cards, a hand past one row slides (upright it always
+## does, [FanHand]).
+##
 ## AND TWO MORE, OF THREE WAYS EACH (campaign 2026-12-15), under `Shown on
 ## the table:` — both off unless chosen, their keys and words kept by the
 ## windows they switch:
@@ -329,9 +334,22 @@ static func window(on_door: Callable = Callable()) -> OriginalDialog:
 	attack_row.add_child(KeyCapture.create(ATTACK_ALL_ACTION))
 	box.add_child(attack_row)
 
-	# 2026-12-15b: the Territory menu's `Try out` line, off unless ticked.
-	box.add_child(_check(TRY_OUT_LABEL, try_out_menu(), set_try_out_menu, TRY_OUT_TIP,
+	# 2026-12-15b: the Territory menu's `Try out` line, off unless ticked —
+	# and beside it (campaign 2026-12-18, hfan) `Big hand:`, the fan's way
+	# with a hand past one row ([constant FanHand.BIG_HAND_KEY]): `Two rows`,
+	# the game as it was, or `Sliding row`. One row for the two, so the
+	# window keeps its height and fits a 150% scale on 800 rows.
+	var try_row := HBoxContainer.new()
+	try_row.add_theme_constant_override("separation", 10)
+	try_row.add_child(_check(TRY_OUT_LABEL, try_out_menu(), set_try_out_menu, TRY_OUT_TIP,
 		"TryOutMenu"))
+	var try_gap := Control.new()
+	try_gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	try_gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	try_row.add_child(try_gap)
+	try_row.add_child(_choice_row(FanHand.BIG_HAND_LABEL, FanHand.BIG_HAND_WORDS, FanHand.big_hand(),
+		func(index: int) -> void: FanHand.set_big_hand(index), FanHand.BIG_HAND_TIP, "BigHand"))
+	box.add_child(try_row)
 	dialog.size.y += TRY_OUT_ROWS
 	dialog.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_KEEP_SIZE)
 
