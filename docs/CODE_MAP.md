@@ -511,6 +511,10 @@ Version 0.70.11, Android version code 70011; `docs/releases/0.70.11.md`,
   `DuelScreen._drop_departed_mana_marks`. Tests:
   `tests/**/test_c1127k_lanmark_*.gd`.
 
+## 0.70.33 (2026-12-18) — the AI, duel-screen and whole-game campaigns and the game records since 0.70.32
+
+Version 0.70.33, Android version code 70033; `docs/releases/0.70.33.md`. Its code is the nine sections below, from a LAN host's computer on its own thread (2026-12-16) back to the AI campaign (2026-12-11), and the game records of 2026-12-17 in "Public game history — MPN prototype". LAN protocol 40.
+
 ## A LAN host's computer on its own thread; the bar names the X's colors (2026-12-16)
 
 The owner's "implement it" on two items the smoothness campaign left; the ROADMAP entry "2026-12-16 — A LAN host's computer thinks on its own thread; the bar names the X's colors". No protocol change (LAN 40), no `RULES_REVISION` change.

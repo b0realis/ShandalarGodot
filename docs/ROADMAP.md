@@ -24195,6 +24195,10 @@ The owner, on the MPN findings (where MPN stands, are the combat details right):
 - **A Help page for Past Games** (the owner, after the push: "Yes do it"). The Help had no page on the game records. "Past Games — watching a duel again", in a chapter of its own (Game records) before the abilities, says where Past Games is, what a recording keeps, the list and the table, every playback button and key, the cues, the speeds and By event, the log's key as bound now, Watch duel, the move list's marks, a whole match, Export, Open, Delete, what is kept and what is never recorded. "Past Games" and "game records" anywhere in the Help lead to it. Every button, key and speed it names is read off the screens in `tests/ui/test_c1217h_past_games_help.gd`.
 - **Revisions.** None: LAN protocol 40, `RULES_REVISION` unchanged, saves v9, the record format still `MPN/0.2`; the MPN repository gets the revised specification, move-list rules and examples.
 
+## 2026-12-18 — Version 0.70.33
+
+Version 0.70.33 (Android version code 70033), on the owner's "Bump v.": the AI campaign of 2026-12-11, GitHub issue #30, the CI runner's move to Ubuntu 26.04, the duel-screen campaign of 2026-12-15 with its follow-up round, third pass and fourth pass, the bug, robustness and smoothness campaigns of 2026-12-16, a LAN host's computer on its own thread, and the game records and Past Games of 2026-12-17 with their Help page. Its notes are `docs/releases/0.70.33.md`; LAN protocol 40, so both players need 0.70.33. No settings revision. The Feature Ledger's rows name the commit each change came in.
+
 ## THE CARD CENSUS (2026-12-15) — `--cards`: which cards the won games had
 
 The Lab said a deck won 54.5% and could not say with which cards. `--cards`
