@@ -408,6 +408,7 @@ func test_without_the_gaze_the_pump_is_the_whole_answer() -> void:
 		before_each()
 		var profile := _on() if on else _off()
 		profile.reads_gaze = false
+		profile.counts_the_gaze = false   # the pre-switch pilot (2026-12-19, duel-121)
 		var ai := _ai(profile)
 		var bas := put_battlefield(0, "Thicket Basilisk")
 		var shade := put_battlefield(1, "Frozen Shade")

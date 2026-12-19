@@ -435,7 +435,7 @@ Donate does not price it (the
 Tricks deck holds no such permanent, so Donate was never cast there); many Temporal Aperture
 reveals go unplayed (lands after the land drop, modal and X cards the
 free-row reader refuses); Rain of Filth and Bubbling Muck are never cast;
-Repopulate is only cycled; at every difficulty, with or without Defensive Formation's own reading, a two-blocker gang on a gazing attacker (Thicket Basilisk, Cockatrice) is priced as losing one body at most, so two Grizzly Bears may block a Basilisk and both die (found 2026-12-18, hai-5; a fix changes the base pilot and needs its own switch and measurement); the sacrifice outlets share one picker since 2026-12-18 (`picks_outlet_fodder`), built and measured a wash, so it ships off; Multani's Presence is not weighed by the counter
+Repopulate is only cycled; ~~at every difficulty, with or without Defensive Formation's own reading, a two-blocker gang on a gazing attacker (Thicket Basilisk, Cockatrice) is priced as losing one body at most~~ (read since 2026-12-19, `counts_the_gaze`, every difficulty); the sacrifice outlets share one picker since 2026-12-18 (`picks_outlet_fodder`), built and measured a wash, so it ships off; Multani's Presence is not weighed by the counter
 planners; Scent of Brine and Brine Seer use the generic counter reader;
 Scent of Ivy and Ivy Seer are not combat pumps; Memory Jar is cracked only
 with an almost empty hand and three spare mana; Gamble's tutor is the

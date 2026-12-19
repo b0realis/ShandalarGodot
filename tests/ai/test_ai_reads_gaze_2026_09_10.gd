@@ -43,6 +43,7 @@ func _on() -> AiProfile:
 func _off() -> AiProfile:
 	var profile := AiProfile.wizard()
 	profile.reads_gaze = false
+	profile.counts_the_gaze = false   # the pre-switch pilot (2026-12-19, duel-121)
 	return profile
 
 

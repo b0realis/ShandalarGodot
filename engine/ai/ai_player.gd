@@ -3098,6 +3098,7 @@ const URZA_ENGINES := preload("res://engine/ai/urza_engines.gd")
 const URZA_TACTICS := preload("res://engine/ai/urza_tactics.gd")   # fopp (counts_their_mana): rows_mana
 const OUTLET_PICKS := preload("res://engine/ai/outlet_picks.gd")   # campaign 2026-12-18 (picks_outlet_fodder, feeds_extruders)
 const FORMATION_READS := preload("res://engine/ai/formation_reads.gd")   # campaign 2026-12-18 (reads_formations, reads_their_formations)
+const GAZE_READS := preload("res://engine/ai/gaze_reads.gd")   # campaign 2026-12-19, hgaze (counts_the_gaze)
 
 
 ## Activate the best-scoring ability that clears the bar for [param moment],
@@ -9058,6 +9059,22 @@ func _dies_to(game: MtgGame, victim: CardInstance, hitter: CardInstance,
 	# are exactly the right ones and are simply shared.
 	if profile.reads_gaze and _gaze_kills(game, hitter, victim):
 		return not _shieldable(game, victim)
+	# ...AND ITS KIN (campaign 2026-12-19, hgaze, [member
+	# AiProfile.counts_the_gaze]; gaze_reads.gd): the gaze wherever the
+	# switch is on, a Venom or an Infinite Authority on the hitter, a
+	# Venomous Breath's mark on it; a Kjeldoran Frostbeast that lives
+	# through the victim sweeps it; and what destroys by dealing any damage
+	# at all (Lowland Basilisk, Venomous Fangs) is read below, once the
+	# damage that lands is known. 0 with the switch off.
+	var venom := false
+	if profile.counts_the_gaze:
+		var kinds: int = GAZE_READS.read(game, self, hitter, victim)
+		if (kinds & GAZE_READS.GAZE) != 0:
+			return not _shieldable(game, victim)
+		if (kinds & GAZE_READS.SWEEP) != 0 \
+				and GAZE_READS.outlives(game, self, hitter, victim, victim_bonus):
+			return not _shieldable(game, victim)
+		venom = (kinds & GAZE_READS.VENOM) != 0
 	# THEIR PUMPS ARE PUBLIC (2026-09-10, [member AiProfile.reads_pumps]):
 	# a creature THEY control does not die at its printed toughness, it
 	# dies at the toughness their open mana can pay for — the way [method
@@ -9106,9 +9123,13 @@ func _dies_to(game: MtgGame, victim: CardInstance, hitter: CardInstance,
 	if hit > 0 and profile.forecasts_tactics \
 			and MIRAGE_TACTICS.combat_damage_is_shaped(game, victim, hitter):
 		var told := game.predict_damage(hitter, TargetRef.card(victim), hit, true, 0, pid)
+		if venom and int(told["dealt"]) > 0:
+			return not _shieldable(game, victim)   # any damage destroys (hgaze)
 		if victim_bonus == Vector2i.ZERO:
 			return bool(told["dies"]) and not _shieldable(game, victim)
 		hit = int(told["dealt"])
+	if venom and hit > 0:
+		return not _shieldable(game, victim)   # any damage destroys (hgaze)
 	if hit <= 0 or hit < victim.cur_toughness + victim_bonus.y - victim.damage:
 		return false
 	return not _shieldable(game, victim)
@@ -9592,6 +9613,12 @@ func _band_kills(game: MtgGame, victim: CardInstance,
 	# [method _dies_to], so the reading is put to it here in the same
 	# words. Zero for a body of ours and for a creature with no ability.
 	var grows := _pump_reach(game, victim)
+	# A BAND WITH A GAZER IN IT KILLS whatever its damage adds up to
+	# (campaign 2026-12-19, hgaze, [member AiProfile.counts_the_gaze]):
+	# our own Cockatrice beside a Wall of Wood finishes a Craw Wurm.
+	if profile.counts_the_gaze \
+			and GAZE_READS.band_touch_kills(game, self, victim, band, grows, extra):
+		return true
 	var total := 0
 	var bodies := 0
 	for body in band:
@@ -13195,6 +13222,21 @@ func _build_combat_model_with(game: MtgGame, mine: Array[CardInstance],
 			# assignment — see [method _damage_after_prevention].
 			search.hit_ours[cell] = _damage_after_prevention(theirs[j], mine[i])
 			search.hit_theirs[cell] = _damage_after_prevention(mine[i], theirs[j])
+	# WHAT EACH FIGHT KILLS WHATEVER THE DAMAGE (campaign 2026-12-19,
+	# hgaze, [member AiProfile.counts_the_gaze]; gaze_reads.gd): read into
+	# every block the model resolves, a gang of one included. All zeros and
+	# unread with the switch off, which is the model as it was.
+	search.a_kills.resize(cells)
+	search.a_kills.fill(0)
+	search.d_kills.resize(cells)
+	search.d_kills.fill(0)
+	if profile.counts_the_gaze:
+		search.set_kills(true)
+		for i in n:
+			for j in m:
+				var cell := i * m + j
+				search.a_kills[cell] = GAZE_READS.read(game, self, mine[i], theirs[j])
+				search.d_kills[cell] = GAZE_READS.read(game, self, theirs[j], mine[i])
 	search.dress(game, pid, defender, profile, mine, theirs)   # gang width, the 1997 board terms (combat_search.gd)
 	# Who divides a blocked attacker's damage: a Defensive Formation's side
 	# (campaign 2026-12-18, formation_reads.gd, reads_formations / reads_their_formations).
@@ -14670,7 +14712,23 @@ func _best_block_for(game: MtgGame, attacker: CardInstance,
 					if formation:   # what our division gives up (formation_reads.gd)
 						price = FORMATION_READS.gang_price(game, self, attacker, [legal[i], legal[j]],
 							_rampage_vector(attacker, 2, game) + grows)
-					if price <= attacker_value * 1.5 or desperate:
+					var bound := attacker_value * 1.5
+					# THE GAZE ON THE PAIR (campaign 2026-12-19, hgaze, [member
+					# AiProfile.counts_the_gaze]; gaze_reads.gd): the half-again
+					# allowance is for a gang that loses one body at most. A
+					# Thicket Basilisk destroys both Bears whatever the damage,
+					# so a pair its fight destroys a body of is priced at what it
+					# certainly loses and bought only as a trade is (rung 2's
+					# bound) — with our Formation too, its division's price.
+					if profile.counts_the_gaze:
+						var pair: Array[CardInstance] = [legal[i], legal[j]]
+						var grown2 := _rampage_vector(attacker, 2, game) + grows
+						var lost: float = GAZE_READS.gang_losses(game, self, attacker, pair, grown2)
+						if lost >= 0.0:
+							if not formation:
+								price = lost
+							bound = attacker_value + trade_margin
+					if price <= bound or desperate:
 						return [legal[i].id, legal[j].id]
 	# 4) Chump: only when the race says so — throw the cheapest body, and
 	#    (since the 2026-09-04 block audit) only when the life it buys is

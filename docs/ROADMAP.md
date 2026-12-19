@@ -24260,6 +24260,22 @@ The owner, on the upright table's pictures: "What if there are many more cards i
 - **Left.** The D-pad does not hop onto the tabs (the pad layer does not look inside the fan); the right stick slides the row and the pointer presses a tab.
 - **Tests.** `tests/ui/test_c1218h_hfan_sliding_row.gd`, `tests/ui/test_c1218h_hfan_lan_seat.gd`; `tests/ui/test_c1218o_oport_reading.gd` now expects the upright fan's one sliding row where it pinned a second row.
 
+## 2026-12-19 — The fan of cards: seven a row and movable (0.80.0)
+
+The owner, after the sliding row: "The fan on full screen should have 7 cards max! And the whole fan should be movable." — picks: seven "Everywhere - the goal is to make the fan more compact and not take the whole screen width", and "Drag a grip, both tables".
+
+- **Seven a row** (`FanHand.ROW_MOST`). A row shows at most seven cards (six on the 150% upright canvas, where seven would not read) and the fan is only as wide as its row, centred under its home; a hand of seven or fewer is the fan it was, card for card, only narrower where it had been spread across the table. With Two rows (the sideways default) the rest go in a second row of up to seven behind, and past fourteen both rows slide as one; with Sliding row, and always upright, past seven the single row slides. A let-go drag glides to the nearest whole card. Sideways under Two rows, a hand of eight to fourteen now sits in two rows of up to seven instead of one row across the table — the owner's ruling for every table.
+- **The grip** (`FanGrip`): a small stone pill at the fan's top left (on the left tab while it slides), a finger large upright; dragging it moves the whole fan anywhere on the table, kept on the canvas, never playing a card; the place is remembered in `fan_pos` / `fan_pos_upright`, and a double-click or double-tap puts it home. A moved fan gives its home row back to the table. The pad: hold A and move the stick on the grip.
+- **Tests.** `tests/ui/test_c1218h_hfan_compact.gd` and the sliding-row and LAN files updated; the fan, upright, options and duel-screen neighbours 268/268 with and without the skin.
+
+## 2026-12-19 — The gaze in every fight: the computer's gang blocks on a Basilisk (0.80.0)
+
+The owner: "Build also AI: the Basilisk gang-block" (Feature Ledger duel-121, found by the bug campaign as hai-5: at every difficulty two Grizzly Bears might block a Thicket Basilisk and both die).
+
+- **What is read** (`engine/ai/gaze_reads.gd`, behind `AiProfile.counts_the_gaze`): every creature that kills whatever it meets in combat at end of combat (Thicket Basilisk, Cockatrice, Abomination, Infernal Medusa, Rock Basilisk, Dread Specter; Venom, Infinite Authority and Venomous Breath on a creature), whatever it deals damage to (Lowland Basilisk, Venomous Fangs) or everything in a fight it survives (Kjeldoran Frostbeast). The block ladder's two-blocker step prices a gang the gaze touches at what it certainly loses and takes it only as a trade, Defensive Formation's reading too; `CombatSearch` counts gaze deaths for every block size; `_dies_to` and the band reading know the kin. One exception by measurement: the crack-back forecast of their swing leaves our gazer's kills out (counted, the Sorcerer and the Wizard swung a Cockatrice in at 5 life: 7 games won, 27 lost).
+- **Measured** (seed 1219, base cards, 100 games a pairing an arm; two gazer decks against the five starters and back; every control PASS): Apprentice −4 to +12 points (190 games won, 84 lost), Magician −4 to +13 (185 / 89) — better; Sorcerer −2 to +4 (28 / 27), Wizard −4 to +5 (26 / 16), Wizard under the 1997 rules −2 to +4 (25 / 13) — washes, on as the fix of a visible malfunction. On at every rung; at the two bottom rungs it also brings the single-blocker gaze reading `reads_gaze` gives the Sorcerer and the Wizard. With the switch off, and with the shipped presets, the seeded matrix (`--matrix decks/ --games 6 --seed 4242`, both rule sets) replays the pre-change games byte for byte.
+- **Tests.** `tests/ai/test_c1218h_hgaze_gangs.gd`, `tests/ai/test_c1218h_hgaze_kin.gd`; three older tests that pin the pre-switch pilot (`test_ai_reads_gaze_2026_09_10.gd`, `test_ai_reads_pumps_2026_09_10.gd`, `test_c1218o_hai_formation_gaze.gd`) turn it off beside `reads_gaze`.
+
 ## THE CARD CENSUS (2026-12-15) — `--cards`: which cards the won games had
 
 The Lab said a deck won 54.5% and could not say with which cards. `--cards`

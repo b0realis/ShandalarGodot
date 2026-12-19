@@ -34,6 +34,7 @@ func after_each() -> void:
 func _pilot(profile: AiProfile, on := true) -> AiPlayer:
 	profile.mistake_chance = 0.0
 	profile.reads_formations = on
+	profile.counts_the_gaze = false   # the Formation's own reading alone (2026-12-19, duel-121)
 	var ai := AiPlayer.new(0, profile)
 	g.set_agent(0, ai)
 	return ai

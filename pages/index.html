@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Getting Started with Shandalar</title>
-<meta name="description" content="Step by step from download to your first duel: the game, card pictures and every card set up to the Urza block. With a chapter on iPad and web play.">
+<meta name="description" content="Step by step from download to your first duel: the game, card pictures and every card set up to the Urza block. With chapters on iPad and web play, Android, the Meta Quest and handhelds.">
 <style>
 /* Layout: a dark hero, a sticky bar (your computer + progress), then one column of numbered steps on a rail; every step pairs plain text with a drawn picture of what you will see. */
 :root {
@@ -342,6 +342,8 @@ details.lines .plain { padding: 0 1rem 0.4rem; }
 .step h3 { font-size: 1.6rem; margin: 0.15rem 0 0.6rem; }
 .faq.inner { padding-block: 0 1rem; }
 .faq.inner h3 { font-size: 1.3rem; margin: 0 0 0.9rem; }
+/* one device of a chapter that covers two */
+.chapter > h3.part { font-size: 1.45rem; margin: 0.5rem 0 1.25rem; }
 
 /* screenshots with drawn highlights */
 .shot { position: relative; border-radius: 8px; overflow: hidden; border: 1px solid var(--line); box-shadow: var(--shadow); }
@@ -438,7 +440,7 @@ footer p { margin: 0; }
 
 <main class="gutter">
   <div class="col">
-    <p class="intro">Card pictures can't come with the game, because they aren't ours to hand out. So the game downloads them itself, from Scryfall, onto your own computer. The packs that add the later sets are made the same way, because they carry those sets' pictures. Pick your computer in the bar above and this page shows only your steps. For an iPad or a web browser, see <a href="#ipad-web">iPad and web play</a> further down.</p>
+    <p class="intro">Card pictures can't come with the game, because they aren't ours to hand out. So the game downloads them itself, from Scryfall, onto your own computer. The packs that add the later sets are made the same way, because they carry those sets' pictures. Pick your computer in the bar above and this page shows only your steps. For an iPad or a web browser, see <a href="#ipad-web">iPad and web play</a> further down; for an <a href="#android">Android phone or tablet</a>, a <a href="#quest">Meta Quest</a> or a <a href="#handhelds">handheld</a> such as the Steam Deck, see their own chapters after it.</p>
 
     <ol class="steps">
 
@@ -771,7 +773,7 @@ footer p { margin: 0; }
             <li><b>The 897 original cards</b>, the adventure, duels, the Deck Builder and Booster Draft are all there.</li>
             <li><b>Not in the browser:</b> games over the local network (Host on LAN, Find LAN games), <b>Get Card Packs...</b>, <b>Build from a 1997 install...</b>, the numbered card packs, the adventure plugins that come with the computer downloads, and anything that opens a folder.</li>
           </ul>
-          <p>The same steps work for an Android tablet or any computer's browser: open the address, and choose <b>Install app</b> or <b>Add to Home Screen</b> where the browser offers it.</p>
+          <p>The same steps work for an Android tablet or any computer's browser: open the address, and choose <b>Install app</b> or <b>Add to Home Screen</b> where the browser offers it. Android also has an app of its own, which plays the numbered packs too: see <a href="#android">Android phones and tablets</a>.</p>
         </div>
       </li>
     </ol>
@@ -804,12 +806,466 @@ footer p { margin: 0; }
       </details>
     </div>
   </div>
+
+  <div class="col chapter" id="android">
+    <h2>Android phones and tablets</h2>
+    <p class="intro">Android has an app of its own: the same game, installed straight from a file (this is called sideloading), not from the Play Store. It needs a <b>64-bit Android</b> and graphics with OpenGL ES 3; Android 10 or newer is what it aims at. A 64-bit processor running a 32-bit Android is not enough, and there is no x86 version. 4 GB of memory is a first guess, not a measured minimum.</p>
+    <div class="note"><b>Experimental.</b> The Android app has not been tried on many devices, and how well it runs on yours is not proven yet. A tablet held sideways is the best start; small phones and the many kinds of phone graphics still need testing. If something goes wrong, a <a href="https://github.com/b0realis/ShandalarGodot/issues" target="_blank" rel="noopener">bug report</a> with your device model, Android version and memory, and the steps that led to the problem, helps the most.</div>
+
+    <ol class="steps">
+
+      <li class="step" id="android-1">
+        <div class="badge"><span>1</span></div>
+        <div>
+          <h3>Download the Android version</h3>
+          <p class="lead">On the downloads page, under <b>Assets</b>, take the file that ends in <b>-android-arm64-experimental-with-skin.zip</b>. The one without <b>-with-skin</b> is the same game without the 1997 look.</p>
+          <p><a class="btn" href="https://github.com/b0realis/ShandalarGodot/releases/latest" target="_blank" rel="noopener">Open the downloads page</a></p>
+          <figure class="fig">
+            <div class="win assets">
+              <div class="win-bar"><span class="dots"><i></i><i></i><i></i></span>Assets</div>
+              <ul>
+                <li><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M3 1h7l3 3v11H3zM9 2v3h3"/></svg><span class="n">Shandalar-…-android-arm64-experimental.zip</span></li>
+                <li class="pick"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M3 1h7l3 3v11H3zM9 2v3h3"/></svg><span class="n">Shandalar-…-android-arm64-experimental-with-skin.zip</span><span class="tag this">This one</span></li>
+              </ul>
+            </div>
+            <figcaption>The Android downloads. The … is the version number.</figcaption>
+          </figure>
+          <p>Unzip it, on the phone or on a computer. Inside are <code>Shandalar.apk</code>, the app itself, and, in the -with-skin one, <code>skin/original_skin.zip</code>. If you unzipped it on a computer, copy both to the phone's <b>Download</b> folder.</p>
+        </div>
+      </li>
+
+      <li class="step emph-step" id="android-2">
+        <div class="badge"><span>2</span></div>
+        <div>
+          <h3>Install it <span class="tag">Key step</span></h3>
+          <p class="lead">On the phone, open <b>Shandalar.apk</b>. Android asks whether the app you opened it with, your browser or file manager, may install apps. Allow it for that one app, then tap <b>Install</b>.</p>
+          <p>Only install files you trust, and switch that permission off again afterwards. The game appears among your apps as <b>Shandalar (Experimental)</b>.</p>
+        </div>
+      </li>
+
+      <li class="step" id="android-3">
+        <div class="badge"><span>3</span></div>
+        <div>
+          <h3>Start it</h3>
+          <p class="lead">Open <b>Shandalar (Experimental)</b>. It plays at once, in plain panels of its own; nothing else needs downloading.</p>
+          <p>The game is drawn sideways (landscape), either way up, so hold the phone sideways, or let it stand upright for a duel (step 6). Until you change them in Options, three settings start the way a handheld likes them: <b>Full screen</b>, the full-screen card when you tap the large card, and the <b>Power saver</b> (Options → Display), which redraws the screen only when something changes and so saves battery.</p>
+        </div>
+      </li>
+
+      <li class="step" id="android-4">
+        <div class="badge"><span>4</span></div>
+        <div>
+          <h3>Add the 1997 look</h3>
+          <p class="lead">Copy <code>original_skin.zip</code> to the phone's <b>Download</b> folder as it is, still zipped. Then, in the game, open <b>Options</b>; under <b>Skin</b>, tap the gold <b>Choose...</b> and pick the zip. Restart the game when it offers to.</p>
+          <p>The zip is in the <b>skin</b> folder of the -with-skin download, and a download of its own on the downloads page. Installing the app does not install the skin, even from the -with-skin download: this step does.</p>
+        </div>
+      </li>
+
+      <li class="step" id="android-5">
+        <div class="badge"><span>5</span></div>
+        <div>
+          <h3>Add the card pictures and the card packs</h3>
+          <p class="lead">Card pictures and the numbered card packs never come with a download. <b>Options → Get Card Packs...</b> is in the Android app too and makes them on the device, as on a computer (step 4 at the top of this page; about 1 GB, so use Wi-Fi). Or make them on a computer and bring the zip files over:</p>
+          <ul>
+            <li><b>The card pictures</b>, <code>cardart.zip</code>: copy it to the phone's Download folder. In Options, under <b>Skin</b>, there is a <b>Choose...</b> for the skin and one for the card art: tap the one for the card art and pick the zip.</li>
+            <li><b>A numbered pack</b>, such as <code>Pack-3-Ice_Age.zip</code>: copy it to the Download folder, open <b>Options → Card Packs...</b>, tap <b>Add pack...</b> and pick it. The game checks it and keeps its own copy under the pack's proper name (a download saved as “… (1).zip” is fine). Then tap the pack's <b>Enable</b>. A zip the game refuses is not copied, and the line under the buttons says why.</li>
+          </ul>
+          <p>The two <b>Choose...</b> buttons under Skin take only a skin or a card art zip; numbered packs go in through <b>Add pack...</b></p>
+          <p><b>The first start after you add or change a pack takes longer.</b> The game reads every card picture in it once, on a screen called <b>Checking the card packs</b> that says which pack and how far it is. On a phone this may take minutes. Should the screen show only the game's loading picture meanwhile, as an older version did on the Meta Quest, give it time: it is the same check. Later starts skip it.</p>
+          <details class="lines">
+            <summary>When Add pack... can't reach your Download folder: copy the packs with adb</summary>
+            <div class="plain">
+              <p>Start the game once, so it makes its own folder. Then, with USB debugging on, copy each pack from a computer with <code>adb</code>, first to the Download folder and from there into the game's folder, under its exact name:</p>
+              <figure class="fig">
+                <div class="term"><div class="win-bar"><span class="dots"><i></i><i></i><i></i></span>Terminal</div><pre><span class="p">$</span> <span class="you">adb push Pack-1-DotP-complete.zip /sdcard/Download/</span>
+<span class="p">$</span> <span class="you">adb shell cp /sdcard/Download/Pack-1-DotP-complete.zip /sdcard/Android/data/com.b0realis.shandalar.android/files/cardpacks/</span></pre></div>
+              </figure>
+              <p>Restart the game, or tap <b>Rescan</b> on the Card Packs page, and enable the pack there. Never make that folder yourself with <code>adb shell mkdir</code>: the game can't open a folder the shell made.</p>
+            </div>
+          </details>
+        </div>
+      </li>
+
+      <li class="step" id="android-6">
+        <div class="badge"><span>6</span></div>
+        <div>
+          <h3>Hold it upright, if you like</h3>
+          <p class="lead">From version 0.80.0 a phone can stand upright for a duel. In a duel, open <b>Duel Screen Options</b> (the button with three sliders under the large card) and set <b>Upright table</b> to <b>When the screen is upright</b>. It is off unless you choose it.</p>
+          <p>Then hold the phone upright: the title menu, Magic Battle and the duel lay themselves out upright, with <b>Done</b> and <b>Cancel</b> under your thumb. Every other screen stays sideways. The phone follows the way you hold it only while the switch is on and one of those screens shows; otherwise the game stays sideways.</p>
+        </div>
+      </li>
+
+      <li class="step" id="android-7">
+        <div class="badge"><span>7</span></div>
+        <div>
+          <h3>Look after your saves, and update without losing them</h3>
+          <p class="lead">Your adventures are kept in the app's own folder, <code>Android/data/com.b0realis.shandalar.android/files/adventures</code>.</p>
+          <p>To keep a copy, or to take an adventure to another device, open <b>Save / Load</b>, highlight a save of the adventure and press <b>Export</b>; in the file box, choose Download. <b>Import</b> on the same screen brings it back, on this phone or on a computer, a Meta Quest or another phone. The game checks the whole file before it writes anything.</p>
+          <p><b>A new version.</b> Install the new <b>Shandalar.apk</b> over the old one, as in step 2. <b>Don't uninstall first</b>: uninstalling, or clearing the app's data, can erase your decks, settings, adventures and the packs you added. Export your adventures before an update, to be safe.</p>
+          <p>There is no portable game on Android: everything stays with the app. More in <a href="#saves">Where are my saves?</a> below.</p>
+        </div>
+      </li>
+
+      <li class="step" id="android-8">
+        <div class="badge"><span>8</span></div>
+        <div>
+          <h3>What is different on Android</h3>
+          <ul>
+            <li><b>You play by finger.</b> A tap is a click. Hold, then lift, is a right-click. Drag to drag, swipe to scroll a list, and tap the large card to see it full screen. <b>Options → Display → Touch controls</b> is Auto, On or Off; leave it on Auto.</li>
+            <li><b>Text fields use Android's own keyboard.</b> The Back button or gesture works as Escape: it closes or cancels.</li>
+            <li><b>LAN games</b> work on your local network, with the same version of the game and the same card packs switched on at both ends.</li>
+            <li><b>Not on Android:</b> <b>Build from a 1997 install...</b> (make that skin on a computer), <b>Open Folder</b> on the Card Packs page, the portable game, and the adventure plugins that come with the computer downloads.</li>
+            <li><b>A separate app</b> from the Meta Quest version, with its own saves.</li>
+          </ul>
+        </div>
+      </li>
+    </ol>
+
+    <div class="faq inner">
+      <h3>If something goes wrong on Android</h3>
+      <details>
+        <summary>Android won't install the app</summary>
+        <div><p>Allow installing apps for the app you opened <b>Shandalar.apk</b> with (step 2). The game needs a 64-bit Android: a 32-bit Android on a 64-bit processor is not enough, and there is no x86 version. A new version goes over the old app; don't uninstall first.</p></div>
+      </details>
+      <details>
+        <summary>The skin's Choose... refuses my pack</summary>
+        <div><p>Under Skin, <b>Choose...</b> takes only a skin zip and a card art zip. A numbered pack goes in through <b>Options → Card Packs... → Add pack...</b> (step 5).</p></div>
+      </details>
+      <details>
+        <summary>A pack I copied with adb doesn't show</summary>
+        <div><p>Restart the game, or tap <b>Rescan</b> on the Card Packs page, and check that the zip kept its exact name. If you made the folder yourself with <code>adb shell mkdir</code>, the game can't open it: delete that folder (<code>adb shell rm -rf</code> and the folder), start the game once so it makes its own, and copy again.</p></div>
+      </details>
+      <details>
+        <summary>The first start after adding packs takes minutes</summary>
+        <div><p>The game reads every card picture of a new or changed pack once (step 5). Let it finish; later starts skip it.</p></div>
+      </details>
+      <details>
+        <summary>Everything is too small on my phone</summary>
+        <div><p>Tap the large card to read it full screen, and try the upright table in a duel (step 6). Small phones still need testing; a tablet is the better start.</p></div>
+      </details>
+    </div>
+  </div>
+
+  <div class="col chapter" id="quest">
+    <h2>Meta Quest</h2>
+    <p class="intro">The Meta Quest has its own version: the same game, as a flat window in the headset's home, the way a browser opens there. It is not a VR game: no 3D table and no hand tracking. You install it from a computer over a USB cable (sideloading), not from the Horizon Store. It has been tried only on a Quest 3; the same download is for the Quest 2 and Quest Pro too.</p>
+    <div class="note"><b>A test version.</b> Tried on one headset, not checked by any store. You need a computer, a USB cable, and Developer Mode on the headset (step 2).</div>
+
+    <ol class="steps">
+
+      <li class="step" id="quest-1">
+        <div class="badge"><span>1</span></div>
+        <div>
+          <h3>Download it on your computer</h3>
+          <p class="lead">On the downloads page, under <b>Assets</b>, take the file that ends in <b>-meta-quest-with-skin.zip</b>, and unzip it on your computer.</p>
+          <p><a class="btn" href="https://github.com/b0realis/ShandalarGodot/releases/latest" target="_blank" rel="noopener">Open the downloads page</a></p>
+          <figure class="fig">
+            <div class="win assets">
+              <div class="win-bar"><span class="dots"><i></i><i></i><i></i></span>Assets</div>
+              <ul>
+                <li><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M3 1h7l3 3v11H3zM9 2v3h3"/></svg><span class="n">Shandalar-…-meta-quest.zip</span></li>
+                <li class="pick"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M3 1h7l3 3v11H3zM9 2v3h3"/></svg><span class="n">Shandalar-…-meta-quest-with-skin.zip</span><span class="tag this">This one</span></li>
+              </ul>
+            </div>
+            <figcaption>The Meta Quest downloads. The -with-skin one has the 1997 look in <code>skin/original_skin.zip</code>.</figcaption>
+          </figure>
+          <p>The unzipped folder holds the app, <code>Shandalar.apk</code>, two scripts that put it on the headset, <code>push_to_quest.sh</code> and <code>quest_fresh_install.sh</code>, and <code>HANDHELD.md</code> with every detail.</p>
+        </div>
+      </li>
+
+      <li class="step" id="quest-2">
+        <div class="badge"><span>2</span></div>
+        <div>
+          <h3>Turn on Developer Mode</h3>
+          <p class="lead">Turn on <b>Developer Mode</b> for the headset in the <b>Meta Horizon</b> app on your phone. It needs a developer account, which Meta gives on request.</p>
+        </div>
+      </li>
+
+      <li class="step" id="quest-3">
+        <div class="badge"><span>3</span></div>
+        <div>
+          <h3>Connect the headset to the computer</h3>
+          <p class="lead">The computer talks to the headset with <b>adb</b>, the Android debug bridge: one small program. On Linux, install it from your system's packages:</p>
+          <figure class="fig">
+            <div class="term" style="max-width: 34rem"><div class="win-bar"><span class="dots"><i></i><i></i><i></i></span>Terminal</div><pre><span class="d"># Debian, Ubuntu, Mint</span>
+<span class="p">$</span> <span class="you">sudo apt install adb</span>
+<span class="d"># Fedora</span>
+<span class="p">$</span> <span class="you">sudo dnf install android-tools</span>
+<span class="d"># Arch</span>
+<span class="p">$</span> <span class="you">sudo pacman -S android-tools</span></pre></div>
+          </figure>
+          <p>On Windows and macOS, adb comes with Android's platform tools, and inside the Meta Quest Developer Hub. Linux needs neither.</p>
+          <p>Connect the headset with the USB cable, put it on and choose <b>Allow USB debugging</b> when it asks. On the computer, <code>adb devices</code> then lists the headset as <code>device</code>.</p>
+        </div>
+      </li>
+
+      <li class="step emph-step" id="quest-4">
+        <div class="badge"><span>4</span></div>
+        <div>
+          <h3>Add your zips and push everything over <span class="tag">Key step</span></h3>
+          <p class="lead">Put your <code>cardart.zip</code> (the card pictures, made with <b>Get Card Packs...</b> in step 4 at the top of this page) into the unzipped folder's <b>skin</b> folder, beside <code>original_skin.zip</code>, and your card packs into a new folder named <b>cardpacks</b> beside it. Then, in a terminal in the unzipped folder:</p>
+          <figure class="fig">
+            <div class="term" style="max-width: 30rem"><div class="win-bar"><span class="dots"><i></i><i></i><i></i></span>Terminal</div><pre><span class="p">$</span> <span class="you">./push_to_quest.sh</span></pre></div>
+          </figure>
+          <p>It installs or updates the game (your settings and decks are kept), starts it once so the game makes its own folders, and then copies the skin, the card pictures and the packs into them, one zip at a time, each checked. A zip the headset already has is skipped. It stops with <b>out of space</b> rather than start a copy that can't finish: the headset needs room for twice the zip, and 100 MB to spare.</p>
+          <p>It copies packs only under the names the game reads, <code>Pack-1-DotP-complete.zip</code> to <code>Pack-10-Urza-Block.zip</code>; a second download such as “Pack-9-Tempest-Block (1).zip” is named on the screen, with the name to give it.</p>
+          <p>The two scripts run in a Linux or Mac terminal. Elsewhere, do the same by hand, in the same order: install the app with <code>adb install -r Shandalar.apk</code>, start the game once in the headset, then copy each zip through the Download folder (the box below).</p>
+          <p>For a clean install from nothing, run <code>./quest_fresh_install.sh</code> instead. It deletes the game, its settings, decks, saved adventures and zips first; when the headset holds saved adventures, it offers to copy them to the computer before anything is deleted.</p>
+          <details class="lines">
+            <summary>By hand, and why everything goes through the Download folder</summary>
+            <div class="plain">
+              <p>The headset refuses an <code>adb push</code> straight into the game's folder: the file goes over, then the push fails with <code>remote fchown failed: Operation not permitted</code>. A copy made on the headset itself is not refused. So each file goes to the headset's Download folder first, and the headset copies it into place:</p>
+              <figure class="fig">
+                <div class="term"><div class="win-bar"><span class="dots"><i></i><i></i><i></i></span>Terminal</div><pre><span class="p">$</span> <span class="you">adb push cardart.zip /sdcard/Download/</span>
+<span class="p">$</span> <span class="you">adb shell cp /sdcard/Download/cardart.zip /sdcard/Android/data/com.b0realis.shandalar/files/skin/</span></pre></div>
+              </figure>
+              <p>The game's folders are <code>skin</code>, <code>cardpacks</code> and <code>music</code> (for tunes of your own), in <code>/sdcard/Android/data/com.b0realis.shandalar/files/</code>. Start the game once before you copy, so the game makes them. Never make them with <code>adb shell mkdir</code>: the game can't enter a folder the shell made. <code>HANDHELD.md</code> in the download has the whole list of commands.</p>
+            </div>
+          </details>
+        </div>
+      </li>
+
+      <li class="step" id="quest-5">
+        <div class="badge"><span>5</span></div>
+        <div>
+          <h3>Start it in the headset</h3>
+          <p class="lead">In the headset, the game is under <b>Library → Unknown Sources</b>.</p>
+          <p><b>The first start after you add or change a pack takes minutes.</b> The game reads every card picture once, on a screen called <b>Checking the card packs</b> that says which pack and how far it is. On a Quest 3 this took about six minutes for nine packs in an older version, which showed only its loading picture meanwhile; newer versions read faster, but the new time on the headset has not been measured. Later starts are quick.</p>
+        </div>
+      </li>
+
+      <li class="step" id="quest-6">
+        <div class="badge"><span>6</span></div>
+        <div>
+          <h3>Play with the controller's laser</h3>
+          <p class="lead">The controller casts a laser that the game takes as the mouse: point to hover, pull the trigger to click, hold it to drag.</p>
+          <p>A name or search field opens an on-screen keyboard. The headset's back gesture works as Escape. Until you change them in Options, the game starts in full screen, with the full-screen card and the Power saver on.</p>
+          <p><b>The laser vanished?</b> The headset has put the idle controllers to sleep, often through <b>Auto switch from controllers to hands</b> under <b>Movement tracking</b> in the headset's settings. The game can't change that.</p>
+        </div>
+      </li>
+
+      <li class="step" id="quest-7">
+        <div class="badge"><span>7</span></div>
+        <div>
+          <h3>What is different on the Quest</h3>
+          <ul>
+            <li><b>A flat window, not VR.</b> The table is the same as on a computer.</li>
+            <li><b>LAN games:</b> you can host a table, or join one with its invitation. Finding tables in the Game Browser has not yet been tried on the headset; if a table doesn't show there, paste its invitation.</li>
+            <li><b>Removing zips:</b> Options has no <b>Forget my zips</b> here. Remove what you pushed with <code>adb shell rm</code>.</li>
+            <li><b>Uninstalling removes the game's folders and your adventures with them.</b> Export the adventures you want to keep first: <b>Save / Load → Export</b>, and choose Download. Where they are kept: <a href="#saves">Where are my saves?</a></li>
+            <li><b>Get Card Packs...</b> is in Options on the headset too.</li>
+            <li><b>A separate app</b> from the Android phone version, with its own saves. There is no portable game, and the adventure plugins of the computer downloads are not in this one.</li>
+          </ul>
+        </div>
+      </li>
+    </ol>
+
+    <div class="faq inner">
+      <h3>If something goes wrong on the Quest</h3>
+      <details>
+        <summary><code>adb devices</code> says <b>no permissions</b> or <b>unauthorized</b></summary>
+        <div><p><b>unauthorized</b>: the headset doesn't trust this computer yet. Put it on and answer the question. <b>no permissions</b>, on Linux: your user may not talk to the headset. Most systems' android-tools packages bring the rule that allows it; if yours doesn't, <code>HANDHELD.md</code> in the download has the lines that add it.</p></div>
+      </details>
+      <details>
+        <summary><code>adb push</code> fails with <code>remote fchown failed</code></summary>
+        <div><p>The headset refuses pushes straight into the game's folder. Use <code>./push_to_quest.sh</code>, or push to the Download folder and copy from there (step 4).</p></div>
+      </details>
+      <details>
+        <summary>No skin, no card pictures and no music in the game</summary>
+        <div><p>A folder was made from the shell (<code>adb shell mkdir</code>, or an <code>adb push</code> into a folder that wasn't there yet), and the game can't enter it. Either open it up (<code>adb shell chmod 775</code> and the folder) or delete it (<code>adb shell rm -rf</code> and the folder), start the game once, and push again.</p></div>
+      </details>
+      <details>
+        <summary>Something else is wrong</summary>
+        <div><p>The game writes a report of each start into its folder, line by line. Copy it to the computer with <code>adb pull /sdcard/Android/data/com.b0realis.shandalar/files/start_report.txt</code> and add it to a <a href="https://github.com/b0realis/ShandalarGodot/issues" target="_blank" rel="noopener">bug report</a>. A folder line that says <b>missing</b> or <b>NOT LISTABLE</b> names the cure above.</p></div>
+      </details>
+    </div>
+  </div>
+
+  <div class="col chapter" id="handhelds">
+    <h2>Handhelds</h2>
+    <p class="intro">Two handheld packages are on the downloads page: one for the <b>Steam Deck</b>, and an experimental one for <b>ArkOS handhelds with an RK3326 chip</b>, such as the R36 Ultra. Each holds the same game as the computer downloads, with a launcher made for the device, and comes plain and as -with-skin.</p>
+    <div class="note"><b>How well tested.</b> The Steam Deck package has been through three playtests on a Steam Deck; it is still a test package, not Steam Deck Verified. The ArkOS package has been run by one tester on an R36 Ultra and is not validated: treat it as a test build. Neither is part of a store or of the PortMaster catalogue.</div>
+
+    <h3 class="part" id="steam-deck">Steam Deck</h3>
+    <ol class="steps">
+
+      <li class="step" id="deck-1">
+        <div class="badge"><span>1</span></div>
+        <div>
+          <h3>Unzip it in Desktop Mode</h3>
+          <p class="lead">In Desktop Mode, take the file that ends in <b>-steam-deck-with-skin.zip</b> from the downloads page, and extract the whole zip into a folder you can write to.</p>
+          <figure class="fig">
+            <div class="win assets">
+              <div class="win-bar"><span class="dots"><i></i><i></i><i></i></span>Assets</div>
+              <ul>
+                <li><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M3 1h7l3 3v11H3zM9 2v3h3"/></svg><span class="n">Shandalar-…-steam-deck.zip</span></li>
+                <li class="pick"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M3 1h7l3 3v11H3zM9 2v3h3"/></svg><span class="n">Shandalar-…-steam-deck-with-skin.zip</span><span class="tag this">This one</span></li>
+              </ul>
+            </div>
+          </figure>
+          <p>Keep <code>run.sh</code>, <code>Shandalar.x86_64</code> and <code>Shandalar.pck</code> together in that folder.</p>
+        </div>
+      </li>
+
+      <li class="step emph-step" id="deck-2">
+        <div class="badge"><span>2</span></div>
+        <div>
+          <h3>Add it to Steam <span class="tag">Key step</span></h3>
+          <p class="lead">Add <code>run.sh</code> to Steam as a <b>Non-Steam Game</b>. Leave forced Proton compatibility off: this is a native Linux game.</p>
+          <p>Then pick a controller layout in Steam Input. <b>Gamepad with Mouse Trackpad</b> is the one to take: the game sees the controller and its own pad pointer plays the table, the right trackpad is the mouse, and RT and LT click where it points. Leave the triggers as the gamepad's own triggers in the layout; the game makes them the mouse buttons itself.</p>
+          <p>A <b>Keyboard and mouse</b> layout works too; its bindings are in <code>HANDHELD.md</code>. Use one layout or the other, and never let one button send both a pad button and a key: it would do two things at once.</p>
+          <details class="lines">
+            <summary>The buttons, with Gamepad with Mouse Trackpad</summary>
+            <dl>
+              <dt>Left stick</dt><dd>The pointer: fine near the center, fast at full tilt</dd>
+              <dt>D-pad</dt><dd>Hops to the nearest card, button or pile; on the adventure map it walks your hero</dd>
+              <dt>A</dt><dd>Click; hold and move to drag; two quick presses to auto-cast</dd>
+              <dt>LB, LT</dt><dd>Right-click: the card, territory and life-box menus</dd>
+              <dt>RT</dt><dd>Click, where the trackpad points</dd>
+              <dt>Right stick</dt><dd>Scrolls</dd>
+              <dt>RB</dt><dd>Moves the duel on (Space)</dd>
+              <dt>X</dt><dd>Done (Enter)</dd>
+              <dt>B</dt><dd>Cancel or close (Escape)</dd>
+              <dt>Y</dt><dd>Folds the hand and unfolds it; on the adventure map, the map</dd>
+              <dt>Start</dt><dd>The pause menu</dd>
+              <dt>Back</dt><dd>The duel log; on the adventure map, your hero's pane</dd>
+              <dt>R3</dt><dd>Reads the card: the large card full size, and the same press closes it</dd>
+            </dl>
+          </details>
+          <p><b>Options → Controls</b> shows every button, and lets you change several of them.</p>
+        </div>
+      </li>
+
+      <li class="step" id="deck-3">
+        <div class="badge"><span>3</span></div>
+        <div>
+          <h3>Play from Gaming Mode</h3>
+          <p class="lead">Launch the game from Gaming Mode. The launcher asks for the Deck's 1280 × 800 screen and up to 60 frames a second, and leaves your Options and bindings alone.</p>
+          <p><b>Card pictures and packs:</b> <b>Options → Get Card Packs...</b>, then switch the packs on, as in steps 4 and 5 at the top of this page.</p>
+          <p><b>Names and searches:</b> the game's own on-screen keyboard comes up when a text field takes the focus. Steam's keyboard, or a real one, works too.</p>
+          <p><b>Saves</b> are where any Linux computer keeps them, in <code>~/.local/share/godot/app_userdata/Shandalar</code>; there are no Steam cloud saves. To carry the whole game folder to another machine, <b>Options → Portable game</b> keeps everything in a <code>portable</code> folder inside it; after that, start the game from Steam again.</p>
+        </div>
+      </li>
+
+      <li class="step" id="deck-4">
+        <div class="badge"><span>4</span></div>
+        <div>
+          <h3>What is different on a Steam Deck</h3>
+          <ul>
+            <li><b>Full screen, the full-screen card and the Power saver start on</b>, until you change them in Options. The Power saver redraws the screen only when something changes; a card table is still most of the time, so it saves the most battery.</li>
+            <li><b>The controller plays everything</b>, the adventure too, and the trackpad and the stick can be used in turn, without a switch.</li>
+            <li><b>The table is the same as on a computer</b>, at 1280 × 800. Small card text? R3 brings the large card up full size.</li>
+          </ul>
+        </div>
+      </li>
+    </ol>
+
+    <h3 class="part" id="arkos">ArkOS handhelds (RK3326, R36 Ultra)</h3>
+    <ol class="steps">
+
+      <li class="step" id="arkos-1">
+        <div class="badge"><span>1</span></div>
+        <div>
+          <h3>Check the device first</h3>
+          <p class="lead">You need an <b>already working, 64-bit ArkOS</b> with a current PortMaster. Devices sold under the R36 Ultra name, and their firmware, vary: this package flashes no firmware and can't promise that every one works.</p>
+          <p>The first launch fetches a runtime through PortMaster (WestonPack 0.2.6 or newer), so the device needs a connection then; local duels don't need one afterwards. Don't use the Raspberry Pi download on it instead.</p>
+        </div>
+      </li>
+
+      <li class="step emph-step" id="arkos-2">
+        <div class="badge"><span>2</span></div>
+        <div>
+          <h3>Copy it to the ports folder <span class="tag">Key step</span></h3>
+          <p class="lead">On your computer, take the file that ends in <b>-arkos-rk3326-experimental-with-skin.zip</b> from the downloads page and extract it. Copy <code>Shandalar.sh</code> and the <code>shandalar</code> folder together into the SD card's <b>ports</b> folder, usually <code>/roms/ports</code> or <code>/roms2/ports</code>.</p>
+          <figure class="fig">
+            <div class="win">
+              <div class="win-bar"><span class="dots"><i></i><i></i><i></i></span>Shandalar-…-arkos-rk3326-experimental</div>
+              <ul class="files">
+                <li class="hl">Shandalar.sh</li>
+                <li class="dir hl">shandalar</li>
+                <li>SHA256SUMS</li>
+              </ul>
+            </div>
+            <figcaption>The extracted folder. The two marked ones go into ports, side by side.</figcaption>
+          </figure>
+          <p><b>Card pictures and packs:</b> put your <code>cardart.zip</code> in <code>shandalar/skin</code> and the <code>Pack-…</code> zips in <code>shandalar/cardpacks</code>. On a device with a connection, <b>Options → Get Card Packs...</b> is there too.</p>
+        </div>
+      </li>
+
+      <li class="step" id="arkos-3">
+        <div class="badge"><span>3</span></div>
+        <div>
+          <h3>Launch it from Ports</h3>
+          <p class="lead">Launch <b>Shandalar</b> from Ports. The launcher takes the screen size PortMaster reports and draws up to 30 frames a second. With no display information it falls back to 720 × 720, so keep PortMaster up to date if your screen is different.</p>
+          <details class="lines">
+            <summary>The buttons on ArkOS</summary>
+            <dl>
+              <dt>Left stick</dt><dd>The pointer; hold L1 to slow it for fine picks</dd>
+              <dt>A / B</dt><dd>Left click / right-click</dd>
+              <dt>X</dt><dd>Done in a duel (Enter); adds the selected card in the Deck Builder</dd>
+              <dt>R1</dt><dd>The Situation Bar's action (Space)</dd>
+              <dt>Y</dt><dd>Folds the hand and unfolds it</dd>
+              <dt>D-pad</dt><dd>Arrow keys; left and right browse cards in the Deck Builder</dd>
+              <dt>L2</dt><dd>The duel log</dd>
+              <dt>R2</dt><dd>Reads the card: the large card full size; R2, A, B or Start closes it</dd>
+              <dt>Right stick</dt><dd>Up and down: Page Up and Page Down where a screen has them</dd>
+              <dt>L3</dt><dd>Removes the selected card in the Deck Builder</dd>
+              <dt>R3</dt><dd>Mutes the sound for this session</dd>
+              <dt>Start</dt><dd>Cancels one layer (Escape); with nothing to cancel, the pause menu</dd>
+              <dt>Select</dt><dd>The menu: the pause menu in a duel, and in the Deck Builder the menu that holds Exit game</dd>
+              <dt>Hotkey + Start</dt><dd>PortMaster's emergency exit; it may lose unsaved play</dd>
+            </dl>
+          </details>
+          <p><b>Leaving the game:</b> on the title screen <b>Exit</b> is the bottom button, and Start steps back from any other screen, closing an open window first. In a duel, Select opens the pause menu, whose way out is <b>Quit to battle menu</b> or <b>Quit to main menu</b>.</p>
+          <p><b>When you update,</b> keep the <code>shandalar/conf</code> folder: your settings, decks and adventures are in it. Keep your added card packs too.</p>
+        </div>
+      </li>
+
+      <li class="step" id="arkos-4">
+        <div class="badge"><span>4</span></div>
+        <div>
+          <h3>What is different on ArkOS</h3>
+          <ul>
+            <li><b>A small screen.</b> On a four-inch square screen the card table may be too small to read comfortably, and there is no special small-screen layout. R2 brings the card up full size, and on a 640 × 480 screen a duel's <b>Help...</b> panel draws its letters larger.</li>
+            <li><b>The game sees no controller here.</b> PortMaster turns the buttons into mouse and keys, so the game's own pad pointer stays off. The mapping can be changed in <code>shandalar/shandalar.gptk</code>.</li>
+            <li><b>Typing</b> is on the game's on-screen keyboard, which comes up when a name or a search field takes the focus. A USB keyboard works too.</li>
+            <li><b>Full screen, the full-screen card and the Power saver start on</b>, until you change them in Options. The 30 frames a second are a limit, not a promise of speed.</li>
+            <li><b>Everything stays beside the game:</b> the launcher keeps its temporary files and cache inside <code>shandalar</code>, and only reads the system drive.</li>
+          </ul>
+        </div>
+      </li>
+    </ol>
+
+    <div class="faq inner">
+      <h3>If something goes wrong on a handheld</h3>
+      <details>
+        <summary><code>Permission denied</code> when the Steam Deck starts run.sh</summary>
+        <div><p>Your unzip tool dropped the “executable” mark. In a terminal in the game folder, run <code>chmod +x run.sh Shandalar.x86_64</code>.</p></div>
+      </details>
+      <details>
+        <summary>One button press does two things</summary>
+        <div><p>A button in your Steam Input layout sends both a pad button and a key or mouse click. Give each button one binding only.</p></div>
+      </details>
+      <details>
+        <summary>ArkOS: the game doesn't start</summary>
+        <div><p>Keep <code>shandalar/portmaster.log</code> and <code>shandalar/portmaster.previous.log</code>: every way the launcher stops writes a line there starting <code>Shandalar:</code> that says why. Add them to a <a href="https://github.com/b0realis/ShandalarGodot/issues" target="_blank" rel="noopener">bug report</a>, with the exact device, the ArkOS build, the PortMaster version and the screen size. If the system drive is full, free it: PortMaster's own windows fail the same way.</p></div>
+      </details>
+      <details>
+        <summary>ArkOS: the picture is the wrong size</summary>
+        <div><p>PortMaster gave no screen size, and the launcher fell back to 720 × 720. Update PortMaster and its device information.</p></div>
+      </details>
+      <details>
+        <summary>The game stutters</summary>
+        <div><p>Put an empty file named <code>perf-log</code> in the <code>shandalar</code> folder (on a Steam Deck, in the game folder), start the game and play until it stutters (a duel against the computer is the useful test), then leave through the menu's <b>Exit game</b>. On ArkOS the timings land in <code>shandalar/portmaster.log</code>; on a Steam Deck in <code>~/.local/share/godot/app_userdata/Shandalar/logs/perf.log</code>. Send that file, say what you were doing, and delete <code>perf-log</code> again.</p></div>
+      </details>
+    </div>
+  </div>
 </main>
 
 <section class="faq gutter" aria-labelledby="faq-title">
   <div class="col">
     <h2 id="faq-title">If something goes wrong</h2>
-    <p>Most problems take one step to fix. For the iPad and the browser, see the end of the chapter above.</p>
+    <p>Most problems take one step to fix. For the iPad and the browser, Android, the Meta Quest and the handhelds, see the end of each chapter above.</p>
 
     <details>
       <summary>There is no purple <b>Get Card Packs...</b> button in Options</summary>
@@ -857,11 +1313,11 @@ footer p { margin: 0; }
     </details>
     <details id="saves">
       <summary>Where are my saves? Can I take them to another computer?</summary>
-      <div><p>Your adventures are in an <code>adventures</code> folder, beside your decks (<code>decks</code>) and options (<code>settings.cfg</code>):</p><p data-os="win"><code>%APPDATA%\Godot\app_userdata\Shandalar\adventures</code> — paste it into File Explorer's address bar. </p><p data-os="mac"><code>~/Library/Application Support/Godot/app_userdata/Shandalar/adventures</code> — in Finder, choose <b>Go → Go to Folder…</b> and paste it.</p><p data-os="linux"><code>~/.local/share/godot/app_userdata/Shandalar/adventures</code> — the same on a Steam Deck.</p><p>A portable game (<b>Options → Portable game</b><span data-os="win">, or started with <b>Shandalar-portable.bat</b></span>) keeps all of this in a <code>portable</code> folder inside the game folder instead.</p><p>Each adventure is a few files starting with the hero's name: its autosave, its Quickslot and its named slots, each with a <code>.bak</code> copy. To play it on another computer, copy them all into the same folder there, and use the same version of the game or a newer one, with the same card packs.</p><p>Easier, and the same everywhere: open <b>Save / Load</b>, highlight a save of the adventure and press <b>Export</b>. The whole adventure, every save of it, becomes one file, <code>Shandalar adventure - <i>hero</i> - <i>date</i>.zip</code>, wherever you choose; on a phone or a headset, choose Downloads. On the other computer or device, press <b>Import</b> on the same screen and choose that file. The game checks it all before it writes anything, and asks before it replaces an adventure that's already there.</p><p>On Android the saves are in <code>Android/data/com.b0realis.shandalar.android/files/adventures</code>, and on the Meta Quest in <code>Android/data/com.b0realis.shandalar/files/adventures</code>. With USB debugging on, <code>adb pull</code> copies that folder to a computer, as does a file manager that's allowed into <code>Android/data</code>. The browser version keeps its saves in the browser: Export downloads the file, and Import takes one from your device. See <a href="#ipad-web">iPad and web play</a>.</p></div>
+      <div><p>Your adventures are in an <code>adventures</code> folder, beside your decks (<code>decks</code>) and options (<code>settings.cfg</code>):</p><p data-os="win"><code>%APPDATA%\Godot\app_userdata\Shandalar\adventures</code> — paste it into File Explorer's address bar. </p><p data-os="mac"><code>~/Library/Application Support/Godot/app_userdata/Shandalar/adventures</code> — in Finder, choose <b>Go → Go to Folder…</b> and paste it.</p><p data-os="linux"><code>~/.local/share/godot/app_userdata/Shandalar/adventures</code> — the same on a Steam Deck.</p><p>A portable game (<b>Options → Portable game</b><span data-os="win">, or started with <b>Shandalar-portable.bat</b></span>) keeps all of this in a <code>portable</code> folder inside the game folder instead.</p><p>Each adventure is a few files starting with the hero's name: its autosave, its Quickslot and its named slots, each with a <code>.bak</code> copy. To play it on another computer, copy them all into the same folder there, and use the same version of the game or a newer one, with the same card packs.</p><p>Easier, and the same everywhere: open <b>Save / Load</b>, highlight a save of the adventure and press <b>Export</b>. The whole adventure, every save of it, becomes one file, <code>Shandalar adventure - <i>hero</i> - <i>date</i>.zip</code>, wherever you choose; on a phone or a headset, choose Downloads. On the other computer or device, press <b>Import</b> on the same screen and choose that file. The game checks it all before it writes anything, and asks before it replaces an adventure that's already there.</p><p>On Android the saves are in <code>Android/data/com.b0realis.shandalar.android/files/adventures</code>, and on the Meta Quest in <code>Android/data/com.b0realis.shandalar/files/adventures</code>. With USB debugging on, <code>adb pull</code> copies that folder to a computer, as does a file manager that's allowed into <code>Android/data</code>. On an ArkOS handheld they are in the port's own folder, <code>shandalar/conf/godot/app_userdata/Shandalar/adventures</code>. See <a href="#android">Android</a>, <a href="#quest">Meta Quest</a> and <a href="#handhelds">Handhelds</a>. The browser version keeps its saves in the browser: Export downloads the file, and Import takes one from your device. See <a href="#ipad-web">iPad and web play</a>.</p></div>
     </details>
     <details>
       <summary>A new version is out</summary>
-      <div><p>Download and unzip it as in steps 1 and 2, and start the new one. Your decks, adventures and options are kept outside the game folder, and so are the card pictures and packs made with <b>Get Card Packs...</b>: there is nothing to copy. If you made them with the Python tools, copy <code>skin/cardart.zip</code> and the <code>cardpacks</code> folder from your old game folder into the new one. A portable game keeps everything in its <code>portable</code> folder: copy that folder into the new game folder. If the Card Packs page says a pack needs rebuilding, build it again with <b>Get Card Packs...</b></p><p><b>A new skin, from version 0.70.18.</b> Lands such as Strip Mine, Mishra's Factory and Maze of Ith now wear land frames, the original ones of their own sets, which are new pictures in the 1997 skin. A skin from an earlier version still works, but shows a plain grey frame on those lands. To get the real frames, take the new <code>original_skin.zip</code> (or the hi-res skin) from the downloads page and pick it with <b>Choose...</b> under <b>Skin</b> in Options, or, if you made your skin from your own 1997 game, make it again with <b>Build from a 1997 install...</b>. A <b>-with-skin</b> download already has the new one.</p><p><b>The 1997 pictures in the adventure, from version 0.70.20.</b> A town's choices now stand under their 1997 pictures, and the castles, dungeons, lairs and creatures on the road show pictures over their choices too. They are new pictures in the 1997 skin: a skin from an earlier version still works, with plain buttons there. To get them, take the new skin from the downloads page as above, or make yours again with <b>Build from a 1997 install...</b>.</p></div>
+      <div><p>Download and unzip it as in steps 1 and 2, and start the new one. Your decks, adventures and options are kept outside the game folder, and so are the card pictures and packs made with <b>Get Card Packs...</b>: there is nothing to copy. If you made them with the Python tools, copy <code>skin/cardart.zip</code> and the <code>cardpacks</code> folder from your old game folder into the new one. A portable game keeps everything in its <code>portable</code> folder: copy that folder into the new game folder. If the Card Packs page says a pack needs rebuilding, build it again with <b>Get Card Packs...</b></p><p><b>On a phone, a headset or a handheld.</b> On Android, install the new app over the old one and never uninstall first (<a href="#android-7">Android, step 7</a>). On the Meta Quest, run <code>./push_to_quest.sh</code> from the new download: it updates the game and keeps its settings and decks. On a Steam Deck, add the new <code>run.sh</code> to Steam as in the <a href="#steam-deck">Steam Deck steps</a>. On ArkOS, keep the <code>shandalar/conf</code> folder and your added card packs when you copy the new files over.</p><p><b>A new skin, from version 0.70.18.</b> Lands such as Strip Mine, Mishra's Factory and Maze of Ith now wear land frames, the original ones of their own sets, which are new pictures in the 1997 skin. A skin from an earlier version still works, but shows a plain grey frame on those lands. To get the real frames, take the new <code>original_skin.zip</code> (or the hi-res skin) from the downloads page and pick it with <b>Choose...</b> under <b>Skin</b> in Options, or, if you made your skin from your own 1997 game, make it again with <b>Build from a 1997 install...</b>. A <b>-with-skin</b> download already has the new one.</p><p><b>The 1997 pictures in the adventure, from version 0.70.20.</b> A town's choices now stand under their 1997 pictures, and the castles, dungeons, lairs and creatures on the road show pictures over their choices too. They are new pictures in the 1997 skin: a skin from an earlier version still works, with plain buttons there. To get them, take the new skin from the downloads page as above, or make yours again with <b>Build from a 1997 install...</b>.</p></div>
     </details>
   </div>
 </section>

@@ -149,13 +149,16 @@ func test_a_lan_seat_slides_its_own_row_and_sends_nothing() -> void:
 	var card := fan.get_child(15) as Control
 	var at := card.get_global_transform() * Vector2(26.0, 46.0)
 	await _drag(at, 100.0)
-	assert_almost_eq(fan.slide_back(), 100.0, 0.5, "a drag slides the seat's row")
+	await get_tree().create_timer(FanHand.GLIDE_SECONDS + 0.2).timeout
+	await wait_process_frames(2)
+	var whole := roundf(100.0 / fan.slide_spacing()) * fan.slide_spacing()
+	assert_almost_eq(fan.slide_back(), whole, 0.5, "a drag slides the seat's row (to a whole card)")
 	await _wheel(at, MOUSE_BUTTON_WHEEL_UP)
-	assert_almost_eq(fan.slide_back(), 100.0 + FanHand.MIN_SPACING, 0.5, "the wheel slides it")
+	assert_almost_eq(fan.slide_back(), whole + fan.slide_spacing(), 0.5, "the wheel slides it")
 	await fx.tap(fan.tab(1))
 	await get_tree().create_timer(FanHand.GLIDE_SECONDS + 0.2).timeout
 	await wait_process_frames(2)
-	assert_lt(fan.slide_back(), 100.0, "the right tab slides it back")
+	assert_lt(fan.slide_back(), whole, "the right tab slides it back")
 	assert_eq(_sent.size(), 0, "nothing went to the table: %s" % [_sent])
 	# The next state from the table (nothing drawn) leaves the row where it is.
 	var back := fan.slide_back()

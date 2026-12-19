@@ -301,7 +301,7 @@ read comfortably; there is no dedicated small-screen reflow in this package.
 | R3 | Mute for this session |
 | Start | Escape: cancel one layer; with nothing to cancel, the pause menu |
 | Select | F10, the game's menu key: the pause menu in a duel whatever else is going on — under a question, over the full-size card (which it closes), during the coin toss and the opening hand (Concede waits until the duel begins) — and the menu in the Deck Builder, which holds **Exit game** (the duel's pause menu leaves for Magic Battle or the main menu); it types nothing into a text field |
-| PortMaster hotkey + Start | Emergency exit; may interrupt unsaved work |
+| Select + Start | PortMaster's emergency exit; may interrupt unsaved work |
 
 **Leaving the game.** Select opens the menu that holds **Exit game** in
 the Deck Builder; in a duel it opens the pause menu, whose way out is
@@ -387,7 +387,7 @@ in the headset's home, the way a browser or a 2D store app opens — not a
 VR scene, no XR mode, no hand tracking. The headset's controller casts a
 laser that the game sees as the mouse: point to hover, pull the trigger
 to click, hold it to drag. The touch controls made for the Deck's screen
-work the same on the panel. Quest 2 and Quest Pro run the same APK.
+work the same on the panel. Quest 2 and Quest Pro take the same APK, but only a Quest 3 has tried it.
 
 *Tip:* if the laser vanishes while you think, the headset has put the
 idle controllers to sleep (often "Auto switch from controllers to hands"

@@ -236,13 +236,12 @@ func test_upright_a_big_hand_is_one_sliding_row_resting_on_the_newest_card() -> 
 			assert_true(fan.sliding(), label + ": a sliding row")
 			assert_eq(fan.custom_minimum_size.y, FanHand.ONE_ROW_HEIGHT, label + ": one row high")
 			var cards := _cards(fan)
-			var ys := {}
-			var gaps_ok := true
+			var gap := (cards[1] as Control).position.x - (cards[0] as Control).position.x
+			var gaps_ok := gap >= FanHand.MIN_SPACING - 0.01
 			for i in range(1, cards.size()):
-				if not is_equal_approx((cards[i] as Control).position.x - (cards[i - 1] as Control).position.x,
-						FanHand.MIN_SPACING):
+				if not is_equal_approx((cards[i] as Control).position.x - (cards[i - 1] as Control).position.x, gap):
 					gaps_ok = false
-			assert_true(gaps_ok, label + ": every card %s apart" % FanHand.MIN_SPACING)
+			assert_true(gaps_ok, label + ": every card the same legible gap apart (%.1f)" % gap)
 			assert_eq(fan.slide_back(), 0.0, label + ": at rest")
 			assert_gt(fan.slide_room(), 0.0, label + ": room to slide back")
 			# Both tabs there, the newer one dim at its end.
@@ -257,6 +256,7 @@ func test_upright_a_big_hand_is_one_sliding_row_resting_on_the_newest_card() -> 
 			assert_false(newest.intersects(Fixture.drawn(fan.tab(1))), label + ": the newest card clear of the tab")
 			assert_true(newest.end.x <= Fixture.drawn(fan.tab(1)).position.x + 0.5, label + ": left of the tab")
 			assert_gte(_reading(fan).size(), int(READS[size]), label + ": names that read at once")
+			assert_lte(_reading(fan).size(), FanHand.ROW_MOST, label + ": seven at most (hfan round 3)")
 			# The tabs a finger can take, on the canvas, and nothing laid over anything.
 			for d in [-1, 1]:
 				assert_true(canvas.grow(0.5).encloses(Fixture.drawn(fan.tab(d))), "%s: tab %d on the canvas" % [label, d])
@@ -273,7 +273,7 @@ func test_upright_a_hand_that_fits_one_row_is_the_fan_as_it_was() -> void:
 	fx.switch(true)
 	for size in PHONES:
 		await fx.turn(size)
-		var fits := FanHand.row_capacity(UprightMode.canvas_for(size).x - 20.0)
+		var fits := mini(FanHand.ROW_MOST, FanHand.row_capacity(UprightMode.canvas_for(size).x - 20.0))
 		for n in [3, fits]:
 			var fan := await _open(n)
 			_assert_today(fan, "%dx%d, %d cards" % [size.x, size.y, n])
@@ -291,8 +291,11 @@ func test_a_drag_slides_the_row_and_plays_nothing_and_a_tap_still_plays() -> voi
 	var inst := ape.instance
 	var x_before := (fan.get_global_transform() * ape.position).x
 	await _drag(on_strip(ape), 120.0)
-	assert_almost_eq(fan.slide_back(), 120.0, 0.5, "the row followed the finger")
-	assert_almost_eq((fan.get_global_transform() * ape.position).x, x_before + 120.0, 0.5, "Kird Ape moved with it")
+	await _glided()
+	# Let go, the row glides to the nearest whole card (round 3).
+	var whole := roundf(120.0 / fan.slide_spacing()) * fan.slide_spacing()
+	assert_almost_eq(fan.slide_back(), whole, 0.5, "the row followed the finger, to a whole card")
+	assert_almost_eq((fan.get_global_transform() * ape.position).x, x_before + whole, 0.5, "Kird Ape moved with it")
 	assert_false(_began_cast(inst), "a drag plays nothing")
 	assert_eq(fx.screen.mode, DuelScreen.Mode.NORMAL, "the duel still waits")
 	# A wobble under the slop is still a tap, and a tap plays the card.
@@ -315,15 +318,15 @@ func test_the_wheel_and_the_tabs_slide_and_stop_at_the_ends() -> void:
 	assert_gt(room, FanHand.MIN_SPACING * 10.0, "control: a long way back")
 	# The wheel over a card: up goes toward the first card, a card a notch.
 	await _wheel(on_strip(_reading(fan)[2]), MOUSE_BUTTON_WHEEL_UP, 2)
-	assert_almost_eq(fan.slide_back(), 2.0 * FanHand.MIN_SPACING, 0.5, "two notches up: two cards back")
+	assert_almost_eq(fan.slide_back(), 2.0 * fan.slide_spacing(), 0.5, "two notches up: two cards back")
 	# ...and over the fan's own foot, under the row.
 	var foot := Fixture.drawn(fan)
 	await _wheel(Vector2(foot.get_center().x, foot.end.y - 4.0), MOUSE_BUTTON_WHEEL_DOWN, 1)
-	assert_almost_eq(fan.slide_back(), FanHand.MIN_SPACING, 0.5, "a notch down: a card toward the newest")
+	assert_almost_eq(fan.slide_back(), fan.slide_spacing(), 0.5, "a notch down: a card toward the newest")
 	await _wheel(Vector2(foot.get_center().x, foot.end.y - 4.0), MOUSE_BUTTON_WHEEL_DOWN, 5)
 	assert_eq(fan.slide_back(), 0.0, "the wheel stops at the newest card")
 	# The left tab: a step a press, the tab's step most of the row.
-	assert_gte(fan.slide_step(), FanHand.MIN_SPACING * 4.0, "a tab's step is most of the row")
+	assert_gte(fan.slide_step(), fan.slide_spacing() * 4.0, "a tab's step is most of the row")
 	await fx.tap(fan.tab(-1))
 	await _glided()
 	assert_almost_eq(fan.slide_back(), fan.slide_step(), 0.5, "the left tab: a step back")
@@ -411,23 +414,37 @@ func test_a_touch_on_a_card_of_the_row_still_raises_the_showcase() -> void:
 
 # ------------------------------------------------- sideways and off --
 
-func test_sideways_the_fan_is_todays_two_rows_by_default() -> void:
+func test_sideways_two_rows_hold_seven_each_and_slide_together_past_fourteen() -> void:
+	# Round 3 (the compact fan): sideways `Two rows` puts at most seven in a
+	# row — a second row of up to seven behind past seven, both rows sliding
+	# as one past fourteen; seven or fewer are today's fan.
 	fx.switch(true)
 	await fx.turn(Fixture.SIDEWAYS)
-	for n in [12, 20, 30]:
+	for n in [5, 12, 20]:
 		var fan := await _open(n)
+		var label := "sideways, %d cards" % n
 		assert_false(fx.screen.upright_on(), "control: sideways")
-		_assert_today(fan, "sideways, %d cards" % n)
+		if n <= FanHand.ROW_MOST:
+			_assert_today(fan, label)
+		else:
+			assert_eq(fan.rows(), 2, label + ": two rows")
+			assert_eq(fan.sliding(), n > 2 * FanHand.ROW_MOST, label + ": slides past fourteen")
+			assert_eq(fan.custom_minimum_size.y, FanHand.ONE_ROW_HEIGHT + FanHand.BACK_ROW_RISE, label + ": two rows high")
 		await _close()
 
 
-func test_the_upright_switch_off_keeps_todays_fan_on_a_phone() -> void:
+func test_the_upright_switch_off_keeps_the_sideways_fan_on_a_phone() -> void:
 	fx.switch(false)
 	await fx.turn(PHONES[0])
-	for n in [12, 20]:
+	for n in [6, 12]:
 		var fan := await _open(n)
 		assert_false(fx.screen.upright_on(), "control: the switch off")
-		_assert_today(fan, "switch off, %d cards" % n)
+		assert_false(fan.upright, "%d cards: the sideways fan" % n)
+		if n <= FanHand.ROW_MOST:
+			_assert_today(fan, "switch off, %d cards" % n)
+		else:
+			assert_eq(fan.rows(), 2, "switch off, %d cards: two rows of up to seven" % n)
+			assert_false(fan.sliding(), "switch off, %d cards: not sliding" % n)
 		await _close()
 
 
@@ -438,9 +455,9 @@ func test_sideways_sliding_row_chosen_slides_past_one_row() -> void:
 		await fx.turn(size)
 		var label := "%dx%d" % [size.x, size.y]
 		var fits := 0
-		for n in [12, 30]:
+		for n in [5, 12, 30]:
 			var fan := await _open(n)
-			fits = FanHand.row_capacity(fan.size.x)
+			fits = mini(FanHand.ROW_MOST, FanHand.row_capacity(fan.size.x))
 			if n <= fits:
 				_assert_today(fan, "%s, %d cards (fits one row)" % [label, n])
 			else:
@@ -450,18 +467,18 @@ func test_sideways_sliding_row_chosen_slides_past_one_row() -> void:
 				var canvas := Rect2(Vector2.ZERO, get_viewport().get_visible_rect().size).grow(0.5)
 				for d in [-1, 1]:
 					assert_true(canvas.encloses(Fixture.drawn(fan.tab(d))), "%s: tab %d on the canvas" % [label, d])
-				assert_gte(_reading(fan).size(), fits - 2, label + ": nearly a whole row reads")
+				assert_eq(_reading(fan).size(), FanHand.ROW_MOST, label + ": seven read at once")
 				assert_true(fan.bar_rect().has_area(), label + ": the slim bar")
 				await _wheel(on_strip(_reading(fan)[1]), MOUSE_BUTTON_WHEEL_UP, 1)
-				assert_almost_eq(fan.slide_back(), FanHand.MIN_SPACING, 0.5, label + ": the wheel slides it")
+				assert_almost_eq(fan.slide_back(), fan.slide_spacing(), 0.5, label + ": the wheel slides it, a card a notch")
 			await _close()
-		assert_gt(fits, 12, label + ": control: a sideways row holds more than 12")
+		assert_eq(fits, FanHand.ROW_MOST, label + ": control: seven a row sideways")
 
 
 func test_the_choice_reaches_an_open_duel_when_the_window_closes() -> void:
 	fx.switch(false)
 	await fx.turn(Fixture.SIDEWAYS)
-	var fan := await _open(20)
+	var fan := await _open(12)
 	assert_false(fan.sliding(), "control: two rows by default")
 	fx.screen._open_screen_options()
 	await wait_process_frames(2)
@@ -518,7 +535,7 @@ func test_a_hotseat_duel_slides_as_the_local_screen_and_a_private_one_keeps_its_
 	if fan != null:
 		assert_true(fan.sliding(), "an open hotseat's fan slides upright")
 		await _wheel(on_strip(_reading(fan)[1]), MOUSE_BUTTON_WHEEL_UP, 1)
-		assert_almost_eq(fan.slide_back(), FanHand.MIN_SPACING, 0.5, "the wheel slides it")
+		assert_almost_eq(fan.slide_back(), fan.slide_spacing(), 0.5, "the wheel slides it")
 	await _close()
 	# A private hotseat: each seat's hand is its own window, never the fan.
 	FanHand.set_big_hand(FanHand.SLIDING_ROW)

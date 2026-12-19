@@ -31,6 +31,9 @@ extends RefCounted
 ## one it was. Public board only: the Formation is a permanent in play.
 
 
+const GAZE_READS := preload("res://engine/ai/gaze_reads.gd")   # campaign 2026-12-19, hgaze (counts_the_gaze)
+
+
 ## Does [param defender] divide the damage of the creatures attacking it, as
 ## [param pilot] reads it — a Formation of that seat live, and the switch
 ## for that side on ([member AiProfile.reads_formations] for our own seat,
@@ -81,7 +84,9 @@ static func gang_dead(g: MtgGame, pilot, attacker: CardInstance, band: Array[Car
 		standing.append(body)
 	var gazed: Array[CardInstance] = []
 	for body in standing:
-		if pilot._gaze_kills(g, attacker, body) and not body.cur_indestructible \
+		# (With [member AiProfile.counts_the_gaze] on, the gaze's kin too: a
+		# Venom on the attacker, a Venomous Breath's mark — gaze_reads.gd.)
+		if GAZE_READS.gazes(g, pilot, attacker, body) and not body.cur_indestructible \
 				and not pilot._shieldable(g, body):
 			gazed.append(body)
 	var victim := _division_victim(g, pilot, attacker, standing, shrink, grown)

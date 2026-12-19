@@ -17,10 +17,11 @@ extends Control
 ## * their territory, their hand window's title bar at its top left;
 ## * your territory, straight under it — the seam stays free for the
 ##   Combat window;
-## * your hand as the fan — past one row (eight cards at 125%, six at 150%)
+## * your hand as the fan — past one row (seven cards at 125%, six at 150%)
 ##   ONE row that slides under a finger, the wheel and the tabs at its ends
-##   ([member FanHand.always_slides], campaign 2026-12-18, hfan) — or the
-##   1997 hand window with rows a finger can take;
+##   ([member FanHand.upright], campaign 2026-12-18, hfan), moved by its
+##   grip to a place of its own upright (round 3, 2026-12-19) — or the 1997
+##   hand window with rows a finger can take;
 ## * the Situation Bar across the width: the phase being played at its
 ##   left end (a tap lays the whole Phase Bar, or the Combat Bar, flat over
 ##   it), the sentence, and a large Done — and Cancel, Skip — at its right
@@ -169,9 +170,10 @@ func engage() -> void:
 		_take(fan)
 		if not fan.minimum_size_changed.is_connected(_queue_layout):
 			fan.minimum_size_changed.connect(_queue_layout)
-		# Upright a hand past one legible row is one sliding row, whatever
-		# `Big hand:` says (the owner, 2026-12-18: "B one sliding row").
-		fan.always_slides = true
+		# Upright a hand past one row is one sliding row, whatever `Big
+		# hand:` says (the owner, 2026-12-18: "B one sliding row"); its grip
+		# is a finger large and its place upright is its own (2026-12-19).
+		fan.upright = true
 	for row in s._hand_rows:
 		var window := row as StackHand
 		if window == null:
@@ -252,10 +254,11 @@ func disengage() -> void:
 				node.get_parent().remove_child(node)
 			node.queue_free()
 	_made.clear()
-	# Sideways the fan slides only where `Big hand:` says so; after the
-	# pieces are home, so its height is the one it lays out now.
+	# Sideways the fan slides only where `Big hand:` says so, and stands at
+	# its sideways place; after the pieces are home, so its height is the
+	# one it lays out now.
 	if fan != null:
-		fan.always_slides = false
+		fan.upright = false
 	_pools = [null, null]
 	_phase_now = null
 	_options.clear()

@@ -76,7 +76,8 @@ web, Meta Quest 3, and experimental Android ARM64 and ArkOS handhelds.
 The release page has setup instructions and SHA-256 checksums;
 [handheld](docs/handhelds.md), [Android](docs/android-experimental.md) and
 [web](docs/setup-web.txt) guides cover their platform details; Getting Started
-has a chapter on iPad and web play.
+has chapters on iPad and web play, Android phones and tablets, the Meta Quest
+and the handhelds.
 
 For the adventure, choose **Shandalar** and create a hero.
 It is playable from beginning to end and still being playtested.

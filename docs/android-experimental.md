@@ -21,11 +21,13 @@ provisional recommendation, not a measured minimum. There is no x86 APK.
    the game when prompted. The `-with-skin` ZIP includes this file; installing
    its APK alone does **not** install the skin.
 4. Card pictures and completed optional card packs are not distributed.
-   Prepare them on a desktop with the included tools (see
+   **Options → Get Card Packs...** downloads the card pictures
+   and builds the packs inside the game, as on a computer (not yet tried on
+   a phone); or prepare them on a desktop with the included tools (see
    `CARD-ART-AND-PACKS.md`). The card-picture ZIP (`cardart.zip`) goes in
    like the skin: copy it to Downloads and choose it in **Options → Skin**.
    That chooser takes only skin and card-picture ZIPs; it refuses the
-   numbered packs (`Pack-1-DotP-complete.zip` … `Pack-9-Tempest-Block.zip`).
+   numbered packs (`Pack-1-DotP-complete.zip` … `Pack-10-Urza-Block.zip`).
 5. A numbered pack goes in through **Options → Card Packs → Add pack...**:
    copy the pack to Downloads, press **Add pack...** and choose it. The game
    checks it and copies it into its own folder,

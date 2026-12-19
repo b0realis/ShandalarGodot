@@ -113,6 +113,8 @@ extends RefCounted
 ## any board, small enough that arithmetic on it stays exact in a float.
 const LOSS := 1.0e6
 
+const GAZE_READS := preload("res://engine/ai/gaze_reads.gd")   # campaign 2026-12-19, hgaze (counts_the_gaze)
+
 ## Full powerset up to this many bodies; above it the move list is the
 ## strongest-first CHAIN (attack with the top k, k = 0..n), which is the
 ## axis the crack-back question actually lives on.
@@ -170,6 +172,12 @@ var _d_divides := false
 func set_divides(ours: bool, theirs: bool) -> void:
 	_a_divides = ours
 	_d_divides = theirs
+
+
+## Does [method resolve_block] read [member a_kills] and [member d_kills]
+## ([member AiProfile.counts_the_gaze])?
+func set_kills(on: bool) -> void:
+	_reads_kills = on
 
 ## THE 1997 BOARD TERMS (campaign 2026-12-09, A5; [method
 ## Evaluator.weighted_life]): the three weights the combat study's
@@ -308,6 +316,25 @@ var d_immune: PackedByteArray = PackedByteArray()
 ## but it deals no regular damage afterwards. Empty arrays read as 0.
 var a_regen: PackedByteArray = PackedByteArray()
 var d_regen: PackedByteArray = PackedByteArray()
+## WHAT A FIGHT KILLS WHATEVER THE DAMAGE (campaign 2026-12-19, hgaze;
+## [member AiProfile.counts_the_gaze], engine/ai/gaze_reads.gd), row a,
+## column d: the ways our a's fight destroys their d (`a_kills`) and their
+## d's fight destroys our a (`d_kills`) — `GazeReads.GAZE` (the gaze: at end
+## of combat, whatever happens after the blocks), `VENOM` (by any damage it
+## lands), `SWEEP` (at end of combat, if it is still there). [method
+## resolve_block] reads them for every block, a gang of one included, an
+## immune body ([member a_immune]) living through them. Read only once
+## [method set_kills] turns them on (all zeros with the switch off, sized
+## one per pair as every other matrix here); a model built by hand reads
+## none: the model as it was.
+var a_kills: PackedByteArray = PackedByteArray()
+var d_kills: PackedByteArray = PackedByteArray()
+var _reads_kills := false
+## [method _resolve_damage]'s by-products for [method _with_kills]: the
+## blockers the attacker's damage landed on, and the blockers whose damage
+## landed on the attacker, as bit masks over the gang's model indices.
+var _given := 0
+var _struck := 0
 ## What their d lands on our a, and our a on their d, if it strikes at all
 ## (row a, column d).
 var hit_ours: PackedInt32Array = PackedInt32Array()
@@ -442,7 +469,19 @@ func board_terms() -> bool:
 ## [param attacker] indexes OUR side and [param blockers] THEIRS when
 ## [param ours_attacks] is true; the two sides are mirror images, so the
 ## same routine serves our combat and their crack-back.
-func resolve_block(attacker: int, blockers: Array, ours_attacks: bool) -> Array:
+func resolve_block(attacker: int, blockers: Array, ours_attacks: bool,
+		their_swing := false) -> Array:
+	var outcome := _resolve_damage(attacker, blockers, ours_attacks)
+	if not _reads_kills or blockers.is_empty():
+		return outcome
+	return _with_kills(attacker, blockers, ours_attacks, outcome, their_swing)
+
+
+## [method resolve_block]'s damage, as it always was; it also leaves which
+## bodies were hit, and which hit back, in [member _given] and [member _struck].
+func _resolve_damage(attacker: int, blockers: Array, ours_attacks: bool) -> Array:
+	_given = 0
+	_struck = 0
 	var atk_pow := a_pow[attacker] if ours_attacks else d_pow[attacker]
 	var atk_soak := a_soak[attacker] if ours_attacks else d_soak[attacker]
 	var atk_first := a_first[attacker] if ours_attacks else d_first[attacker]
@@ -500,12 +539,14 @@ func resolve_block(attacker: int, blockers: Array, ours_attacks: bool) -> Array:
 			pre += raw
 	var struck_down := atk_immune == 0 and pre > 0 and pre >= atk_soak
 	if struck_down:
+		_struck = _first_strikers(attacker, blockers, atk_first, ours_attacks, shrink)
 		return [true, 0, 0]
 	# ...and a body that REGENERATES from that first strike lives, but
 	# leaves combat having dealt nothing (CR 701.15a, 2026-10-03): the
 	# shield used to count as immunity alone, and a Drudge Skeletons
 	# struck down by Tundra Wolves still killed them afterwards.
 	if pre > 0 and pre >= atk_soak and _regen_of_attacker(attacker, ours_attacks) != 0:
+		_struck = _first_strikers(attacker, blockers, atk_first, ours_attacks, shrink)
 		return [false, 0, 0]
 	# --- 2. the damage order, then lethal-first down it (CR 510.1c).
 	var remaining := atk_pow
@@ -519,6 +560,8 @@ func resolve_block(attacker: int, blockers: Array, ours_attacks: bool) -> Array:
 		dead |= divided.x
 		knocked |= divided.y
 		remaining = 0
+		if _reads_kills:
+			_given = _divided_onto(attacker, blockers, atk_pow, ours_attacks, divided)
 	else:
 		order = _damage_order(attacker, blockers, atk_pow, ours_attacks, shrink)
 	for b in order:
@@ -527,6 +570,8 @@ func resolve_block(attacker: int, blockers: Array, ours_attacks: bool) -> Array:
 		remaining -= give
 		if _raw_onto_blocker(attacker, b, ours_attacks) <= 0:
 			continue      # protection or a prevention shield: the damage lands as 0
+		if give > 0:
+			_given |= 1 << b
 		if _immune_of(b, ours_attacks) != 0:
 			if give >= maxi(need, 1) and _regen_of_blocker(b, ours_attacks) != 0:
 				knocked |= 1 << b
@@ -540,7 +585,10 @@ func resolve_block(attacker: int, blockers: Array, ours_attacks: bool) -> Array:
 		if atk_first != 0 and _blocker_first(b, ours_attacks) == 0 \
 				and ((dead | knocked) & (1 << b)) != 0:
 			continue
-		back += _raw_back(attacker, b, ours_attacks, shrink)
+		var blow := _raw_back(attacker, b, ours_attacks, shrink)
+		back += blow
+		if blow > 0:
+			_struck |= 1 << b
 	var atk_dies := atk_immune == 0 and back > 0 and back >= atk_soak
 	# --- 4. trample: only what is left after EVERY blocker has been
 	# assigned lethal damage spills to the face (CR 702.19b).
@@ -552,8 +600,98 @@ func resolve_block(attacker: int, blockers: Array, ours_attacks: bool) -> Array:
 			if dead & (1 << b): killed_value += _value_of(b, ours_attacks)
 		var life := their_life if ours_attacks else my_life
 		if atk_pow >= life or float(atk_pow) > killed_value + through:
+			_given = 0
+			_struck = 0
+			for b in blockers:
+				if _raw_back(attacker, b, ours_attacks, shrink) > 0:
+					_struck |= 1 << b
 			return [atk_immune == 0 and total >= maxi(1, atk_soak), 0, atk_pow]
 	return [atk_dies, dead, through]
+
+
+## THE FIGHT'S OWN KILLS on top of [param outcome], [method _resolve_damage]'s
+## `[attacker dies, dead blockers, through]` (campaign 2026-12-19, hgaze;
+## [member a_kills]). The attacker's GAZE takes every blocker it touches, a
+## blocker's takes the attacker — at end of combat, so a body struck down by
+## first strike still gazed at the block; VENOM takes a body its damage
+## landed on ([member _given], [member _struck]); a SWEEP takes the other
+## side when its creature lives through the damage. An immune body (a shield
+## in reach, indestructible) lives through all three. What gets through is
+## the damage's.
+##
+## [param their_swing] — the crack-back's own ply ([method _resolved]: their
+## survivors swinging at what our attack leaves home) — reads their
+## attacker's fight on our bodies and NOT our blockers' fight on their
+## attacker. Measured, not argued (campaign 2026-12-19, hgaze): credited
+## there, our Cockatrice at home made every crack-back cost them a body, the
+## search's opponent then "would not swing", and the Sorcerer and the Wizard
+## sent their second Cockatrice in at 5 life and were swung down to 1 — the
+## search prices life near the end as it always has, and a forecast of THEIR
+## choice keeps the side of the doubt it always kept. The forward combat and
+## the combat study read both directions.
+func _with_kills(attacker: int, blockers: Array, ours_attacks: bool, outcome: Array,
+		their_swing := false) -> Array:
+	var atk_dies := bool(outcome[0])
+	var dead := int(outcome[1])
+	var atk_immune := a_immune[attacker] if ours_attacks else d_immune[attacker]
+	for b in blockers:
+		var bit := 1 << int(b)
+		var on_blocker := _kinds_on(attacker, int(b), ours_attacks, true)
+		if on_blocker != 0 and (dead & bit) == 0 and _immune_of(int(b), ours_attacks) == 0:
+			if (on_blocker & GAZE_READS.GAZE) != 0 \
+					or ((on_blocker & GAZE_READS.VENOM) != 0 and (_given & bit) != 0) \
+					or ((on_blocker & GAZE_READS.SWEEP) != 0 and not bool(outcome[0])):
+				dead |= bit
+		var on_attacker := 0 if their_swing else _kinds_on(attacker, int(b), ours_attacks, false)
+		if on_attacker != 0 and not atk_dies and atk_immune == 0:
+			if (on_attacker & GAZE_READS.GAZE) != 0 \
+					or ((on_attacker & GAZE_READS.VENOM) != 0 and (_struck & bit) != 0) \
+					or ((on_attacker & GAZE_READS.SWEEP) != 0 and (int(outcome[1]) & bit) == 0):
+				atk_dies = true
+	return [atk_dies, dead, outcome[2]]
+
+
+## [member a_kills] / [member d_kills] for one block: the attacker's kinds on
+## [param blocker] when [param of_attacker], else the blocker's on the attacker.
+func _kinds_on(attacker: int, blocker: int, ours_attacks: bool, of_attacker: bool) -> int:
+	if ours_attacks:   # our attacker, their blocker: the cell (attacker, blocker)
+		return a_kills[attacker * _m + blocker] if of_attacker else d_kills[attacker * _m + blocker]
+	# their attacker, our blocker: the cell (blocker, attacker)
+	return d_kills[blocker * _m + attacker] if of_attacker else a_kills[blocker * _m + attacker]
+
+
+## The first strikers of the gang whose blow lands on the attacker before it
+## strikes (CR 510.4), as a mask: what [member _struck] holds when the first
+## strike decides the fight.
+func _first_strikers(attacker: int, blockers: Array, atk_first: int, ours_attacks: bool,
+		shrink: Dictionary) -> int:
+	var mask := 0
+	if atk_first != 0:
+		return mask
+	for b in blockers:
+		if _blocker_first(b, ours_attacks) != 0 and _raw_back(attacker, b, ours_attacks, shrink) > 0:
+			mask |= 1 << b
+	return mask
+
+
+## Where the DEFENDER'S division ([method _divided_dead]) puts [param power]:
+## the body it gives up ([param divided] `.x`), or none when a body that
+## cannot be finished takes it all; else — every body living through its
+## share — the one its damage spreads over first, the least worth: what a
+## VENOM attacker's damage lands on ([member _given]).
+func _divided_onto(attacker: int, blockers: Array, power: int, ours_attacks: bool,
+		divided: Vector2i) -> int:
+	if power <= 0:
+		return 0
+	if divided.x != 0:
+		return divided.x
+	var cheapest := -1
+	for b in blockers:
+		if _raw_onto_blocker(attacker, b, ours_attacks) <= 0 or _immune_of(b, ours_attacks) != 0:
+			return 0   # a body the damage cannot finish takes it all
+		if cheapest < 0 or _value_of(b, ours_attacks) < _value_of(cheapest, ours_attacks) - 1e-9:
+			cheapest = b
+	return (1 << cheapest) if cheapest >= 0 else 0
 
 
 ## THE DEFENDER'S DIVISION of [param power] among [param blockers] (Defensive
@@ -1439,7 +1577,7 @@ func _resolved(d: int, gang: Array) -> Array:
 		key = key * 33 + int(a) + 1
 	var known: Variant = _resolve_memo.get(key)
 	if known == null:
-		known = resolve_block(d, gang, false)
+		known = resolve_block(d, gang, false, true)   # their swing (see _with_kills)
 		_resolve_memo[key] = known
 	return known
 

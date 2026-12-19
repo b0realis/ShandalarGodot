@@ -1381,6 +1381,58 @@ var times_sorcery_pumps := false
 ## engine field ([member CardInstance.cur_rampage]).
 var reads_gaze := false
 
+## EVERY BODY A GAZE TOUCHES (campaign 2026-12-19, hgaze; Feature Ledger
+## duel-121; [code]engine/ai/gaze_reads.gd[/code]). [member reads_gaze] put
+## the gaze into [method AiPlayer._dies_to], a question about ONE pair, and
+## the gangs never asked it: the ladder's two-blocker rung priced two
+## Grizzly Bears on a Thicket Basilisk as "one of them may die, and the pair
+## is worth less than half again the prize", and the crack-back model's
+## resolution of a gang ([method CombatSearch.resolve_block]) let the
+## Basilisk's two points kill one Bear. Both Bears die at end of combat,
+## whatever the damage; at every difficulty, with or without a Defensive
+## Formation, two of them blocked it. On:
+##  * a gang the attacker's fight destroys a body of is priced at what it
+##    certainly loses — every body the gaze touches (a Wall, or whatever the
+##    card's own condition spares, excepted; an indestructible body, or one
+##    a regeneration shield in reach saves, lives), with whatever its damage
+##    kills of the rest — and taken only as a trade is ([method
+##    AiPlayer._best_block_for]'s rung 2 bound), with or without our
+##    Formation;
+##  * the crack-back search and the combat study resolve every block that
+##    way, both directions (but one, below) and every gang size, a gang of
+##    one included ([member CombatSearch.a_kills]); [method
+##    AiPlayer._band_kills] knows a band with our own gazer in it kills;
+##  * and [method AiPlayer._dies_to] reads the gaze's kin besides the
+##    creature's own line: a Venom or an Infinite Authority on it, a
+##    Venomous Breath cast on it this turn, Kjeldoran Frostbeast's end of
+##    combat (when it lives), and what Lowland Basilisk or Venomous Fangs
+##    destroys by dealing any damage at all — at every rung it is on,
+##    [member reads_gaze] or not.
+## One direction is left out, by measurement: the crack-back search's own
+## ply — THEIR swing at what our attack leaves home, a forecast of their
+## choice — reads their attacker's fight on our bodies and not our gazer's on
+## their attacker ([method CombatSearch._with_kills]). Credited there, the
+## Sorcerer and the Wizard with eight gazers swung a Cockatrice in at 5 life
+## because a crack-back into the other "cost them a body", and were swung
+## down to 1: 7 games flipped to a win against 27 over the three runs, 2
+## against 1 without it.
+## Public board only: printed lines of permanents in play, the Auras on
+## them, a resolved spell's mark. Off, every reading is the one it was.
+##
+## MEASURED (seed 1219, base cards, 100 games a pairing an arm; candidate on
+## seat A against its own null, the control pair Big Green against White
+## Knights replaying its null game for game in every run): Basilisk Green
+## (eight gazers, two Venoms) and the same without Venom, each against the
+## five starters, and each starter against both. Apprentice -4 to +12
+## points, 190 games flipped to a win against 84 (Blue Skies against Basilisk
+## Green +12, clear); Magician -4 to +13, 185 against 89; Sorcerer -2 to +4,
+## 28 against 27; Wizard -4 to +5, 26 against 16 (1997 rules -2 to +4, 25
+## against 13). No pairing worse beyond its interval. On at every rung: a
+## gain at the bottom two (where it is also the one-pair gaze [member
+## reads_gaze] leaves to the Sorcerer), at the top two the switchable fix of
+## a visible malfunction — two Bears into a Basilisk — measured a wash.
+var counts_the_gaze := false
+
 ## THE DOOM ON THE STACK ANSWERED (AI campaign 2026-12-10, fdoom): under
 ## the modern answer of RulesOptions.delayed_effects_at_once a gaze's
 ## "destroy that creature at end of combat" and an end step's "destroy /
@@ -2668,6 +2720,7 @@ static func apprentice() -> AiProfile:
 	profile.hushes_combat_damage = true
 	profile.reads_negators = true
 	profile.wakes_urza_engines = true
+	profile.counts_the_gaze = true   # measured: see [member counts_the_gaze]
 	return profile
 
 ## Second difficulty: reactive play switches on, but the high counter
@@ -2704,6 +2757,7 @@ static func magician() -> AiProfile:
 	profile.reads_negators = true
 	profile.wakes_urza_engines = true
 	profile.reads_formations = true   # measured: see [member reads_formations]
+	profile.counts_the_gaze = true    # measured: see [member counts_the_gaze]
 	return profile
 
 ## Third difficulty: rarely fumbles, plays a balanced game.
@@ -2771,6 +2825,7 @@ static func sorcerer() -> AiProfile:
 	profile.wakes_urza_engines = true
 	profile.feeds_extruders = true    # measured: see [member feeds_extruders]
 	profile.reads_formations = true   # measured: see [member reads_formations]
+	profile.counts_the_gaze = true    # measured: see [member counts_the_gaze]
 	return profile
 
 ## Top difficulty: no mistakes at all — it plays the same decision code as
@@ -2837,6 +2892,7 @@ static func wizard() -> AiProfile:
 	profile.wakes_urza_engines = true
 	profile.feeds_extruders = true    # measured: see [member feeds_extruders]
 	profile.reads_formations = true   # measured: see [member reads_formations]
+	profile.counts_the_gaze = true    # measured: see [member counts_the_gaze]
 	profile.turn_search_nodes = 48   # measured: see [member turn_search_nodes]
 	return profile
 
