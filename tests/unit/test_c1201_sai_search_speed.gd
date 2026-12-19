@@ -159,9 +159,10 @@ func test_the_attack_study_answers_as_before() -> void:
 class Counting extends CombatSearch:
 	var resolved := 0
 
-	func resolve_block(attacker: int, blockers: Array, ours_attacks: bool) -> Array:
+	func resolve_block(attacker: int, blockers: Array, ours_attacks: bool,
+			their_swing := false) -> Array:
 		resolved += 1
-		return super(attacker, blockers, ours_attacks)
+		return super(attacker, blockers, ours_attacks, their_swing)
 
 
 func test_a_block_is_worked_out_once_per_search() -> void:
