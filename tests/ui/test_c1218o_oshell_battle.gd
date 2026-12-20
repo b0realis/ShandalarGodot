@@ -16,13 +16,17 @@ const SIDEWAYS := Vector2i(1280, 800)
 ## The screen as it was built before the upright layout (measured on the
 ## campaign's base commit): x and width with and without the 1997 skin
 ## alike, and at 1280x800 the panel and the action row's height too.
+## The panel 88 px narrower since 2026-12-21 (fdice): the duelist's caption
+## no longer widens its face column ("<random from 1997 originals>" made it
+## 172 wide; the face's own 128 now), so the screen opens as wide as a dice
+## roll leaves it — the second seat's deck 44 px further left.
 const PINNED := {
-	Vector2i(1280, 800): {"panel": Rect2(111, 12, 1058, 776), "Back": Rect2(450, 730, 180, 42),
+	Vector2i(1280, 800): {"panel": Rect2(155, 12, 970, 776), "Back": Rect2(450, 730, 180, 42),
 		"Go!": Rect2(650, 730, 180, 42)},
-	Vector2i(720, 1280): {"panel_x": Vector2(115, 1050), "Back_x": Vector2(450, 180), "Go!_x": Vector2(650, 180)},
+	Vector2i(720, 1280): {"panel_x": Vector2(159, 962), "Back_x": Vector2(450, 180), "Go!_x": Vector2(650, 180)},
 }
 const MODE_X := {Vector2i(1280, 800): [403, 561, 719], Vector2i(720, 1280): [407, 565, 723]}
-const DECK_X := {Vector2i(1280, 800): [319, 835], Vector2i(720, 1280): [323, 839]}
+const DECK_X := {Vector2i(1280, 800): [319, 791], Vector2i(720, 1280): [323, 795]}
 
 var _window_was: Vector2i
 var _canvas_was: Vector2i

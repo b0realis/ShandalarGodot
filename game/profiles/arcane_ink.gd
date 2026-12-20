@@ -483,6 +483,32 @@ static func open_booster(profile_id: String, mix: Dictionary) -> Dictionary:
 	return out
 
 
+## A test aid: [param ink] (`{color: n}`) into [param profile_id]'s wells,
+## the file written whole as a spend writes it: `{ok, why}`; nothing written
+## when refused — no player of this computer, the players switched off
+## ([method offered]), a word that is not a color. An amount read as the file
+## reads one ([method _count]: a negative or no number adds none); a well
+## holds at most [constant COUNT_MOST].
+static func grant(profile_id: String, ink: Dictionary) -> Dictionary:
+	var out := {"ok": false, "why": ""}
+	if not offered(profile_id) or file_of(profile_id) == "":
+		out["why"] = WHY_PLAYER
+		return out
+	for color in ink:
+		if not color is String or not COLOR_BITS.has(color):
+			out["why"] = WHY_COLOR
+			return out
+	var changing := _changing(profile_id)
+	var wells: Dictionary = changing["doc"]["ink"]
+	for color in ink:
+		wells[color] = mini(int(wells[color]) + mini(_count(ink[color]), COUNT_MOST), COUNT_MOST)
+	if not _write(changing):
+		out["why"] = WHY_WRITE
+		return out
+	out["ok"] = true
+	return out
+
+
 ## A booster dealt with [param dice] off the pool's sheets by [SealedPool]
 ## ([constant SealedPool.BOOSTER]), in the order it is turned: commons,
 ## the basic land, uncommons, the rare. [] for an empty pool.

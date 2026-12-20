@@ -250,3 +250,56 @@ func test_upright_the_window_fits_with_finger_buttons() -> void:
 		window.close()
 		host.queue_free()
 		await _frames(1)
+
+
+# --------------------------------------------------------- a test aid --
+
+## Shift held, A and D pressed together, through the game's own input; every
+## key let go again.
+func _key_chord() -> void:
+	for step in [[KEY_D, true], [KEY_A, true], [KEY_A, false], [KEY_D, false]]:
+		var key := InputEventKey.new()
+		key.keycode = step[0]
+		key.physical_keycode = step[0]
+		key.pressed = step[1]
+		key.shift_pressed = true
+		Input.parse_input_event(key)
+		await _frames(1)
+
+
+func test_a_key_chord_fills_each_well_by_ten() -> void:
+	ArcaneInk._give_ink(_alice, {"W": 5, "R": 12})
+	PlayerProfiles.set_active(_alice)
+	var window := InkwellsWindow.open(_host(), _alice)
+	await _frames(2)
+	await _key_chord()
+	assert_eq(_ink(_alice), {"W": 15, "U": 10, "B": 10, "R": 22, "G": 10}, "ten more in each well")
+	assert_eq(_label(window, "Count_W").text, "15", "the window shows it at once")
+	assert_eq(_label(window, "Count_G").text, "10")
+	assert_false(_button(window, "Reveal_W").disabled, "15 white ink reveals a card now")
+	window.close()
+	await _frames(1)
+	# On the title: the player playing now; nothing for the guest, nothing
+	# with the players switched off.
+	var title: Control = load("res://game/main.tscn").instantiate()
+	add_child(title)
+	await _frames(2)
+	await _key_chord()
+	assert_eq(int(_ink(_alice)["U"]), 20, "on the title too")
+	var over := InkwellsWindow.open(title, _alice)
+	await _frames(2)
+	await _key_chord()
+	assert_eq(int(_ink(_alice)["U"]), 30, "the window over the title takes it, once")
+	assert_eq(_label(over, "Count_U").text, "30")
+	over.close()
+	await _frames(1)
+	PlayerProfiles.set_active("")
+	await _key_chord()
+	assert_eq(int(_ink(_alice)["U"]), 30, "nothing for a guest")
+	PlayerProfiles.set_active(_alice)
+	Settings.set_value(PlayerProfiles.SETTING, false)
+	await _key_chord()
+	assert_eq(_ink(_alice), {"W": 35, "U": 30, "B": 30, "R": 42, "G": 30}, "nothing with the players switched off")
+	title.free()
+	ShellMusic.stop()
+	await _frames(1)

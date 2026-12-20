@@ -438,9 +438,39 @@ func _playing() -> bool:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not is_visible_in_tree() or _playing() or not event.is_action_pressed("ui_cancel", false, true): return
+	if not is_visible_in_tree(): return
+	if is_key_chord(event) and key_chord_ink():
+		get_viewport().set_input_as_handled()
+		refresh()
+		return
+	if _playing() or not event.is_action_pressed("ui_cancel", false, true): return
 	get_viewport().set_input_as_handled()
 	close()
+
+
+# ------------------------------------------------------------ a test aid --
+
+## A test aid's ink: ten of each color.
+const TEN_EACH := {"W": 10, "U": 10, "B": 10, "R": 10, "G": 10}
+
+
+## A test aid: whether [param event] completes Shift with A and D held
+## together — the second of the two letters going down with Shift held.
+## Here and on the title ([MainScreen]).
+static func is_key_chord(event: InputEvent) -> bool:
+	var key := event as InputEventKey
+	if key == null or not key.pressed or key.echo or not key.shift_pressed: return false
+	var code := key.physical_keycode if key.physical_keycode != KEY_NONE else key.keycode
+	var other := KEY_D if code == KEY_A else (KEY_A if code == KEY_D else KEY_NONE)
+	return other != KEY_NONE and (Input.is_physical_key_pressed(other) or Input.is_key_pressed(other))
+
+
+## A test aid: [constant TEN_EACH] into the wells of the player playing now
+## ([method PlayerProfiles.active_id]); nothing for the guest or with the
+## players switched off. Whether it was given.
+static func key_chord_ink() -> bool:
+	var id := PlayerProfiles.active_id() if PlayerProfiles.enabled() else ""
+	return id != "" and bool(ArcaneInk.grant(id, TEN_EACH).get("ok", false))
 
 
 # ------------------------------------------------------------ the fit --

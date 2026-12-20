@@ -719,6 +719,8 @@ func _build_ui() -> void:
 	_seats_row = seats
 	content.add_child(_build_territory_row(0))
 	content.add_child(_build_territory_row(1))
+	for colors in _territory_colors:
+		_hold_list_width(colors)
 
 	# `Opponent:` (`Program/Text.res:2854`) — the original's own label over
 	# the five FORMAT radio buttons, which are the first thing its screen
@@ -1065,7 +1067,44 @@ func _name_the_deck_color(seat: int, deck_color: String) -> void:
 	var row := DuelOptions.TERRITORY_COLORS.find(DuelOptions.DECK_COLOR)
 	if row < 0 or row >= colors.item_count:
 		return
-	colors.set_item_text(row, "%s (%s)" % [DuelOptions.DECK_COLOR, deck_color])
+	colors.set_item_text(row, _deck_color_words(deck_color))
+
+
+## `Deck color (red)`: the row [method _name_the_deck_color] writes.
+static func _deck_color_words(deck_color: String) -> String:
+	return "%s (%s)" % [DuelOptions.DECK_COLOR, deck_color]
+
+
+## THE COLOR LIST HOLDS ONE WIDTH (campaign 2026-12-21, fdice: the owner,
+## "When random button is pressed in magic battle the whole menu resizes").
+## Its `Deck color (…)` row names the deck's color ([method
+## _name_the_deck_color]), and a list sized by its longest row grew and
+## shrank with it — `Deck color (red)` 162 px, `Deck color (green)` 180 —
+## moving the art list and the preview beside it on every roll of the dice.
+## It is as wide as the widest words it can ever show, measured in its own
+## font (the skin's, or none), so no deck moves it. Asked once the list is
+## on the screen; the upright layout gives it a width of its own
+## ([method _seat_upright]) and hands this one back sideways.
+func _hold_list_width(option: OptionButton) -> void:
+	if not is_instance_valid(option) or not option.is_inside_tree():
+		return
+	var words: Array[String] = []
+	for i in option.item_count:
+		words.append(option.get_item_text(i))
+	for color in DuelOptions.TERRITORY_COLORS:
+		if color != DuelOptions.DECK_COLOR:
+			words.append(_deck_color_words(color.to_lower()))
+	var shown := option.text
+	var clipped := option.clip_text
+	option.fit_to_longest_item = false
+	option.clip_text = false
+	var widest := 0.0
+	for text in words:
+		option.text = text
+		widest = maxf(widest, option.get_minimum_size().x)
+	option.text = shown
+	option.clip_text = clipped
+	option.custom_minimum_size.x = ceilf(widest)
 
 
 ## THE DUELIST'S FACE for one seat: the 1997 portrait
@@ -1084,12 +1123,23 @@ func _build_face(pid: int) -> Control:
 	var face := TextureRect.new()
 	face.custom_minimum_size = FACE_SIZE
 	face.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	# THE FACE COLUMN HAS ONE WIDTH (campaign 2026-12-21, fdice: the owner,
+	# "When random button is pressed in magic battle the whole menu resizes").
+	# The seat rows set the panel's width ([method _fit_panel]), so nothing in
+	# this column may take its width from what it shows: the box is the face's
+	# own 120x88 whatever picture is in it, and the caption under it is cut
+	# with an ellipsis rather than widened — `<random from 1997 originals>`
+	# made the column 172 wide, `Blue duelist` 128, and each seat's first dice
+	# took 44 px off the panel.
+	face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	frame.add_child(UiChrome.panel_around(face, 4.0))
 	_face_rects.resize(2)
 	_face_rects[pid] = face
 	var caption := UiChrome.body_label("", 13)
 	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	caption.custom_minimum_size.x = FACE_SIZE.x
+	caption.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	caption.mouse_filter = Control.MOUSE_FILTER_PASS   # its tooltip, the whole caption
 	frame.add_child(caption)
 	_face_captions.resize(2)
 	_face_captions[pid] = caption
@@ -1225,19 +1275,20 @@ func _update_face(pid: int) -> void:
 	if path == "":
 		_face_rects[pid].texture = null
 		_face_captions[pid].text = RANDOM_DECK
-		return
 	# `<random from …>` is the same promise not yet kept: the seed draws
 	# its deck at `Go!`. Its metadata is `group:…`, which this read as a
 	# deck path — no file, no cards, a "White duelist" on every pooled
 	# seat (bug pass 2026-10-03). Empty, and named by its own row.
-	if path.begins_with(GROUP_RANDOM):
+	elif path.begins_with(GROUP_RANDOM):
 		_face_rects[pid].texture = null
 		_face_captions[pid].text = _deck_options[pid].get_item_text(
 			_deck_options[pid].selected)
-		return
-	var color := _color_of(path)
-	_face_rects[pid].texture = DuelistFace.portrait(color)
-	_face_captions[pid].text = "%s duelist" % color.capitalize()
+	else:
+		var color := _color_of(path)
+		_face_rects[pid].texture = DuelistFace.portrait(color)
+		_face_captions[pid].text = "%s duelist" % color.capitalize()
+	# A caption cut to the face's width reads whole on its tooltip.
+	_face_captions[pid].tooltip_text = _face_captions[pid].text
 
 
 ## A deck's dominant colour, cached — the picker can be clicked freely

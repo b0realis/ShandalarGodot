@@ -611,6 +611,10 @@ func _request_disable_pack(id: String) -> void:
 ## the title is the way out of nowhere. The lobby takes its own Escape
 ## first (`lobby.gd`, `_unhandled_key_input`).
 func _unhandled_input(event: InputEvent) -> void:
+	# A test aid ([method InkwellsWindow.is_key_chord]).
+	if InkwellsWindow.is_key_chord(event) and InkwellsWindow.key_chord_ink():
+		get_viewport().set_input_as_handled()
+		return
 	if not event.is_action_pressed("ui_cancel", false, true):
 		return
 	var popup := UiChrome.open_popup(self)
