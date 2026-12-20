@@ -19,10 +19,14 @@ var _folder := ""
 var _alice := ""
 var _bob := ""
 var _held: Array[Node] = []
+var _profiles_was: Variant = null
 
 
 func before_each() -> void:
 	super.before_each()
+	# Player profiles is Off unless switched on (2026-12-20, fdef): On here.
+	_profiles_was = Settings.get_value(PlayerProfiles.SETTING, null) if Settings.has_value(PlayerProfiles.SETTING) else null
+	Settings.set_value(PlayerProfiles.SETTING, true)
 	_folder = "user://c1218o_oprof_record_" + Crypto.new().generate_random_bytes(6).hex_encode()
 	DirAccess.make_dir_recursive_absolute(_folder)
 	PlayerProfiles.file = _folder.path_join("profiles.json")
@@ -34,6 +38,8 @@ func before_each() -> void:
 
 
 func after_each() -> void:
+	if _profiles_was == null: Settings.clear_value(PlayerProfiles.SETTING)
+	else: Settings.set_value(PlayerProfiles.SETTING, _profiles_was)
 	DuelRecordBook.any_holder = false
 	PlayerProfiles.file = PlayerProfiles.FILE
 	DuelRecordBook.file = DuelRecordBook.FILE

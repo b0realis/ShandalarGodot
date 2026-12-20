@@ -12,9 +12,13 @@ const COLLECTION_BUILDER := "res://game/deck_builder/collection_builder.gd"
 
 var _folder := ""
 var _alice := ""
+var _profiles_was: Variant = null
 
 
 func before_each() -> void:
+	# Player profiles is Off unless switched on (2026-12-20, fdef): On here.
+	_profiles_was = Settings.get_value(PlayerProfiles.SETTING, null) if Settings.has_value(PlayerProfiles.SETTING) else null
+	Settings.set_value(PlayerProfiles.SETTING, true)
 	_folder = "user://c1220i_hink_title_" + Crypto.new().generate_random_bytes(6).hex_encode()
 	DirAccess.make_dir_recursive_absolute(_folder)
 	PlayerProfiles.file = _folder.path_join("profiles.json")
@@ -25,7 +29,8 @@ func before_each() -> void:
 
 
 func after_each() -> void:
-	Settings.clear_value(PlayerProfiles.SETTING)
+	if _profiles_was == null: Settings.clear_value(PlayerProfiles.SETTING)
+	else: Settings.set_value(PlayerProfiles.SETTING, _profiles_was)
 	PlayerProfiles.file = PlayerProfiles.FILE
 	DuelRecordBook.file = DuelRecordBook.FILE
 	PlayerProfiles.read_again()
@@ -150,7 +155,7 @@ func test_the_collection_is_offered_for_a_player_with_the_players_on() -> void:
 	assert_eq(_offered(_alice), true)
 	Settings.set_value(PlayerProfiles.SETTING, false)
 	assert_eq(_offered(_alice), false, "nor with the players switched off")
-	Settings.clear_value(PlayerProfiles.SETTING)
+	Settings.set_value(PlayerProfiles.SETTING, true)
 	var builder := load(COLLECTION_BUILDER) as GDScript
 	for id in ["", _alice, "abcdef0123"]:
 		assert_eq(builder.call("offered", id), _offered(id), "the builder asks the same: %s" % id)

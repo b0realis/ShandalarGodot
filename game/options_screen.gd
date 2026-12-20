@@ -270,10 +270,10 @@ func _ready() -> void:
 ## `[QoL]` THE PLAYERS, the screen's top row (the owner, 2026-12-20: "a
 ## setting at the top of our settings: Enable player profiles on/off with
 ## explanation. Off stays as was previously normal game"): a view of
-## [method PlayerProfiles.enabled], On unless switched off, written at
-## once; the title and every screen after it read it as they open. Its
-## letters plain, with no seat behind them (the owner's ruling on doubled
-## text).
+## [method PlayerProfiles.enabled], Off unless switched on (the owner,
+## 2026-12-20: "only make off the default!"), written at once; the title
+## and every screen after it read it as they open. Its letters plain, with
+## no seat behind them (the owner's ruling on doubled text).
 const PLAYER_PROFILES_TIP := "On: the Player button on the title screen chooses who is playing, and Magic Battle offers the players beside each name. Off: neither is there."
 const PLAYER_PROFILES_NOTE := "Each player keeps a record of their own and Arcane Ink: duels earn ink, and ink discovers cards for a collection, all without the Shandalar adventure.\nOff: no players, no records and no ink; everyone plays as a guest. Nothing is deleted: On brings it all back."
 

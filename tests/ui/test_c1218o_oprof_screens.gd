@@ -10,9 +10,13 @@ var _folder := ""
 var _records := ""
 var _alice := ""
 var _bob := ""
+var _profiles_was: Variant = null
 
 
 func before_each() -> void:
+	# Player profiles is Off unless switched on (2026-12-20, fdef): On here.
+	_profiles_was = Settings.get_value(PlayerProfiles.SETTING, null) if Settings.has_value(PlayerProfiles.SETTING) else null
+	Settings.set_value(PlayerProfiles.SETTING, true)
 	_folder = "user://c1218o_oprof_screens_" + Crypto.new().generate_random_bytes(6).hex_encode()
 	_records = ProjectSettings.globalize_path(_folder.path_join("records"))
 	DirAccess.make_dir_recursive_absolute(_records)
@@ -25,6 +29,8 @@ func before_each() -> void:
 
 
 func after_each() -> void:
+	if _profiles_was == null: Settings.clear_value(PlayerProfiles.SETTING)
+	else: Settings.set_value(PlayerProfiles.SETTING, _profiles_was)
 	PlayerProfiles.file = PlayerProfiles.FILE
 	DuelRecordBook.file = DuelRecordBook.FILE
 	PlayerProfiles.read_again()

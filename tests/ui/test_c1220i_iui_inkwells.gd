@@ -14,9 +14,13 @@ var _folder := ""
 var _alice := ""
 var _window_was := Vector2i.ZERO
 var _canvas_was := Vector2i.ZERO
+var _profiles_was: Variant = null
 
 
 func before_each() -> void:
+	# Player profiles is Off unless switched on (2026-12-20, fdef): On here.
+	_profiles_was = Settings.get_value(PlayerProfiles.SETTING, null) if Settings.has_value(PlayerProfiles.SETTING) else null
+	Settings.set_value(PlayerProfiles.SETTING, true)
 	_window_was = get_window().size
 	_canvas_was = get_window().content_scale_size
 	_folder = "user://c1220i_iui_inkwells_" + Crypto.new().generate_random_bytes(6).hex_encode()
@@ -34,7 +38,8 @@ func before_each() -> void:
 func after_each() -> void:
 	get_window().size = _window_was
 	get_window().content_scale_size = _canvas_was
-	Settings.clear_value(PlayerProfiles.SETTING)
+	if _profiles_was == null: Settings.clear_value(PlayerProfiles.SETTING)
+	else: Settings.set_value(PlayerProfiles.SETTING, _profiles_was)
 	ArcaneInk.now_unix = -1
 	ArcaneInk.rng = null
 	PlayerProfiles.file = PlayerProfiles.FILE

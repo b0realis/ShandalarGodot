@@ -2,7 +2,8 @@ extends GutTest
 ## THE "PLAYER PROFILES" SWITCH ON SCREEN (campaign 2026-12-20, iprof; the
 ## owner: "a setting at the top of our settings: Enable player profiles
 ## on/off with explanation. Off stays as was previously normal game").
-## Options' top row and its words; Off, the title's corner and Magic
+## Options' top row and its words, Off unless switched on (the owner,
+## 2026-12-20: "only make off the default!"; fdef); Off, the title's corner and Magic
 ## Battle's seats stand where they stood before the players (0.70.33, where
 ## the players were the only change: the same screen with the strip, the
 ## player buttons and their notes taken out), no player filter in Past
@@ -28,7 +29,8 @@ func before_each() -> void:
 	_upright_was = Settings.get_value(UprightMode.KEY, null) if Settings.has_value(UprightMode.KEY) else null
 	_window_was = get_window().size
 	_canvas_was = get_window().content_scale_size
-	Settings.clear_value(PlayerProfiles.SETTING)
+	# Off unless switched on (fdef): each control below is On, switched on.
+	Settings.set_value(PlayerProfiles.SETTING, true)
 	_folder = "user://c1220i_iprof_screens_" + Crypto.new().generate_random_bytes(6).hex_encode()
 	_records = ProjectSettings.globalize_path(_folder.path_join("records"))
 	DirAccess.make_dir_recursive_absolute(_records)
@@ -99,7 +101,8 @@ func _assert_same_places(now: Array, before: Array, what: String) -> void:
 
 # ------------------------------------------------------- the Options row --
 
-func test_the_options_top_row_is_player_profiles_on_unless_switched_off() -> void:
+func test_the_options_top_row_is_player_profiles_off_unless_switched_on() -> void:
+	Settings.clear_value(PlayerProfiles.SETTING)
 	var options: Control = load("res://game/options_screen.tscn").instantiate()
 	add_child_autofree(options)
 	await _frames(1)
@@ -108,7 +111,7 @@ func test_the_options_top_row_is_player_profiles_on_unless_switched_off() -> voi
 	if switch == null:
 		return
 	assert_eq(switch.text, "Player profiles")
-	assert_true(switch.button_pressed, "On, the default")
+	assert_false(switch.button_pressed, "Off, the default")
 	assert_false(Settings.has_value(PlayerProfiles.SETTING), "showing it writes nothing")
 	var rows := switch.get_parent().get_children()
 	var first_control := -1
@@ -128,12 +131,14 @@ func test_the_options_top_row_is_player_profiles_on_unless_switched_off() -> voi
 		assert_eq(explanation.text, EXPLANATION)
 		assert_eq(explanation.autowrap_mode, TextServer.AUTOWRAP_WORD_SMART)
 	assert_true(switch.has_focus(), "the keys and a pad start on the top row")
+	switch.button_pressed = true
+	assert_true(PlayerProfiles.enabled(), "On, at once")
+	Settings.reload_file()
+	assert_true(PlayerProfiles.enabled(), "and read back from the file")
 	switch.button_pressed = false
-	assert_false(PlayerProfiles.enabled(), "Off, at once")
+	assert_false(PlayerProfiles.enabled(), "Off again")
 	Settings.reload_file()
 	assert_false(PlayerProfiles.enabled(), "and read back from the file")
-	switch.button_pressed = true
-	assert_true(PlayerProfiles.enabled(), "On again")
 
 
 # ------------------------------------------------------------ the title --

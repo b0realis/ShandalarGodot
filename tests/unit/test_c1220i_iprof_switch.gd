@@ -2,7 +2,8 @@ extends GameTest
 ## THE "PLAYER PROFILES" SWITCH, AND LAN OUT OF PROFILES (campaign
 ## 2026-12-20, iprof; the owner: "Off stays as was previously normal game
 ## no per player profiles", "LAN out of profiles"). [method
-## PlayerProfiles.enabled] reads its Settings key, absent = On. Off, nothing
+## PlayerProfiles.enabled] reads its Settings key, absent = Off (the owner,
+## 2026-12-20: "only make off the default!"; fdef). Off, nothing
 ## is counted ([method DuelRecordBook.duel_ended] / [method
 ## DuelRecordBook.duel_left] return at once) and the files stay as they
 ## were; On again counts again. Off, one player's name in both seats is no
@@ -35,7 +36,9 @@ func before_each() -> void:
 	super.before_each()
 	_switch_was = Settings.get_value(PlayerProfiles.SETTING, null) if Settings.has_value(PlayerProfiles.SETTING) else null
 	_name_was = Settings.get_value(NAME_KEY, null) if Settings.has_value(NAME_KEY) else null
-	Settings.clear_value(PlayerProfiles.SETTING)
+	# Off unless switched on (fdef): the tests below switch it on, as a
+	# player would, and each control is On.
+	Settings.set_value(PlayerProfiles.SETTING, true)
 	_folder = "user://c1220i_iprof_switch_" + Crypto.new().generate_random_bytes(6).hex_encode()
 	DirAccess.make_dir_recursive_absolute(_folder)
 	PlayerProfiles.file = _folder.path_join("profiles.json")
@@ -103,17 +106,20 @@ func _bytes(path: String) -> String:
 
 # ------------------------------------------------------------ the switch --
 
-func test_the_switch_is_on_unless_switched_off() -> void:
-	assert_true(PlayerProfiles.enabled(), "absent: On, the default")
+func test_the_switch_is_off_unless_switched_on() -> void:
+	Settings.clear_value(PlayerProfiles.SETTING)
+	assert_false(PlayerProfiles.enabled(), "absent: Off, the default")
 	assert_false(Settings.has_value(PlayerProfiles.SETTING), "reading writes nothing")
-	Settings.set_value(PlayerProfiles.SETTING, false)
-	assert_false(PlayerProfiles.enabled())
 	Settings.set_value(PlayerProfiles.SETTING, true)
 	assert_true(PlayerProfiles.enabled())
+	Settings.set_value(PlayerProfiles.SETTING, false)
+	assert_false(PlayerProfiles.enabled())
+	Settings.set_value(PlayerProfiles.SETTING, "on")
+	assert_true(PlayerProfiles.enabled(), "a hand-edited on reads as meant")
 	Settings.set_value(PlayerProfiles.SETTING, "off")
 	assert_false(PlayerProfiles.enabled(), "a hand-edited off reads as meant")
 	Settings.set_value(PlayerProfiles.SETTING, "maybe")
-	assert_true(PlayerProfiles.enabled(), "anything else is the default")
+	assert_false(PlayerProfiles.enabled(), "anything else is the default")
 
 
 # ------------------------------------------------------- nothing counted --

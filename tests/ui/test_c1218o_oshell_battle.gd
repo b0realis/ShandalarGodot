@@ -28,6 +28,7 @@ var _window_was: Vector2i
 var _canvas_was: Vector2i
 var _mode_was: Variant
 var _remembered: Dictionary = {}
+var _profiles_was: Variant = null
 
 
 func before_all() -> void:
@@ -35,6 +36,9 @@ func before_all() -> void:
 
 
 func before_each() -> void:
+	# Player profiles is Off unless switched on (2026-12-20, fdef): On here.
+	_profiles_was = Settings.get_value(PlayerProfiles.SETTING, null) if Settings.has_value(PlayerProfiles.SETTING) else null
+	Settings.set_value(PlayerProfiles.SETTING, true)
 	_window_was = get_window().size
 	_canvas_was = get_window().content_scale_size
 	_mode_was = Settings.get_value(UprightMode.KEY, null) if Settings.has_value(UprightMode.KEY) else null
@@ -47,6 +51,8 @@ func before_each() -> void:
 
 
 func after_each() -> void:
+	if _profiles_was == null: Settings.clear_value(PlayerProfiles.SETTING)
+	else: Settings.set_value(PlayerProfiles.SETTING, _profiles_was)
 	var shown := get_tree().current_scene
 	if shown != null:
 		shown.free()

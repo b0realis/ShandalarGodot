@@ -761,7 +761,7 @@ static func _page_past_games() -> Dictionary:
 static func _page_players() -> Dictionary:
 	return {"title": "Players and your record", "blocks": [
 		_heading("Players"),
-		_text("Player profiles, the top row of Options, is on unless you switch it off. Off, the game is as it was before players: no Player button on the title screen and none beside the names in Magic Battle, nothing is counted and no ink is earned, and everyone plays as a guest. Nothing is deleted: switch it on again and every player is back with their record, inks and collection."),
+		_text("Player profiles, the top row of Options, is off unless you switch it on. Off, the game is as it was before players: no Player button on the title screen and none beside the names in Magic Battle, nothing is counted and no ink is earned, and everyone plays as a guest. Nothing is deleted: switch it on again and every player is back with their record, inks and collection."),
 		_text("Each person who plays on this computer can be a player with a record of their own. The Player button on the title screen, just above the set symbols, shows who is playing now and opens the Players window."),
 		_text("Choose a row there to play as that player, or Play as Guest to play without being counted. Add player… asks for a name and an emblem, one of the five mana symbols. Rename… changes the chosen player's name or emblem. Delete… asks first, then removes the player with their record and their list of games. The recordings in Past Games are kept."),
 		_text("When a player is added, the game looks for older recordings with a seat of that name and offers once to count them. A seat's own name, such as Player 1 or Guest, cannot be a player's name."),

@@ -10,9 +10,13 @@ extends GutTest
 var _folder := ""
 var _alice := ""
 var _bob := ""
+var _profiles_was: Variant = null
 
 
 func before_each() -> void:
+	# Player profiles is Off unless switched on (2026-12-20, fdef): On here.
+	_profiles_was = Settings.get_value(PlayerProfiles.SETTING, null) if Settings.has_value(PlayerProfiles.SETTING) else null
+	Settings.set_value(PlayerProfiles.SETTING, true)
 	_folder = "user://c1220i_iui_players_" + Crypto.new().generate_random_bytes(6).hex_encode()
 	DirAccess.make_dir_recursive_absolute(_folder)
 	PlayerProfiles.file = _folder.path_join("profiles.json")
@@ -27,7 +31,8 @@ func before_each() -> void:
 
 
 func after_each() -> void:
-	Settings.clear_value(PlayerProfiles.SETTING)
+	if _profiles_was == null: Settings.clear_value(PlayerProfiles.SETTING)
+	else: Settings.set_value(PlayerProfiles.SETTING, _profiles_was)
 	ArcaneInk.now_unix = -1
 	ArcaneInk.rng = null
 	PlayerProfiles.file = PlayerProfiles.FILE
