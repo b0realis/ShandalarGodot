@@ -689,9 +689,11 @@ const RANGES := {LAIR: -1, MALE_WIZARD: 32, FEMALE_WIZARD: 32, KNIGHT: 48, LORD:
 ## × 3 / 2, doubled for [constant MOVE_WIDE_RANGE] — 48 for a wizard up to
 ## 288 for a wide-ranged wyrm; −1 for the lair, 0 for no row. 1997's number,
 ## on its own distance; Notice reads it in world units (48 a tile and a
-## half, [constant WorldCreatures.NOTICE_SCALE]) and halves it for every
-## creature but the one nearest the hero ([method
-## WorldCreatures.notice_range]).
+## half, [constant WorldCreatures.NOTICE_SCALE]) under the Embark's Notice
+## distance "Modern", as 1997 wrote it (three quarters of a tile, [constant
+## WorldCreatures.NOTICE_SCALE_1997]) under "1997" ([method
+## WorldCreatures.notice_scale]), and halves it for every creature but the
+## one nearest the hero ([method WorldCreatures.notice_range]).
 ## Designed, never used in 1997; read under the Embark's "Creatures:
 ## Notice" since 0.50.65.
 static func range_of(index: int) -> int:

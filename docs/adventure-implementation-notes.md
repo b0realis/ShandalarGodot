@@ -1662,7 +1662,7 @@ features"). What this version builds of them:
   stride (Hunt's walk), slowed to the amble on the lands its flags name; the
   nearest keeps its range, the others half; besieger and quest creature as
   Hunt. Two departures, by the owner's intent ("within 1.5–4.5 tiles, then
-  hurry"): the range read in world units (`NOTICE_SCALE` 2; 1997 compared it
+  hurry"): the range read in world units (`NOTICE_SCALE` 2, or 1 under the Embark's Notice distance 1997; 1997 compared it
   with its ApproximateDistance, about twice a straight distance, so 48
   reached three quarters of a tile), and 1997's "far ones hurry" doubling
   read once, as the hurry of a creature that noticed (read as written it is

@@ -208,6 +208,33 @@ const CREATURE_SUMMARY := {
 	AdventurePlayer.CREATURES_HUNT: "Creatures: they hunt you from anywhere, as in 1997.",
 	AdventurePlayer.CREATURES_NOTICE: "Creatures: they notice you as you come near.",
 }
+## THE NOTICE DISTANCE [ours, the owner's ruling of 2026-12-20: *"when
+## notice is on lets have additional setting for notice distance so the
+## player can decide to use modern or shorter 1997 set distance"*], by
+## [constant AdventurePlayer.NOTICE_DISTANCES] ([member
+## AdventureSetup.notice_distance], [method WorldCreatures.notice_scale]): a
+## list on the Creatures row's own line, beside the Creatures list and shown
+## only while it says Notice ([method _show_notice_distance]) — so the window,
+## already as tall as a 1280 × 800 screen allows, keeps its height. Its
+## tooltip tells both in tiles; the row's line says the one chosen.
+var _notice_distance: OptionButton
+var _notice_words: Label
+const NOTICE_DISTANCE_WORDS := "Notice distance"
+const NOTICE_DISTANCE_NAMES := {
+	AdventurePlayer.NOTICE_MODERN: "Modern",
+	AdventurePlayer.NOTICE_1997: "1997",
+}
+const NOTICE_DISTANCE_TIPS := {
+	AdventurePlayer.NOTICE_MODERN: "Modern (the default): the creature nearest you notices you from a tile and a half away (a wizard) up to four and a half tiles (a troll or a wyrm), twice that for a few wide-ranging ones; the others notice you at half that.",
+	AdventurePlayer.NOTICE_1997: "1997: the 1997 game's own reckoning, half the modern reach: the creature nearest you notices you from three quarters of a tile away (a wizard, a step before it meets you) up to two and a quarter tiles (a troll or a wyrm), twice that for a few wide-ranging ones; the others notice you at half that.",
+}
+## Under Notice at the 1997 distance: the Creatures list's tooltip says the
+## ranges are halved, the row's line, the line under the button and the
+## arrival say the shorter reach. Modern says what Notice always said.
+const NOTICE_1997_TIP := "At the 1997 notice distance every range is half that: three quarters of a tile for a wizard, up to two and a quarter for a troll or a wyrm."
+const NOTICE_1997_LINE := "Creatures wander until you are close (1997's reach), then hurry at you."
+const NOTICE_1997_SHORT := "Creatures notice at 1997 distance"
+const NOTICE_1997_SUMMARY := "Creatures: they notice you only as you come close, at 1997's shorter distance."
 ## THE DUELS' STARTING LIFE [ours, the owner's ruling of 2026-10-29], by
 ## [constant AdventurePlayer.LIFE_STARTS].
 var _life_start: OptionButton
@@ -965,12 +992,15 @@ const SETTINGS_BUTTON := "Campaign Settings..."
 const SETTING_ROWS: Array[String] = ["LifeRule", "CardRule", "BanList", "AllTraderCards", "CardHold", "Sieges",
 	"Creatures", "LifeStart", "NegativeLife", "Mulligan", "Ascetic", "QuestSpell"]
 const AS_1997_WORDS := "As 1997"
-const AS_1997_TIP := "Reset these campaign settings to their 1997 choices: reload allowed, copies not counted, the 1998 ban list, original traders, a 500-card bag, accelerating sieges, hunting creatures, links-only life, negative life survivable, the 1997 mulligan, normal food use and a random quest spell. The ban list is inactive under this card rule. Selected card packs are unchanged."
+const AS_1997_TIP := "Reset these campaign settings to their 1997 choices: reload allowed, copies not counted, the 1998 ban list, original traders, a 500-card bag, accelerating sieges, hunting creatures (with the 1997 notice distance, should you choose Notice), links-only life, negative life survivable, the 1997 mulligan, normal food use and a random quest spell. The ban list is inactive under this card rule. Selected card packs are unchanged."
 ## WHAT "AS 1997" CHOOSES, each row the 1997 game's own: the card rule as
 ## it shipped (no copy limit), the 500-card bag, the sieges' 1997 clock, the
-## creatures hunting, a life for each link, the food as eaten, and life
-## checked as each phase ends (the 1997 rules' own, manual p.174: Negative
-## life is survivable), and a card quest's card not the hero's to pick
+## creatures hunting (and the notice distance 1997's own, moot under Hunt:
+## what Notice reads should the player choose it after — 1997's designed
+## range on 1997's own arithmetic), a life for each link, the food as
+## eaten, and life checked as each phase ends (the 1997 rules' own, manual
+## p.174: Negative life is survivable), and a card quest's card not the
+## hero's to pick
 ## (Random quest spell: 1997 took the first that fit, unasked —
 ## adventureWorldUi.c 428–451, visitLocation.c 4463–4487). Two rows had
 ## no choice in 1997 and take the nearest: the final battle "Reload
@@ -981,6 +1011,7 @@ const AS_1997_TIP := "Reset these campaign settings to their 1997 choices: reloa
 const AS_1997 := {"life_rule": AdventurePlayer.LIFE_RELOAD, "card_rule": AdventurePlayer.RULE_SHIPPED,
 	"ban_list": ClassicBans.OLD, "all_trader_cards": false, "card_hold": AdventurePlayer.HOLD_1997,
 	"sieges": AdventurePlayer.SIEGES_1997, "creatures": AdventurePlayer.CREATURES_HUNT,
+	"notice_distance": AdventurePlayer.NOTICE_1997,
 	"life_start": AdventurePlayer.START_LINKS, "life_checked_at_phase_end": true,
 	"mulligan_any_hand": false, "ascetic": false, "random_quest_spell": true}
 
@@ -1222,6 +1253,22 @@ func _build_creatures() -> Control:
 	var row := _setting_row("Creatures", "Creatures", _creatures)
 	_creatures.item_selected.connect(func(index: int) -> void:
 		choose_creatures(String(_creatures.get_item_metadata(index))))
+	# THE NOTICE DISTANCE beside it, on the row's own line ([constant
+	# NOTICE_DISTANCE_NAMES]): its name dim as the rows' names are.
+	var line := _creatures.get_parent()
+	_notice_words = OriginalDialog.label(NOTICE_DISTANCE_WORDS, 15, true)
+	_notice_words.name = "NoticeDistanceWords"
+	_notice_words.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_notice_words.mouse_filter = Control.MOUSE_FILTER_PASS
+	line.add_child(_notice_words)
+	_notice_distance = _list_of(OptionButton.new(), AdventurePlayer.NOTICE_DISTANCES, NOTICE_DISTANCE_NAMES)
+	_notice_distance.name = "NoticeDistance"
+	_notice_distance.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for index in _notice_distance.item_count:
+		_notice_distance.set_item_tooltip(index, NOTICE_DISTANCE_TIPS[_notice_distance.get_item_metadata(index)])
+	_notice_distance.item_selected.connect(func(index: int) -> void:
+		choose_notice_distance(String(_notice_distance.get_item_metadata(index))))
+	line.add_child(_notice_distance)
 	_show_creatures()
 	return row
 
@@ -1238,9 +1285,47 @@ func _show_creatures() -> void:
 	if _creatures == null:
 		return
 	_creatures.select(maxi(AdventurePlayer.CREATURE_WAYS.find(setup.creatures), 0))
-	_creatures.tooltip_text = String(CREATURE_TIPS.get(setup.creatures, ""))
-	_explain_line("Creatures", String(CREATURE_LINES.get(setup.creatures, "")), _creatures.tooltip_text)
+	var shorter := _notices_at_1997(setup)
+	_creatures.tooltip_text = String(CREATURE_TIPS.get(setup.creatures, "")) + \
+		(" " + NOTICE_1997_TIP if shorter else "")
+	_explain_line("Creatures", NOTICE_1997_LINE if shorter else String(CREATURE_LINES.get(setup.creatures, "")),
+		_creatures.tooltip_text)
+	_show_notice_distance()
+	_fence_settings()
 	_show_settings_summary()
+
+
+## The notice distance [param distance] chosen ([constant
+## AdventurePlayer.NOTICE_DISTANCES]).
+func choose_notice_distance(distance: String) -> void:
+	if distance in AdventurePlayer.NOTICE_DISTANCES:
+		setup.notice_distance = distance
+	_show_creatures()
+
+
+## The distance's list and name: shown, and a stop for the keys, only under
+## Notice; the tooltip tells both distances, the chosen one first.
+func _show_notice_distance() -> void:
+	if _notice_distance == null:
+		return
+	var notice := setup.creatures == AdventurePlayer.CREATURES_NOTICE
+	var chosen := AdventurePlayer.notice_distance_of(setup.notice_distance)
+	_notice_distance.select(maxi(AdventurePlayer.NOTICE_DISTANCES.find(chosen), 0))
+	_notice_distance.visible = notice
+	_notice_words.visible = notice
+	_notice_distance.focus_mode = Control.FOCUS_ALL if notice else Control.FOCUS_NONE
+	var tips: Array[String] = [String(NOTICE_DISTANCE_TIPS[chosen])]
+	for other in AdventurePlayer.NOTICE_DISTANCES:
+		if other != chosen:
+			tips.append(String(NOTICE_DISTANCE_TIPS[other]))
+	_notice_distance.tooltip_text = "\n\n".join(tips)
+	_notice_words.tooltip_text = _notice_distance.tooltip_text
+
+
+## Whether [param chosen] has the creatures notice at the 1997 distance.
+static func _notices_at_1997(chosen: AdventureSetup) -> bool:
+	return AdventurePlayer.creatures_of(chosen.creatures) == AdventurePlayer.CREATURES_NOTICE \
+		and AdventurePlayer.notice_distance_of(chosen.notice_distance) == AdventurePlayer.NOTICE_1997
 
 
 ## THE DUELS' STARTING LIFE [ours, the owner's ruling of 2026-10-29: "Add,
@@ -1473,6 +1558,7 @@ func as_1997() -> void:
 	setup.card_hold = String(AS_1997["card_hold"])
 	setup.sieges = String(AS_1997["sieges"])
 	setup.creatures = String(AS_1997["creatures"])
+	setup.notice_distance = String(AS_1997["notice_distance"])
 	setup.life_start = String(AS_1997["life_start"])
 	setup.life_checked_at_phase_end = bool(AS_1997["life_checked_at_phase_end"])
 	setup.mulligan_any_hand = bool(AS_1997["mulligan_any_hand"])
@@ -1520,6 +1606,9 @@ func _fence_settings() -> void:
 		var choice := _settings_dialog.find_child(base, true, false) as Control
 		if choice != null and choice.focus_mode != Control.FOCUS_NONE:
 			ring.append(choice)
+		# The notice distance after the Creatures list beside it, under Notice.
+		if base == "Creatures" and _notice_distance != null and _notice_distance.focus_mode != Control.FOCUS_NONE:
+			ring.append(_notice_distance)
 	var last_row := ring.size()
 	ring.append(_as_1997)
 	ring.append(_done)
@@ -1535,6 +1624,10 @@ func _fence_settings() -> void:
 		if i < last_row:
 			here.focus_neighbor_left = here.get_path_to(here)
 			here.focus_neighbor_right = here.get_path_to(here)
+	# Left and Right walk the Creatures line: its list and the distance.
+	if _notice_distance in ring and _creatures in ring:
+		_creatures.focus_neighbor_right = _creatures.get_path_to(_notice_distance)
+		_notice_distance.focus_neighbor_left = _notice_distance.get_path_to(_creatures)
 	_as_1997.focus_neighbor_left = _as_1997.get_path_to(_done)
 	_as_1997.focus_neighbor_right = _as_1997.get_path_to(_done)
 	_done.focus_neighbor_left = _done.get_path_to(_as_1997)
@@ -1548,7 +1641,7 @@ func _fence_settings() -> void:
 ## names every one, its tooltip).
 static func settings_line(chosen: AdventureSetup) -> String:
 	var parts: Array[String] = [String(SIEGE_SHORT[AdventurePlayer.sieges_of(chosen.sieges)]),
-		String(CREATURE_SHORT[AdventurePlayer.creatures_of(chosen.creatures)]),
+		NOTICE_1997_SHORT if _notices_at_1997(chosen) else String(CREATURE_SHORT[AdventurePlayer.creatures_of(chosen.creatures)]),
 		String(LIFE_SHORT[(AdventurePlayer.LIFE_ONE if chosen.ironman else AdventurePlayer.life_rule_of(chosen.life_rule))])]
 	if RULE_SHORT.has(chosen.card_rule):
 		parts.append(String(RULE_SHORT[chosen.card_rule]))
@@ -1582,6 +1675,8 @@ static func settings_words(chosen: AdventureSetup) -> String:
 		"Card hold: %s" % HOLD_NAMES[AdventurePlayer.card_hold_of(chosen.card_hold)],
 		"Sieges: %s" % SIEGE_NAMES[AdventurePlayer.sieges_of(chosen.sieges)],
 		"Creatures: %s" % CREATURE_NAMES[AdventurePlayer.creatures_of(chosen.creatures)],
+		"Notice distance: %s%s" % [NOTICE_DISTANCE_NAMES[AdventurePlayer.notice_distance_of(chosen.notice_distance)],
+			"" if AdventurePlayer.creatures_of(chosen.creatures) == AdventurePlayer.CREATURES_NOTICE else " (read only under Notice)"],
 		"Starting life: %s" % START_NAMES[AdventurePlayer.life_start_of(chosen.life_start)],
 		"Negative life is survivable: %s" % ("on" if chosen.life_checked_at_phase_end else "off"),
 		"Mulligan any hand: %s" % ("on" if chosen.mulligan_any_hand else "off"),
@@ -2463,7 +2558,10 @@ func summary(record: Dictionary) -> String:
 		lines.append("Handicaps: %s." % Handicaps.summary(handicaps))
 	lines.append(String(HOLD_SUMMARY[AdventurePlayer.card_hold_of(record.get("card_hold"))]))
 	lines.append(String(SIEGE_SUMMARY[AdventurePlayer.sieges_of(record.get("sieges"))]))
-	lines.append(String(CREATURE_SUMMARY[AdventurePlayer.creatures_of(record.get("creatures"))]))
+	var way := AdventurePlayer.creatures_of(record.get("creatures"))
+	lines.append(NOTICE_1997_SUMMARY if way == AdventurePlayer.CREATURES_NOTICE
+		and AdventurePlayer.notice_distance_of(record.get("notice_distance")) == AdventurePlayer.NOTICE_1997
+		else String(CREATURE_SUMMARY[way]))
 	lines.append(String(START_SUMMARY[AdventurePlayer.life_start_of(record.get("life_start"))]))
 	if record.get("life_checked_at_phase_end") is bool and bool(record.get("life_checked_at_phase_end")):
 		lines.append(NEGATIVE_LIFE_SUMMARY)

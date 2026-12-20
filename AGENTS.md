@@ -150,7 +150,7 @@ worker processes, `--packs 1,3|all|none`, `--profile-a/-b NAME[:knob=v]`,
 `modern_mana_burn`, the player's table, since 0.50.16), `--format
 unrestricted|wild|type1|type1.5|highlander`, `--group NAME` (one deck
 group of an expanded folder — `tournament` is the good decks), `--top N`,
-`--record losses|stalls|all` (`--record-max N`, default 50), `--bundle`
+`--record losses|stalls|all|errors` (`--record-max N`, default 50), `--bundle`
 (a report bundle beside each recorded game; alone, `--record stalls`),
 `--replay-bundle PATH` (play a bundle's game again; below),
 `--export-decisions DIR` (training records; see Decision models),
@@ -215,8 +215,15 @@ tournaments are never rated; `--out` must not be a file.
 ### `--record` — the games themselves
 
 `--record losses` writes the engine log of every game deck A lost,
-`stalls` of every game that hit the turn limit, `all` of every game, to
-`OUT/records/`. One file a game, `pairP_seedS[_armA][_duelD]_OUTCOME.log`
+`stalls` of every game that hit the turn limit, `all` of every game, `errors`
+(2026-12-20) of every game whose play raised an engine error — a SCRIPT
+ERROR, a push_error, a failed assertion — on whichever thread or worker
+played it, to `OUT/records/`. Such a log adds `# errors: N` and
+`# first_error: …` before `# lines:`; with `--record errors`, results.json
+gains `records.errors{games, which[{pair,seed,deck_a,deck_b,count,first,arm?,duels?}]}`
+(at most 100 listed, all counted) and the report names them; a bundle's
+`bundle.json` gains `errors.run` and `checked.errors_came_back`. The MCP's
+`record` takes `losses`, `stalls`, `all` or `errors`. One file a game, `pairP_seedS[_armA][_duelD]_OUTCOME.log`
 (`a_won`, `a_lost`, `drawn`, `stalled`), a `#` header a program reads
 before the log:
 

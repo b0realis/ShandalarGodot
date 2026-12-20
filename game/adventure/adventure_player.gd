@@ -65,7 +65,10 @@ extends RefCounted
 ## hand (issue #18, 2026-12-02), `hero.mulligan_any_hand` ([member
 ## mulligan_any_hand]); absent, off — the version is unchanged. And Random
 ## quest spell (2026-12-04), `hero.random_quest_spell` ([member
-## random_quest_spell]); absent, off — the version unchanged again.
+## random_quest_spell]); absent, off — the version unchanged again. And the
+## notice distance (2026-12-20), `hero.notice_distance` ([member
+## notice_distance]: "modern" or "1997"); absent or another value, Modern —
+## the version unchanged.
 const FORMAT := "shandalar-adventure"
 const FORMAT_VERSION := 9
 ## Where the adventures are saved (tests point it elsewhere): this folder
@@ -159,6 +162,20 @@ const SIEGE_PACES: Array[String] = [SIEGES_1997, SIEGES_STEADY, SIEGES_RARE, SIE
 const CREATURES_HUNT := "hunt"
 const CREATURES_NOTICE := "notice"
 const CREATURE_WAYS: Array[String] = [CREATURES_HUNT, CREATURES_NOTICE]
+## THE NOTICE DISTANCE, chosen at the Embark beside "Creatures: Notice"
+## [ours, the owner's ruling of 2026-12-20: *"when notice is on lets have
+## additional setting for notice distance so the player can decide to use
+## modern or shorter 1997 set distance"*; [member notice_distance], [method
+## WorldCreatures.notice_scale]]: [constant NOTICE_MODERN] (a new
+## adventure's default, and every adventure from before the choice) reads a
+## creature's range in world units — twice 1997's own arithmetic, a tile and
+## a half for a wizard up to four and a half for a troll or a wyrm;
+## [constant NOTICE_1997] reads it as 1997 wrote it, on its own distance —
+## half that, three quarters of a tile up to two and a quarter. Read only
+## under Notice; kept under Hunt.
+const NOTICE_MODERN := "modern"
+const NOTICE_1997 := "1997"
+const NOTICE_DISTANCES: Array[String] = [NOTICE_MODERN, NOTICE_1997]
 ## THE DUELS' STARTING LIFE, chosen at the Embark [ours, the owner's ruling
 ## of 2026-10-29: "Add, default off (Recommended)"; [member life_start],
 ## [method duel_start_life]): [constant START_LINKS] 1997 as shipped — a
@@ -344,6 +361,9 @@ var all_trader_cards := false
 var sieges := SIEGES_1997
 ## The creatures' way ([constant CREATURE_WAYS]; [WorldCreatures]).
 var creatures := CREATURES_HUNT
+## The notice distance under Notice ([constant NOTICE_DISTANCES];
+## [method WorldCreatures.notice_scale]).
+var notice_distance := NOTICE_MODERN
 ## The duels' starting life ([constant LIFE_STARTS]; [method
 ## duel_start_life]).
 var life_start := START_LINKS
@@ -648,6 +668,7 @@ static func begin(record: Dictionary, made: ShandalarWorld) -> AdventurePlayer:
 	player.all_trader_cards = _flag(record.get("all_trader_cards"))
 	player.sieges = sieges_of(record.get("sieges"))
 	player.creatures = creatures_of(record.get("creatures"))
+	player.notice_distance = notice_distance_of(record.get("notice_distance"))
 	player.life_start = life_start_of(record.get("life_start"))
 	player.ascetic = record.get("ascetic") is bool and bool(record.get("ascetic"))
 	player.life_checked_at_phase_end = _flag(record.get("life_checked_at_phase_end"))
@@ -829,6 +850,13 @@ static func sieges_of(value: Variant) -> String:
 ## Hunt (an adventure from before the choice, or a value no way has).
 static func creatures_of(value: Variant) -> String:
 	return String(value) if value is String and String(value) in CREATURE_WAYS else CREATURES_HUNT
+
+
+## The notice distance [param value] names ([constant NOTICE_DISTANCES]),
+## else Modern (an adventure from before the choice, or a value no distance
+## has).
+static func notice_distance_of(value: Variant) -> String:
+	return String(value) if value is String and String(value) in NOTICE_DISTANCES else NOTICE_MODERN
 
 
 ## The duels' starting life [param value] names ([constant LIFE_STARTS]),
@@ -1105,7 +1133,8 @@ func to_dict(include_regions := true) -> Dictionary:
 			"ironman": ironman, "duel_under_way": duel_under_way, "save_count": save_count,
 			"card_hold": card_hold, "ban_list": ban_list, "all_trader_cards": all_trader_cards,
 			"sieges": sieges,
-			"creatures": creatures, "life_start": life_start, "ascetic": ascetic,
+			"creatures": creatures, "notice_distance": notice_distance,
+			"life_start": life_start, "ascetic": ascetic,
 			"life_checked_at_phase_end": life_checked_at_phase_end,
 			"mulligan_any_hand": mulligan_any_hand,
 			"random_quest_spell": random_quest_spell, "handicaps": handicaps,
@@ -1280,6 +1309,9 @@ static func _read_hero(player: AdventurePlayer, hero: Dictionary) -> void:
 	# A save from before the creatures' way, the starting life and the
 	# ascetic hero (2026-10-29): Hunt, links only, off — as it was played.
 	player.creatures = creatures_of(hero.get("creatures"))
+	# A save from before the notice distance (2026-12-20; an optional key,
+	# the format stays 9): Modern, the reach it played by.
+	player.notice_distance = notice_distance_of(hero.get("notice_distance"))
 	player.life_start = life_start_of(hero.get("life_start"))
 	player.ascetic = _flag(hero.get("ascetic"))
 	# A save from before Negative life is survivable (2026-11-13): off.

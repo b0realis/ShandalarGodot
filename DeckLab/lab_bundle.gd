@@ -373,6 +373,100 @@ class ErrorWatch extends Logger:
 		return out
 
 
+## The longest a quoted error of a run's game may be ([GameErrors]): it goes
+## into a game log's `#` header and results.json, one line each.
+const ERROR_TEXT_MAX := 300
+
+
+## THE ENGINE'S ERRORS DURING A RUN, GAME BY GAME (`--record errors`, campaign
+## 2026-12-20; the owner: "yes we should have this!"). A [Logger] hears every
+## error of the process, and Godot calls it ON THE THREAD THAT RAISED THE ERROR
+## (measured on 4.7.2: a push_error, a SCRIPT ERROR, a failed assert and an
+## engine C++ error raised in four WorkerThreadPool threads each arrived with
+## that thread's `OS.get_thread_caller_id()`). So the thread that plays a game
+## opens a slot for it before the game is set up ([method open]) and closes it
+## when the game is over ([method close]): an error is counted to the slot open
+## on the thread it was raised on, and to no other game. An error on a thread
+## that plays no game (the main thread between games, a loader) is no game's
+## and is dropped. Warnings are not errors, as [ErrorWatch] counts them.
+##
+## ONE MUTEX over all of it, held for a few lines; nothing static. A thread's
+## slots are a stack (innermost last), so a game played inside another on the
+## same thread (a pool that ran another task while one waited) is its own.
+## THE CAP: a slot keeps a count and the first [constant ERRORS_QUOTED]
+## errors, each one line of at most [constant ERROR_TEXT_MAX] characters, and
+## a thread holds at most [constant OPEN_MAX] slots — a game cut short by a
+## script error before it closed its slot is dropped oldest first — so a run
+## keeps at most threads × OPEN_MAX × ERRORS_QUOTED lines, whatever it raises.
+class GameErrors extends Logger:
+	const OPEN_MAX := 4
+	var _lock := Mutex.new()
+	## Thread caller id -> its open slots' tokens, innermost last.
+	var _open := {}
+	## Token -> `{count, first}`.
+	var _slots := {}
+	var _next := 0
+
+	## Open a slot for the game this thread is about to play; its token.
+	func open() -> int:
+		var thread := OS.get_thread_caller_id()
+		_lock.lock()
+		_next += 1
+		var token := _next
+		_slots[token] = {"count": 0, "first": []}
+		var stack: Array = _open.get(thread, [])
+		stack.append(token)
+		while stack.size() > OPEN_MAX:
+			_slots.erase(stack.pop_front())
+		_open[thread] = stack
+		_lock.unlock()
+		return token
+
+	## Close [param token]'s slot: what its game raised, `{count, first}`.
+	func close(token: int) -> Dictionary:
+		var thread := OS.get_thread_caller_id()
+		_lock.lock()
+		var stack: Array = _open.get(thread, [])
+		stack.erase(token)
+		if stack.is_empty():
+			_open.erase(thread)
+		var slot: Dictionary = _slots.get(token, {"count": 0, "first": []})
+		_slots.erase(token)
+		_lock.unlock()
+		return slot
+
+	## How many slots stand open, every thread's (for a test of the cap).
+	func open_count() -> int:
+		_lock.lock()
+		var n := _slots.size()
+		_lock.unlock()
+		return n
+
+	func _log_error(function: String, file: String, line: int, code: String,
+			rationale: String, _editor_notify: bool, error_type: int,
+			_script_backtraces: Array[ScriptBacktrace]) -> void:
+		if error_type == ERROR_TYPE_WARNING:
+			return
+		var thread := OS.get_thread_caller_id()
+		_lock.lock()
+		var stack: Array = _open.get(thread, [])
+		if not stack.is_empty() and _slots.has(stack.back()):
+			var slot: Dictionary = _slots[stack.back()]
+			slot["count"] = int(slot["count"]) + 1
+			if (slot["first"] as Array).size() < ERRORS_QUOTED:
+				(slot["first"] as Array).append(error_line(function, file, line,
+					rationale if rationale != "" else code))
+		_lock.unlock()
+
+	## One error, quoted on one line within [constant ERROR_TEXT_MAX].
+	static func error_line(function: String, file: String, line: int, what: String) -> String:
+		var text := "%s (%s:%d in %s)" % [what, file, line, function]
+		text = text.replace("\r", " ").replace("\n", " ").replace("\t", " ")
+		if text.length() > ERROR_TEXT_MAX:
+			text = text.left(ERROR_TEXT_MAX - 3) + "..."
+		return text
+
+
 # ---------------------------------------------------------- the files --
 
 ## Write a bundle: [param members] maps the fixed names to their text or

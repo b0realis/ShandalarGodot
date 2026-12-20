@@ -3574,7 +3574,11 @@ class Server:
                         "null": prop("string", "the sweep knob's null value"),
                         "control_deck_a": prop("string", "the sweep's control pair, deck A"),
                         "control_deck_b": prop("string", "the sweep's control pair, deck B"),
-                        "record": prop("string", "keep the engine's log of some games: `losses`, `stalls` or `all`"),
+                        "record": prop("string", "keep the engine's log of some games: `losses`, `stalls`, "
+                                       "`all`, or `errors` (every game whose play raised an engine error — a "
+                                       "SCRIPT ERROR, a push_error, a failed assertion — on whichever thread "
+                                       "played it; `results.json`'s `records.errors` names them)",
+                                       enum=["losses", "stalls", "all", "errors"]),
                         "record_max": prop("integer", "at most this many recorded games (default 50)"),
                         "bundle": prop("boolean", "with `record`: a report bundle beside each recorded "
                                        "game (`records/<name>.zip`: the log, both decks, every setting, "

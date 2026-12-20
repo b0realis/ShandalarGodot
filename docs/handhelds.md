@@ -11,9 +11,9 @@ the card pictures too. Since 0.70.9 the game also builds them itself:
 **Options → Get Card Packs...** downloads the pictures and makes each pack
 into the card folder, on every package here (not in the browser).
 
-The Steam Deck package has been through three owner playtests; the ArkOS
-package has been run by a tester on an R36 Ultra (2026-10-02, 2026-10-08)
-but is not validated, and the Meta Quest APK has been tried on the owner's
+The Steam Deck package has been played on a Steam Deck but is not yet
+validated; the ArkOS package has been run by a tester on an R36 Ultra
+(2026-10-02, 2026-10-08) but is not validated either, and the Meta Quest APK has been tried on the owner's
 Quest 3. This is not a claim of Steam Deck Verified status, membership of the
 PortMaster catalogue or a Horizon Store review. The controller pointer
 described below is verified by the test suite's synthetic pad events and,

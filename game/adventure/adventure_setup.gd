@@ -12,7 +12,7 @@ extends RefCounted
 ## battle's rule (2026-10-27, part C), the card hold, the Classic rule's
 ## ban list and the sieges' pace (2026-10-28); the creatures' way, the
 ## duels' starting life and the ascetic hero (2026-10-29); Negative life is
-## survivable (2026-11-13, issue #13). The 1997 game asked three
+## survivable (2026-11-13, issue #13); the notice distance (2026-12-20). The 1997 game asked three
 ## of these on three screens (difficulty, colour, face); version 1.3
 ## designed the face and typed the name; the rest is ours, and every row
 ## below says which it is.
@@ -250,6 +250,10 @@ var sieges := AdventurePlayer.SIEGES_STEADY
 ## THE CREATURES' WAY ([member AdventurePlayer.creatures], [WorldCreatures])
 ## — the owner's setting of 2026-10-29; "Notice" for a new adventure [ours].
 var creatures := AdventurePlayer.CREATURES_NOTICE
+## THE NOTICE DISTANCE ([member AdventurePlayer.notice_distance], [method
+## WorldCreatures.notice_scale]) — the owner's setting of 2026-12-20, read
+## only under Notice; "Modern" for a new adventure [ours].
+var notice_distance := AdventurePlayer.NOTICE_MODERN
 ## THE DUELS' STARTING LIFE ([member AdventurePlayer.life_start]) — the
 ## owner's setting of 2026-10-29; "Links only", 1997's, for a new adventure.
 var life_start := AdventurePlayer.START_LINKS
@@ -464,6 +468,7 @@ func resolve(pack_versions: Dictionary, rolled := 0) -> Dictionary:
 		"all_trader_cards": all_trader_cards,
 		"sieges": AdventurePlayer.sieges_of(sieges),
 		"creatures": AdventurePlayer.creatures_of(creatures),
+		"notice_distance": AdventurePlayer.notice_distance_of(notice_distance),
 		"life_start": AdventurePlayer.life_start_of(life_start),
 		"ascetic": ascetic,
 		"life_checked_at_phase_end": life_checked_at_phase_end,
@@ -572,6 +577,7 @@ func remember() -> void:
 	Settings.set_value(KEY_PREFIX + "all_trader_cards", all_trader_cards, false)
 	Settings.set_value(KEY_PREFIX + "sieges", AdventurePlayer.sieges_of(sieges), false)
 	Settings.set_value(KEY_PREFIX + "creatures", AdventurePlayer.creatures_of(creatures), false)
+	Settings.set_value(KEY_PREFIX + "notice_distance", AdventurePlayer.notice_distance_of(notice_distance), false)
 	Settings.set_value(KEY_PREFIX + "life_start", AdventurePlayer.life_start_of(life_start), false)
 	Settings.set_value(KEY_PREFIX + "ascetic", ascetic, false)
 	Settings.set_value(KEY_PREFIX + "life_checked_at_phase_end", life_checked_at_phase_end, false)
@@ -638,6 +644,7 @@ static func restore(installed: Array[String]) -> AdventureSetup:
 		AdventurePlayer.SIEGES_STEADY))
 	setup.creatures = AdventurePlayer.creatures_of(Settings.get_value(KEY_PREFIX + "creatures",
 		AdventurePlayer.CREATURES_NOTICE))
+	setup.notice_distance = AdventurePlayer.notice_distance_of(Settings.get_value(KEY_PREFIX + "notice_distance", null))
 	setup.life_start = AdventurePlayer.life_start_of(Settings.get_value(KEY_PREFIX + "life_start", null))
 	var ascetic_kept: Variant = Settings.get_value(KEY_PREFIX + "ascetic", false)
 	setup.ascetic = ascetic_kept is bool and bool(ascetic_kept)
@@ -662,8 +669,8 @@ static func restore(installed: Array[String]) -> AdventureSetup:
 ## The old expanded_adventure preference remains only so forget() cleans it.
 const REMEMBERED: Array[String] = ["portrait", "name", "walker", "color",
 	"playmat_color", "playmat_type", "packs", "plugins", "expanded_adventure", "difficulty", "figure_colors", "card_rule", "copy_limit",
-	"life_rule", "card_hold", "ban_list", "all_trader_cards", "sieges", "creatures", "life_start", "ascetic",
-	"life_checked_at_phase_end", "mulligan_any_hand", "random_quest_spell", "ironman", "handicaps"]
+	"life_rule", "card_hold", "ban_list", "all_trader_cards", "sieges", "creatures", "notice_distance", "life_start",
+	"ascetic", "life_checked_at_phase_end", "mulligan_any_hand", "random_quest_spell", "ironman", "handicaps"]
 
 
 ## Forget the remembered hero, so the screen opens on the defaults.

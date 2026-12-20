@@ -12,7 +12,9 @@ extends Control
 ## one past two rows' worth — or, on the upright table always and sideways
 ## when `Big hand:` says `Sliding row`, stays ONE row that slides (campaign
 ## 2026-12-18, hfan; the owner's pick "B one sliding row"): see "THE
-## SLIDING ROW" below.
+## SLIDING ROW" below. A controller walks it card by card, the view
+## following, and picks it up by its grip (campaign 2026-12-20, fpad): see
+## "THE PAD'S WAY".
 
 ## THE CARD SIZE IS NOT THE FAN'S TO CHOOSE. This constant used to read
 ## `Vector2(96, 120)` — TALLER than wide, where [constant MiniCard.SIZE] is
@@ -84,6 +86,8 @@ func _init() -> void:
 	# A moved fan is drawn at a place on the canvas, so it follows its home
 	# row as the table lays that out ([method _apply_place]).
 	set_notify_transform(true)
+	# The pad layer asks the fan where its D-pad goes ("THE PAD'S WAY").
+	add_to_group(PAD_GUIDE_GROUP)
 
 
 ## How many cards one row can hold at [param width] before the overlap
@@ -228,6 +232,8 @@ func _notification(what: int) -> void:
 		_following = true
 		relayout()
 		_following = false
+	elif what == NOTIFICATION_EXIT_TREE:
+		_pad_put_down()
 
 
 # ======================================================= THE SLIDING ROW ==
@@ -621,8 +627,16 @@ func _slide_input(event: InputEvent, card: Control, at_x: float) -> bool:
 ## Follow a press past the slop: the row slides with it, and the card it
 ## began on lets its press go (a drag never plays a card).
 func _input(event: InputEvent) -> void:
+	# The pad carrying the fan reads its own buttons first ("THE PAD'S WAY").
+	if _pad_owed(event):
+		get_viewport().set_input_as_handled()
+		_pad_listen()
+		return
+	if _pad_carrying:
+		_pad_carry_input(event)
+		return
 	if not _pressing:
-		set_process_input(false)
+		_pad_listen()
 		return
 	if event is InputEventMouseButton and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT \
 			and not (event as InputEventMouseButton).pressed:
@@ -661,7 +675,7 @@ func _end_press() -> void:
 	_pressing = false
 	_dragging = false
 	_press_card = null
-	set_process_input(false)
+	_pad_listen()
 	if slid and _sliding and _spacing > 0.0:
 		_slide_to(roundf(_back / _spacing) * _spacing, true)
 
@@ -755,6 +769,10 @@ func go_home() -> void:
 	_free_at = null
 	_grip_held = false
 	_grip_moving = false
+	_pad_carrying = false      # home is no place to carry it to
+	_pad_listen()
+	if _grip != null:
+		_grip.queue_redraw()
 	relayout()
 
 
@@ -841,12 +859,20 @@ func _grip_input(event: InputEvent) -> bool:
 			_grip_moving = false
 			_grip_from = at
 			_grip_top_left = content_rect().position
+			# The pad's own press: held still, it goes home; tapped, it
+			# picks the fan up ("THE PAD'S WAY").
+			_grip_pad_press = mb.device == PAD_DEVICE
+			if _grip_pad_press:
+				_pad_hold_start()
 		else:
 			if _grip_moving:
 				_free_at = content_rect().position   # kept on the canvas
 				Settings.set_value(pos_key(), _free_at)
+			elif _grip_held and _grip_pad_press:
+				_pad_pick_up(at)
 			_grip_held = false
 			_grip_moving = false
+			_grip_pad_press = false
 		return true
 	if event is InputEventMouseMotion and _grip_held:
 		var at := _grip.get_global_transform_with_canvas() * (event as InputEventMouseMotion).position
@@ -858,6 +884,455 @@ func _grip_input(event: InputEvent) -> bool:
 			relayout()
 		return true
 	return false
+
+
+# ========================================================= THE PAD'S WAY ==
+#
+# The owner, 2026-12-20, on "The gamepad's D-pad doesn't step onto the fan's
+# ‹ › tabs or its grip. The right stick and the pointer do work.": "ok?
+# Anything better to do?" — the lead: the fan fully playable with a pad, in
+# the pad scheme's own way (campaign 2026-12-20, fpad). `[QoL]`.
+#
+# The pad layer ([PadControls]) types the mouse for the pad: the D-pad hops
+# its pointer to the nearest button that way, A is the left button. Over the
+# fan the plain hop lost its way — the overlapping cards of a sliding row
+# were skipped two at a time, two rows were crossed at random, and the tabs
+# and the grip (internal children) were never found. So the fan stands in
+# the layer's group of guides ([constant PAD_GUIDE_GROUP]) and answers two
+# questions, the way the Help answers its own for the shoulders:
+#
+#  * [method pad_stops] — its grip and tabs, hop targets like any button
+#    (a dim tab is none, as a disabled button is none);
+#  * [method pad_guide] — where a hop from one of its pieces goes:
+#    - Left and Right walk the cards in the hand's order; two rows read like
+#      lines of text, the back row (the older cards) first, and Up and Down
+#      cross to the nearest card in view of the other row and back again;
+#    - past the last card in view stands the tab, which is what the screen
+#      shows next that way: a stop of its own, and A on it slides the row as
+#      a click does; one press more slides the row as the tab does and lands
+#      on the first card it brought into view. So the focus carries the
+#      view — the tabs are never needed, one press a page — and a card the
+#      walk lands on always stands whole (a card out of view the walk
+#      reaches another way, by wrapping to the other row, slides in whole);
+#    - before the hand's first card stands the grip, and from the grip the
+#      walk goes on to the live left tab or the first card in view; past the
+#      newest card the hop leaves the fan (the fan answers with itself: the
+#      plain hop, none of its pieces a target);
+#    - a hand in one row that does not slide is walked by the plain hop as
+#      it always was; only its two ends are the fan's (the grip).
+#   A slide under the walk is instant, as a wheel notch is: the pointer
+#   lands where the card stands.
+#
+# THE GRIP AND THE PAD. A on the grip is a click on it: held with the stick
+# moving it is the drag it always was; TAPPED it picks the fan up (the grip
+# lights): the D-pad then moves the fan a step a press ([constant
+# PAD_STEP]) with the pointer on the grip, the left stick carries it under
+# the pointer, and A or B puts it down where it stands, remembered as a
+# drag's place is (any other of the duel's buttons puts it down too, and
+# goes on to its own work: the duel moving on may open a window, and the
+# D-pad is that window's again). A HELD STILL on the grip ([constant PAD_HOLD_SECONDS])
+# puts the fan home, and so do two quick As — the double-click the pad
+# already types, the grip's own home gesture. A long A and not X: X is the
+# duel's Done, and the pad scheme leaves every button but A, LB, the D-pad,
+# the sticks and the triggers to the duel; a long press is the A button's
+# own, unclaimed by the scheme, and works on both tables alike.
+# While the fan is carried nothing reaches a card: the pad's A, B and
+# D-pad are read here before the pad layer hears them (a screen's own
+# reading, as the card reader's is) and its left button (RT) is taken
+# before the cards see it; B is no Cancel then. A mouse or a finger on the
+# grip is the drag and the double-click as before: only the pad's own press
+# (device [constant PAD_DEVICE]) picks up or holds. Nothing reaches the
+# engine or the wire; a LAN seat and a hotseat's fan are the same.
+
+## By the pad layer's own words ([PadControls]): a hop target whatever it is
+## (`TARGET_META`), the group of the controls that guide a hop, its two
+## questions, the device of the layer's own mouse, and its click (A).
+const PAD_TARGET := "pad_target"
+const PAD_GUIDE_GROUP := "pad_hop_guides"
+const PAD_GUIDE_METHOD := "pad_guide"
+const PAD_STOPS_METHOD := "pad_stops"
+const PAD_DEVICE := 4097
+const PAD_CLICK := JOY_BUTTON_A
+## The pad's double-click, in milliseconds (`PadControls.DOUBLE_CLICK_MS`).
+const PAD_DOUBLE_MS := 300
+## A D-pad press moves a carried fan this far: a third of a card's width,
+## fine enough to set it by a pile, the stick for the long way.
+const PAD_STEP := 44.0
+## A held still on the grip this long puts the fan home.
+const PAD_HOLD_SECONDS := 0.7
+const PAD_DPAD := {
+	JOY_BUTTON_DPAD_UP: Vector2.UP, JOY_BUTTON_DPAD_DOWN: Vector2.DOWN,
+	JOY_BUTTON_DPAD_LEFT: Vector2.LEFT, JOY_BUTTON_DPAD_RIGHT: Vector2.RIGHT,
+}
+
+## The row the walk last stood on (0 the back row, or the only one; -1 none
+## yet: the front row), so a tab knows which row it slides into.
+var _pad_line := -1
+## The fan is carried by the pad; when it was picked up; where on the grip
+## the pointer held it; the pad's grip press (held, its hold's token).
+var _pad_carrying := false
+var _pad_carry_ms := 0
+var _pad_carry_moved := false
+var _pad_grab := Vector2.ZERO
+var _grip_pad_press := false
+var _grip_hold_token := 0
+## The releases owed to a press the carry took: pad buttons by index, and
+## the pad layer's left button.
+var _pad_eat := {}
+var _pad_eat_click := false
+
+
+## Whether the pad carries the fan now (A tapped on the grip).
+func pad_carrying() -> bool:
+	return _pad_carrying
+
+
+## The pad layer's first question: the fan's own hop targets.
+func pad_stops() -> Array[Control]:
+	var out: Array[Control] = []
+	if _grip != null and _grip.visible:
+		out.append(_grip)
+	if _ends != null and _ends.visible:
+		for t in _ends.tabs:
+			out.append(t)
+	return out
+
+
+## The pad layer's second question: where a D-pad hop from [param here]
+## goes ([param dir] one of the four ways) — a card, a tab or the grip,
+## the row slid already so it stands whole; the fan itself for "off the
+## fan" (the plain hop, past every piece of it); or null: not the fan's to
+## say (the plain hop as ever).
+func pad_guide(here: Control, dir: Vector2) -> Control:
+	if here == null or _pad_carrying or not is_visible_in_tree() or get_child_count() == 0:
+		return null
+	var d := Vector2i(roundi(dir.x), roundi(dir.y))
+	var stop: Control = null
+	if _grip != null and _grip.visible and (here == _grip or _grip.is_ancestor_of(here)):
+		stop = _pad_from_grip(d)
+	elif _ends != null and _ends.visible and (here == _ends.tabs[0] or _ends.tabs[0].is_ancestor_of(here)):
+		stop = _pad_from_tab(-1, d)
+	elif _ends != null and _ends.visible and (here == _ends.tabs[1] or _ends.tabs[1].is_ancestor_of(here)):
+		stop = _pad_from_tab(1, d)
+	else:
+		var cards := get_children()
+		var node: Node = here
+		while node != null and node.get_parent() != self:
+			node = node.get_parent()
+		if node == null or not cards.has(node):
+			return null
+		stop = _pad_from_card(node as Control, d)
+	# The card the pointer leaves goes back on the arc first: raised, it
+	# covers most of its neighbour's strip, and the pointer is aimed at what
+	# the eye sees of the card it goes to.
+	if stop != null and stop != self and _raised != null:
+		_raised = null
+		relayout()
+	return stop
+
+
+## The hand as the rows deal it: the back row's cards, then the front's.
+func _pad_lines() -> Array:
+	var cards := get_children()
+	if _rows == 2:
+		var split := cards.size() / 2 + cards.size() % 2
+		return [cards.slice(0, split), cards.slice(split)]
+	return [cards]
+
+
+## A card the eye can take whole: drawn, and inside the window of a sliding row.
+func _pad_whole(card: Control) -> bool:
+	if card == null or not card.visible:
+		return false
+	if not _sliding:
+		return true
+	var x := card.position.x - _shift.x
+	return x >= _window.x - 0.5 and x + CARD_SIZE.x <= _window.y + 0.5
+
+
+func _pad_from_card(card: Control, d: Vector2i) -> Control:
+	var lines := _pad_lines()
+	var li := -1
+	var i := -1
+	for k in lines.size():
+		i = (lines[k] as Array).find(card)
+		if i >= 0:
+			li = k
+			break
+	if li < 0:
+		return null
+	var line: Array = lines[li]
+	if d.y != 0:
+		var other := li + d.y
+		if _rows != 2 or other < 0 or other >= lines.size():
+			return null      # one row: the plain hop, as ever
+		var across := _pad_across(lines, li, i, other, d.y < 0)
+		if across != null:
+			_pad_line = other
+		return across
+	var j := i + d.x
+	if j >= 0 and j < line.size():
+		if _rows == 1 and not _sliding:
+			return null      # a plain row between its ends: the plain hop, as ever
+		var next: Control = line[j]
+		_pad_line = li
+		if _pad_whole(next):
+			return next
+		var t := tab(d.x)
+		if t != null and t.is_visible_in_tree() and not t.disabled:
+			return t     # past the last card in view, the tab
+		_pad_show(next)
+		return next
+	if d.x > 0:
+		if li + 1 >= lines.size():
+			return self      # past the newest card: off the fan
+		var first: Control = (lines[li + 1] as Array)[0]
+		_pad_line = li + 1
+		_pad_show(first)
+		return first
+	if li > 0:
+		var last: Control = (lines[li - 1] as Array).back()
+		_pad_line = li - 1
+		_pad_show(last)
+		return last
+	return _grip if _grip != null and _grip.visible else null
+
+
+## The card in view of row [param other] nearest above or below card [param
+## i] of row [param from]: the middles of what each shows compared, a tie
+## going right on the way up and left on the way down, so Up then Down comes
+## back to the card it left.
+func _pad_across(lines: Array, from: int, i: int, other: int, up: bool) -> Control:
+	var mid := _pad_strip_mid(lines[from], i)
+	var best: Control = null
+	var best_d := INF
+	var line: Array = lines[other]
+	for k in line.size():
+		var c: Control = line[k]
+		if not _pad_whole(c):
+			continue
+		var gap := absf(_pad_strip_mid(line, k) - mid)
+		if gap < best_d - 0.01 or (up and absf(gap - best_d) <= 0.01):
+			best = c
+			best_d = gap
+	return best
+
+
+## The middle of what card [param k] of [param line] shows (its strip up to
+## the next card; the last card whole), in fan units.
+func _pad_strip_mid(line: Array, k: int) -> float:
+	var x := (line[k] as Control).position.x
+	var w := CARD_SIZE.x if k == line.size() - 1 else (line[k + 1] as Control).position.x - x
+	return x + w / 2.0
+
+
+## From a tab ([param t_dir] -1 the left, 1 the right): inward the card in
+## view nearest it, outward a slide as the tab's and the first card it
+## brought into view; up from the left tab the grip on its head.
+func _pad_from_tab(t_dir: int, d: Vector2i) -> Control:
+	var lines := _pad_lines()
+	var li := _pad_line if _pad_line >= 0 and _pad_line < lines.size() else lines.size() - 1
+	var line: Array = lines[li]
+	if d.y != 0:
+		return _grip if t_dir < 0 and d.y < 0 and _grip != null and _grip.visible else null
+	if d.x == -t_dir:
+		return _pad_edge(line, t_dir)
+	var t := tab(t_dir)
+	if t == null or t.disabled:
+		# A dim tab at its end: the grip beyond the left one, off the fan
+		# beyond the right one.
+		return _grip if t_dir < 0 and _grip != null and _grip.visible else self
+	_pad_settle()
+	var edge := _pad_edge(line, t_dir)
+	if edge == null:
+		return null
+	var k := line.find(edge)
+	slide_by(-float(t_dir) * slide_step())
+	var j := k + t_dir
+	if j < 0 or j >= line.size():
+		return edge
+	var next: Control = line[j]
+	_pad_show(next)
+	_pad_line = li
+	return next
+
+
+## The grip's way on: the live left tab, or the first card in view.
+func _pad_from_grip(d: Vector2i) -> Control:
+	if d.x <= 0 and d.y <= 0:
+		return null
+	var t := tab(-1)
+	if t != null and t.is_visible_in_tree() and not t.disabled:
+		return t
+	_pad_line = 0
+	return _pad_edge(_pad_lines()[0], -1)
+
+
+## The card in view at [param line]'s end toward the tab [param t_dir].
+func _pad_edge(line: Array, t_dir: int) -> Control:
+	var best: Control = null
+	for c: Control in line:
+		if _pad_whole(c):
+			if t_dir < 0:
+				return c
+			best = c
+	return best
+
+
+## Slide the row, at once, just so far that [param card] stands whole.
+func _pad_show(card: Control) -> void:
+	if not _sliding:
+		return
+	_pad_settle()
+	var x := card.position.x - _shift.x
+	var back := _back
+	if x < _window.x:
+		back += _window.x - x
+	elif x + CARD_SIZE.x > _window.y:
+		back -= x + CARD_SIZE.x - _window.y
+	if not is_equal_approx(back, _back):
+		_slide_to(back, false)
+
+
+## A glide under way ends where it was going, so the walk reads the row as
+## it will stand.
+func _pad_settle() -> void:
+	if _glide != null and _glide.is_valid():
+		_slide_to(_glide_to_back, false)
+
+
+# ---------------------------------------------------- the pad on the grip --
+
+## The pad's press on the grip: held still long enough, it puts the fan home.
+func _pad_hold_start() -> void:
+	_grip_hold_token += 1
+	if is_inside_tree():
+		get_tree().create_timer(PAD_HOLD_SECONDS).timeout.connect(
+			_pad_hold_done.bind(_grip_hold_token))
+
+
+func _pad_hold_done(token: int) -> void:
+	if token == _grip_hold_token and _grip_held and _grip_pad_press and not _grip_moving:
+		go_home()
+
+
+## A tapped on the grip: the fan is the pad's to carry. [param at] is where
+## the pointer held the grip (canvas units).
+func _pad_pick_up(at: Vector2) -> void:
+	_pad_carrying = true
+	_pad_carry_ms = Time.get_ticks_msec()
+	_pad_carry_moved = false
+	_pad_grab = at - _pad_grip_centre()
+	_pad_listen()
+	if _grip != null:
+		_grip.queue_redraw()
+
+
+## A or B: the fan stands where it is, remembered as a drag's place is.
+func _pad_put_down() -> void:
+	if not _pad_carrying:
+		return
+	_pad_carrying = false
+	if moved():
+		Settings.set_value(pos_key(), _free_at)
+	_pad_listen()
+	if _grip != null:
+		_grip.queue_redraw()
+
+
+## Whether [method _input] has anything to follow: a slide's press, a carry,
+## or a release owed to a press the carry took.
+func _pad_listen() -> void:
+	set_process_input(_pressing or _pad_carrying or not _pad_eat.is_empty() or _pad_eat_click)
+
+
+func _pad_grip_centre() -> Vector2:
+	return _grip.get_global_transform_with_canvas() * (_grip.size / 2.0) if _grip != null else Vector2.ZERO
+
+
+## The release of a press the carry took: eaten as its press was. True: taken.
+func _pad_owed(event: InputEvent) -> bool:
+	if event is InputEventJoypadButton and not (event as InputEventJoypadButton).pressed \
+			and _pad_eat.has((event as InputEventJoypadButton).button_index):
+		_pad_eat.erase((event as InputEventJoypadButton).button_index)
+		return true
+	if _pad_eat_click and event is InputEventMouseButton and event.device == PAD_DEVICE \
+			and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT \
+			and not (event as InputEventMouseButton).pressed:
+		_pad_eat_click = false
+		return true
+	return false
+
+
+## While the fan is carried: the D-pad steps it, the pad's pointer carries
+## it, A, B (Cancel) and the pad's left button put it down and reach nothing
+## else. Any other button of the pad (X Done, Y, RB the one button, Start,
+## Back, LB) puts it down and goes on to do its own work — the duel moving
+## on may open a window, and the D-pad is that window's again; a real mouse
+## or a finger takes over and puts it down.
+func _pad_carry_input(event: InputEvent) -> void:
+	if _grip == null or not _grip.is_visible_in_tree():
+		_pad_put_down()
+		return
+	if event is InputEventJoypadButton:
+		var jb := event as InputEventJoypadButton
+		if PAD_DPAD.has(jb.button_index):
+			if jb.pressed:
+				_pad_step(PAD_DPAD[jb.button_index])
+			get_viewport().set_input_as_handled()
+		elif jb.pressed and (jb.button_index == PAD_CLICK or Controls.pressed(jb, "duel_cancel")):
+			_pad_eat[jb.button_index] = true
+			get_viewport().set_input_as_handled()
+			if jb.button_index == PAD_CLICK and not _pad_carry_moved \
+					and Time.get_ticks_msec() - _pad_carry_ms <= PAD_DOUBLE_MS:
+				go_home()        # the second A of a double-click
+			else:
+				_pad_put_down()
+		elif jb.pressed:
+			_pad_put_down()
+	elif event is InputEventKey:
+		if Controls.pressed(event, "duel_cancel"):
+			get_viewport().set_input_as_handled()
+			_pad_put_down()
+	elif event is InputEventMouseMotion:
+		if event.device == PAD_DEVICE:
+			_pad_follow((event as InputEventMouseMotion).position)
+	elif event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
+		var index := (event as InputEventMouseButton).button_index
+		if event.device != PAD_DEVICE:
+			_pad_put_down()      # the mouse or a finger again: theirs
+		elif index == MOUSE_BUTTON_LEFT:
+			_pad_eat_click = true
+			get_viewport().set_input_as_handled()
+			_pad_put_down()
+		elif index == MOUSE_BUTTON_RIGHT:
+			_pad_put_down()      # LT, the right button: its own work
+	_pad_listen()
+
+
+## A D-pad press while carried: the fan a step that way, kept on the canvas,
+## and the pad's pointer back on the grip.
+func _pad_step(dir: Vector2) -> void:
+	_free_at = content_rect().position + dir * PAD_STEP
+	relayout()
+	_free_at = content_rect().position
+	_pad_carry_moved = true
+	_pad_grab = Vector2.ZERO
+	var pad := get_node_or_null(^"/root/PadControls")
+	if pad != null and pad.has_method(&"point_at"):
+		pad.call(&"point_at", _grip)
+
+
+## The pad's pointer moved while carried: the grip goes with it, the fan
+## kept on the canvas.
+func _pad_follow(pos: Vector2) -> void:
+	var by := pos - _pad_grab - _pad_grip_centre()
+	if by.length_squared() < 0.0001:
+		return
+	_free_at = content_rect().position + by
+	relayout()
+	_free_at = content_rect().position
+	_pad_carry_moved = true
 
 
 ## THE TABS AND THE BAR — an internal child of the fan, drawn over its
@@ -945,6 +1420,8 @@ class FanGrip:
 		mouse_filter = Control.MOUSE_FILTER_STOP
 		mouse_default_cursor_shape = Control.CURSOR_MOVE
 		tooltip_text = FanHand.HINT_GRIP
+		# A hop target of the pad's D-pad, as the graveyard plates are.
+		set_meta(FanHand.PAD_TARGET, true)
 
 	func _gui_input(event: InputEvent) -> void:
 		if fan != null and fan._grip_input(event):
@@ -956,9 +1433,14 @@ class FanGrip:
 		box.bg_color = Color(0.11, 0.09, 0.07, 0.92)
 		box.set_corner_radius_all(6)
 		box.anti_aliasing = true
-		box.border_color = Color(0.78, 0.68, 0.5) if fan != null and fan._grip_held \
-			else Color(0.62, 0.53, 0.38, 0.95)
-		box.set_border_width_all(1)
+		if fan != null and fan._pad_carrying:
+			# Carried by the pad: lit as a tab that glows.
+			box.border_color = Color(1.0, 0.90, 0.30)
+			box.set_border_width_all(2)
+		else:
+			box.border_color = Color(0.78, 0.68, 0.5) if fan != null and fan._grip_held \
+				else Color(0.62, 0.53, 0.38, 0.95)
+			box.set_border_width_all(1)
 		draw_style_box(box, r)
 		var ink := Color(0.95, 0.92, 0.82)
 		var inset := r.size.x * 0.25

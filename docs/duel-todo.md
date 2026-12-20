@@ -196,7 +196,7 @@ a LAN seat looks at its own face-down card (`docs/card-states.md` §5.1);
 the Try out menu, ours for what 1997 kept as a locked developers' menu
 (§6.3b); blockers final under the 1997 preset are not to be built, on the
 owner's "drop it" (§6.11, §6.20c); a phone held upright is kept on the
-wishlist, not built (§6.3c); the Situation Bar's notices wear an ink of
+wishlist, not built (§6.3c; built 2026-12-18 as the upright table); the Situation Bar's notices wear an ink of
 their own (§3.10); a long hand scrolls under a slim scrollbar and stops
 at its ends, in place of the revolving scroll built earlier that day,
 and the hand window has a home against the right edge with the land and
@@ -205,7 +205,7 @@ are stamped; §6.8 — the damage-prevention window, the largest 1997 rules
 structure the project lacked — was built the same day as a `RulesOptions`
 fork and measured at scale.
 
-**Three items are NOT built, each deliberately, each with its evidence:**
+**Three items stood NOT built, each deliberately, each with its evidence — all three built since, as each row says:**
 
 | § | Why it stays open |
 |---|---|
@@ -1065,7 +1065,7 @@ engine. Our bound was already wrong once (`docs/duel-screen-design.md`,
 twenty-fifth pass) — moving it into `MtgGame` beside `can_afford` would
 stop it drifting again. **[QoL]**, S, engine.
 
-**STILL OPEN, and it has now been wrong TWICE.** §6.14 found the second
+**IT STOOD OPEN, and it had been wrong TWICE (closed 2026-12-15: the bound's home is the engine, as the heading says).** §6.14 found the second
 one: the bound ignored Fireball's per-target surcharge, so a full-value
 Fireball at two or more targets was a guaranteed refusal. Fixed inside
 [FireballDialog], which asks for the count in the same window and prices
@@ -2158,7 +2158,9 @@ in `tests/ui/test_situation_bar.gd`). There is no 1997 string of the form
 be s30's running commentary in place of the original's bar.
 
 **So the item splits, and only one half is worth doing:**
-- **Worth doing, and NOT DONE:** put the target list and the chosen X into
+- **Worth doing, and NOT DONE in the engine (an idea for later, kept off
+  this record since 2026-12-20; the log's readers name the targets and X
+  since 2026-10-28, 0.50.65, `DuelLogText.with_details`):** put the target list and the chosen X into
   `StackItem.description`, which is an ENGINE change (it is also the game
   LOG's sentence, so it improves the log at the same time) and would then
   reach the chain window's caption and tooltip for free. Left for a future
@@ -2174,7 +2176,7 @@ a target in card English — `TargetRef._to_string()` says `damage #7`,
 which is a debugging string, not something a description may print. The
 work §3.9 still needs is a naming function for a target plus the two
 description sites, and the reason it was deferred (every test that reads
-the log) is untouched. **Still ledgered, deliberately** — and the future
+the log) is untouched. **Left, deliberately (an idea for later since 2026-12-20)** — and the future
 pass now has three target kinds to name, not two.
 
 ### 3.10 [s30] Missing status-bar states — DONE (2026-09-01), PREMISE HALF WRONG
@@ -2328,7 +2330,7 @@ already tracks an item, that is said so we do not double-count it.
 | 5.1 | **Game-state deep clone** with copy-on-write battlefield | `pkg/mage/clone.go:20-198`; COW at `game.go:518-559` | none in `engine/`; ROADMAP names it under M4 phase 3 (2026-10-27: no clone, but both halves of what it was for exist — `GameSnapshot`, the rewind the §1.3 pre-flight runs on, and `UndoLog`, the make/unmake journal the AI's searches run on) | Prerequisite for search AI, "would this kill me", undo, and §5.3 | L |
 | 5.2 | **Cost payment as a validate-on-clone transaction** | `pkg/mage/payment_transaction.go:15-175`; `spell_payment.go:150-197` `lockPaymentCosts` | PARTIAL — riders are checked before paying, but per-site; the 2026-09 audit found `tap_for_mana` half-paying | Makes "half-paid then refused" impossible as a class | M |
 | 5.3 | **Exact mana solver / auto-tapper** (A\* with an admissible heuristic) | `pkg/mage/mana_solver.go:105-496`; pool-side `mana.go:180-264` | PARTIAL — ours is greedy one-pass. **THE "LANDS ONLY" HALF IS DONE 2026-09-11**: there is ONE greedy planner again, not two. `MtgGame._payment_plan` no longer walks the battlefield itself — it builds `ManaPlanner.sources` / `plan_from` like everything else, so `try_pay`/`can_afford_cost` reach every mana source the AI seat and the human auto-cast already reached (CR 605.3a), honour RESTRICTED mana (CR 106.6) and keep the planner's order. It keeps ONE rule of its own, [method MtgGame._mana_ability_asks]: a source whose activation would ASK (Fellwar Stone's colour, a battery's charge count) is left out, because a payment nested in a resolution has no way to hold the duel open for the answer (2026-12-10: for a computer seat only — a person's payment keeps both shapes, the plan answering their questions or the person asked and held; ROADMAP, "Triggered payments"). Pinned by `tests/unit/test_try_pay_sources_2026_09_11.gd`. What is left of this row is the SOLVER: still greedy, still one pass | A greedy planner REFUSES casts that are payable, and it drives the duel's castable highlight through `can_afford`. **AND THE "LANDS ONLY" HALF IS THE SMALL ONE, surveyed 2026-09-11: 45 card files reach `try_pay`/`can_afford_cost` — every lucky charm, Paralyze, Mana Vault, Nether Void, Energy Flux, The Tabernacle at Pendrell Vale — and this pool is full of artifact mana (Sol Ring, the five Moxen, Black Lotus, Mana Crypt, Basalt Monolith, Celestial Prism), so a board whose untapped mana is artifacts CANNOT pay an upkeep it plainly could.** The two planners already emit the SAME shape, `[[instance, ability_index], …]`, which is what `try_pay` executes step by step, and `ManaPlanner.sources` already counts floating mana as a zero-cost source the way `_payment_plan` seeds its sim — so the lift is pointing `_payment_plan` at `ManaPlanner.plan` and keeping one ordering rule, not writing a solver. **BUILT 2026-09-11 and the drop-in was real, with three caveats the audit had not seen** — see the item below the table | M (the solver); the "lands only" half was **S and is DONE 2026-09-11** |
-| 5.4 | **Trigger batching** — accumulate since last priority, then stack APNAP | `pkg/mage/game.go:2006-2105`, `:2232-2248` `PutTriggersOnStack` | PARTIAL — `dispatch_event` stacks each trigger immediately (2026-10-27: batched since 2026-09-10 — triggers raised while a cost is paid wait, `_waiting_triggers`, and are flushed in one APNAP pass, CR 603.3b; delayed triggers fire in APNAP order with the battlefield's) | Decides which of two simultaneous triggers resolves first | M |
+| 5.4 | **Trigger batching** — accumulate since last priority, then stack APNAP | `pkg/mage/game.go:2006-2105`, `:2232-2248` `PutTriggersOnStack` | PARTIAL — `dispatch_event` stacks each trigger immediately (2026-10-27: batched since 2026-09-10 — triggers raised while a cost is paid wait, `_waiting_triggers`, and are flushed in one APNAP pass, CR 603.3b; delayed triggers fire in APNAP order with the battlefield's; a seat's own triggers from one event keep the order they triggered and the controller is not asked — an idea for later, kept off this record since 2026-12-20) | Decides which of two simultaneous triggers resolves first | M |
 | 5.5 | **Real delayed triggers** (stack objects with event matchers) | `pkg/mage/game.go:325-338`, `:2001-2005`, `:2108-2165` | ALREADY TRACKED (ROADMAP, audit-2026-09) | Nobody can respond to Berserk's destruction or Rukh Egg's bird (2026-12-09: under the modern rules they are delayed triggers on the stack, `RulesOptions.delayed_effects_at_once` off; the 1997 preset keeps them at once, as `Duel.hlp` does) | M |
 | 5.6 | **Generic replacement-effect pipeline** | `pkg/mage/action.go:11-41`; `effect_manager.go:768-811` | ALREADY TRACKED (`mechanics.md §14`) | Blocks ten stubbed damage cards (Forcefield, Eye for an Eye, Rock Hydra…) | L |
 | 5.7 | **"If you would draw a card…" replacement** with an `isNormalDraw` flag | `pkg/mage/game.go:3559-3601`; `replacement.go:621-767` | ALREADY TRACKED (ROADMAP) | Four `cards/todo/` files wait on exactly this: Sylvan Library, Aladdin's Lamp, Island Sanctuary, Chains of Mephistopheles | M |
@@ -2340,7 +2342,7 @@ already tracks an item, that is said so we do not double-count it.
 | 5.13 | **Turn schedule** — insertable/skippable steps | `pkg/mage/turn_schedule.go:16-142`; `game.go:92-141` | PARTIAL — `extra_turns` + the whole-turn skip (`_begin_turn`/`_skip_turn`, Time Vault, 2026-09-02), plus two conditional SKIPS hard-coded in `_advance_step` (no attackers → jump to end of combat; no first strikers → skip `FIRST_STRIKE_DAMAGE`). `STEP_ORDER` is still a const walked by index | §1.6 landed WITHOUT this, which is evidence the const array is not the blocker the entry assumed; what a real schedule buys is per-turn insertion, not conditional skipping | M |
 | 5.14 | **Targeted / modal / optional TRIGGERED abilities** | `pkg/mage/triggered.go:49-188`; `game.go:2261-2289`, `:2456-2504` | ALREADY TRACKED for targeting; modal + a first-class `Optional` flag are NOT | Oubliette, Halfdane; ~50 cards do "you may" ad hoc via `choose_yes_no` | M |
 | 5.15 | **Events we never dispatch**: ability-activated, sacrifice-as-cause | `pkg/mage/core/event.go:19,35,36` | ALREADY TRACKED (ROADMAP) | Powerleech, Haunting Wind, Urza's Miter are permanently incomplete | S |
-| 5.16 | **Counter-placement replacements** (`AddCountersWithReplacement`) | `pkg/mage/game_mutator.go:525-566`; `replacement.go:949-1070` | MISSING — `add_counters` mutates directly | No 1997 doubler exists; it is the discipline that makes §5.6 tractable | S |
+| 5.16 | **Counter-placement replacements** (`AddCountersWithReplacement`) | `pkg/mage/game_mutator.go:525-566`; `replacement.go:949-1070` | MISSING — `add_counters` mutates directly (an idea for later, kept off this record since 2026-12-20; no card through the Urza block needs it) | No 1997 doubler exists; it is the discipline that makes §5.6 tractable | S |
 | 5.17 | **"As this enters, choose ___"** as a pre-ETB replacement (CR 614.12) | `pkg/mage/etb_choice.go:29-125` | PARTIAL — ours is an ETB trigger writing to `CardInstance.memory` | Unobservable for Black Vise / The Rack today, but the shape is wrong | S |
 | 5.18 | **State-triggered abilities** with arm/disarm (CR 603.8) | `pkg/mage/game.go:2178-2212`; `triggered.go:203-232` | PARTIAL — we model the era's as SBAs, which is right but can't be responded to | Correct today; the arming rule is what stops future ones re-firing | S |
 | 5.19 | **Empty-library loss as an SBA** | `pkg/mage/game.go:3380-3386` | PARTIAL — `draw_cards` loses immediately (`mechanics.md §8`) | Identical for this pool; changes what an over-draw does mid-resolution | S |
@@ -2479,7 +2481,7 @@ defect: `test_energy_flux_taxes_every_artifact` and
 `test_scarwood_bandits_take_it_when_nobody_pays` (a Sol Ring buys its own
 freedom, so "nobody pays" needed an artifact that makes no mana).
 
-**LEFT OPEN, and named rather than done:** the payer still does not CHOOSE
+**LEFT OPEN then, and named rather than done (since closed but for the solver: the payer chooses the sources since 2026-12-10, a single source pays several pips of one colour, and the planner matches the coloured pips; the rest of the solver is an idea for later, kept off this record since 2026-12-20):** the payer still does not CHOOSE
 the sources (the `SIMPLIFIED` marker that stays); the six asking sources
 above are under-reported; a single source that makes two or more of ONE
 colour cannot pay two pips of it, because `ManaPlanner.plan_from` takes a
@@ -2569,7 +2571,8 @@ Checked and deliberately not filed:
   under the 1997 fixed order: *"Leave it but lets have a switch in option
   rules for this!"* — a Custom switch; every preset, the 1997 one
   included, keeps it off
-  (`tests/unit/test_c1211a_fplay_shields_first_fork.gd`). Open: under the
+  (`tests/unit/test_c1211a_fplay_shields_first_fork.gd`). Left (an idea
+  for later, kept off this record since 2026-12-20): under the
   fixed order Rock Hydra's counters still come before protection; the
   damage-replacement suite's entries (Zhalfirin Crusader) keep their place.
 - **Mana burn** — absent in mage-go. Our `mechanics.md §14` note stands
@@ -3059,7 +3062,8 @@ of them proved:
   for Regeneration or the Circles of Protection: it had no shields.
   BUILT as the FIRST family behind the switch — the owner's pick: the 1997
   effect cards with the 1997 titles, the first slice, off by default — and
-  the second family not built. With the switch on, each lasting effect a
+  the second family not built (an idea for later, kept off this record
+  since 2026-12-20). With the switch on, each lasting effect a
   spell or ability left on a permanent is a yellow card behind it in its
   fan, in the 1997 frame, wearing its source's picture: pumps (`PowerUp
   Effect`), weakenings (`Weakness Effect`), abilities granted until end of
@@ -3573,7 +3577,8 @@ game is exactly as it was, positions and pictures pinned.
   claims the canvas again. The Gauntlet's duels and the adventure's duels
   are duels and go upright; a Gauntlet's match window follows the
   Gauntlet, sideways. The suggested line asking to turn the phone on a
-  sideways screen was not built.
+  sideways screen was not built (an idea for later, kept off this record
+  since 2026-12-20).
 - **Every seat**: a hotseat (each seat's window at the right edge over its
   own territory) and a LAN seat (`SgDuelView`) get the same table, each
   device for its own shape; nothing of it goes over the wire. Turning the
@@ -4025,7 +4030,7 @@ has its own key. And `_on_game_over` fell through to `game.players[-1]` on a
 DRAW and announced it as a win for seat 2; it now says
 `@DIALOG_SHANDALARENDDUEL`'s third line.
 
-Still open in this item: the **Lich Register** (`Life_Liched.pic` is
+Open in this item when it was written, all three built since: the **Lich Register** (`Life_Liched.pic` is
 surveyed but not imported; Lich IS in our card pool — `cards/sets/2ed/lich.gd`
 — so a Lich'd player's register has something to show: corrected
 2026-10-24; **BUILT 2026-12-15**, below), the Spell Chain's own title bar and minimise (built 2026-10-28, 0.50.65), and
@@ -4231,10 +4236,11 @@ original's `X is %d`. That is shipped too: `StackItem.x_value > 0` adds
 the second line. `%s activates...\n(with %d mana)` is NOT: nothing records
 how much mana an activation was paid with. `@CARDTITLES` (`:255`) gives
 the titles a non-card chain object wears: `Damage`, `Hunting: %s`,
-`Activation`, `Upkeep`, `Draw a card` — still open, with the effect cards
-they belong to.
+`Activation`, `Upkeep`, `Draw a card` — not built (only `Draw a card`, on
+the potential draw's stand-in), with the effect cards they belong to; both
+are ideas for later, kept off this record since 2026-12-20.
 
-**STILL OPEN in this item.** The original has a state we lack entirely: a
+**NOT BUILT, the owner's ruling (2026-12-11: "No" to interrupt speed for it; §6.20).** The original has a state we lack entirely: a
 spell is `Trying to cast %s` (`@PROMPT_CHECKFEPHASE[1]`, `:1025`)
 *before* it becomes `Cast %s`.
 `Duel.hlp`, **Spell Chain**: *"The status of the original spell changes
@@ -4326,7 +4332,7 @@ We show a phase name with no indication that anything *stopped* us, so the
 player cannot tell a normal priority window from an interruption.
 **PARTLY DONE 2026-08-31**: `DuelScreen.paused_message()` maps every step
 onto these nine, and a Run to or a Done order that comes to rest flashes
-its line over the Situation Bar (§6.1). Still open here: the rest of §6.7,
+its line over the Situation Bar (§6.1). Left here (an idea for later, kept off this record since 2026-12-20): the rest of §6.7,
 and the fact that an ordinary priority window still says nothing —
 `@PROMPT_STOPANYWAY` should also cover the interruptions the player did
 NOT ask for.
@@ -5012,7 +5018,7 @@ up; Spacebar honours *"if there is only one button"* literally — it is
 Done until Cancel joins it, and then the key is ambiguous, as the
 original says. Pinned by `tests/ui/test_cancel_contract.gd`.
 
-Still open here: the counted-targeting WORDING below. Ours says
+Left here (an idea for later, kept off this record since 2026-12-20): the counted-targeting WORDING below. Ours says
 `Select %s. (%d so far)` / `(%d so far, max %d)` after §1's pass, which
 is `@PROMPT_GRABMANA`'s form; the `@TARGET_COUNT` forms are a different
 pair of sentences.
@@ -5410,7 +5416,7 @@ own in `tests/ui/test_situation_bar.gd` and
 **The `@CUECARD_SMALLCARD` half is done and shipped with §2.10** — it was
 the same item, and the small card now draws and names eight of the ten
 states. See §2.10 for what landed and for the two the engine cannot
-answer. What is still OPEN here is the rest of the `@CUECARD_*` family:
+answer. What was still OPEN here is the rest of the `@CUECARD_*` family (most of it built since, as the paragraphs below say; the library's hover cue and the scrollbar's are ideas for later, kept off this record since 2026-12-20):
 `@CUECARD_LIFE`'s poison and Lich flags, `@CUECARD_MANAPOOL`'s seven
 columns, `@CUECARD_OTHER`'s window names, and the per-card COUNTER names
 (we still show counters as bare numbers).
@@ -5554,7 +5560,7 @@ Winter Orb: Select land to untap.`, `prompts.txt:813` `@SMOKE`,
 
 §1.3 is the mechanism — **built 2026-08-31**, so every card below that
 asks its question DURING A RESOLUTION now reaches the player through the
-generic overlay. What is still owed here is the per-card WORDING: the
+generic overlay. What was still owed here is the per-card WORDING (several cards speak their own lines since; the rest is an idea for later, kept off this record since 2026-12-20): the
 overlay speaks the four generic vocabularies (`@PROMPT_PAYUPKEEP`, `Yes`/
 `No`, `Select a color.`, `Select target card.`, `Select card to discard.`)
 and each card below has its own lines, which are better. These are the
@@ -5594,7 +5600,9 @@ Primal Clay is the one we already do (our modal overlay was modelled on
 it); Urza's Avenger and Shapeshifter are close. Everything else is now
 ASKED — as of 2026-08-31 the generic overlay puts each of these questions
 to the player — but in the generic words, not the card's own. Two things
-are still genuinely missing rather than merely generic: several of these
+were still genuinely missing rather than merely generic (both built since:
+OPTION questions and `choose_number` carry the modes, and a card's coin
+flip is shown, §6.4): several of these
 are MODAL (Mindbomb's four outcomes, Power Leak's three, Urza's Avenger's
 five) and would need a `PlayerChoice.Kind` richer than a yes/no, and the
 coin-flip cards need `@DIALOG_COINFLIP` (`UIStrings.txt:593`) = `Coin flip

@@ -86,8 +86,15 @@ extends RefCounted
 ##    tile, and a wizard noticed the hero only a hair before it met them;
 ##    the question the owner answered named the ranges in tiles (1.5 to
 ##    4.5), so the range is read in world units — on `d0`'s scale, twice it
-##    ([constant NOTICE_SCALE], the one number to set back to 1 for 1997's
-##    reach).]
+##    ([constant NOTICE_SCALE]).] The Embark's "Notice distance" [ours, the
+##    owner's ruling of 2026-12-20: *"when notice is on lets have additional
+##    setting for notice distance so the player can decide to use modern or
+##    shorter 1997 set distance"*; [member AdventurePlayer.notice_distance],
+##    [method notice_scale]] chooses: "Modern" (the default, and every
+##    adventure from before the choice) that reading, "1997" 1997's own reach
+##    ([constant NOTICE_SCALE_1997]: 24 to 72 world units for the nearest,
+##    three quarters of a tile to two and a quarter, the wide-ranged ones
+##    twice that);
 ##  - WITHIN IT (`d0` ≤ the range on 1997's distance) the creature HURRIES at the hero: the walk
 ##    above — the lead, the flight, the inertia, the probe, the crowding,
 ##    the jump, the colour stop — at its whole stride ([constant HURRY]);
@@ -272,9 +279,13 @@ const HURRY := 2
 const AMBLE := 1
 ## THE RANGE READ IN WORLD UNITS [ours — the class doc, "Notice"]: 1997's
 ## distance is about twice a straight one, so a range of 48 world units is
-## 96 on it. 1 would be 1997's arithmetic exactly (a range of 48 reaching
-## three quarters of a tile).
+## 96 on it — the Embark's Notice distance "Modern", the default ([method
+## notice_scale]).
 const NOTICE_SCALE := 2
+## THE RANGE AS 1997 WROTE IT — the Embark's Notice distance "1997" ([member
+## AdventurePlayer.notice_distance], the owner 2026-12-20): 1997's arithmetic
+## exactly, a range of 48 reaching three quarters of a tile.
+const NOTICE_SCALE_1997 := 1
 
 
 # ------------------------------------------------------------ the tick --
@@ -543,7 +554,7 @@ static func goes(player: AdventurePlayer, slot: int, held: Dictionary, d0: int, 
 	if temper != HUNTS or not _noticing(player, slot, held):
 		return temper
 	var row := int(held.get("creature", 0))
-	if d0 <= notice_range(row, slot == nearest) or (d0 < FLEE and flees(player, held)):
+	if d0 <= notice_range(row, slot == nearest, notice_scale(player)) or (d0 < FLEE and flees(player, held)):
 		return HUNTS
 	return WANDERS
 
@@ -592,10 +603,21 @@ static func nearest_slot(player: AdventurePlayer) -> int:
 ## THE RANGE a creature of row [param row] notices the hero within, on
 ## 1997's distance (`d0`'s): its range ([method CreatureBook.range_of]),
 ## halved unless it is the creature nearest the hero ([param nearest];
-## slots.c 706–708), × [constant NOTICE_SCALE].
-static func notice_range(row: int, nearest: bool) -> int:
+## slots.c 706–708), × [param scale] — the adventure's [method
+## notice_scale]; unsaid, [constant NOTICE_SCALE] (Modern).
+static func notice_range(row: int, nearest: bool, scale := NOTICE_SCALE) -> int:
 	var reach := CreatureBook.range_of(row)
-	return (reach if nearest else reach / 2) * NOTICE_SCALE
+	return (reach if nearest else reach / 2) * scale
+
+
+## THE SCALE the ranges are read at for [param player] ([method
+## notice_range]): [constant NOTICE_SCALE_1997] under the Embark's Notice
+## distance "1997", else [constant NOTICE_SCALE] — "Modern", the default, an
+## adventure from before the choice, or no hero.
+static func notice_scale(player: AdventurePlayer) -> int:
+	if player != null and player.notice_distance == AdventurePlayer.NOTICE_1997:
+		return NOTICE_SCALE_1997
+	return NOTICE_SCALE
 
 
 ## THE UNITS creature [param row] goes this tick at [param speed] ([constant

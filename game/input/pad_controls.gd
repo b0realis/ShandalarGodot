@@ -88,6 +88,21 @@ extends Node
 ## stick stays the pointer and A the click (a click on the land walks
 ## there, the way found).
 ##
+## A CONTROL THAT KNOWS ITS OWN WAY GUIDES THE HOP (campaign 2026-12-20,
+## fpad; the owner: *"The gamepad's D-pad doesn't step onto the fan's ‹ ›
+## tabs or its grip"*). The nearest-ahead hop cannot read the fan of cards
+## ([FanHand]): its sliding row's cards overlap so tightly that the hop
+## skipped two at a time, its two rows were crossed at random, and its tabs
+## and grip are INTERNAL children, which a walk of the tree's children
+## never meets. So a control may stand in [constant GUIDE_GROUP] — the
+## Help's pattern for the shoulders, a group and a method — and answer two
+## questions: [constant STOPS_METHOD], the internal controls that are hop
+## targets too ([method _targets]); and [constant GUIDE_METHOD], given what
+## is under the pointer and the way, the control the hop goes to — or the
+## guide itself, and the plain hop leaves it, or null, and the hop is the
+## plain one ([method _guided]). The fan answers only for its own pieces;
+## every other screen hops as it did.
+##
 ## Every other button passes through untouched to the duel's own
 ## actions: B cancels, X is Done, Y the hand, Start the pause menu, Back
 ## the log, and RB — [Controls] `duel_space`, "the one button" — presses
@@ -212,6 +227,15 @@ const WALK_KEYS := {
 ## before", as RB is "the next".
 const PAGE_GROUP := "pad_shoulder_pagers"
 const PAGE_METHOD := "pad_shoulders_page"
+
+## The group of the controls that guide a D-pad hop over themselves (the fan
+## of cards), and the two methods each answers: its internal hop targets
+## (`pad_stops() -> Array[Control]`), and where a hop goes from what is under
+## the pointer (`pad_guide(here: Control, dir: Vector2) -> Control`: itself
+## for "off me", null for "not mine"). See the class doc and [method _guided].
+const GUIDE_GROUP := "pad_hop_guides"
+const GUIDE_METHOD := "pad_guide"
+const STOPS_METHOD := "pad_stops"
 
 ## Every event this layer pushes, in order — for tests and for anyone
 ## curious. Ours only.
@@ -719,10 +743,25 @@ func _hop(dir: Vector2) -> void:
 			for i in READ_NOTCHES:
 				_wheel(MOUSE_BUTTON_WHEEL_UP if dir.y < 0.0 else MOUSE_BUTTON_WHEEL_DOWN, _pointer)
 			return
+	# A control that knows its own way says where the hop goes (the fan of
+	# cards; [constant GUIDE_GROUP]) — kept, as a plain hop's is, only when
+	# it is what is really drawn there. Answered with the guide itself, the
+	# hop leaves it: the plain hop, none of its pieces a target.
+	var guided := _guided(here, dir)
+	var past: Control = null
+	if guided != null and guided.is_ancestor_of(here):
+		past = guided
+	elif guided != null:
+		_hover(_aim(guided))
+		if _is_under(guided):
+			return
+		_hover(from)
 	var in_cone: Array = []
 	var ahead: Array = []
 	for target in _targets(get_tree().root, get_viewport().get_visible_rect()):
 		if target == here or (here != null and target.is_ancestor_of(here)):
+			continue
+		if past != null and (target == past or past.is_ancestor_of(target)):
 			continue
 		var centre := _aim(target)
 		var offset := centre - from
@@ -770,6 +809,16 @@ func _targets(node: Node, clip: Rect2) -> Array[Control]:
 		if _listens(control) and control.mouse_filter != Control.MOUSE_FILTER_IGNORE \
 				and control.is_visible_in_tree() and clip.intersects(_on_screen(control)):
 			out.append(control)
+	# A guide's internal controls (the fan's grip and tabs), which the walk
+	# of the children below never meets.
+	if node.is_in_group(GUIDE_GROUP) and node.has_method(STOPS_METHOD):
+		for stop: Variant in node.call(STOPS_METHOD):
+			if not is_instance_valid(stop) or not (stop is Control):
+				continue
+			var inner := stop as Control
+			if _listens(inner) and inner.mouse_filter != Control.MOUSE_FILTER_IGNORE \
+					and inner.is_visible_in_tree() and clip.intersects(_on_screen(inner)):
+				out.append(inner)
 	for child in node.get_children():
 		out.append_array(_targets(child, clip))
 	return out
@@ -845,15 +894,21 @@ func _aim(target: Control) -> Vector2:
 	var seen := whole.intersection(_clip_of(target))
 	var parent := target.get_parent()
 	if parent != null:
-		var index := target.get_index()
-		for sibling in parent.get_children():
+		# An internal child (a guide's stop, [constant STOPS_METHOD]) is
+		# measured among the internal children too: `get_index()` refuses one.
+		var siblings := parent.get_children()
+		var inner := not siblings.has(target)
+		if inner:
+			siblings = parent.get_children(true)
+		var index := target.get_index(inner)
+		for sibling in siblings:
 			if sibling == target or not (sibling is Control):
 				continue
 			var over := sibling as Control
 			if not over.is_visible_in_tree() or over.mouse_filter == Control.MOUSE_FILTER_IGNORE:
 				continue
 			if over.z_index < target.z_index \
-					or (over.z_index == target.z_index and over.get_index() < index):
+					or (over.z_index == target.z_index and over.get_index(inner) < index):
 				continue
 			seen = _uncovered(seen, _on_screen(over))
 			if not seen.has_area():
@@ -890,6 +945,24 @@ static func _uncovered(rect: Rect2, cover: Rect2) -> Rect2:
 		if strip.size.x > 0.0 and strip.size.y > 0.0 and strip.get_area() > best.get_area():
 			best = strip
 	return best
+
+
+## Where a guide sends a hop from [param here] that way ([constant
+## GUIDE_GROUP]), or null: no guide claims it, and the hop is the plain one.
+## A guide may slide itself first (the fan brings a card into view), so the
+## answer is aimed at as it stands after the question. A guide that answers
+## with itself (an ancestor of [param here]) sends the hop off it: the plain
+## hop, none of its pieces a target ([method _hop]).
+func _guided(here: Control, dir: Vector2) -> Control:
+	if here == null or not is_inside_tree():
+		return null
+	for node in get_tree().get_nodes_in_group(GUIDE_GROUP):
+		if not node.has_method(GUIDE_METHOD):
+			continue
+		var stop: Variant = node.call(GUIDE_METHOD, here, dir)
+		if is_instance_valid(stop) and stop is Control and (stop as Control).is_visible_in_tree():
+			return stop as Control
+	return null
 
 
 ## Whether [param target] is what the viewport says is under the pointer

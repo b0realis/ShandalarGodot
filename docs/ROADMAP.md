@@ -24276,6 +24276,29 @@ The owner: "Build also AI: the Basilisk gang-block" (Feature Ledger duel-121, fo
 - **Measured** (seed 1219, base cards, 100 games a pairing an arm; two gazer decks against the five starters and back; every control PASS): Apprentice −4 to +12 points (190 games won, 84 lost), Magician −4 to +13 (185 / 89) — better; Sorcerer −2 to +4 (28 / 27), Wizard −4 to +5 (26 / 16), Wizard under the 1997 rules −2 to +4 (25 / 13) — washes, on as the fix of a visible malfunction. On at every rung; at the two bottom rungs it also brings the single-blocker gaze reading `reads_gaze` gives the Sorcerer and the Wizard. With the switch off, and with the shipped presets, the seeded matrix (`--matrix decks/ --games 6 --seed 4242`, both rule sets) replays the pre-change games byte for byte.
 - **Tests.** `tests/ai/test_c1218h_hgaze_gangs.gd`, `tests/ai/test_c1218h_hgaze_kin.gd`; three older tests that pin the pre-switch pilot (`test_ai_reads_gaze_2026_09_10.gd`, `test_ai_reads_pumps_2026_09_10.gd`, `test_c1218o_hai_formation_gaze.gd`) turn it off beside `reads_gaze`.
 
+## 2026-12-20 — The Deck Lab records the games that hit engine errors (0.80.0)
+
+The owner, on "The Deck Lab bundle has no filter for games that hit engine errors during the run itself": "yes we should have this!"
+
+- **`--record errors`** keeps every game whose play raised an engine error (a SCRIPT ERROR, a push_error, a failed assertion; warnings do not count), whatever its outcome, on whichever thread or worker played it. Godot calls a Logger on the thread that raised the error, so `LabBundle.GameErrors` — installed only for this filter and only while games play — keys each game's slot by its thread under one mutex; errors raised outside a game are dropped; at most five quotes a game. The log's header adds `# errors: N` and the first error; results.json and the report name the games; with `--bundle`, each bundle's second play says whether the error came back. Errors travel with each game through slice files, the checkpoint and `--resume`.
+- Every other filter and output is unchanged: the seeded matrix (`--matrix decks/ --games 6 --seed 4242`, both rule sets) gives the same matchups, matrix, report, results and 60 logs as before. Tests: `tests/tools/test_c1220_flab_errors.gd`, `tests/tools/test_c1220_flab_errors_child.gd` (a real child Godot with four threads), `tools/test_c1220_flab_mcp_record.py`.
+
+## 2026-12-20 — The pad walks the fan and moves it (0.80.0)
+
+The owner, on "The gamepad's D-pad doesn't step onto the fan's ‹ › tabs or its grip": "ok? Anything better to do?" — better: the focus carries the view. [QoL]
+
+- **The cause.** The D-pad's nearest-target hop never saw the tabs or the grip (the fan's own children), skipped cards two at a time in a sliding row and crossed the two rows at random. The fan now joins the pad layer's guide group (`GUIDE_GROUP`, the Help's group-and-method pattern) and answers which of its pieces are stops (`pad_stops`) and where a press goes (`pad_guide`); every other screen hops as before.
+- **Walking.** Left and Right walk the cards in hand order (two rows read like lines of text, back row first; Up and Down cross to the nearest card of the other row); past the last card in view stands the tab — A slides the row, one press further slides a page and lands on the first card that came into view, so walking never needs the tabs. The grip stands before the first card. A hand that fits one row walks as before.
+- **Moving the fan.** A on the grip picks it up (the grip lights); the D-pad moves it 44 units a press and the left stick carries it; A or B puts it down, remembered; any other duel button puts it down and does its own job. Holding A still on the grip for 0.7 s, or A twice, puts it home (X is the duel's Done). While it is carried, A, B and RT reach no card.
+- **Tests.** `tests/ui/test_c1220_fpad_walk.gd`, `tests/ui/test_c1220_fpad_grip.gd`; with the fan and every pad test, 31 files 334/334 with and without the skin.
+
+## 2026-12-20 — Notice distance: Modern or 1997 (0.80.0)
+
+The owner, asked whether creatures under Notice should use 1997's shorter reach: "when notice is on lets have additional setting for notice distance so the player can decide to use modern or shorter 1997 set distance."
+
+- **The setting.** The Embark's Campaign Settings gain "Notice distance" [Modern | 1997] on the Creatures row's own line, shown only under Notice (the window already scrolls at 1280x800, so no new row). Modern, the default and every older adventure's, is the reach as it was (`NOTICE_SCALE` 2: the ruling's tiles); 1997 reads each range as the 1997 game reckoned it, half as far (`NOTICE_SCALE_1997` 1: a wizard notices the hero three quarters of a tile away, a step before it meets them). Saved per adventure (`hero.notice_distance`, saves v9). As 1997 sets Creatures: Hunt and the distance 1997.
+- **Tests.** `tests/unit/test_c1220_fnotice_range.gd`, `tests/ui/test_c1220_fnotice_embark.gd`; a wizard 40 units away closed 9 units in 12 ticks under Modern and none under 1997.
+
 ## THE CARD CENSUS (2026-12-15) — `--cards`: which cards the won games had
 
 The Lab said a deck won 54.5% and could not say with which cards. `--cards`

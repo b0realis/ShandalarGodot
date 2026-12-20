@@ -284,13 +284,20 @@ OPTIONS
   --record FILTER     Keep THE ENGINE'S OWN LOG of some games, one text
                       file each under OUT/records/: `losses` for every
                       game deck A (the row deck) lost, `stalls` for every
-                      game nobody finished, `all` for every game. The
-                      file is named for the matchup, the seed and the
-                      outcome (pair0_seed7_a_lost.log) and opens with
-                      `#` lines naming the decks, who played first and
-                      how it ended; the rest is what the game did, turn
-                      by turn — the thing to read when a deck loses and
-                      the win rate cannot say why.
+                      game nobody finished, `all` for every game,
+                      `errors` for every game whose play raised an engine
+                      error (a SCRIPT ERROR, a push_error, a failed
+                      assertion) on whichever thread or worker played it:
+                      its header adds `# errors: N` and the first error,
+                      and the report and results.json name those games
+                      (with --bundle, each bundle's second play says
+                      whether the error came back). The file is named
+                      for the matchup, the seed and the outcome
+                      (pair0_seed7_a_lost.log) and opens with `#` lines
+                      naming the decks, who played first and how it
+                      ended; the rest is what the game did, turn by
+                      turn — the thing to read when a deck loses and the
+                      win rate cannot say why.
   --record-max N      At most N such files per run (default 50; 0 = no
                       cap). Which games land under the cap is whichever
                       finished first — the seed in the name says which
@@ -1430,6 +1437,7 @@ func _main(argv: PackedStringArray) -> int:
 		report.append("")
 		report.append_array(elo_lines)
 	report.append_array(_search_report())
+	report.append_array(_errors_report(unit))
 	report.append_array(_sources_report())
 	var report_text := "\n".join(report)
 	print("\n" + report_text)
@@ -2066,6 +2074,9 @@ func _records_json(opts: Dictionary) -> Dictionary:
 	# THE REPORT BUNDLES (--bundle, 2026-12-18): a key only when asked for.
 	if bool(opts.get("bundle", false)):
 		out["bundles"] = bundles_in(String(_duel_opts.get("record_dir", "")))
+	# THE GAMES THAT RAISED ENGINE ERRORS (--record errors, 2026-12-20).
+	if String(opts.record) == "errors":
+		out["errors"] = errors_json(_results, _tasks)
 	return out
 
 
@@ -2259,7 +2270,9 @@ func _play_tasks(opts: Dictionary, jobs: int, unit: String) -> float:
 	var elapsed := 0.0
 	if not _tasks.is_empty():
 		_checkpoint_open()
+		_errors_watch()
 		elapsed = _play_pending(opts, jobs, unit)
+		_errors_unwatch()
 		_checkpoint_close()
 	if reused > 0:
 		for k in pending.size():
@@ -2873,6 +2886,9 @@ func _run_worker(in_path: String, out_path: String, beat_path := "") -> int:
 	var last_beat := Time.get_ticks_msec()
 	var parent := int(payload.get("parent", 0))
 	var last_look := 0   # the first look is before the first game
+	# A worker watches its own games' errors (--record errors): they ride
+	# its records home ([method _errors_watch]).
+	_errors_watch()
 	for i in _tasks.size():
 		# AN ORPHAN STOPS (2026-09-26). A parent killed with the driver
 		# — Ctrl-C on the shell, `kill` on the pid — took its children's
@@ -2884,6 +2900,7 @@ func _run_worker(in_path: String, out_path: String, beat_path := "") -> int:
 			last_look = Time.get_ticks_msec()
 			if not _parent_alive(parent):
 				printerr("deck_lab worker: the run that started this worker is gone; stopping")
+				_errors_unwatch()
 				return 1
 		_tasks[i]["seed"] = int(_tasks[i]["seed"])
 		# The piles back from the table (see `_worker_payload`); a
@@ -2901,6 +2918,7 @@ func _run_worker(in_path: String, out_path: String, beat_path := "") -> int:
 				and Time.get_ticks_msec() - last_beat >= WORKER_BEAT_MS:
 			last_beat = Time.get_ticks_msec()
 			_beat(beat_path, i + 1)
+	_errors_unwatch()
 	# WHOLE OR NOT AT ALL (2026-09-26). The answer is written under
 	# another name and renamed once the file is closed, because the
 	# parent takes the file's existence for the slice's landing. It used
@@ -3004,6 +3022,13 @@ func _play_task(task: Dictionary) -> Dictionary:
 ## two duels of a match rolls on (CONTRIBUTING.md rule 7: no other source).
 func _play_duel(seat_decks: Array, seat_profiles: Array, duel_seed: int,
 		watchers: Array, context: Dictionary = {}) -> Dictionary:
+	# THE ENGINE'S ERRORS, THIS GAME'S (--record errors, 2026-12-20): a slot
+	# on this thread from before the game is set up to the end of its play
+	# ([method _errors_watch]); null in every other run, and in a game played
+	# again for its bundle (watched by the bundle's own ErrorWatch).
+	var errors_slot := -1
+	if _game_errors != null and _capture.is_empty():
+		errors_slot = _game_errors.open()
 	var game := MtgGame.new()
 	var names: Array = _duel_opts.get("names", ["SeatZero", "SeatOne"])
 	var lives: Array = _duel_opts.get("lives", [20, 20])
@@ -3082,6 +3107,8 @@ func _play_duel(seat_decks: Array, seat_profiles: Array, duel_seed: int,
 	var card_census: CardCensus = CardCensus.new(game) \
 		if bool(_duel_opts.get("cards", false)) and not capturing else null
 	game.start_duel(0)
+	if game_hook.is_valid():
+		game_hook.call(game, context)
 	# THE STALL GUARD is AiPlayer.play_out's own unless the run was given
 	# another ([member stall_steps], for a test that needs a stall).
 	var finished := false
@@ -3115,6 +3142,12 @@ func _play_duel(seat_decks: Array, seat_profiles: Array, duel_seed: int,
 	# records keep the shape they have always had.
 	if bool(_duel_opts.get("fingerprint", false)):
 		out["fingerprint"] = "\n".join(game.log_lines).md5_text()
+	if errors_slot >= 0:
+		var raised := _game_errors.close(errors_slot)
+		if int(raised.get("count", 0)) > 0:
+			if int(context.get("duel", 0)) > 0:
+				raised["duels"] = [int(context.duel)]
+			out["errors"] = raised
 	if watch != null:
 		_capture_game(game, out, stall, watch, [ai0, ai1], context)
 	if String(_duel_opts.get("record", "")) != "" and not context.is_empty() \
@@ -3139,6 +3172,18 @@ func _play_duel(seat_decks: Array, seat_profiles: Array, duel_seed: int,
 static func note_duel(record: Dictionary, duel: Dictionary) -> void:
 	if bool(duel.get("export_failed", false)):
 		record["export_failed"] = true
+	# The engine's errors the duel raised (`errors`, --record errors only):
+	# counted over a match's duels, the first few quoted, the duels named.
+	var raised: Dictionary = duel.get("errors", {})
+	if not raised.is_empty():
+		var errors: Dictionary = record.get("errors", {"count": 0, "first": []})
+		errors["count"] = int(errors.get("count", 0)) + int(raised.get("count", 0))
+		for line in raised.get("first", []):
+			if (errors["first"] as Array).size() < LabBundle.ERRORS_QUOTED:
+				(errors["first"] as Array).append(String(line))
+		if raised.has("duels"):
+			errors["duels"] = Array(errors.get("duels", [])) + Array(raised["duels"])
+		record["errors"] = errors
 	var search: Dictionary = duel.get("search", {})
 	if search.is_empty():
 		return
@@ -3412,7 +3457,8 @@ func _record_game(game: MtgGame, out: Dictionary, context: Dictionary) -> void:
 			outcome = "a_won"
 		else:
 			outcome = "a_lost"
-	if not record_admits(String(_duel_opts.get("record", "")), outcome):
+	var raised: Dictionary = out.get("errors", {})
+	if not record_admits(String(_duel_opts.get("record", "")), outcome, int(raised.get("count", 0))):
 		return
 	var dir := String(_duel_opts.get("record_dir", ""))
 	if dir == "":
@@ -3431,6 +3477,14 @@ func _record_game(game: MtgGame, out: Dictionary, context: Dictionary) -> void:
 		header.append("# arm: %d" % int(context.arm))
 	if int(context.duel) > 0:
 		header.append("# duel: %d" % int(context.duel))
+	# THE ERRORS IT RAISED (--record errors, 2026-12-20): two lines only in a
+	# game that raised one, and only that filter watches — every other log's
+	# header is what it always was.
+	if int(raised.get("count", 0)) > 0:
+		header.append("# errors: %d" % int(raised.count))
+		var first: Array = raised.get("first", [])
+		if not first.is_empty():
+			header.append("# first_error: %s" % String(first[0]))
 	header.append("# lines: %d" % game.log_lines.size())
 	_record_lock.lock()
 	var cap := int(_duel_opts.get("record_max", RECORD_MAX_DEFAULT))
@@ -3448,12 +3502,15 @@ func _record_game(game: MtgGame, out: Dictionary, context: Dictionary) -> void:
 
 ## Whether [param filter] (`--record`) keeps a game that ended in
 ## [param outcome] — `losses` keeps deck A's losses, `stalls` the
-## games nobody finished, `all` every game; "" keeps none.
-static func record_admits(filter: String, outcome: String) -> bool:
+## games nobody finished, `all` every game, `errors` every game whose play
+## raised an engine error ([param errors] of them, however it ended); ""
+## keeps none.
+static func record_admits(filter: String, outcome: String, errors := 0) -> bool:
 	match filter:
 		"all": return true
 		"losses": return outcome == "a_lost"
 		"stalls": return outcome == "stalled"
+		"errors": return errors > 0
 	return false
 
 
@@ -3478,6 +3535,121 @@ static func records_in(dir: String) -> int:
 		if file_name.ends_with(RECORD_EXTENSION):
 			n += 1
 	return n
+
+
+# ----------------------------------- the games that raised engine errors --
+
+## THE GAMES THAT HIT ENGINE ERRORS (`--record errors`, campaign 2026-12-20;
+## the owner, on "The Deck Lab bundle has no filter for games that hit engine
+## errors during the run itself": "yes we should have this!"). The bundle's
+## ErrorWatch sees a game's SECOND play, alone on the main thread; this sees
+## the run's own play, on whichever pool thread or worker process played it.
+## [LabBundle.GameErrors] is a [Logger] — process-wide, called on the thread
+## that raised the error — and each game holds a slot on its own thread for
+## the length of its play ([method _play_duel]), so an error is tied to the
+## game that thread was playing and to no other. Installed for this filter
+## alone and only while the games play ([method _play_tasks],
+## [method _run_worker]): every other run has no Logger, no slot and no new
+## key, byte for byte what it was. A game's errors ride its record
+## (`errors{count, first[, duels]}`) wherever the record goes — the
+## checkpoint, a worker's slice file, a resume — and admit its log
+## ([method record_admits]); results.json's `records.errors` and the report
+## name the games ([method errors_json], [method _errors_report]).
+var _game_errors: LabBundle.GameErrors = null
+## FOR A TEST: called with the game and its record context on the thread
+## that plays each game, once it is dealt and before the first move, so a
+## test can make a game raise an engine error during the run. No switch
+## sets it; unset, it costs one check a game.
+var game_hook := Callable()
+## The most games results.json's `records.errors.which` lists (`games`
+## counts them all), and the most the report names one by one.
+const ERRORS_LISTED := 100
+const ERRORS_NAMED := 10
+
+
+## The run's error watch on, when its filter is `errors` — and only then.
+func _errors_watch() -> void:
+	if _game_errors != null or String(_duel_opts.get("record", "")) != "errors":
+		return
+	_game_errors = LabBundle.GameErrors.new()
+	OS.add_logger(_game_errors)
+
+
+## ...and off once the games are played, before any bundle's second play
+## (which its own ErrorWatch watches).
+func _errors_unwatch() -> void:
+	if _game_errors == null:
+		return
+	OS.remove_logger(_game_errors)
+	_game_errors = null
+
+
+## The games of [param results] (index-matched to [param tasks]) whose play
+## raised an engine error: `{games, which}` — `games` counts them all,
+## `which` lists the first [param cap] in the run's order, each `{pair,
+## seed, deck_a, deck_b, count, first}`, with `arm` in a sweep and `duels`
+## in a match.
+static func errors_json(results: Array, tasks: Array, cap := ERRORS_LISTED) -> Dictionary:
+	var games := 0
+	var which: Array = []
+	for i in mini(results.size(), tasks.size()):
+		var record: Variant = results[i]
+		if not (record is Dictionary):
+			continue
+		var raised: Dictionary = (record as Dictionary).get("errors", {})
+		if int(raised.get("count", 0)) <= 0:
+			continue
+		games += 1
+		if which.size() >= cap:
+			continue
+		var task: Dictionary = tasks[i]
+		var game := {"pair": int(task.get("pair", 0)), "seed": int(task.get("seed", 0)),
+			"deck_a": String(task.get("name_a", "deck A")), "deck_b": String(task.get("name_b", "deck B")),
+			"count": int(raised.count), "first": Array(raised.get("first", [])).duplicate()}
+		if int(task.get("arm", -1)) >= 0:
+			game["arm"] = int(task.arm)
+		if raised.has("duels"):
+			game["duels"] = Array(raised.duels).map(func(duel: Variant) -> int: return int(duel))
+		which.append(game)
+	return {"games": games, "which": which}
+
+
+## THE REPORT'S LINES ON IT (`--record errors` only): how many of the run's
+## [param unit] raised an engine error, each named — the first
+## [constant ERRORS_NAMED] — with its count and its first error; one line
+## when none did.
+func _errors_report(unit: String) -> PackedStringArray:
+	if String(_duel_opts.get("record", "")) != "errors":
+		return PackedStringArray()
+	var listed := errors_json(_results, _tasks)
+	var games := int(listed.games)
+	var lines := PackedStringArray([""])
+	if games == 0:
+		lines.append("engine errors (--record errors): none of the %s %s raised one." % [
+			LabConsole.commas(_results.size()), unit])
+		return lines
+	var line := "engine errors (--record errors): %s of %s %s raised one while they were played; their logs are in %s/" % [
+		LabConsole.commas(games), LabConsole.commas(_results.size()), unit, RECORDS_DIR]
+	var written := records_in(String(_duel_opts.get("record_dir", "")))
+	if written < games:
+		line += " (%s of them: --record-max)" % LabConsole.commas(written)
+	lines.append(line + ":")
+	var which: Array = listed.which
+	for game in which.slice(0, ERRORS_NAMED):
+		var where := "pair %d, seed %d" % [int(game.pair), int(game.seed)]
+		if game.has("arm"):
+			where = "arm %d, %s" % [int(game.arm), where]
+		if game.has("duels"):
+			where += ", duel " + ", ".join(PackedStringArray(Array(game.duels).map(
+				func(duel: Variant) -> String: return str(int(duel)))))
+		var first: Array = game.first
+		lines.append("  %s (%s vs %s): %d error%s%s" % [where, String(game.deck_a), String(game.deck_b),
+			int(game.count), "" if int(game.count) == 1 else "s",
+			"" if first.is_empty() else " — the first: " + String(first[0])])
+	var more := games - mini(ERRORS_NAMED, which.size())
+	if more > 0:
+		lines.append("  and %s more (results.json lists the first %d)." % [LabConsole.commas(more), ERRORS_LISTED])
+	return lines
 
 
 ## Empty [param dir] of game logs before a run records into it — the
@@ -3623,12 +3795,29 @@ func _bundle_game(task: Dictionary, parts: Dictionary, dir: String, stem: String
 	manifest["game"]["fingerprint"] = "\n".join(original).md5_text()
 	manifest["stood"] = stood
 	manifest["errors"] = captured.errors
-	if int(captured.errors.get("count", 0)) > 0:
+	var again := int(captured.errors.get("count", 0))
+	var first_again := String((captured.errors.first as Array)[0]) \
+		if not (captured.errors.first as Array).is_empty() else "?"
+	# THE RUN'S OWN ERRORS (--record errors, 2026-12-20): the log's header
+	# says how many the run's play raised; the second play says whether they
+	# came back (`errors.run`, `checked.errors_came_back`). Any other log has
+	# no such line, and its bundle says what it always said.
+	var in_run := String(logged.header.get("errors", "0")).to_int()
+	if in_run > 0:
+		var first_in_run := String(logged.header.get("first_error", ""))
+		manifest["errors"]["run"] = {"count": in_run, "first": first_in_run}
+		manifest["what"] = String(manifest.what) + " The run's play of this game raised %d engine error%s (the first: %s); %s." % [
+			in_run, "" if in_run == 1 else "s", first_in_run if first_in_run != "" else "?",
+			"played again, no engine error came back" if again == 0
+				else "played again, it came back: the engine reported %d error%s (the first: %s)" % [
+					again, "" if again == 1 else "s", first_again]]
+	elif again > 0:
 		manifest["what"] = String(manifest.what) + " The engine reported %d error%s while it was played again; the first: %s" % [
-			int(captured.errors.count), "" if int(captured.errors.count) == 1 else "s",
-			String((captured.errors.first as Array)[0]) if not (captured.errors.first as Array).is_empty() else "?"]
+			again, "" if again == 1 else "s", first_again]
 	manifest["checked"] = {"replayed": true, "same_log": difference.is_empty(),
 		"same_outcome": String(captured.outcome) == outcome}
+	if in_run > 0:
+		manifest["checked"]["errors_came_back"] = again > 0
 	var members := {LabBundle.LOG: log_text}
 	if difference.is_empty():
 		members[LabBundle.MPN] = String(captured.mpn)
@@ -4787,7 +4976,7 @@ const FLAG_HINTS := {
 	"--control-deck-a": "--control-deck-a PATH: the sweep's control pair, deck A — a deck the knob cannot fire on",
 	"--control-deck-b": "--control-deck-b PATH: the sweep's control pair, deck B",
 	"--progress": "--progress auto|bar|log|off|json: auto is a redrawing bar on a terminal and a heartbeat line a minute in a log; bar and log force one shape either way; off keeps the banner; json is one JSON line a second for a program",
-	"--record": "--record losses|stalls|all: write the engine log of every game deck A lost, of every stalled game, or of every game, to OUT/records/ (see --record-max)",
+	"--record": "--record losses|stalls|all|errors: write the engine log of every game deck A lost, of every stalled game, of every game, or of every game whose play raised an engine error, to OUT/records/ (see --record-max)",
 	"--record-max": "--record-max N: at most N game logs per run, default 50 (0 = no cap; a thousand logs is a gigabyte)",
 	"--export-decisions": "--export-decisions DIR: one JSON line per decision (the deciding seat's view, its legal options, its pick, the outcome), one DIR/<game>.jsonl file a game",
 	"--resume": "--resume OUT: finish the interrupted run in OUT from its run.json and checkpoint.jsonl; takes no other switch but --quiet, --no-banner, --progress, --procs and --jobs",
@@ -4917,8 +5106,9 @@ static func _bytes_words(bytes: float) -> String:
 const WHOLE_NUMBER_FLAGS := ["--games", "--seed", "--jobs", "--procs", "--ante", "--best-of", "--top", "--record-max"]
 
 ## What `--record` may ask for: the games deck A (the row deck) lost,
-## the games nobody finished, or every game.
-const RECORD_FILTERS := ["losses", "stalls", "all"]
+## the games nobody finished, every game, or the games whose play raised an
+## engine error (campaign 2026-12-20, [method _errors_watch]).
+const RECORD_FILTERS := ["losses", "stalls", "all", "errors"]
 const RECORD_MAX_DEFAULT := 50
 
 
@@ -6086,6 +6276,7 @@ func _run_sweep(opts: Dictionary, decks: Array[DeckList], pairs: Array,
 		report.append("the cards (--cards): %s holds each arm's table for both decks of every pair; games.csv holds each game's six cells."
 			% CardCensus.CSV_FILE)
 	report.append_array(_search_report())
+	report.append_array(_errors_report(unit))
 	report.append_array(_sources_report())
 	var report_text := "\n".join(report)
 	print("\n" + report_text)

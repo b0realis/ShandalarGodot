@@ -171,7 +171,7 @@ would change** · **How to switch it on**.
   its `ApproximateDistance` (twice the longer axis and the shorter, about
   twice a straight distance, adventure_input.c 1246–1268), so as written 48
   reached three quarters of a tile; ours compares the distance with twice
-  the range (`WorldCreatures.NOTICE_SCALE`, 1 for 1997's reach) — and
+  the range (`NOTICE_SCALE`, Modern; since 2026-12-20 the Notice distance 1997 reads `NOTICE_SCALE_1997` 1 — `notice_scale`, `hero.notice_distance`) — and
   **the speed's doubling is read once**, as the hurry of a creature that
   has noticed the hero: read as written, a far creature would hurry
   (speed 2^k beyond the range), which is Hunt's chase from anywhere. The

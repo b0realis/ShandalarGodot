@@ -362,7 +362,7 @@ same tournament at `--procs 1` and `--procs 3`).
 | `--no-banner` | keep the progress bar, drop the artwork (or export `DECK_LAB_NO_BANNER=1`) | off |
 | `--progress MODE` | which SHAPE the progress takes: `auto` (a redrawing bar on a terminal, one heartbeat line a minute in a log), `bar` (the bar whatever stderr is), `log` (the lines whatever stderr is — they accumulate, so a long sweep leaves a record of itself), `off` (none, and the banner stays), `json` (for a program: one `{"progress": {done, total, unit, elapsed}}` line a second on stderr — the MCP server's progress notifications). An explicit `--progress` wins over the `off` that `--quiet` implies | `auto` |
 | `--dry-run` | every check a run makes — the decks loaded, the packs enabled, the pairs built — and then THE PLAN as JSON on stdout instead of a game: the decks with their files and sizes, the matchups, the games (or matches) in total, seed, jobs and processes, packs, the output folder and a clock estimate labelled as the guess it is (2026-12-16: 4.5 s to start, then 3 games a second a process — measured again; it said 20 a second, a seventh of the time a run took). Exit 0; no folder is made (2026-09-27, [AGENTS.md](../AGENTS.md)) | off |
-| `--record FILTER` | write the engine log of every game the filter admits to `OUT/records/`: `losses` (every game deck A lost), `stalls` (every game that hit the turn limit), `all`. One file a game, `pairP_seedS[_armA][_duelD]_OUTCOME.log`, a `#` header first (`deck_a`, `deck_b`, `pair`, `seed`, `a_on_play`, `outcome`, `turns`, `lines`), then the log the engine kept — what a person reads to see WHY a deck lost, what a program feeds to the next question. The seed in the name replays the game (`--seed S --games 1`). `results.json` / `sweep.json` gain `records{filter,max,written,dir}` (2026-09-27, [what a run leaves](#the-records-and-runjson-2026-09-27)) | off |
+| `--record FILTER` | write the engine log of every game the filter admits to `OUT/records/`: `losses` (every game deck A lost), `stalls` (every game that hit the turn limit), `all`, `errors` (every game whose play raised an engine error, on whichever thread or worker played it — 2026-12-20, [below](#the-games-that-hit-engine-errors-2026-12-20)). One file a game, `pairP_seedS[_armA][_duelD]_OUTCOME.log`, a `#` header first (`deck_a`, `deck_b`, `pair`, `seed`, `a_on_play`, `outcome`, `turns`, `lines`), then the log the engine kept — what a person reads to see WHY a deck lost, what a program feeds to the next question. The seed in the name replays the game (`--seed S --games 1`). `results.json` / `sweep.json` gain `records{filter,max,written,dir}` (2026-09-27, [what a run leaves](#the-records-and-runjson-2026-09-27)) | off |
 | `--export-decisions DIR` | training data for a decision model (2026-12-11): one JSON line per decision a computer seat made — its own view of the table (its hand; the opponent's hand as a count and only the cards it has shown; library sizes; face-down names only where that seat may look), every legal option (pass, a land, a spell in each payment row it can pay, an activated ability; the creatures that may attack; every legal blocker-attacker pair; a question's answers; keep or mulligan), its pick, and how the game ended for it. One `DIR/pairP_seedS[_armA][_duelD].jsonl` file a game; line 1 is a header (`format: shandalar-decisions`, `version: 1`, `doc`: every field in words, `game`: seed, decks, pilots, rules, winner, turns, records). The pilots are the teachers (`--profile-a/-b`, `wizard` by default). Only decisions with two or more options are written. `results.json` gains `decisions{dir,files,bytes,format,version}`. A file is written whole or not at all: a record that cannot be written (a full disk, a locked file) is said on stderr, the run is not a result (exit 1), and `--resume OUT` plays that game again (robustness campaign 2026-12-16). Off, nothing is built and a seeded run is byte-identical; on, the games are the same games (DeckLab/decision_export.gd) | off |
 | `--cards` | which cards the won games had (2026-12-15): each seat's kept opening hand, its later draws and what it cast or played, with the game turn of the first time, are counted, and the run writes `cards.csv` — one row per card of each deck of each matchup: `deck, against, card, copies, games, winrate`, then the deck's games and win rate where the card was in the opening hand (`opening_*`), seen at all (`seen_*`, with its Wilson interval), never seen (`unseen_*`, and `seen_minus_unseen`), played (`played_*`), and `first_turn_avg`, `first_turn_median`. The report prints the same table for the deck under test: a duel's deck A, a gauntlet's deck A over all its opponents (also the file's first table, `against` = `all N opponents`), a tournament's best deck over the gauntlet (a tournament's file has one table a deck: `the gauntlet` for a field deck, `the field` for a gauntlet deck); a matrix gets the file and a line naming it. A `--sweep` writes the table per arm (`pair,value,arm` first) and adds six cells a game to `games.csv` — `a_opening,a_drawn,a_played,b_opening,b_drawn,b_played`: `Name*copies`, and `Name*times@first turn` for the plays, cards by name joined by `\|`, a match's duels by `+`, and `\| * @ + %` inside a name as `%7C %2A %40 %2B %25`. A match (`--best-of`) counts its DUELS, each with its own winner, and a card that came in from the sideboard has `copies` 0. Only decided games count. A card that reached the hand without a draw (a tutor, a Regrowth) counts only when it is played; a spell cast by another hand than its owner's is not its deck's play; `random` has no list and no table. Games are added up as they land — threads, `--procs`, `--resume` — so the file is the same at any job or process count and a run of any length holds tables, not games. Off, nothing is counted and a seeded run is byte-identical; on, the games are the same games (DeckLab/card_census.gd) | off |
 | `--record-max N` | at most N logs per run; `0` is no cap. Exact per process, "about N" across `--procs` workers, each of which counts the folder before it writes. A thousand logs is a gigabyte | 50 |
@@ -1448,6 +1448,55 @@ about a megabyte; it is counted on disk, so with `--procs` the workers
 overshoot it by at most a slice each. The file name's seed replays that
 one game: `--seed S --games 1` on the same two decks, same settings.
 
+#### The games that hit engine errors (2026-12-20)
+
+`--record errors` keeps the log of every game whose play raised an
+engine error — a `SCRIPT ERROR`, a `push_error`, a failed assertion, an
+error of the engine's own C++ (warnings are not errors), exactly what a
+report bundle's error watch counts — **during the run itself**, on
+whichever pool thread or `--procs` worker played it, however the game
+ended:
+
+    DeckLab/deck_lab.sh --deck-a my_brew.deck --gauntlet decks/ --games 500 --record errors --no-elo
+
+Such a log's header adds two lines before `# lines:` — `# errors: N`
+and `# first_error: ` the first one, quoted on one line (the message, then
+`(file:line in function)`); every other log's header is what it always
+was. `results.json`'s `records` gains `errors{games, which}`: `games`
+counts the games (matches, with `--best-of`) that raised one, `which`
+lists the first 100 in the run's order, each `{pair, seed, deck_a, deck_b,
+count, first}` (`first`: up to five errors quoted) with `arm` in a sweep
+and `duels` (which duels of the match) in a match. The report names them,
+the first ten a line each:
+
+    engine errors (--record errors): 2 of 500 games raised one while they were played; their logs are in records/:
+      pair 3, seed 1210 (My Brew vs Blue Skies): 1 error — the first: Cannot call method 'get' on a null value. (res://cards/...)
+      pair 7, seed 1398 (My Brew vs White Knights): 2 errors — the first: ...
+
+and says `none of the 500 games raised one.` when none did. With
+`--bundle`, each such game's bundle says whether the error came back when
+it was played again: `bundle.json`'s `errors.run` holds the run's count and
+first error, `checked.errors_came_back` the answer, and `what` the sentence.
+
+**How an error finds its game.** Godot's `Logger` hears every error of the
+process, on the thread that raised it (measured: a `push_error`, a
+`SCRIPT ERROR`, a failed `assert` and a C++ error raised in four pool
+threads each arrived with that thread's `OS.get_thread_caller_id()`). So
+while the games play, one `Logger` (`LabBundle.GameErrors`) is on, and each
+game holds a slot keyed by its thread from before it is set up to the end
+of its play: an error is counted to the slot open on the thread that raised
+it, under one mutex, and to no other game; an error on a thread playing no
+game is no game's. A worker process watches its own games and sends their
+errors home with their records, which the checkpoint and `--resume` keep
+too. **The cap:** a game keeps its count and its first five errors, each
+one line of at most 300 characters; a thread holds at most four slots (a
+game cut short before it closed its slot gives way, oldest first);
+`results.json` lists 100 games and counts them all. **Off, nothing is
+built:** every other filter, and a run without `--record`, has no `Logger`,
+no slot, no new header line, key or report line — a seeded run is byte for
+byte what it was (proved on `--matrix decks/ --games 6 --seed 4242` under
+both rule sets).
+
 **run.json.** Written LAST, into `--out`, at every exit that made the
 folder — 0, 1, and the sweep's 4 — so a program that finds the folder
 finds the run's own account of itself first: `tool`, `version` and the
@@ -1580,13 +1629,13 @@ game again:
     DeckLab/deck_lab.sh --deck-a my_brew.deck --gauntlet decks/ --games 500 --bundle --no-elo
 
 keeps the stalled games (`--bundle` alone is `--record stalls`; with
-`--record losses` or `all` it bundles those) as
+`--record losses`, `all` or `errors` it bundles those) as
 `OUT/records/pair2_seed1007_stalled.log` and
 `OUT/records/pair2_seed1007_stalled.zip`:
 
 | Member | What it holds |
 |---|---|
-| `bundle.json` | `format` (`shandalar-deck-lab-bundle`), `format_version` (1), `made`; `outcome` (`a_won`, `a_lost`, `drawn`, `stalled`, `in_play`), `stall` (`steps`: the stall guard ran out; `idle`: neither computer had anything to do) and `what`, the sentence that says it; `game` (`seed`, `pair`, `arm`, `duel`, `a_on_play`, `turns`, `log_lines`, `fingerprint`); `decks.a/b` (`name`, `file`, `from` — the deck's file name, never its folder — `cards`, `sideboard`); `pilots.a/b` (`spec`, e.g. `wizard:pays_sacrifices=off`, and `knobs`, every knob of the AI profile it built); `settings` (`rules`, `rule_overrides`, `forks` — every fork's value — `lives`, `ante`, `names`, `mulligan`, `best_of`, `sideboard`, `format`, `max_steps`); `made_by` (`version`, `git`, `godot`, `packs` — `id`, `name`, `file`, `version` and `content`, the SHA-256 of the checksums the pack's manifest holds for its card data — and `sources`, the MD5 of every script the run compiled); `stood`, where the game stood when it ended (`turn`, `step`, `active`, `priority`, each seat's `life`, `hand`, `library`, `graveyard` and `battlefield`, the `stack` top first, the log's `last_lines`); `errors` (the engine's errors while it was played again: `count`, `warnings`, the `first` five); `checked` (`replayed`, `same_log`, `same_outcome`, and `difference` when they part); `replay` (`command`, `plain`, `plain_text`, `note`); `run_argv` (the run's line, a path reduced to its file name); `files` (the SHA-256 of every other member) |
+| `bundle.json` | `format` (`shandalar-deck-lab-bundle`), `format_version` (1), `made`; `outcome` (`a_won`, `a_lost`, `drawn`, `stalled`, `in_play`), `stall` (`steps`: the stall guard ran out; `idle`: neither computer had anything to do) and `what`, the sentence that says it; `game` (`seed`, `pair`, `arm`, `duel`, `a_on_play`, `turns`, `log_lines`, `fingerprint`); `decks.a/b` (`name`, `file`, `from` — the deck's file name, never its folder — `cards`, `sideboard`); `pilots.a/b` (`spec`, e.g. `wizard:pays_sacrifices=off`, and `knobs`, every knob of the AI profile it built); `settings` (`rules`, `rule_overrides`, `forks` — every fork's value — `lives`, `ante`, `names`, `mulligan`, `best_of`, `sideboard`, `format`, `max_steps`); `made_by` (`version`, `git`, `godot`, `packs` — `id`, `name`, `file`, `version` and `content`, the SHA-256 of the checksums the pack's manifest holds for its card data — and `sources`, the MD5 of every script the run compiled); `stood`, where the game stood when it ended (`turn`, `step`, `active`, `priority`, each seat's `life`, `hand`, `library`, `graveyard` and `battlefield`, the `stack` top first, the log's `last_lines`); `errors` (the engine's errors while it was played again: `count`, `warnings`, the `first` five; and, in the bundle of a game `--record errors` kept, `run` — `count` and `first`, the errors the run's own play raised, from its log's header); `checked` (`replayed`, `same_log`, `same_outcome`, `difference` when they part, and `errors_came_back` when the run's play raised one); `replay` (`command`, `plain`, `plain_text`, `note`); `run_argv` (the run's line, a path reduced to its file name); `files` (the SHA-256 of every other member) |
 | `deck_a.deck`, `deck_b.deck` | the two lists the game played, as the Deck Builder writes a deck (`# requires-pack:` lines, `name:`, `N Card`, `SB: N Card`), in the exact order of the game's library: consecutive copies are one line, so the list reads back as the same array and the same seed shuffles the same library |
 | `game.log` | the `--record` file itself, header and all |
 | `game.mpn` | the game's MPN record (MPN/0.2, `Mode` `deck-lab`, the headers a duel's recording carries): Past Games opens it. A game that did not end has no invented result: a `comment` says why and a `close` ends it. Its `Match` is the match's (the task's arm, pair and seed and its two decks), so every duel of one match, and every replay of it, shares it and Past Games groups them; `MatchStarted` is when that play of the match began, its first duel (2026-12-18). A record that reaches MPN's 100,000 events stops two short, so its comment and `close` fit and Past Games still opens it |
@@ -2588,7 +2637,7 @@ The guide also ships with the release's tools; reading it starts no engine.
 | `tools/deck_convert.sh` / `tools/deck_convert.gd` | format converter (.deck/.dec ↔ .dck) |
 | `DeckLab/simulate.gd` | the tool: CLI parsing, thread fan-out, reporting |
 | `DeckLab/decision_export.gd` | class DecisionExport: `--export-decisions DIR`, one JSON line per computer decision (the seat's view, every legal option, its pick, the outcome), one `.jsonl` file a game; reads only (2026-12-11) |
-| `DeckLab/lab_bundle.gd` | the report bundle behind `--bundle` and `--replay-bundle` (preloaded as `LabBundle`, no `class_name`): the deck text, the copy of `AiPlayer.play_out` that says why a game did not end, where a game stood, the MPN headers and the watch (the MPN recorder and the engine's errors) of a game played again, the zip written whole or not at all and read within its limits, `bundle.json`'s checks, the README (2026-12-18) |
+| `DeckLab/lab_bundle.gd` | the report bundle behind `--bundle` and `--replay-bundle` (preloaded as `LabBundle`, no `class_name`): the deck text, the copy of `AiPlayer.play_out` that says why a game did not end, where a game stood, the MPN headers and the watch (the MPN recorder and the engine's errors) of a game played again, the zip written whole or not at all and read within its limits, `bundle.json`'s checks, the README (2026-12-18); `GameErrors`, the `Logger` behind `--record errors` that ties each engine error to the game its thread was playing (2026-12-20) |
 | `DeckLab/card_census.gd` | the card census behind `--cards`: the listener (a duel's kept hands, draws and plays; reads only), the tables games are folded into as they land, `cards.csv`, the report's block and a sweep's six `games.csv` cells (2026-12-15) |
 | `DeckLab/sim_stats.gd` | Wilson intervals, matchup summaries (unit-tested) |
 | `DeckLab/svg_charts.gd` | dependency-free SVG charts (bars, histograms, matrix heatmap) |
@@ -2609,6 +2658,9 @@ The guide also ships with the release's tools; reading it starts no engine.
 | `tests/tools/test_lab_records_and_queries_2026_09_27.gd` | `--record` and its cap, `run.json` and `next` for a duel, a tournament, a sweep and the AutoDeck, the Lab Query's three answers and its refusals, the one door |
 | `tests/tools/test_c1218o_olab_bundle.gd` | `--bundle` and `--replay-bundle`: the switches, a deck written in its exact order, a two-game run's bundles member by member, the MPN record and its headers, the copy of `play_out`, a replay from the zip and from a folder, a bundle from another version, a changed log (exit 5) |
 | `tests/tools/test_c1218o_olab_bundle_trust.gd` | a stalled game's bundle and its replay to the same stall, a match's second duel, the bundle `--resume` writes for a game in play and the one an abandoned slice gets, and every untrusted bundle refused by what is wrong: not there, not a zip, no `bundle.json`, a member that lies about its size or comes twice, a wrong field, a profile knob or rules fork this Lab does not know, a missing pack, a deck that does not load |
+| `tests/tools/test_c1220_flab_errors.gd` | `--record errors`: the filter, its help and hint; a game made to raise an engine error recorded (its header, `results.json`'s `records.errors`, the report's lines) and a clean one not; sixteen games on four threads, each error counted to its own game; the old filters, logs and keys untouched by an erring game; the cap (five quotes of 300 characters a game, four slots a thread, 100 games listed); threads writing at once; a match's duel; a worker's slice; a bundle that says the error did not come back |
+| `tests/tools/test_c1220_flab_errors_child.gd` | `--record errors` with the engine's own errors: a child Godot plays eight games on four threads, four of them raising a real `push_error` or a failed assertion; those four recorded and bundled, the four clean ones not, each error tied to its game, each bundle saying it came back |
+| `tools/test_c1220_flab_mcp_record.py` | the MCP server's `lab` tool: `record` is an enum, the Lab's own `RECORD_FILTERS` in order, `errors` passed as `--record errors`, a word it does not know refused with the one it was near |
 | `tests/tools/test_lab_resume_2026_09_27.gd` | `--resume`: the checkpoint, the line read back from `run.json`, the games kept and the games played, what is refused beside it |
 | `tests/tools/test_c1216r_yai_lab_files.gd` | the robustness campaign of 2026-12-16: a run whose report could not be written resumed from its kept games, a failed run that kept none refused, a decision record written whole or not at all and a run whose record failed (exit 1) finished by `--resume`, the turn search's line in the report and `run.json` |
 | `tests/tools/test_referee_2026_09_27.gd` | the referee: hello, decision, refused and result lines, the options per mode, a refused answer asked again, the pipe's ends (EOF, twenty refusals, the turn limit, the decision cap), self-play, a joined table through the client's face, a table by name, the kept game's socket (handshake, token, resume, idle), the doors |
