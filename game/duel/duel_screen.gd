@@ -1306,7 +1306,50 @@ func _show_result_window(verdict: String) -> void:
 		"%s  %d life" % [game.players[1].player_name, game.players[1].life], 14))
 	for row in next_draw_rows():   # 2026-12-18 D4: the next draws as pictures
 		_over_dialog.body().add_child(row)
+	for line in ink_award_lines():   # Arcane Ink (campaign 2026-12-20, iui)
+		_over_dialog.body().add_child(OriginalDialog.wrapped(line, 14))
 	_over_dialog.fit_height()
+
+
+## [QoL] ARCANE INK'S LINE ON THE END OF DUEL WINDOW (campaign 2026-12-20,
+## iui): for each person's seat that is a player, the ink THIS duel earned
+## them ([method ArcaneInk.last_award]) — "Alice: +6 red ink, +4 green ink",
+## "(you have played this matchup a lot)" after an award the matchup's
+## repetition cut down, "Alice: a concession earns no ink". Said only for a
+## duel this screen counted ([constant DuelRecordBook.COUNTED_META]) and
+## only for the award of this very duel: its time is the time of the
+## player's newest duel in the record book, that row this duel's recording.
+## Nothing with the players switched off, for a guest, in the adventure or
+## at a LAN table (neither earns).
+func ink_award_lines() -> Array[String]:
+	var out: Array[String] = []
+	if config == null or not has_meta(DuelRecordBook.COUNTED_META) or not PlayerProfiles.enabled(): return out
+	var rec := _public_archive.path.get_file() if _public_archive != null else ""
+	for pid in 2:
+		if config.is_ai(pid): continue
+		var player := PlayerProfiles.by_name(String(config.player_names[pid]))
+		if player.is_empty(): continue
+		var id := String(player["id"])
+		var last: Array = DuelRecordBook.book_of(id).get("last", [])
+		if last.is_empty() or not last[0] is Dictionary: continue
+		var newest: Dictionary = last[0]
+		if rec != "" and String(newest.get("rec", "")) != rec: continue
+		var award := ArcaneInk.last_award(id)
+		if String(award["at"]) == "" or String(award["at"]) != String(newest.get("at", "")): continue
+		var who := String(player["name"])
+		if String(award["reason"]) == "conceded":
+			out.append("%s: a concession earns no ink" % who)
+			continue
+		if String(award["reason"]) != "": continue
+		var parts := PackedStringArray()
+		for color in ArcaneInk.COLORS:
+			var amount := int((award["ink"] as Dictionary).get(color, 0))
+			if amount > 0: parts.append("+%d %s ink" % [amount, String(PlayerProfiles.EMBLEM_WORDS[color])])
+		if parts.is_empty(): continue
+		var said := "%s: %s" % [who, ", ".join(parts)]
+		if bool(award["declined"]): said += " (you have played this matchup a lot)"
+		out.append(said)
+	return out
 
 
 func mpn_available() -> bool:

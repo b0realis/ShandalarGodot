@@ -1,0 +1,512 @@
+class_name InkwellsWindow
+extends Control
+## [QoL] THE INKWELLS (Arcane Ink, campaign 2026-12-20, iui; the owner's pick
+## of the PHASE 1 pictures: "A, the shelf"), opened from the Players window
+## ([PlayersWindow]) and from a player's record page ([ProfileRecordScreen]).
+## A veil over the screen and the shell's stone panel:
+##  - "<Name>'s Inkwells" and what ink is for, in one sentence;
+##  - the gifts of the time away, claimed as it opens ([method
+##    ArcaneInk.welcome_back]: "While you were away (3 days): …");
+##  - five inkwells in the wheel's order, each filled as high as its ink,
+##    the number, "red ink" and "Reveal a card" ([constant
+##    ArcaneInk.SINGLE_COST] of that ink; greyed, and the well dimmed, under
+##    it) — the reveal plays over the window ([InkReveal]);
+##  - "A booster: choose the ink": five steppers, the even default ([method
+##    even_mix]: the 60 spread evenly, each ink giving no more than it
+##    has), "60 of 60", Even, Open a booster ([constant
+##    ArcaneInk.BOOSTER_COST] in all) — the booster plays over the window
+##    ([InkBooster]);
+##  - the collection's size, said as what it is: a reward record, like a
+##    wall of medals, never a limit on the decks anyone plays;
+##  - Done (Escape).
+## With the players switched off ([method PlayerProfiles.enabled]), or for a
+## guest, there is no window. Upright ([method UprightMode.is_upright_canvas])
+## it is no wider than the canvas, every button a finger tall, the steppers
+## wrapping; the arrows, a pad's D-pad and Tab stay on it ([method
+## InkDrawing.fence]).
+
+signal changed
+
+const TITLE := "%s's Inkwells"
+const ABOUT := "Duels earn ink in the colors of your deck. %d ink of one color reveals a card; %d ink of any colors opens a booster of 15 cards."
+const INK_WORDS := "%s ink"
+const REVEAL := "Reveal a card"
+const REVEAL_UPRIGHT := "Reveal"
+const MIX_HEADING := "A booster: choose the ink"
+const TOTAL := "%d of %d"
+const EVEN := "Even"
+const OPEN := "Open a booster"
+const DONE := "Done"
+const AWAY := "While you were away (%s): %s."
+const COLLECTION := "Your collection: %s, %d different: a reward record, like a wall of medals — it never limits which decks you can play."
+## The reveal and the booster, played by their paths ([InkReveal],
+## [InkBooster]): named, they would compile the duel's large card — and the
+## duel screen behind it — with the title, through the Players window
+## (hink-1, the hwhole-1 ruling: the title compiles no screen).
+const REVEAL_SCRIPT := "res://game/profiles/ink_reveal.gd"
+const BOOSTER_SCRIPT := "res://game/profiles/ink_booster.gd"
+const WIDTH := 980.0
+const UPRIGHT_MARGIN := 12.0
+const FINGER := 48.0
+const BUTTON := 36.0
+
+var player_id := ""
+## The booster's ink mix, `{color: ink}`.
+var mix := {}
+var _upright := false
+var _panel: PanelContainer
+var _wide := WIDTH
+var _counts := {}
+var _wells := {}
+var _reveals := {}
+var _less := {}
+var _more := {}
+var _mix_counts := {}
+var _total: Label
+var _even: Button
+var _open: Button
+var _done: Button
+var _why: Label
+var _gift: Label
+var _note: Label
+var _collection: Label
+var _cells: Array[Control] = []
+var _wrapping: Array[Label] = []
+var _buttons: Array[Button] = []
+## Frames until the ring is laid again ([method _fence]) and the panel
+## centered again ([method _center]: the wrapped lines shaped): after a layout.
+var _refence_in := 0
+var _recenter_in := 0
+
+
+## The Inkwells of [param profile_id] over [param host]; null with the
+## players switched off, for a guest or for no such player.
+static func open(host: Node, profile_id: String) -> InkwellsWindow:
+	if not PlayerProfiles.enabled() or PlayerProfiles.by_id(profile_id).is_empty(): return null
+	var window := InkwellsWindow.new()
+	window.player_id = profile_id
+	host.add_child(window)
+	return window
+
+
+## THE EVEN MIX: [constant ArcaneInk.BOOSTER_COST] spread one ink at a time
+## round the wheel, each color giving no more than [param ink] holds — less
+## than that in all gives everything (and no booster).
+static func even_mix(ink: Dictionary) -> Dictionary:
+	var out := {}
+	for color in ArcaneInk.COLORS: out[color] = 0
+	var left := ArcaneInk.BOOSTER_COST
+	while left > 0:
+		var gave := false
+		for color in ArcaneInk.COLORS:
+			if left == 0: break
+			if int(out[color]) < int(ink.get(color, 0)):
+				out[color] = int(out[color]) + 1
+				left -= 1
+				gave = true
+		if not gave: break
+	return out
+
+
+## "While you were away (3 days): +3 green ink, +3 blue ink, and a card:
+## Llanowar Elves." — "" when the time away gave nothing.
+static func gift_words(gift: Dictionary) -> String:
+	var days := int(gift.get("days", 0))
+	var parts := PackedStringArray()
+	var ink: Dictionary = gift.get("ink", {})
+	for color in ArcaneInk.COLORS:
+		if int(ink.get(color, 0)) > 0:
+			parts.append("+%d %s ink" % [int(ink[color]), String(InkDrawing.WORDS[color])])
+	var cards: Array = gift.get("cards", [])
+	if days <= 0 or (parts.is_empty() and cards.is_empty()): return ""
+	var said := ", ".join(parts)
+	if not cards.is_empty():
+		var names := PackedStringArray()
+		for card_name in cards: names.append(String(card_name))
+		var which := ("a card: " if names.size() == 1 else "cards: ") + ", ".join(names)
+		said = which if said == "" else said + ", and " + which
+	return AWAY % ["1 day" if days == 1 else "%d days" % days, said]
+
+
+## The collection's line for [param data] ([method ArcaneInk.of]).
+static func collection_words(data: Dictionary) -> String:
+	var cards := int(data.get("cards", 0))
+	return COLLECTION % ["1 card" if cards == 1 else "%d cards" % cards, int(data.get("unique", 0))]
+
+
+func _ready() -> void:
+	name = "InkwellsWindow"
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	z_index = 5
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.45)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(dim)
+	_upright = _is_upright()
+	_wide = _width()
+	_build()
+	var gift := gift_words(ArcaneInk.welcome_back(player_id))
+	_gift.text = gift
+	_gift.visible = gift != ""
+	mix = even_mix(ArcaneInk.of(player_id)["ink"])
+	refresh()
+	_fit()
+	resized.connect(_turned)
+	_done.grab_focus()
+
+
+func _is_upright() -> bool:
+	return is_inside_tree() and UprightMode.is_upright_canvas(get_window())
+
+
+## The panel's width: [constant WIDTH] sideways, upright no wider than the canvas.
+func _width() -> float:
+	return minf(WIDTH, get_viewport_rect().size.x - 2.0 * UPRIGHT_MARGIN) if _upright else WIDTH
+
+
+func _build() -> void:
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 10)
+	var player := PlayerProfiles.by_id(player_id)
+	var heading := InkDrawing.words(TITLE % String(player.get("name", "")), 26, UiChrome.INK, true)
+	heading.name = "Heading"
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	column.add_child(heading)
+	column.add_child(_para("About", ABOUT % [ArcaneInk.SINGLE_COST, ArcaneInk.BOOSTER_COST], 15, UiChrome.INK))
+	_note = _para("InkNote", "", 14, UiChrome.ACCENT)
+	column.add_child(_note)
+	var gift_box := PanelContainer.new()
+	gift_box.name = "GiftBox"
+	var paper := StyleBoxFlat.new()
+	paper.bg_color = Color8(238, 226, 196, 235)
+	paper.border_color = Color8(150, 120, 70)
+	paper.set_border_width_all(1)
+	paper.set_corner_radius_all(4)
+	paper.set_content_margin_all(8)
+	gift_box.add_theme_stylebox_override("panel", paper)
+	_gift = _para("Gift", "", 15, UiChrome.ACCENT)
+	_gift.visibility_changed.connect(func() -> void: gift_box.visible = _gift.visible)
+	gift_box.add_child(_gift)
+	column.add_child(gift_box)
+	var wells := HBoxContainer.new()
+	wells.name = "Wells"
+	wells.alignment = BoxContainer.ALIGNMENT_CENTER
+	wells.add_theme_constant_override("separation", 6 if _upright else 22)
+	for color in ArcaneInk.COLORS:
+		var cell := VBoxContainer.new()
+		cell.add_theme_constant_override("separation", 2)
+		var well := InkDrawing.Well.new(color, 0.0)
+		well.name = "Well_" + color
+		cell.add_child(well)
+		_wells[color] = well
+		var count := InkDrawing.words("0", 30, UiChrome.INK, true)
+		count.name = "Count_" + color
+		count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		cell.add_child(count)
+		_counts[color] = count
+		var word := InkDrawing.words(INK_WORDS % String(InkDrawing.WORDS[color]), 14, UiChrome.INK)
+		word.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		cell.add_child(word)
+		var reveal := _button("Reveal_" + color, REVEAL_UPRIGHT if _upright else REVEAL, 160.0, 16)
+		reveal.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		reveal.pressed.connect(func() -> void: reveal_card(color))
+		cell.add_child(reveal)
+		_reveals[color] = reveal
+		wells.add_child(cell)
+		_cells.append(cell)
+	column.add_child(wells)
+	var rule := ColorRect.new()
+	rule.color = Color(UiChrome.INK, 0.35)
+	rule.custom_minimum_size = Vector2(0, 1)
+	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_child(rule)
+	var mix_heading := InkDrawing.words(MIX_HEADING, 20, UiChrome.INK, true)
+	mix_heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	column.add_child(mix_heading)
+	var steppers := HFlowContainer.new()
+	steppers.name = "Mix"
+	steppers.alignment = FlowContainer.ALIGNMENT_CENTER
+	steppers.add_theme_constant_override("h_separation", 16)
+	steppers.add_theme_constant_override("v_separation", 6)
+	for color in ArcaneInk.COLORS: steppers.add_child(_stepper(color))
+	column.add_child(steppers)
+	var go := HFlowContainer.new()
+	go.alignment = FlowContainer.ALIGNMENT_CENTER
+	go.add_theme_constant_override("h_separation", 12)
+	go.add_theme_constant_override("v_separation", 6)
+	_total = InkDrawing.words("", 17, UiChrome.INK)
+	_total.name = "Total"
+	_total.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	go.add_child(_total)
+	_even = _button("Even", EVEN, 100.0, 17)
+	_even.pressed.connect(func() -> void: set_even())
+	go.add_child(_even)
+	_open = _button("OpenBooster", OPEN, 190.0, 17)
+	_open.pressed.connect(func() -> void: open_booster())
+	go.add_child(_open)
+	column.add_child(go)
+	_why = _para("Why", "", 14, UiChrome.ACCENT)
+	column.add_child(_why)
+	_collection = _para("CollectionLine", "", 14, UiChrome.INK)
+	column.add_child(_collection)
+	_done = _button("Done", DONE, 160.0, 18)
+	_done.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_done.pressed.connect(close)
+	column.add_child(_done)
+	_panel = UiChrome.panel_around(column, 18.0)
+	_panel.name = "Panel"
+	add_child(_panel)
+
+
+func _para(label_name: String, text: String, size_px: int, color: Color) -> Label:
+	var label := InkDrawing.words(text, size_px, color)
+	label.name = label_name
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# Its width from the start: a wrapped line measured at no width stands a
+	# word a line, and the panel would keep that height.
+	label.custom_minimum_size.x = _wide - 36.0
+	_wrapping.append(label)
+	return label
+
+
+func _button(button_name: String, text: String, width: float, size_px: int) -> Button:
+	var button := UiChrome.menu_button(text, Vector2(width, BUTTON), size_px)
+	button.name = button_name
+	_buttons.append(button)
+	return button
+
+
+## One ink's stepper: its symbol, −, the ink it gives, +.
+func _stepper(color: String) -> Control:
+	var row := HBoxContainer.new()
+	row.name = "Mix_" + color
+	row.add_theme_constant_override("separation", 3)
+	var sheet := ManaIcons.symbol(color)
+	if sheet != null:
+		var sym := TextureRect.new()
+		sym.texture = sheet
+		sym.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		sym.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		sym.custom_minimum_size = Vector2(22, 22)
+		sym.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(sym)
+	else:
+		var letter := InkDrawing.words(color, 16, UiChrome.INK, true)
+		letter.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		row.add_child(letter)
+	var less := _button("Less_" + color, "-", 30.0, 16)
+	less.tooltip_text = "Less %s ink" % String(InkDrawing.WORDS[color])
+	less.pressed.connect(func() -> void: change_mix(color, -1))
+	row.add_child(less)
+	_less[color] = less
+	var amount := InkDrawing.words("0", 17, UiChrome.INK)
+	amount.name = "MixCount_" + color
+	amount.custom_minimum_size.x = 30
+	amount.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	amount.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(amount)
+	_mix_counts[color] = amount
+	var more := _button("More_" + color, "+", 30.0, 16)
+	more.tooltip_text = "More %s ink" % String(InkDrawing.WORDS[color])
+	more.pressed.connect(func() -> void: change_mix(color, 1))
+	row.add_child(more)
+	_more[color] = more
+	return row
+
+
+# ------------------------------------------------------------ the reads --
+
+## The wells, the mix and the collection again, from the file.
+func refresh() -> void:
+	var data := ArcaneInk.of(player_id)
+	var ink: Dictionary = data["ink"]
+	var deepest := 75
+	for color in ArcaneInk.COLORS: deepest = maxi(deepest, int(ink[color]))
+	for color in ArcaneInk.COLORS:
+		var have := int(ink[color])
+		(_counts[color] as Label).text = str(have)
+		var well := _wells[color] as InkDrawing.Well
+		well.level = clampf(float(have) / float(deepest), 0.04 if have > 0 else 0.0, 1.0)
+		well.dim = have < ArcaneInk.SINGLE_COST
+		well.queue_redraw()
+		(_reveals[color] as Button).disabled = have < ArcaneInk.SINGLE_COST
+		mix[color] = clampi(int(mix.get(color, 0)), 0, have)
+	_note.text = String(data.get("notice", ""))
+	_note.visible = _note.text != ""
+	_collection.text = collection_words(data)
+	_show_mix(ink)
+
+
+func _show_mix(ink: Dictionary) -> void:
+	var whole := mix_total()
+	for color in ArcaneInk.COLORS:
+		(_mix_counts[color] as Label).text = str(int(mix[color]))
+		(_less[color] as Button).disabled = int(mix[color]) <= 0
+		(_more[color] as Button).disabled = int(mix[color]) >= int(ink[color]) or whole >= ArcaneInk.BOOSTER_COST
+	_total.text = TOTAL % [whole, ArcaneInk.BOOSTER_COST]
+	_open.disabled = not can_open()
+	_even.disabled = even_mix(ink) == mix
+	_refence_in = 2
+
+
+func mix_total() -> int:
+	var whole := 0
+	for color in ArcaneInk.COLORS: whole += int(mix.get(color, 0))
+	return whole
+
+
+func can_open() -> bool:
+	return mix_total() == ArcaneInk.BOOSTER_COST
+
+
+func change_mix(color: String, by: int) -> void:
+	var ink: Dictionary = ArcaneInk.of(player_id)["ink"]
+	var room := ArcaneInk.BOOSTER_COST - mix_total()
+	mix[color] = clampi(int(mix[color]) + clampi(by, -int(mix[color]), room), 0, int(ink[color]))
+	_why.text = ""
+	_show_mix(ink)
+
+
+func set_even() -> void:
+	var ink: Dictionary = ArcaneInk.of(player_id)["ink"]
+	mix = even_mix(ink)
+	_why.text = ""
+	_show_mix(ink)
+
+
+# ------------------------------------------------------------ the deeds --
+
+## "Reveal a card" of [param color]: spent, and the reveal ([InkReveal])
+## over the window; the reason said when it cannot be.
+func reveal_card(color: String) -> Control:
+	var revealed := ArcaneInk.reveal_card(player_id, color)
+	if not bool(revealed.get("ok", false)):
+		_why.text = String(revealed.get("why", ""))
+		return null
+	_why.text = ""
+	refresh()
+	changed.emit()
+	var stage := (load(REVEAL_SCRIPT) as GDScript).call("play", self, player_id, color, revealed) as Control
+	stage.connect("closed", _back)
+	return stage
+
+
+## "Open a booster": the mix spent, and the booster ([InkBooster]) over the
+## window.
+func open_booster() -> Control:
+	if not can_open(): return null
+	var spent := mix.duplicate()
+	var opened := ArcaneInk.open_booster(player_id, spent)
+	if not bool(opened.get("ok", false)):
+		_why.text = String(opened.get("why", ""))
+		return null
+	_why.text = ""
+	mix = even_mix(ArcaneInk.of(player_id)["ink"])
+	refresh()
+	changed.emit()
+	var stage := (load(BOOSTER_SCRIPT) as GDScript).call("play", self, opened["cards"], spent) as Control
+	stage.connect("closed", _back)
+	return stage
+
+
+## A reveal or a booster closed: the wells again, the focus home.
+func _back() -> void:
+	if not is_inside_tree(): return
+	refresh()
+	(_done if _focus_target() == null else _focus_target()).grab_focus()
+
+
+func _focus_target() -> Control:
+	for color in ArcaneInk.COLORS:
+		if not (_reveals[color] as Button).disabled: return _reveals[color]
+	return null
+
+
+func close() -> void:
+	if is_queued_for_deletion(): return
+	changed.emit()
+	queue_free()
+
+
+func _playing() -> bool:
+	for child in get_children():
+		if DuelRecordBook.is_a(child, REVEAL_SCRIPT) or DuelRecordBook.is_a(child, BOOSTER_SCRIPT): return true
+	return false
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not is_visible_in_tree() or _playing() or not event.is_action_pressed("ui_cancel", false, true): return
+	get_viewport().set_input_as_handled()
+	close()
+
+
+# ------------------------------------------------------------ the fit --
+
+func _turned() -> void:
+	var upright := _is_upright()
+	if upright == _upright: return
+	_upright = upright
+	for color in ArcaneInk.COLORS:
+		(_reveals[color] as Button).text = REVEAL_UPRIGHT if _upright else REVEAL
+	_fit()
+
+
+## Sideways [constant WIDTH] wide; upright no wider than the canvas, every
+## button a finger tall.
+func _fit() -> void:
+	_wide = _width()
+	var inner := _wide - 36.0
+	var cell := floorf((inner - 4.0 * 6.0) / 5.0) if _upright else 160.0
+	for c in _cells:
+		c.custom_minimum_size.x = cell
+		var well := c.get_child(0) as Control
+		well.custom_minimum_size = Vector2(cell, 100.0 if _upright else 124.0)
+	for label in _wrapping: label.custom_minimum_size.x = inner
+	_gift.custom_minimum_size.x = inner - 20.0   # inside its paper's margins
+	for button in _buttons:
+		var tall := FINGER if _upright else BUTTON
+		button.custom_minimum_size.y = tall
+		if button.name.begins_with("Less_") or button.name.begins_with("More_"):
+			button.custom_minimum_size.x = 44.0 if _upright else 30.0
+		elif button.name.begins_with("Reveal_"):
+			button.custom_minimum_size.x = cell - 6.0 if _upright else 150.0
+	_panel.custom_minimum_size.x = _wide
+	_center()
+	_refence_in = 2
+	_recenter_in = 1
+
+
+## The panel at its least size, in the middle of the canvas.
+func _center() -> void:
+	_panel.reset_size()
+	_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
+	_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+
+
+## The controls the arrows and Tab walk, in order: the reveals, the
+## steppers, Even, Open a booster, Done — those that can be pressed now.
+func focus_ring() -> Array[Control]:
+	var ring: Array[Control] = []
+	for button in _buttons:
+		if is_instance_valid(button) and button.is_visible_in_tree() and not button.disabled: ring.append(button)
+	return ring
+
+
+func _fence() -> void:
+	if not is_inside_tree(): return
+	InkDrawing.fence(focus_ring())
+
+
+## The ring laid again two frames after a change, when the containers
+## have placed every button.
+func _process(_delta: float) -> void:
+	if _recenter_in > 0:
+		_recenter_in -= 1
+		if _recenter_in == 0: _center()
+	if _refence_in <= 0: return
+	_refence_in -= 1
+	if _refence_in == 0: _fence()

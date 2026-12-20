@@ -38,6 +38,13 @@ var archive_directory := ""
 ## Whether the page is laid out upright now, and what it was built in.
 var _upright := false
 var _page: MarginContainer
+## ARCANE INK ON THE PAGE (campaign 2026-12-20, iui): the five inks, the
+## collection's size as a wall of medals, the gifts of the time away (claimed
+## as the page opens, [method ArcaneInk.welcome_back]) and Inkwells… — while
+## the players are switched on.
+var _inks: Control
+var _gift_words := ""
+const INKWELLS := "Inkwells…"
 
 
 static func open(host: Node, id: String, directory := "") -> ProfileRecordScreen:
@@ -65,6 +72,8 @@ func _ready() -> void:
 		texture.modulate = Color(0.3, 0.3, 0.3)
 		texture.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		add_child(texture)
+	if PlayerProfiles.enabled():
+		_gift_words = InkwellsWindow.gift_words(ArcaneInk.welcome_back(player_id))
 	_build()
 	resized.connect(_turned)
 
@@ -118,6 +127,9 @@ func _build() -> void:
 		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		line.custom_minimum_size.x = 200
 		layout.add_child(line)
+	if PlayerProfiles.enabled():
+		_inks = _ink_row(tall)
+		layout.add_child(_inks)
 	var body: Container
 	if _upright:
 		var scroll := ScrollContainer.new()
@@ -160,11 +172,80 @@ func _build() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not is_visible_in_tree() or not event.is_action_pressed("ui_cancel", false, true): return
 	for child in get_children():
-		if DuelRecordBook.is_a(child, PAST_GAMES): return
+		if DuelRecordBook.is_a(child, PAST_GAMES) or child is InkwellsWindow: return
 	get_viewport().set_input_as_handled()
 	var popup := UiChrome.open_popup(self)
 	if popup != null: UiChrome.dismiss_popup(popup)
 	else: queue_free()
+
+
+## The inks as small wells with their numbers, Inkwells…, the collection's
+## line and the gifts of the time away.
+func _ink_row(tall: float) -> Control:
+	var column := VBoxContainer.new()
+	column.name = "Inks"
+	column.add_theme_constant_override("separation", 6)
+	# Upright one row too: small wells, the button beside them.
+	var small := _upright
+	var row := HFlowContainer.new()
+	row.add_theme_constant_override("h_separation", 10 if small else 14)
+	row.add_theme_constant_override("v_separation", 6)
+	column.add_child(row)
+	var data := ArcaneInk.of(player_id)
+	for color in ArcaneInk.COLORS:
+		var pair := HBoxContainer.new()
+		pair.add_theme_constant_override("separation", 4)
+		var well := InkDrawing.Well.new(color, 0.0)
+		well.name = "PageWell_" + color
+		well.custom_minimum_size = Vector2(22, 28) if small else Vector2(34, 40)
+		well.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		pair.add_child(well)
+		var count := DuelRecordView._label("0", 20 if small else 22, DuelRecordView.LIGHT, true)
+		count.name = "PageCount_" + color
+		count.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		count.tooltip_text = "%s ink" % String(InkDrawing.WORDS[color]).capitalize()
+		count.mouse_filter = Control.MOUSE_FILTER_PASS
+		pair.add_child(count)
+		row.add_child(pair)
+	var open := UiChrome.menu_button(INKWELLS, Vector2(110 if small else 150, tall), 16 if small else 17)
+	open.name = "PageInkwells"
+	open.pressed.connect(func() -> void: open_inkwells())
+	row.add_child(open)
+	var line := DuelRecordView._label("", 14 if small else 15, DuelRecordView.LIGHT)
+	line.name = "CollectionLine"
+	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	line.custom_minimum_size.x = 200
+	column.add_child(line)
+	var gift := DuelRecordView._label(_gift_words, 15, DuelRecordView.GOLD)
+	gift.name = "Gift"
+	gift.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	gift.custom_minimum_size.x = 200
+	gift.visible = _gift_words != ""
+	column.add_child(gift)
+	_show_inks(column, data)
+	return column
+
+
+func _show_inks(row: Control, data: Dictionary) -> void:
+	var ink: Dictionary = data["ink"]
+	var deepest := 75
+	for color in ArcaneInk.COLORS: deepest = maxi(deepest, int(ink[color]))
+	for color in ArcaneInk.COLORS:
+		var well := row.find_child("PageWell_" + color, true, false) as InkDrawing.Well
+		well.level = clampf(float(ink[color]) / float(deepest), 0.04 if int(ink[color]) > 0 else 0.0, 1.0)
+		well.queue_redraw()
+		(row.find_child("PageCount_" + color, true, false) as Label).text = str(int(ink[color]))
+	(row.find_child("CollectionLine", true, false) as Label).text = InkwellsWindow.collection_words(data)
+
+
+## Inkwells… over the page; the inks read again as it closes.
+func open_inkwells() -> InkwellsWindow:
+	var window := InkwellsWindow.open(self, player_id)
+	if window != null:
+		window.tree_exited.connect(func() -> void:
+			if is_inside_tree() and _inks != null and is_instance_valid(_inks):
+				_show_inks(_inks, ArcaneInk.of(player_id)))
+	return window
 
 
 ## The games and the record again, from the files.

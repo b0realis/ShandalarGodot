@@ -761,15 +761,20 @@ static func _page_past_games() -> Dictionary:
 static func _page_players() -> Dictionary:
 	return {"title": "Players and your record", "blocks": [
 		_heading("Players"),
+		_text("Player profiles, the top row of Options, is on unless you switch it off. Off, the game is as it was before players: no Player button on the title screen and none beside the names in Magic Battle, nothing is counted and no ink is earned, and everyone plays as a guest. Nothing is deleted: switch it on again and every player is back with their record, inks and collection."),
 		_text("Each person who plays on this computer can be a player with a record of their own. The Player button on the title screen, just above the set symbols, shows who is playing now and opens the Players window."),
 		_text("Choose a row there to play as that player, or Play as Guest to play without being counted. Add player… asks for a name and an emblem, one of the five mana symbols. Rename… changes the chosen player's name or emblem. Delete… asks first, then removes the player with their record and their list of games. The recordings in Past Games are kept."),
 		_text("When a player is added, the game looks for older recordings with a seat of that name and offers once to count them. A seat's own name, such as Player 1 or Guest, cannot be a player's name."),
 		_heading("Playing as a player"),
 		_text("In Magic Battle the button beside each name lists the players. Pick one and the seat plays as that player, counted in their record; their emblem shows on the button. Type any other name and the seat is a guest, not counted. The player playing now sits in Seat 1, unless Seat 2 already holds them. Two players can share a hotseat duel and it counts for both, but one player cannot sit in both seats."),
-		_text("The Gauntlet plays as the player playing now. At a LAN table the same button sits beside your name, and your own seat counts for your player. In Shandalar every duel counts for the player playing now."),
+		_text("The Gauntlet plays as the player playing now. In Shandalar every duel counts for the player playing now. LAN duels are never counted, and a LAN table has no player button."),
 		_heading("The player record"),
-		_text("Player record… in the Players window opens a player's page. It shows wins, losses and draws with the share won, the current and longest streaks, and the last ten duels. Tables count by opponent (the computer by level, people, Shandalar's creatures), by way of playing, by rules and by deck, with the matches won and lost. A duel left before its end counts as left unfinished, never as a loss. Test hands duels, duels in which the Try out menu was used and AI Demo duels are never counted."),
+		_text("Player record… in the Players window opens a player's page. It shows wins, losses and draws with the share won, the current and longest streaks, and the last ten duels. Tables count by opponent (the computer by level, people, Shandalar's creatures), by way of playing, by rules and by deck, with the matches won and lost. A duel left before its end counts as left unfinished, never as a loss. LAN duels, Test hands duels, duels in which the Try out menu was used and AI Demo duels are never counted."),
 		_text("The page lists the player's recorded games; a click opens one in Past Games, which then shows that player's games. Clear record asks first and starts the counts again from nothing; the list of games and the recordings are kept."),
+		_heading("Arcane Ink"),
+		_text("A player's duels earn Arcane Ink in the colors of their deck: 10 for a win, 4 for a loss or a draw that is played out, shared among the deck's colors. A duel a player concedes earns nothing for either side (when the computer concedes, your win stands), and the same deck against the same deck earns less each time, never under 1; a matchup left alone for a day earns more again. Magic Battle, its matches, the Gauntlet and hotseat earn; the adventure, LAN, Test hands and Try out do not. The End of Duel window says what was earned."),
+		_text("Choose a player and press Inkwells…: 15 ink of one color reveals a card of that color, a land, an artifact or a card of several colors; 60 in any mix opens a booster of 15 cards, the rare last. Every card of the installed sets can be found, rare ones less often. Click, tap or Space plays on; Escape or Show all shows everything at once. Each full day away gives 3 ink, up to three days, and three days bring a card. Ink never expires."),
+		_text("Collection… opens the Deck Builder on the cards you have discovered: its list holds only the cards you own, and a deck takes no more copies than you have. Basic lands are free. Your collection is a reward record, like a wall of medals: build from it if you like, every deck stays playable, and decks you build are saved with all the others. Cards whose card pack is not installed stay in your collection by name; they come back when the pack does. A new player starts with a starter deck dealt as the adventure deals one."),
 	]}
 
 
@@ -2556,6 +2561,8 @@ const LINK_PHRASES := [
 	["game records", "Past Games — watching a duel again"],
 	["Players window", "Players and your record"],
 	["Player record", "Players and your record"],
+	["Arcane Ink", "Arcane Ink"],
+	["Inkwells", "Arcane Ink"],
 	["city list", "The map and the city list"],
 	["Campaign Settings", "Campaign Settings"],
 	["Ironman", "Ironman"],

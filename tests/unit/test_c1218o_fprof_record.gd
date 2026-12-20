@@ -3,7 +3,9 @@ extends GameTest
 ## a duel conceded at the adventure's splash counts (hprof-1), a LAN
 ## opponent by the name they chose (hprof-6 / hwhole-5), the LAN host's own
 ## recording filed (hprof-7), a duel left and taken up again with a
-## recovery code counted once (hprof-11), the default seat names no
+## recovery code counted once (hprof-11) — the three LAN ones reversed on
+## purpose since LAN duels count for nobody (the owner, 2026-12-20: "LAN
+## out of profiles"; campaign 2026-12-20, iprof) — the default seat names no
 ## player's (hprof-4), a saved match or run linked by the player's id
 ## (hprof-13), and a record book that names no screen, so the title does
 ## not compile them (hwhole-1).
@@ -126,7 +128,7 @@ func test_a_screen_whose_computer_still_thinks_counts_no_verdict() -> void:
 
 # ------------------------------------------------- hprof-6 / hwhole-5 --
 
-func test_a_lan_opponent_counts_by_the_name_they_chose() -> void:
+func test_a_lan_opponent_by_any_name_counts_for_nobody() -> void:
 	DuelRecordBook.any_holder = false
 	var lobby := _lobby("Alice")
 	DuelRecordBook.duel_ended(_lan_view(lobby, "r1", "", "Bob (Guest 7)", g), 0)
@@ -139,15 +141,14 @@ func test_a_lan_opponent_counts_by_the_name_they_chose() -> void:
 	third.setup(filler, filler, "Alice", "x", 20, 20, 4)
 	DuelRecordBook.duel_ended(_lan_view(lobby, "r3", "", "Guest 4", third), 0)
 	var book := DuelRecordBook.book_of(_alice)
-	assert_eq(book["by"]["person"], {"Bob": [1, 1, 0, 0], "Guest": [1, 0, 0, 0]},
-		"one row a person, whatever the connection")
-	assert_eq(String(book["last"][0]["them"]), "Guest")
-	assert_eq(String(book["last"][1]["them"]), "Bob")
+	assert_eq(book["by"]["person"], {}, "LAN out of profiles: nobody met at a LAN table is counted")
+	assert_eq(book["total"], [0, 0, 0, 0])
+	assert_eq(book["last"], [])
 
 
 # ------------------------------------------------------------- hprof-7 --
 
-func test_the_lan_hosts_own_recording_is_filed() -> void:
+func test_the_lan_hosts_own_recording_is_not_filed() -> void:
 	DuelRecordBook.any_holder = false
 	var lobby := _lobby("Alice")
 	var server := SgLocalServer.new()
@@ -162,12 +163,13 @@ func test_the_lan_hosts_own_recording_is_filed() -> void:
 	view._hosting = true
 	DuelRecordBook.duel_ended(view, 0)
 	archive.close()
-	assert_true(DuelRecordBook.game_names(_alice).has(archive.path.get_file()), "on the host's list of games")
+	assert_false(DuelRecordBook.game_names(_alice).has(archive.path.get_file()),
+		"LAN out of profiles: not on the host's list of games")
 
 
 # ------------------------------------------------------------ hprof-11 --
 
-func test_a_lan_duel_left_and_taken_up_again_counts_once() -> void:
+func test_a_lan_duel_left_and_taken_up_again_counts_for_nobody() -> void:
 	DuelRecordBook.any_holder = false
 	var lobby := _lobby("Alice")
 	g.turn_number = 3
@@ -175,16 +177,15 @@ func test_a_lan_duel_left_and_taken_up_again_counts_once() -> void:
 	DuelRecordBook.duel_left(first)    # as it leaves the tree, still in the lobby
 	lobby.remove_child(first)
 	_held.append(first)
-	assert_eq(_total(_alice), [0, 0, 0, 1], "left unfinished as the lobby closed")
+	assert_eq(_total(_alice), [0, 0, 0, 0], "LAN out of profiles: not left unfinished as the lobby closed")
 	# Back with the recovery code: a new view of the same table sees it end.
 	var again := _lan_view(lobby, "r9", "0123456789abcdef", "Bob (Guest 8)", g)
 	DuelRecordBook.duel_ended(again, 0)
 	var book := DuelRecordBook.book_of(_alice)
-	assert_eq(book["total"], [1, 0, 0, 0], "the same duel, now won: no longer left unfinished")
-	assert_eq((book["last"] as Array).size(), 1, "one chip")
-	assert_eq((book["games"] as Array).size(), 1, "one row in the games")
-	assert_eq(book["by"]["person"], {"Bob": [1, 0, 0, 0]})
-	assert_eq(book["by"]["kind"], {"lan": [1, 0, 0, 0]})
+	assert_eq(book["total"], [0, 0, 0, 0], "nor won")
+	assert_eq((book["last"] as Array).size(), 0, "no chip")
+	assert_eq((book["games"] as Array).size(), 0, "no row in the games")
+	assert_eq(book["by"]["kind"], {})
 	# Another duel at the same table (another record) is another duel.
 	var next := MtgGame.new()
 	var filler: Array = []
@@ -195,7 +196,7 @@ func test_a_lan_duel_left_and_taken_up_again_counts_once() -> void:
 	DuelRecordBook.duel_left(third)
 	lobby.remove_child(third)
 	_held.append(third)
-	assert_eq(_total(_alice), [1, 0, 0, 1])
+	assert_eq(_total(_alice), [0, 0, 0, 0])
 
 
 # ------------------------------------------------------------- hprof-4 --

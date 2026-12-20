@@ -10,12 +10,14 @@ extends RefCounted
 ##
 ## WHAT COUNTS ([method facts]): a duel counts for each seat a player sits
 ## in — a person's seat whose name is a player's name ([method
-## PlayerProfiles.by_name]); at a LAN table your own seat, by the name you
-## took in the lobby; in Shandalar the hero's seat, for the player playing
-## now ([method PlayerProfiles.active]) — from that seat's side. A guest
-## counts nowhere; Test hands, Try out, an AI Demo, a sub-game and a duel
-## held by a screen this book does not know never count. A duel left before
-## its verdict is "left unfinished" ([method duel_left]): never a loss.
+## PlayerProfiles.by_name]); in Shandalar the hero's seat, for the player
+## playing now ([method PlayerProfiles.active]) — from that seat's side. A
+## guest counts nowhere; a LAN duel (the owner, 2026-12-20: "LAN out of
+## profiles"), Test hands, Try out, an AI Demo, a sub-game and a duel held
+## by a screen this book does not know never count; nothing counts while
+## the players are switched off ([method PlayerProfiles.enabled]). A duel
+## left before its verdict is "left unfinished" ([method duel_left]): never
+## a loss.
 ##
 ## THE HOOK: the duel screen calls [method duel_ended] as it reaches its
 ## verdict (before [signal DuelScreen.duel_finished]) and [method
@@ -335,6 +337,10 @@ static func count_all(counted: Array) -> bool:
 				if String(duel.get("result", "")) == "left" or String(earlier["result"]) != "left": continue
 				_take_back(book, earlier)
 		add(book, duel)
+		# Arcane Ink: the duel earns for this player, from their side.
+		if duel.get("ink") is Dictionary:
+			ArcaneInk.award((duel["ink"] as Dictionary).merged({"id": id, "kind": duel.get("kind", ""),
+				"result": duel.get("result", ""), "at": duel.get("at", "")}))
 	return _write(read)
 
 
@@ -558,6 +564,7 @@ static func _drop_oldest(books: Dictionary, copied: Dictionary) -> bool:
 ## THE VERDICT: count the duel of [param screen] (a [DuelScreen]) for each
 ## player in it. Called once, before the screen's `duel_finished`.
 static func duel_ended(screen: Node, winner_id: int) -> void:
+	if not PlayerProfiles.enabled(): return    # the players switched off: nothing counted (iprof)
 	var counted := facts(screen, winner_id)
 	if counted.is_empty(): return
 	screen.set_meta(COUNTED_META, true)
@@ -572,6 +579,7 @@ static func duel_ended(screen: Node, winner_id: int) -> void:
 ## computer's thread is joined (`DuelScreen._exit_tree`); while it still
 ## thinks, a game over may be its search's, and no verdict is read.
 static func duel_left(screen: Node) -> void:
+	if not PlayerProfiles.enabled(): return    # the players switched off: nothing counted (iprof)
 	if not is_instance_valid(screen) or screen.has_meta(COUNTED_META): return
 	var game: Variant = screen.get("game")
 	if not game is MtgGame: return
@@ -617,8 +625,10 @@ static func facts(screen: Node, winner_id: int) -> Array:
 ## ([constant MATCH]) holding it, or null.
 static func holder_of(screen: Node) -> Dictionary:
 	var out := {"kind": "", "match": null}
+	# LAN OUT OF PROFILES (the owner, 2026-12-20; campaign 2026-12-20, iprof): a
+	# LAN duel counts for nobody, and its host's recording is filed on no
+	# player's list of games. The "lan" rows of older books stay as counted.
 	if is_a(screen, LAN_VIEW):
-		out["kind"] = "lan"
 		return out
 	var config: Variant = screen.get("config")
 	if not config is DuelConfig: return out
@@ -679,6 +689,11 @@ static func _duel_of(screen: Node, config: DuelConfig, game: MtgGame, kind: Stri
 	if winner_id == LEFT_UNFINISHED: duel["result"] = "left"
 	elif winner_id < 0: duel["result"] = "drawn"
 	else: duel["result"] = "won" if winner_id == pid else "lost"
+	# What Arcane Ink earns by ([method ArcaneInk.award]); never kept in the book.
+	duel["ink"] = {"cards": config.decks[pid], "against": config.decks[other], "conceded": game.conceded_by >= 0 and not (config as DuelConfig).is_ai(game.conceded_by)}
+	# A duel a person conceded earns nobody ink (the owner: "Conceded duels -
+	# no ink points"), so a hotseat friend cannot concede wins away; when the
+	# computer concedes, the player's win stands.
 	var archive: Variant = screen.get("_public_archive")
 	duel["rec"] = (archive as MpnArchive).path.get_file() if archive is MpnArchive else ""
 	if kind == "lan":

@@ -282,7 +282,10 @@ func test_a_full_table_merges_its_least_played() -> void:
 	assert_eq((book["last"] as Array).size(), DuelRecordBook.LAST_KEPT)
 
 
-func test_at_a_lan_table_your_own_seat_counts_by_the_name_you_took() -> void:
+## Reversed on purpose (the owner, 2026-12-20: "LAN out of profiles";
+## campaign 2026-12-20, iprof): a LAN duel counts for nobody, whatever the name
+## you took at the table.
+func test_at_a_lan_table_your_own_seat_counts_for_nobody() -> void:
 	DuelRecordBook.any_holder = false
 	var lobby := SgLobby.new()
 	_held.append(lobby)
@@ -293,7 +296,7 @@ func test_at_a_lan_table_your_own_seat_counts_by_the_name_you_took() -> void:
 	lobby.add_child(view)
 	DuelRecordBook.duel_ended(view, 1)
 	var bob := DuelRecordBook.book_of(_bob)
-	assert_eq(bob["total"], [0, 1, 0, 0], "the view's own seat is seat 1 (0)")
-	assert_eq(bob["by"]["kind"], {"lan": [0, 1, 0, 0]})
-	assert_eq(bob["by"]["person"], {"P1": [0, 1, 0, 0]}, "the other seat, by its name at the table")
-	assert_eq(_total(_alice), [0, 0, 0, 0], "a name at the table no player has counts nowhere")
+	assert_eq(bob["total"], [0, 0, 0, 0], "not even for the player whose name you took")
+	assert_eq(bob["by"]["kind"], {})
+	assert_eq(bob["by"]["person"], {})
+	assert_eq(_total(_alice), [0, 0, 0, 0], "nor for anyone else")

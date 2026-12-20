@@ -116,6 +116,8 @@ func _ready() -> void:
 	content.add_child(_c2_fsettings_problem_line())
 	# --- end campaign 2026-10-12 f-settings ---
 
+	_add_player_profiles_row(content)
+
 	_add_display_section(content)
 
 	_add_controls_section(content)
@@ -263,6 +265,43 @@ func _ready() -> void:
 		back_to.grab_focus.call_deferred()
 	else:
 		_focus_first(content)
+
+
+## `[QoL]` THE PLAYERS, the screen's top row (the owner, 2026-12-20: "a
+## setting at the top of our settings: Enable player profiles on/off with
+## explanation. Off stays as was previously normal game"): a view of
+## [method PlayerProfiles.enabled], On unless switched off, written at
+## once; the title and every screen after it read it as they open. Its
+## letters plain, with no seat behind them (the owner's ruling on doubled
+## text).
+const PLAYER_PROFILES_TIP := "On: the Player button on the title screen chooses who is playing, and Magic Battle offers the players beside each name. Off: neither is there."
+const PLAYER_PROFILES_NOTE := "Each player keeps a record of their own and Arcane Ink: duels earn ink, and ink discovers cards for a collection, all without the Shandalar adventure.\nOff: no players, no records and no ink; everyone plays as a guest. Nothing is deleted: On brings it all back."
+
+
+func _add_player_profiles_row(content: VBoxContainer) -> void:
+	var profiles := CheckButton.new()
+	profiles.name = "PlayerProfilesSwitch"
+	profiles.text = "Player profiles"
+	profiles.tooltip_text = PLAYER_PROFILES_TIP
+	profiles.button_pressed = PlayerProfiles.enabled()
+	profiles.toggled.connect(func(on: bool) -> void:
+		Settings.set_value(PlayerProfiles.SETTING, on))
+	UiChrome.shadowed_button(profiles)
+	_plain_letters(profiles)
+	content.add_child(profiles)
+	var note := UiChrome.body_label(PLAYER_PROFILES_NOTE, 14)
+	note.name = "PlayerProfilesNote"
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_plain_letters(note)
+	content.add_child(note)
+
+
+## [param control]'s letters without the pale seat behind them.
+static func _plain_letters(control: Control) -> void:
+	control.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
+	control.add_theme_constant_override("shadow_offset_x", 0)
+	control.add_theme_constant_override("shadow_offset_y", 0)
+	control.add_theme_constant_override("shadow_outline_size", 0)
 
 
 ## The first thing on the panel that takes the keyboard.

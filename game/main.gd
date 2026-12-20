@@ -398,8 +398,12 @@ func _ready() -> void:
 	packs.pack_clicked.connect(_open_pack_notice)
 	pool_row.add_child(packs)
 	# THE PLAYER, just above the set badges (campaign 2026-12-18, oprof):
-	# who is playing, and the Players window ([ProfileStrip]).
-	corner.add_child(ProfileStrip.new())
+	# who is playing, and the Players window ([ProfileStrip]) — while the
+	# players are switched on (Options' top row, [method
+	# PlayerProfiles.enabled]; campaign 2026-12-20, iprof). Off, the corner
+	# is as it was before them.
+	if PlayerProfiles.enabled():
+		corner.add_child(ProfileStrip.new())
 	corner.add_child(pool_row)
 	CardPacks.changed.connect(_on_card_pack_changed)
 	CardPacks.rescanned.connect(_refresh_version)

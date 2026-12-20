@@ -648,12 +648,17 @@ func _build_ui() -> void:
 		name_edit.text = "Player %d" % (pid + 1)
 		name_edit.max_length = SEAT_NAME_MAX
 		# THE PLAYER BESIDE THE NAME (campaign 2026-12-18, oprof): the field
-		# in one row with its player button, a note under both.
-		var name_row := ProfileSeatButton.row_for(name_edit, "Seat %d" % (pid + 1), pid,
-			func() -> String: return _default_name(pid, _mode))
-		seat_box.add_child(name_row)
+		# in one row with its player button, a note under both — while the
+		# players are switched on ([method PlayerProfiles.enabled]; campaign
+		# 2026-12-20, iprof). Off, the field alone, as before them.
+		if PlayerProfiles.enabled():
+			var name_row := ProfileSeatButton.row_for(name_edit, "Seat %d" % (pid + 1), pid,
+				func() -> String: return _default_name(pid, _mode))
+			seat_box.add_child(name_row)
+			_profile_buttons.append(name_row.get_meta(&"profile_button"))
+		else:
+			seat_box.add_child(name_edit)
 		_name_edits.append(name_edit)
-		_profile_buttons.append(name_row.get_meta(&"profile_button"))
 
 		seat_box.add_child(UiChrome.body_label("Starting life:"))
 		var life_spin := SpinBox.new()
@@ -708,8 +713,9 @@ func _build_ui() -> void:
 
 		seats.add_child(UiChrome.panel_around(seat_row, 10.0))
 	content.add_child(seats)
-	_profile_buttons[0].partner = _profile_buttons[1]
-	_profile_buttons[1].partner = _profile_buttons[0]
+	if _profile_buttons.size() == 2:
+		_profile_buttons[0].partner = _profile_buttons[1]
+		_profile_buttons[1].partner = _profile_buttons[0]
 	_seats_row = seats
 	content.add_child(_build_territory_row(0))
 	content.add_child(_build_territory_row(1))
@@ -1931,7 +1937,8 @@ func _restore_choices() -> void:
 	_pace_slider.value = float(_remembered("demo_pace", _pace_slider.value))
 	_apply_mode(mode)
 	_apply_match_mode()
-	_profile_buttons[0].prefill_active()   # oprof: the player playing now sits in Seat 1
+	if not _profile_buttons.is_empty():
+		_profile_buttons[0].prefill_active()   # oprof: the player playing now sits in Seat 1
 
 
 ## A DECK JUST BUILT OPENS MAGIC BATTLE (smoothness campaign 2026-12-01):

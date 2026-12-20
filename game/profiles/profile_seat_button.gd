@@ -39,8 +39,9 @@ var partner: ProfileSeatButton
 var guest_name := Callable()
 ## Whether the seat is a person's (a computer's seat has no player).
 var person := true
-## A name that cannot be used here, and why ("" for any): the LAN lobby's
-## rule for its names.
+## A name that cannot be used here, and why ("" for any): a field's own
+## rule for its names (the LAN lobby's, until LAN duels left the players'
+## records on 2026-12-20).
 var name_rule := Callable()
 var _emblem: ProfileEmblem
 var _menu: PopupMenu
@@ -75,7 +76,7 @@ static func row_for(name_field: LineEdit, words := "", index := 0, guest := Call
 	return row
 
 
-## Just the button, for a row that is already there (the LAN lobby's).
+## Just the button, for a row that is already there.
 static func beside(name_field: LineEdit, words := "", index := 0, guest := Callable()) -> ProfileSeatButton:
 	var button := ProfileSeatButton.new()
 	button.field = name_field
@@ -238,8 +239,11 @@ func pick(id: String) -> void:
 
 
 ## Why seats [param names] (each a person's when [param persons] says so)
-## cannot all play: the same player in two seats ("" when they can).
+## cannot all play: the same player in two seats ("" when they can). With
+## the players switched off every seat is a guest's ([method
+## PlayerProfiles.enabled]): never refused.
 static func same_player_refusal(names: Array, persons: Array) -> String:
+	if not PlayerProfiles.enabled(): return ""
 	var first := PlayerProfiles.by_name(String(names[0])) if bool(persons[0]) else {}
 	var second := PlayerProfiles.by_name(String(names[1])) if bool(persons[1]) else {}
 	if first.is_empty() or second.is_empty() or String(first["id"]) != String(second["id"]): return ""

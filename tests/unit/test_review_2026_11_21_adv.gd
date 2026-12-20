@@ -294,8 +294,10 @@ func test_a_save_handed_over_is_the_bytes_a_save_at_once_writes() -> void:
 	player.save_later(later)
 	AdventurePlayer.finish_saves()
 	# Only the moment written differs.
-	var one := FileAccess.get_file_as_string(at_once).replace(stamp, "WHEN")
-	var two := FileAccess.get_file_as_string(later).replace(player.saved, "WHEN")
+	# Only the "saved" value: a save in the adventure's first second would also
+	# blank its "created" (the same text) in one file and not the other.
+	var one := FileAccess.get_file_as_string(at_once).replace("\"saved\": \"%s\"" % stamp, "\"saved\": \"WHEN\"")
+	var two := FileAccess.get_file_as_string(later).replace("\"saved\": \"%s\"" % player.saved, "\"saved\": \"WHEN\"")
 	assert_eq(two, one, "the same text, tabs and order")
 	assert_eq(AdventurePlayer._entry_of(later, AdventurePlayer._bytes_at(later)).get("gold"), 77, "and remembered for the lists")
 

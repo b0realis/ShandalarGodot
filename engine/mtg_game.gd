@@ -137,6 +137,10 @@ var winner := -1
 ## Divine Intervention). [member winner] stays -1 in that case.
 var is_draw := false
 
+## The seat that conceded ([method concede]), or -1: none did. A player's
+## record of duels gives a concession nothing; journaled as the verdict is.
+var conceded_by := -1
+
 ## Extra turns queued by Time Walk-style effects: player ids, taken in
 ## order before the turn passes normally (CR 500.7).
 var extra_turns: Array[int] = []
@@ -16908,6 +16912,8 @@ func concede(pid: int) -> String:
 		return "the duel is already over"
 	if pid < 0 or pid >= players.size():
 		return "no such player"
+	_rec(self, &"conceded_by")
+	conceded_by = pid
 	_lose(pid, "conceded")
 	return ""
 

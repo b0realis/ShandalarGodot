@@ -1127,6 +1127,12 @@ func show_player(id: String, path := "") -> void:
 
 func _filter_by_player() -> void:
 	if _player_filter == null: return
+	# The players switched off (campaign 2026-12-20, iprof): no filter,
+	# everyone's games, as before them.
+	if not PlayerProfiles.enabled():
+		player_filter = ""
+		_player_filter.visible = false
+		return
 	if PlayerProfiles.by_id(player_filter).is_empty(): player_filter = ""
 	_player_filter.clear()
 	_player_filter.add_item(EVERYONE)

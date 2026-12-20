@@ -343,16 +343,9 @@ func _build_identity(page: VBoxContainer) -> void:
 	SgLobbyStyle.field(_nickname)
 	_nickname.text_submitted.connect(func(_value: String) -> void: _save_identity())
 	row.add_child(_nickname)
-	# A PLAYER OF THIS COMPUTER plays under their name, and the duels count
-	# for them (campaign 2026-12-18, oprof: [ProfileSeatButton]).
-	var player := ProfileSeatButton.beside(_nickname, "", 0, func() -> String: return "")
-	player.name_rule = func(text: String) -> String:
-		return "" if SgProtocol.nickname(text) else "%s cannot be a name at the table: up to 20 letters, numbers, spaces, - or _." % text
-	row.add_child(player)
+	# No player button here: LAN duels are out of the players' records (the
+	# owner, 2026-12-20: "LAN out of profiles"; campaign 2026-12-20, iprof).
 	row.add_child(_button("Generate name", func() -> void: _nickname.text = SgIdentity.generate_name()))
-	player.note = _label("", 15)
-	player.note.name = "PlayerNote"
-	body.add_child(player.note)
 	_remember = CheckBox.new()
 	_remember.text = "Remember this name on this device"
 	_remember.button_pressed = not _nickname.text.is_empty()

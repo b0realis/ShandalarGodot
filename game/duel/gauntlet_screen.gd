@@ -433,8 +433,11 @@ func _apply_options() -> bool:
 	# read "You wins!" ([method SetupScreen.your_name]).
 	# THE PLAYER PLAYING NOW runs the gauntlet, counted in their record; a
 	# guest under the name they go by, never a player's (campaign
-	# 2026-12-18, oprof: [method PlayerProfiles.seat_name]).
-	config.player_names[0] = PlayerProfiles.seat_name(SetupScreen.your_name())
+	# 2026-12-18, oprof: [method PlayerProfiles.seat_name]). With the
+	# players switched off, the name you go by, whatever it is (campaign
+	# 2026-12-20, iprof: [method PlayerProfiles.enabled]).
+	config.player_names[0] = PlayerProfiles.seat_name(SetupScreen.your_name()) if PlayerProfiles.enabled() \
+		else SetupScreen.your_name()
 	# The deck's name, for the splash under your portrait and the duel's
 	# sidebar — the deck you chose, or the one the run drew for you when
 	# `your_deck` was "" (nothing named it before the 2026-09-08 playtest

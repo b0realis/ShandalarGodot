@@ -53,6 +53,13 @@ var _group := ButtonGroup.new()
 var _rename: Button
 var _delete: Button
 var _record: Button
+## Arcane Ink (campaign 2026-12-20, iui): the chosen player's Inkwells, and
+## the Deck Builder on their collection, shown when it is offered.
+var _inkwells: Button
+var _collection: Button
+## The collection's Deck Builder, loaded when asked: named, it would compile
+## the Deck Builder with the title (hwhole-1).
+const COLLECTION_BUILDER := "res://game/deck_builder/collection_builder.gd"
 var _done: Button
 var _panel: PanelContainer
 var _actions: HFlowContainer
@@ -123,6 +130,10 @@ func _ready() -> void:
 	actions.add_child(_delete)
 	_record = _action("Player record…", "PlayerRecord", open_record)
 	actions.add_child(_record)
+	_inkwells = _action("Inkwells…", "Inkwells", open_inkwells)
+	actions.add_child(_inkwells)
+	_collection = _action("Collection…", "Collection", open_collection)
+	actions.add_child(_collection)
 	_done = _action("Done", "Done", close)
 	actions.add_child(_done)
 	var panel := UiChrome.panel_around(column, 18.0)
@@ -223,7 +234,7 @@ func _fence() -> void:
 		if not row.is_queued_for_deletion(): rows.append(row)
 	var acts: Array[Control] = []
 	for button in _actions.get_children():
-		if not (button as Button).disabled: acts.append(button)
+		if not (button as Button).disabled and (button as Button).visible: acts.append(button)
 	if rows.is_empty() or acts.is_empty(): return
 	var picked: Control = rows[0]
 	for row in rows:
@@ -294,6 +305,9 @@ func _row(id: String, emblem: String, words: String, note: String) -> Button:
 func choose(id: String) -> void:
 	chosen = id
 	PlayerProfiles.set_active(id)
+	# Arcane Ink's starter, once a player: one just made, or one made
+	# before the ink the first time they are chosen.
+	if id != "": ArcaneInk.grant_starter(id)
 	for row in _rows.get_children():
 		(row as Button).set_pressed_no_signal(String(row.get_meta(&"player_id", "")) == id)
 	_dress()
@@ -305,6 +319,10 @@ func _dress() -> void:
 	_rename.disabled = guest
 	_delete.disabled = guest
 	_record.disabled = guest
+	_inkwells.disabled = guest
+	# Asked of the ink, not of the collection's builder: loading it here
+	# compiled the whole Deck Builder as the window opened (hink-2).
+	_collection.visible = ArcaneInk.offered(chosen)
 	_fence()
 
 
@@ -369,13 +387,37 @@ static func fit_popup(veil: Control, host: Control) -> Control:
 
 
 static func delete_words(name_text: String) -> String:
-	return "%s's record and list of games are deleted. The recordings in Past Games are kept. This cannot be undone." % name_text
+	return "%s's record, list of games, inks and collection are deleted. The recordings in Past Games and the decks are kept. This cannot be undone." % name_text
 
 
 ## Player record…: the chosen player's page.
 func open_record() -> ProfileRecordScreen:
 	if chosen == "": return null
+	_starter_for_chosen()
 	return ProfileRecordScreen.open(self, chosen)
+
+
+## Inkwells…: the chosen player's Arcane Ink over the window ([InkwellsWindow]).
+func open_inkwells() -> InkwellsWindow:
+	if chosen == "": return null
+	_starter_for_chosen()
+	return InkwellsWindow.open(self, chosen)
+
+
+## Collection…: the Deck Builder on the chosen player's collection
+## (the collection builder's `open_collection`; Done there is the title).
+func open_collection() -> Node:
+	if not ArcaneInk.offered(chosen): return null
+	_starter_for_chosen()
+	return (load(COLLECTION_BUILDER) as GDScript).call("open_collection", chosen)
+
+
+## THE STARTER AT EVERY DOOR (hink-3): the player already chosen as the
+## window opens (the one playing) was never [method choose]n, and saw no
+## starter in their Inkwells, collection or page; given once
+## ([method ArcaneInk.grant_starter]), with the players switched on.
+func _starter_for_chosen() -> void:
+	if ArcaneInk.offered(chosen): ArcaneInk.grant_starter(chosen)
 
 
 ## THE OLDER RECORDINGS, offered once to a player just made: those with a

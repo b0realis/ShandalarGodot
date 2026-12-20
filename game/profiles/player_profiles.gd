@@ -57,6 +57,23 @@ static var _kept := {}
 static var _kept_path := ""
 
 
+# ------------------------------------------------------------ the switch --
+
+## THE SWITCH (the owner, 2026-12-20: "Enable player profiles on/off …
+## Off stays as was previously normal game"): Options' top row, `Player
+## profiles`, stored as [constant SETTING] — On unless switched off. Off,
+## the game is as it was before the players: no Player button on the
+## title, none beside the names in Magic Battle, the Gauntlet under the
+## name typed, nothing counted ([DuelRecordBook]), no player filter in Past
+## Games. The files stay as they are; On again brings it all back. The
+## rest of the game asks here.
+const SETTING := "player_profiles"
+
+
+static func enabled() -> bool:
+	return bool(Settings.get_value(SETTING, true))
+
+
 # --------------------------------------------------------------- reading --
 
 ## Every player, in the order they were made.
@@ -200,6 +217,7 @@ static func delete(id: String) -> bool:
 	if String(doc["active"]) == id: doc["active"] = ""
 	if not _save(doc): return false
 	DuelRecordBook.forget(id)
+	ArcaneInk.forget(id)   # their inks and collection go with them (Arcane Ink, 2026-12-20)
 	return true
 
 

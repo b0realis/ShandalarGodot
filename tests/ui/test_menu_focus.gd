@@ -42,8 +42,9 @@ func test_the_options_screen_opens_with_its_first_switch_under_the_ring() -> voi
 	await get_tree().process_frame
 	var owner := _focus()
 	assert_not_null(owner)
-	assert_true(owner is CheckButton and (owner as CheckButton).text == "Full screen",
-		"the first row of Display, the first section: %s" % owner)
+	# Since 2026-12-20 the top row is the owner's "Player profiles" switch.
+	assert_true(owner is CheckButton and (owner as CheckButton).text == "Player profiles",
+		"the top row, Player profiles: %s" % owner)
 	var scroll: ScrollContainer = null
 	for node in _walk(screen):
 		if node is ScrollContainer:
