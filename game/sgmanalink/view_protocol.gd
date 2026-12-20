@@ -4,7 +4,10 @@ extends RefCounted
 ## No object/resource decoding or unconstrained UI arrays.
 
 
-static var _plain_pattern: RegEx
+## Built as the script loads, read-only after (campaign 2026-12-20, flan):
+## a decision's thread at a LAN host reads it too ([method text]).
+static var _plain_pattern := RegEx.create_from_string(
+	"^[^\\x{0}-\\x{9}\\x{b}-\\x{1f}\\x{7f}-\\x{9f}\\x{202a}-\\x{202e}\\x{2066}-\\x{2069}]*\\z")
 
 
 ## Display-safe text: no control character but the newline, no C1 control,
@@ -23,9 +26,6 @@ static func text(value: Variant, limit := 128) -> bool:
 	# engine's text server where it is shown (TextGuard).
 	if TextGuard.too_many_in_a_line(value):
 		return false
-	if _plain_pattern == null:
-		_plain_pattern = RegEx.create_from_string(
-			"^[^\\x{0}-\\x{9}\\x{b}-\\x{1f}\\x{7f}-\\x{9f}\\x{202a}-\\x{202e}\\x{2066}-\\x{2069}]*\\z")
 	return _plain_pattern.search(value) != null
 
 

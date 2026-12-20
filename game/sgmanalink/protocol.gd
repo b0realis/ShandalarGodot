@@ -172,9 +172,14 @@ const SUBPROTOCOL_PREFIX := "sgmanalink-local-v"
 ## Bit 7 of each of eight bytes read as one little-endian int64
 ## (0x8080808080808080): [method decode_payload]'s ASCII check.
 const _HIGH_BITS := -9187201950435737472
-static var _unicode_pattern: RegEx
-static var _short_pattern: RegEx
-static var _token_pattern: RegEx
+## THE WIRE'S PATTERNS ARE BUILT AS THE SCRIPT LOADS (campaign 2026-12-20,
+## flan), read-only after: never assigned on a first ask, which two threads
+## could make together — a LAN host's computer decides on a thread of its
+## own (SgLocalServer._think), and the Deck Lab's 2026-12-06 crash was a
+## static filled that way (tests/unit/test_c13_G3_thread_caches.gd).
+static var _unicode_pattern := RegEx.create_from_string("[^\\x{0}-\\x{7f}]")
+static var _short_pattern := RegEx.create_from_string("^[A-Za-z0-9 _-]+\\z")
+static var _token_pattern := RegEx.create_from_string("^[0-9a-f]{64}\\z")
 
 
 ## THE OTHER VERSION IS NAMED, NOT HUNG UP ON (bug pass 2026-10-03). Every
@@ -225,16 +230,12 @@ static func exact(value: Dictionary, keys: Array) -> bool:
 static func short_text(value: Variant, limit := 32) -> bool:
 	if not value is String or value.is_empty() or value.length() > limit:
 		return false
-	if _short_pattern == null:
-		_short_pattern = RegEx.create_from_string("^[A-Za-z0-9 _-]+\\z")
 	return _short_pattern.search(value) != null and not value.strip_edges().is_empty()
 
 
 static func token(value: Variant) -> bool:
 	if not value is String or value.length() != 64:
 		return false
-	if _token_pattern == null:
-		_token_pattern = RegEx.create_from_string("^[0-9a-f]{64}\\z")
 	return _token_pattern.search(value) != null
 
 
@@ -458,9 +459,6 @@ static func indices(value: Variant, maximum: int) -> bool:
 ## ASCII wire framing still permits printed names such as Junún Efreet.
 static func encode(value: Dictionary) -> String:
 	# Scan in native code and join chunks once, not one allocation per character.
-	if _unicode_pattern == null:
-		_unicode_pattern = RegEx.new()
-		_unicode_pattern.compile("[^\\x{0}-\\x{7f}]")
 	var json := JSON.stringify(value)
 	var chunks := PackedStringArray()
 	var start := 0

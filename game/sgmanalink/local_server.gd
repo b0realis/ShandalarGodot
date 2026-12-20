@@ -1242,10 +1242,14 @@ func _think(room: Dictionary, pilot: AiPlayer, now: int, pace: int) -> bool:
 		"record": "", "table": _table_now(match_game.game), "held": []}
 	# A person's seat's view at this revision: the one its last state was
 	# built from, kept by [method _room_game] — built now when not kept. A
-	# computer's seat is never sent one.
+	# computer's seat is never sent one. A DEEP COPY (campaign 2026-12-20,
+	# flan): this thread encodes it while the decision's thread changes the
+	# game, so no Array or Dictionary in it may be one the game holds — a
+	# card row's keywords once were, and JSON.stringify crashed walking them
+	# (CI run 50593596936). The copy is taken here, before the thread starts.
 	for seat in 2:
 		if _is_bot(room.seats[seat]): continue
-		think.views[seat] = _room_game(room, seat)
+		think.views[seat] = _room_game(room, seat).duplicate(true)
 		if _view_cache.get(room.id, {}).get("refused", {}).has(seat):
 			think.refused[seat] = true
 	var record := _record_of(room)
@@ -1335,7 +1339,8 @@ static func _table_now(game: MtgGame) -> Dictionary:
 ## thread records another table's op, would fill it together. Filled here,
 ## before the first decision's thread starts, it is only read after. (The
 ## public record's names, MpnRecorder's `_zone_names` and its kin, are
-## built as that script loads.)
+## built as that script loads; since 2026-12-20 that pattern and the wire's
+## own ([SgProtocol]) are too, and this first ask only makes sure.)
 func _warm_shared_reads() -> void:
 	if _shared_reads_warm: return
 	_shared_reads_warm = true

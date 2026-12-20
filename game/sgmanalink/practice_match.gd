@@ -379,9 +379,15 @@ func _cards(pid: int, list: Array) -> Array:
 			"blocking": blocking,
 			"playable": _playable(pid, card), "creature": card.is_creature(),
 			"owner": card.owner_id, "controller": card.controller_id, "masked": masked,
-			"types": card.cur_types, "colors": card.cur_colors, "keywords": Array(card.cur_keywords),
-			"subtypes": Array(card.cur_subtypes), "counters": card.counters.duplicate(),
-			"protection": card.cur_protection, "landwalk": Array(card.cur_landwalk),
+			# COPIES, NEVER THE CARD'S OWN ARRAYS (campaign 2026-12-20, flan):
+			# `Array(x)` of an Array is x itself, so these rows were the
+			# card's live lists, which every continuous-effects pass rewrites
+			# in place — on a computer's thread too, while the host encoded
+			# the snapshot of this view (SgLocalServer._think): a crash in
+			# JSON.stringify (CI run 50593596936).
+			"types": card.cur_types, "colors": card.cur_colors, "keywords": card.cur_keywords.duplicate(),
+			"subtypes": card.cur_subtypes.duplicate(), "counters": card.counters.duplicate(),
+			"protection": card.cur_protection, "landwalk": card.cur_landwalk.duplicate(),
 			"rampage": card.cur_rampage, "prevention": card.prevention,
 			"regeneration": card.regeneration_shields, "chosen": chosen,
 			"warded": false if masked else _warded_from_artifacts(card),
