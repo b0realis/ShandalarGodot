@@ -248,6 +248,7 @@ func test_space_plays_on_and_the_booster_is_quiet_with_the_sound_off() -> void:
 func test_upright_the_fan_is_two_rows_inside_the_canvas() -> void:
 	for size in [Vector2i(720, 1280), Vector2i(720, 1560)]:
 		get_window().size = size
+		UprightMode._turn += 1   # as a claim: a release an earlier file left can no longer land here (2026-12-21)
 		get_window().content_scale_size = UprightMode.canvas_for(size)
 		await _frames(2)
 		var stage := InkBooster.play(_host(), _cards(), {"R": 60})

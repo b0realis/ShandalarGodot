@@ -28,6 +28,19 @@ func after_each() -> void:
 	ShellMusic.stop()
 
 
+## THE LAST TITLE'S RELEASE, WAITED OUT HERE (2026-12-21): a title leaving
+## the tree lets the window's canvas go [constant UprightMode.RELEASE_WAIT]
+## later ([method UprightMode.release]), and GUT frees a test's
+## add_child_autofree title only after [method after_each] — so the last
+## test's release was still waiting as the next file began and reset that
+## file's upright canvas in the middle of a test (the Players window's
+## Rename question in test_c1218o_fprof_screens.gd). Each release makes the
+## older waits stale, so the last one is the only one that can land.
+func after_all() -> void:
+	await get_tree().create_timer(UprightMode.RELEASE_WAIT + 0.05).timeout
+	get_window().content_scale_size = UprightMode.LANDSCAPE
+
+
 func _await_pool(limit_ms := 30000) -> bool:
 	var started := Time.get_ticks_msec()
 	while not CardRegistry.poll():

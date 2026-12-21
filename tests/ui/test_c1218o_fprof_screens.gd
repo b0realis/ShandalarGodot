@@ -56,6 +56,15 @@ func after_each() -> void:
 	await get_tree().process_frame
 
 
+## The last screen's release, waited out here (2026-12-21): Magic Battle
+## (hprof-5) and the duel (hprof-1), freed by GUT after [method
+## after_each], let the window's canvas go [constant UprightMode.RELEASE_WAIT]
+## later — in the next file, under a canvas of its own, unless waited out.
+func after_all() -> void:
+	await get_tree().create_timer(UprightMode.RELEASE_WAIT + 0.05).timeout
+	get_window().content_scale_size = UprightMode.LANDSCAPE
+
+
 func _remove(folder: String) -> void:
 	for name in DirAccess.get_directories_at(folder): _remove(folder.path_join(name))
 	for name in DirAccess.get_files_at(folder): DirAccess.remove_absolute(folder.path_join(name))
@@ -66,8 +75,12 @@ func _frames(count := 2) -> void:
 	for i in count: await get_tree().process_frame
 
 
-## The window at [param size], its canvas as [UprightMode] sets it.
+## The window at [param size], its canvas as [UprightMode] sets it — as a
+## claim does, overtaking a release still waiting from a screen an earlier
+## file freed ([method UprightMode.release]), which would otherwise put the
+## canvas sideways in the middle of a test (2026-12-21).
 func _canvas(size: Vector2i) -> void:
+	UprightMode._turn += 1
 	get_window().size = size
 	get_window().content_scale_size = UprightMode.canvas_for(size) if UprightMode.is_upright_size(size) \
 		else UprightMode.LANDSCAPE

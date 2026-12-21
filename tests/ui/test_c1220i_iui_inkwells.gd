@@ -80,6 +80,7 @@ func _ink(id: String) -> Dictionary:
 
 func _canvas(size: Vector2i) -> void:
 	get_window().size = size
+	UprightMode._turn += 1   # as a claim: a release an earlier file left can no longer land here (2026-12-21)
 	get_window().content_scale_size = UprightMode.canvas_for(size) if UprightMode.is_upright_size(size) \
 		else UprightMode.LANDSCAPE
 	await _frames(2)
