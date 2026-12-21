@@ -19,6 +19,13 @@ extends Control
 ##  - the collection's size, said as what it is: a reward record, like a
 ##    wall of medals, never a limit on the decks anyone plays;
 ##  - Done (Escape).
+## The wells stand on an alchemist's laboratory counter (flab2, 2026-12-21,
+## the owner's "B, the living counter", busy): [InkDrawing.Lab] on the
+## stone under the column, [InkDrawing.LabLife] moving over it, both drawn
+## before the column so the wells, their numbers, words and buttons and the
+## booster row lie over them; room above the wells for the back shelf and
+## the still ([method _fit_room]); the motion only where it may move
+## ([method lab_moving]).
 ## With the players switched off ([method PlayerProfiles.enabled]), or for a
 ## guest, there is no window. Upright ([method UprightMode.is_upright_canvas])
 ## it is no wider than the canvas, every button a finger tall, the steppers
@@ -49,6 +56,8 @@ const WIDTH := 980.0
 const UPRIGHT_MARGIN := 12.0
 const FINGER := 48.0
 const BUTTON := 36.0
+## The column's rows apart.
+const SEPARATION := 10
 
 var player_id := ""
 ## The booster's ink mix, `{color: ink}`.
@@ -71,6 +80,10 @@ var _gift: Label
 var _note: Label
 var _collection: Label
 var _cells: Array[Control] = []
+## The laboratory: the room above the wells, the still picture, the motion.
+var _room: Control
+var _lab: InkDrawing.Lab
+var _life: InkDrawing.LabLife
 var _wrapping: Array[Label] = []
 var _buttons: Array[Button] = []
 ## Frames until the ring is laid again ([method _fence]) and the panel
@@ -168,7 +181,7 @@ func _width() -> float:
 
 func _build() -> void:
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 10)
+	column.add_theme_constant_override("separation", SEPARATION)
 	var player := PlayerProfiles.by_id(player_id)
 	var heading := InkDrawing.words(TITLE % String(player.get("name", "")), 26, UiChrome.INK, true)
 	heading.name = "Heading"
@@ -190,6 +203,10 @@ func _build() -> void:
 	_gift.visibility_changed.connect(func() -> void: gift_box.visible = _gift.visible)
 	gift_box.add_child(_gift)
 	column.add_child(gift_box)
+	_room = Control.new()
+	_room.name = "LabRoom"
+	_room.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_child(_room)
 	var wells := HBoxContainer.new()
 	wells.name = "Wells"
 	wells.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -257,6 +274,17 @@ func _build() -> void:
 	column.add_child(_done)
 	_panel = UiChrome.panel_around(column, 18.0)
 	_panel.name = "Panel"
+	_lab = InkDrawing.Lab.new()
+	_lab.wells = wells
+	_lab.room = _room
+	_lab.upright = _upright
+	_life = InkDrawing.LabLife.new(_lab)
+	_panel.add_child(_lab)
+	_panel.move_child(_lab, 0)
+	_panel.add_child(_life)
+	_panel.move_child(_life, 1)
+	wells.item_rect_changed.connect(_lab_again)
+	_lab.item_rect_changed.connect(_lab_again)
 	add_child(_panel)
 
 
@@ -412,6 +440,19 @@ func open_booster() -> Control:
 	return stage
 
 
+## The counter drawn again: its place or the wells' moved.
+func _lab_again() -> void:
+	if _lab == null: return
+	_lab.queue_redraw()
+	_life.queue_redraw()
+
+
+## Whether the counter moves now: on a desk, with the Power saver off,
+## while nothing plays over the window — else it holds its still pose.
+func lab_moving() -> bool:
+	return is_visible_in_tree() and not _playing() and not InkDrawing.light() and not Settings.power_saver()
+
+
 ## A reveal or a booster closed: the wells again, the focus home.
 func _back() -> void:
 	if not is_inside_tree(): return
@@ -493,7 +534,7 @@ func _fit() -> void:
 	for c in _cells:
 		c.custom_minimum_size.x = cell
 		var well := c.get_child(0) as Control
-		well.custom_minimum_size = Vector2(cell, 100.0 if _upright else 124.0)
+		well.custom_minimum_size = Vector2(cell, _well_height())
 	for label in _wrapping: label.custom_minimum_size.x = inner
 	_gift.custom_minimum_size.x = inner - 20.0   # inside its paper's margins
 	for button in _buttons:
@@ -504,13 +545,34 @@ func _fit() -> void:
 		elif button.name.begins_with("Reveal_"):
 			button.custom_minimum_size.x = cell - 6.0 if _upright else 150.0
 	_panel.custom_minimum_size.x = _wide
+	_lab.upright = _upright
 	_center()
 	_refence_in = 2
 	_recenter_in = 1
 
 
+func _well_height() -> float:
+	return 100.0 if _upright else 124.0
+
+
+## THE ROOM ABOVE THE WELLS for the counter's back shelf and the still:
+## [constant InkDrawing.Lab.ROOM] at a sideways well's height, scaled with
+## the wells — less, and down to none, where the window would not fit the
+## canvas with it (a gift line, a notice, a short canvas). The words above
+## it and everything below keep their place and their size.
+func _fit_room() -> void:
+	var wanted := roundf(InkDrawing.Lab.ROOM * _well_height() / 124.0)
+	var spent := _room.custom_minimum_size.y + SEPARATION if _room.visible else 0.0
+	var others := _panel.get_combined_minimum_size().y - spent
+	var free := floorf(get_viewport_rect().size.y - 2.0 * UPRIGHT_MARGIN - others - SEPARATION)
+	var room := minf(wanted, free)
+	_room.visible = room >= InkDrawing.Lab.ROOM_LEAST
+	_room.custom_minimum_size.y = room if _room.visible else 0.0
+
+
 ## The panel at its least size, in the middle of the canvas.
 func _center() -> void:
+	_fit_room()
 	_panel.reset_size()
 	_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
 	_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -533,7 +595,8 @@ func _fence() -> void:
 
 ## The ring laid again two frames after a change, when the containers
 ## have placed every button.
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	if _life != null and lab_moving(): _life.advance(delta)
 	if _recenter_in > 0:
 		_recenter_in -= 1
 		if _recenter_in == 0: _center()
