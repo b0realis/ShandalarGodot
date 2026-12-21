@@ -44,7 +44,7 @@ func _init() -> void:
 func refresh() -> void:
 	var player := PlayerProfiles.active()
 	_name.text = GUEST if player.is_empty() else String(player["name"])
-	_emblem.letter = "" if player.is_empty() else String(player["emblem"])
+	_emblem.wear(player)
 	var font: Font = _name.get_theme_font("font")
 	var words := 0.0
 	if font != null:

@@ -104,7 +104,7 @@ func _build() -> void:
 	var bar := HBoxContainer.new()
 	bar.add_theme_constant_override("separation", 10)
 	layout.add_child(bar)
-	var emblem := ProfileEmblem.make(String(player.get("emblem", "")), 30.0)
+	var emblem := ProfileEmblem.of(player, 30.0)
 	bar.add_child(emblem)
 	var heading := DuelRecordView._label(String(player.get("name", "")), 30, DuelRecordView.LIGHT)
 	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL

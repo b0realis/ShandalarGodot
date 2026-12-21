@@ -24318,6 +24318,15 @@ CI (run 50593596936, commit 71b1540c) crashed once in `test_sgmanalink_bot_netwo
 
 The owner: "When random button is pressed in magic battle the whole menu resizes and distorts a bit" — "Random resizes just the sand-coloured window". Measured at 1280x800: the caption under a seat's empty face read `<random from 1997 originals>` while the seat was on a random row, which made the face column 172 wide; after a roll it read a short name and the column fell to the face's 128, so each seat's first roll took 44 px off the panel (1058 → 1014 → 970); and the territory color list sized itself to its row, whose text follows the deck ("Deck color (red)" 162, "(green)" 180). Now the face box is fixed, the caption holds the face's width with an ellipsis and its tooltip, and the color list holds the widest text it can show; the panel opens 970 wide and never moves. Test: `tests/ui/test_c1221_fdice_battle_dice.gd`.
 
+## 2026-12-21 — A hundred glyphs for the players' emblems (0.80.0)
+
+The owner: "can you create 100 simple but beautiful emblems for choosing besides 5 mana symbols?" Shown three styles, the owner picked "C - clean glyphs - but do not repeat all colour versions. Default should be white but player chooses mana symbol and the glyph becomes colored in that mana ... only one should be shown with left right arrows to scroll", 100 different pictures, the crown and crescent kept, the record page's emblem kept small.
+
+- **The glyphs** (`EmblemArt`): 100 motifs (tower, crown, chalice, dove, lion … hedgehog, mirror), each drawn by code at the size it is shown (20, 28, 64 px) and kept; no image files, the same with or without the skin. A glyph is drawn in the chosen mana color on a dark neutral disc with a thin gold rim — the reverse of a mana symbol, so it reads as a player's emblem.
+- **The picker**: the five mana symbols choose the color (white for a new player); one glyph between ‹ and ›, with its name and "7 of 100"; position 0 is the plain mana symbol; Left/Right and the wheel turn it; the arrows wrap; finger-sized upright.
+- **Storage**: `emblem` stays the color (the starter follows it), `mark` names the glyph; an unknown mark is shown as the mana symbol and kept; older builds read the file safely.
+- Every place an emblem shows wears it: the title's Player button, the Players window, Magic Battle's seat button and list, the record page (small), Past Games' player filter.
+
 ## THE CARD CENSUS (2026-12-15) — `--cards`: which cards the won games had
 
 The Lab said a deck won 54.5% and could not say with which cards. `--cards`

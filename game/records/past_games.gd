@@ -1138,7 +1138,7 @@ func _filter_by_player() -> void:
 	_player_filter.add_item(EVERYONE)
 	_player_filter.set_item_metadata(0, "")
 	for player in PlayerProfiles.all():
-		_player_filter.add_icon_item(ProfileEmblem.icon(String(player["emblem"])), String(player["name"]))
+		_player_filter.add_icon_item(ProfileEmblem.icon_of(player), String(player["name"]))
 		_player_filter.set_item_metadata(_player_filter.item_count - 1, String(player["id"]))
 		if String(player["id"]) == player_filter: _player_filter.select(_player_filter.item_count - 1)
 	if player_filter == "": _player_filter.select(0)

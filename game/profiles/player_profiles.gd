@@ -7,13 +7,25 @@ extends RefCounted
 ## 1997's shell had one player, its Screen Name page and its record
 ## (`Uistrings.txt` @SHELLPAGE_SCREENNAME); ours keeps any number.
 ##
-## A PROFILE: `{id, name, emblem, made, purse}` — an id drawn at random and
-## never given again (the ids of deleted players are kept in `retired`),
-## a name cleaned as a seat's name is ([method MtgGame.clean_seat_name]),
-## unique ignoring case and at most [constant NAME_MAX] letters, an emblem
-## (one of the five mana colors, [constant EMBLEMS]), the day it was made
-## (ISO, UTC) and `purse`, a whole number kept for later and shown
-## nowhere. The ACTIVE player is one id, or none: the guest.
+## A PROFILE: `{id, name, emblem, mark, made, purse}` — an id drawn at
+## random and never given again (the ids of deleted players are kept in
+## `retired`), a name cleaned as a seat's name is ([method
+## MtgGame.clean_seat_name]), unique ignoring case and at most [constant
+## NAME_MAX] letters, an emblem (one of the five mana colors, [constant
+## EMBLEMS]: the emblem's color, which Arcane Ink's starter follows), the
+## glyph it wears if any (`mark`, one of [EmblemArt]'s hundred; absent, the
+## plain mana symbol), the day it was made (ISO, UTC) and `purse`, a whole
+## number kept for later and shown nowhere. The ACTIVE player is one id, or
+## none: the guest.
+##
+## THE GLYPHS AND THE OLDER BUILDS (campaign 2026-12-21, femb): `emblem`
+## stays the color and the glyph is a key of its own, so a build before the
+## glyphs reads every player whole (it shows the mana symbol of the same
+## color; at its next write it drops the mark — probed on it, femb phase 1).
+## A mark this build does not know, and any key it does not know on a
+## player or on the file, are written back as they were read ([constant
+## EXTRA_MOST] of each); the format stays version 1, which every build so
+## far reads (a newer version is a damaged file to all of them).
 ##
 ## A SEAT IS LINKED BY ITS NAME ([method by_name]): a seat whose name is a
 ## player's name plays for that player and its duels count for them
@@ -33,7 +45,7 @@ static var file := FILE
 const FORMAT := "shandalar-players"
 const FORMAT_VERSION := 1
 const BACKUP_TAIL := ".bak"
-const ABOUT := "The players of this computer: each one's id (never given again; deleted ones are kept in retired), name, emblem (W, U, B, R or G), and the day it was made. active: the id of the player playing now, or empty for a guest. Each player's duels are counted in duel_record.json."
+const ABOUT := "The players of this computer: each one's id (never given again; deleted ones are kept in retired), name, emblem (its color: W, U, B, R or G), mark (the glyph the emblem wears; none: the mana symbol), and the day it was made. active: the id of the player playing now, or empty for a guest. Each player's duels are counted in duel_record.json."
 ## The most players kept, and the longest name.
 const MOST := 40
 const NAME_MAX := 24
@@ -50,6 +62,15 @@ const READ_MOST := 8 * 1024 * 1024
 ## The five emblems, a mana color each, in the color wheel's order.
 const EMBLEMS := ["W", "U", "B", "R", "G"]
 const EMBLEM_WORDS := {"W": "white", "U": "blue", "B": "black", "R": "red", "G": "green"}
+## The longest mark (a glyph's name: a to z, 0 to 9 and _, a letter first).
+const MARK_MOST := 32
+## [method set_emblem]'s mark when the glyph stays as it is.
+const KEEP_MARK := "-"
+## The keys of a player and of the file this build reads; any other is
+## kept as it was read, at most [constant EXTRA_MOST] of each.
+const ROW_KEYS := ["id", "name", "emblem", "mark", "made", "purse"]
+const FILE_KEYS := ["format", "version", "about", "active", "profiles", "retired"]
+const EXTRA_MOST := 32
 
 ## The file as last read or written: [method _doc]. The game's own thread
 ## only; dropped whenever [member file] changes.
@@ -160,9 +181,10 @@ static func is_seat_name(name: String) -> bool:
 
 # --------------------------------------------------------------- writing --
 
-## A new player named [param text] wearing [param emblem]: `{profile}` or
-## `{error}` (the refusal's words).
-static func add(text: String, emblem := "W") -> Dictionary:
+## A new player named [param text] wearing [param emblem] (a color) and the
+## glyph [param mark] ("" for none): `{profile}` or `{error}` (the
+## refusal's words). A mark that is no mark is left out.
+static func add(text: String, emblem := "W", mark := "") -> Dictionary:
 	var refusal := name_refusal(text)
 	if refusal != "": return {"error": refusal}
 	var doc := _doc().duplicate(true)
@@ -170,6 +192,7 @@ static func add(text: String, emblem := "W") -> Dictionary:
 		return {"error": "There are %d players already: delete one first." % MOST}
 	var profile := {"id": _new_id(doc), "name": clean(text), "emblem": emblem if emblem in EMBLEMS else "W",
 		"made": Time.get_datetime_string_from_system(true) + "Z", "purse": 0}
+	if clean_mark(mark) != "": profile["mark"] = clean_mark(mark)
 	(doc["profiles"] as Array).append(profile)
 	if not _save(doc): return {"error": "The players could not be written."}
 	return {"profile": profile.duplicate()}
@@ -187,14 +210,35 @@ static func rename(id: String, text: String) -> String:
 	return "No such player."
 
 
-static func set_emblem(id: String, emblem: String) -> bool:
+## The player [param id]'s emblem: the color [param emblem] and the glyph
+## [param mark] — "" for none (the mana symbol), [constant KEEP_MARK] to
+## keep the one they wear. False for a color or a mark that is none.
+static func set_emblem(id: String, emblem: String, mark := KEEP_MARK) -> bool:
 	if not emblem in EMBLEMS: return false
+	if mark != KEEP_MARK and mark != "" and clean_mark(mark) != mark: return false
 	var doc := _doc().duplicate(true)
 	for row in doc["profiles"]:
 		if String(row["id"]) == id:
 			row["emblem"] = emblem
+			if mark == "": (row as Dictionary).erase("mark")
+			elif mark != KEEP_MARK: row["mark"] = mark
 			return _save(doc)
 	return false
+
+
+## [param value] as a glyph's name — a String of a to z, 0 to 9 and _, a
+## letter first, at most [constant MARK_MOST] — or "". Whether it is one of
+## this build's glyphs is [method EmblemArt.has]'s question: a mark of a
+## later build is kept.
+static func clean_mark(value: Variant) -> String:
+	if not value is String: return ""
+	var text: String = value
+	if text.is_empty() or text.length() > MARK_MOST: return ""
+	for i in text.length():
+		var c := text.unicode_at(i)
+		var letter := c >= 97 and c <= 122
+		if not (letter or (i > 0 and (c == 95 or (c >= 48 and c <= 57)))): return ""
+	return text
 
 
 ## Make [param id] the player playing now ("" for the guest).
@@ -252,6 +296,7 @@ static func _read_profiles() -> Dictionary:
 	var out := {"active": "", "profiles": [], "retired": [], "damaged": bool(read["damaged"]),
 		"good": read.get("good", PackedByteArray())}
 	var data: Dictionary = read["data"]
+	out["extra"] = _extras(data, FILE_KEYS)
 	var names := {}
 	var rows: Variant = data.get("profiles", [])
 	if rows is Array:
@@ -282,13 +327,27 @@ static func _profile(value: Variant) -> Dictionary:
 	var emblem := String(row.get("emblem", "W")) if row.get("emblem") is String else "W"
 	var made := String(row.get("made", "")) if row.get("made") is String else ""
 	var purse: Variant = row.get("purse", 0)
-	return {"id": id, "name": clean(name), "emblem": emblem if emblem in EMBLEMS else "W",
-		"made": made.left(32), "purse": int(purse) if (purse is int or purse is float) and float(purse) >= 0 else 0}
+	var out := _extras(row, ROW_KEYS)
+	out.merge({"id": id, "name": clean(name), "emblem": emblem if emblem in EMBLEMS else "W",
+		"made": made.left(32), "purse": int(purse) if (purse is int or purse is float) and float(purse) >= 0 else 0}, true)
+	if clean_mark(row.get("mark")) != "": out["mark"] = clean_mark(row.get("mark"))
+	return out
+
+
+## The keys of [param from] that are not [param known] — a later build's —
+## as they were read, at most [constant EXTRA_MOST].
+static func _extras(from: Dictionary, known: Array) -> Dictionary:
+	var out := {}
+	for key in from:
+		if out.size() >= EXTRA_MOST: break
+		if key is String and not key in known and (key as String).length() <= 64: out[key] = from[key]
+	return out
 
 
 static func _save(doc: Dictionary) -> bool:
-	var data := {"format": FORMAT, "version": FORMAT_VERSION, "about": ABOUT, "active": doc["active"],
-		"profiles": doc["profiles"], "retired": doc["retired"]}
+	var data: Dictionary = (doc.get("extra", {}) as Dictionary).duplicate(true)
+	data.merge({"format": FORMAT, "version": FORMAT_VERSION, "about": ABOUT, "active": doc["active"],
+		"profiles": doc["profiles"], "retired": doc["retired"]}, true)
 	var ok := save_doc(file, data, doc.get("good", PackedByteArray()), bool(doc.get("damaged", false)))
 	read_again()
 	return ok

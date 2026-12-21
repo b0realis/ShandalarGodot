@@ -44,6 +44,22 @@ const UPRIGHT_LIST_HEIGHT := 480.0
 ## The name question's and the popups' widths, sideways.
 const QUESTION_WIDTH := 460.0
 const POPUP_WIDTH := 470.0
+## THE GLYPH IN THE QUESTION (campaign 2026-12-21, femb; the owner: "the
+## glyph becomes colored in that mana ... only one should be shown with
+## left right arrows"): one glyph at a time this large, between ‹ and ›,
+## its name under it and its place ("7 of 100"); before the first, the
+## plain mana symbol ([constant NO_GLYPH]). The box round it and the
+## arrows' width, sideways and upright (a finger).
+const GLYPH_SIDE := 64.0
+const GLYPH_BOX := 76.0
+const UPRIGHT_GLYPH_BOX := 88.0
+const ARROW_WIDTH := 44.0
+const UPRIGHT_ARROW_WIDTH := 56.0
+## The arrows' letters, with the skin and without (a skinless button keeps
+## the theme's own size otherwise).
+const ARROW_LETTERS := 40
+const NO_GLYPH := "Mana symbol"
+const GLYPH_PLACE := "%d of %d"
 
 ## The row chosen: a player's id, or "" for the guest.
 var chosen := ""
@@ -178,7 +194,7 @@ func _fill() -> void:
 		# used to read the whole file each: hprof-9).
 		var total := DuelRecordBook.total_of(String(player["id"]))
 		_rows.add_child(_row(String(player["id"]), String(player["emblem"]), String(player["name"]),
-			DuelRecordBook.headline({"total": total})))
+			DuelRecordBook.headline({"total": total}), String(player.get("mark", ""))))
 	_size_list()
 	_show_chosen.call_deferred()
 	_dress()
@@ -270,7 +286,7 @@ func _show_chosen() -> void:
 			_scroll.ensure_control_visible(row)
 
 
-func _row(id: String, emblem: String, words: String, note: String) -> Button:
+func _row(id: String, emblem: String, words: String, note: String, mark := "") -> Button:
 	var row := UiChrome.menu_button("", Vector2(0, UPRIGHT_ROW if _upright else ROW_HEIGHT), 17)
 	row.name = "Guest" if id == "" else "Player_" + id
 	row.toggle_mode = true
@@ -287,7 +303,7 @@ func _row(id: String, emblem: String, words: String, note: String) -> Button:
 	line.offset_left = 12
 	line.offset_right = -14
 	row.add_child(line)
-	line.add_child(ProfileEmblem.make(emblem, 24.0))
+	line.add_child(ProfileEmblem.make(emblem, 24.0, mark))
 	var name_label := _words(words, 18)
 	name_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -328,10 +344,11 @@ func _dress() -> void:
 
 # -------------------------------------------------------- the questions --
 
-## Add player…: a name and an emblem; the player made plays now.
+## Add player…: a name and an emblem (white, no glyph, to begin with); the
+## player made plays now.
 func ask_add() -> Control:
-	return _name_question("Add player", "", "W", "Add", func(text: String, emblem: String) -> String:
-		var made := PlayerProfiles.add(text, emblem)
+	return _name_question("Add player", "", "W", "Add", func(text: String, emblem: String, mark: String) -> String:
+		var made := PlayerProfiles.add(text, emblem, mark)
 		if made.has("error"): return String(made["error"])
 		var id := String(made["profile"]["id"])
 		choose(id)
@@ -345,14 +362,19 @@ func ask_rename() -> Control:
 	var player := PlayerProfiles.by_id(chosen)
 	if player.is_empty(): return null
 	var id := chosen
+	var had := String(player.get("mark", ""))
+	var act := func(text: String, emblem: String, mark: String) -> String:
+		var refusal := PlayerProfiles.rename(id, text)
+		if refusal != "": return refusal
+		# A glyph unknown here (a later build's) shows as the mana symbol;
+		# left there, it is kept as it is.
+		var keep := mark == "" and had != "" and not EmblemArt.has(had)
+		PlayerProfiles.set_emblem(id, emblem, PlayerProfiles.KEEP_MARK if keep else mark)
+		_fill()
+		changed.emit()
+		return ""
 	return _name_question("Rename %s" % String(player["name"]), String(player["name"]), String(player["emblem"]),
-		"Rename", func(text: String, emblem: String) -> String:
-			var refusal := PlayerProfiles.rename(id, text)
-			if refusal != "": return refusal
-			PlayerProfiles.set_emblem(id, emblem)
-			_fill()
-			changed.emit()
-			return "")
+		"Rename", act, had)
 
 
 ## Delete…: asks first.
@@ -445,9 +467,19 @@ static func older_words(count: int, name_text: String) -> String:
 	return "%d older duels as %s were found. Count them for %s?" % [count, name_text, name_text]
 
 
-## A name and an emblem asked over the window: [param act] takes them and
-## says why not ("" when done, and the question closes).
-func _name_question(title: String, text: String, emblem: String, verb: String, act: Callable) -> Control:
+## A name and an emblem asked over the window: [param act] takes the name,
+## the color and the glyph's mark ("" for none) and says why not ("" when
+## done, and the question closes). The emblem begins as [param emblem]
+## wearing [param mark].
+##
+## THE EMBLEM (campaign 2026-12-21, femb): the five mana symbols choose the
+## color, as before (Left and Right go round them); under them ONE glyph at
+## a time ([constant GLYPH_SIDE] large) in that color, between ‹ and ›
+## (touch and the pointer), with its name and its place ("7 of 100"). The
+## glyph's box takes the ring: Left and Right, a key's or a pad's, turn the
+## glyphs and the ring stays. They go round: before the first glyph is the
+## plain mana symbol, and after the last comes the mana symbol again.
+func _name_question(title: String, text: String, emblem: String, verb: String, act: Callable, mark := "") -> Control:
 	# Upright no wider than the canvas, every button a finger tall (hprof-2).
 	var upright := _is_upright()
 	var wide := minf(QUESTION_WIDTH, get_viewport_rect().size.x - 2.0 * UPRIGHT_MARGIN) if upright else QUESTION_WIDTH
@@ -478,26 +510,89 @@ func _name_question(title: String, text: String, emblem: String, verb: String, a
 	field.custom_minimum_size = Vector2(minf(360.0, wide - 60.0), tall)
 	column.add_child(field)
 	column.add_child(_words("Emblem:", 15, UiChrome.INK, lines))
+	var color := emblem if emblem in PlayerProfiles.EMBLEMS else "W"
+	var at := [EmblemArt.position_of(mark), color]
+	# The glyph, its name and its place, shown again on every turn and color.
+	var glyph := ProfileEmblem.make(color, GLYPH_SIDE, EmblemArt.mark_at(int(at[0])))
+	glyph.name = "GlyphEmblem"
+	var glyph_name := _words("", 15, UiChrome.INK, lines)
+	glyph_name.name = "GlyphName"
+	glyph_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var glyph_place := _words("", 13, UiChrome.INK, lines)
+	glyph_place.name = "GlyphCount"
+	glyph_place.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	glyph_place.custom_minimum_size.y = 18.0
+	var refresh_glyph := func() -> void:
+		var shown := EmblemArt.mark_at(int(at[0]))
+		glyph.letter = String(at[1])
+		glyph.mark = shown
+		glyph_name.text = EmblemArt.words_of(shown) if shown != "" else NO_GLYPH
+		glyph_place.text = GLYPH_PLACE % [int(at[0]), EmblemArt.COUNT] if shown != "" else ""
+	var turn_glyph := func(step: int) -> void:
+		at[0] = wrapi(int(at[0]) + step, 0, EmblemArt.COUNT + 1)
+		refresh_glyph.call()
 	var emblems := HBoxContainer.new()
 	emblems.name = "Emblems"
 	emblems.add_theme_constant_override("separation", 8)
 	var group := ButtonGroup.new()
-	var picked := [emblem]
 	for letter in PlayerProfiles.EMBLEMS:
 		var pick := UiChrome.menu_button("", Vector2(46, maxf(40.0, tall)), 15)
 		pick.name = "Emblem_" + letter
 		pick.toggle_mode = true
 		pick.button_group = group
-		pick.button_pressed = letter == emblem
+		pick.button_pressed = letter == color
 		pick.tooltip_text = String(PlayerProfiles.EMBLEM_WORDS[letter]).capitalize()
 		UiChrome.gold_when_chosen(pick)
-		var mark := ProfileEmblem.make(letter, 26.0)
-		mark.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		pick.add_child(mark)
+		var symbol := ProfileEmblem.make(letter, 26.0)
+		symbol.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		pick.add_child(symbol)
 		pick.toggled.connect(func(on: bool) -> void:
-			if on: picked[0] = letter)
+			if on:
+				at[1] = letter
+				refresh_glyph.call())
 		emblems.add_child(pick)
 	column.add_child(emblems)
+	var box := UPRIGHT_GLYPH_BOX if upright else GLYPH_BOX
+	var arrow := UPRIGHT_ARROW_WIDTH if upright else ARROW_WIDTH
+	var browse := HBoxContainer.new()
+	browse.name = "Glyphs"
+	browse.alignment = BoxContainer.ALIGNMENT_CENTER
+	browse.add_theme_constant_override("separation", 10)
+	var less := UiChrome.menu_button("‹", Vector2(arrow, box), ARROW_LETTERS)
+	less.add_theme_font_size_override("font_size", ARROW_LETTERS)
+	less.name = "GlyphLess"
+	less.tooltip_text = "Previous glyph"
+	less.focus_mode = Control.FOCUS_NONE
+	less.pressed.connect(func() -> void: turn_glyph.call(-1))
+	browse.add_child(less)
+	var view := UiChrome.menu_button("", Vector2(box, box), 15)
+	view.name = "GlyphView"
+	view.tooltip_text = "Left and Right choose the glyph."
+	glyph.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	view.add_child(glyph)
+	view.gui_input.connect(func(event: InputEvent) -> void:
+		var step := 0
+		if event.is_action_pressed("ui_left", true, true): step = -1
+		elif event.is_action_pressed("ui_right", true, true): step = 1
+		elif event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
+			var wheel := (event as InputEventMouseButton).button_index
+			if wheel == MOUSE_BUTTON_WHEEL_UP: step = -1
+			elif wheel == MOUSE_BUTTON_WHEEL_DOWN: step = 1
+		if step != 0:
+			turn_glyph.call(step)
+			view.accept_event())
+	browse.add_child(view)
+	var more := UiChrome.menu_button("›", Vector2(arrow, box), ARROW_LETTERS)
+	more.add_theme_font_size_override("font_size", ARROW_LETTERS)
+	more.name = "GlyphMore"
+	more.tooltip_text = "Next glyph"
+	more.focus_mode = Control.FOCUS_NONE
+	more.pressed.connect(func() -> void: turn_glyph.call(1))
+	browse.add_child(more)
+	column.add_child(browse)
+	column.add_child(glyph_name)
+	column.add_child(glyph_place)
+	refresh_glyph.call()
 	var why := _words("", 14, UiChrome.ACCENT, lines)
 	why.name = "Why"
 	column.add_child(why)
@@ -506,7 +601,7 @@ func _name_question(title: String, text: String, emblem: String, verb: String, a
 	row.add_theme_constant_override("separation", 10)
 	column.add_child(row)
 	var go := func() -> void:
-		var refusal: String = act.call(field.text, String(picked[0]))
+		var refusal: String = act.call(field.text, String(at[1]), EmblemArt.mark_at(int(at[0])))
 		if refusal == "": veil.queue_free()
 		else: why.text = refusal
 	var cancel := UiChrome.menu_button("Cancel", Vector2(140, maxf(38.0, tall)))
@@ -532,18 +627,21 @@ func _name_question(title: String, text: String, emblem: String, verb: String, a
 			field.accept_event()
 			veil.queue_free())
 	add_child(veil)
-	# The ring stays on the question (hprof-3): the field, the emblems (Left
-	# and Right round them), then Cancel and the verb.
+	# The ring stays on the question (hprof-3): the field, the colors (Left
+	# and Right round them), the glyph (Left and Right turn it), then
+	# Cancel and the verb.
 	var picks: Array[Control] = []
 	for pick in emblems.get_children(): picks.append(pick)
-	var mark: Control = picks[maxi(0, PlayerProfiles.EMBLEMS.find(emblem))]
-	_lead(field, field, field, field, mark)
+	var picked: Control = picks[maxi(0, PlayerProfiles.EMBLEMS.find(color))]
+	_lead(field, field, field, field, picked)
 	for i in picks.size():
-		_lead(picks[i], picks[(i - 1 + picks.size()) % picks.size()], picks[(i + 1) % picks.size()], field, confirm)
-	_lead(cancel, confirm, confirm, mark, cancel)
-	_lead(confirm, cancel, cancel, mark, confirm)
+		_lead(picks[i], picks[(i - 1 + picks.size()) % picks.size()], picks[(i + 1) % picks.size()], field, view)
+	_lead(view, view, view, picked, confirm)
+	_lead(cancel, confirm, confirm, view, cancel)
+	_lead(confirm, cancel, cancel, view, confirm)
 	var ring: Array[Control] = [field]
 	ring.append_array(picks)
+	ring.append(view)
 	ring.append(cancel)
 	ring.append(confirm)
 	_ring(ring)

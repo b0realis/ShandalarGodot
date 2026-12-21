@@ -127,7 +127,7 @@ func linked() -> Dictionary:
 func refresh() -> void:
 	_seen = field.text if field != null else ""
 	var player := linked()
-	_emblem.letter = String(player.get("emblem", ""))
+	_emblem.wear(player)
 	visible = person
 	if partner != null and partner.is_inside_tree() and partner != self: partner._tell()
 	_tell()
@@ -186,7 +186,7 @@ func open_menu() -> void:
 	var players := PlayerProfiles.all()
 	var current := String(linked().get("id", ""))
 	for i in players.size():
-		_menu.add_icon_check_item(ProfileEmblem.icon(String(players[i]["emblem"])), String(players[i]["name"]), i)
+		_menu.add_icon_check_item(ProfileEmblem.icon_of(players[i]), String(players[i]["name"]), i)
 		_menu.set_item_checked(i, String(players[i]["id"]) == current)
 		_menu.set_item_metadata(i, String(players[i]["id"]))
 	if players.is_empty():
