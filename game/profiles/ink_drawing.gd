@@ -790,15 +790,26 @@ static func fence(controls: Array[Control]) -> void:
 ##  - above, a back shelf of an old laboratory's things: dusty bottles and
 ##    cobwebs, apothecary jars (plain marks for labels, no words), old books
 ##    with a bookmark, an hourglass, a rack of test tubes, corked vials of
-##    the five inks, a mortar and pestle, scrolls, a geode, a sea shell, a
-##    quill in its inkpot, a copper kettle, a lantern, a mandrake sprouting
-##    in its pot with a trailing vine, a funnel, a magnifying glass, a
-##    crucible in its tongs.
+##    the five inks, a mortar and pestle, scrolls — and, a messy lab's
+##    other half (flab3, the owner's crop of it: "replace the items in my
+##    supplied photo with books, a jar of shells, and lots of plants, some
+##    items can even overlap, some plants hang down … Be a bit messy lab"):
+##    a pile of books with an open one on top, a glass jar full of shells,
+##    a fern, a tall rubber plant, standing books with one leaning on a
+##    succulent's pot, ivy and a trailing pothos whose strands hang down
+##    over the shelf's edge past the copper pipe, a seedling, a cactus —
+##    overlapping, unevenly spaced, a few askew ([constant LAB_SHELF]);
+##  - on the counter behind the wells, partly hidden by them: standing
+##    books, a spider plant, a leaning chart, a tall jar, a fern, a green
+##    bottle ([method lab_behind]).
 ## [method lab_plan] lays it out from where the wells stand; [Lab] draws
 ## the still picture once per layout; [LabLife] draws the motion over it
-## (flames, boiling, drops, vapor, the crystal's glint, leaves swaying),
-## advanced by its window ([method InkwellsWindow.lab_moving]). No text
-## over art; plain lettering nowhere in it.
+## (flames, boiling, drops, vapor, the crystal's glint, leaves swaying, the
+## hanging strands swaying), advanced by its window ([method
+## InkwellsWindow.lab_moving]). No text over art; plain lettering nowhere
+## in it. The new pieces are drawn with batched primitives ([method
+## lab_tri], [method lab_quad], [method lab_fan]) and lines, a handful of
+## draw calls for all of them.
 
 const LAB_WOOD := Color8(128, 86, 48)
 const LAB_WOOD_DARK := Color8(76, 48, 26)
@@ -826,23 +837,51 @@ const LAB_WEB := Color(0.96, 0.96, 0.94, 0.42)
 const LAB_FLAME := Color8(255, 176, 60)
 const LAB_FLAME_CORE := Color8(255, 238, 160)
 const LAB_BLUE_FLAME := Color8(110, 160, 255)
+const LAB_POT_GLAZE := Color8(70, 112, 128)
+const LAB_POT_CREAM := Color8(222, 206, 172)
+const LAB_POT_DARK := Color8(54, 66, 98)
+const LAB_PAGE := Color8(244, 236, 214)
+## Old bindings: oxblood, forest, navy, ochre, plum, teal, tan, black.
+const LAB_BINDINGS := [Color8(122, 40, 34), Color8(44, 84, 56), Color8(42, 54, 100), Color8(176, 128, 52),
+	Color8(96, 48, 88), Color8(36, 96, 104), Color8(150, 112, 70), Color8(44, 38, 44)]
 ## The back shelf's things, in their order along it: [kind, width, rank,
-## height] at a sideways well's scale; the rank says which stay where the
-## shelf is short (upright), lowest first.
+## height, pull, tilt] at a sideways well's scale; the rank says which stay
+## where the shelf is short (upright), lowest first; a pull (optional) draws
+## it that far INTO its left neighbor, no gap between them — a messy shelf's
+## overlaps; a tilt (optional, radians) leans it about its foot. The left
+## half is the old laboratory's (flab2); the right half the owner's books,
+## jar of shells and plants (flab3).
 const LAB_SHELF := [
-	["dusty", 34, 9, 42], ["jars", 66, 2, 32], ["books", 52, 3, 34], ["hourglass", 22, 6, 32],
-	["rack", 54, 1, 48], ["vials", 56, 10, 44], ["mortar", 50, 12, 45], ["scrolls", 40, 13, 18],
-	["geode", 28, 11, 22], ["shell", 24, 14, 18], ["quill", 26, 7, 42], ["kettle", 40, 8, 30],
-	["lantern", 22, 5, 38], ["mandrake", 30, 4, 44], ["funnel", 28, 15, 40], ["magnifier", 36, 16, 12],
-	["crucible", 36, 17, 22]]
+	["dusty", 34, 9, 42], ["jars", 66, 2, 32], ["books", 52, 3, 34], ["hourglass", 22, 7, 32],
+	["rack", 54, 1, 48], ["vials", 56, 12, 44], ["mortar", 50, 14, 45], ["scrolls", 40, 16, 18],
+	["bookpile", 46, 13, 30, 0, -0.025], ["shelljar", 30, 6, 38, 4], ["fern", 36, 4, 46, 7],
+	["tallplant", 30, 8, 50, 2, 0.045], ["bookstand", 56, 11, 40], ["aloe", 26, 18, 38, 3],
+	["ivy", 30, 5, 32, 3], ["sprout", 16, 15, 25, 4, 0.07], ["bookstack", 40, 19, 44, 0, 0.02],
+	["cactus", 18, 17, 28, 2, -0.05], ["trailing", 30, 10, 30, 0]]
 ## Upright the counter's gaps are too narrow to show its small things: the
-## crystal, the candle and the potted herb go up on the shelf too.
+## crystal, the candle and the potted herb go up on the shelf too; the
+## shelf is short, and its plants and books win their places first.
 const LAB_SHELF_UPRIGHT := [
-	["dusty", 34, 12, 42], ["jars", 66, 3, 32], ["crystal", 30, 2, 44], ["books", 52, 5, 34],
-	["hourglass", 22, 8, 32], ["rack", 54, 1, 48], ["herb", 28, 4, 40], ["mortar", 50, 14, 45],
-	["candle", 20, 6, 30], ["geode", 28, 13, 22], ["quill", 26, 9, 42], ["kettle", 40, 10, 30],
-	["lantern", 22, 7, 38], ["mandrake", 30, 11, 44], ["vials", 56, 15, 44], ["scrolls", 40, 16, 18],
-	["shell", 24, 17, 18]]
+	["dusty", 34, 17, 42], ["jars", 66, 5, 32], ["crystal", 30, 12, 44], ["books", 52, 4, 34],
+	["hourglass", 22, 16, 32], ["rack", 54, 1, 48], ["herb", 28, 10, 40], ["mortar", 50, 19, 45],
+	["candle", 20, 15, 30], ["vials", 56, 18, 44], ["scrolls", 40, 20, 18],
+	["bookpile", 46, 14, 30, 0, -0.025], ["shelljar", 30, 9, 38, 4], ["fern", 36, 2, 46, 7],
+	["tallplant", 30, 8, 50, 2, 0.045], ["bookstand", 56, 6, 40], ["aloe", 26, 21, 38, 3],
+	["ivy", 30, 3, 32, 3], ["sprout", 16, 11, 25, 4, 0.07], ["bookstack", 40, 22, 44, 0, 0.02],
+	["cactus", 18, 13, 28, 2, -0.05], ["trailing", 30, 7, 30, 0]]
+## How far a shelf piece is drawn past its width on each side (leaves,
+## fronds, a pot), at the same scale: its drawn span.
+const LAB_REACH := {"fern": 9.0, "tallplant": 2.0, "ivy": 3.0, "trailing": 3.0, "bookstand": 7.0, "shelljar": 7.0,
+	"herb": 6.0, "aloe": 4.0, "bookstack": 2.0}
+## The gaps between the shelf's things, uneven: each one's share of the
+## room left, in turn.
+const LAB_SPACING := [1.25, 0.55, 1.6, 0.8, 1.15, 0.45, 1.45, 0.95, 0.6, 1.3, 0.7, 1.5, 0.5, 1.1]
+## The hanging strands of a pot: [x offset, length, which way they curl] at
+## the shelf's scale; the plan shortens a strand that would hang in front
+## of the counter's things ([method _lab_strand_room]).
+const LAB_STRANDS := {
+	"ivy": [[-11.0, 46.0, 1.0], [0.5, 86.0, -1.0], [10.0, 64.0, 1.0]],
+	"trailing": [[-7.0, 72.0, -1.0], [7.0, 98.0, 1.0]]}
 
 ## Test seam: -1 the platform decides, 0 a desk, 1 a light device.
 static var light_forced := -1
@@ -894,15 +933,17 @@ static func lab_plan(area: Vector2, boxes: Array[Rect2], room_top: float, uprigh
 		pieces.append({"kind": "shelf", "at": Vector2(x0, shelf_y), "x1": x1, "s": k, "top": shelf_y})
 		_lab_shelf_things(pieces, life, x0, x1, shelf_y, k, upright)
 	var tap := Vector2(end_r + 4.0 * k if not upright else area.x - 6.0 * k, base - 40.0 * k)
+	var bundle := Vector2(gaps[3] + 6.0 * k, pipe_y + 3.0 * k)
 	if room >= 24.0 * k:
 		pieces.append({"kind": "pipe", "at": Vector2(x0, pipe_y), "tap": tap, "s": k, "top": pipe_y - 4.0 * k})
-		life.append({"kind": "bundle", "at": Vector2(gaps[3] + 6.0 * k, pipe_y + 3.0 * k), "s": k, "top": pipe_y})
+		life.append({"kind": "bundle", "at": bundle, "s": k, "top": pipe_y})
 		life.append({"kind": "drip", "at": tap, "surface": base - 8.0 * k, "s": k, "period": 3.1,
 			"color": Color(0.78, 0.90, 1.0, 0.95), "top": tap.y})
-	# The counter and its things.
+	# The counter and its things; behind the wells, partly hidden by them, the clutter at its back.
 	pieces.append({"kind": "counter", "at": Vector2(x0, back), "x1": x1, "front": top + h * 0.95, "lip": lip,
 		"s": k, "top": back})
 	pieces.append({"kind": "basin", "at": Vector2(tap.x - 2.0 * k, base + 3.0 * k), "s": k, "top": base - 12.0 * k})
+	for piece in lab_behind(boxes, back, roof, k): pieces.append(piece)
 	if not upright:
 		var herb := Vector2(end_l - 4.0 * k, base + 2.0 * k)
 		pieces.append({"kind": "pot", "at": herb, "s": k, "top": herb.y - 20.0 * k})
@@ -929,6 +970,11 @@ static func lab_plan(area: Vector2, boxes: Array[Rect2], room_top: float, uprigh
 	life.append({"kind": "boil", "at": flask, "r": r, "level": float(still["level"]), "s": s, "top": flask.y - r})
 	life.append({"kind": "drip", "at": still["tip"], "surface": float(still["surface"]), "s": s, "period": 1.9,
 		"color": Color(0.62, 0.80, 1.0, 0.95), "top": float(still["surface"]) - 30.0 * s})
+	# The hanging strands, as long as they may be where they hang.
+	var still_span := Vector2(float(still["rod_x"]) - 30.0 * k, (still["receiver"] as Vector2).x + 34.0 * k)
+	for bit in life:
+		if String(bit["kind"]) == "strand":
+			bit["length"] = _lab_strand_room(bit, boxes, pipe_y, bundle.x, still_span, k)
 	# Nothing above the room; the rest is the extent.
 	var kept: Array[Dictionary] = []
 	for piece in pieces:
@@ -950,7 +996,11 @@ static func lab_plan(area: Vector2, boxes: Array[Rect2], room_top: float, uprigh
 
 
 ## The back shelf's things along [param y], as many as its length takes by
-## their rank, spaced evenly in their order.
+## their rank, in their order: a pulled one into its left neighbor, the
+## room left spread unevenly between the rest ([constant LAB_SPACING]).
+## Each piece says where it is drawn (`span`) and that it is the shelf's
+## (`shelf`); the hanging strands of the ivy and the pothos go into the
+## motion at their full length ([method lab_plan] shortens them).
 static func _lab_shelf_things(pieces: Array[Dictionary], life: Array[Dictionary], x0: float, x1: float, y: float,
 		k: float, upright: bool) -> void:
 	var s := k * 1.1
@@ -961,27 +1011,113 @@ static func _lab_shelf_things(pieces: Array[Dictionary], life: Array[Dictionary]
 	var chosen := {}
 	var used := 0.0
 	for item in ranked:
-		var w := float(item[1]) * s
+		var w := (float(item[1]) - _lab_pull(item)) * s
 		if used + w > run * 0.88: continue
 		chosen[String(item[0])] = true
 		used += w
-	var gap := (run - used) / float(chosen.size() + 1)
-	var x := x0 + 8.0 * k + gap
+	var items: Array = []
 	for item in order:
+		if chosen.has(String(item[0])): items.append(item)
+	# The room left, in uneven shares: before each piece that is not pulled, and after the last.
+	var shares: Array[float] = []
+	for i in items.size():
+		if i == 0 or _lab_pull(items[i]) <= 0.0: shares.append(float(LAB_SPACING[shares.size() % LAB_SPACING.size()]))
+	shares.append(float(LAB_SPACING[shares.size() % LAB_SPACING.size()]))
+	var whole := 0.0
+	for share in shares: whole += share
+	var room := maxf(0.0, run - used)
+	var x := x0 + 8.0 * k
+	var next := 0
+	for i in items.size():
+		var item: Array = items[i]
 		var kind := String(item[0])
-		if not chosen.has(kind): continue
 		var w := float(item[1]) * s
+		if i == 0 or _lab_pull(item) <= 0.0:
+			x += room * shares[next] / whole
+			next += 1
+		else:
+			x -= _lab_pull(item) * s
 		var at := Vector2(x + w * 0.5, y)
 		var top := y - float(item[3]) * s
-		pieces.append({"kind": kind, "at": at, "s": s, "top": top})
+		var reach := float(LAB_REACH.get(kind, 0.0)) * s
+		var piece := {"kind": kind, "at": at, "s": s, "top": top, "shelf": true,
+			"span": Vector2(at.x - w * 0.5 - reach, at.x + w * 0.5 + reach)}
+		if item.size() > 5: piece["tilt"] = float(item[5])
+		pieces.append(piece)
 		match kind:
-			"mandrake": pieces.append({"kind": "vine", "at": at + Vector2(4.0 * s, 0), "s": s, "top": y})
-			"lantern": life.append({"kind": "flame", "at": at + Vector2(0, -12.0 * s), "tall": 6.0 * s, "s": s * 0.6, "top": top})
 			"candle": life.append({"kind": "flame", "at": at + Vector2(0, -22.0 * s), "tall": 9.0 * s, "s": s * 0.9, "top": top})
 			"crystal": life.append({"kind": "glint", "at": at, "s": s * 0.9, "top": top})
 			"herb":
 				life.append({"kind": "herb", "at": at + Vector2(0, -16.0 * s), "s": s * 0.8, "top": top})
-		x += w + gap
+			"ivy", "trailing":
+				var n := 0
+				for strand in LAB_STRANDS[kind]:
+					life.append({"kind": "strand", "at": at + Vector2(float(strand[0]) * s, -1.0 * k), "length": float(strand[1]) * s,
+						"want": float(strand[1]) * s, "curl": float(strand[2]), "phase": at.x * 0.07 + n * 2.1,
+						"leaf": kind, "s": s, "top": y - 2.0 * k})
+					n += 1
+		x += w
+
+
+static func _lab_pull(item: Array) -> float:
+	return float(item[4]) if item.size() > 4 else 0.0
+
+
+## How long a hanging strand may be: over a well, down behind its neck and
+## shoulders (the well is drawn over it); elsewhere to just above the wells
+## — the things in the gaps stand lower, while the motion is drawn over the
+## still picture — but over the still only past the copper pipe, beside
+## the bundle of dried herbs only to the pipe.
+static func _lab_strand_room(bit: Dictionary, boxes: Array[Rect2], pipe_y: float, bundle_x: float, still_span: Vector2,
+		k: float) -> float:
+	var at: Vector2 = bit["at"]
+	var floor_y := boxes[0].position.y - 6.0 * k
+	if at.x > still_span.x and at.x < still_span.y: floor_y = pipe_y + 16.0 * k
+	if absf(at.x - bundle_x) < 16.0 * k: floor_y = pipe_y + 5.0 * k
+	for box in boxes:
+		if at.x > box.position.x + box.size.x * 0.16 and at.x < box.end.x - box.size.x * 0.16:
+			floor_y = maxf(floor_y, box.position.y + box.size.y * 0.24)
+	return clampf(float(bit["want"]), 8.0 * k, maxf(8.0 * k, floor_y - at.y))
+
+
+## THE CLUTTER BEHIND THE WELLS (flab3, the owner's "behind ink wells some
+## items can overlap"): things standing at the counter's back [param back],
+## each mostly hidden by a well (the column is drawn over the whole
+## counter) and peeking out above its shoulders or past its side —
+## standing books behind the white well, a philodendron on a pile of books
+## behind the blue, a leaning chart and a tall jar behind the black, a fern
+## in an urn behind the red, a green bottle and more books behind the
+## green. Each reaches as high on its well as it should (sideways and
+## upright alike), less where the room up to [param roof] is short, none
+## where it could no longer peek out; a plant stands lifted on books where
+## its crown would sit too low. `well` the well it stands behind, `span`
+## where it is drawn, `behind` true.
+static func lab_behind(boxes: Array[Rect2], back: float, roof: float, k: float) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if boxes.size() != 5: return out
+	var foot := back + 2.0 * k
+	# [well, kind, place (of the well's width from its middle), its top (of the well's height from its top),
+	#  span left, span right (at the scale), flip, a plant's crown (of the well's height) and its pot's height]
+	var specs := [[0, "back_books", -0.24, 0.10, -19.0, 34.0, false, 0.0, 0.0],
+		[1, "back_plant", 0.04, -0.06, -40.0, 40.0, false, 0.40, 19.0],
+		[2, "back_scroll", -0.24, -0.04, -36.0, 7.0, false, 0.0, 0.0],
+		[2, "back_jar", 0.35, 0.14, -12.0, 12.0, false, 0.0, 0.0],
+		[3, "back_fern", 0.06, -0.10, -46.0, 46.0, false, 0.24, 24.0],
+		[4, "back_bottle", -0.30, 0.0, -10.0, 10.0, false, 0.0, 0.0],
+		[4, "back_books", 0.24, 0.16, -34.0, 19.0, true, 0.0, 0.0]]
+	for spec in specs:
+		var i := int(spec[0])
+		var box := boxes[i]
+		var h := box.size.y
+		var tall := minf(foot - (box.position.y + float(spec[3]) * h), foot - roof - 4.0 * k)
+		if foot - tall > box.position.y + h * 0.40 - 6.0 * k: continue   # it could not peek out
+		var at := Vector2(box.get_center().x + float(spec[2]) * box.size.x, foot)
+		var piece := {"kind": String(spec[1]), "at": at, "s": k, "tall": tall, "flip": bool(spec[6]), "well": i,
+			"behind": true, "span": Vector2(at.x + float(spec[4]) * k, at.x + float(spec[5]) * k), "top": foot - tall}
+		if float(spec[7]) > 0.0:
+			piece["lift"] = clampf(foot - (box.position.y + float(spec[7]) * h) - float(spec[8]) * k, 0.0, tall * 0.5)
+		out.append(piece)
+	return out
 
 
 ## The still's geometry: the clamp stand's rod at the left of [param g1]
@@ -1084,7 +1220,8 @@ class Lab extends Control:
 
 ## THE MOTION over the counter: the flames, the flask boiling, the drops
 ## into the receiver and the basin, the beaker's vapor, the crystal's
-## glint, the herbs swaying — a few dozen small strokes, drawn again at most
+## glint, the herbs and the hanging ivy and pothos swaying ([method
+## lab_strand]) — small strokes, most of them batched, drawn again at most
 ## [constant FPS] times a second while its window lets it move ([method
 ## advance]), else held at its still pose.
 class LabLife extends Control:
@@ -1125,11 +1262,13 @@ class LabLife extends Control:
 class LabMesh extends RefCounted:
 	var points := PackedVector2Array()
 	var colors := PackedColorArray()
+	## The transform painted with, as the canvas's ([method draw_set_transform_matrix]).
+	var xf := Transform2D.IDENTITY
 
 	func _tri(a: Vector2, b: Vector2, c: Vector2, ca: Color, cb: Color, cc: Color) -> void:
-		points.append(a)
-		points.append(b)
-		points.append(c)
+		points.append(xf * a)
+		points.append(xf * b)
+		points.append(xf * c)
 		colors.append(ca)
 		colors.append(cb)
 		colors.append(cc)
@@ -1156,6 +1295,19 @@ class LabMesh extends RefCounted:
 
 	func draw_polygon(poly: PackedVector2Array, shades: PackedColorArray, _uvs := PackedVector2Array(), _texture: Texture2D = null) -> void:
 		_fill(poly, shades)
+
+	func draw_primitive(pts: PackedVector2Array, shades: PackedColorArray, _uvs := PackedVector2Array(), _texture: Texture2D = null) -> void:
+		var cols := PackedColorArray()
+		for i in pts.size(): cols.append(shades[i] if i < shades.size() else (shades[0] if not shades.is_empty() else Color.WHITE))
+		match pts.size():
+			2: _segment(pts[0], pts[1], cols[0], cols[1], 1.0)
+			3: _tri(pts[0], pts[1], pts[2], cols[0], cols[1], cols[2])
+			4:
+				_tri(pts[0], pts[1], pts[2], cols[0], cols[1], cols[2])
+				_tri(pts[0], pts[2], pts[3], cols[0], cols[2], cols[3])
+
+	func draw_set_transform_matrix(m: Transform2D) -> void:
+		xf = m
 
 	func draw_line(a: Vector2, b: Vector2, color: Color, width := -1.0, _antialiased := false) -> void:
 		_segment(a, b, color, color, width)
@@ -1204,6 +1356,9 @@ class LabMesh extends RefCounted:
 static func lab_piece(c: Object, p: Dictionary) -> void:
 	var o: Vector2 = p.get("at", Vector2.ZERO)
 	var s := float(p["s"])
+	var tilt := float(p.get("tilt", 0.0))
+	if tilt != 0.0:   # askew, about its foot
+		c.draw_set_transform_matrix(Transform2D(tilt, o) * Transform2D(0.0, -o))
 	match String(p["kind"]):
 		"cobweb": lab_cobweb(c, o, s, float(p["dir"]))
 		"shelf": lab_shelf(c, o, float(p["x1"]), s)
@@ -1217,7 +1372,6 @@ static func lab_piece(c: Object, p: Dictionary) -> void:
 		"crystal": lab_crystal(c, o, s)
 		"beaker": lab_beaker(c, o, s)
 		"still": lab_still(c, p)
-		"vine": lab_vine(c, o, s)
 		"dusty": lab_dusty(c, o, s)
 		"jars": lab_jars(c, o, s)
 		"books": lab_books(c, o, s)
@@ -1226,15 +1380,25 @@ static func lab_piece(c: Object, p: Dictionary) -> void:
 		"vials": lab_vials(c, o, s)
 		"mortar": lab_mortar(c, o, s * 0.7)
 		"scrolls": lab_scrolls(c, o, s)
-		"geode": lab_geode(c, o, s)
-		"shell": lab_shell(c, o, s)
-		"quill": lab_quill(c, o, s)
-		"kettle": lab_kettle(c, o, s)
-		"lantern": lab_lantern(c, o, s)
-		"mandrake": lab_mandrake(c, o, s)
-		"funnel": lab_funnel(c, o, s)
-		"magnifier": lab_magnifier(c, o, s)
-		"crucible": lab_crucible(c, o, s)
+		"bookpile": lab_bookpile(c, o, s)
+		"shelljar": lab_shelljar(c, o, s)
+		"fern": lab_fern(c, o, s)
+		"tallplant": lab_tallplant(c, o, s)
+		"bookstand": lab_bookstand(c, o, s)
+		"ivy": lab_ivy(c, o, s)
+		"sprout": lab_sprout(c, o, s)
+		"cactus": lab_cactus(c, o, s)
+		"aloe": lab_aloe(c, o, s)
+		"bookstack": lab_bookstack(c, o, s)
+		"trailing": lab_trailing(c, o, s)
+		"back_books": lab_back_books(c, o, s, float(p["tall"]), bool(p.get("flip", false)))
+		"back_plant": lab_back_plant(c, o, s, float(p["tall"]), float(p.get("lift", 0.0)))
+		"back_scroll": lab_back_scroll(c, o, s, float(p["tall"]))
+		"back_jar": lab_back_jar(c, o, s, float(p["tall"]))
+		"back_fern": lab_back_fern(c, o, s, float(p["tall"]), float(p.get("lift", 0.0)))
+		"back_bottle": lab_back_bottle(c, o, s, float(p["tall"]))
+	if tilt != 0.0:
+		c.draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
 static func lab_life(c: Object, b: Dictionary, t: float) -> void:
@@ -1249,12 +1413,81 @@ static func lab_life(c: Object, b: Dictionary, t: float) -> void:
 		"glint": lab_glint(c, o, s, t)
 		"herb": lab_herb(c, o, s, t)
 		"bundle": lab_bundle(c, o, s, t)
+		"strand": lab_strand(c, b, t)
 
 
 # ------------------------------------------------------------ the glass --
 
+## A soft shadow under a thing (batched primitives).
 static func lab_shadow(c: Object, at: Vector2, rx: float, ry: float) -> void:
-	c.draw_colored_polygon(ellipse(at, Vector2(rx, ry), 20), Color(0, 0, 0, 0.22))
+	lab_oval(c, at, Vector2(rx, ry), Color(0, 0, 0, 0.22), 16)
+
+
+# -------------------------------------------------- batched primitives --
+# A polygon is a draw call of its own; primitives (up to four points) and
+# lines are drawn in one batch with their neighbors (measured, flab3: 200
+# triangles one draw call, 200 polygons two hundred). The pieces of flab3
+# are drawn with these.
+
+## A filled triangle — as a quad with its last corner twice: a batch holds
+## one kind of primitive, and a triangle among quads would start another.
+static func lab_tri(c: Object, a: Vector2, b: Vector2, d: Vector2, color: Color) -> void:
+	c.draw_primitive(PackedVector2Array([a, b, d, d]), PackedColorArray([color]), PackedVector2Array())
+
+
+## A straight stroke [param width] wide as a quad (no soft edge; in the
+## same batch as the fills round it, which a line would not be).
+static func lab_stroke(c: Object, a: Vector2, b: Vector2, width: float, color: Color) -> void:
+	var d := b - a
+	if d.length_squared() < 0.0001: return
+	var n := Vector2(-d.y, d.x).normalized() * maxf(width, 1.0) * 0.5
+	c.draw_primitive(PackedVector2Array([a + n, b + n, b - n, a - n]), PackedColorArray([color]), PackedVector2Array())
+
+
+## A quad [param a] [param b] [param d] [param e] in order: drawn as the
+## triangles a-b-d and a-d-e (so [param a] must see the other three).
+static func lab_quad(c: Object, a: Vector2, b: Vector2, d: Vector2, e: Vector2, color: Color) -> void:
+	c.draw_primitive(PackedVector2Array([a, b, d, e]), PackedColorArray([color]), PackedVector2Array())
+
+
+## [param poly] filled as a fan from its first point (convex, or seen whole from it).
+static func lab_fan(c: Object, poly: PackedVector2Array, color: Color) -> void:
+	var cols := PackedColorArray([color])
+	var n := poly.size()
+	var i := 1
+	while i + 2 < n:
+		c.draw_primitive(PackedVector2Array([poly[0], poly[i], poly[i + 1], poly[i + 2]]), cols, PackedVector2Array())
+		i += 2
+	if i + 1 < n:
+		c.draw_primitive(PackedVector2Array([poly[0], poly[i], poly[i + 1], poly[i + 1]]), cols, PackedVector2Array())
+
+
+## A filled ellipse at [param at].
+static func lab_oval(c: Object, at: Vector2, radii: Vector2, color: Color, sides := 12) -> void:
+	var cols := PackedColorArray([color])
+	var step := TAU / sides
+	var i := 0
+	while i < sides:
+		var a0 := Vector2(cos(i * step) * radii.x, sin(i * step) * radii.y)
+		var a1 := Vector2(cos((i + 1) * step) * radii.x, sin((i + 1) * step) * radii.y)
+		if i + 1 < sides:
+			var a2 := Vector2(cos((i + 2) * step) * radii.x, sin((i + 2) * step) * radii.y)
+			c.draw_primitive(PackedVector2Array([at, at + a0, at + a1, at + a2]), cols, PackedVector2Array())
+		else:
+			c.draw_primitive(PackedVector2Array([at, at + a0, at + a1, at + a1]), cols, PackedVector2Array())
+		i += 2
+
+
+## [param poly]'s outline in lines (batched), closed.
+static func lab_outline(c: Object, poly: PackedVector2Array, color: Color, width: float) -> void:
+	for i in poly.size():
+		c.draw_line(poly[i], poly[(i + 1) % poly.size()], color, width, true)
+
+
+## A point [param v] of a thing's own frame (x along, y down) turned by
+## [param angle] about [param base].
+static func lab_at(base: Vector2, angle: float, v: Vector2) -> Vector2:
+	return base + v.rotated(angle)
 
 
 static func lab_ring(c: Object, poly: PackedVector2Array, color: Color, width: float) -> void:
@@ -1361,12 +1594,27 @@ static func lab_bezier(a: Vector2, ctrl: Vector2, b: Vector2, n: int) -> PackedV
 ## A leaf from [param at] pointing at [param angle], [param length] long.
 static func lab_leaf(c: Object, at: Vector2, angle: float, length: float, width: float, color: Color) -> void:
 	var dir := Vector2(cos(angle), sin(angle))
-	var nrm := Vector2(-dir.y, dir.x)
-	var pts := PackedVector2Array()
-	for i in 7: pts.append(at + dir * length * i / 6.0 + nrm * width * sin(PI * i / 6.0))
-	for i in range(5, 0, -1): pts.append(at + dir * length * i / 6.0 - nrm * width * sin(PI * i / 6.0))
-	c.draw_colored_polygon(pts, color)
-	c.draw_line(at, at + dir * length * 0.85, color.darkened(0.3), 1.0, true)
+	var nrm := Vector2(-dir.y, dir.x) * width
+	var p1 := at + dir * length * 0.3
+	var p2 := at + dir * length * 0.68
+	var tip := at + dir * length
+	lab_tri(c, at, p1 + nrm * 0.82, p1 - nrm * 0.82, color)
+	lab_quad(c, p1 + nrm * 0.82, p2 + nrm * 0.84, p2 - nrm * 0.84, p1 - nrm * 0.82, color)
+	lab_tri(c, p2 + nrm * 0.84, tip, p2 - nrm * 0.84, color)
+	lab_stroke(c, at, at + dir * length * 0.85, 1.0, color.darkened(0.3))
+
+
+## A heart-shaped leaf (ivy, pothos) from its stalk at [param at] pointing
+## at [param angle], [param length] long: two quads; [param vein] a lighter
+## line along it.
+static func lab_heart(c: Object, at: Vector2, angle: float, length: float, color: Color, vein := Color(0, 0, 0, 0)) -> void:
+	var d := Vector2(cos(angle), sin(angle)) * length
+	var n := Vector2(-d.y, d.x)
+	var notch := at + d * 0.12
+	var tip := at + d
+	lab_quad(c, notch, at + n * 0.45 - d * 0.04, at + d * 0.42 + n * 0.52, tip, color)
+	lab_quad(c, notch, tip, at + d * 0.42 - n * 0.52, at - n * 0.45 - d * 0.04, color)
+	if vein.a > 0.0: lab_stroke(c, notch, at + d * 0.8, 1.0, vein)
 
 
 # ------------------------------------------------------------ the room --
@@ -1472,27 +1720,18 @@ static func lab_basin(c: Object, o: Vector2, k: float) -> void:
 	c.draw_polyline(ellipse(rim, Vector2(20.0 * k, 4.5 * k), 20), LAB_STONE.lightened(0.25), maxf(1.0, 1.6 * k), true)
 
 
-static func lab_vine(c: Object, o: Vector2, s: float) -> void:
-	var pts := PackedVector2Array()
-	for i in 11:
-		var f := i / 10.0
-		pts.append(o + Vector2(sin(f * 3.4) * 7.0 * s + f * 6.0 * s, f * 34.0 * s))
-	c.draw_polyline(pts, LAB_LEAF_DARK, maxf(1.0, 1.4 * s), true)
-	for i in range(1, 11, 2):
-		var side := 1.0 if i % 4 == 1 else -1.0
-		lab_leaf(c, pts[i], PI * 0.5 + side * 1.0, 7.0 * s, 2.6 * s, LAB_LEAF if i % 3 != 0 else LAB_LEAF_DARK)
-
-
 # ---------------------------------------------------- the counter's things --
 
-static func lab_pot(c: Object, o: Vector2, s: float) -> void:
+## A flower pot standing on [param o], 20 high at [param s] 1, its rim 26
+## wide, of [param clay] (terracotta unless glazed).
+static func lab_pot(c: Object, o: Vector2, s: float, clay := LAB_CLAY) -> void:
 	lab_shadow(c, o + Vector2(0, 1), 13.0 * s, 2.5 * s)
 	var pot := PackedVector2Array([Vector2(o.x - 11.0 * s, o.y - 16.0 * s), Vector2(o.x + 11.0 * s, o.y - 16.0 * s),
 		Vector2(o.x + 8.0 * s, o.y), Vector2(o.x - 8.0 * s, o.y)])
-	c.draw_polygon(pot, PackedColorArray([LAB_CLAY.lightened(0.12), LAB_CLAY.darkened(0.25), LAB_CLAY.darkened(0.30), LAB_CLAY]))
-	c.draw_rect(Rect2(o.x - 13.0 * s, o.y - 20.0 * s, 26.0 * s, 5.0 * s), LAB_CLAY.darkened(0.08))
-	c.draw_line(Vector2(o.x - 13.0 * s, o.y - 20.0 * s), Vector2(o.x + 13.0 * s, o.y - 20.0 * s), LAB_CLAY.lightened(0.3), 1.0)
-	c.draw_colored_polygon(ellipse(Vector2(o.x, o.y - 20.0 * s), Vector2(11.0 * s, 2.2 * s), 14), Color8(58, 40, 28))
+	c.draw_primitive(pot, PackedColorArray([clay.lightened(0.12), clay.darkened(0.25), clay.darkened(0.30), clay]), PackedVector2Array())
+	c.draw_rect(Rect2(o.x - 13.0 * s, o.y - 20.0 * s, 26.0 * s, 5.0 * s), clay.darkened(0.08))
+	c.draw_line(Vector2(o.x - 13.0 * s, o.y - 20.0 * s), Vector2(o.x + 13.0 * s, o.y - 20.0 * s), clay.lightened(0.3), 1.0)
+	lab_oval(c, Vector2(o.x, o.y - 20.0 * s), Vector2(11.0 * s, 2.2 * s), Color8(58, 40, 28), 12)
 
 
 static func lab_candle(c: Object, o: Vector2, s: float) -> void:
@@ -1874,149 +2113,453 @@ static func lab_scrolls(c: Object, o: Vector2, s: float) -> void:
 	c.draw_line(tie, tie + Vector2(3.0 * s, 7.0 * s), Color8(170, 30, 36), maxf(1.0, 1.2 * s), true)
 
 
-static func lab_geode(c: Object, o: Vector2, s: float) -> void:
-	var at := o + Vector2(0, -11.0 * s)
-	var shell := PackedVector2Array()
-	for i in 14:
-		var a := TAU * i / 14.0
-		shell.append(at + Vector2(cos(a) * 13.0 * s, sin(a) * 11.0 * s) * (1.0 + 0.07 * sin(i * 2.3)))
-	c.draw_colored_polygon(shell, Color8(122, 110, 98))
-	lab_ring(c, shell, Color(0, 0, 0, 0.4), 1.0)
-	c.draw_colored_polygon(ellipse(at, Vector2(10.0 * s, 8.4 * s), 18), Color8(222, 216, 228))
-	c.draw_colored_polygon(ellipse(at, Vector2(7.5 * s, 6.2 * s), 18), Color8(92, 52, 132))
+# -------------------------------------- the messy half: books, shells, plants --
+
+## A book standing on [param foot] (the middle of its bottom edge), its
+## spine to us, leaning [param angle] (top to the right for more than 0):
+## [param thick] wide, [param tall] high, two gilt bands.
+static func lab_book(c: Object, foot: Vector2, angle: float, thick: float, tall: float, color: Color, s: float) -> void:
+	var up := Vector2(sin(angle), -cos(angle))
+	var side := Vector2(-up.y, up.x) * thick * 0.5
+	var a := foot - side
+	var b := foot + side
+	lab_quad(c, a, b, b + up * tall, a + up * tall, color)
+	lab_quad(c, b - side * 0.55, b, b + up * tall, b - side * 0.55 + up * tall, color.darkened(0.22))
+	for f in [0.13, 0.20, 0.83]:
+		lab_stroke(c, a + up * tall * float(f), b + up * tall * float(f), maxf(1.0, 0.9 * s), Color(LAB_BRASS_LIGHT, 0.85))
+	lab_stroke(c, a + up * tall, b + up * tall, 1.0, color.lightened(0.28))
+	lab_stroke(c, a, a + up * tall, 1.0, Color(0, 0, 0, 0.35))
+
+
+## A book lying flat, the middle of its bottom edge on [param base], turned
+## by [param angle]: [param length] long, [param thick] thick; [param pages]
+## its fore-edge to us (the pages between the boards), else its spine.
+static func lab_flat_book(c: Object, base: Vector2, angle: float, length: float, thick: float, color: Color, s: float,
+		pages: bool) -> void:
+	var h := length * 0.5
+	var p := [lab_at(base, angle, Vector2(-h, 0)), lab_at(base, angle, Vector2(h, 0)),
+		lab_at(base, angle, Vector2(h, -thick)), lab_at(base, angle, Vector2(-h, -thick))]
+	lab_quad(c, p[0], p[1], p[2], p[3], color)
+	if pages:
+		var board := minf(1.4 * s, thick * 0.25)
+		var q := [lab_at(base, angle, Vector2(-h + 1.5 * s, -board)), lab_at(base, angle, Vector2(h - 0.6 * s, -board)),
+			lab_at(base, angle, Vector2(h - 0.6 * s, -thick + board)), lab_at(base, angle, Vector2(-h + 1.5 * s, -thick + board))]
+		lab_quad(c, q[0], q[1], q[2], q[3], LAB_PAGE.darkened(0.06))
+		lab_stroke(c, (q[0] + q[3]) * 0.5, (q[1] + q[2]) * 0.5, 1.0, Color(0.55, 0.48, 0.36, 0.45))
+	else:
+		for f in [0.16, 0.84]:
+			var x := -h + length * float(f)
+			lab_stroke(c, lab_at(base, angle, Vector2(x, -0.5)), lab_at(base, angle, Vector2(x, -thick + 0.5)), maxf(1.0, 0.9 * s), Color(LAB_BRASS_LIGHT, 0.85))
+	lab_stroke(c, p[3], p[2], 1.0, color.lightened(0.25))
+	lab_stroke(c, p[0], p[1], 1.0, Color(0, 0, 0, 0.4))
+
+
+## A pile of three books lying askew, the top one OPEN (its pages fanned,
+## lines for words, no words), a red ribbon hanging out of it down the pile.
+static func lab_bookpile(c: Object, o: Vector2, s: float) -> void:
+	lab_shadow(c, o + Vector2(0, 1), 24.0 * s, 2.5 * s)
+	lab_flat_book(c, o + Vector2(-1.0 * s, 0), 0.0, 44.0 * s, 8.0 * s, LAB_BINDINGS[1], s, true)
+	lab_flat_book(c, o + Vector2(2.5 * s, -8.0 * s), -0.04, 38.0 * s, 7.0 * s, LAB_BINDINGS[0], s, false)
+	lab_flat_book(c, o + Vector2(-2.5 * s, -14.8 * s), 0.05, 34.0 * s, 5.0 * s, LAB_BINDINGS[4], s, true)
+	var b := o + Vector2(0.5 * s, -20.2 * s)
+	var a := -0.03
+	lab_quad(c, lab_at(b, a, Vector2(-18.0 * s, 1.0 * s)), lab_at(b, a, Vector2(18.0 * s, 1.0 * s)),
+		lab_at(b, a, Vector2(17.0 * s, -1.6 * s)), lab_at(b, a, Vector2(-17.0 * s, -1.6 * s)), Color8(84, 50, 30))
+	for side in [-1.0, 1.0]:
+		var d := float(side)
+		var page := PackedVector2Array([lab_at(b, a, Vector2(0, -0.5 * s)), lab_at(b, a, Vector2(d * 16.0 * s, -1.4 * s)),
+			lab_at(b, a, Vector2(d * 15.0 * s, -8.0 * s)), lab_at(b, a, Vector2(d * 7.0 * s, -9.4 * s)), lab_at(b, a, Vector2(0, -7.2 * s))])
+		lab_fan(c, page, LAB_PAGE if d < 0.0 else LAB_PAGE.darkened(0.07))
+		for j in 3:
+			var y0 := -3.0 - j * 1.7
+			lab_stroke(c, lab_at(b, a, Vector2(d * 3.0 * s, (y0 + 0.3) * s)), lab_at(b, a, Vector2(d * 13.0 * s, (y0 - 0.9) * s)), 1.0, Color(0.35, 0.30, 0.25, 0.45))
+	lab_stroke(c, lab_at(b, a, Vector2(0, -0.5 * s)), lab_at(b, a, Vector2(0, -7.2 * s)), 1.0, Color(0.4, 0.3, 0.2, 0.6))
+	var ribbon := lab_at(b, a, Vector2(1.0 * s, -0.8 * s))
+	var red := Color8(180, 30, 40)
+	lab_stroke(c, ribbon, ribbon + Vector2(1.5 * s, 8.0 * s), maxf(1.0, 1.6 * s), red)
+	lab_stroke(c, ribbon + Vector2(1.5 * s, 8.0 * s), ribbon + Vector2(0.8 * s, 15.0 * s), maxf(1.0, 1.6 * s), red)
+	lab_tri(c, ribbon + Vector2(-0.2 * s, 15.0 * s), ribbon + Vector2(1.8 * s, 15.0 * s), ribbon + Vector2(0.8 * s, 13.6 * s), red.darkened(0.2))
+
+
+const LAB_SHELL_COLORS := [Color8(240, 196, 176), Color8(244, 232, 210), Color8(222, 150, 120), Color8(250, 246, 236),
+	Color8(196, 168, 200), Color8(176, 124, 84)]
+
+
+## A sea shell [param size] across at [param at]: [param type] 0 a scallop,
+## 1 a snail's spiral, 2 an auger, 3 a cowrie.
+static func lab_seashell(c: Object, at: Vector2, size: float, angle: float, type: int, color: Color) -> void:
+	var line := color.darkened(0.35)
+	match type:
+		0:
+			var hinge := lab_at(at, angle, Vector2(0, size * 0.42))
+			var fan := PackedVector2Array([hinge])
+			for i in 7:
+				var a := lerpf(PI * 1.10, PI * 1.90, i / 6.0) + angle
+				fan.append(hinge + Vector2(cos(a), sin(a)) * size * 0.85)
+			lab_fan(c, fan, color)
+			for i in 3:
+				var a := lerpf(PI * 1.3, PI * 1.7, i / 2.0) + angle
+				lab_stroke(c, hinge, hinge + Vector2(cos(a), sin(a)) * size * 0.8, 1.0, line)
+		1:
+			lab_oval(c, at, Vector2(size * 0.5, size * 0.44), color, 10)
+			lab_oval(c, at + Vector2(size * 0.08, -size * 0.04), Vector2(size * 0.26, size * 0.22), color.darkened(0.15), 8)
+			lab_stroke(c, at + Vector2(size * 0.08, -size * 0.04), at + Vector2(size * 0.3, size * 0.12), 1.0, line)
+		2:
+			var tip := lab_at(at, angle, Vector2(0, -size * 0.7))
+			lab_tri(c, lab_at(at, angle, Vector2(-size * 0.28, size * 0.4)), lab_at(at, angle, Vector2(size * 0.28, size * 0.4)), tip, color)
+			lab_stroke(c, lab_at(at, angle, Vector2(-size * 0.2, 0.1 * size)), lab_at(at, angle, Vector2(size * 0.2, -0.05 * size)), 1.0, line)
+		_:
+			lab_oval(c, at, Vector2(size * 0.5, size * 0.32), color, 10)
+			lab_stroke(c, at - Vector2(size * 0.32, 0), at + Vector2(size * 0.32, 0), 1.0, line)
+
+
+## A wide glass jar full of sea shells, its cork set askew on its mouth, a
+## scallop fallen out beside it.
+static func lab_shelljar(c: Object, o: Vector2, s: float) -> void:
+	lab_shadow(c, o + Vector2(0, 1), 15.0 * s, 2.5 * s)
+	var jar := lab_bottle(o, 13.0 * s, 27.0 * s, 10.0 * s, 6.0 * s)
+	c.draw_colored_polygon(jar, LAB_GLASS)
+	for r in 5:
+		var y := -4.0 - r * 5.6
+		for col in 3:
+			var x := -7.5 + col * 7.4 + (1.6 if r % 2 == 1 else -0.4) + sin(r * 2.1 + col) * 0.8
+			var type := (r * 3 + col * 2) % 4
+			var tone: Color = LAB_SHELL_COLORS[(r * 2 + col * 3) % LAB_SHELL_COLORS.size()]
+			lab_seashell(c, o + Vector2(x * s, y * s), (4.3 + 0.6 * sin(r + col * 1.7)) * s, sin(r * 1.7 + col * 2.3) * 0.7, type, tone)
+	lab_seashell(c, o + Vector2(-2.5 * s, -29.5 * s), 4.0 * s, 0.4, 0, LAB_SHELL_COLORS[0])
+	lab_seashell(c, o + Vector2(4.0 * s, -30.0 * s), 3.6 * s, 0.0, 1, LAB_SHELL_COLORS[3])
+	lab_outline(c, jar, LAB_EDGE, maxf(1.0, 1.2 * s))
+	lab_stroke(c, o + Vector2(-10.0 * s, -24.0 * s), o + Vector2(-10.0 * s, -6.0 * s), maxf(1.0, 1.8 * s), Color(1, 1, 1, 0.5))
+	var cork := o + Vector2(3.0 * s, -33.0 * s)
+	lab_quad(c, lab_at(cork, 0.22, Vector2(-8.0 * s, 0)), lab_at(cork, 0.22, Vector2(8.0 * s, 0)),
+		lab_at(cork, 0.22, Vector2(7.0 * s, -4.5 * s)), lab_at(cork, 0.22, Vector2(-7.0 * s, -4.5 * s)), LAB_CORK)
+	lab_stroke(c, lab_at(cork, 0.22, Vector2(-7.0 * s, -4.5 * s)), lab_at(cork, 0.22, Vector2(7.0 * s, -4.5 * s)), 1.0, LAB_CORK.lightened(0.25))
+	lab_seashell(c, o + Vector2(17.0 * s, -2.6 * s), 5.5 * s, 0.35, 0, LAB_SHELL_COLORS[2])
+
+
+## Fern fronds from [param root]: [param count] of them, the middle one
+## [param length] long, fanned over [param spread] radians each way, the
+## outer ones drooping; leaflets in pairs along each.
+static func lab_fronds(c: Object, root: Vector2, s: float, length: float, spread: float, count: int, rise := 0.75,
+		droop_side := 0.9) -> void:
+	var greens := [LAB_LEAF, LAB_LEAF_DARK, Color8(104, 156, 70), Color8(70, 122, 56)]
+	for i in count:
+		var side := (float(i) / float(count - 1)) * 2.0 - 1.0
+		var ang := side * spread
+		var big := length * (1.0 - 0.32 * absf(side))
+		var droop := (1.0 - rise) + droop_side * absf(side)
+		var dir := Vector2(sin(ang), -cos(ang))
+		var green: Color = greens[(i * 3 + 1) % greens.size()]
+		var prev := root
+		for j in 7:
+			var u := (j + 1) / 7.0
+			var p := root + dir * big * u + Vector2(0, droop * big * u * u)
+			lab_stroke(c, prev, p, maxf(1.0, 1.1 * s), green.darkened(0.25))
+			prev = p
+		for j in 8:
+			var u := 0.16 + j * 0.105
+			var p := root + dir * big * u + Vector2(0, droop * big * u * u)
+			var tangent := (dir * big + Vector2(0, 2.0 * droop * big * u)).normalized()
+			var nrm := Vector2(-tangent.y, tangent.x)
+			var leaf := 6.5 * s * (1.0 - (u - 0.16) * 0.78)
+			lab_quad(c, p - tangent * 0.8 * s, p + nrm * leaf + tangent * leaf * 0.45, p + tangent * 1.2 * s,
+				p - nrm * leaf + tangent * leaf * 0.45, green if j % 2 == 0 else green.lightened(0.08))
+
+
+## A fern in a clay pot, its fronds spilling over its neighbors.
+static func lab_fern(c: Object, o: Vector2, s: float) -> void:
+	lab_pot(c, o, s * 0.95)
+	lab_fronds(c, o + Vector2(0, -18.5 * s), s, 36.0 * s, 1.45, 8)
+
+
+## A tall rubber plant in a big glazed pot, tied to a cane: broad glossy
+## leaves along its stem, a new leaf rolled up at the top.
+static func lab_tallplant(c: Object, o: Vector2, s: float) -> void:
+	lab_pot(c, o, s * 1.25, LAB_POT_GLAZE)
+	var soil := o + Vector2(0, -25.0 * s)
+	var crown := soil + Vector2(1.5 * s, -19.0 * s)
+	lab_stroke(c, soil + Vector2(-4.0 * s, 0), soil + Vector2(-4.0 * s, -20.0 * s), maxf(1.0, 1.3 * s), LAB_DRY.lightened(0.2))
+	lab_stroke(c, soil + Vector2(-5.0 * s, -15.0 * s), soil + Vector2(0.5 * s, -15.0 * s), 1.0, Color8(200, 190, 150))
+	lab_stroke(c, soil, crown, maxf(1.5, 2.0 * s), Color8(92, 74, 48))
+	var glossy := Color8(40, 88, 54)
+	var leaves := [[0.10, -1.0, 15.0, 2.05], [0.24, 1.0, 14.0, 1.95], [0.42, -1.0, 13.5, 1.6], [0.56, 1.0, 12.5, 1.25],
+		[0.72, -1.0, 11.0, 1.0], [0.86, 1.0, 9.5, 0.7]]
+	for leaf in leaves:
+		var at := soil.lerp(crown, float(leaf[0]))
+		var ang := -PI * 0.5 + float(leaf[1]) * float(leaf[3])
+		var tone := glossy if int(float(leaf[0]) * 10.0) % 2 == 0 else glossy.lightened(0.10)
+		lab_leaf(c, at, ang, float(leaf[2]) * s, 3.4 * s, tone)
+		var dir := Vector2(cos(ang), sin(ang))
+		lab_stroke(c, at + dir * 3.0 * s + Vector2(-dir.y, dir.x) * 1.2 * s, at + dir * 8.0 * s + Vector2(-dir.y, dir.x) * 1.4 * s, 1.0, Color(1, 1, 1, 0.25))
+	lab_leaf(c, crown, -PI * 0.5 - 0.05, 5.0 * s, 1.2 * s, Color8(150, 60, 50))
+
+
+## Standing books of different heights and colors, a red ribbon out of
+## one, and one book LEANING on a small pot with a succulent in it.
+static func lab_bookstand(c: Object, o: Vector2, s: float) -> void:
+	lab_shadow(c, o + Vector2(-2.0 * s, 1), 30.0 * s, 2.5 * s)
+	var books := [[-25.0, 7.0, 38.0, 2], [-18.0, 7.0, 32.0, 3], [-12.5, 5.0, 40.0, 0]]
+	for b in books:
+		lab_book(c, o + Vector2(float(b[0]) * s, 0), 0.0, float(b[1]) * s, float(b[2]) * s, LAB_BINDINGS[int(b[3])], s)
+	var ribbon := o + Vector2(-17.0 * s, -32.0 * s)
+	lab_stroke(c, ribbon, ribbon + Vector2(0.6 * s, 8.0 * s), maxf(1.0, 1.5 * s), Color8(180, 30, 40))
+	var pot := o + Vector2(24.0 * s, 0)
+	lab_pot(c, pot, s * 0.8, LAB_POT_CREAM)
+	var heart := pot + Vector2(0, -16.5 * s)
+	var flesh := Color8(122, 172, 146)
 	for i in 9:
-		var a := TAU * i / 9.0
-		var p := at + Vector2(cos(a) * 7.5 * s, sin(a) * 6.2 * s)
-		var inward := (at - p) * 0.45
-		var side := Vector2(-inward.y, inward.x).normalized() * 1.6 * s
-		c.draw_colored_polygon(PackedVector2Array([p - side, p + side, p + inward]), Color8(196, 156, 236))
+		var a := lerpf(-PI * 0.97, -PI * 0.03, i / 8.0)
+		lab_leaf(c, heart, a, (7.5 - absf(i - 4.0) * 0.4) * s, 2.4 * s, flesh if i % 2 == 0 else flesh.darkened(0.12))
+	for i in 5:
+		var a := lerpf(-PI * 0.85, -PI * 0.15, i / 4.0)
+		lab_leaf(c, heart, a, 5.0 * s, 2.0 * s, flesh.lightened(0.12))
+		lab_tri(c, heart + Vector2(cos(a), sin(a)) * 4.4 * s, heart + Vector2(cos(a + 0.12), sin(a + 0.12)) * 5.2 * s,
+			heart + Vector2(cos(a - 0.12), sin(a - 0.12)) * 5.2 * s, Color8(206, 120, 136))
+	# the leaning book's top corner on the pot's rim
+	var rim := pot + Vector2(-10.4 * s, -16.0 * s)
+	var lean := acos(16.0 / 26.0)
+	var up := Vector2(sin(lean), -cos(lean))
+	var side := Vector2(-up.y, up.x)
+	var foot := rim - up * 26.0 * s - side * 3.0 * s
+	lab_book(c, foot, lean, 6.0 * s, 26.0 * s, LAB_BINDINGS[6], s)
 
 
-static func lab_shell(c: Object, o: Vector2, s: float) -> void:
-	var hinge := o + Vector2(0, -1.0 * s)
-	var fan := PackedVector2Array([hinge])
-	for i in 13:
-		var a := lerpf(PI * 1.12, PI * 1.88, i / 12.0)
-		fan.append(hinge + Vector2(cos(a), sin(a)) * 15.0 * s * (1.0 + 0.05 * sin(i * PI)))
-	c.draw_colored_polygon(fan, Color8(238, 204, 186))
+## Ivy in a cream pot at the shelf's edge, its leaves over the rim (its
+## strands hang from the motion, [method lab_strand]).
+static func lab_ivy(c: Object, o: Vector2, s: float) -> void:
+	lab_pot(c, o, s * 0.85, LAB_POT_CREAM)
+	var soil := o + Vector2(0, -17.0 * s)
+	var leaves := [[-11.0, 2.0, 2.4, 7.0], [-6.0, -3.0, -2.2, 8.0], [0.0, -5.0, -1.6, 8.5], [6.0, -2.0, -0.9, 7.5],
+		[11.0, 2.5, 0.6, 7.0], [-3.0, 1.0, 1.9, 6.5], [4.0, 1.5, 1.2, 6.5], [-8.5, -6.0, -2.6, 6.0], [8.0, -6.5, -0.5, 6.0]]
+	for i in leaves.size():
+		var l: Array = leaves[i]
+		lab_heart(c, soil + Vector2(float(l[0]) * s, float(l[1]) * s), float(l[2]), float(l[3]) * s,
+			LAB_LEAF_DARK if i % 2 == 0 else Color8(64, 112, 56), Color(0.75, 0.85, 0.6, 0.6))
+
+
+## A seedling in a tiny pot: a bent stem, two round seed leaves, a first true leaf.
+static func lab_sprout(c: Object, o: Vector2, s: float) -> void:
+	lab_pot(c, o, s * 0.5, LAB_CLAY.lightened(0.08))
+	var soil := o + Vector2(0, -10.0 * s)
+	var top := soil + Vector2(2.0 * s, -10.0 * s)
+	lab_stroke(c, soil, soil + Vector2(-1.0 * s, -5.0 * s), maxf(1.0, 1.1 * s), Color8(120, 150, 80))
+	lab_stroke(c, soil + Vector2(-1.0 * s, -5.0 * s), top, maxf(1.0, 1.1 * s), Color8(120, 150, 80))
+	lab_oval(c, top + Vector2(-3.0 * s, -0.5 * s), Vector2(3.0 * s, 1.6 * s), Color8(120, 176, 84), 8)
+	lab_oval(c, top + Vector2(3.0 * s, -1.0 * s), Vector2(3.0 * s, 1.6 * s), Color8(104, 160, 74), 8)
+	lab_leaf(c, top, -PI * 0.5 + 0.3, 5.0 * s, 1.8 * s, LAB_LEAF)
+
+
+## A round cactus in a small pot, its ribs and spines, a pink flower on it.
+static func lab_cactus(c: Object, o: Vector2, s: float) -> void:
+	lab_pot(c, o, s * 0.6, LAB_POT_GLAZE.lightened(0.15))
+	var at := o + Vector2(0, -17.5 * s)
+	var green := Color8(84, 138, 82)
+	lab_oval(c, at, Vector2(6.0 * s, 6.5 * s), green, 12)
+	lab_oval(c, at + Vector2(2.2 * s, 0.5 * s), Vector2(3.6 * s, 6.0 * s), green.darkened(0.15), 10)
+	for dx in [-3.5, 0.0, 3.5]:
+		lab_stroke(c, at + Vector2(float(dx) * s, -6.0 * s), at + Vector2(float(dx) * 1.1 * s, 6.0 * s), 1.0, green.lightened(0.2))
 	for i in 7:
-		var a := lerpf(PI * 1.15, PI * 1.85, i / 6.0)
-		c.draw_line(hinge, hinge + Vector2(cos(a), sin(a)) * 14.5 * s, Color8(196, 146, 128), 1.0, true)
-	lab_ring(c, fan, Color(0.45, 0.3, 0.25, 0.6), 1.0)
-	c.draw_rect(Rect2(hinge.x - 4.0 * s, hinge.y - 2.0 * s, 8.0 * s, 3.0 * s), Color8(226, 186, 168))
+		var a := TAU * i / 7.0
+		var p := at + Vector2(cos(a) * 6.0 * s, sin(a) * 6.5 * s)
+		lab_stroke(c, p, p + Vector2(cos(a), sin(a)) * 1.8 * s, 1.0, Color(1, 1, 0.9, 0.8))
+	var bloom := at + Vector2(0.5 * s, -7.5 * s)
+	for i in 5:
+		var a := -PI * 0.5 + (i - 2) * 0.55
+		lab_leaf(c, bloom, a, 3.6 * s, 1.5 * s, Color8(236, 120, 160))
+	lab_oval(c, bloom, Vector2(1.2 * s, 1.0 * s), Color8(250, 220, 110), 6)
 
 
-static func lab_quill(c: Object, o: Vector2, s: float) -> void:
-	var pot := Rect2(o.x - 7.0 * s, o.y - 10.0 * s, 14.0 * s, 10.0 * s)
-	var shaft_a := o + Vector2(1.0 * s, -8.0 * s)
-	var shaft_b := o + Vector2(12.0 * s, -42.0 * s)
-	var dir := (shaft_b - shaft_a).normalized()
-	var nrm := Vector2(-dir.y, dir.x)
-	var vane := PackedVector2Array()
+## An aloe in a clay pot: thick pointed leaves fanning up, pale-spotted.
+static func lab_aloe(c: Object, o: Vector2, s: float) -> void:
+	lab_pot(c, o, s * 0.8)
+	var root := o + Vector2(0, -15.0 * s)
+	var green := Color8(108, 150, 104)
 	for i in 9:
-		var f := lerpf(0.30, 1.0, i / 8.0)
-		vane.append(shaft_a.lerp(shaft_b, f) - nrm * sin(PI * (f - 0.3) / 0.7) * 5.5 * s)
-	for i in range(8, -1, -1):
-		var f := lerpf(0.30, 1.0, i / 8.0)
-		vane.append(shaft_a.lerp(shaft_b, f) + nrm * sin(PI * (f - 0.3) / 0.7) * 3.0 * s)
-	c.draw_colored_polygon(vane, Color8(244, 240, 230))
-	lab_ring(c, vane, Color(0.4, 0.4, 0.42, 0.55), 1.0)
-	for i in 5:
-		var at := shaft_a.lerp(shaft_b, 0.42 + i * 0.11)
-		c.draw_line(at, at - nrm * 4.0 * s + dir * 2.5 * s, Color(0.55, 0.55, 0.58, 0.5), 1.0, true)
-	c.draw_line(shaft_a, shaft_b, Color8(150, 132, 104), maxf(1.0, 1.5 * s), true)
-	c.draw_rect(pot, Color8(44, 40, 52))
-	c.draw_colored_polygon(ellipse(Vector2(o.x, pot.position.y), Vector2(7.0 * s, 2.2 * s), 14), Color8(70, 64, 80))
-	c.draw_colored_polygon(ellipse(Vector2(o.x, pot.position.y), Vector2(4.5 * s, 1.4 * s), 12), Color8(12, 10, 14))
-	c.draw_line(pot.position + Vector2(2.0 * s, 3.0 * s), pot.position + Vector2(2.0 * s, 8.0 * s), Color(1, 1, 1, 0.3), 1.0)
+		var side := (float(i) / 8.0) * 2.0 - 1.0
+		var ang := -PI * 0.5 + side * 1.05 + sin(i * 2.3) * 0.06
+		var length := (22.0 - absf(side) * 8.0) * s
+		var dir := Vector2(cos(ang), sin(ang))
+		var nrm := Vector2(-dir.y, dir.x) * 2.6 * s
+		var mid := root + dir * length * 0.45 + Vector2(0, absf(side) * 2.0 * s)
+		var tip := root + dir * length + Vector2(0, absf(side) * absf(side) * 7.0 * s)
+		var tone := green if i % 2 == 0 else green.darkened(0.14)
+		lab_quad(c, root - nrm, mid - nrm * 0.9, tip, root + nrm, tone)
+		lab_tri(c, root + nrm, tip, mid + nrm * 0.9, tone)
+		for j in 2:
+			lab_oval(c, root.lerp(tip, 0.35 + j * 0.22) + nrm * 0.2, Vector2(0.7, 0.5) * s, Color(0.9, 0.95, 0.85, 0.7), 4)
 
 
-static func lab_kettle(c: Object, o: Vector2, s: float) -> void:
-	var body := PackedVector2Array()
-	for i in 11:
-		var f := i / 10.0
-		body.append(Vector2(o.x - lerpf(16.0, 10.0, f * f) * s, o.y - f * 22.0 * s))
-	for i in range(10, -1, -1):
-		var f := i / 10.0
-		body.append(Vector2(o.x + lerpf(16.0, 10.0, f * f) * s, o.y - f * 22.0 * s))
-	c.draw_polyline(lab_bezier(o + Vector2(-12.0 * s, -8.0 * s), o + Vector2(-22.0 * s, -10.0 * s), o + Vector2(-24.0 * s, -22.0 * s), 8),
-		LAB_COPPER.darkened(0.1), maxf(1.5, 3.6 * s), true)
-	var shades := PackedColorArray()
-	for p in body: shades.append(LAB_COPPER.lightened(0.15).lerp(LAB_COPPER.darkened(0.35), clampf((p.x - o.x) / (32.0 * s) + 0.5, 0.0, 1.0)))
-	c.draw_polygon(body, shades)
-	lab_ring(c, body, Color(0.25, 0.12, 0.05, 0.6), 1.0)
-	c.draw_colored_polygon(ellipse(o + Vector2(0, -22.0 * s), Vector2(10.0 * s, 2.6 * s), 14), LAB_COPPER.darkened(0.2))
-	c.draw_circle(o + Vector2(0, -25.5 * s), 2.2 * s, LAB_BRASS)
-	c.draw_arc(o + Vector2(0, -22.0 * s), 9.0 * s, PI * 1.1, PI * 1.9, 12, LAB_IRON, maxf(1.0, 2.0 * s), true)
-	lab_shine(c, o + Vector2(-9.0 * s, -16.0 * s), o + Vector2(-11.0 * s, -6.0 * s), s * 0.8)
+## A stack of four books lying askew, a tiny pot of string-of-pearls on
+## top, its beads trailing down the books' front.
+static func lab_bookstack(c: Object, o: Vector2, s: float) -> void:
+	lab_shadow(c, o + Vector2(0, 1), 22.0 * s, 2.5 * s)
+	var books := [[0.0, 0.0, 40.0, 9.0, 3, true], [2.5, -0.05, 34.0, 7.0, 7, false], [-2.0, 0.04, 36.0, 8.0, 5, true],
+		[1.0, -0.02, 30.0, 6.0, 0, false]]
+	var y := 0.0
+	for b in books:
+		lab_flat_book(c, o + Vector2(float(b[0]) * s, -y * s), float(b[1]), float(b[2]) * s, float(b[3]) * s, LAB_BINDINGS[int(b[4])], s,
+			bool(b[5]))
+		y += float(b[3])
+	var pot := o + Vector2(5.0 * s, -y * s)
+	lab_pot(c, pot, s * 0.5, LAB_POT_CREAM)
+	var pearl := Color8(130, 176, 96)
+	for strand in [[-4.0, 26.0, 0.8], [-1.0, 18.0, -0.6], [3.0, 30.0, 0.5]]:
+		var start := pot + Vector2(float(strand[0]) * s, -9.0 * s)
+		var prev := start
+		for j in 9:
+			var f := (j + 1) / 9.0
+			var p := start + Vector2(float(strand[2]) * sin(f * 4.0) * 3.0 * s - f * 3.0 * s, f * float(strand[1]) * s)
+			lab_stroke(c, prev, p, 1.0, Color8(96, 120, 64))
+			lab_oval(c, p, Vector2(1.5, 1.5) * s, pearl if j % 2 == 0 else pearl.lightened(0.1), 6)
+			prev = p
+	for j in 5:
+		lab_oval(c, pot + Vector2((j - 2) * 2.6 * s, -10.0 * s - (j % 2) * 1.5 * s), Vector2(1.6, 1.6) * s, pearl, 6)
 
 
-static func lab_lantern(c: Object, o: Vector2, s: float) -> void:
-	c.draw_rect(Rect2(o.x - 9.0 * s, o.y - 4.0 * s, 18.0 * s, 4.0 * s), LAB_BRASS.darkened(0.15))
-	var pane := Rect2(o.x - 7.0 * s, o.y - 28.0 * s, 14.0 * s, 24.0 * s)
-	c.draw_rect(pane, Color(1.0, 0.86, 0.52, 0.38))
-	c.draw_rect(Rect2(o.x - 1.6 * s, o.y - 12.0 * s, 3.2 * s, 8.0 * s), LAB_WAX)
-	for dx in [-7.0, 0.0, 7.0]:
-		c.draw_line(Vector2(o.x + float(dx) * s, o.y - 28.0 * s), Vector2(o.x + float(dx) * s, o.y - 4.0 * s), LAB_IRON, maxf(1.0, 1.4 * s) if dx != 0.0 else 1.0)
-	c.draw_colored_polygon(PackedVector2Array([Vector2(o.x - 9.0 * s, o.y - 28.0 * s), Vector2(o.x + 9.0 * s, o.y - 28.0 * s),
-		Vector2(o.x + 3.0 * s, o.y - 34.0 * s), Vector2(o.x - 3.0 * s, o.y - 34.0 * s)]), LAB_BRASS.darkened(0.15))
-	c.draw_arc(o + Vector2(0, -36.0 * s), 3.0 * s, 0.0, TAU, 12, LAB_IRON, maxf(1.0, 1.4 * s), true)
+## A trailing pothos in a dark glazed pot: heart leaves, light green with
+## yellow (its strands hang from the motion, [method lab_strand]).
+static func lab_trailing(c: Object, o: Vector2, s: float) -> void:
+	lab_pot(c, o, s * 0.8, LAB_POT_DARK)
+	var soil := o + Vector2(0, -16.0 * s)
+	var leaves := [[-9.0, 1.0, 2.6, 8.0], [-4.0, -4.0, -2.0, 9.0], [2.0, -5.5, -1.2, 9.0], [8.0, -1.0, -0.5, 8.5],
+		[10.0, 2.5, 0.7, 7.5], [-1.0, 0.5, 1.6, 7.0]]
+	for i in leaves.size():
+		var l: Array = leaves[i]
+		lab_heart(c, soil + Vector2(float(l[0]) * s, float(l[1]) * s), float(l[2]), float(l[3]) * s,
+			Color8(118, 170, 74) if i % 2 == 0 else Color8(136, 182, 86), Color8(214, 214, 120))
 
 
-static func lab_mandrake(c: Object, o: Vector2, s: float) -> void:
-	lab_pot(c, o, s * 0.9)
-	var soil := o + Vector2(0, -18.0 * s)
-	var root := Color8(214, 194, 156)
-	var body := PackedVector2Array([soil + Vector2(-5.0 * s, 0), soil + Vector2(-6.0 * s, -6.0 * s), soil + Vector2(-4.0 * s, -12.0 * s),
-		soil + Vector2(0, -14.0 * s), soil + Vector2(4.0 * s, -12.0 * s), soil + Vector2(6.0 * s, -6.0 * s), soil + Vector2(5.0 * s, 0)])
-	c.draw_colored_polygon(body, root)
-	lab_ring(c, body, Color(0.35, 0.25, 0.15, 0.6), 1.0)
-	c.draw_polyline(PackedVector2Array([soil + Vector2(-5.0 * s, -8.0 * s), soil + Vector2(-10.0 * s, -10.0 * s), soil + Vector2(-12.0 * s, -6.0 * s)]),
-		root.darkened(0.15), maxf(1.0, 1.6 * s), true)
-	c.draw_polyline(PackedVector2Array([soil + Vector2(5.0 * s, -8.0 * s), soil + Vector2(10.0 * s, -11.0 * s), soil + Vector2(11.0 * s, -15.0 * s)]),
-		root.darkened(0.15), maxf(1.0, 1.6 * s), true)
-	c.draw_line(soil + Vector2(-2.0 * s, -9.0 * s), soil + Vector2(2.0 * s, -9.0 * s), Color(0.3, 0.2, 0.1, 0.5), 1.0)
-	var crown := soil + Vector2(0, -14.0 * s)
-	for i in 5:
-		var a := -PI * 0.5 + (i - 2) * 0.42
-		lab_leaf(c, crown, a, (11.0 + 4.0 * (1 - absf(i - 2) * 0.5)) * s, 3.2 * s, LAB_LEAF if i % 2 == 1 else LAB_LEAF_DARK)
+# ------------------------------------------------- behind the inkwells --
+
+## Standing tomes and one leaning on them ([param flip] the other way), [param tall] high.
+static func lab_back_books(c: Object, o: Vector2, s: float, tall: float, flip: bool) -> void:
+	var d := -1.0 if flip else 1.0
+	var tomes := [[-13.0, 10.0, 0.86, 6 if flip else 0], [-3.0, 11.0, 1.0, 2 if flip else 5], [6.5, 8.0, 0.78, 1 if flip else 3]]
+	for t in tomes:
+		lab_book(c, o + Vector2(d * float(t[0]) * s, 0), 0.0, float(t[1]) * s, tall * float(t[2]), LAB_BINDINGS[int(t[3])], s)
+	var rest := o + Vector2(d * 10.5 * s, -tall * 0.78)   # the third tome's top corner
+	var lean := 0.24
+	var up := Vector2(-d * sin(lean), -cos(lean))
+	var length := (tall * 0.78) / cos(lean)
+	var side := Vector2(-up.y, up.x) * 5.0 * s * d
+	lab_book(c, rest - up * length + side, -d * lean, 10.0 * s, tall * 0.92, LAB_BINDINGS[4 if flip else 7], s)
 
 
-static func lab_funnel(c: Object, o: Vector2, s: float) -> void:
-	lab_round_flask(c, o + Vector2(0, -11.0 * s), 10.0 * s, 9.0 * s, 3.5 * s, o.y - 6.0 * s, Color8(150, 110, 60), Color8(200, 160, 100), s)
-	var top := o.y - 40.0 * s
-	var cone := PackedVector2Array([Vector2(o.x - 11.0 * s, top), Vector2(o.x + 11.0 * s, top), Vector2(o.x + 2.0 * s, top + 11.0 * s),
-		Vector2(o.x + 1.6 * s, o.y - 27.0 * s), Vector2(o.x - 1.6 * s, o.y - 27.0 * s), Vector2(o.x - 2.0 * s, top + 11.0 * s)])
-	c.draw_colored_polygon(cone, LAB_GLASS)
-	c.draw_colored_polygon(PackedVector2Array([Vector2(o.x - 9.0 * s, top + 1.0 * s), Vector2(o.x + 9.0 * s, top + 1.0 * s),
-		Vector2(o.x, top + 10.0 * s)]), Color(1, 1, 1, 0.75))
-	lab_ring(c, cone, LAB_EDGE, maxf(1.0, 1.2 * s))
+## Books lying in a pile [param lift] high under something set on them.
+static func lab_book_stand(c: Object, o: Vector2, s: float, lift: float, colors: Array) -> void:
+	if lift < 3.0 * s: return
+	var n := maxi(1, roundi(lift / (7.0 * s)))
+	var thick := lift / n
+	for j in n:
+		lab_flat_book(c, o + Vector2((1.5 if j % 2 == 1 else -1.0) * s, -thick * j), 0.03 * (j % 2) - 0.015, (34.0 - j * 3.0) * s,
+			thick, colors[j % colors.size()], s, j % 2 == 0)
 
 
-static func lab_magnifier(c: Object, o: Vector2, s: float) -> void:
-	var lens := o + Vector2(-8.0 * s, -5.0 * s)
-	c.draw_line(lens + Vector2(9.0 * s, 1.0 * s), lens + Vector2(26.0 * s, 4.0 * s), LAB_WOOD_DARK, maxf(1.5, 3.4 * s), true)
-	c.draw_colored_polygon(ellipse(lens, Vector2(9.0 * s, 4.2 * s), 18), Color(0.84, 0.92, 0.98, 0.5))
-	c.draw_polyline(ellipse(lens, Vector2(9.0 * s, 4.2 * s), 18), LAB_BRASS, maxf(1.0, 1.8 * s), true)
-	c.draw_line(lens + Vector2(-4.0 * s, -1.5 * s), lens + Vector2(1.0 * s, -2.5 * s), Color(1, 1, 1, 0.8), 1.0, true)
+## A philodendron in a clay pot set on a pile of books ([param lift] high):
+## long stalks rising out of it, a big heart-shaped leaf drooping from each,
+## over the well's shoulders.
+static func lab_back_plant(c: Object, o: Vector2, s: float, tall: float, lift: float) -> void:
+	lab_book_stand(c, o, s, lift, [LAB_BINDINGS[5], LAB_BINDINGS[3], LAB_BINDINGS[0]])
+	var pot := o + Vector2(0, -lift)
+	lab_pot(c, pot, s * 0.95, LAB_CLAY)
+	var crown := pot + Vector2(0, -18.0 * s)
+	var reach := maxf(10.0 * s, crown.y - (o.y - tall))
+	# [where it ends across (of the reach), how high (of the reach), its leaf's length, its leaf's droop]
+	var stalks := [[-0.10, 0.48, 13.0, -0.15], [-0.52, 0.70, 16.0, 0.55], [0.48, 0.66, 15.0, 0.65], [-0.24, 0.98, 17.0, 0.25],
+		[0.22, 0.88, 17.0, 0.35], [0.62, 0.42, 14.0, 0.95], [-0.66, 0.38, 14.0, 0.95], [0.04, 0.74, 15.0, 0.05]]
+	for st in stalks:
+		var end := crown + Vector2(float(st[0]) * reach, -float(st[1]) * (reach - 3.0 * s))
+		var bend := crown.lerp(end, 0.5) + Vector2(-float(st[0]) * 4.0 * s, -2.0 * s)
+		lab_stroke(c, crown, bend, maxf(1.0, 1.3 * s), Color8(96, 128, 60))
+		lab_stroke(c, bend, end, maxf(1.0, 1.2 * s), Color8(96, 128, 60))
+	for idx in stalks.size():
+		var st: Array = stalks[idx]
+		var end := crown + Vector2(float(st[0]) * reach, -float(st[1]) * (reach - 3.0 * s))
+		var outward := signf(float(st[0])) if absf(float(st[0])) > 0.05 else 1.0
+		var ang := (float(st[3]) - 0.6) if outward > 0.0 else PI - (float(st[3]) - 0.6)
+		var green := LAB_LEAF_DARK if idx % 2 == 0 else Color8(64, 118, 58)
+		lab_heart(c, end, ang, float(st[2]) * s, green, Color(0.78, 0.88, 0.62, 0.55))
 
 
-## A clay crucible standing on the shelf, its iron tongs lying beside it.
-static func lab_crucible(c: Object, o: Vector2, s: float) -> void:
-	var at := o + Vector2(-9.0 * s, 0)
-	lab_shadow(c, at + Vector2(0, 1), 9.0 * s, 2.0 * s)
-	var clay := Color8(214, 204, 184)
-	var cup := PackedVector2Array([at + Vector2(-8.0 * s, -18.0 * s), at + Vector2(8.0 * s, -18.0 * s), at + Vector2(5.0 * s, 0),
-		at + Vector2(-5.0 * s, 0)])
-	c.draw_polygon(cup, PackedColorArray([clay, clay.darkened(0.25), clay.darkened(0.3), clay.lightened(0.05)]))
-	lab_ring(c, cup, Color(0.3, 0.25, 0.2, 0.7), 1.0)
-	c.draw_colored_polygon(ellipse(at + Vector2(0, -18.0 * s), Vector2(8.0 * s, 2.2 * s), 14), Color8(150, 70, 40))
-	c.draw_colored_polygon(ellipse(at + Vector2(0, -18.0 * s), Vector2(5.5 * s, 1.4 * s), 12), Color8(236, 140, 60))
-	var hinge := o + Vector2(10.0 * s, -3.0 * s)
-	c.draw_line(hinge + Vector2(-9.0 * s, 1.5 * s), hinge + Vector2(10.0 * s, -1.0 * s), LAB_IRON, maxf(1.0, 1.8 * s), true)
-	c.draw_line(hinge + Vector2(-9.0 * s, -1.5 * s), hinge + Vector2(10.0 * s, 1.5 * s), LAB_IRON, maxf(1.0, 1.8 * s), true)
-	c.draw_circle(hinge, 1.6 * s, LAB_IRON_LIGHT)
+## Two rolled charts leaning on the wall, one tied with a red ribbon.
+static func lab_back_scroll(c: Object, o: Vector2, s: float, tall: float) -> void:
+	for spec in [[9.0, 0.10, 0.74, 3.6, 0.10], [0.0, -0.32, 1.0, 5.0, 0.0]]:
+		var foot := o + Vector2(float(spec[0]) * s, 0)
+		var lean := float(spec[1])
+		var length := tall * float(spec[2])
+		var r := float(spec[3]) * s
+		var up := Vector2(sin(lean), -cos(lean))
+		var side := Vector2(-up.y, up.x) * r
+		var paper := PARCHMENT.darkened(float(spec[4]))
+		var end := foot + up * length
+		lab_quad(c, foot - side, foot, end, end - side, paper)
+		lab_quad(c, foot, foot + side, end + side, end, paper.darkened(0.12))
+		var cap := PackedVector2Array()
+		for i in 10:
+			var a := TAU * i / 10.0
+			cap.append(end + side * cos(a) + up * sin(a) * r * 0.45)
+		lab_fan(c, cap, paper.lightened(0.08))
+		lab_oval(c, end, Vector2(r * 0.35, r * 0.3), paper.darkened(0.3), 6)
+		lab_stroke(c, foot - side, end - side, 1.0, Color(0.45, 0.35, 0.2, 0.5))
+		if lean < 0.0:
+			var tie := foot + up * length * 0.62
+			lab_stroke(c, tie - side * 1.15, tie + side * 1.15, maxf(1.5, 2.2 * s), Color8(170, 30, 36))
+			lab_stroke(c, tie + side, tie + side + Vector2(2.0 * s, 7.0 * s), maxf(1.0, 1.2 * s), Color8(170, 30, 36))
 
+
+## A tall specimen jar of amber liquid, a coiled root in it, a glass lid.
+static func lab_back_jar(c: Object, o: Vector2, s: float, tall: float) -> void:
+	var half := 11.0 * s
+	var jar := lab_bottle(o, half, tall - 9.0 * s, half * 0.85, 6.0 * s)
+	c.draw_colored_polygon(jar, LAB_GLASS)
+	var level := o.y - (tall - 9.0 * s) * 0.72
+	lab_quad(c, Vector2(o.x - half + 1.2 * s, level), Vector2(o.x + half - 1.2 * s, level), Vector2(o.x + half - 1.2 * s, o.y - 1.5 * s),
+		Vector2(o.x - half + 1.2 * s, o.y - 1.5 * s), Color(0.70, 0.52, 0.20, 0.75))
+	lab_oval(c, Vector2(o.x, level), Vector2(half - 1.2 * s, 1.6 * s), Color(0.92, 0.76, 0.40, 0.85), 10)
+	var prev := o + Vector2(0, -4.0 * s)
+	for i in 14:
+		var f := (i + 1) / 14.0
+		var p := o + Vector2(sin(f * 9.0) * (2.0 + 5.0 * f) * s, -4.0 * s - f * (o.y - level - 8.0 * s))
+		lab_stroke(c, prev, p, maxf(1.0, 1.6 * s), Color8(88, 70, 40))
+		prev = p
+	for b in [[-5.0, 0.3], [4.0, 0.55], [-2.0, 0.8]]:
+		lab_oval(c, Vector2(o.x + float(b[0]) * s, lerpf(o.y, level, float(b[1]))), Vector2(1.1, 1.1) * s, Color(1, 1, 1, 0.55), 6)
+	lab_outline(c, jar, LAB_EDGE, maxf(1.0, 1.2 * s))
+	lab_stroke(c, Vector2(o.x - half + 3.0 * s, o.y - tall * 0.8), Vector2(o.x - half + 3.0 * s, o.y - 6.0 * s), maxf(1.0, 1.8 * s), Color(1, 1, 1, 0.45))
+	var lid := Vector2(o.x, o.y - tall + 3.0 * s)
+	lab_oval(c, lid, Vector2(half * 0.95, 2.6 * s), Color(0.84, 0.92, 0.98, 0.6), 12)
+	lab_oval(c, lid + Vector2(0, -2.6 * s), Vector2(2.2 * s, 2.2 * s), Color(0.84, 0.92, 0.98, 0.75), 8)
+
+
+## A fern behind a well: a terracotta urn (set on books, [param lift]
+## high), its fronds arching up and over the shoulders.
+static func lab_back_fern(c: Object, o: Vector2, s: float, tall: float, lift: float) -> void:
+	lab_book_stand(c, o, s, lift, [LAB_BINDINGS[2], LAB_BINDINGS[6]])
+	var u := o + Vector2(0, -lift)
+	var clay := LAB_CLAY.darkened(0.05)
+	lab_shadow(c, u + Vector2(0, 1), 12.0 * s, 2.2 * s)
+	var body := PackedVector2Array([u + Vector2(-7.0 * s, 0), u + Vector2(-11.0 * s, -8.0 * s), u + Vector2(-12.0 * s, -16.0 * s),
+		u + Vector2(-9.0 * s, -21.0 * s), u + Vector2(9.0 * s, -21.0 * s), u + Vector2(12.0 * s, -16.0 * s), u + Vector2(11.0 * s, -8.0 * s),
+		u + Vector2(7.0 * s, 0)])
+	lab_fan(c, body, clay)
+	lab_quad(c, u + Vector2(3.0 * s, -1.0 * s), u + Vector2(10.0 * s, -9.0 * s), u + Vector2(10.0 * s, -16.0 * s), u + Vector2(4.0 * s, -20.0 * s),
+		clay.darkened(0.2))
+	lab_quad(c, u + Vector2(-13.0 * s, -21.0 * s), u + Vector2(13.0 * s, -21.0 * s), u + Vector2(13.0 * s, -25.0 * s), u + Vector2(-13.0 * s, -25.0 * s),
+		clay.lightened(0.08))
+	lab_stroke(c, u + Vector2(-11.0 * s, -12.0 * s), u + Vector2(11.0 * s, -12.0 * s), maxf(1.0, 1.2 * s), clay.darkened(0.3))
+	var crown := u + Vector2(0, -24.0 * s)
+	var reach := maxf(12.0 * s, crown.y - (o.y - tall))
+	lab_fronds(c, crown, s * 1.4, reach / 0.86, 1.15, 11, 0.86, 0.6)
+
+
+## A tall green glass bottle with a long neck and its cork.
+static func lab_back_bottle(c: Object, o: Vector2, s: float, tall: float) -> void:
+	var bottle := lab_bottle(o, 10.0 * s, tall * 0.52, 3.2 * s, tall * 0.48 - 4.0 * s)
+	c.draw_colored_polygon(bottle, Color8(46, 96, 66, 225))
+	lab_outline(c, bottle, LAB_EDGE, maxf(1.0, 1.1 * s))
+	lab_stroke(c, o + Vector2(-6.0 * s, -tall * 0.48), o + Vector2(-6.0 * s, -6.0 * s), maxf(1.0, 1.6 * s), Color(1, 1, 1, 0.35))
+	lab_quad(c, Vector2(o.x - 3.6 * s, o.y - tall), Vector2(o.x + 3.6 * s, o.y - tall), Vector2(o.x + 3.6 * s, o.y - tall + 5.0 * s),
+		Vector2(o.x - 3.6 * s, o.y - tall + 5.0 * s), LAB_CORK)
 
 # ------------------------------------------------------------ the motion --
 
@@ -2100,16 +2643,21 @@ static func lab_glint(c: Object, o: Vector2, s: float, t: float) -> void:
 
 ## The potted herb's leaves on four stems from [param soil], swaying.
 static func lab_herb(c: Object, soil: Vector2, s: float, t: float) -> void:
-	for i in 4:
+	var tips: Array[Vector2] = []
+	var leans: Array[float] = []
+	for i in 4:   # the stems first, then the leaves: two batches, not eight
 		var lean := (i - 1.5) * 0.32 + sin(t * 1.3 + i * 1.1) * 0.07
 		var tall := (30.0 + (i % 2) * 8.0) * s
 		var tip := soil + Vector2(sin(lean), -cos(lean)) * tall
 		c.draw_line(soil, tip, LAB_LEAF_DARK, maxf(1.0, 1.4 * s), true)
+		tips.append(tip)
+		leans.append(lean)
+	for i in 4:
 		for j in 3:
-			var at := soil.lerp(tip, 0.40 + j * 0.25)
+			var at := soil.lerp(tips[i], 0.40 + j * 0.25)
 			var side := 1.0 if (i + j) % 2 == 0 else -1.0
-			lab_leaf(c, at, -PI * 0.5 + lean + side * 0.9, (8.0 - j) * s, 3.0 * s, LAB_LEAF if j % 2 == 0 else LAB_LEAF_DARK)
-		lab_leaf(c, tip, -PI * 0.5 + lean, 6.0 * s, 2.6 * s, LAB_LEAF)
+			lab_leaf(c, at, -PI * 0.5 + leans[i] + side * 0.9, (8.0 - j) * s, 3.0 * s, LAB_LEAF if j % 2 == 0 else LAB_LEAF_DARK)
+		lab_leaf(c, tips[i], -PI * 0.5 + leans[i], 6.0 * s, 2.6 * s, LAB_LEAF)
 
 
 ## A bundle of dried herbs hanging from a hook at [param hook], swaying a little.
@@ -2120,12 +2668,50 @@ static func lab_bundle(c: Object, hook: Vector2, s: float, t: float) -> void:
 	c.draw_arc(hook + Vector2(0, -1.0 * s), 2.5 * s, 0.0, PI, 8, LAB_IRON, maxf(1.0, 1.4 * s), true)
 	var tie := hook + down * 7.0 * s
 	c.draw_line(hook + Vector2(0, 1.5 * s), tie, Color8(170, 150, 110), 1.0, true)
-	for i in 9:
-		var spread := (i - 4) * 0.075
-		var dir := down.rotated(spread)
-		var length := (24.0 + (i % 3) * 5.0) * s
-		var end := tie + dir * length
+	var ends: Array[Vector2] = []
+	for i in 9:   # the stems first, then the leaves and the flowers: a few batches, not forty
+		var dir := down.rotated((i - 4) * 0.075)
+		var end := tie + dir * (24.0 + (i % 3) * 5.0) * s
 		c.draw_line(tie - dir * 4.0 * s, end, LAB_DRY.darkened(0.15 * (i % 2)), maxf(1.0, 1.2 * s), true)
-		for j in 2: lab_leaf(c, tie.lerp(end, 0.45 + j * 0.3), atan2(dir.y, dir.x) + (0.8 if (i + j) % 2 == 1 else -0.8), 5.0 * s, 1.8 * s, LAB_DRY)
-		if i % 2 == 0: c.draw_circle(end, 1.6 * s, Color8(150, 118, 176))
+		ends.append(end)
 	c.draw_line(tie - side * 4.0 * s, tie + side * 4.0 * s, Color8(170, 150, 110), maxf(1.0, 2.0 * s), true)
+	for i in 9:
+		var dir := (ends[i] - tie).normalized()
+		for j in 2: lab_leaf(c, tie.lerp(ends[i], 0.45 + j * 0.3), atan2(dir.y, dir.x) + (0.8 if (i + j) % 2 == 1 else -0.8), 5.0 * s, 1.8 * s, LAB_DRY)
+		if i % 2 == 0: lab_oval(c, ends[i], Vector2(1.6, 1.6) * s, Color8(150, 118, 176), 8)
+
+
+## A hanging strand's points, from where it hangs on the shelf's edge down
+## its length: its own lazy curve (set by where it hangs), swaying a little
+## at [param t] — the more, the lower; the first point never moves.
+static func lab_strand_points(b: Dictionary, t: float) -> PackedVector2Array:
+	var at: Vector2 = b["at"]
+	var length := float(b["length"])
+	var s := float(b["s"])
+	var curl := float(b.get("curl", 1.0))
+	var ph := float(b.get("phase", 0.0))
+	var n := clampi(int(length / (6.0 * s)) + 2, 3, 18)
+	var out := PackedVector2Array()
+	for i in n:
+		var f := float(i) / float(n - 1)
+		var lazy := curl * (sin(f * 3.0 + ph) * 2.6 + f * 3.0) * s * f
+		var sway := (sin(t * 0.9 + ph - f * 1.8) + 0.45 * sin(t * 1.7 + ph * 1.3 - f * 2.6)) * 2.4 * s * f * f
+		out.append(Vector2(at.x + lazy + sway, at.y + f * length))
+	return out
+
+
+## An ivy or pothos strand hanging over the shelf's edge, past the copper
+## pipe: its stem, a heart-shaped leaf at every joint, smaller toward its end.
+static func lab_strand(c: Object, b: Dictionary, t: float) -> void:
+	var pts := lab_strand_points(b, t)
+	var s := float(b["s"])
+	var ivy := String(b.get("leaf", "ivy")) == "ivy"
+	var stem := Color8(70, 96, 46) if ivy else Color8(104, 136, 62)
+	for i in pts.size() - 1: lab_stroke(c, pts[i], pts[i + 1], maxf(1.0, 1.1 * s), stem)
+	var tones := [LAB_LEAF_DARK, Color8(64, 112, 56)] if ivy else [Color8(118, 170, 74), Color8(140, 186, 90)]
+	for i in range(1, pts.size()):
+		var f := float(i) / float(pts.size() - 1)
+		var along := (pts[i] - pts[i - 1]).normalized()
+		var side := 1.0 if i % 2 == 0 else -1.0
+		var size := ((7.0 - 2.6 * f) if ivy else (8.0 - 2.4 * f)) * s
+		lab_heart(c, pts[i], atan2(along.y, along.x) + side * 1.0, size, tones[i % 2])
