@@ -24362,6 +24362,13 @@ On the owner's "Do one bug find and bug fix campaign and then commit and push": 
 - **Left to the owner**: dates by UTC day on the record page and in Past Games; the "New" seals mostly hidden in the booster's fan; whether the sideways fan may float over the opponent's half.
 - MPN privacy held: 204 `was` links in nine recorded duels, none through a hand or a library, every life change told once.
 
+## 2026-12-22 — The owner's answers: the day on your own clock, the seals seen whole (0.80.2)
+
+The bug campaign above left three questions; the owner: "1. Yes 2. Yes 3. Yes". Two of them here; the third, the sideways fan over the whole table, has its own entry.
+
+- **A duel's day is the day on the player's own clock.** A duel's time is kept in UTC (the record book's `at` and `since`, a recording's file name) and was shown as written, a day off for an evening's duel in the Americas. `LocalClock` (`game/local_clock.gd`) is the one place a kept time becomes a shown one: `DuelRecordBook.date_words` (a player's page, its tooltips, the record's "since") and `MpnPlayer.listed_name` (the Past Games list's day and hour). What is kept stays UTC; a text that is no whole UTC time (a bare day, another program's words, a thirty-first of February) is shown as written. The MPN move list's `Date` is the record's own and stays. The suite's clock is pinned to UTC (`tests/support/pin_calendar.gd`), so a test reads the same day on any desk.
+- **The "New" seals of an opened booster are seen whole.** The red wax seal sat on a card's top right corner, behind the next card of the fan: only the last one could be read. From three places shown at real size the owner picked "A: top edge, left": `InkBooster._wear_seal` stands it on the top edge, a quarter of the way in (`SEAL_IN`, `SEAL_OVER`), where no later card of the fan lies, in one row or two. The card lifted out large keeps its seal on the corner.
+
 ## THE CARD CENSUS (2026-12-15) — `--cards`: which cards the won games had
 
 The Lab said a deck won 54.5% and could not say with which cards. `--cards`

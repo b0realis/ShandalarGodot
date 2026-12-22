@@ -184,12 +184,16 @@ static func _plain(text: String, font_size: int) -> Label:
 	label.add_theme_color_override("font_color", UiChrome.INK)
 	return label
 
-## A recording's date and time, as its file is named for them
-## (`YYYYMMDDTHHMMSSZ-…`): "2026-12-16 19:52:11"; another file's name.
+## A recording's date and time: its file is named for them in UTC
+## (`YYYYMMDDTHHMMSSZ-…`), and they are shown on the player's own clock
+## ([LocalClock]; the owner, 2026-12-22), "2026-12-16 20:52:11" an hour
+## east — as written when the name is no time that exists; another file's
+## name.
 static func listed_name(path: String) -> String:
 	var filename := path.get_file()
 	if filename.length() >= 16 and filename[8] == "T" and filename[15] == "Z":
-		return "%s-%s-%s %s:%s:%s" % [filename.substr(0, 4), filename.substr(4, 2), filename.substr(6, 2), filename.substr(9, 2), filename.substr(11, 2), filename.substr(13, 2)]
+		var utc := "%s-%s-%sT%s:%s:%sZ" % [filename.substr(0, 4), filename.substr(4, 2), filename.substr(6, 2), filename.substr(9, 2), filename.substr(11, 2), filename.substr(13, 2)]
+		return LocalClock.local(utc).trim_suffix("Z").replace("T", " ")
 	return filename
 
 ## "2×", ".5×", ".25×".

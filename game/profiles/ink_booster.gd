@@ -226,6 +226,25 @@ func advance() -> void:
 			pass
 
 
+## WHERE A FAN CARD'S "NEW" SEAL STANDS (the owner, 2026-12-22): its
+## middle, as a part of the card's width from the left and in card units
+## over the top edge. It sat on the top right corner, behind the next card
+## of the fan — only the last card's could be read; the lead showed three
+## places at real size and the owner picked "A: top edge, left". No later
+## card of the fan reaches there, in one row or two. The card lifted out
+## large keeps its seal on the corner ([method _lift]): nothing covers it.
+const SEAL_IN := 0.27
+const SEAL_OVER := 18.0
+
+
+## Card [param i] of the fan wears the seal of a card new to the collection.
+func _wear_seal(i: int) -> void:
+	var seal := InkDrawing.NewSeal.new(30.0)
+	seal.name = "NewSeal_%d" % i
+	seal.position = Vector2(CardPreview.SIZE.x * SEAL_IN, -SEAL_OVER) - seal.size * 0.5
+	_cards[i].add_child(seal)
+
+
 ## The tearing at its end: the fan laid out face down.
 func finish_tear() -> void:
 	if stage != Stage.TEARING and stage != Stage.SEALED: return
@@ -239,11 +258,7 @@ func turn_next() -> void:
 	if stage != Stage.FAN or turned >= cards.size(): return
 	var i := turned
 	turned += 1
-	if is_new(i):
-		var seal := InkDrawing.NewSeal.new(30.0)
-		seal.name = "NewSeal_%d" % i
-		seal.position = Vector2(CardPreview.SIZE.x - 62.0, -30.0)
-		_cards[i].add_child(seal)
+	if is_new(i): _wear_seal(i)
 	if turned == cards.size():
 		_lift(i)
 	else:
@@ -262,11 +277,7 @@ func show_all() -> void:
 	while turned < cards.size():
 		var i := turned
 		turned += 1
-		if is_new(i):
-			var seal := InkDrawing.NewSeal.new(30.0)
-			seal.name = "NewSeal_%d" % i
-			seal.position = Vector2(CardPreview.SIZE.x - 62.0, -30.0)
-			_cards[i].add_child(seal)
+		if is_new(i): _wear_seal(i)
 	for i in _shown.size(): _shown[i] = 1.0
 	if _lifted != null:
 		remove_child(_lifted)

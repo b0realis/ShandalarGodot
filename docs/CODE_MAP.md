@@ -511,6 +511,13 @@ Version 0.70.11, Android version code 70011; `docs/releases/0.70.11.md`,
   `DuelScreen._drop_departed_mana_marks`. Tests:
   `tests/**/test_c1127k_lanmark_*.gd`.
 
+## The owner's answers of 2026-12-22 (0.80.2) — the day on your own clock, the seals seen whole
+
+After the bug campaign below, the owner's "1. Yes 2. Yes 3. Yes" to its three open questions; two of them here:
+
+- **The player's own clock**: `game/local_clock.gd` (`LocalClock`): `local(utc)` / `at(utc, bias_minutes)` move a whole UTC time (`is_utc`: `YYYY-MM-DDTHH:MM:SSZ` of a day and an hour that exist) onto the player's clock and give anything else back as written; `bias()` is the system's (`system_bias`) unless `fixed_bias` pins one (the suite pins UTC in `tests/support/pin_calendar.gd`). Used by `DuelRecordBook.date_words` (the day on the player's clock; `day_words` is the day as written) — a player's page and its tooltips (`ProfileRecordScreen.game_words`, `game_tooltip`), the record's "since" (`DuelRecordView`) — and by `MpnPlayer.listed_name` (the Past Games list). The files keep UTC. Tests: `tests/unit/test_c1222c_clock_local.gd`, `tests/ui/test_c1222c_clock_shown_days.gd`.
+- **The booster's seals**: `InkBooster._wear_seal` (`SEAL_IN`, `SEAL_OVER`): a fan card's "New" seal on its top edge at the left, clear of every later card; the lifted card's stays on its corner. Test: `tests/ui/test_c1222c_fseal_new_seals.gd`.
+
 ## The bug campaign of 2026-12-22 (0.80.2) — Arcane Ink's files and earning, the players' screens, the fan, the Deck Lab's first game, MPN 0.3
 
 Four hunt-and-fix agents over everything new since the campaign of 2026-12-18, 28 findings (2 S1, 9 S2, 17 S3):

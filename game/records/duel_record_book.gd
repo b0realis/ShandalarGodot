@@ -291,8 +291,16 @@ static func kind_words(id: String) -> String:
 	return id
 
 
-## "December 18, 2026" of an ISO date ("" for none).
+## "December 18, 2026" of an ISO date ("" for none): of a whole UTC time,
+## the day on the player's own clock ([LocalClock]; the owner, 2026-12-22 —
+## a book's times are kept in UTC and were dated by the UTC day); of
+## anything else, the day as written.
 static func date_words(iso: String) -> String:
+	return day_words(LocalClock.local(iso))
+
+
+## "December 18, 2026" of the day [param iso] begins with, as written.
+static func day_words(iso: String) -> String:
 	var parts := iso.left(10).split("-")
 	if parts.size() != 3 or not parts[1].is_valid_int() or int(parts[1]) < 1 or int(parts[1]) > 12:
 		return ""

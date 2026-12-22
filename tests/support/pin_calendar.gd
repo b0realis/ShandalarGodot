@@ -8,6 +8,12 @@ const NEUTRAL_DAY := {"month": 6, "day": 15}
 
 func run() -> void:
 	GameSkin.season_date = NEUTRAL_DAY.duplicate()
+	# THE SUITE'S CLOCK IS UTC, as CI's is: a duel's day and hour are shown
+	# on the player's own clock ([LocalClock]), and a test that reads them
+	# off a screen says the same on a desk east or west of Greenwich. A
+	# test about the clock sets [member LocalClock.fixed_bias] itself and
+	# puts this back.
+	LocalClock.fixed_bias = 0
 	# FRAME TIME IS REAL TIME in a test run (0.60.0): headless Godot
 	# smooths the frame delta, and after a stretch of slow frames — a
 	# loaded shard — fast frames count longer than they took, so a 0.4 s
