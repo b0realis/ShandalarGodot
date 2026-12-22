@@ -227,11 +227,20 @@ func _settle(_card: Control) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_RESIZED:
 		relayout()
-	elif what == NOTIFICATION_TRANSFORM_CHANGED and _free_at != null and not _following:
-		# A moved fan stays where it was put while its home row moves.
-		_following = true
-		relayout()
-		_following = false
+	elif what == NOTIFICATION_TRANSFORM_CHANGED:
+		_follow_home()     # the floor moved under the fan: back over its home row
+		if _free_at != null and not _following:
+			# A moved fan stays where it was put while its home row moves.
+			_following = true
+			relayout()
+			_following = false
+	elif what == NOTIFICATION_ENTER_TREE:
+		# On its floor again, or taken off it (the upright table): the home
+		# row is there only while the fan stands over it.
+		_sync_home()
+		_follow_home()
+	elif what == NOTIFICATION_VISIBILITY_CHANGED:
+		_sync_home()       # a hidden fan gives its row back, as it always did
 	elif what == NOTIFICATION_EXIT_TREE:
 		_pad_put_down()
 
@@ -326,7 +335,9 @@ var upright := false:
 			return
 		upright = value
 		_back = 0.0
+		_sync_home()
 		relayout()
+		_follow_home()
 
 ## How far the view stands back from rest (the newest card whole at the
 ## row's right end), in units; and the most it can.
@@ -691,12 +702,13 @@ func _end_press() -> void:
 # under its home row, which the table still lays out ([member _home_box]).
 # A GRIP at its top left ([member _grip], an internal child like the tabs —
 # on the left tab's head while the row slides) drags the whole fan anywhere
-# its table shows it: a press that travels past [constant SLIDE_SLOP] moves
-# it, kept on the canvas and inside whatever cuts the fan off ([method
-# _place_room]: upright the whole canvas; sideways your half of the table,
-# whose holder clips what lies outside it — campaign 2026-12-22, bduel-2: a
-# fan dropped over the opponent's half was gone, grip and all, in that duel
-# and every later one); let go, the place is remembered — apart sideways
+# on its table: a press that travels past [constant SLIDE_SLOP] moves it,
+# kept on the canvas and on the table ([method _place_room]: upright the
+# whole canvas; sideways the whole board, both halves and across the seam —
+# the owner, 2026-12-22, asked whether the sideways fan may float over the
+# opponent's half as it can upright: "Yes"; see "THE FAN OVER ITS TABLE") and
+# clear of what lies over the table and takes the mouse ([member keep_clear]:
+# the Situation Bar); let go, the place is remembered — apart sideways
 # ([constant POS_KEY]) and upright ([constant POS_KEY_UPRIGHT]), as the hand
 # windows remember theirs. A moved fan gives its home row back to the table
 # (its height goes to 0) and floats over the table, its back row lifted
@@ -799,7 +811,8 @@ func _load_place() -> void:
 		return
 	_place_key = key
 	var at: Variant = Settings.get_value(key, null)
-	_free_at = at if at is Vector2 else null
+	# A place that is no point (a hand-edited settings file) is no place: home.
+	_free_at = at if at is Vector2 and (at as Vector2).is_finite() else null
 
 
 ## The grip at the fan's top left: over the left end of its rows, where the
@@ -827,16 +840,14 @@ func _place_grip(n: int) -> void:
 	_home_box = box
 
 
-## WHERE A MOVED FAN MAY STAND (canvas units; campaign 2026-12-22, bduel-2):
-## on the canvas, and inside every control above it that cuts off what lies
-## outside it — a fan is drawn, and takes the mouse, only there. Upright the
-## table holds the fan itself and nothing cuts it off: the whole canvas, as
-## it was. Sideways the fan is a row of your half of the board, whose holder
-## clips ([method DuelScreen._board_half]): your half, and under the foot of
-## the Situation Bar, which lies over the top of that half and takes the
-## mouse over whatever is under it — as far down as the half's own rows keep
-## clear of it ([member SqueezeRow.top_inset], which the duel screen sets
-## from the bar's height), so the grip is never under the bar.
+## WHERE A MOVED FAN MAY STAND (canvas units; campaign 2026-12-22, bduel-2
+## and ffloat): on the canvas, on its table, and inside every control above
+## it that cuts off what lies outside it — a fan is drawn, and takes the
+## mouse, only there. Upright the table holds the fan itself and nothing cuts
+## it off: the whole canvas, as it was. Sideways the fan stands on a floor
+## laid over the board ([method stand_over]) and no half cuts it off: the
+## whole board, both halves, and never the sidebar or the Phase Bar beside
+## it, which it would lie over.
 func _place_room() -> Rect2:
 	var canvas := get_viewport_rect()
 	var room := canvas
@@ -848,34 +859,72 @@ func _place_room() -> Rect2:
 			room = room.intersection(above.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, above.size))
 			cut = true
 		node = node.get_parent()
+	if _floor != null and get_parent() == _floor:
+		var table := _floor.get_parent() as Control
+		if table != null:
+			room = room.intersection(table.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, table.size))
+			cut = true
 	if not cut:
 		return canvas
 	if not room.has_area():
 		return canvas      # nothing of it shows anywhere: the table is not laid out yet
-	var top := room.position.y
-	for beside in get_parent().get_children():
-		var row := beside as SqueezeRow
-		if row != null and row.top_inset > 0.0 and row.is_visible_in_tree():
-			top = maxf(top, row.get_global_transform_with_canvas().origin.y + row.top_inset)
-	top = minf(top, room.end.y)
-	return Rect2(room.position.x, top, room.size.x, room.end.y - top)
+	return room
+
+
+## What the fan keeps clear of now (canvas units), or an empty rect.
+func _kept_clear() -> Rect2:
+	if upright or not keep_clear.is_valid():
+		return Rect2()
+	var rect: Variant = keep_clear.call()
+	return rect if rect is Rect2 else Rect2()
+
+
+## WHERE THE FAN STANDS FOR A WISH (canvas units): the place nearest [param
+## wish] where the whole fan — rows, tabs and grip — is inside [param room]
+## and clear of what it keeps clear of ([member keep_clear], the Situation
+## Bar): under the bar the grip would not take the mouse, and a card drawn
+## over the bar's Done would pass the turn at a click meant for the card. Out
+## from under the bar the nearest of the four ways that keeps the whole fan
+## in the room — the way a pad's step is headed first ([member _heading]), so
+## a step carries the fan over the bar rather than back against it; with no
+## way that fits, under the bar's foot as far as the room goes, as it was.
+func _stand_in(room: Rect2, wish: Vector2) -> Vector2:
+	var box := _home_box.size
+	var far := Vector2(maxf(room.position.x, room.end.x - box.x), maxf(room.position.y, room.end.y - box.y))
+	var at := Vector2(clampf(wish.x, room.position.x, far.x), clampf(wish.y, room.position.y, far.y))
+	var bar := _kept_clear()
+	if not bar.has_area() or not Rect2(at, box).intersects(bar):
+		return at
+	var ways: Array[Vector2] = [Vector2(at.x, bar.end.y), Vector2(at.x, bar.position.y - box.y),
+		Vector2(bar.end.x, at.y), Vector2(bar.position.x - box.x, at.y)]
+	var best := Vector2(at.x, clampf(bar.end.y, room.position.y, far.y))
+	var best_far := INF
+	for way in ways:
+		if way.x < room.position.x - 0.01 or way.y < room.position.y - 0.01 \
+				or way.x > far.x + 0.01 or way.y > far.y + 0.01:
+			continue       # not the whole fan in the room that way
+		var away := way.distance_to(at)
+		if _heading != Vector2.ZERO and (way - at).dot(_heading) > 0.0:
+			away -= 1.0e6      # the way it is headed
+		if away < best_far:
+			best = way
+			best_far = away
+	return best
 
 
 ## Carry the fan to its place on the canvas, kept where its table shows it
-## ([method _place_room]), or leave it home; and give the home row back to
-## the table while it is away.
+## ([method _place_room], [method _stand_in]), or leave it home; and give
+## the home row back to the table while it is away.
 func _apply_place(cards: Array) -> void:
 	_shift = Vector2.ZERO
 	if _free_at is Vector2 and is_inside_tree():
-		var room := _place_room()
 		var origin := get_global_transform_with_canvas().origin
-		var want: Vector2 = _free_at
-		want.x = clampf(want.x, room.position.x, maxf(room.position.x, room.end.x - _home_box.size.x))
-		want.y = clampf(want.y, room.position.y, maxf(room.position.y, room.end.y - _home_box.size.y))
+		var want := _stand_in(_place_room(), _free_at)
 		_shift = want - (origin + _home_box.position)
 	var wanted := 0.0 if moved() else _content_h
 	if not is_equal_approx(custom_minimum_size.y, wanted):
 		custom_minimum_size.y = wanted   # re-entrant resize is idempotent
+	_sync_home()
 	if _shift == Vector2.ZERO:
 		return
 	for c in cards:
@@ -884,6 +933,151 @@ func _apply_place(cards: Array) -> void:
 		_ends.position += _shift
 	if _grip != null and _grip.visible:
 		_grip.position += _shift
+
+
+# ================================================= THE FAN OVER ITS TABLE ==
+#
+# The owner, 2026-12-22, asked "The sideways fan now stays on your own half
+# of the table, which fixes the vanishing bug. Should it be allowed to float
+# over the opponent's half as well, as it can upright?": "Yes" (campaign
+# 2026-12-22, ffloat). `[QoL]`.
+#
+# Sideways each half of the board cuts off what lies outside it, and the fan
+# was a row of your half's column: over the seam it was cut, and gone
+# (bduel-2). A control cannot be drawn outside a parent that clips, and one
+# that changes parent while its grip is held loses the press, so the fan no
+# longer lives in the half at all ([method stand_over]):
+#
+#  * its HOME ROW ([member _home], a bare row) stands in the column where the
+#    fan stood: as high as the fan asks ([member Control.custom_minimum_size]
+#    — its rows at home, nothing while it is away, so the table has the row
+#    back), shown while the fan is ([method _sync_home]);
+#  * the fan itself stands on a FLOOR ([member _floor]) that is the table's
+#    last piece and takes no room in it, exactly over its home row ([method
+#    _follow_home], whenever that row is laid out or moves): at home it is
+#    drawn, stacked and found by the mouse where it always was. Being the
+#    table's last piece it lies over the table's cards in both halves, and
+#    under everything built after the table: the windows, the Spell Chain,
+#    the Situation Bar, menus and dialogs, as before. ONE THING CAME BEFORE
+#    THE FAN'S ROW AND NOW COMES AFTER IT: the cards of your half that you
+#    moved by hand (its free layer, built after its rows). The fan's cards
+#    are drawn over such a card ([constant FRONT_Z]) and now take the mouse
+#    there too — until now the card underneath took the click meant for the
+#    hand card drawn over it; the fan's BARE ROW beside its cards, which
+#    draws nothing, still yields to a moved card lying on it ([method
+#    _has_point]), so a card parked at the foot of your half is clicked as
+#    ever;
+#  * moved, it may stand anywhere on the table ([method _place_room]) but
+#    under the Situation Bar ([member keep_clear], [method _stand_in]).
+#
+# The upright table takes the fan off its floor and holds it itself, as it
+# took it out of the column; the home row is hidden meanwhile, so that
+# column is laid out as it was with no fan in it.
+
+## The row that keeps the fan's home in its table's column, and the floor
+## the fan stands on over the table; null for a fan its own parent lays out.
+var _home: HomeRow = null
+var _floor: Control = null
+## WHAT A MOVED FAN KEEPS CLEAR OF: a callable that gives one rect in canvas
+## units (an empty one for nothing) — what lies over the table there and
+## takes the mouse over whatever is under it. The duel screen gives the
+## Situation Bar on its seat ([method DuelScreen._fan_keeps_clear]).
+var keep_clear := Callable()
+## The way a pad's step is headed while it is laid out ([method _stand_in]).
+var _heading := Vector2.ZERO
+
+
+## SEAT THE FAN OVER ITS TABLE: its home row in [param column] (the column
+## of rows of your half), the fan itself on a floor added to [param table]
+## (the board: a box of both halves, in which a floor with no height takes
+## no room). Once, as the duel screen is built.
+func stand_over(column: Node, table: Node) -> void:
+	if _home != null or get_parent() != null:
+		return
+	_home = HomeRow.new(self)
+	column.add_child(_home)
+	_floor = Control.new()
+	_floor.name = "FanFloor"
+	_floor.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	table.add_child(_floor)
+	_floor.add_child(self)
+
+
+## The fan's home row in its table's column, or null.
+func home_row() -> Control:
+	return _home
+
+
+## THE FAN'S BARE ROW YIELDS TO A CARD OF ITS HALF LYING ON IT. The row
+## beside the fan's cards is the fan's own (its menu, its wheel), but it
+## draws nothing: a card you moved by hand to the foot of your half shows
+## there, and it is the one a click there means — as it was while the fan
+## was a row of the half and the half's moved cards came after it.
+func _has_point(point: Vector2) -> bool:
+	if not Rect2(Vector2.ZERO, size).has_point(point):
+		return false
+	return not _over_home(get_global_transform() * point)
+
+
+## Whether something its half lays over the fan's home row takes the mouse
+## at [param at] (global): what comes after that row in the tree, inside the
+## half that cuts off its own contents.
+func _over_home(at: Vector2) -> bool:
+	if _home == null or get_parent() != _floor or not is_instance_valid(_home) or not _home.is_inside_tree():
+		return false
+	var node: Node = _home
+	while node.get_parent() != null:
+		var parent := node.get_parent()
+		for i in range(node.get_index() + 1, parent.get_child_count()):
+			if _takes_mouse(parent.get_child(i), at):
+				return true
+		if parent is Control and (parent as Control).clip_contents:
+			break
+		node = parent
+	return false
+
+
+static func _takes_mouse(node: Node, at: Vector2) -> bool:
+	var item := node as CanvasItem
+	if item == null or not item.visible:
+		return false
+	for child in node.get_children():
+		if _takes_mouse(child, at):
+			return true
+	var control := node as Control
+	return control != null and control.mouse_filter != Control.MOUSE_FILTER_IGNORE \
+		and Rect2(Vector2.ZERO, control.size).has_point(control.get_global_transform().affine_inverse() * at)
+
+
+## What the fan keeps clear of changed (the Situation Bar's sentence grew):
+## a moved fan takes its stand again. Never written back.
+func stand_again() -> void:
+	if moved() and is_inside_tree():
+		relayout()
+
+
+## The home row is there while the fan stands over it — on its floor, shown,
+## not upright — and as high as the fan asks.
+func _sync_home() -> void:
+	if _home == null or not is_instance_valid(_home):
+		return
+	var there := visible and not upright and get_parent() == _floor
+	if _home.visible != there:
+		_home.visible = there
+	if not is_equal_approx(_home.custom_minimum_size.y, custom_minimum_size.y):
+		_home.custom_minimum_size.y = custom_minimum_size.y
+
+
+## Stand exactly over the home row: the rect its column gave it.
+func _follow_home() -> void:
+	if _home == null or _floor == null or get_parent() != _floor or not is_inside_tree() \
+			or not is_instance_valid(_home) or not _home.is_inside_tree():
+		return
+	var at := (_floor.get_global_transform().affine_inverse() * _home.get_global_transform()).origin
+	if position != at:
+		position = at
+	if size != _home.size:
+		size = _home.size
 
 
 ## The grip's press, drag and double-click. True: taken.
@@ -1382,7 +1576,9 @@ func _pad_carry_input(event: InputEvent) -> void:
 ## and the pad's pointer back on the grip.
 func _pad_step(dir: Vector2) -> void:
 	_free_at = content_rect().position + dir * PAD_STEP
+	_heading = dir       # over what it keeps clear of, not back against it
 	relayout()
+	_heading = Vector2.ZERO
 	_free_at = content_rect().position
 	_pad_carry_moved = true
 	_pad_grab = Vector2.ZERO
@@ -1401,6 +1597,32 @@ func _pad_follow(pos: Vector2) -> void:
 	relayout()
 	_free_at = content_rect().position
 	_pad_carry_moved = true
+
+
+## THE FAN'S HOME ROW — the row of its table's column the fan stands over
+## ("THE FAN OVER ITS TABLE"): it holds the home's height and width there
+## and tells the fan whenever its column lays it out or it moves.
+class HomeRow:
+	extends Control
+
+	var fan: FanHand = null
+
+	func _init(owner_fan: FanHand) -> void:
+		fan = owner_fan
+		name = "FanHome"
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		custom_minimum_size = owner_fan.custom_minimum_size
+		set_notify_transform(true)
+		item_rect_changed.connect(_tell)
+
+	func _notification(what: int) -> void:
+		if what == NOTIFICATION_TRANSFORM_CHANGED or what == NOTIFICATION_ENTER_TREE \
+				or what == NOTIFICATION_VISIBILITY_CHANGED:
+			_tell()
+
+	func _tell() -> void:
+		if fan != null and is_instance_valid(fan):
+			fan._follow_home()
 
 
 ## THE TABS AND THE BAR — an internal child of the fan, drawn over its

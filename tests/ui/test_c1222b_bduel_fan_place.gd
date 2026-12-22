@@ -3,13 +3,18 @@ extends GutTest
 ## and bduel-4).
 ##
 ## Sideways each half of the board cuts off what lies outside it, and the
-## fan is a row of your half: dragged above the middle of the table it was
+## fan was a row of your half: dragged above the middle of the table it was
 ## cut at the seam and then gone — no cards, no grip to drag it back or to
 ## double-click — and the place was remembered, so every later sideways duel
-## opened with no hand. A moved fan is now kept inside what its table shows
-## of it: sideways your half of the table, under the Situation Bar's foot
-## (the bar takes the mouse over whatever lies under it); upright the whole
-## canvas, as it was. A place remembered outside it comes back into view.
+## opened with no hand. A moved fan is kept where its table shows it and its
+## grip takes the mouse: sideways the board — your half at first, and since
+## the owner's ruling of the same day (campaign 2026-12-22, ffloat: the fan
+## stands on a floor over the board, `tests/ui/test_c1222c_ffloat_fan_
+## anywhere.gd`) both halves, clear of the Situation Bar, which takes the
+## mouse over whatever lies under it; upright the whole canvas, as it was. A
+## place remembered outside it comes back into view. The tests below pinned
+## "your half" until that ruling; they now pin the two guarantees over the
+## whole board.
 ##
 ## And the grip's hold ends with the grip: held while your last card left
 ## your hand, the fan stayed "held" with no release to come, its place was
@@ -59,16 +64,20 @@ func _canvas() -> Rect2:
 	return Rect2(Vector2.ZERO, get_viewport().get_visible_rect().size)
 
 
-## What the table draws of the fan: the nearest thing above it that cuts
-## off its contents, or the canvas.
+## What the table draws of the fan: whatever above it cuts off its contents
+## (nothing does), and sideways the board — both halves, never the sidebar or
+## the Phase Bar beside it; upright the canvas.
 func _shown(fan: FanHand) -> Rect2:
+	var shown := _canvas()
 	var node := fan.get_parent()
 	while node != null:
 		var c := node as Control
 		if c != null and c.clip_contents:
-			return Fixture.drawn(c)
+			shown = shown.intersection(Fixture.drawn(c))
 		node = node.get_parent()
-	return _canvas()
+	if not fan.upright:
+		shown = shown.intersection(fx.screen._board_area())
+	return shown
 
 
 func _button(at: Vector2, down: bool) -> void:
@@ -110,6 +119,8 @@ func _check_in_reach(fan: FanHand, label: String) -> void:
 	var box := fan.content_rect()
 	assert_true(shown.grow(0.5).encloses(box), "%s: the fan %s inside what its table shows %s" % [label, box, shown])
 	assert_true(fx.reachable(fan.grip()), label + ": the grip takes the mouse")
+	var bar := Fixture.drawn(fx.screen._situation_bar)
+	assert_false(not fan.upright and box.intersects(bar), "%s: the fan %s is not under the Situation Bar %s" % [label, box, bar])
 	var cards := 0
 	var reached := 0
 	for c in fan.get_children():
@@ -130,19 +141,19 @@ func _check_in_reach(fan: FanHand, label: String) -> void:
 	assert_eq(reached, cards, label + ": every card shown takes the mouse")
 
 
-# -------------------------------------------- sideways: your half (bduel-2) --
+# ------------------------------------------- sideways: the board (bduel-2) --
 
 func test_sideways_a_fan_dragged_over_the_middle_of_the_table_stays_in_reach() -> void:
 	fx.switch(false)
 	await fx.turn(Fixture.SIDEWAYS)
 	var fan := await _open(7)
-	assert_ne(_shown(fan), _canvas(), "control: sideways the fan's half cuts off what lies outside it")
+	assert_ne(_shown(fan), _canvas(), "control: sideways the board is not the whole canvas")
 	await _check_in_reach(fan, "at home")
 	var home := fan.content_rect()
 	# Far up, over the opponent's half.
 	await _drag_grip(fan, Vector2(0.0, -500.0))
 	assert_true(fan.moved(), "moved")
-	assert_lt(fan.content_rect().position.y, home.position.y - 100.0, "up, as far as your half goes")
+	assert_lt(fan.content_rect().position.y, home.position.y - 100.0, "up, over the opponent's half")
 	await _check_in_reach(fan, "dragged over the opponent's half")
 	var kept: Variant = Settings.get_value(FanHand.POS_KEY, null)
 	assert_true(kept is Vector2, "the place remembered")
@@ -162,11 +173,12 @@ func test_sideways_a_fan_dragged_over_the_middle_of_the_table_stays_in_reach() -
 		"a tap on its first card plays it")
 
 
-func test_sideways_a_place_remembered_outside_your_half_comes_back_into_view() -> void:
+func test_sideways_a_place_remembered_anywhere_comes_back_into_view() -> void:
 	fx.switch(false)
 	await fx.turn(Fixture.SIDEWAYS)
 	# Where an earlier version let the fan be dropped: over the opponent's
-	# lands, and over the sidebar.
+	# lands (a place of the board now), over the sidebar, and where the
+	# Situation Bar lies.
 	for lost in [Vector2(520.0, 150.0), Vector2(20.0, 20.0), Vector2(400.0, 330.0)]:
 		Settings.set_value(FanHand.POS_KEY, lost)
 		var fan := await _open(7)

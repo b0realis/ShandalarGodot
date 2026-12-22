@@ -15836,10 +15836,15 @@ func _place_card(pid: int, inst: CardInstance, at_global: Vector2) -> void:
 #     106px card; it cannot hide one, and shrinking both halves by a
 #     whole card to clear a bar the cards read fine under would cost the
 #     board its two best rows.
-#   * The FAN hand is a row INSIDE the half, and the free layer is added
-#     after the rows, so a card dropped over it is drawn on top of it and
-#     stays visible. (What it covers is the player's own hand, which one
-#     more drag — or `Arrange my cards` — undoes.)
+#   * The FAN hand stands on a floor over the whole board (campaign
+#     2026-12-22, ffloat: [method FanHand.stand_over]), over its home row at
+#     the foot of your half or wherever its grip was let go. Its cards are
+#     drawn over a card dropped under them ([constant FanHand.FRONT_Z]) and
+#     take the mouse there; what shows of the dropped card beside them is
+#     the card's, and one more drag of the fan — or `Arrange my cards` —
+#     uncovers the rest. (While the fan was a row INSIDE the half the free
+#     layer came after it in the tree: the dropped card was drawn under the
+#     fan's cards all the same, and took the clicks meant for them.)
 
 
 ## The rectangle a placed card must lie WHOLLY inside, in [param pid]'s
@@ -17022,8 +17027,16 @@ func _build_ui() -> void:
 		# [method _seat_hand_windows].)
 		_hand_rows.append(stack)
 	else:
+		# THE FAN STANDS OVER THE WHOLE BOARD (campaign 2026-12-22, ffloat; the
+		# owner: it may float over the opponent's half as it can upright). Its
+		# home is still the last row of your half's column — a bare row there
+		# keeps its height and width — and the fan itself stands on a floor
+		# that is the board's last piece, exactly over that row: no half cuts
+		# it off, so dragged by its grip it goes anywhere on the board
+		# ([method FanHand.stand_over]), clear of the Situation Bar.
 		var my_hand := FanHand.new()
-		bottom_rows.add_child(my_hand)
+		my_hand.stand_over(bottom_rows, board)
+		my_hand.keep_clear = _fan_keeps_clear
 		_hand_rows.append(my_hand)
 	_arm_rows_beside_hands()   # the rows beside the hand windows, decided as the duel opens
 	# Nothing re-lists a hand window while the computer thinks (the bug
@@ -17413,6 +17426,7 @@ func _build_ui() -> void:
 	# every dialog opened from here on as it arrives.
 	child_entered_tree.connect(_on_child_entered_for_scale)
 	_situation_bar.resized.connect(_pivot_situation_bar)
+	_situation_bar.resized.connect(_fan_stands_again)   # a moved fan keeps clear of the bar
 	_apply_ui_scale()
 
 	# (The body face — our Spectral for every player since 2026-10-15,
@@ -17615,6 +17629,40 @@ func _keep_lands_under_the_bar() -> void:
 		var foot := _situation_bar.global_position.y + _bar_line_height() * s
 		inset = maxf(roundf(foot + 2.0 - row.global_position.y), 0.0)
 	row.top_inset = inset
+	_fan_stands_again()   # the bar's foot is where a moved fan may begin under it
+
+
+## WHAT A MOVED FAN KEEPS CLEAR OF (campaign 2026-12-22, ffloat): the
+## Situation Bar, in canvas units. The fan may stand anywhere on the board,
+## but the bar is built after the board and takes the mouse over whatever is
+## under it: a grip under it could not be taken again, and a click on a card
+## drawn over its Done would pass. So the whole fan stays clear of the bar
+## ([method FanHand._stand_in]) — the bar ON ITS SEAT ([constant BAR_SEAT];
+## it leaves it only to stand over a pile opened for a target, when the pile
+## covers the table anyway), as wide as its sentence makes it now, from its
+## top edge down to the foot the land row keeps clear of ([method
+## _keep_lands_under_the_bar]: one line of words; a longer sentence lies
+## over the fan's top as it did while the fan stayed on your half). Upright
+## the bar is at the screen's foot and the fan goes anywhere, as it did.
+func _fan_keeps_clear() -> Rect2:
+	if _situation_bar == null or upright_on() or size.y <= 0.0:
+		return Rect2()
+	var to_canvas := get_global_transform_with_canvas()
+	var at := to_canvas * Vector2(BAR_SEAT.x, size.y * _situation_bar.anchor_top + BAR_SEAT.y)
+	var s := _situation_bar.scale
+	var wide := maxf(_situation_bar.size.x, _situation_bar.get_combined_minimum_size().x) * s.x
+	var foot := at.y + _bar_line_height() * s.y + 2.0
+	var lands := _field_rows[0].get(Row.LANDS) as SqueezeRow if _field_rows.has(0) else null
+	if lands != null and lands.top_inset > 0.0 and lands.is_visible_in_tree():
+		foot = lands.get_global_transform_with_canvas().origin.y + lands.top_inset
+	return Rect2(at, Vector2(wide, maxf(foot - at.y, 0.0)))
+
+
+## The bar changed (a longer sentence, another scale): a moved fan takes its
+## stand again, clear of it. Drawn, never written to its remembered place.
+func _fan_stands_again() -> void:
+	if _hand_rows.size() > 1 and _hand_rows[1] is FanHand:
+		(_hand_rows[1] as FanHand).stand_again()
 
 
 ## The duel has opened and the table has been laid out: measure once
