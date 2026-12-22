@@ -107,20 +107,24 @@ func _ready() -> void:
 	var title_font := GameSkin.font("font_title")
 	if title_font != null: heading.add_theme_font_override("font", title_font)
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	heading.name = "Heading"
+	# The players' look (flook): the heading on the quest scroll.
+	ProfileLook.heading(heading)
 	column.add_child(heading)
 	var about := _words(ABOUT, 15)
 	column.add_child(about)
 	_wrapping.append(about)
 	if PlayerProfiles.damaged():
-		var damaged := _words(DAMAGED, 14, UiChrome.ACCENT)
+		var damaged := _words(DAMAGED, 14, ProfileLook.accent())
 		column.add_child(damaged)
 		_wrapping.append(damaged)
 	var record_note := DuelRecordBook.notice()
 	if record_note != "":
-		var note := _words(record_note, 14, UiChrome.ACCENT)
+		var note := _words(record_note, 14, ProfileLook.accent())
 		note.name = "RecordNote"
 		column.add_child(note)
 		_wrapping.append(note)
+	column.add_child(ProfileLook.rule())
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.custom_minimum_size = Vector2(WIDTH - 40.0, 0)
@@ -152,7 +156,7 @@ func _ready() -> void:
 	actions.add_child(_collection)
 	_done = _action("Done", "Done", close)
 	actions.add_child(_done)
-	var panel := UiChrome.panel_around(column, 18.0)
+	var panel := ProfileLook.panel_around(column, 18.0)
 	panel.custom_minimum_size.x = WIDTH
 	panel.set_anchors_preset(Control.PRESET_CENTER)
 	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -294,6 +298,7 @@ func _row(id: String, emblem: String, words: String, note: String, mark := "") -
 	row.button_pressed = id == chosen
 	UiChrome.gold_when_chosen(row)
 	row.set_meta(&"player_id", id)
+	ProfileLook.dress_row(row)
 	row.toggled.connect(func(on: bool) -> void:
 		if on: choose(id))
 	var line := HBoxContainer.new()
@@ -303,7 +308,9 @@ func _row(id: String, emblem: String, words: String, note: String, mark := "") -
 	line.offset_left = 12
 	line.offset_right = -14
 	row.add_child(line)
-	line.add_child(ProfileEmblem.make(emblem, 24.0, mark))
+	var badge := ProfileEmblem.make(emblem, 24.0, mark)
+	badge.figure = ProfileLook.figure_ink()
+	line.add_child(badge)
 	var name_label := _words(words, 18)
 	name_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -399,9 +406,11 @@ static func popup_width(host: Control) -> float:
 	return minf(POPUP_WIDTH, host.get_viewport_rect().size.x - 2.0 * UPRIGHT_MARGIN)
 
 
-## [param veil], a [UiChrome] popup over [param host], with finger buttons
-## upright; sideways as it was made.
+## [param veil], a [UiChrome] popup over [param host], in the players' look
+## ([method ProfileLook.dress_popup]), with finger buttons upright;
+## sideways as it was made.
 static func fit_popup(veil: Control, host: Control) -> Control:
+	ProfileLook.dress_popup(veil)
 	if veil == null or not host.is_inside_tree() or not UprightMode.is_upright_canvas(host.get_window()): return veil
 	for button in veil.find_children("*", "Button", true, false):
 		(button as Control).custom_minimum_size.y = maxf((button as Control).custom_minimum_size.y, UPRIGHT_ROW)
@@ -500,25 +509,28 @@ func _name_question(title: String, text: String, emblem: String, verb: String, a
 	var title_font := GameSkin.font("font_title")
 	if title_font != null: heading.add_theme_font_override("font", title_font)
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	heading.name = "Heading"
+	ProfileLook.heading(heading, minf(280.0, wide - 60.0))
 	column.add_child(heading)
-	column.add_child(_words("Name:", 15, UiChrome.INK, lines))
+	column.add_child(_words("Name:", 15, ProfileLook.ink(), lines))
 	var field := LineEdit.new()
 	field.name = "NameField"
 	field.text = text
 	field.max_length = PlayerProfiles.NAME_MAX
 	field.placeholder_text = "Your name"
 	field.custom_minimum_size = Vector2(minf(360.0, wide - 60.0), tall)
+	ProfileLook.dress_field(field)
 	column.add_child(field)
-	column.add_child(_words("Emblem:", 15, UiChrome.INK, lines))
+	column.add_child(_words("Emblem:", 15, ProfileLook.ink(), lines))
 	var color := emblem if emblem in PlayerProfiles.EMBLEMS else "W"
 	var at := [EmblemArt.position_of(mark), color]
 	# The glyph, its name and its place, shown again on every turn and color.
 	var glyph := ProfileEmblem.make(color, GLYPH_SIDE, EmblemArt.mark_at(int(at[0])))
 	glyph.name = "GlyphEmblem"
-	var glyph_name := _words("", 15, UiChrome.INK, lines)
+	var glyph_name := _words("", 15, ProfileLook.ink(), lines)
 	glyph_name.name = "GlyphName"
 	glyph_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var glyph_place := _words("", 13, UiChrome.INK, lines)
+	var glyph_place := _words("", 13, ProfileLook.quiet(), lines)
 	glyph_place.name = "GlyphCount"
 	glyph_place.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	glyph_place.custom_minimum_size.y = 18.0
@@ -543,6 +555,7 @@ func _name_question(title: String, text: String, emblem: String, verb: String, a
 		pick.button_pressed = letter == color
 		pick.tooltip_text = String(PlayerProfiles.EMBLEM_WORDS[letter]).capitalize()
 		UiChrome.gold_when_chosen(pick)
+		ProfileLook.dress_row(pick)
 		var symbol := ProfileEmblem.make(letter, 26.0)
 		symbol.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		pick.add_child(symbol)
@@ -561,12 +574,14 @@ func _name_question(title: String, text: String, emblem: String, verb: String, a
 	var less := UiChrome.menu_button("‹", Vector2(arrow, box), ARROW_LETTERS)
 	less.add_theme_font_size_override("font_size", ARROW_LETTERS)
 	less.name = "GlyphLess"
+	ProfileLook.dress_button(less)
 	less.tooltip_text = "Previous glyph"
 	less.focus_mode = Control.FOCUS_NONE
 	less.pressed.connect(func() -> void: turn_glyph.call(-1))
 	browse.add_child(less)
 	var view := UiChrome.menu_button("", Vector2(box, box), 15)
 	view.name = "GlyphView"
+	ProfileLook.dress_row(view)
 	view.tooltip_text = "Left and Right choose the glyph."
 	glyph.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	view.add_child(glyph)
@@ -585,6 +600,7 @@ func _name_question(title: String, text: String, emblem: String, verb: String, a
 	var more := UiChrome.menu_button("›", Vector2(arrow, box), ARROW_LETTERS)
 	more.add_theme_font_size_override("font_size", ARROW_LETTERS)
 	more.name = "GlyphMore"
+	ProfileLook.dress_button(more)
 	more.tooltip_text = "Next glyph"
 	more.focus_mode = Control.FOCUS_NONE
 	more.pressed.connect(func() -> void: turn_glyph.call(1))
@@ -593,7 +609,7 @@ func _name_question(title: String, text: String, emblem: String, verb: String, a
 	column.add_child(glyph_name)
 	column.add_child(glyph_place)
 	refresh_glyph.call()
-	var why := _words("", 14, UiChrome.ACCENT, lines)
+	var why := _words("", 14, ProfileLook.accent(), lines)
 	why.name = "Why"
 	column.add_child(why)
 	var row := HBoxContainer.new()
@@ -604,17 +620,17 @@ func _name_question(title: String, text: String, emblem: String, verb: String, a
 		var refusal: String = act.call(field.text, String(at[1]), EmblemArt.mark_at(int(at[0])))
 		if refusal == "": veil.queue_free()
 		else: why.text = refusal
-	var cancel := UiChrome.menu_button("Cancel", Vector2(140, maxf(38.0, tall)))
+	var cancel := ProfileLook.button("Cancel", Vector2(140, maxf(38.0, tall)), 22)
 	cancel.name = "Cancel"
 	cancel.pressed.connect(veil.queue_free)
 	row.add_child(cancel)
-	var confirm := UiChrome.menu_button(verb, Vector2(140, maxf(38.0, tall)))
+	var confirm := ProfileLook.button(verb, Vector2(140, maxf(38.0, tall)), 22)
 	confirm.name = "Confirm"
 	confirm.pressed.connect(go)
 	row.add_child(confirm)
 	field.text_submitted.connect(func(_value: String) -> void: go.call())
 	field.text_changed.connect(func(_value: String) -> void: why.text = "")
-	var panel := UiChrome.panel_around(column, 18.0)
+	var panel := ProfileLook.panel_around(column, 18.0)
 	panel.custom_minimum_size.x = wide
 	panel.set_anchors_preset(Control.PRESET_CENTER)
 	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -651,18 +667,19 @@ func _name_question(title: String, text: String, emblem: String, verb: String, a
 
 
 func _action(words: String, button_name: String, act: Callable) -> Button:
-	var button := UiChrome.menu_button(words, Vector2(0, ACTION_HEIGHT), 17)
+	var button := ProfileLook.button(words, Vector2(0, ACTION_HEIGHT), 17, button_name == "Done")
 	button.name = button_name
 	button.pressed.connect(func() -> void: act.call())
 	return button
 
 
-## Plain lettering in the panel's ink: no seat behind it (no doubled text).
-static func _words(text: String, font_size: int, color := UiChrome.INK, width := WIDTH - 40.0) -> Label:
+## Plain lettering in the panel's ink: no seat behind it (no doubled text);
+## [param color] clear: the players' look's ink ([method ProfileLook.ink]).
+static func _words(text: String, font_size: int, color := Color(0, 0, 0, 0), width := WIDTH - 40.0) -> Label:
 	var label := Label.new()
 	label.text = text
 	label.add_theme_font_size_override("font_size", font_size)
-	label.add_theme_color_override("font_color", color)
+	label.add_theme_color_override("font_color", color if color.a > 0.0 else ProfileLook.ink())
 	var font := GameSkin.font("font_body")
 	if font != null: label.add_theme_font_override("font", font)
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

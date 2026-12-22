@@ -97,13 +97,17 @@ func _ready() -> void:
 	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(veil)
+	# The players' look (flook): its dark, its frame, its plates.
+	ProfileLook.dress_stage(self)
 	_heading_plate = InkDrawing.Plate.new("HeadingPlate")
+	ProfileLook.dress_plate(_heading_plate, true)
 	add_child(_heading_plate)
-	_heading = InkDrawing.words(HEADING, 30, InkDrawing.STAGE_INK, true)
+	_heading = InkDrawing.words(HEADING, 30, ProfileLook.heading_ink(), true)
 	_heading.name = "Heading"
 	_heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_heading.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	_heading.offset_top = 14
+	ProfileLook.stage_heading(_heading)
 	add_child(_heading)
 	for i in cards.size():
 		var card := InkDrawing.CardTurn.new(card_name(i))
@@ -122,11 +126,12 @@ func _ready() -> void:
 		add_child(sparks)
 		_sparks.append(sparks)
 	_lines_plate = InkDrawing.Plate.new("LinesPlate")
+	ProfileLook.dress_plate(_lines_plate)
 	add_child(_lines_plate)
-	_mix_line = _line("MixLine", mix_words(mix), 18, InkDrawing.STAGE_INK.darkened(0.15))
-	_hint = _line("Hint", OPEN_HINT, 20, InkDrawing.STAGE_INK)
-	_counter = _line("Counter", "", 20, InkDrawing.STAGE_INK)
-	_summary = _line("Summary", "", 19, InkDrawing.STAGE_INK)
+	_mix_line = _line("MixLine", mix_words(mix), 18, ProfileLook.stage_quiet())
+	_hint = _line("Hint", OPEN_HINT, 20, ProfileLook.stage_ink())
+	_counter = _line("Counter", "", 20, ProfileLook.stage_ink())
+	_summary = _line("Summary", "", 19, ProfileLook.stage_ink())
 	_show_all = _button("ShowAll", SHOW_ALL, show_all)
 	_turn_all = _button("TurnAll", TURN_ALL, turn_all)
 	_done = _button("Done", DONE, close)
@@ -152,7 +157,7 @@ func _line(line_name: String, text: String, size_px: int, color: Color) -> Label
 
 
 func _button(button_name: String, text: String, act: Callable) -> Button:
-	var button := UiChrome.menu_button(text, Vector2(180, FINGER), 19)
+	var button := ProfileLook.button(text, Vector2(180, FINGER), 19, button_name == "Done")
 	button.name = button_name
 	# The mouse and the finger only while it plays: Space and A turn cards.
 	button.focus_mode = Control.FOCUS_NONE
@@ -299,13 +304,14 @@ func _lift(i: int) -> void:
 		seal.position = Vector2(CardPreview.SIZE.x - 62.0, -8.0)
 		_lift_card.add_child(seal)
 	_caption_plate = InkDrawing.Plate.new("CaptionPlate")
+	ProfileLook.dress_plate(_caption_plate)
 	_lifted.add_child(_caption_plate)
-	var title := InkDrawing.words(card_name(i), 30, InkDrawing.STAGE_INK, true)
+	var title := InkDrawing.words(card_name(i), 30, ProfileLook.stage_ink(), true)
 	title.name = "LiftedName"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_lifted.add_child(title)
 	var word := String(InkDrawing.RARITY_WORDS[rarity_of(i)])
-	var line := InkDrawing.words(InkReveal.NEW_WORDS % word if is_new(i) else word, 19, InkDrawing.RARITY_INK[rarity_of(i)])
+	var line := InkDrawing.words(InkReveal.NEW_WORDS % word if is_new(i) else word, 19, ProfileLook.rarity_ink(rarity_of(i)))
 	line.name = "LiftedRarity"
 	line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_lifted.add_child(line)

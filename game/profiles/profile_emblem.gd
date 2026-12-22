@@ -28,6 +28,9 @@ var side := 22.0:
 const COLORS := {"W": Mtg.ManaColor.W, "U": Mtg.ManaColor.U, "B": Mtg.ManaColor.B,
 	"R": Mtg.ManaColor.R, "G": Mtg.ManaColor.G}
 const FIGURE := Color8(70, 60, 56)
+## The guest's figure's ink here: [constant FIGURE], or the players' look's
+## light ink on its dark field ([method ProfileLook.figure_ink]).
+var figure := FIGURE
 
 
 static func make(emblem: String, width := 22.0, glyph := "") -> ProfileEmblem:
@@ -101,12 +104,12 @@ func _draw() -> void:
 ## The guest: a head over shoulders, in plain ink.
 func _figure(box: Rect2) -> void:
 	var centre := box.get_center()
-	draw_circle(centre + Vector2(0, -side * 0.16), side * 0.2, FIGURE)
+	draw_circle(centre + Vector2(0, -side * 0.16), side * 0.2, figure)
 	var shoulders := PackedVector2Array()
 	for i in 13:
 		var angle := PI + PI * i / 12.0
 		shoulders.append(centre + Vector2(cos(angle) * side * 0.36, side * 0.44 + sin(angle) * side * 0.34))
-	draw_colored_polygon(shoulders, FIGURE)
+	draw_colored_polygon(shoulders, figure)
 
 
 ## The emblem as a picture [param pixels] wide, for a menu's row: the glyph

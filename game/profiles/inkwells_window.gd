@@ -183,23 +183,18 @@ func _build() -> void:
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", SEPARATION)
 	var player := PlayerProfiles.by_id(player_id)
-	var heading := InkDrawing.words(TITLE % String(player.get("name", "")), 26, UiChrome.INK, true)
+	var heading := InkDrawing.words(TITLE % String(player.get("name", "")), 26, ProfileLook.ink(), true)
 	heading.name = "Heading"
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ProfileLook.heading(heading)
 	column.add_child(heading)
-	column.add_child(_para("About", ABOUT % [ArcaneInk.SINGLE_COST, ArcaneInk.BOOSTER_COST], 15, UiChrome.INK))
-	_note = _para("InkNote", "", 14, UiChrome.ACCENT)
+	column.add_child(_para("About", ABOUT % [ArcaneInk.SINGLE_COST, ArcaneInk.BOOSTER_COST], 15, ProfileLook.ink()))
+	_note = _para("InkNote", "", 14, ProfileLook.accent())
 	column.add_child(_note)
 	var gift_box := PanelContainer.new()
 	gift_box.name = "GiftBox"
-	var paper := StyleBoxFlat.new()
-	paper.bg_color = Color8(238, 226, 196, 235)
-	paper.border_color = Color8(150, 120, 70)
-	paper.set_border_width_all(1)
-	paper.set_corner_radius_all(4)
-	paper.set_content_margin_all(8)
-	gift_box.add_theme_stylebox_override("panel", paper)
-	_gift = _para("Gift", "", 15, UiChrome.ACCENT)
+	gift_box.add_theme_stylebox_override("panel", ProfileLook.gift_style())
+	_gift = _para("Gift", "", 15, ProfileLook.gift_ink())
 	_gift.visibility_changed.connect(func() -> void: gift_box.visible = _gift.visible)
 	gift_box.add_child(_gift)
 	column.add_child(gift_box)
@@ -218,12 +213,12 @@ func _build() -> void:
 		well.name = "Well_" + color
 		cell.add_child(well)
 		_wells[color] = well
-		var count := InkDrawing.words("0", 30, UiChrome.INK, true)
+		var count := InkDrawing.words("0", 30, ProfileLook.ink(), true)
 		count.name = "Count_" + color
 		count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		cell.add_child(count)
 		_counts[color] = count
-		var word := InkDrawing.words(INK_WORDS % String(InkDrawing.WORDS[color]), 14, UiChrome.INK)
+		var word := InkDrawing.words(INK_WORDS % String(InkDrawing.WORDS[color]), 14, ProfileLook.ink())
 		word.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		cell.add_child(word)
 		var reveal := _button("Reveal_" + color, REVEAL_UPRIGHT if _upright else REVEAL, 160.0, 16)
@@ -234,12 +229,8 @@ func _build() -> void:
 		wells.add_child(cell)
 		_cells.append(cell)
 	column.add_child(wells)
-	var rule := ColorRect.new()
-	rule.color = Color(UiChrome.INK, 0.35)
-	rule.custom_minimum_size = Vector2(0, 1)
-	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	column.add_child(rule)
-	var mix_heading := InkDrawing.words(MIX_HEADING, 20, UiChrome.INK, true)
+	column.add_child(ProfileLook.rule())
+	var mix_heading := InkDrawing.words(MIX_HEADING, 20, ProfileLook.ink(), true)
 	mix_heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(mix_heading)
 	var steppers := HFlowContainer.new()
@@ -253,7 +244,7 @@ func _build() -> void:
 	go.alignment = FlowContainer.ALIGNMENT_CENTER
 	go.add_theme_constant_override("h_separation", 12)
 	go.add_theme_constant_override("v_separation", 6)
-	_total = InkDrawing.words("", 17, UiChrome.INK)
+	_total = InkDrawing.words("", 17, ProfileLook.ink())
 	_total.name = "Total"
 	_total.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	go.add_child(_total)
@@ -264,17 +255,18 @@ func _build() -> void:
 	_open.pressed.connect(func() -> void: open_booster())
 	go.add_child(_open)
 	column.add_child(go)
-	_why = _para("Why", "", 14, UiChrome.ACCENT)
+	_why = _para("Why", "", 14, ProfileLook.accent())
 	column.add_child(_why)
-	_collection = _para("CollectionLine", "", 14, UiChrome.INK)
+	_collection = _para("CollectionLine", "", 14, ProfileLook.ink())
 	column.add_child(_collection)
 	_done = _button("Done", DONE, 160.0, 18)
 	_done.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_done.pressed.connect(close)
 	column.add_child(_done)
-	_panel = UiChrome.panel_around(column, 18.0)
+	_panel = ProfileLook.panel_around(column, 18.0)
 	_panel.name = "Panel"
 	_lab = InkDrawing.Lab.new()
+	_lab.wall_frame = ProfileLook.wall_frame()
 	_lab.wells = wells
 	_lab.room = _room
 	_lab.upright = _upright
@@ -301,7 +293,7 @@ func _para(label_name: String, text: String, size_px: int, color: Color) -> Labe
 
 
 func _button(button_name: String, text: String, width: float, size_px: int) -> Button:
-	var button := UiChrome.menu_button(text, Vector2(width, BUTTON), size_px)
+	var button := ProfileLook.button(text, Vector2(width, BUTTON), size_px, button_name == "Done")
 	button.name = button_name
 	_buttons.append(button)
 	return button
@@ -312,17 +304,21 @@ func _stepper(color: String) -> Control:
 	var row := HBoxContainer.new()
 	row.name = "Mix_" + color
 	row.add_theme_constant_override("separation", 3)
-	var sheet := ManaIcons.symbol(color)
+	# The 1997 pieces: the deck builder's gold plaque of the color.
+	var plaque := ProfileLook.mana_plaque(color)
+	var sheet := plaque if plaque != null else ManaIcons.symbol(color)
 	if sheet != null:
 		var sym := TextureRect.new()
+		sym.name = "MixMark_" + color
 		sym.texture = sheet
 		sym.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		sym.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		sym.custom_minimum_size = Vector2(22, 22)
+		sym.custom_minimum_size = Vector2(36, 31) if plaque != null else Vector2(22, 22)
 		sym.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.add_child(sym)
 	else:
-		var letter := InkDrawing.words(color, 16, UiChrome.INK, true)
+		var letter := InkDrawing.words(color, 16, ProfileLook.ink(), true)
+		letter.name = "MixMark_" + color
 		letter.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		row.add_child(letter)
 	var less := _button("Less_" + color, "-", 30.0, 16)
@@ -330,7 +326,7 @@ func _stepper(color: String) -> Control:
 	less.pressed.connect(func() -> void: change_mix(color, -1))
 	row.add_child(less)
 	_less[color] = less
-	var amount := InkDrawing.words("0", 17, UiChrome.INK)
+	var amount := InkDrawing.words("0", 17, ProfileLook.ink())
 	amount.name = "MixCount_" + color
 	amount.custom_minimum_size.x = 30
 	amount.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -564,7 +560,8 @@ func _fit_room() -> void:
 	var wanted := roundf(InkDrawing.Lab.ROOM * _well_height() / 124.0)
 	var spent := _room.custom_minimum_size.y + SEPARATION if _room.visible else 0.0
 	var others := _panel.get_combined_minimum_size().y - spent
-	var free := floorf(get_viewport_rect().size.y - 2.0 * UPRIGHT_MARGIN - others - SEPARATION)
+	# The look's ground is drawn past the panel ([method ProfileLook.binding]): counted.
+	var free := floorf(get_viewport_rect().size.y - 2.0 * maxf(UPRIGHT_MARGIN, ProfileLook.binding() + 4.0) - others - SEPARATION)
 	var room := minf(wanted, free)
 	_room.visible = room >= InkDrawing.Lab.ROOM_LEAST
 	_room.custom_minimum_size.y = room if _room.visible else 0.0

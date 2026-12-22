@@ -99,13 +99,17 @@ func _ready() -> void:
 	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(veil)
+	# The players' look (flook): its dark, its frame, its plates.
+	ProfileLook.dress_stage(self)
 	_heading_plate = InkDrawing.Plate.new("HeadingPlate")
+	ProfileLook.dress_plate(_heading_plate, true)
 	add_child(_heading_plate)
-	_heading = InkDrawing.words(HEADING, 30, InkDrawing.STAGE_INK, true)
+	_heading = InkDrawing.words(HEADING, 30, ProfileLook.heading_ink(), true)
 	_heading.name = "Heading"
 	_heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_heading.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	_heading.offset_top = 14
+	ProfileLook.stage_heading(_heading)
 	add_child(_heading)
 	_begin()
 	resized.connect(func() -> void: pose(time))
@@ -155,6 +159,7 @@ func _begin() -> void:
 		_seal = InkDrawing.NewSeal.new(30.0)
 		add_child(_seal)
 	_texts_plate = InkDrawing.Plate.new("TextsPlate")
+	ProfileLook.dress_plate(_texts_plate)
 	add_child(_texts_plate)
 	_texts = _words()
 	add_child(_texts)
@@ -172,7 +177,7 @@ func _words() -> VBoxContainer:
 	column.name = "Texts"
 	column.add_theme_constant_override("separation", 8)
 	column.alignment = BoxContainer.ALIGNMENT_CENTER
-	var title := InkDrawing.words(card_name, 30, InkDrawing.STAGE_INK, true)
+	var title := InkDrawing.words(card_name, 30, ProfileLook.stage_ink(), true)
 	title.name = "CardName"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(title)
@@ -180,7 +185,7 @@ func _words() -> VBoxContainer:
 	var word := String(InkDrawing.RARITY_WORDS[rarity])
 	var line := NEW_WORDS % word if bool(result.get("new", false)) \
 		else OWNED_WORDS % [word, int((data["collection"] as Dictionary).get(card_name, 1))]
-	var rarity_line := InkDrawing.words(line, 19, InkDrawing.RARITY_INK[rarity])
+	var rarity_line := InkDrawing.words(line, 19, ProfileLook.rarity_ink(rarity))
 	rarity_line.name = "RarityLine"
 	rarity_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(rarity_line)
@@ -188,17 +193,17 @@ func _words() -> VBoxContainer:
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 16)
 	var left := int((data["ink"] as Dictionary).get(color, 0))
-	_again = UiChrome.menu_button(AGAIN, Vector2(200, FINGER), 19)
+	_again = ProfileLook.button(AGAIN, Vector2(200, FINGER), 19)
 	_again.name = "Again"
 	_again.disabled = left < ArcaneInk.SINGLE_COST
 	_again.pressed.connect(reveal_again)
 	row.add_child(_again)
-	_done = UiChrome.menu_button(DONE, Vector2(200, FINGER), 19)
+	_done = ProfileLook.button(DONE, Vector2(200, FINGER), 19, true)
 	_done.name = "Done"
 	_done.pressed.connect(close)
 	row.add_child(_done)
 	column.add_child(row)
-	_left = InkDrawing.words(LEFT_WORDS % [left, String(InkDrawing.WORDS[color])], 16, InkDrawing.STAGE_INK.darkened(0.15))
+	_left = InkDrawing.words(LEFT_WORDS % [left, String(InkDrawing.WORDS[color])], 16, ProfileLook.stage_quiet())
 	_left.name = "InkLeft"
 	_left.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(_left)

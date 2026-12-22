@@ -26,6 +26,12 @@ const UPRIGHT_BUTTON := 48.0
 const UPRIGHT_GAMES_HEIGHT := 220.0
 const UPRIGHT_GAMES_FONT := 18
 const UPRIGHT_GAMES_GAP := 16
+## The look's ground in from the canvas's edges, and the page's words in
+## from them ([ProfileLook]); upright closer, for the room.
+const GROUND_INSET := 14.0
+const UPRIGHT_GROUND_INSET := 6.0
+const PAGE_MARGIN := 30
+const UPRIGHT_PAGE_MARGIN := 18
 
 var player_id := ""
 var _view: DuelRecordView
@@ -63,15 +69,8 @@ func _ready() -> void:
 	ground.color = Color("191b20")
 	ground.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(ground)
-	var art := GameSkin.texture("title_background")
-	if art != null:
-		var texture := TextureRect.new()
-		texture.texture = art
-		texture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		texture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		texture.modulate = Color(0.3, 0.3, 0.3)
-		texture.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		add_child(texture)
+	# The players' look (flook): the page on the 1997 field, or the book.
+	add_child(ProfileLook.ground(GROUND_INSET, UPRIGHT_GROUND_INSET))
 	if PlayerProfiles.enabled():
 		_gift_words = InkwellsWindow.gift_words(ArcaneInk.welcome_back(player_id))
 	_build()
@@ -94,7 +93,8 @@ func _build() -> void:
 	var tall := UPRIGHT_BUTTON if _upright else 36.0
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	for edge in ["left", "right", "top", "bottom"]: margin.add_theme_constant_override("margin_" + edge, 16)
+	for edge in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + edge, UPRIGHT_PAGE_MARGIN if _upright else PAGE_MARGIN)
 	add_child(margin)
 	_page = margin
 	var layout := VBoxContainer.new()
@@ -104,25 +104,40 @@ func _build() -> void:
 	var bar := HBoxContainer.new()
 	bar.add_theme_constant_override("separation", 10)
 	layout.add_child(bar)
+	# The chronicler at the page's head, sideways (the 1997 pieces).
+	var chronicler := ProfileLook.chronicler() if not _upright else null
+	if chronicler != null: bar.add_child(chronicler)
 	var emblem := ProfileEmblem.of(player, 30.0)
+	emblem.figure = ProfileLook.figure_ink()
 	bar.add_child(emblem)
 	var heading := DuelRecordView._label(String(player.get("name", "")), 30, DuelRecordView.LIGHT)
+	heading.name = "PlayerName"
 	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	heading.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	heading.clip_text = true
+	ProfileLook.heading(heading, 200.0)
+	heading.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	bar.add_child(heading)
-	var past := UiChrome.menu_button("Past Games", Vector2(50, tall), 17)
+	if ProfileLook.pieces():
+		# The scroll hugs the name; the room after it.
+		var room := Control.new()
+		room.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		room.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bar.add_child(room)
+	var past := ProfileLook.button("Past Games", Vector2(50, tall), 17)
+	past.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	past.name = "PastGames"
 	past.tooltip_text = "Past Games, showing this player's games."
 	past.pressed.connect(func() -> void: open_past_games())
 	bar.add_child(past)
-	var back := UiChrome.menu_button("Back", Vector2(50, tall), 17)
+	var back := ProfileLook.button("Back", Vector2(50, tall), 17, true)
+	back.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	back.name = "Back"
 	back.pressed.connect(queue_free)
 	bar.add_child(back)
 	var said := DuelRecordBook.notice()
 	if said != "":
-		var line := DuelRecordView._label(said, 15, DuelRecordView.GOLD)
+		var line := DuelRecordView._label(said, 15, ProfileLook.accent())
 		line.name = "RecordNote"
 		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		line.custom_minimum_size.x = 200
@@ -147,7 +162,10 @@ func _build() -> void:
 	var library := VBoxContainer.new()
 	if not _upright: library.custom_minimum_size.x = 300
 	body.add_child(library)
-	library.add_child(DuelRecordView._label("Games", 19, DuelRecordView.LIGHT))
+	var games_heading := DuelRecordView._label("Games", 19, ProfileLook.title_ink())
+	var face := ProfileLook.hand_face()
+	if face != null: games_heading.add_theme_font_override("font", face)
+	library.add_child(games_heading)
 	_games = ItemList.new()
 	_games.name = "Games"
 	_games.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -157,8 +175,9 @@ func _build() -> void:
 		_games.add_theme_font_size_override("font_size", UPRIGHT_GAMES_FONT)
 		_games.add_theme_constant_override("v_separation", UPRIGHT_GAMES_GAP)
 	_games.item_selected.connect(func(at: int) -> void: open_game(at))
+	ProfileLook.dress_list(_games)
 	library.add_child(_games)
-	var note := DuelRecordView._label("A click opens the game in Past Games. Games whose recordings were removed are not listed; they still count.", 14, DuelRecordView.DIM)
+	var note := DuelRecordView._label("A click opens the game in Past Games. Games whose recordings were removed are not listed; they still count.", 14, ProfileLook.quiet())
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	note.custom_minimum_size.x = 200 if _upright else 280
 	library.add_child(note)
@@ -200,23 +219,23 @@ func _ink_row(tall: float) -> Control:
 		well.custom_minimum_size = Vector2(22, 28) if small else Vector2(34, 40)
 		well.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		pair.add_child(well)
-		var count := DuelRecordView._label("0", 20 if small else 22, DuelRecordView.LIGHT, true)
+		var count := DuelRecordView._label("0", 20 if small else 22, ProfileLook.ink(), true)
 		count.name = "PageCount_" + color
 		count.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		count.tooltip_text = "%s ink" % String(InkDrawing.WORDS[color]).capitalize()
 		count.mouse_filter = Control.MOUSE_FILTER_PASS
 		pair.add_child(count)
 		row.add_child(pair)
-	var open := UiChrome.menu_button(INKWELLS, Vector2(110 if small else 150, tall), 16 if small else 17)
+	var open := ProfileLook.button(INKWELLS, Vector2(110 if small else 150, tall), 16 if small else 17)
 	open.name = "PageInkwells"
 	open.pressed.connect(func() -> void: open_inkwells())
 	row.add_child(open)
-	var line := DuelRecordView._label("", 14 if small else 15, DuelRecordView.LIGHT)
+	var line := DuelRecordView._label("", 14 if small else 15, ProfileLook.ink())
 	line.name = "CollectionLine"
 	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	line.custom_minimum_size.x = 200
 	column.add_child(line)
-	var gift := DuelRecordView._label(_gift_words, 15, DuelRecordView.GOLD)
+	var gift := DuelRecordView._label(_gift_words, 15, ProfileLook.gift_ink())
 	gift.name = "Gift"
 	gift.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	gift.custom_minimum_size.x = 200
@@ -274,6 +293,7 @@ func refresh() -> void:
 	_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_view.clear_asked.connect(ask_clear)
 	_right.add_child(_view)
+	ProfileLook.dress_record(_view)
 
 
 ## "Won · HAL 9000 · Dec 17".

@@ -660,6 +660,10 @@ static func sound(host: Node, key: String, asked: Array) -> void:
 class Plate extends Control:
 	## The room around the lettering.
 	const MARGIN := Vector2(18, 4)
+	## This plate's room round the lettering and its look (null: [method
+	## InkDrawing.plate_style]) — the players' look ([ProfileLook]) sets both.
+	var margin := MARGIN
+	var style: StyleBox = null
 
 	func _init(p_name := "Plate") -> void:
 		name = p_name
@@ -679,12 +683,12 @@ class Plate extends Control:
 			any = true
 		visible = any
 		if not any: return
-		size = box.size + MARGIN * 2.0
-		global_position = box.position - MARGIN
+		size = box.size + margin * 2.0
+		global_position = box.position - margin
 		queue_redraw()
 
 	func _draw() -> void:
-		draw_style_box(InkDrawing.plate_style(), Rect2(Vector2.ZERO, size))
+		draw_style_box(style if style != null else InkDrawing.plate_style(), Rect2(Vector2.ZERO, size))
 
 
 ## The plate's look: the stage's dark, nearly opaque, a hairline of its
@@ -769,6 +773,132 @@ static func fence(controls: Array[Control]) -> void:
 
 
 # ------------------------------------------------------- the laboratory --
+
+## THE WALL'S PLAN ([method lab_plan]): [param rect] from the room's top to
+## the counter's lip; the window between the first two wells ([param
+## gaps]), under the pipe and over the counter's back, when there is room
+## for it; the lamp at [param lamp], behind the still.
+static func lab_wall_plan(rect: Rect2, k: float, gaps: Array[float], pipe_y: float, back: float, lamp: Vector2,
+		frame: Color) -> Dictionary:
+	var wall := {"kind": "wall", "rect": rect, "s": k, "top": rect.position.y + 0.5, "lamp": lamp, "frame": frame,
+		"glow": Vector2(minf(rect.size.x * 0.34, 330.0 * k), minf(rect.size.y * 0.95, 190.0 * k))}
+	var half := 26.0 * k
+	var top := pipe_y + 12.0 * k
+	var foot := back - 4.0 * k
+	if foot - top < 46.0 * k: top = rect.position.y + 8.0 * k
+	if foot - top >= 46.0 * k: wall["window"] = Rect2(gaps[0] - half, top, half * 2.0, foot - top)
+	return wall
+
+
+## A number in 0..1 that [param a] and [param b] always give.
+static func lab_hash(a: float, b: float) -> float:
+	return fposmod(sin(a * 12.9898 + b * 78.233) * 43758.5453, 1.0)
+
+
+const WALL_STONE := Color8(124, 112, 96)
+const WALL_MORTAR := Color8(58, 50, 42)
+const WALL_SKY_TOP := Color8(12, 18, 46)
+const WALL_SKY_LOW := Color8(46, 58, 104)
+const WALL_LAMP := Color(1.0, 0.74, 0.38, 0.42)
+
+## The wall ([method lab_wall_plan]): the stone courses, the window, the
+## lamplight and the darker edges, with the counter's own strokes.
+static func lab_wall(c: Object, p: Dictionary) -> void:
+	var r: Rect2 = p["rect"]
+	var k := float(p["s"])
+	var course := 24.0 * k
+	c.draw_rect(r, WALL_MORTAR)
+	var y := r.position.y - course * 0.35
+	var row := 0
+	while y < r.end.y:
+		var x := r.position.x - lab_hash(row, 1.0) * course * 2.0
+		var n := 0
+		while x < r.end.x:
+			var long := course * (1.6 + 1.6 * lab_hash(row, n))
+			var b := Rect2(x + 1.5, y + 1.5, long - 3.0, course - 3.0).intersection(r)
+			if b.size.x > 2.0 and b.size.y > 2.0:
+				var tone := (lab_hash(n * 3.1, row * 1.7) - 0.5) * 0.16
+				c.draw_rect(b, WALL_STONE.lightened(tone) if tone > 0.0 else WALL_STONE.darkened(-tone))
+				c.draw_line(b.position + Vector2(1, 0.5), Vector2(b.end.x - 1, b.position.y + 0.5), Color(1, 0.95, 0.85, 0.22), 1.0)
+				c.draw_line(Vector2(b.position.x + 1, b.end.y - 0.5), Vector2(b.end.x - 1, b.end.y - 0.5), Color(0, 0, 0, 0.30), 1.0)
+			x += long
+			n += 1
+		y += course
+		row += 1
+	if p.has("window"): lab_window(c, p["window"], k)
+	# The lamplight behind the still: two rings fading out.
+	var at: Vector2 = p["lamp"]
+	var radii: Vector2 = p["glow"]
+	var sides := 28
+	for i in sides:
+		var a := Vector2.from_angle(TAU * i / sides)
+		var b := Vector2.from_angle(TAU * (i + 1) / sides)
+		var mid := WALL_LAMP * Color(1, 1, 1, 0.45)
+		var clear := Color(WALL_LAMP, 0.0)
+		c.draw_polygon(PackedVector2Array([at, at + a * radii * 0.5, at + b * radii * 0.5]), PackedColorArray([WALL_LAMP, mid, mid]))
+		c.draw_polygon(PackedVector2Array([at + a * radii * 0.5, at + a * radii, at + b * radii, at + b * radii * 0.5]),
+			PackedColorArray([mid, clear, clear, mid]))
+	# The edges darker.
+	var dark := Color(0.04, 0.02, 0.0, 0.55)
+	var none := Color(dark, 0.0)
+	var w := 34.0 * k
+	var tl := r.position
+	var tr := Vector2(r.end.x, r.position.y)
+	var br := r.end
+	var bl := Vector2(r.position.x, r.end.y)
+	var shades := PackedColorArray([dark, dark, none, none])
+	c.draw_polygon(PackedVector2Array([tl, tr, tr + Vector2(-w, w), tl + Vector2(w, w)]), shades)
+	c.draw_polygon(PackedVector2Array([bl, br, br + Vector2(-w, -w), bl + Vector2(w, -w)]), shades)
+	c.draw_polygon(PackedVector2Array([tl, bl, bl + Vector2(w, -w), tl + Vector2(w, w)]), shades)
+	c.draw_polygon(PackedVector2Array([tr, br, br + Vector2(-w, -w), tr + Vector2(-w, w)]), shades)
+	var frame: Color = p["frame"]
+	if frame.a > 0.0: c.draw_rect(r.grow(2.0), frame, false, 1.0)
+
+
+## The small arched window in [param box]: a stone surround, the night sky
+## darkening upward, stars, the moon, iron cross bars, a sill, the moonlight.
+static func lab_window(c: Object, box: Rect2, k: float) -> void:
+	var cx := box.get_center().x
+	var half := box.size.x * 0.5
+	var top := box.position.y
+	var foot := box.end.y
+	var outer := lab_arch(cx, top - 6.0 * k, foot, half + 6.0 * k)
+	var inner := lab_arch(cx, top, foot, half)
+	c.draw_colored_polygon(outer, Color8(176, 164, 142))
+	c.draw_polyline(outer, Color(0, 0, 0, 0.45), 1.0)
+	var sky := PackedColorArray()
+	for q in inner: sky.append(WALL_SKY_TOP.lerp(WALL_SKY_LOW, clampf((q.y - top) / maxf(1.0, foot - top), 0.0, 1.0)))
+	c.draw_polygon(inner, sky)
+	for i in 14:
+		var star := Vector2(cx - half + 2.0 * half * lab_hash(i, 3.0), top + (foot - top) * 0.85 * lab_hash(i, 7.0) + 4.0)
+		if Geometry2D.is_point_in_polygon(star, inner):
+			c.draw_circle(star, 0.7 + 0.6 * lab_hash(i, 9.0), Color(1, 1, 0.9, 0.85))
+	var moon := Vector2(cx + half * 0.38, top + half * 0.55)
+	c.draw_circle(moon, 13.0 * k, Color(1, 0.95, 0.75, 0.12))
+	c.draw_circle(moon, 7.5 * k, Color8(240, 232, 196))
+	c.draw_circle(moon + Vector2(3.2, -2.0) * k, 6.6 * k, WALL_SKY_TOP)
+	var bars := Color8(30, 26, 24)
+	c.draw_line(Vector2(cx, top + half * 0.1), Vector2(cx, foot), bars, 2.0 * k)
+	var mid := (top + half + foot) * 0.5
+	c.draw_line(Vector2(cx - half, mid), Vector2(cx + half, mid), bars, 2.0 * k)
+	c.draw_polyline(inner, bars, 2.0 * k)
+	var sill := Rect2(cx - half - 7.0 * k, foot, (half + 7.0 * k) * 2.0, 6.0 * k)
+	c.draw_rect(sill, Color8(184, 172, 150))
+	c.draw_line(sill.position, Vector2(sill.end.x, sill.position.y), Color(1, 1, 0.9, 0.4), 1.0)
+	c.draw_line(Vector2(sill.position.x, sill.end.y), sill.end, Color(0, 0, 0, 0.5), 1.0)
+	c.draw_colored_polygon(PackedVector2Array([Vector2(cx - half, sill.end.y), Vector2(cx + half, sill.end.y),
+		Vector2(cx + half * 2.6, sill.end.y + 14.0 * k), Vector2(cx - half * 0.2, sill.end.y + 14.0 * k)]), Color(0.7, 0.8, 1.0, 0.07))
+
+
+## An arch: straight sides from [param foot] up to [param top] + [param
+## half], a half circle over them.
+static func lab_arch(cx: float, top: float, foot: float, half: float) -> PackedVector2Array:
+	var pts := PackedVector2Array([Vector2(cx - half, foot)])
+	for i in 17:
+		pts.append(Vector2(cx, top + half) + Vector2.from_angle(PI + PI * i / 16.0) * half)
+	pts.append(Vector2(cx + half, foot))
+	return pts
+
 
 ## THE LABORATORY COUNTER (campaign 2026-12-21, flab2; the owner's pick of
 ## the PHASE 1 pictures, "B, the living counter", made busy: "more life,
@@ -902,7 +1032,17 @@ static func light() -> bool:
 ## bits, and the rect it all lies in (from the room's top to the wells'
 ## foot). Empty before the window is laid out (no polygon of nothing). A
 ## piece that would reach above the room is left out.
-static func lab_plan(area: Vector2, boxes: Array[Rect2], room_top: float, upright: bool) -> Dictionary:
+##
+## THE WALL BEHIND IT ALL (campaign 2026-12-21, flook; the owner's pick "e,
+## stone blocks + night window"): the first piece, so everything of the
+## counter is drawn over it — dressed stone blocks from the room's top down
+## to the counter's lip, a small arched window between the first two wells
+## with the night sky, a few stars and the moon, the warm lamplight behind
+## the still and darker edges, framed in [param frame] (none when clear).
+## Drawn with the counter's own strokes, so a light device's one mesh holds
+## it too ([LabMesh]).
+static func lab_plan(area: Vector2, boxes: Array[Rect2], room_top: float, upright: bool,
+		frame := Color(0, 0, 0, 0)) -> Dictionary:
 	if boxes.size() != 5 or area.x < 200.0 or area.y < 40.0: return {}
 	for box in boxes:
 		if box.size.x < 20.0 or box.size.y < 40.0: return {}
@@ -972,6 +1112,8 @@ static func lab_plan(area: Vector2, boxes: Array[Rect2], room_top: float, uprigh
 		"color": Color(0.62, 0.80, 1.0, 0.95), "top": float(still["surface"]) - 30.0 * s})
 	# The hanging strands, as long as they may be where they hang.
 	var still_span := Vector2(float(still["rod_x"]) - 30.0 * k, (still["receiver"] as Vector2).x + 34.0 * k)
+	pieces.insert(0, lab_wall_plan(Rect2(x0, roof - 1.0, x1 - x0, lip - roof + 1.0), k, gaps, pipe_y, back,
+		Vector2(flask.x, back - 30.0 * k), frame))
 	for bit in life:
 		if String(bit["kind"]) == "strand":
 			bit["length"] = _lab_strand_room(bit, boxes, pipe_y, bundle.x, still_span, k)
@@ -1164,12 +1306,18 @@ class Lab extends Control:
 	## The window's room above the wells.
 	var room: Control
 	var upright := false
+	## The wall's frame line ([method InkDrawing.lab_plan]); clear for none.
+	var wall_frame := Color(0, 0, 0, 0)
 	var _plan := {}
 	var _key := []
 	## On a light device the whole still picture, with the motion at its
 	## still pose, as ONE mesh ([LabMesh]): one draw call, not hundreds.
 	var _mesh: ArrayMesh
 	var _mesh_key := []
+	## On a desk the wall alone as one mesh too ([method InkDrawing.lab_wall]):
+	## its hundreds of stones one draw call, the counter's soft strokes over it.
+	var _wall_mesh: ArrayMesh
+	var _wall_key := []
 
 	func _init() -> void:
 		name = "LabCounter"
@@ -1192,11 +1340,20 @@ class Lab extends Control:
 		var roof := -1.0
 		if room != null and room.is_visible_in_tree(): roof = room.get_global_rect().position.y - global_position.y
 		elif boxes.size() == 5: roof = boxes[0].position.y
-		var key := [size, boxes, roof, upright]
+		var key := [size, boxes, roof, upright, wall_frame]
 		if key != _key:
 			_key = key
-			_plan = InkDrawing.lab_plan(size, boxes, roof, upright)
+			_plan = InkDrawing.lab_plan(size, boxes, roof, upright, wall_frame)
 		return _plan
+
+	## The wall ([param piece]) as one mesh, painted once per layout.
+	func _draw_wall(piece: Dictionary) -> void:
+		if _wall_mesh == null or _wall_key != _key:
+			var painter := InkDrawing.LabMesh.new()
+			InkDrawing.lab_wall(painter, piece)
+			_wall_mesh = painter.mesh()
+			_wall_key = _key
+		if _wall_mesh != null: draw_mesh(_wall_mesh, null)
 
 	## Whether the counter is drawn as one mesh now (a light device).
 	func one_mesh() -> bool:
@@ -1207,7 +1364,9 @@ class Lab extends Control:
 		if plan.is_empty(): return
 		if not InkDrawing.light():
 			_mesh = null
-			for piece in plan["pieces"]: InkDrawing.lab_piece(self, piece)
+			for piece in plan["pieces"]:
+				if String(piece["kind"]) == "wall": _draw_wall(piece)
+				else: InkDrawing.lab_piece(self, piece)
 			return
 		if _mesh == null or _mesh_key != _key:
 			var painter := InkDrawing.LabMesh.new()
@@ -1360,6 +1519,7 @@ static func lab_piece(c: Object, p: Dictionary) -> void:
 	if tilt != 0.0:   # askew, about its foot
 		c.draw_set_transform_matrix(Transform2D(tilt, o) * Transform2D(0.0, -o))
 	match String(p["kind"]):
+		"wall": lab_wall(c, p)
 		"cobweb": lab_cobweb(c, o, s, float(p["dir"]))
 		"shelf": lab_shelf(c, o, float(p["x1"]), s)
 		"pipe": lab_pipe(c, o, p["tap"], s)

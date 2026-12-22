@@ -229,7 +229,9 @@ func test_sideways_the_players_screens_are_as_they_were() -> void:
 	var page := window.open_record()
 	await _frames(2)
 	assert_eq(page.find_children("*", "HSplitContainer", true, false).size(), 1, "games beside the record")
-	assert_eq((page.find_child("Back", true, false) as Control).size.y, 40.0)
+	# The players' look (flook, 2026-12-21): the page's head may stand taller
+	# (the quest scroll, the chronicler); its buttons keep their own height.
+	assert_eq((page.find_child("Back", true, false) as Control).size.y, 36.0)
 	page.queue_free()
 	window.close()
 
