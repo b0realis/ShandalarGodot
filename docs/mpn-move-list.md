@@ -6,6 +6,19 @@ Status: **draft**, 24 October 2026; revised 17 December 2026 and 22 December
 `[Notation "MPN/0.2"]`, `[Notation "MPN/0.3"]`), and one record renders to
 one text whichever version it is.
 
+**Corrected later on 22 December 2026**, twice. The kinds of a player's
+counters one patch changes are told on one line, as a list
+([section 8](#8-phasing-and-a-players-counters)); a line a kind let a
+record of thousands of kinds make millions of lines. And a card that leaves
+play while a stack entry resolves is marked on **that entry's own line** —
+the spell's or the ability's — not on whatever line came last
+([section 3](#3-reading-the-record), the entry resolving;
+[section 6](#6-cards-leaving-play)); damage that names no source is told
+there too, and a life never stands above a later one of the same player
+([section 7](#7-lives)). `Fireball X=1 → Savannah Lions †` with
+`City of Brass deals 1 → A 19` under it, where the Lions' death had stood
+on the City's line.
+
 **What changed from the 17 December rules** (MPN 0.3; the comments of
 another implementer, issue 1 of MPN's repository). A card named on a line
 carries its **handle** when its name alone would not say which card:
@@ -109,7 +122,8 @@ characters and `…` (U+2026). Comments are not names and are written whole.
 
 **Lists.** A list of names — an attack's attackers, a block's blockers, a
 spell's targets, the revealed cards, the cards of one mark, the cards
-phasing together — writes at most 32 entries. A longer list writes its first
+phasing together, the kinds of a player's counters one patch changed —
+writes at most 32 entries. A longer list writes its first
 32 entries, then one more entry `… +<n>` (U+2026, a space, a plus sign), `n`
 being the number of names left out. In a [counted](#counted-names) list an
 entry is a run (`Goblin ×3` is one entry), and a run left out counts all its
@@ -221,6 +235,7 @@ Keep:
   `id` (the latest seen wins), with the ids of the latest `stack` array —
   **the stack now** — and how many entries of it have each name as written
   (an id that array holds twice counts once);
+- **the entry resolving** and **each entry's line** (below);
 - **each player's life** as last seen (`players[i].life`, a number);
 - **the pending life changes**: per player, `[life before, life after, step]`
   for a change not yet told ([section 7](#7-lives)), in the order they
@@ -247,12 +262,14 @@ else the handle itself — each as a name ([section 1](#1-the-text)) — and
 2. when `turn` is present (a number) and differs from the current turn's
    number (or no turn has begun): tell the pending life changes ([section 7](#7-lives)),
    then begin that turn with the active player and no lines, forgetting
-   every card's latest damage. When `turn` is absent or the same and `active`
+   every card's latest damage and every entry's line; no entry is
+   resolving. When `turn` is absent or the same and `active`
    is present, the current turn's player becomes the active player. (A
    writer may repeat the whole state in every record; only a new number
    begins a turn.)
 3. `step`, when present: when it differs from the current step, every
-   card's latest damage is forgotten (the same step repeated keeps it); it
+   card's latest damage is forgotten and no entry is resolving (the same
+   step repeated keeps both); it
    becomes the current step ([section 9](#9-turns-steps-and-lines));
 4. fold `removed` — first note, for every handle it deletes, how many rows
    have its key now and this moment less one; then delete (keeping the
@@ -261,7 +278,9 @@ else the handle itself — each as a name ([section 1](#1-the-text)) — and
    arrival, when this patch removed something; each row's key, its link and
    whether it is phased out noted), then tell the phasings
    ([section 8](#8-phasing-and-a-players-counters)); and when `stack` is an
-   array, record its entries by source and by id: they are the stack now;
+   array, see first whether its top entry left (the entry resolving,
+   below), then record its entries by source and by id: they are the stack
+   now;
 5. for each of the two players, P1 then P2, with a numeric `life`: if a life
    was seen before and this one differs, that player's pending change
    becomes `[the pending "before" if there is one, else the previous life;
@@ -278,7 +297,34 @@ else the handle itself — each as a name ([section 1](#1-the-text)) — and
 - `die`, `leave`: [section 6](#6-cards-leaving-play);
 - `tap`, `untap`, `mana`, `close`: nothing;
 - any other kind: first tell the pending life changes, then
-  [section 4](#4-actions).
+  [section 4](#4-actions); a `land`, `cast`, `activate`, `attack` or `block`
+  also ends the resolving (below).
+
+**The entry resolving.** A spell or an ability that resolves leaves the
+stack, and what it does — its damage, the cards it removes — follows in the
+records after. The reading knows it from the `stack` arrays alone, which
+every version has. When a patch's `stack` array holds the ids of the stack
+now, in their order, **without the last one** — the top entry left and
+nothing else changed — that entry is **resolving**. (Ids as the stack now
+keeps them: one the array holds twice counts once, an entry with no `id`
+is not counted.) It is resolving until the first of:
+
+- a `stack` array whose ids differ from the stack now in any other way — an
+  entry added, two gone at once, one gone from below the top: then no entry
+  is resolving (the same ids in the same order change nothing);
+- the step changing, or a turn beginning;
+- a `land`, `cast`, `activate`, `attack` or `block` event: a player acts,
+  so the resolution is over.
+
+**An entry's line** is the item of the current turn that tells that entry:
+the `cast` or `activate` item written by it ([section 4](#4-actions): the
+entry whose `source` is the event's `object`, when that entry has an `id`;
+the latest, should a record have two). An entry with no such item — a
+triggered ability — gets its line as it resolves, the first of: a
+`… deals` item made while it is resolving whose source is the entry's
+`source` ([section 7](#7-lives), rule 3), or the item of marks
+[section 6](#6-cards-leaving-play) makes for it. A turn begins with no
+entry's line.
 
 Nothing is told before the first turn begins. **The actor** of an event is
 its `player` (`"P1"` → 0, `"P2"` → 1, anything else none); every item whose
@@ -294,7 +340,9 @@ event names (its `object`), an `attack`'s item its attackers, and a
 turn remembering a handle is that handle's **owner** for the turn, which a
 player's damage from it is told on ([section 7](#7-lives)). The items of
 `discard`, `regenerate` and `block` name cards but remember none: they deal
-no damage.
+no damage. A `cast` or an `activate` item is also **the line of its stack
+entry** ([section 3](#3-reading-the-record)): what that entry does as it
+resolves is marked there.
 
 **Combat lines.** The items of `attack` and `block` are the turn's **combat
 lines**. Each names its **fighters**: an attack its attackers; a block its
@@ -468,7 +516,11 @@ by MPN's own rule.
    ([section 3](#3-reading-the-record)) came from a **fighter** (a handle one
    of the turn's combat lines names): the card's combat line. In
    `first_strike_damage` the mark is a **first-strike mark**.
-2. **The latest item** of the current turn, when it is not a life change of
+2. **An entry resolving** ([section 3](#3-reading-the-record)): its line —
+   and for an entry with no line, a new item with empty words, which the
+   mark fills and which becomes that entry's line, so all a trigger removes
+   is told together.
+3. **The latest item** of the current turn, when it is not a life change of
    its own line, a payment, a phasing or a player's counters, and
    - it is in the current step; or
    - the current step is one of combat's six
@@ -478,16 +530,31 @@ by MPN's own rule.
    and, in a combat step, it is not a `comment` item, not a `regenerate`
    item, and not a combat line that does not name the card. (A combat line
    names a card by its handle: a card with none is never named.)
-3. Otherwise a new item with empty words, which the mark fills (`† Bog Imp`).
+4. Otherwise a new item with empty words, which the mark fills (`† Bog Imp`).
 
 So a card that dies of combat damage is told on the line of its own fight:
 a blocker or a blocked attacker on its block, an attacker no block names on
 its attack — not on the combat's last line, and not on a pump cast between
-the blocks and the damage. A card a spell or an ability killed (its latest
+the blocks and the damage. A card a spell or an ability removed (its latest
 damage came from no fighter: Lightning Bolt in the damage step, Pestilence)
-is told on that line as anywhere else, and a card no combat line names (an
-aura falling with its creature) on the spell or ability just before it in
-the same step, or on a line of its own: `† Lure`.
+is told on **that spell's or ability's own line**, whatever was told
+between its cast and its resolution — a land's trigger, a spell cast in
+answer:
+
+```text
+  main 1   Fireball X=1 → Savannah Lions †; † Spirit Link
+           City of Brass deals 1 → A 19
+```
+
+The Aura falling with its creature is told there too: the Fireball is
+still the entry resolving. A triggered ability's line is the `… deals` line
+its damage to a player made, else a line of its own (`† Grizzly Bears`).
+Every mark is treated alike — `†`, `✕`, `↩`, `↧`, `⇥`. With no entry
+resolving — after a player acted, in another step, a card no entry removed
+— rules 3 and 4 hold as they always did: the line just before it in the
+same step, or a line of its own (`† Lure`). The rule reads the stack, not
+the damage: an MPN 0.1 or 0.2 record, whose resolving spell's damage names
+no source, is marked the same.
 
 - **The card**: the event's `object`, a card pointed at
   ([section 5](#5-which-card-handles)); when it has none, the first of the
@@ -573,15 +640,24 @@ on an item:
    line, which tells the life they left (`⚔ War Mammoth, Ironroot Treefolk
    [o24] → R 14`); a blocked attacker's damage to a player (trample) is told
    there too;
-2. else on the source's owner item for the turn;
+2. else on the source's owner item for the turn — with rule 1's exception:
+   when an item after it already tells this player's life, on an item with
+   empty words at the end of the turn instead;
 3. else, for a source handle: a new item `<the source> deals <amount>` (the
    source a card pointed at), whose actor is the source row's `controller` —
    a permanent's or a trigger's damage;
-4. else on the latest item — but when that is a life change of its own
+4. else — the damage names no source — when an entry is resolving and has a
+   line ([section 3](#3-reading-the-record)): on that line, with the same
+   exception;
+5. else on the latest item — but when that is a life change of its own
    line, a payment, a phasing or a player's counters, on a new item with
-   empty words after it (`→ B 17`). (A spell's damage often names no source:
-   its card has left the stack. It lands on the spell's own line, the
-   latest, unless such a line came between.)
+   empty words after it (`→ B 17`).
+
+(A spell's damage may name no source: its card has left the stack, and MPN
+0.1 and 0.2 records were written so. Rule 4 still tells it on the spell's
+own line, by the stack. The reference recorder names the spell as the
+source since 22 December 2026, by the handle it had on the stack, and rule
+2 tells the same.)
 
 The item keeps `[tag, life]`; a second change for the same tag on that item
 replaces the number.
@@ -650,11 +726,15 @@ a number is left out); otherwise by a numeric `poison` (MPN 0.1, 0.2: the
 counter `poison`); a row with neither reports none and changes nothing. A
 count of 0 is the same as no such counter. In step 6 of a patch, for P1 then
 P2: when the row reports its counters and an earlier row of that player did
-too, each label whose count differs from the last reported, in the labels'
-order by code point, makes an item `<tag> <label> <count>` — the label a
-name (`?` when it cleans to nothing), the count the new one: `B poison 3`,
-`W energy 0`. The item has no actor. The first row that reports a player's
-counters tells nothing.
+too, the labels whose count differs from the last reported make **one
+item**: `<tag> `, then a list ([section 1](#1-the-text)) of those labels in
+their order by code point, joined by `, `, each entry `<label> <count>` —
+the label a name (`?` when it cleans to nothing), the count the new one:
+`B poison 3`, `W energy 0`, and `W experience 1, poison 3` when one patch
+changed two kinds. Past 32 kinds the list ends `… +<n>`, as every list
+does. The item has no actor. No label differing, no item; the first row
+that reports a player's counters tells nothing. So a state makes two such
+items at most, however many kinds a record gives a player.
 
 Neither item takes a card leaving play ([section 6](#6-cards-leaving-play))
 and neither tells a pending life change.
@@ -734,7 +814,6 @@ byte.
 | [`knights-and-raiders.mpn`](mpn-examples/knights-and-raiders.mpn) | [`knights-and-raiders.txt`](mpn-examples/knights-and-raiders.txt) | a short game: lands, spells, an aura cast twice (`×2`), attacks under `attack`, a response on the attacker's turn (`[B] … †`) with the combat's damage on the attack line above it (`⚔ Savannah Lions, White Knight → B 8`), an empty turn (`—`), the mate (`→ B 0#`) |
 | [`mandurang-and-hydra.mpn`](mpn-examples/mandurang-and-hydra.mpn) | [`mandurang-and-hydra.txt`](mpn-examples/mandurang-and-hydra.txt) | most of the notation: an aura falling with its creature (`†; †`), exile (`✕`), a life gain, a trigger's damage by its controller (`[H] Power Surge deals 1 → M 19`), mana burn, an X spell, a spell at one of two Walls with the Wall's cast telling its handle (`Wall of Fire [o18]`, `Blood Lust → Wall of Fire [o18]`), blocks under `block`, abilities repeated (`uses Shivan Dragon ×6`) with the combat's damage on the attack line above them (`⚔ Shivan Dragon → M 5`), a regeneration under `damage`, extra draws, a spell hitting both players at the end (`→ M -5#, H 7`) |
 | [`goblins-and-treefolk.mpn`](mpn-examples/goblins-and-treefolk.mpn) | [`goblins-and-treefolk.txt`](mpn-examples/goblins-and-treefolk.txt) | an MPN 0.2 game between two computer players: double blocks with deaths on both sides (`†; † Goblin Balloon Brigade ×2`), one of two Gray Ogres dying (`† Gray Ogre [o21]`, its cast `Gray Ogre [o21]`), an attacker's damage on the attack line while the other attacker is blocked (`⚔ War Mammoth, Ironroot Treefolk [o24] → R 14`), both Treefolk attacking (`⚔ Ironroot Treefolk ×2`), an X spell at one of them answered by the other player (`Disintegrate X=5 → Ironroot Treefolk [o24]`, then `[G] Giant Growth → Ironroot Treefolk [o24]`), exile (`✕`), the mate (`→ R -2#`) |
-
 | [`treefolk-and-raiders.mpn`](mpn-examples/treefolk-and-raiders.mpn) | [`treefolk-and-raiders.txt`](mpn-examples/treefolk-and-raiders.txt) | an MPN 0.3 game between two computer players, recorded with `was` links and `life` events: two Ironroot Treefolk and two spells at one of them (`Lightning Bolt → Ironroot Treefolk [o29]`, then `Disintegrate X=2 → Ironroot Treefolk [o29] ✕`), each one's cast telling its handle (`Ironroot Treefolk [o24]`, `Ironroot Treefolk [o29]`), one of the two attacking (`⚔ Ironroot Treefolk [o24] → B 17`), both Llanowar Elves attacking with no handle between them, one of two cards of a graveyard (`Regrowth → Grizzly Bears [o11]`), a gain at its `life` event (`G +7 → 25`), a payment (`[B] pays 2 → B 5`) |
 | [`phasing.mpn`](mpn-examples/phasing.mpn) | [`phasing.txt`](mpn-examples/phasing.txt) | written by hand: phasing as a status (`Sandbar Crocodile, Holy Strength phase out`, later `… phase in`), a comment under `damage` |
 | [`energy-and-experience.mpn`](mpn-examples/energy-and-experience.mpn) | [`energy-and-experience.txt`](mpn-examples/energy-and-experience.txt) | written by hand: a player's counters of any kind (`B experience 1`, `A energy 1`) |
@@ -789,6 +868,14 @@ Turn 1 · Red Wizard
   attacker's damage to a player. A block event carrying a `player` (MPN 0.2
   allows it) is tagged `[B]` like any other action of that player, and
   reads the same otherwise.
+- **Who did it is read from the stack.** A death is marked on the line of
+  the entry resolving, known by the `stack` arrays alone: the array before,
+  less its top entry. Keep the stack's ids in order, the id resolving and a
+  map from an entry's id to its line; three events of a resolution matter —
+  the entry leaving, its damage, the patch that removes the cards — and
+  none needs a rules engine or a damage source. Do not guess from the
+  latest line: a land's trigger or an answering spell stands between a
+  spell and what it does more often than not.
 - **States come before their events** in the reference recorder (MPN §7
   permits it): the life a damage or a payment caused is usually already in
   the table when the event arrives. That is why changes are held pending and
@@ -801,7 +888,9 @@ Turn 1 · Red Wizard
 - **Keep the reading linear**: a record may hold 100,000 events and a patch
   4,096 rows. Build the text in one pass (a list of lines joined once); make
   each handle's name once, not at every reference; read a spell's first 32
-  targets only (any number of events may name one stack entry); know the
+  targets only (any number of events may name one stack entry); tell the
+  counters a patch changed for a player as one item, and make its words
+  only when the line is written (a player may have 4,096 kinds); know the
   marks an item holds, the spells cast this turn, each fighter's combat
   line, each card's latest damage and each player's latest life line by a
   map rather than a search. The reference implementation reads 150,000

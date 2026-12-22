@@ -809,7 +809,9 @@ static func older_duels(name: String, directory := "") -> Array:
 
 
 ## Count [param found] ([method older_duels]) for [param id], "From
-## recordings", each once; the offer is not made again. How many counted.
+## recordings", each once; the offer is not made again. How many counted:
+## none when the book could not be written (the bug campaign of 2026-12-22,
+## bink-4), and the offer is then still to make.
 static func take_older(id: String, found: Array) -> int:
 	var read := _changing()
 	var book := _mine(read, id)
@@ -823,8 +825,7 @@ static func take_older(id: String, found: Array) -> int:
 		taken += 1
 	book["seeded"] = int(book["seeded"]) + taken
 	book["older"] = "asked"
-	_write(read)
-	return taken
+	return taken if _write(read) else 0
 
 
 ## The older recordings were offered to [param id] (whatever the answer).

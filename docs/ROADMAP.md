@@ -24265,7 +24265,7 @@ The owner, on the upright table's pictures: "What if there are many more cards i
 The owner, after the sliding row: "The fan on full screen should have 7 cards max! And the whole fan should be movable." — picks: seven "Everywhere - the goal is to make the fan more compact and not take the whole screen width", and "Drag a grip, both tables".
 
 - **Seven a row** (`FanHand.ROW_MOST`). A row shows at most seven cards (six on the 150% upright canvas, where seven would not read) and the fan is only as wide as its row, centred under its home; a hand of seven or fewer is the fan it was, card for card, only narrower where it had been spread across the table. With Two rows (the sideways default) the rest go in a second row of up to seven behind, and past fourteen both rows slide as one; with Sliding row, and always upright, past seven the single row slides. A let-go drag glides to the nearest whole card. Sideways under Two rows, a hand of eight to fourteen now sits in two rows of up to seven instead of one row across the table — the owner's ruling for every table.
-- **The grip** (`FanGrip`): a small stone pill at the fan's top left (on the left tab while it slides), a finger large upright; dragging it moves the whole fan anywhere on the table, kept on the canvas, never playing a card; the place is remembered in `fan_pos` / `fan_pos_upright`, and a double-click or double-tap puts it home. A moved fan gives its home row back to the table. The pad: hold A and move the stick on the grip.
+- **The grip** (`FanGrip`): a small stone pill at the fan's top left (on the left tab while it slides), a finger large upright; dragging it moves the whole fan anywhere on the table (since 2026-12-22, sideways: anywhere on your own half, inside every clipping board half and under the Situation Bar's foot), kept on the canvas, never playing a card; the place is remembered in `fan_pos` / `fan_pos_upright`, and a double-click or double-tap puts it home. A moved fan gives its home row back to the table. The pad: hold A and move the stick on the grip.
 - **Tests.** `tests/ui/test_c1218h_hfan_compact.gd` and the sliding-row and LAN files updated; the fan, upright, options and duel-screen neighbours 268/268 with and without the skin.
 
 ## 2026-12-19 — The gaze in every fight: the computer's gang blocks on a Basilisk (0.80.0)
@@ -24351,6 +24351,16 @@ An outside developer wrote "Thoughts on MPN" as issue 1 of the MPN repository: a
 ## 2026-12-22 — Version 0.80.2
 
 Version 0.80.2 (Android version code 80002), on the owner's "Lastly integrate new MPN to our ShandalarGodot repo. Bump again": MPN 0.3 in the game (the entry above), published first in the MPN repository (its commit c756614) with the answer on its issue 1. Its notes are `docs/releases/0.80.2.md`. LAN protocol 41, unchanged; both players need 0.80.2.
+
+## 2026-12-22 — The bug campaign over Arcane Ink, the players' screens, the fan and MPN 0.3 (0.80.2)
+
+On the owner's "Do one bug find and bug fix campaign and then commit and push": four agents, each hunting and then fixing in its own files, over everything new since the campaign of 2026-12-18. 28 findings (2 S1, 9 S2, 17 S3), all fixed.
+
+- **S1**: the sideways fan dragged above the table's seam was clipped away with its grip and its place saved for every later duel (now kept on your half; a lost fan comes back); the Deck Lab could crash at the start of a threaded run, when several threads first ran a freshly compiled script at once (the first game now plays alone; the LAN host starts one computer thread a poll).
+- **S2**: Space or Enter on Open a booster bought another booster at every press; the keyboard ring lost after the players' windows; a player's page rebuilt over the Inkwells on a turn; a long name pushing windows off an upright screen; a players file that could not be opened taken for none and written over; a damaged file's `format` raising errors on every read; a matchup's decline with no ceiling, against Help's words; a record with thousands of counter kinds stalling the move list; a resolving spell's damage and deaths told on whatever line came last.
+- **S3**: refits after a turn, the seal on a narrow button, the Player button's width, the Games list and the arrow keys, seat notes, "1 duel", gifts announced but not saved, doubled ids, the grip's hold outliving the grip, Past Games' pile order and phased-out fighters, two reader and validator gaps, two document slips.
+- **Left to the owner**: dates by UTC day on the record page and in Past Games; the "New" seals mostly hidden in the booster's fan; whether the sideways fan may float over the opponent's half.
+- MPN privacy held: 204 `was` links in nine recorded duels, none through a hand or a library, every life change told once.
 
 ## THE CARD CENSUS (2026-12-15) — `--cards`: which cards the won games had
 

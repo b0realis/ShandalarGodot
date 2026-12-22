@@ -299,10 +299,14 @@ static func _blot(ci: RID, at: Vector2, r: float, c: Color, seed_value := 3) -> 
 
 
 ## A stadium round [param r] grown [param grow], its rim wobbling [param wob]: melted wax.
+## Its ends are half as round as [param r] is tall, and no more than half as
+## round as it is wide (bug campaign 2026-12-22, bui-6: on a button narrower
+## than tall the two ends crossed — a polygon the engine refuses to draw,
+## with an error at every redraw).
 static func _stadium(r: Rect2, grow: float, wob: float, seed_value: float) -> PackedVector2Array:
 	var pts := PackedVector2Array()
-	var rad := r.size.y * 0.5
-	var y := r.position.y + rad
+	var rad := minf(r.size.y, r.size.x) * 0.5
+	var y := r.position.y + r.size.y * 0.5
 	var c1 := Vector2(r.position.x + rad, y)
 	var c2 := Vector2(r.end.x - rad, y)
 	for k in 13:
@@ -612,6 +616,51 @@ static func heading(label: Label, least := 280.0) -> void:
 	label.custom_minimum_size.x = maxf(label.custom_minimum_size.x, least)
 
 
+## A HEADING NO WIDER THAN ITS WINDOW (bug campaign 2026-12-22, bui-4). A
+## heading is one line as wide as its words, and a window is as wide as its
+## widest line: a long player's name made the Inkwells, a player's page, the
+## Rename question and the "Delete …?" question wider than an upright canvas,
+## their buttons off the screen. Where [param label]'s words (with the
+## scroll's rolls) are wider than [param most], it says as many of their
+## first letters as fit and [constant CUT]; where they fit it says them
+## whole, as [method heading] made it. Asked again whenever the window's
+## width changes: the whole words are kept on the label.
+##
+## Cut here, not by the label's own ellipsis: the 1997 title face has no
+## "…" to draw (its buttons' "Add player…" show none), and a name cut with
+## nothing after it reads as another name.
+static func cap_heading(label: Label, most: float) -> void:
+	if label == null: return
+	if not label.has_meta(&"look_least"): label.set_meta(&"look_least", label.custom_minimum_size.x)
+	# The words whole: what the label says, unless it says what was cut here.
+	if not label.has_meta(&"look_cut") or String(label.get_meta(&"look_cut")) != label.text:
+		label.set_meta(&"look_words", label.text)
+	var words := String(label.get_meta(&"look_words"))
+	var said := words
+	if most > 0.0 and heading_width(label, words) > most:
+		var keep := words.length()
+		while keep > 1:
+			keep -= 1
+			said = words.left(keep).strip_edges(false, true) + CUT
+			if heading_width(label, said) <= most: break
+	label.text = said
+	label.set_meta(&"look_cut", said)
+	var least := float(label.get_meta(&"look_least"))
+	label.custom_minimum_size.x = minf(least, most) if most > 0.0 else least
+
+
+## What follows a heading's words cut short ([method cap_heading]).
+const CUT := "..."
+
+
+## How wide [param words] stand in [param label]'s face, its ground's
+## margins (the scroll's rolls) with them.
+static func heading_width(label: Label, words: String) -> float:
+	var font := label.get_theme_font("font")
+	var wide := font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, label.get_theme_font_size("font_size")).x
+	return ceilf(wide + label.get_theme_stylebox("normal").get_minimum_size().x)
+
+
 ## A rule under a heading: a gold hairline on the field; the book's red and
 ## blue ink with a lozenge and a blot.
 class Rule extends Control:
@@ -703,9 +752,12 @@ static func dress_popup(veil: Control) -> Control:
 		if node is PanelContainer:
 			(node as PanelContainer).add_theme_stylebox_override("panel", panel_style(18.0))
 			var first := true
+			# The title no wider than the popup (bui-4): a long name in it is cut.
+			var room := (node as PanelContainer).custom_minimum_size.x - 36.0
 			for label in node.find_children("*", "Label", true, false):
 				if first:
-					heading(label as Label, 200.0)
+					heading(label as Label, minf(200.0, room) if room > 0.0 else 200.0)
+					if room > 0.0: cap_heading(label as Label, room)
 					first = false
 				else:
 					(label as Label).add_theme_color_override("font_color", ink())

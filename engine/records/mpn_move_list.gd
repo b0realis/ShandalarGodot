@@ -32,7 +32,8 @@ extends RefCounted
 ## STEPS]); and EVERY LIFE CHANGE, a payment read as one by the `life`
 ## event's cause ("pays 2 → W 18"). A permanent phasing out or in and a
 ## player's counters changing are told from the states ("Sandbar Crocodile
-## phases out", "B poison 3").
+## phases out", "B poison 3"), the kinds one state changes on one line
+## ([_Counts]).
 
 const ARROW := "→"
 const ATTACK := "⚔"
@@ -62,6 +63,9 @@ const RESULTS := {"1-0": "1-0", "0-1": "0-1", "1/2-1/2": "½-½"}
 ## a fighter damaged is told on its combat line, and an attacker's damage to
 ## a player on its attack line.
 const DAMAGE_STEPS := {"first_strike_damage": true, "combat_damage": true}
+## The events by which a player acts: one read ends whatever stack entry
+## was resolving (docs/mpn-move-list.md §3, the entry resolving).
+const ACTS := {"land": true, "cast": true, "activate": true, "attack": true, "block": true}
 const FIRST_STRIKE_STEP := "first_strike_damage"
 ## The words before a mark of a card that died in the first-strike damage
 ## step ("first strike † Benalish Hero"): plain words, as "regenerates".
@@ -394,10 +398,35 @@ class _Arrival:
 		return out
 
 
+## A PLAYER'S COUNTERS THAT ONE STATE CHANGED, one line: "B poison 3", or
+## "W experience 1, poison 3" for two kinds — the kinds in the order of
+## their labels, a list as every other (the first [constant LIST_LIMIT],
+## then "… +N"). ONE ITEM A PLAYER A STATE (campaign 2026-12-22b, bmpn-1):
+## an item a kind let a record of 4,096 kinds, all changed by every state,
+## make millions of them — about five seconds and two gigabytes for 3 MB of
+## record, which the strict validator calls valid. The labels are kept as
+## the record has them and the words made only when the line is written.
+class _Counts:
+	var tag := ""
+	var labels: Array = []
+	var counts: Array = []
+	## The kinds changed beyond the ones kept.
+	var more := 0
+
+	func said() -> String:
+		var out: PackedStringArray = []
+		for i in labels.size():
+			var label := MpnMoveList.name_of(labels[i])
+			out.append("%s %d" % [label if label != "" else "?", int(counts[i])])
+		if more > 0:
+			out.append("… +%d" % more)
+		return "%s %s" % [tag, ", ".join(out)]
+
+
 ## One action told: its words, whose it is when not the turn's player's, the
 ## step, the handles it names, the lives it left, what left play of it.
 class _Action:
-	## The words in order: a String, a [_Names] or an [_Arrival].
+	## The words in order: a String, a [_Names], an [_Arrival] or a [_Counts].
 	var parts: Array = []
 	var actor := ""
 	var phase := ""
@@ -532,6 +561,8 @@ class _Action:
 				said += part
 			elif part is _Names:
 				said += (part as _Names).said(told)
+			elif part is _Counts:
+				said += (part as _Counts).said()
 			else:
 				said += (part as _Arrival).said(told)
 		if blockers != null and blockers.items.size() > 1:
@@ -618,6 +649,21 @@ class _Reading:
 	var entry_names := {}
 	var stack_now := {}
 	var stack_count := {}
+	## THE ENTRY RESOLVING (campaign 2026-12-22b, bmpn-2; docs §3, §6, §7): a
+	## card that leaves play while a stack entry resolves is marked on that
+	## entry's own line, and damage that names no source is told there — not
+	## on whatever line came last ("City of Brass deals 1; † Savannah Lions"
+	## for a Fireball's kill, "[B] Giant Growth → Bears †" for a Terror's).
+	## Read from the record alone: when a `stack` array is the one before it
+	## without its top entry, that entry is resolving, until the stack
+	## changes again, the step or the turn changes, or a player acts. The
+	## ids of the stack now, bottom first; the id resolving ("" for none);
+	## and this turn's entries -> their line: the cast or the activation
+	## written by the entry, else the "… deals" line or the line of marks
+	## made for it while it resolved.
+	var stack_ids: Array = []
+	var resolving := ""
+	var line_of := {}
 	var lives: Array = [null, null]
 	var pending := {}           # player index -> [life before, life after, step label]
 	var turns: Array = []       # [turn, active, actions]
@@ -865,6 +911,8 @@ class _Reading:
 		fought.clear()
 		life_at.clear()
 		hit.clear()
+		resolving = ""
+		line_of.clear()
 		first_draw_told = false
 
 	func _state(data: Dictionary) -> void:
@@ -885,8 +933,10 @@ class _Reading:
 		if data.has("step"):
 			var now := MpnMoveList.clean(data["step"])
 			# A step repeated whole is the same step: its damage is kept.
+			# No entry resolves across a step's end.
 			if now != step:
 				hit.clear()
+				resolving = ""
 			step = now
 			phase = String(MpnMoveList.STEPS.get(step, MpnMoveList.clip(step)))
 		var removing := MpnMoveList._list(data.get("removed", []))
@@ -963,6 +1013,7 @@ class _Reading:
 		if data.get("stack") is Array:
 			stack_now.clear()
 			stack_count.clear()
+			var after: Array = []
 			for value in data["stack"]:
 				var entry := MpnMoveList._dict(value)
 				var source := MpnMoveList._id(entry.get("source", ""))
@@ -977,8 +1028,17 @@ class _Reading:
 					entry_names.erase(id)
 					if not stack_now.has(id):
 						stack_now[id] = true
+						after.append(id)
 						var said: String = _entry(id)[0]
 						stack_count[said] = int(stack_count.get(said, 0)) + 1
+			# The top entry left, and nothing else changed: it is resolving.
+			# Any other change of the stack: nobody is. The same stack
+			# again changes nothing.
+			if after.size() == stack_ids.size() - 1 and after == stack_ids.slice(0, after.size()):
+				resolving = stack_ids[-1]
+			elif after != stack_ids:
+				resolving = ""
+			stack_ids = after
 		var players_now := MpnMoveList._list(data.get("players", []))
 		for pid in mini(players_now.size(), 2):
 			var player := MpnMoveList._dict(players_now[pid])
@@ -989,7 +1049,9 @@ class _Reading:
 				var before: int = int(pending[pid][0]) if pending.has(pid) else int(lives[pid])
 				pending[pid] = [before, life, phase]
 			lives[pid] = life
-		# A player's counters: each kind that changed, on a line of its own.
+		# A player's counters: the kinds this state changed, on one line
+		# ([_Counts]). Both tables hold only counts above zero, so a kind
+		# one of them lacks is at zero there.
 		for pid in mini(players_now.size(), 2):
 			var now: Variant = _counters_of(MpnMoveList._dict(players_now[pid]))
 			if now == null:
@@ -998,21 +1060,25 @@ class _Reading:
 			counters[pid] = now
 			if before == null:
 				continue
-			var labels := {}
-			for label in before:
-				labels[label] = true
-			for label in now:
-				labels[label] = true
 			var changed: Array = []
-			for label in labels:
-				if int(before.get(label, 0)) != int(now.get(label, 0)):
+			for label in now:
+				if int(before.get(label, 0)) != int(now[label]):
 					changed.append(label)
+			for label in before:
+				if not now.has(label):
+					changed.append(label)
+			if changed.is_empty():
+				continue
 			changed.sort()
-			for label in changed:
-				var said := MpnMoveList.name_of(label)
-				var told := _add("%s %s %d" % [tags[pid], said if said != "" else "?", int(now.get(label, 0))])
-				if told != null:
-					told.never_marked = true
+			var counts := _Counts.new()
+			counts.tag = tags[pid]
+			counts.more = maxi(changed.size() - MpnMoveList.LIST_LIMIT, 0)
+			for i in mini(changed.size(), MpnMoveList.LIST_LIMIT):
+				counts.labels.append(changed[i])
+				counts.counts.append(int(now.get(changed[i], 0)))
+			var told := _add([counts])
+			if told != null:
+				told.never_marked = true
 
 	## A row the latest removing patch added, by its name.
 	func _arrive(id: String) -> void:
@@ -1064,12 +1130,21 @@ class _Reading:
 			return
 		var owner := _combat_line(source, pid)
 		if owner == null and source != "" and owner_of.has(source):
-			owner = owner_of[source]
+			owner = _in_order(owner_of[source], pid)
 		if owner == null and source != "":
 			# A permanent's or a trigger's damage, no action of its own told:
 			# "Dingus Egg deals 2", by the source's controller.
 			var amount := MpnMoveList._number(data.get("amount", 0), 0, 0, MpnMoveList.NUMBER_LIMIT)
 			owner = _add([_names_of([_card(source)]), " deals %d" % amount], _seat(_row(source).get("controller")), [source])
+			# Made while the entry of that source resolves (a trigger): the
+			# entry's own line, when it has no other.
+			if owner != null and resolving != "" and not line_of.has(resolving) \
+					and MpnMoveList._id(MpnMoveList._dict(entries.get(resolving, {})).get("source", "")) == source:
+				line_of[resolving] = owner
+		if owner == null and resolving != "" and line_of.has(resolving):
+			# No source (MPN 0.1 and 0.2: a resolving spell's damage): the
+			# line of the entry resolving.
+			owner = _in_order(line_of[resolving], pid)
 		if owner == null:
 			owner = _last()
 			# Never a life line of its own, a payment, a phasing or a player's
@@ -1097,9 +1172,17 @@ class _Reading:
 	func _combat_line(source: String, pid: int) -> _Action:
 		if source == "" or not attack_of.has(source) or not MpnMoveList.DAMAGE_STEPS.has(step):
 			return null
-		var attack: _Action = attack_of[source]
-		if int(life_at.get(pid, -1)) <= attack.index:
-			return attack
+		return _in_order(attack_of[source], pid)
+
+	## [param line], to tell player [param pid]'s life on — unless a later
+	## line already told that life: then a line of its own at the turn's end
+	## ("→ B 5"; one already there in this step, with no marks, again), so a
+	## player's lives read in the order they happened. An attack line had
+	## this rule; a source's own line and a resolving entry's have it too
+	## (campaign 2026-12-22b: a spell's life stood above a later gain).
+	func _in_order(line: _Action, pid: int) -> _Action:
+		if int(life_at.get(pid, -1)) <= line.index:
+			return line
 		var last := _last()
 		if last.parts.is_empty() and last.gone.is_empty() and last.phase == phase:
 			return last
@@ -1138,7 +1221,8 @@ class _Reading:
 
 	## A card leaving play marks: in a combat damage step, its combat line
 	## when a fighter dealt it its latest damage there (in the first-strike
-	## step a first-strike mark); else the action before it, in the same
+	## step a first-strike mark); else, while a stack entry resolves, that
+	## entry's line ([member resolving]); else the action before it, in the same
 	## step (in combat also the fight naming it, declared in an earlier
 	## step) — in combat never a comment, a regeneration or a combat line
 	## not naming it, and never a payment; else a line of its own
@@ -1170,6 +1254,17 @@ class _Reading:
 			# Combat damage: on the line that names it (mpn-9).
 			last = fought[id]
 			first = step == MpnMoveList.FIRST_STRIKE_STEP
+		elif resolving != "":
+			# While a stack entry resolves: on that entry's line — the spell
+			# or the ability that did it, whatever was told since. An entry
+			# with no line (a trigger) gets one of marks, which gathers what
+			# it kills.
+			last = line_of.get(resolving)
+			if last == null:
+				last = _add("")
+				if last == null:
+					return
+				line_of[resolving] = last
 		else:
 			last = _last()
 			var fighting := MpnMoveList.COMBAT_STEPS.has(step)
@@ -1212,6 +1307,9 @@ class _Reading:
 
 	func _event(kind: String, data: Dictionary) -> void:
 		var actor := _tag_of(data.get("player", ""))
+		# A player acts: whatever was resolving has resolved.
+		if MpnMoveList.ACTS.has(kind):
+			resolving = ""
 		match kind:
 			"land":
 				var id := MpnMoveList._id(data.get("object", ""))
@@ -1253,6 +1351,10 @@ class _Reading:
 					parts.append(" %s " % MpnMoveList.ARROW)
 					parts.append(targets)
 				var action := _add(parts, actor, [id] if id != "" else [])
+				# The line of its stack entry: what the entry does as it
+				# resolves is marked here.
+				if entry_id != "" and action != null:
+					line_of[entry_id] = action
 				if kind == "cast" and spell != "" and action != null:
 					action.spell = spell
 					action.arrival = arrival

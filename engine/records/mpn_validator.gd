@@ -192,6 +192,8 @@ static func _context() -> Dictionary:
 		# handle as theirs; what a handle's last row was (IN_HAND …); who
 		# is phased out; each live handle's place in a pile, and the piles.
 		"links": {}, "was_of": {}, "kinds": {}, "phased": {}, "places": {}, "piles": {},
+		# The handles the state at hand phased out ([method _state]).
+		"phased_now": [],
 		"stack": [], "stack_seen": {}, "stack_retired": {}, "top_stack": "",
 		"combat": {"attackers": [], "blocks": []}, "combat_named": {}}
 
@@ -578,14 +580,21 @@ static func _state(ctx: Dictionary, number: int, data: Dictionary, initial: bool
 		_players(ctx, number, data.players)
 	var rows := _objects(ctx, number, data.get("objects", []) if data.has("objects") else [])
 	var removed := _removed(ctx, number, data.get("removed", []) if data.has("removed") else [], rows)
+	ctx.phased_now = []
 	_fold_objects(ctx, number, rows, removed)
 	if data.has("stack"):
 		_stack(ctx, number, data.stack)
 	if data.has("combat"):
 		_combat(ctx, number, data.combat)
 		_combat_now(ctx, number)
-	elif not removed.is_empty():
-		_combat_now(ctx, number, removed)
+	else:
+		# The combat stands as it was: what this state took off the table
+		# or phased out is asked of it. A permanent phasing out after its
+		# combat was written went unwarned (campaign 2026-12-22b, bmpn-6:
+		# only a state with a combat or a removal looked).
+		var gone: Array = removed + (ctx.phased_now as Array)
+		if not gone.is_empty():
+			_combat_now(ctx, number, gone)
 
 
 static func _players(ctx: Dictionary, number: int, players: Variant) -> void:
@@ -903,6 +912,8 @@ static func _fold_links(ctx: Dictionary, number: int, rows: Array, fresh: Dictio
 		if row.get("token") is bool and row.token:
 			kind |= TOKEN
 		if row.get("phased_out") is bool and row.phased_out:
+			if not (ctx.phased as Dictionary).has(id):
+				(ctx.phased_now as Array).append(id)
 			ctx.phased[id] = true
 		else:
 			(ctx.phased as Dictionary).erase(id)

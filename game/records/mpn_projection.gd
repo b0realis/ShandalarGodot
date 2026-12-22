@@ -85,6 +85,13 @@ func ingest(state: Dictionary, headers: Dictionary) -> void:
 			"ante": player.ante.append(card)
 			"hand": player.hand.append(card)
 			"library": player.library.append(card)
+	# A PILE IN ITS RECORDED ORDER (MPN 0.3 §5, §7: "a reader sorts a pile
+	# by `order`"; campaign 2026-12-22b, bmpn-3). The piles lay as their
+	# rows came — right for this game's own records, which write a
+	# graveyard's rows as the cards arrive, wrong for a record that does not.
+	for pid in 2:
+		for pile: Array in [players[pid].graveyard, players[pid].exile, players[pid].ante, command[pid]]:
+			_order_pile(pile)
 	# Attachment relationships are public, but a malformed cycle is not a
 	# reason to lose every card from the display or recurse through a fan.
 	for handle in rows:
@@ -125,10 +132,9 @@ func ingest(state: Dictionary, headers: Dictionary) -> void:
 			if ref != null: item.targets.append(ref)
 		stack.append(item)
 	for handle in state.combat.attackers:
-		if rows.has(handle) and rows[handle].zone == "battlefield": combat.attackers[local_id(handle)] = true
+		if _in_phase(handle): combat.attackers[local_id(handle)] = true
 	for pair in state.combat.blocks:
-		if not rows.has(pair[0]) or not rows.has(pair[1]): continue
-		if rows[pair[0]].zone != "battlefield" or rows[pair[1]].zone != "battlefield": continue
+		if not _in_phase(pair[0]) or not _in_phase(pair[1]): continue
 		var blocker := local_id(pair[0])
 		var attacker := local_id(pair[1])
 		if not combat.blocks.has(blocker): combat.blocks[blocker] = attacker
@@ -141,6 +147,28 @@ func ingest(state: Dictionary, headers: Dictionary) -> void:
 	_step_index = Mtg.STEP_ORDER.find(Mtg.Step.get(String(state.step).to_upper(), Mtg.Step.UNTAP))
 	# No game-over signal, choice, AI or automatic turn driver is attached.
 	game_over = false
+
+## Is [param handle] a card in play and in phase — the only cards a combat
+## shows (spec §5: a phased-out permanent is in no combat). An older
+## record's `zone: "phased_out"` is the battlefield with the status since
+## MPN 0.3 (campaign 2026-12-22b, bmpn-4: the zone alone was asked, and a
+## phased-out card a record's combat named stood as attacking).
+func _in_phase(handle: Variant) -> bool:
+	if not rows.has(handle): return false
+	var row: Dictionary = rows[handle]
+	return row.zone == "battlefield" and not (row.get("phased_out") is bool and row.phased_out)
+
+## [param pile] by its rows' `order`, ascending — bottom to top — when every
+## row of it has one (a pile is ordered whole or not at all, spec §5); else
+## as it is. The reader has refused an `order` held twice in a pile.
+func _order_pile(pile: Array) -> void:
+	if pile.size() < 2: return
+	var place := {}
+	for card: CardInstance in pile:
+		var order: Variant = rows[card.get_meta("mpn_handle")].get("order")
+		if not MpnCodec._integer(order, 0, 1000000): return
+		place[card] = int(order)
+	pile.sort_custom(func(a: CardInstance, b: CardInstance) -> bool: return place[a] < place[b])
 
 func _card(row: Dictionary) -> CardInstance:
 	var types := 0

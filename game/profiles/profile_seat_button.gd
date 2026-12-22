@@ -16,6 +16,9 @@ extends Button
 signal picked(id: String)
 
 const GUEST_ITEM := "Play as a guest"
+## The two everyday notes under a seat's name: one line each ([method _say]).
+const GUEST_NOTE := "A guest: not counted."
+const COUNTED_NOTE := "Counted for %s."
 const NONE_YET := "No players yet: add them with Player on the title screen."
 ## A player's name longer than the field takes, where the field has no
 ## rule of its own to say why ([member name_rule]).
@@ -69,6 +72,7 @@ static func row_for(name_field: LineEdit, words := "", index := 0, guest := Call
 	var font := GameSkin.font("font_body")
 	if font != null: said.add_theme_font_override("font", font)
 	said.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	said.mouse_filter = Control.MOUSE_FILTER_PASS   # its tooltip, the whole note
 	row.add_child(said)
 	button.note = said
 	row.set_meta(&"profile_button", button)
@@ -136,19 +140,37 @@ func refresh() -> void:
 func _tell() -> void:
 	if note == null: return
 	note.visible = person and PlayerProfiles.count() > 0
-	note.text = note_words()
+	var words := note_words()
+	var player := linked()
+	_say(words, words == GUEST_NOTE or (not player.is_empty() and words == COUNTED_NOTE % String(player["name"])))
+
+
+## THE NOTE'S WORDS, the two everyday ones on ONE LINE (bug campaign
+## 2026-12-22, bui-9): the note wrapped, so "Counted for <24 wide letters>."
+## stood on three lines and the seat's dice — which roll a guest's name —
+## took two of them back, moving every row under the name (what Magic
+## Battle's dice were to stop doing, fdice 2026-12-21). [param one_line]:
+## cut with an ellipsis, never wrapped; the whole note is its tooltip. A
+## refusal (the same player twice, a name too long for the seat) still
+## wraps: it is to be read whole.
+func _say(words: String, one_line: bool) -> void:
+	note.autowrap_mode = TextServer.AUTOWRAP_OFF if one_line else TextServer.AUTOWRAP_WORD_SMART
+	note.clip_text = one_line
+	note.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS if one_line else TextServer.OVERRUN_NO_TRIMMING
+	note.text = words
+	note.tooltip_text = words
 
 
 ## The note under the row: whose record the seat counts for, or why not.
 func note_words() -> String:
 	var player := linked()
-	if player.is_empty(): return "A guest: not counted."
+	if player.is_empty(): return GUEST_NOTE
 	var refusal := same_player()
 	if refusal != "": return refusal
 	if name_rule.is_valid():
 		var why: String = name_rule.call(String(player["name"]))
 		if why != "": return why
-	return "Counted for %s." % String(player["name"])
+	return COUNTED_NOTE % String(player["name"])
 
 
 ## "Alice is already in Seat 1." when the other seat holds the same player
@@ -228,7 +250,7 @@ func pick(id: String) -> void:
 	elif field.max_length > 0 and String(player["name"]).length() > field.max_length:
 		if note != null:
 			var why: String = name_rule.call(String(player["name"])) if name_rule.is_valid() else ""
-			note.text = why if why != "" else TOO_LONG % [String(player["name"]), field.max_length]
+			_say(why if why != "" else TOO_LONG % [String(player["name"]), field.max_length], false)
 			note.visible = true
 		return
 	else:

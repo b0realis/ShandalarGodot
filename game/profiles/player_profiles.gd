@@ -38,6 +38,16 @@ extends RefCounted
 ## kept only with an id and a name. A file that does not read is read from
 ## its `.bak`, and set aside as `.bad` (`.bad2` …) at the next write —
 ## never written over, never lost silently ([method save_doc]).
+##
+## READ AS UNTRUSTED (the bug campaign of 2026-12-22, bink-1, bink-3,
+## bink-5): a `format` that is not text is a file that does not read (its
+## `String()` was a script error that broke every read); a file that is
+## there and cannot be opened — held by another program, no leave to read
+## it — is a file that did not read too, never "no file" to be written over
+## ([method held]), and is read again once it opens ([method _doc]); a row
+## whose id an earlier row has is left out (the first keeps the record and
+## the ink); a row named as a seat stays a player and links no seat
+## ([method by_name]).
 
 const FILE := "user://profiles.json"
 ## Where the players are kept: the tests point it elsewhere.
@@ -118,10 +128,12 @@ static func by_id(id: String) -> Dictionary:
 	return {}
 
 
-## The player whose name is exactly [param name] — the link of a seat — or {}.
+## The player whose name is exactly [param name] — the link of a seat — or
+## {}. A seat's own name ([method is_seat_name]) links nobody, whatever a
+## file changed by hand says: it is a guest's (bink-5).
 static func by_name(name: String) -> Dictionary:
 	var wanted := clean(name)
-	if wanted == "": return {}
+	if wanted == "" or is_seat_name(wanted): return {}
 	for row in _doc()["profiles"]:
 		if String(row["name"]) == wanted: return (row as Dictionary).duplicate()
 	return {}
@@ -280,7 +292,9 @@ static func _new_id(doc: Dictionary) -> String:
 # ------------------------------------------------------------- the file --
 
 static func _doc() -> Dictionary:
-	if _kept_path != file or _kept.is_empty():
+	# A file that was there and did not open is asked for again once it
+	# opens: the other program let go of it (bink-3).
+	if _kept_path != file or _kept.is_empty() or (bool(_kept.get("held", false)) and not held(file)):
 		_kept = _read_profiles()
 		_kept_path = file
 	return _kept
@@ -294,17 +308,22 @@ static func read_again() -> void:
 static func _read_profiles() -> Dictionary:
 	var read := load_doc(file, FORMAT, FORMAT_VERSION)
 	var out := {"active": "", "profiles": [], "retired": [], "damaged": bool(read["damaged"]),
-		"good": read.get("good", PackedByteArray())}
+		"good": read.get("good", PackedByteArray()), "held": bool(read.get("held", false))}
 	var data: Dictionary = read["data"]
 	out["extra"] = _extras(data, FILE_KEYS)
 	var names := {}
+	# One id, one player (bink-5): the ink files are named by it, so the
+	# same letters in another case are the same id too.
+	var ids := {}
 	var rows: Variant = data.get("profiles", [])
 	if rows is Array:
 		for value in rows:
 			var row := _profile(value)
-			if row.is_empty() or names.has(String(row["name"]).to_lower()) or (out["profiles"] as Array).size() >= MOST:
+			if row.is_empty() or names.has(String(row["name"]).to_lower()) \
+					or ids.has(String(row["id"]).to_lower()) or (out["profiles"] as Array).size() >= MOST:
 				continue
 			names[String(row["name"]).to_lower()] = true
+			ids[String(row["id"]).to_lower()] = true
 			(out["profiles"] as Array).append(row)
 	var retired: Variant = data.get("retired", [])
 	if retired is Array:
@@ -360,24 +379,39 @@ static func _save(doc: Dictionary) -> bool:
 ## whether the file was there and did not read, `good` its bytes when it
 ## read whole (the next write's `.bak`). A file gone, empty or unreadable is
 ## read from its `.bak` when that reads ([member DuelRecordBook] uses it too,
-## with a larger [param most]).
+## with a larger [param most]). A FILE THAT IS THERE AND DOES NOT OPEN
+## ([method held]) did not read — `damaged`, and `held: true` — where it was
+## taken for no file, and the next write went over it (bink-3).
 static func load_doc(path: String, format: String, version: int, most := READ_MOST) -> Dictionary:
 	var bytes := _bytes_at(path, most)
 	var out := _parse(bytes, format, version)
+	if bytes.is_empty() and held(path):
+		out["damaged"] = true
+		out["held"] = true
 	if bytes.is_empty() or bool(out["damaged"]):
 		var backup := _parse(_bytes_at(path + BACKUP_TAIL, most), format, version)
 		if not bool(backup["damaged"]) and not (backup["data"] as Dictionary).is_empty():
 			backup["damaged"] = out["damaged"]
+			if out.has("held"): backup["held"] = true
 			backup.erase("good")
 			return backup
 	return out
+
+
+## Whether the file at [param path] is there and cannot be opened to read:
+## another program holds it, or this account has no leave to read it.
+static func held(path: String) -> bool:
+	return FileAccess.file_exists(path) and FileAccess.open(path, FileAccess.READ) == null
 
 
 static func _parse(bytes: PackedByteArray, format: String, version: int) -> Dictionary:
 	if bytes.is_empty(): return {"data": {}, "damaged": false}
 	var json := JSON.new()
 	var data: Variant = json.data if json.parse(bytes.get_string_from_utf8()) == OK else null
-	if not data is Dictionary or String((data as Dictionary).get("format", "")) != format \
+	# The format is asked for as text before it is compared: String() of a
+	# number, a list or null is a script error in this engine (bink-1).
+	var said: Variant = (data as Dictionary).get("format") if data is Dictionary else null
+	if not data is Dictionary or not said is String or String(said) != format \
 			or not ((data as Dictionary).get("version") is float or (data as Dictionary).get("version") is int) \
 			or int((data as Dictionary)["version"]) < 1 or int((data as Dictionary)["version"]) > version:
 		return {"data": {}, "damaged": true}

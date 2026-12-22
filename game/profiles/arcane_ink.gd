@@ -22,7 +22,12 @@ extends RefCounted
 ## known by a digest of its sorted list, [method deck_identity]) earns in
 ## full [constant FULL_DUELS] times, then [constant DECLINE] of the duel
 ## before, never under [constant FLOOR_INK]; each full day the matchup rests
-## takes one duel off its count ([method earned_for]).
+## takes one duel off its count ([method earned_for]). A DUEL THAT EARNS THE
+## FLOOR ADDS NOTHING TO THE COUNT (and a count is never read past [method
+## floor_step]), so a matchup left alone for a day earns more again however
+## often it was played (the bug campaign of 2026-12-22, bink-2: the count
+## had no ceiling, and thirty duels of a matchup earned 1 for three more
+## weeks).
 ##
 ## DISCOVERY: the pool is every real card of the installed sets now
 ## ([method pool], [CardRegistry]: Astral and promotional cards in, never a
@@ -97,7 +102,7 @@ const DAY := 86400
 const FOLDER := "profiles"
 const FORMAT := "shandalar-arcane-ink"
 const FORMAT_VERSION := 1
-const ABOUT := "One player's Arcane Ink (the player's id is in profiles.json). ink: the five balances, W U B R G. earned: the ink their duels earned, by color. collection: card name -> copies owned (a card whose set is not installed is kept by name). matchups: own deck identity:opponent deck identity -> [completed duels, unix time of the last] (an identity is a digest of a deck's sorted card list, never the list). last_award: the newest counted duel's award. last_visit: the unix time the gifts of time were last counted. since: the day this file began. starter: the day the starter deck was given, empty before."
+const ABOUT := "One player's Arcane Ink (the player's id is in profiles.json). ink: the five balances, W U B R G. earned: the ink their duels earned, by color. collection: card name -> copies owned (a card whose set is not installed is kept by name). matchups: own deck identity:opponent deck identity -> [duels counted toward earning less (a duel that earns the least adds none), unix time of the last] (an identity is a digest of a deck's sorted card list, never the list). last_award: the newest counted duel's award. last_visit: the unix time the gifts of time were last counted. since: the day this file began. starter: the day the starter deck was given, empty before."
 const READ_MOST := 8 * 1024 * 1024
 ## The most matchups kept (the oldest played go first), the longest card
 ## name and the most copies a file may say.
@@ -220,13 +225,16 @@ static func award(facts: Dictionary) -> void:
 		var matchups: Dictionary = doc["matchups"]
 		var row: Array = matchups.get(key, [0, 0])
 		var rested := maxi(0, (_now() - int(row[1])) / DAY) if int(row[1]) > 0 else 0
-		var played := maxi(0, int(row[0]) - rested)
+		# An older file's count is read no higher than the floor's step, and
+		# a duel that earns the floor adds nothing to it: the count stops where
+		# the awards do, so a day's rest always shows (bink-2).
+		var played := maxi(0, mini(int(row[0]), floor_step()) - rested)
 		var earned := earned_for(full, played)
 		var ink := split(earned, weights_of(cards), doc["ink"])
 		_add_ink(doc["ink"], ink)
 		_add_ink(doc["earned"], ink)
 		matchups.erase(key)
-		matchups[key] = [played + 1, _now()]
+		matchups[key] = [played if earned <= FLOOR_INK else played + 1, _now()]
 		while matchups.size() > MATCHUPS_MOST: matchups.erase(_oldest(matchups))
 		said["ink"] = ink
 		said["declined"] = earned < full
@@ -240,6 +248,17 @@ static func award(facts: Dictionary) -> void:
 static func earned_for(full: int, played: int) -> int:
 	if played < FULL_DUELS: return full
 	return maxi(FLOOR_INK, roundi(full * pow(DECLINE, played - FULL_DUELS + 1)))
+
+
+## The duels of a matchup after which a win first earns [constant
+## FLOOR_INK] (8: the ninth duel) — the most a matchup's count is read at.
+## Every award past it is the floor's whatever the count, so the awards of a
+## row of wins, or of losses, are the same with it; what it keeps is the way
+## back, one step for each full day of rest.
+static func floor_step() -> int:
+	var played := FULL_DUELS
+	while played < 64 and earned_for(WIN_INK, played) > FLOOR_INK: played += 1
+	return played
 
 
 ## [param total] ink split over the colors of [param weights] (`{color:
@@ -589,7 +608,8 @@ static func _save_starter(player_name: String, cards: Array[String]) -> String:
 ## GIFT_PER_DAY] a day up to [constant GIFT_DAYS_MOST] days, each day to
 ## the next color the player plays least, and a card of the least when
 ## away [constant GIFT_CARD_DAYS] days or more. Part of a day is kept for
-## the next visit. The first visit starts the clock.
+## the next visit. The first visit starts the clock. Nothing is said that
+## was not written.
 static func welcome_back(profile_id: String) -> Dictionary:
 	var none := {"days": 0, "ink": {}, "cards": []}
 	if PlayerProfiles.by_id(profile_id).is_empty() or file_of(profile_id) == "": return none
@@ -616,7 +636,9 @@ static func welcome_back(profile_id: String) -> Dictionary:
 			cards.append(String(drawn["card"]))
 			_add_card(doc["collection"], String(drawn["card"]))
 	doc["last_visit"] = last + days * DAY if days <= GIFT_DAYS_MOST else now
-	_write(changing)
+	# Gifts that could not be written are not announced: they are still
+	# owed, the clock has not moved (bink-4).
+	if not _write(changing): return none
 	return {"days": days, "ink": ink, "cards": cards}
 
 

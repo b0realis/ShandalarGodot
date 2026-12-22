@@ -959,14 +959,20 @@ poison is in `counters`. A `life` event tells each gain, loss and payment
 outside damage and mana burn; `payment` is said where the engine pays life
 as a cost (an ability's or a spell's cost, an alternative cost, a blocking
 cost, life turned into mana), and life a card's own effect has a player pay
-reads `loss`. The 1997 game has no command zone, no Aura on a player and no
+reads `loss`. A `damage` dealt by a spell as it resolves names, as its
+`source`, the handle the spell had on the stack: the state before has
+removed that handle (a resolving spell is in no zone a record lists), and
+an annotation may name a handle that has left (§5); before, such a `source`
+was `""`. The 1997 game has no command zone, no Aura on a player and no
 player counter but poison, so its writer never writes `command`, a seat in
 `attached_to` or another counter; the four hand-written examples show
 those. Its reader reads `MPN/0.1`, `MPN/0.2` and `MPN/0.3`, each by its own
 fields, and brings an older record's states to 0.3's shape in one place as
 it reads them (`MpnCodec.normalize_patch`: §9), so its table, its player and
 its move list see one state model. On its table a phased-out permanent
-stands as the duel shows one; a player's counters other than poison and an
+stands as the duel shows one, and is in no combat whatever a record's
+`combat` lists; a pile whose rows all carry `order` lies by it; a player's
+counters other than poison and an
 Aura on a player are said under the player's name; a command-zone object is
 listed with that seat's public cards.
 
@@ -981,7 +987,8 @@ negative marked `damage`, measures a line after trimming it and skipping
 comments, and passes over a leading byte-order mark. Passing the reader is
 therefore weaker than passing this draft's strict checks. Of what 0.3 adds
 it keeps what a fold rests on: each version's own fields, zones and event
-kinds, a `phased_out` that is a boolean on a battlefield row, an `order`
+kinds (and no seat in an older record's `attached_to`), a `phased_out` that
+is a boolean on a battlefield row, an `order`
 that is a count and is not held twice in one pile, a `was` that is a handle
 and names neither its own row nor an object still in the public state, and
 a `life` with its player and a change that is not 0.
@@ -1005,7 +1012,7 @@ or a masked face-down card), for `order` (a count, unique in its pile, the
 pile ordered whole or not at all, only in a graveyard, exile, the ante or
 the command zone), for `phased_out`, a seat in `attached_to`, a player's
 `counters` and the `life` event; it warns when a combat names a phased-out
-object. It also keeps every limit the
+object, whichever of the two a state wrote last. It also keeps every limit the
 game's reader keeps, so a record it calls valid is one the game opens: a
 header key, like every decoded JSON object key, is at most 128 characters
 (§10), and an `MPN/0.1` record, which set no bound of its own (§11), may

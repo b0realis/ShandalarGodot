@@ -82,6 +82,11 @@ var _actions: HFlowContainer
 ## The words that wrap across the panel, fitted with it ([method _fit]).
 var _wrapping: Array[Label] = []
 var _upright := false
+## The dim under the panel; what held the ring as something opened over the
+## window, and whether the mouse had given it ([method _ring_home]).
+var _veil: ColorRect
+var _ring_was: WeakRef = null
+var _ring_hidden := false
 
 
 ## The window over [param host], in the tree.
@@ -169,6 +174,10 @@ func _ready() -> void:
 	_fit()
 	resized.connect(_turned)
 	_done.grab_focus()
+	# The ring comes home when what stands over the window closes (bui-2).
+	_veil = dim
+	child_entered_tree.connect(_note_ring)
+	child_exiting_tree.connect(_ring_home_later)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -184,6 +193,53 @@ func _unhandled_input(event: InputEvent) -> void:
 func close() -> void:
 	changed.emit()
 	queue_free()
+
+
+## THE RING COMES HOME (bug campaign 2026-12-22, bui-2). The name question,
+## a player's page, the Inkwells and the questions each closed with the
+## keyboard ring inside them, and nothing took it back: no ring anywhere,
+## the arrows, Tab and Enter dead until the mouse was used. As one of them
+## opens over the window, what holds the ring on the window is written down
+## ([method _note_ring]); when the last of them has gone and the ring is
+## nobody's — or is left on a button that greyed meanwhile (Delete…, its
+## player deleted) — it goes back there, to Done when that has gone or
+## greyed, hidden when the mouse had given it.
+func _note_ring(_child: Node) -> void:
+	var ring := get_viewport().gui_get_focus_owner()
+	if ring == null or _panel == null or not _panel.is_ancestor_of(ring): return
+	_ring_was = weakref(ring)
+	_ring_hidden = not ring.has_focus(true)
+
+
+func _ring_home_later(_child: Node) -> void:
+	if is_queued_for_deletion(): return
+	_ring_home.call_deferred()
+
+
+func _ring_home() -> void:
+	if not is_inside_tree() or is_queued_for_deletion(): return
+	for child in get_children():
+		if child != _veil and child != _panel and not child.is_queued_for_deletion(): return   # something stands over it still
+	var ring := get_viewport().gui_get_focus_owner()
+	if ring != null and not (ring is BaseButton and (ring as BaseButton).disabled and _panel.is_ancestor_of(ring)): return
+	var home := (_ring_was.get_ref() as Control) if _ring_was != null else null
+	if home == null or not home.is_inside_tree() or not home.is_visible_in_tree() \
+			or (home is BaseButton and (home as BaseButton).disabled):
+		home = _done
+	home.grab_focus(_ring_hidden)
+
+
+## The ring back on what held it before a window opened over a screen
+## ([param was]), hidden when the mouse had given it — unless something has
+## taken it since or its holder has gone; as the shell's popups give it back
+## ([method UiChrome.action_popup]). For the title's Player button.
+static func ring_back(viewport: Viewport, was: WeakRef, hidden: bool) -> void:
+	if was == null or not is_instance_valid(viewport) or viewport.gui_get_focus_owner() != null: return
+	var control := was.get_ref() as Control
+	if control == null or not control.is_inside_tree() or not control.is_visible_in_tree() \
+			or control.focus_mode == Control.FOCUS_NONE:
+		return
+	control.grab_focus(hidden)
 
 
 ## The rows again: the guest, then every player.
@@ -218,10 +274,13 @@ func _is_upright() -> bool:
 	return is_inside_tree() and UprightMode.is_upright_canvas(get_window())
 
 
-## The canvas turned (the window was resized): fitted again.
+## The canvas turned, or an upright one changed its width (the window was
+## resized): fitted again. Sideways the window is one width whatever the
+## canvas. (Bug campaign 2026-12-22, bui-5: an upright canvas that got
+## narrower without turning, 576 to 480 wide, left the window 552 wide.)
 func _turned() -> void:
 	var upright := _is_upright()
-	if upright == _upright: return
+	if upright == _upright and not upright: return
 	_upright = upright
 	_fit()
 
@@ -511,6 +570,8 @@ func _name_question(title: String, text: String, emblem: String, verb: String, a
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	heading.name = "Heading"
 	ProfileLook.heading(heading, minf(280.0, wide - 60.0))
+	# No wider than the question (bui-4): "Rename <a long name>" is cut.
+	ProfileLook.cap_heading(heading, wide - 36.0)
 	column.add_child(heading)
 	column.add_child(_words("Name:", 15, ProfileLook.ink(), lines))
 	var field := LineEdit.new()

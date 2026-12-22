@@ -186,7 +186,8 @@ var _bot_paced: Dictionary = {}
 ## first ([method settle_bots]). Test-settable; never from a network command.
 var bot_threads := ThinkGate.available()
 ## How many decisions may run at once: one core stays the host's own. The
-## other tables wait their turn in [method _poll_bots]' round.
+## other tables wait their turn in [method _poll_bots]' round, and a poll
+## starts one decision's thread at most (campaign 2026-12-22, bduel-3).
 var bot_thread_limit := maxi(1, OS.get_processor_count() - 1)
 ## Room id -> the decision running for it ([method _think]): `thread`, the
 ## `match` it decides for, the poll's `now` and `pace` it started at, the
@@ -1164,6 +1165,17 @@ func _poll_bots(now: int) -> void:
 		if not tournament.hold().is_empty(): return
 	var room_ids := _rooms.keys()
 	var started := Time.get_ticks_msec()
+	# ONE DECISION'S THREAD IS STARTED PER POLL (campaign 2026-12-22,
+	# bduel-3). Godot's GDScript VM writes an operator's own function into
+	# the shared bytecode the first time an instruction with operands of
+	# unknown type runs, and a second thread running the same never-run
+	# instruction in between calls a null pointer — the Deck Lab's rare
+	# crash at the start of a run on threads (DeckLab/simulate.gd
+	# `_play_pending`). Threads started together run the same first lines
+	# side by side; started a poll apart, the first is well on its way. So
+	# the next table that wants a thread is the first asked next time, as
+	# when every thread is taken. Timing only: the same duels.
+	var thread_started := false
 	for offset in (room_ids.size() if stepping else 0):
 		var index := (_bot_cursor + offset) % room_ids.size()
 		var room: Dictionary = _rooms.get(room_ids[index], {})
@@ -1179,12 +1191,15 @@ func _poll_bots(now: int) -> void:
 		if now < int(_bot_due.get(room.id, 0)): continue
 		var pilot: AiPlayer = match_game.bots[actor]
 		if bot_threads and SgBotPlayer.thinks(match_game, pilot):
-			if _thinking.size() >= bot_thread_limit:
-				# Every thread this host spares is thinking: this table is
-				# the first asked next time.
+			if _thinking.size() >= bot_thread_limit or thread_started:
+				# Every thread this host spares is thinking, or this poll
+				# has started its one: this table is the first asked next
+				# time.
 				_bot_cursor = index
 				break
-			if not _think(room, pilot, now, pace):
+			if _think(room, pilot, now, pace):
+				thread_started = true
+			else:
 				SgBotPlayer.step(match_game, pilot)
 				_stepped(room, now, pace)
 		else:

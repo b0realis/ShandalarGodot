@@ -772,6 +772,26 @@ static func fence(controls: Array[Control]) -> void:
 		live[k].focus_previous = live[k].get_path_to(live[(k - 1 + live.size()) % live.size()])
 
 
+## THE RING IS A STAGE'S WHILE IT PLAYS (bug campaign 2026-12-22, bui-1): a
+## reveal or a booster lies over the Inkwells, whose button that opened it
+## kept the ring — and a button with the ring takes Space and Enter, so the
+## key that plays the stage on pressed that button again (a second booster
+## bought under the first). [param stage] takes the ring itself: it draws
+## none, the arrows and Tab lead back to it, and Space, Enter and Escape
+## reach its own ears.
+static func hold_ring(stage: Control) -> void:
+	if stage == null or not stage.is_inside_tree(): return
+	stage.focus_mode = Control.FOCUS_ALL
+	var here := NodePath(".")
+	stage.focus_neighbor_left = here
+	stage.focus_neighbor_top = here
+	stage.focus_neighbor_right = here
+	stage.focus_neighbor_bottom = here
+	stage.focus_next = here
+	stage.focus_previous = here
+	stage.grab_focus()
+
+
 # ------------------------------------------------------- the laboratory --
 
 ## THE WALL'S PLAN ([method lab_plan]): [param rect] from the room's top to

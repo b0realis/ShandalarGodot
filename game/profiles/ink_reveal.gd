@@ -169,6 +169,9 @@ func _begin() -> void:
 	move_child(_heading, -1)
 	InkDrawing.sound(self, "sfx_world_magic_" + String(InkDrawing.WORDS[color]), sounds)
 	pose(0.0)
+	# The ring is the stage's while the card rises (bui-1): not the window's
+	# button under it, and not nobody's after "Reveal another".
+	InkDrawing.hold_ring(self)
 
 
 ## The name, the rarity line, the buttons and the ink left.
@@ -295,6 +298,9 @@ func _finish() -> void:
 	_done_once = true
 	_texts.visible = true
 	pose(_end)
+	# The card is shown: the ring is the buttons' now, and a click on the
+	# dark stage does not take it from them.
+	focus_mode = Control.FOCUS_NONE
 	(_done if _again.disabled else _again).grab_focus()
 	var ring: Array[Control] = [_again, _done]
 	InkDrawing.fence(ring)

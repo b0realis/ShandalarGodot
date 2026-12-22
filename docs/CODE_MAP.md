@@ -511,6 +511,17 @@ Version 0.70.11, Android version code 70011; `docs/releases/0.70.11.md`,
   `DuelScreen._drop_departed_mana_marks`. Tests:
   `tests/**/test_c1127k_lanmark_*.gd`.
 
+## The bug campaign of 2026-12-22 (0.80.2) — Arcane Ink's files and earning, the players' screens, the fan, the Deck Lab's first game, MPN 0.3
+
+Four hunt-and-fix agents over everything new since the campaign of 2026-12-18, 28 findings (2 S1, 9 S2, 17 S3):
+
+- **Ink core and files**: `PlayerProfiles.held` (a file that is there and cannot be opened is damaged, never "no file"), `_parse` (a `format` that is not text), a doubled id's later row dropped, `by_name` never links a seat's own name; `ArcaneInk.floor_step` (a duel that earns the floor adds nothing to the matchup's count; an older count read at 8 at most), `welcome_back` and `DuelRecordBook.take_older` answer nothing when the file was not written; `CollectionBuilder`'s "1 of its cards is". Tests: `tests/unit/test_c1222b_bink_files.gd`, `test_c1222b_bink_ink.gd`, `tests/ui/test_c1222b_bink_collection.gd`.
+- **The players' screens**: `InkDrawing.hold_ring` (a reveal or booster stage holds the keyboard ring; the Inkwells refuse a second stage), `PlayersWindow.ring_back` (each window gives the ring back to its opener), a player's page rebuilt at its own child index, `ProfileLook.cap_heading` (a long name cut with "..."), windows refitted after a turn or a narrower screen, the book's seal on a narrow button, the title's Player button at most 440 wide, the Games list opened by Enter or a click, the seat notes one line, `DuelRecordView.duels_words`. Tests: `tests/ui/test_c1222b_bui_stage_ring.gd`, `_ring_home.gd`, `_record_page.gd`, `_long_names.gd`, `_seat_note.gd`, `_record_words.gd`.
+- **The fan**: `FanHand._place_room` (a moved fan stays inside every clipping ancestor and under the Situation Bar's foot; sideways that is your half), `_grip_let_go`. Test: `tests/ui/test_c1222b_bduel_fan_place.gd`.
+- **Threads**: `DeckLab/simulate.gd` `_play_pending` plays a threaded run's first game alone on the calling thread (a freshly compiled script first run by several threads at once could crash the engine; no static of ours is involved), with a census of every thread start in DeckLab, engine, cards and game/sgmanalink; `SgLocalServer._poll_bots` starts one computer thread a poll. Tests: `tests/tools/test_c1222b_bduel_lab_first_game.gd`, `tests/ui/test_c1222b_bduel_lan_thread_a_poll.gd`.
+- **MPN 0.3**: `MpnMoveList._Counts` (the counter kinds one state changes for one player are one line), the entry resolving (§3 of the move list: a card leaving play and a sourceless damage are told on the line of the stack entry that is resolving), `MpnRecorder._source_ref` (a resolving spell's damage names the handle it had on the stack), `MpnProjection._in_phase` and `_order_pile` (Past Games sorts an ordered pile and shows no phased-out fighter), `MpnPlayer.INFO_WORDS`, the reader refusing a seat in `attached_to` in a 0.1/0.2 record, the validator's warning for a fighter that phases out. Tests: `tests/unit/test_c1222b_bmpn_move_list.gd`, `_recorder.gd`, `_reader.gd`, `_resolving.gd`, `tests/ui/test_c1222b_bmpn_table.gd`.
+- LAN protocol 41, `RULES_REVISION` and the save format are unchanged.
+
 ## 0.80.2 (2026-12-22) — MPN 0.3
 
 Version 0.80.2, Android version code 80002; `docs/releases/0.80.2.md`. Its code is the section below. LAN protocol 41 and `SgCompatibility.RULES_REVISION` unchanged; saves v9; no settings revision; records are written as MPN/0.3.

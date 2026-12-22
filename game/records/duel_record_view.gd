@@ -48,7 +48,7 @@ func _ready() -> void:
 	headline.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(headline)
 	var played := DuelRecordBook.finished(total)
-	var about := "%d duels" % played
+	var about := duels_words(played)
 	var since := DuelRecordBook.date_words(String(book.get("since", "")))
 	if since == "": since = String(book.get("since", ""))
 	if since != "": about += " since %s" % since
@@ -94,6 +94,12 @@ func _ready() -> void:
 		clear_button.name = "ClearRecord"
 		clear_button.pressed.connect(func() -> void: clear_asked.emit())
 		foot.add_child(clear_button)
+
+
+## "0 duels", "1 duel", "66 duels" (bug campaign 2026-12-22: a first duel
+## read "1 duels since …").
+static func duels_words(played: int) -> String:
+	return "1 duel" if played == 1 else "%d duels" % played
 
 
 func _note_words() -> String:

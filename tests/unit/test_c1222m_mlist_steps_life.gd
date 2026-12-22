@@ -163,30 +163,39 @@ func test_a_payment_takes_no_card_leaving_play_and_can_end_the_game() -> void:
 	assert_eq(_lines(records), [["main 1", "pays 2 → W 0#"], ["", "† Bog Imp"]])
 
 
-## A spell's damage often names no source (its card has left the stack): it
-## is told on the latest line. When that line is a life line of its own, a
-## payment, a phasing or a player's counters, the damage's life must not be
-## lost in it or change it: it gets a line of its own.
+## A spell's damage may name no source (its card has left the stack). While
+## the spell is the entry resolving — the stack lost it from its top — the
+## damage is told on the spell's own line, whatever line came since (the bug
+## campaign of 2026-12-22, bmpn-2: it was told on the latest line, and these
+## pinned a line of its own after a gain's line and a counters' line). With
+## no entry resolving it is told on the latest line still; and when that is
+## a life line of its own, a payment, a phasing or a player's counters, the
+## damage's life must not be lost in it or change it: a line of its own.
 func test_damage_with_no_source_never_lands_on_a_life_line() -> void:
 	var bolt := [["state", {"objects": [_object("o5", "Lightning Bolt", "stack", 0, ["instant"])],
 			"stack": [{"id": "s1", "source": "o5", "name": "Lightning Bolt", "targets": [{"player": "P2"}]}]}],
 		["cast", {"object": "o5", "player": "P1"}]]
-	var gained := [_start()] + bolt + [_lives(21, 20), ["life", {"player": "P1", "change": 1, "cause": "gain"}],
-		["state", {"removed": ["o5"], "stack": [], "players": [{"life": 21}, {"life": 17}]}],
-		["damage", {"source": "", "target": "P2", "amount": 3}]]
-	assert_eq(_lines(gained), [["main 1", "Lightning Bolt → B"], ["", "W +1 → 21"], ["", "→ B 17"]],
-		"after a gain's own line: the damage's life was lost in it")
+	var gain := [_start()] + bolt + [_lives(21, 20), ["life", {"player": "P1", "change": 1, "cause": "gain"}]]
+	var hit := ["damage", {"source": "", "target": "P2", "amount": 3}]
+	assert_eq(_lines(gain + [["state", {"removed": ["o5"], "stack": [], "players": [{"life": 21}, {"life": 17}]}], hit]),
+		[["main 1", "Lightning Bolt → B 17"], ["", "W +1 → 21"]],
+		"the Bolt resolving: on its own line, over the other player's gain")
+	assert_eq(_lines(gain + [["state", {"removed": ["o5"], "players": [{"life": 21}, {"life": 17}]}], hit]),
+		[["main 1", "Lightning Bolt → B"], ["", "W +1 → 21"], ["", "→ B 17"]],
+		"no entry resolving, after a gain's own line: the damage's life was lost in it")
 	var paid := [_start()] + bolt + [_lives(20, 18), ["life", {"player": "P2", "change": -2, "cause": "payment"}],
-		["state", {"removed": ["o5"], "stack": [], "players": [{"life": 20}, {"life": 15}]}],
-		["damage", {"source": "", "target": "P2", "amount": 3}]]
+		["state", {"removed": ["o5"], "stack": [], "players": [{"life": 20}, {"life": 15}]}], hit]
 	assert_eq(_lines(paid), [["main 1", "Lightning Bolt → B"], ["", "[B] pays 2 → B 18"], ["", "→ B 15"]],
-		"after a payment: the payment keeps the life it left")
-	var poisoned := [["state", {"turn": 1, "active": 0, "step": "main1", "objects": [], "stack": [],
-		"players": [{"life": 20, "counters": {}}, {"life": 20, "counters": {}}]}]] + bolt + [
-		["state", {"removed": ["o5"], "stack": [], "players": [{"life": 20, "counters": {}}, {"life": 17, "counters": {"poison": 1}}]}],
-		["damage", {"source": "", "target": "P2", "amount": 3}]]
-	assert_eq(_lines(poisoned), [["main 1", "Lightning Bolt → B"], ["", "B poison 1"], ["", "→ B 17"]],
-		"after a player's counters")
+		"after a payment of the same player: the payment keeps the life it left, and the lives stay in order")
+	var counted := [["state", {"turn": 1, "active": 0, "step": "main1", "objects": [], "stack": [],
+		"players": [{"life": 20, "counters": {}}, {"life": 20, "counters": {}}]}]] + bolt
+	var after := [{"life": 20, "counters": {}}, {"life": 17, "counters": {"poison": 1}}]
+	assert_eq(_lines(counted + [["state", {"removed": ["o5"], "stack": [], "players": after}], hit]),
+		[["main 1", "Lightning Bolt → B 17"], ["", "B poison 1"]],
+		"the Bolt resolving: on its own line, over a player's counters")
+	assert_eq(_lines(counted + [["state", {"removed": ["o5"], "players": after}], hit]),
+		[["main 1", "Lightning Bolt → B"], ["", "B poison 1"], ["", "→ B 17"]],
+		"no entry resolving, after a player's counters")
 
 
 func test_a_record_without_life_events_reads_by_its_states() -> void:

@@ -539,12 +539,17 @@ func open_match_game(i: int) -> void:
 	_dress_match_row()
 	if opened: game_opened.emit(i)
 
+## Info's own words, above the record's headers. A pile lies in its recorded
+## order since MPN 0.3 ([method MpnProjection._order_pile]); it said "Pile
+## and hand order are not reconstructed." (campaign 2026-12-22b, bmpn-3).
+const INFO_WORDS: Array[String] = [
+	"Recorded public observations, not a running duel. Hidden cards remain hidden.",
+	"Unrecorded combat choices, shields, effects and timing are omitted. Recorded attackers and blockers stand in the Combat window; arrows show recorded blocks and targets.",
+	"Artwork and printed mana costs use your installed card catalogue when available. Recorded state and text take precedence. Hand order is not reconstructed."]
+
 func _info() -> void:
 	stop()
-	var lines := PackedStringArray([
-		"Recorded public observations, not a running duel. Hidden cards remain hidden.",
-		"Unrecorded combat choices, shields, effects and timing are omitted. Recorded attackers and blockers stand in the Combat window; arrows show recorded blocks and targets.",
-		"Artwork and printed mana costs use your installed card catalogue when available. Recorded state and text take precedence. Pile and hand order are not reconstructed."])
+	var lines := PackedStringArray(INFO_WORDS)
 	# The headers one paragraph under these, in the lines left ([method
 	# PastGamesScreen.header_words]): each was a paragraph of its own and
 	# an ordinary record's ran off the screen (MPN bug pass 2026-12-04).

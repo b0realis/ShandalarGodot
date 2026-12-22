@@ -57,8 +57,10 @@ const NO_COPY := "Your collection has no %s"
 const ONE_COPY := "Your collection holds only one %s"
 const COPIES := "Your collection holds only %d %s"
 const NOT_INSTALLED := "%s: its card pack is not installed"
-## A deck loaded with copies beyond the collection ([method beyond]).
+## A deck loaded with copies beyond the collection ([method beyond]); one
+## copy is said as one (the bug campaign of 2026-12-22, bink-6).
 const BEYOND := "%s loaded: %d of its cards are not in your collection. It stays playable."
+const BEYOND_ONE := "%s loaded: 1 of its cards is not in your collection. It stays playable."
 ## The cards of a pack not installed: the line beside the Stats, its
 ## tooltip, the Deck menu's entry and their window.
 const MISSING_LINE := "%d not installed…"
@@ -363,7 +365,7 @@ func _finish_load(loaded: DeckModel, report: Array, path := "") -> void:
 	super._finish_load(loaded, report, path)
 	var over := beyond()
 	if over > 0 and report.is_empty():
-		_say(BEYOND % [deck.deck_name, over])
+		_say(BEYOND_ONE % deck.deck_name if over == 1 else BEYOND % [deck.deck_name, over])
 
 
 func _command_labels() -> Array[String]:

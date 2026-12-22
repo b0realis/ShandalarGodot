@@ -239,7 +239,8 @@ static func _bounded(value: Variant, depth := 0) -> bool:
 
 ## Whether [param data] is a state patch of [param version] the game can
 ## show: its sections and rows of that version's fields (an MPN/0.3 row has
-## no `poison` and no `phased_out` zone; an older one nothing 0.3 added).
+## no `poison` and no `phased_out` zone; an older one nothing 0.3 added, an
+## attachment to a player included).
 static func valid_patch(data: Dictionary, version := VERSION) -> bool:
 	var older := version in OLDER
 	for key in data:
@@ -276,6 +277,10 @@ static func valid_patch(data: Dictionary, version := VERSION) -> bool:
 			if card.has("phased_out") and (not card.phased_out is bool or (card.phased_out and card.zone != "battlefield")): return false
 			if card.has("order") and not _integer(card.order, 0, 1000000): return false
 			if card.has("was") and not _id(card.was, "o"): return false
+			# An attachment to a player is MPN/0.3's (§11; campaign 2026-12-22b,
+			# bmpn-5: an older record with one read, and Past Games said
+			# "Attached: …" for a version that never had it).
+			if older and card.get("attached_to") is String and card.attached_to in ["P1", "P2"]: return false
 			for key in ["owner", "controller"]:
 				if not _integer(card.get(key), 0, 1): return false
 			for key in ["power", "toughness", "damage"]:

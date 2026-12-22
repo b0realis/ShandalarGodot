@@ -2292,16 +2292,43 @@ func _play_pending(opts: Dictionary, jobs: int, unit: String) -> float:
 	var procs := _process_count(opts, _tasks.size())
 	var fanned := procs > 1 and _fan_out(procs, unit, started_at)
 	if not fanned:
-		var group := WorkerThreadPool.add_group_task(
-			_run_one_game, _tasks.size(), jobs, true, "deck_lab")
-		# WAITED ON IN A POLLING LOOP RATHER THAN ONE BLOCKING CALL, so the
-		# run can say how far along it is. A 10,000-game matchup is ten
-		# minutes and a matrix sweep an hour; before this the tool printed a
-		# header and then nothing at all, which is indistinguishable from a
-		# hang — and this project has lost hours to exactly that ambiguity.
-		# The wait itself is unchanged (the pool's own threads do the work,
-		# and `wait_for_group_task_completion` still frees the group).
-		_watch(group, _tasks.size(), unit, started_at)
+		# THE FIRST GAME ALONE, ON THIS THREAD (campaign 2026-12-22, bduel-1).
+		# One run in five died at its start with signal 11 and a backtrace
+		# of one libc frame, on a line that does nothing (`if not
+		# pilot.profile.forecasts_tactics:`). No static of ours. MEASURED:
+		# twelve threads on a freshly compiled script of operators whose
+		# operand types the compiler does not know kill the engine in the
+		# first round; run once by one thread first, or with typed
+		# operands, they never do
+		# (tests/tools/test_c1222b_bduel_lab_first_game.gd). THE READING
+		# (Godot's gdscript_vm.cpp, OPCODE_OPERATOR): the VM writes such an
+		# operator's own function into the SHARED bytecode the first time
+		# the instruction runs — the signature, then the pointer, and a
+		# reader takes no lock — so a second thread running the same
+		# never-run instruction in between calls a null pointer. The pool's
+		# threads start their first games in lockstep on bytecode nobody
+		# has run. So the run's
+		# first game is played here before the pool starts: the hot path
+		# has run once on one thread, and what is still cold is met by one
+		# thread at a time. The same task, seed and record slot: the games
+		# are the ones they were; one thread (`--jobs 1`) has nobody to
+		# race and keeps its pool.
+		var first := 1 if jobs != 1 and not _tasks.is_empty() else 0
+		if first > 0:
+			_run_one_game(0)
+			_progress(_done_so_far(), _tasks.size(),
+				(Time.get_ticks_msec() - started_at) / 1000.0, unit, _tasks.size() == 1)
+		if _tasks.size() > first:
+			var group := WorkerThreadPool.add_group_task(
+				_run_from.bind(first), _tasks.size() - first, jobs, true, "deck_lab")
+			# WAITED ON IN A POLLING LOOP RATHER THAN ONE BLOCKING CALL, so the
+			# run can say how far along it is. A 10,000-game matchup is ten
+			# minutes and a matrix sweep an hour; before this the tool printed a
+			# header and then nothing at all, which is indistinguishable from a
+			# hang — and this project has lost hours to exactly that ambiguity.
+			# The wait itself is unchanged (the pool's own threads do the work,
+			# and `wait_for_group_task_completion` still frees the group).
+			_watch(group, _tasks.size(), unit, started_at)
 	var elapsed := (Time.get_ticks_msec() - started_at) / 1000.0
 	var missing := missing_records(_results)
 	if missing > 0:
@@ -2329,6 +2356,13 @@ func _run_one_game(index: int) -> void:
 	_progress_lock.lock()
 	_games_done += 1
 	_progress_lock.unlock()
+
+
+## The pool's work order [param index], counted past the [param first]
+## games this thread played alone before the pool started ([method
+## _play_pending]).
+func _run_from(index: int, first: int) -> void:
+	_run_one_game(index + first)
 
 
 

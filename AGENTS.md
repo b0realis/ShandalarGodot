@@ -144,7 +144,7 @@ Plays decks against decks headless and measures. Modes by switch:
 ```
 
 Deck paths resolve as given, then `decks/NAME`, then `res://decks/NAME`.
-`--games N` per matchup, `--seed N`, `--jobs N` threads (over 4 is slower in one process; the Lab notes it on stderr — `--procs N` is where the speed is), `--procs N`
+`--games N` per matchup, `--seed N`, `--jobs N` threads (over 4 is slower in one process; the Lab notes it on stderr — `--procs N` is where the speed is; a run on threads plays its first game alone before the pool starts, 2026-12-22), `--procs N`
 worker processes, `--packs 1,3|all|none`, `--profile-a/-b NAME[:knob=v]`,
 `--best-of 3 --sideboard on`, `--rules modern_mana_burn|modern|fifth` (default
 `modern_mana_burn`, the player's table, since 0.50.16), `--format

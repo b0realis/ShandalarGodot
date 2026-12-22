@@ -22,7 +22,8 @@ var _previous := {}
 ## stack to resolve is popped, its `zone` STACK until it lands (CR 608.2n),
 ## and the table saw it all along. Its handle was retired with the state
 ## that missed it; the object it lands as names that handle as its `was`
-## ([method _was]). Kept only while the engine's zone for the card is
+## ([method _was]), and damage it deals meanwhile names it as its source
+## ([method _source_ref]). Kept only while the engine's zone for the card is
 ## unchanged ([method _sync_handles]): a card that went on to a hand (a
 ## buyback) or a library is forgotten at the next observation.
 var _aloft := {}
@@ -266,6 +267,24 @@ func _order_piles() -> void:
 
 func _ref(card: CardInstance) -> String:
 	return "" if card == null else String(_handles.get(card.id, {}).get("id", ""))
+
+## THE SOURCE A `damage` NAMES (campaign 2026-12-22b, bmpn-2): the handle
+## [param card] has; and for a spell dealing its damage AS IT RESOLVES — it
+## has left the stack and has not landed, no public list holds it, and the
+## state before the event has removed its handle — the handle it had on the
+## stack, kept while the engine has it there ([member _aloft]). The table saw
+## the spell all along, and an annotation may name a handle that has left
+## (spec §5). It was "": the move list then told the spell's damage on
+## whatever line came last — "City of Brass deals 1 → B 17, A 7" when the
+## City paid for a Disintegrate, an answering spell's line when one was
+## cast — and Past Games' list named no source. "" still for what never had
+## a public handle or is out of sight: a copy of a spell, a card in a hand.
+func _source_ref(card: CardInstance) -> String:
+	if card == null: return ""
+	var handle := _ref(card)
+	if handle != "": return handle
+	var aloft: Variant = _aloft.get(card.id)
+	return String(aloft.id) if aloft != null and card.zone == int(aloft.zone) else ""
 
 ## Card id -> [what its row was built from, the row]: an unchanged card's
 ## row is the same row again (the recorder's performance pass, 2026-12-04:
@@ -525,7 +544,7 @@ func _event(event: GameEvent) -> void:
 		Mtg.EventType.DAMAGE_DEALT:
 			kind = "damage"
 			body["amount"] = int(data.amount)
-			body["source"] = _ref(data.get("source"))
+			body["source"] = _source_ref(data.get("source"))
 			body["target"] = "P%d" % (int(data.to_player) + 1) if data.has("to_player") else _ref(data.get("to_instance"))
 	if kind != "": _emit(kind, body)
 	if event.type == Mtg.EventType.DECLARED_ATTACKERS: _tell_bands()

@@ -64,7 +64,7 @@ per game:
   identity, no RNG state, no private choice. Revealed cards are public only
   as long as the rules say so.
 
-Two lessons from the reference implementation:
+Six lessons from the reference implementation:
 
 - Write a `state` patch **before** the event that describes it, where your
   engine lets you; readers must not depend on it, but the move list reads
@@ -81,6 +81,9 @@ Two lessons from the reference implementation:
   a card that leaves changes no other row (§8).
 - Tell `life` from the one place your engine changes a life total outside
   damage, with the cause passed along from where a cost is paid.
+- Name a spell as the `source` of the damage it deals as it resolves, by
+  the handle it had on the stack: the move list then tells that damage on
+  the spell's own line, whatever was cast or triggered in between.
 
 ### 2. Read MPN 0.3, 0.2 and 0.1 (the reader)
 
@@ -168,6 +171,12 @@ Your implementation is accepted when:
   card, a first-strike death as `first strike †`, and an attacker's damage
   to a player on its attack line. The record's steps and `damage` events
   decide it (the move list's §6 and §7), never a card's rules text.
+- **What a spell or an ability removes is marked on its own line**, not on
+  the latest one: the entry resolving is the one the `stack` array has just
+  lost from its top, and it stays so until the stack changes again, the
+  step changes or a player acts (the move list's §3 and §6). A land's
+  trigger or an answering spell between a spell and its kill changes
+  nothing; a trigger's kills have its `… deals` line or one of their own.
 - **Characters, not bytes**, when padding the step and symbol columns —
   `⚔`, `†`, `→` are one character each.
 - **The minus in a life loss line is U+2212** (`W −2 → 18`), the plus ASCII.

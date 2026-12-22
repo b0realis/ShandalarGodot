@@ -691,8 +691,12 @@ func _end_press() -> void:
 # under its home row, which the table still lays out ([member _home_box]).
 # A GRIP at its top left ([member _grip], an internal child like the tabs —
 # on the left tab's head while the row slides) drags the whole fan anywhere
-# on the table: a press that travels past [constant SLIDE_SLOP] moves it,
-# kept on the canvas; let go, the place is remembered — apart sideways
+# its table shows it: a press that travels past [constant SLIDE_SLOP] moves
+# it, kept on the canvas and inside whatever cuts the fan off ([method
+# _place_room]: upright the whole canvas; sideways your half of the table,
+# whose holder clips what lies outside it — campaign 2026-12-22, bduel-2: a
+# fan dropped over the opponent's half was gone, grip and all, in that duel
+# and every later one); let go, the place is remembered — apart sideways
 # ([constant POS_KEY]) and upright ([constant POS_KEY_UPRIGHT]), as the hand
 # windows remember theirs. A moved fan gives its home row back to the table
 # (its height goes to 0) and floats over the table, its back row lifted
@@ -804,6 +808,9 @@ func _place_grip(n: int) -> void:
 	if n == 0:
 		if _grip != null:
 			_grip.visible = false
+			# The grip went with the hand's last card: no release will reach
+			# it, so its hold ends here (bduel-4).
+			_grip_let_go(false)
 		return
 	if _grip == null:
 		_grip = FanGrip.new(self)
@@ -820,16 +827,51 @@ func _place_grip(n: int) -> void:
 	_home_box = box
 
 
-## Carry the fan to its place on the canvas, kept on the canvas, or leave
-## it home; and give the home row back to the table while it is away.
+## WHERE A MOVED FAN MAY STAND (canvas units; campaign 2026-12-22, bduel-2):
+## on the canvas, and inside every control above it that cuts off what lies
+## outside it — a fan is drawn, and takes the mouse, only there. Upright the
+## table holds the fan itself and nothing cuts it off: the whole canvas, as
+## it was. Sideways the fan is a row of your half of the board, whose holder
+## clips ([method DuelScreen._board_half]): your half, and under the foot of
+## the Situation Bar, which lies over the top of that half and takes the
+## mouse over whatever is under it — as far down as the half's own rows keep
+## clear of it ([member SqueezeRow.top_inset], which the duel screen sets
+## from the bar's height), so the grip is never under the bar.
+func _place_room() -> Rect2:
+	var canvas := get_viewport_rect()
+	var room := canvas
+	var cut := false
+	var node := get_parent()
+	while node != null:
+		var above := node as Control
+		if above != null and above.clip_contents:
+			room = room.intersection(above.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, above.size))
+			cut = true
+		node = node.get_parent()
+	if not cut:
+		return canvas
+	if not room.has_area():
+		return canvas      # nothing of it shows anywhere: the table is not laid out yet
+	var top := room.position.y
+	for beside in get_parent().get_children():
+		var row := beside as SqueezeRow
+		if row != null and row.top_inset > 0.0 and row.is_visible_in_tree():
+			top = maxf(top, row.get_global_transform_with_canvas().origin.y + row.top_inset)
+	top = minf(top, room.end.y)
+	return Rect2(room.position.x, top, room.size.x, room.end.y - top)
+
+
+## Carry the fan to its place on the canvas, kept where its table shows it
+## ([method _place_room]), or leave it home; and give the home row back to
+## the table while it is away.
 func _apply_place(cards: Array) -> void:
 	_shift = Vector2.ZERO
 	if _free_at is Vector2 and is_inside_tree():
-		var canvas := get_viewport_rect()
+		var room := _place_room()
 		var origin := get_global_transform_with_canvas().origin
 		var want: Vector2 = _free_at
-		want.x = clampf(want.x, canvas.position.x, maxf(canvas.position.x, canvas.end.x - _home_box.size.x))
-		want.y = clampf(want.y, canvas.position.y, maxf(canvas.position.y, canvas.end.y - _home_box.size.y))
+		want.x = clampf(want.x, room.position.x, maxf(room.position.x, room.end.x - _home_box.size.x))
+		want.y = clampf(want.y, room.position.y, maxf(room.position.y, room.end.y - _home_box.size.y))
 		_shift = want - (origin + _home_box.position)
 	var wanted := 0.0 if moved() else _content_h
 	if not is_equal_approx(custom_minimum_size.y, wanted):
@@ -875,6 +917,13 @@ func _grip_input(event: InputEvent) -> bool:
 			_grip_pad_press = false
 		return true
 	if event is InputEventMouseMotion and _grip_held:
+		# A hold whose release went elsewhere ends at the first motion with
+		# no button down (bduel-4): the pointer passing over the grip drags
+		# nothing. The pad's own press is the pad layer's to end: its
+		# pointer's motions say nothing of A.
+		if not _grip_pad_press and ((event as InputEventMouseMotion).button_mask & MOUSE_BUTTON_MASK_LEFT) == 0:
+			_grip_let_go(true)
+			return false
 		var at := _grip.get_global_transform_with_canvas() * (event as InputEventMouseMotion).position
 		var moved_by := at - _grip_from
 		if not _grip_moving and moved_by.length() > SLIDE_SLOP:
@@ -884,6 +933,25 @@ func _grip_input(event: InputEvent) -> bool:
 			relayout()
 		return true
 	return false
+
+
+## The grip's hold is over with no release (campaign 2026-12-22, bduel-4):
+## the grip went with the hand's last card, or the button was let go
+## elsewhere. A drag under way is kept as a release keeps it — the place as
+## it stands on the canvas with [param settled] (the fan is laid out), as
+## the drag left it without (called from inside a layout).
+func _grip_let_go(settled: bool) -> void:
+	if not _grip_held:
+		return
+	if _grip_moving and moved():
+		if settled:
+			_free_at = content_rect().position
+		Settings.set_value(pos_key(), _free_at)
+	_grip_held = false
+	_grip_moving = false
+	_grip_pad_press = false
+	if _grip != null:
+		_grip.queue_redraw()
 
 
 # ========================================================= THE PAD'S WAY ==

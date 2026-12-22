@@ -51,6 +51,16 @@ var _page: MarginContainer
 var _inks: Control
 var _gift_words := ""
 const INKWELLS := "Inkwells…"
+## The page's head and the name on it, no wider than the page ([method
+## _fit_heading]).
+var _bar: HBoxContainer
+var _name_label: Label
+## What held the ring as something opened over the page — the control, its
+## name (the page may be built again meanwhile) and whether the mouse had
+## given it ([method _ring_home]).
+var _ring_was: WeakRef = null
+var _ring_name := ""
+var _ring_hidden := false
 
 
 static func open(host: Node, id: String, directory := "") -> ProfileRecordScreen:
@@ -75,15 +85,87 @@ func _ready() -> void:
 		_gift_words = InkwellsWindow.gift_words(ArcaneInk.welcome_back(player_id))
 	_build()
 	resized.connect(_turned)
+	# The ring comes home when what stands over the page closes (bui-2).
+	child_entered_tree.connect(_note_ring)
+	child_exiting_tree.connect(_ring_home_later)
 
 
-## The canvas turned (the window was resized): built again for it.
+## The canvas turned (the window was resized): built again for it — AT ITS
+## OWN PLACE among the children (bug campaign 2026-12-22, bui-3): added last,
+## it lay over the Inkwells, Past Games or a question open over the page,
+## which were still drawn on top (their z) while every tap went to the page
+## under them. A resize that does not turn it fits the name again.
 func _turned() -> void:
-	if UprightMode.is_upright_canvas(get_window()) == _upright: return
+	if UprightMode.is_upright_canvas(get_window()) == _upright:
+		_fit_heading()
+		return
+	var at := _page.get_index()
 	_page.queue_free()
 	remove_child(_page)
 	_view = null
 	_build()
+	move_child(_page, at)
+
+
+## Whether something stands over the page: the Inkwells, Past Games, a question.
+func _covered() -> bool:
+	for child in get_children():
+		if child.is_queued_for_deletion(): continue
+		if child is InkwellsWindow or DuelRecordBook.is_a(child, PAST_GAMES) or child.is_in_group(UiChrome.POPUP_GROUP):
+			return true
+	return false
+
+
+## THE RING COMES HOME (bug campaign 2026-12-22, bui-2): the Inkwells, Past
+## Games and Clear record's question closed with the keyboard ring inside
+## them (Clear record's own button goes with the old record), and the page
+## had none. What holds the ring on the page is written down as one of them
+## opens; when nothing stands over the page any more and the ring is
+## nobody's, it goes back there — by its name when the page was built again
+## meanwhile — else to Back; hidden when the mouse had given it.
+func _note_ring(_child: Node) -> void:
+	var ring := get_viewport().gui_get_focus_owner()
+	if ring == null or _page == null or not is_instance_valid(_page) or not _page.is_ancestor_of(ring): return
+	_ring_was = weakref(ring)
+	_ring_name = String(ring.name)
+	_ring_hidden = not ring.has_focus(true)
+
+
+func _ring_home_later(_child: Node) -> void:
+	if is_queued_for_deletion(): return
+	_ring_home.call_deferred()
+
+
+func _ring_home() -> void:
+	if not is_inside_tree() or is_queued_for_deletion() or _covered(): return
+	if get_viewport().gui_get_focus_owner() != null or _page == null or not is_instance_valid(_page): return
+	var home := (_ring_was.get_ref() as Control) if _ring_was != null else null
+	if home == null or not home.is_inside_tree() or not _page.is_ancestor_of(home):
+		home = _page.find_child(_ring_name, true, false) as Control if _ring_name != "" and not _ring_name.begins_with("@") else null
+	if home == null or not home.is_visible_in_tree() or home.focus_mode == Control.FOCUS_NONE \
+			or (home is BaseButton and (home as BaseButton).disabled):
+		home = _page.find_child("Back", true, false) as Control
+	if home != null: home.grab_focus(_ring_hidden)
+
+
+## THE NAME NO WIDER THAN THE PAGE (bug campaign 2026-12-22, bui-4): on the
+## scroll the name was never cut ([method ProfileLook.heading] undid the
+## ellipsis), so "Maximilian the Great" on a 480 canvas made the whole page
+## 565 wide — Past Games cut, Back off the screen. The name takes what the
+## head's other things leave and is cut with an ellipsis past that; a name
+## that fits is whole, the scroll hugging it.
+func _fit_heading() -> void:
+	if _bar == null or _name_label == null or not is_instance_valid(_bar) or not is_instance_valid(_name_label): return
+	var wide := size.x if size.x > 0.0 else get_viewport_rect().size.x
+	var room := wide - 2.0 * (UPRIGHT_PAGE_MARGIN if _upright else PAGE_MARGIN)
+	var shown := 0
+	for child in _bar.get_children():
+		var control := child as Control
+		if control == null or not control.visible: continue
+		shown += 1
+		if control != _name_label: room -= control.get_combined_minimum_size().x
+	room -= 10.0 * maxi(0, shown - 1)
+	ProfileLook.cap_heading(_name_label, maxf(120.0, floorf(room)))
 
 
 ## The page over its ground: sideways the games beside the record, upright
@@ -104,6 +186,7 @@ func _build() -> void:
 	var bar := HBoxContainer.new()
 	bar.add_theme_constant_override("separation", 10)
 	layout.add_child(bar)
+	_bar = bar
 	# The chronicler at the page's head, sideways (the 1997 pieces).
 	var chronicler := ProfileLook.chronicler() if not _upright else null
 	if chronicler != null: bar.add_child(chronicler)
@@ -118,6 +201,7 @@ func _build() -> void:
 	ProfileLook.heading(heading, 200.0)
 	heading.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	bar.add_child(heading)
+	_name_label = heading
 	if ProfileLook.pieces():
 		# The scroll hugs the name; the room after it.
 		var room := Control.new()
@@ -174,7 +258,12 @@ func _build() -> void:
 		_games.custom_minimum_size.y = UPRIGHT_GAMES_HEIGHT
 		_games.add_theme_font_size_override("font_size", UPRIGHT_GAMES_FONT)
 		_games.add_theme_constant_override("v_separation", UPRIGHT_GAMES_GAP)
-	_games.item_selected.connect(func(at: int) -> void: open_game(at))
+	# A click (or a tap) opens a game, and Enter on the chosen row; the arrow
+	# keys only choose (bug campaign 2026-12-22, bui-8: `item_selected`, which
+	# the arrows fire, opened a game at every step down the list).
+	_games.item_clicked.connect(func(at: int, _where: Vector2, button: int) -> void:
+		if button == MOUSE_BUTTON_LEFT: open_game(at))
+	_games.item_activated.connect(func(at: int) -> void: open_game(at))
 	ProfileLook.dress_list(_games)
 	library.add_child(_games)
 	var note := DuelRecordView._label("A click opens the game in Past Games. Games whose recordings were removed are not listed; they still count.", 14, ProfileLook.quiet())
@@ -185,7 +274,10 @@ func _build() -> void:
 	_right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.add_child(_right)
 	refresh()
-	back.grab_focus()
+	_fit_heading()
+	# The ring is Back's — unless something stands over the page (it was
+	# built again under the Inkwells, bui-3): the ring stays theirs.
+	if not _covered(): back.grab_focus()
 
 
 func _unhandled_input(event: InputEvent) -> void:

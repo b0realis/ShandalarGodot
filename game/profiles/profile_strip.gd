@@ -10,6 +10,10 @@ extends Button
 const GROUP := &"title_profile_strip"
 const GUEST := "Guest"
 const HEIGHT := 34.0
+## The button's most width: a name wider than that is cut with an ellipsis
+## (bug campaign 2026-12-22, bui-7: 24 wide letters made it 516 wide, wider
+## than a tall upright canvas of 480).
+const MOST_WIDTH := 440.0
 
 var _emblem: ProfileEmblem
 var _name: Label
@@ -49,7 +53,12 @@ func refresh() -> void:
 	var words := 0.0
 	if font != null:
 		words = font.get_string_size("Player: " + _name.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
-	custom_minimum_size = Vector2(words + 20.0 + 6.0 * 2 + 24.0 + 4.0, HEIGHT)
+	var wanted := words + 20.0 + 6.0 * 2 + 24.0 + 4.0
+	var cut := wanted > MOST_WIDTH
+	_name.clip_text = cut
+	_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS if cut else TextServer.OVERRUN_NO_TRIMMING
+	_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL if cut else Control.SIZE_FILL
+	custom_minimum_size = Vector2(minf(wanted, MOST_WIDTH), HEIGHT)
 
 
 ## The Players window over the screen this strip is on; the strip follows
@@ -59,8 +68,14 @@ func open_players() -> PlayersWindow:
 	if host == null or not host.is_ancestor_of(self):
 		host = self
 		while host.get_parent() is Control: host = host.get_parent()
+	# The ring comes back here when the window closes (bug campaign
+	# 2026-12-22, bui-2: it was nobody's, and the title's keys were dead).
+	var viewport := get_viewport()
+	var before := viewport.gui_get_focus_owner()
+	var hidden := before != null and not before.has_focus(true)
 	var window := PlayersWindow.open(host)
 	window.changed.connect(refresh)
+	window.tree_exited.connect(PlayersWindow.ring_back.bind(viewport, weakref(before) if before != null else null, hidden))
 	return window
 
 

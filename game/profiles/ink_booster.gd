@@ -139,6 +139,9 @@ func _ready() -> void:
 	_heading_on_top()
 	_dress()
 	resized.connect(_lay_out)
+	# The ring is the stage's while it plays (bui-1): Space and A turn cards,
+	# they never press the window's button under the stage again.
+	InkDrawing.hold_ring(self)
 
 
 ## The heading and its plate drawn last: over the sparks and the sunburst.
@@ -272,6 +275,11 @@ func show_all() -> void:
 		_caption_plate = null
 	stage = Stage.DONE
 	_dress()
+	# Done alone holds the ring: the arrows lead nowhere under the stage, and
+	# a click on the dark stage does not take it.
+	focus_mode = Control.FOCUS_NONE
+	var ring: Array[Control] = [_done]
+	InkDrawing.fence(ring)
 	_done.grab_focus()
 
 

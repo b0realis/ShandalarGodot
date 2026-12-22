@@ -90,6 +90,14 @@ var _buttons: Array[Button] = []
 ## centered again ([method _center]: the wrapped lines shaped): after a layout.
 var _refence_in := 0
 var _recenter_in := 0
+## The heading ("<Name>'s Inkwells"), no wider than the window ([method _fit]).
+var _heading: Label
+## The button that opened the reveal or the booster playing, and whether the
+## mouse had given it the ring (it comes back hidden then): [method _back].
+var _opener: WeakRef = null
+var _opener_hidden := false
+## The row of the five wells: its gaps follow the canvas ([method _fit]).
+var _wells_row: HBoxContainer
 
 
 ## The Inkwells of [param profile_id] over [param host]; null with the
@@ -188,6 +196,7 @@ func _build() -> void:
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	ProfileLook.heading(heading)
 	column.add_child(heading)
+	_heading = heading
 	column.add_child(_para("About", ABOUT % [ArcaneInk.SINGLE_COST, ArcaneInk.BOOSTER_COST], 15, ProfileLook.ink()))
 	_note = _para("InkNote", "", 14, ProfileLook.accent())
 	column.add_child(_note)
@@ -206,6 +215,7 @@ func _build() -> void:
 	wells.name = "Wells"
 	wells.alignment = BoxContainer.ALIGNMENT_CENTER
 	wells.add_theme_constant_override("separation", 6 if _upright else 22)
+	_wells_row = wells
 	for color in ArcaneInk.COLORS:
 		var cell := VBoxContainer.new()
 		cell.add_theme_constant_override("separation", 2)
@@ -406,6 +416,7 @@ func set_even() -> void:
 ## "Reveal a card" of [param color]: spent, and the reveal ([InkReveal])
 ## over the window; the reason said when it cannot be.
 func reveal_card(color: String) -> Control:
+	if _stage_playing(): return null   # one at a time: nothing is spent under a stage (bui-1)
 	var revealed := ArcaneInk.reveal_card(player_id, color)
 	if not bool(revealed.get("ok", false)):
 		_why.text = String(revealed.get("why", ""))
@@ -413,6 +424,7 @@ func reveal_card(color: String) -> Control:
 	_why.text = ""
 	refresh()
 	changed.emit()
+	_remember_opener(_reveals[color])
 	var stage := (load(REVEAL_SCRIPT) as GDScript).call("play", self, player_id, color, revealed) as Control
 	stage.connect("closed", _back)
 	return stage
@@ -421,7 +433,7 @@ func reveal_card(color: String) -> Control:
 ## "Open a booster": the mix spent, and the booster ([InkBooster]) over the
 ## window.
 func open_booster() -> Control:
-	if not can_open(): return null
+	if _stage_playing() or not can_open(): return null   # one at a time (bui-1)
 	var spent := mix.duplicate()
 	var opened := ArcaneInk.open_booster(player_id, spent)
 	if not bool(opened.get("ok", false)):
@@ -431,6 +443,7 @@ func open_booster() -> Control:
 	mix = even_mix(ArcaneInk.of(player_id)["ink"])
 	refresh()
 	changed.emit()
+	_remember_opener(_open)
 	var stage := (load(BOOSTER_SCRIPT) as GDScript).call("play", self, opened["cards"], spent) as Control
 	stage.connect("closed", _back)
 	return stage
@@ -449,11 +462,24 @@ func lab_moving() -> bool:
 	return is_visible_in_tree() and not _playing() and not InkDrawing.light() and not Settings.power_saver()
 
 
-## A reveal or a booster closed: the wells again, the focus home.
+## The button a stage is opened from, written down as it opens: the ring
+## comes back to it ([method _back]) — hidden when the mouse had given it.
+func _remember_opener(button: Button) -> void:
+	_opener = weakref(button)
+	var ring := get_viewport().gui_get_focus_owner()
+	_opener_hidden = ring != null and not ring.has_focus(true)
+
+
+## A reveal or a booster closed: the wells again, the ring home — on the
+## button that opened it (bui-10: it went to the first well that could
+## reveal), else on a well that can reveal, else on Done.
 func _back() -> void:
 	if not is_inside_tree(): return
 	refresh()
-	(_done if _focus_target() == null else _focus_target()).grab_focus()
+	var home := (_opener.get_ref() as Button) if _opener != null else null
+	if home == null or not home.is_visible_in_tree() or home.disabled: home = _focus_target()
+	if home == null: home = _done
+	home.grab_focus(_opener_hidden)
 
 
 func _focus_target() -> Control:
@@ -470,6 +496,15 @@ func close() -> void:
 
 func _playing() -> bool:
 	for child in get_children():
+		if DuelRecordBook.is_a(child, REVEAL_SCRIPT) or DuelRecordBook.is_a(child, BOOSTER_SCRIPT): return true
+	return false
+
+
+## Whether a reveal or a booster stands over the window still (one that has
+## closed this frame does not).
+func _stage_playing() -> bool:
+	for child in get_children():
+		if child.is_queued_for_deletion(): continue
 		if DuelRecordBook.is_a(child, REVEAL_SCRIPT) or DuelRecordBook.is_a(child, BOOSTER_SCRIPT): return true
 	return false
 
@@ -512,12 +547,16 @@ static func key_chord_ink() -> bool:
 
 # ------------------------------------------------------------ the fit --
 
+## The canvas changed: fitted again — on EVERY resize (bug campaign
+## 2026-12-22, bui-5), not only as it turns: an upright canvas that gets
+## narrower (576 to 480 wide) left the window wider than the screen, and a
+## sideways one that gets shorter left the room for the shelf as it was.
 func _turned() -> void:
 	var upright := _is_upright()
-	if upright == _upright: return
-	_upright = upright
-	for color in ArcaneInk.COLORS:
-		(_reveals[color] as Button).text = REVEAL_UPRIGHT if _upright else REVEAL
+	if upright != _upright:
+		_upright = upright
+		for color in ArcaneInk.COLORS:
+			(_reveals[color] as Button).text = REVEAL_UPRIGHT if _upright else REVEAL
 	_fit()
 
 
@@ -526,6 +565,11 @@ func _turned() -> void:
 func _fit() -> void:
 	_wide = _width()
 	var inner := _wide - 36.0
+	# The heading no wider than the window (bui-4: a long name made the whole
+	# window as wide as itself), and the wells' gaps the canvas's own (bui-5:
+	# a window opened sideways kept its 22 px gaps upright, 64 px too wide).
+	ProfileLook.cap_heading(_heading, inner)
+	_wells_row.add_theme_constant_override("separation", 6 if _upright else 22)
 	var cell := floorf((inner - 4.0 * 6.0) / 5.0) if _upright else 160.0
 	for c in _cells:
 		c.custom_minimum_size.x = cell
