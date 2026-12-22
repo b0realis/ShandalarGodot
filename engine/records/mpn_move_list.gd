@@ -2,13 +2,14 @@ class_name MpnMoveList
 extends RefCounted
 ## [QoL] AN MPN RECORD AS A MOVE LIST a person reads (the owner, 2026-10-24:
 ## "try to make it human readable and lapidary!"): the game told turn by
-## turn, under each turn its player, under each phase one action a line —
-## untap, upkeep, draw, main 1, combat, main 2, end — a phase where nothing
-## happened left out, and every symbol it uses explained at its start ("The
-## file should explain all used symbols at the beginning"). The record stays
-## an MPN record (0.1 and 0.2 read alike); this is a READING of it, as
-## chess's move list is of a game, made from the record's public events and
-## states alone: no rules, no commands run, nothing the record does not say.
+## turn, under each turn its player, under each step one action a line —
+## untap, upkeep, draw, main 1, combat's steps, main 2, end, cleanup — a step
+## where nothing happened left out, and every symbol it uses explained at its
+## start ("The file should explain all used symbols at the beginning"). The
+## record stays an MPN record (0.1, 0.2 and 0.3 read alike); this is a
+## READING of it, as chess's move list is of a game, made from the record's
+## public events and states alone: no rules, no commands run, nothing the
+## record does not say.
 ##
 ## `docs/mpn-move-list.md` defines it exactly, for any implementation to
 ## render a record to the same text byte for byte; the notation is
@@ -22,14 +23,35 @@ extends RefCounted
 ## line, and an unblocked attacker's damage is told on its attack line"): the
 ## attack line the life its attackers left, each block line who died in that
 ## fight, a first-strike death told apart.
+##
+## MPN 0.3 (2026-12-22, the MPN repository's issue 1): WHICH CARD — a card
+## named on a line carries its handle in square brackets, "Ironroot Treefolk
+## [o12]", exactly when its name alone would not say which one ([_Names]),
+## and the line it arrived on tells that handle too ([_Arrival]); WHEN —
+## every step has a label of its own, combat's six included ([constant
+## STEPS]); and EVERY LIFE CHANGE, a payment read as one by the `life`
+## event's cause ("pays 2 → W 18"). A permanent phasing out or in and a
+## player's counters changing are told from the states ("Sandbar Crocodile
+## phases out", "B poison 3").
 
 const ARROW := "→"
 const ATTACK := "⚔"
-## The phase each recorded step belongs to.
-const PHASES := {"untap": "untap", "upkeep": "upkeep", "draw": "draw", "main1": "main 1",
-	"combat_begin": "combat", "declare_attackers": "combat", "declare_blockers": "combat",
-	"first_strike_damage": "combat", "combat_damage": "combat", "combat_end": "combat",
-	"main2": "main 2", "end": "end", "cleanup": "end"}
+## THE LABEL OF EACH RECORDED STEP, at most eight characters so the words
+## stay in their column; a step the reader does not know is its own name.
+const STEPS := {"untap": "untap", "upkeep": "upkeep", "draw": "draw", "main1": "main 1",
+	"combat_begin": "combat", "declare_attackers": "attack", "declare_blockers": "block",
+	"first_strike_damage": "strike", "combat_damage": "damage", "combat_end": "cmbt end",
+	"main2": "main 2", "end": "end", "cleanup": "cleanup"}
+## Combat's steps: in them a comment, a regeneration or a fight that does not
+## name a card takes no card leaving play (mpn-9).
+const COMBAT_STEPS := {"combat_begin": true, "declare_attackers": true, "declare_blockers": true,
+	"first_strike_damage": true, "combat_damage": true, "combat_end": true}
+## The zone a row is in, by its `zone`: the tokens as they are, but an MPN
+## 0.1 or 0.2 row in `phased_out` is on the battlefield, phased out (MPN 0.3
+## says so by a status). Any other string is cleaned as it comes.
+const ZONES := {"battlefield": "battlefield", "phased_out": "battlefield", "graveyard": "graveyard",
+	"stack": "stack", "exile": "exile", "ante": "ante", "hand": "hand", "library": "library",
+	"command": "command"}
 ## Where a card that left play went, by the zone the record shows it in.
 const MARKS := {"graveyard": "†", "exile": "✕", "hand": "↩", "library": "↧"}
 ## A card gone out of sight: to a hand or a library unrevealed, or a token
@@ -52,16 +74,23 @@ const LEGEND: Array = [
 	["→", "its targets; after damage, the life the player has left (→ B 12)"],
 	["uses", "an activated ability (uses Prodigal Sorcerer → B)"],
 	["X=5", "the X a spell was cast with"],
+	["[o12]", "which of several cards of one name: its handle, also told where it arrived"],
 	["⚔", "attacks; \"Wall blocks Knight\" a block"],
+	["combat", "the beginning of combat; attack and block are its two declare steps"],
+	["strike", "the first-strike damage step; damage is the combat damage step"],
+	["cmbt end", "the end of combat step"],
 	["Egg deals 2", "damage from a permanent or a trigger, not a spell"],
 	["†", "died, or went to its owner's graveyard"],
 	["✕", "exiled (removed from the game)"],
 	["↩", "returned to its owner's hand"],
 	["↧", "put into a library"],
-	["⇥", "left play out of sight (to a hand or a library), or a token gone"],
+	["⇥", "left play another way: out of sight (a hand, a library), another zone, a token gone"],
 	["+Serra Angel", "put into play without being cast or played"],
+	["phases out", "a permanent phased out; \"phases in\": it is back"],
 	["W +4 → 24", "a life change no damage tells (a gain, a loss)"],
+	["pays 2 → W 18", "life paid as a cost"],
 	["burns 1 → W 19", "mana burn: life lost for mana left unused"],
+	["B poison 3", "a player's counters of one kind, after they changed"],
 	["#", "the life that ended the game, as chess's mate"],
 	["×2", "two of one name (⚔ Goblin ×2), or the same line twice in a row"],
 	["[B]", "an action by the player whose turn it is not"],
@@ -101,7 +130,7 @@ static var _directions := RegEx.create_from_string("[\\x{202a}-\\x{202e}\\x{2066
 
 
 ## The move list of [param document] ([method MpnCodec.parse]'s result) as
-## text: the tags, the symbols, each turn under its player with the phase in
+## text: the tags, the symbols, each turn under its player with the step in
 ## a column of its own (for a monospace reader), then the result.
 static func text(document: Dictionary) -> String:
 	var read := read_game(document)
@@ -119,7 +148,7 @@ static func text(document: Dictionary) -> String:
 		if (turn["lines"] as Array).is_empty():
 			out.append("  —")
 		for line in turn["lines"]:
-			# At least one space after the phase (R8): a step the reader
+			# At least one space after the step (R8): a step the reader
 			# does not know, of 9 characters or more, glued to the action.
 			out.append("  %s%s" % [(String(line[0]) + " ").rpad(9), line[1]])
 	out.append("")
@@ -128,8 +157,8 @@ static func text(document: Dictionary) -> String:
 
 
 ## The move list of [param document] as data, for a screen to lay out:
-## `{tags: [[tag, value]], turns: [{heading, label, player, lines: [[phase,
-## words]]}], result}` — `label` "Turn 3" (or "Before"), a phase named on
+## `{tags: [[tag, value]], turns: [{heading, label, player, lines: [[step,
+## words]]}], result}` — `label` "Turn 3" (or "Before"), a step named on
 ## its first line only ("" after). The symbols are [constant LEGEND].
 static func read_game(document: Dictionary) -> Dictionary:
 	return _Reading.new(document).read()
@@ -181,6 +210,13 @@ static func clip(said: String) -> String:
 	return said if said.length() <= NAME_LIMIT else said.left(NAME_LIMIT - 1) + "…"
 
 
+## The handle [param id] as the brackets hold it: written as a name is
+## (cleaned, clipped), "?" when that leaves nothing.
+static func handle_text(id: String) -> String:
+	var said := name_of(id)
+	return said if said != "" else "?"
+
+
 ## "A, A, B" as "A ×2, B", the order kept.
 static func counted(names: Array) -> String:
 	var runs: Array = []
@@ -194,9 +230,9 @@ static func counted(names: Array) -> String:
 
 ## Runs of equal names (`[name, count]`) as "A ×2, B": the first
 ## [constant LIST_LIMIT] of them, then "… +N" for the N names left out.
-static func runs_text(runs: Array) -> String:
+static func runs_text(runs: Array, more := 0) -> String:
 	var out: PackedStringArray = []
-	var left_out := 0
+	var left_out := more
 	for i in runs.size():
 		if i < LIST_LIMIT:
 			out.append(String(runs[i][0]) if int(runs[i][1]) == 1 else "%s ×%d" % [runs[i][0], runs[i][1]])
@@ -234,115 +270,294 @@ static func _list(value: Variant) -> Array:
 	return value if value is Array else []
 
 
+## A LIST OF THINGS NAMED on a line — an attack's attackers, a block's
+## blockers, a spell's targets, the cards of one mark, or one card alone —
+## and WHICH CARD each is (MPN 0.3, docs/mpn-move-list.md §5). A card is
+## `[name, handle, key, count, moment, since]`: its name as written; its
+## handle; its key, the zone and name it had at its moment ("" when the
+## record never showed its row); how many rows had that key then; the moment
+## (the number of the state patch); and since which patch the handle had the
+## key. A plain word (a player's tag, "?") is a String.
+##
+## The cards of one key are written by their names alone when the list holds
+## all of them — every card that had the key at the moment of the first one
+## named, and no other; else each carries its handle, "Goblin [o3]". A name
+## that ends with "]" always does, so the last bracket is the card's own.
+class _Names:
+	var items: Array = []
+	## Runs of equal neighbours are one entry, "Goblin ×3".
+	var counted := false
+	## Names the list holds beyond the ones read (a spell's targets past 32).
+	var more := 0
+	## A card that is judged with the others and not written (the one a mark
+	## follows the words for); -1 none.
+	var skip := -1
+	## Handles written after the list when another line tells them (an
+	## ability's stack entry).
+	var lazy: Array = []
+	var _runs: Array = []       # [text, times, index of its first item]
+	var _left_out := 0
+	var _settled := false
+
+	## Decides each card's handle and builds the entries; every handle it
+	## writes goes into [param told].
+	func settle(told: Dictionary) -> void:
+		if _settled:
+			return
+		_settled = true
+		var groups := {}
+		for card in items:
+			if card is String or card[2] == "":
+				continue
+			var group: Variant = groups.get(card[2])
+			if group == null:
+				# The count and the moment of the first one named; the
+				# handles; were they all there then.
+				group = [int(card[3]), int(card[4]), {}, true]
+				groups[card[2]] = group
+			if not group[2].has(card[1]):
+				group[2][card[1]] = true
+				if int(card[5]) > int(group[1]) or int(card[4]) < int(group[1]):
+					group[3] = false
+		var entries := 0
+		var last := ""
+		_left_out = more
+		for i in items.size():
+			if i == skip:
+				continue
+			var card: Variant = items[i]
+			var word: String
+			var handle := ""
+			if card is String:
+				word = card
+			else:
+				word = card[0]
+				if card[1] != "":
+					var group: Variant = groups.get(card[2])
+					if word.ends_with("]") or (group != null and not (group[3] and group[2].size() == int(group[0]))):
+						handle = card[1]
+						word = "%s [%s]" % [word, MpnMoveList.handle_text(handle)]
+			if counted and entries > 0 and last == word:
+				if entries <= MpnMoveList.LIST_LIMIT:
+					_runs[-1][1] += 1
+				else:
+					_left_out += 1
+				continue
+			entries += 1
+			last = word
+			if entries <= MpnMoveList.LIST_LIMIT:
+				_runs.append([word, 1, i])
+				if handle != "":
+					told[handle] = true
+			else:
+				_left_out += 1
+
+	func said(told: Dictionary) -> String:
+		var out := MpnMoveList.runs_text(_runs, _left_out)
+		for id in lazy:
+			if id != "" and told.has(id):
+				out += " [%s]" % MpnMoveList.handle_text(id)
+		return out
+
+	func is_empty() -> bool:
+		return _runs.is_empty() and _left_out == 0
+
+	## The card the list ends with — `[its handles, its name, written with a
+	## handle]` — when its last entry is one card written whole; else [].
+	func tail() -> Array:
+		if _left_out > 0 or _runs.is_empty() or int(_runs[-1][1]) != 1:
+			return []
+		var card: Variant = items[_runs[-1][2]]
+		if card is String:
+			return []
+		return [[card[1]] if card[1] != "" else [], card[0], String(_runs[-1][0]) != String(card[0])]
+
+
+## A CARD THAT ARRIVES on its line — a land played, a spell cast, a card put
+## into play or discarded — is no question of which: its name is enough.
+## But the line tells the handles it got ([member ids]: its own, a spell's
+## stack entry, the permanent a spell became) when another line of the move
+## list tells them, so a reader who meets "Ironroot Treefolk [o30]" later
+## finds where that Treefolk came from.
+class _Arrival:
+	var text := ""
+	var ids: Array = []
+
+	func said(told: Dictionary) -> String:
+		var out := text
+		var written := {}
+		for i in ids.size():
+			var id: String = ids[i]
+			if id != "" and not written.has(id) and (told.has(id) or (i == 0 and text.ends_with("]"))):
+				written[id] = true
+				out += " [%s]" % MpnMoveList.handle_text(id)
+		return out
+
+
 ## One action told: its words, whose it is when not the turn's player's, the
-## phase, the handles it names, the lives it left, what left play of it.
+## step, the handles it names, the lives it left, what left play of it.
 class _Action:
-	var words := ""
+	## The words in order: a String, a [_Names] or an [_Arrival].
+	var parts: Array = []
 	var actor := ""
 	var phase := ""
 	var index := 0
 	var ids: Array = []
 	var lives: Array = []       # [tag, life, lethal]
-	var gone: Array = []        # [name, mark, first strike]; a ⇥ a death replaced has mark ""
-	## The names it marks †, by "1"/"0" (first strike or not) + name, and
-	## each name's ⇥ entries with the first a death has not replaced (R3: a
-	## list scanned twice for each death).
+	## [card, mark, first strike, by name]; a ⇥ a death replaced has mark "".
+	## `by name`: the event named no handle, or one the table still held (an
+	## MPN 0.1 record's): only such a card follows the words by its name.
+	var gone: Array = []
+	## A handle's entry in [member gone]: a card is marked once.
+	var _at := {}
+	## For cards named by no handle: the names it marks †, by "1"/"0" (first
+	## strike or not) + name, and each name's ⇥ entries with the first a
+	## death has not replaced (R3: a list scanned twice for each death).
 	var _dead := {}
 	var _hidden := {}           # name -> [[indices into gone], next]
-	## A block: its attacker, then its blockers as runs of one name, kept in
-	## place and written once (R3: each joining block counted them all).
+	## A block: its attacker's handle, its blockers and its attacker.
 	var blocked_id := ""
-	var blocked_name := ""
-	var blockers: Array = []    # [name, count]
-	var blocker_count := 0
+	var blockers: _Names
+	var blocked: _Names
 	## A life change of its own line: the tag, its life after.
 	var own_tag := ""
 	var own_life := 0
 	var own_lethal := false
 	## A land seen entering play, told as "+Forest" unless played.
 	var land_entering := false
+	## A spell cast: its stack name, the card that arrives, and whether its
+	## permanent has entered (crossed it off).
+	var spell := ""
+	var arrival: _Arrival
+	var crossed := false
 	## A COMBAT LINE (mpn-9): an attack or a block, and the handles it names
 	## as fighters — an attack its attackers, a block its blockers and the
 	## attacker.
 	var combat := false
 	var fighters := {}
-	## A comment or a regeneration: in the combat phase neither takes a card
-	## leaving play that the line before it would have.
+	## A comment or a regeneration: in combat neither takes a card leaving
+	## play that the line before it would have. A payment, a phasing and a
+	## player's counters never do.
 	var takes_no_marks := false
+	var never_marked := false
+	## The marks as written, once settled: [label, _Names, follows the words].
+	var _groups: Array = []
 
-	func add_gone(name_text: String, mark: String, first := false) -> void:
-		if mark == MpnMoveList.HIDDEN:
+	## A card leaving play, marked on this action; [param dying] for a `die`.
+	func mark(card: Array, symbol: String, first: bool, by_name: bool, dying: bool) -> void:
+		var id: String = card[1]
+		if id != "":
+			var at := int(_at.get(id, -1))
+			if at >= 0:
+				# Told once; but a death says more than "out of sight".
+				if not dying or gone[at][1] != MpnMoveList.HIDDEN:
+					return
+				gone[at][1] = ""
+			_at[id] = gone.size()
+			gone.append([card, symbol, first, by_name])
+			return
+		var name_text: String = card[0]
+		if dying:
+			# Its leave told it gone out of sight: a death says more.
+			var hidden: Array = _hidden.get(name_text, [])
+			if not hidden.is_empty() and int(hidden[1]) < (hidden[0] as Array).size():
+				gone[hidden[0][hidden[1]]][1] = ""
+				hidden[1] += 1
+			if _dead.has(("1" if first else "0") + name_text):
+				return
+		if symbol == MpnMoveList.HIDDEN:
 			if not _hidden.has(name_text):
 				_hidden[name_text] = [[], 0]
 			(_hidden[name_text][0] as Array).append(gone.size())
-		elif mark == "†":
+		elif symbol == "†":
 			_dead[("1" if first else "0") + name_text] = true
-		gone.append([name_text, mark, first])
+		gone.append([card, symbol, first, by_name])
 
-	## A death replaces the first ⇥ of its name still written.
-	func replace_hidden(name_text: String) -> void:
-		var at: Array = _hidden.get(name_text, [])
-		if at.is_empty() or int(at[1]) >= (at[0] as Array).size():
-			return
-		gone[at[0][at[1]]][1] = ""
-		at[1] += 1
+	## The card the words end with: `[handles, name, written with a handle]`,
+	## [] when they end with none.
+	func _tail() -> Array:
+		if parts.is_empty():
+			return []
+		var end: Variant = parts[-1]
+		if end is _Names:
+			return (end as _Names).tail()
+		if end is _Arrival:
+			return [(end as _Arrival).ids, (end as _Arrival).text, false]
+		return []
 
-	func marks_dead(name_text: String, first := false) -> bool:
-		return _dead.has(("1" if first else "0") + name_text)
-
-	func add_blocker(name_text: String) -> void:
-		if not blockers.is_empty() and blockers[-1][0] == name_text:
-			blockers[-1][1] += 1
-		else:
-			blockers.append([name_text, 1])
-		blocker_count += 1
+	## Decides every handle the action writes for a card it points at, and
+	## which mark follows the words ("Bolt → Knight †"): the first group, not
+	## a first-strike one, that holds the card the words end with.
+	func settle(told: Dictionary) -> void:
+		for part in parts:
+			if part is _Names:
+				(part as _Names).settle(told)
+		var by_label := {}
+		for entry in gone:
+			if entry[1] == "":
+				continue
+			var label: String = "%s %s" % [MpnMoveList.FIRST_STRIKE, entry[1]] if entry[2] else entry[1]
+			var group: Variant = by_label.get(label)
+			if group == null:
+				group = [label, _Names.new(), false, []]
+				(group[1] as _Names).counted = true
+				by_label[label] = group
+				_groups.append(group)
+			(group[1] as _Names).items.append(entry[0])
+			(group[3] as Array).append(entry[3])
+		var tail := _tail()
+		var followed := tail.is_empty()
+		for group in _groups:
+			var names: _Names = group[1]
+			if not followed and not String(group[0]).begins_with(MpnMoveList.FIRST_STRIKE):
+				for i in names.items.size():
+					var card: Array = names.items[i]
+					var same: bool = card[1] != "" and (tail[0] as Array).has(card[1])
+					if not same and group[3][i] and not tail[2] and card[0] == tail[1]:
+						same = true
+					if same:
+						names.skip = i
+						group[2] = true
+						followed = true
+						break
+			names.settle(told)
 
 	## The words, then what left play of it ("Bolt → Knight †"; the others
 	## after "; ", a first-strike group as "first strike † Hero", never glued
 	## to the words), then the lives it left ("→ B 12").
-	func render() -> String:
-		var told := words
-		if blocker_count > 1:
-			told = "%s block %s" % [MpnMoveList.runs_text(blockers), blocked_name]
+	func render(told: Dictionary) -> String:
+		var said := ""
+		for part in parts:
+			if part is String:
+				said += part
+			elif part is _Names:
+				said += (part as _Names).said(told)
+			else:
+				said += (part as _Arrival).said(told)
+		if blockers != null and blockers.items.size() > 1:
+			said = "%s block %s" % [blockers.said(told), blocked.said(told)]
 		if lives.size() == 1 and gone.is_empty():
 			var aimed := " %s %s" % [MpnMoveList.ARROW, lives[0][0]]
 			# A spell aimed at the player it hurt: "Bolt → G 17", not
 			# "Bolt → G → G 17".
-			if told.ends_with(aimed):
-				told = told.left(told.length() - aimed.length())
-		var by_mark := {}
-		var order: Array = []
-		for entry in gone:
-			if entry[1] == "":
-				continue
-			var key: String = "%s %s" % [MpnMoveList.FIRST_STRIKE, entry[1]] if entry[2] else entry[1]
-			if not by_mark.has(key):
-				by_mark[key] = []
-				order.append(key)
-			by_mark[key].append(entry[0])
+			if said.ends_with(aimed):
+				said = said.left(said.length() - aimed.length())
 		var others: PackedStringArray = []
-		var marked := false
-		for mark in order:
-			var rest: Array = (by_mark[mark] as Array).duplicate()
-			if not marked and told != "" and not String(mark).begins_with(MpnMoveList.FIRST_STRIKE):
-				for name_text in rest:
-					if told.ends_with(String(name_text)):
-						told += " " + String(mark)
-						rest.erase(name_text)
-						marked = true
-						break
-			if not rest.is_empty():
-				others.append("%s %s" % [mark, MpnMoveList.counted(rest)])
+		for group in _groups:
+			if group[2] and said != "":
+				said += " " + String(group[0])
+			if not (group[1] as _Names).is_empty():
+				others.append("%s %s" % [group[0], (group[1] as _Names).said(told)])
 		if not others.is_empty():
-			told = "; ".join(others) if told == "" else told + "; " + "; ".join(others)
+			said = "; ".join(others) if said == "" else said + "; " + "; ".join(others)
 		if own_tag != "":
-			told += " %s %d%s" % [MpnMoveList.ARROW, own_life, "#" if own_lethal else ""]
+			said += " %s %d%s" % [MpnMoveList.ARROW, own_life, "#" if own_lethal else ""]
 		elif not lives.is_empty():
-			var said: PackedStringArray = []
+			var left: PackedStringArray = []
 			for entry in lives:
-				said.append("%s %d%s" % [entry[0], entry[1], "#" if entry[2] else ""])
-			told += " %s %s" % [MpnMoveList.ARROW, ", ".join(said)]
-		return (("[%s] " % actor if actor != "" else "") + told).strip_edges()
+				left.append("%s %d%s" % [entry[0], entry[1], "#" if entry[2] else ""])
+			said += " %s %s" % [MpnMoveList.ARROW, ", ".join(left)]
+		return (("[%s] " % actor if actor != "" else "") + said).strip_edges()
 
 
 ## A record read through once.
@@ -362,6 +577,22 @@ class _Reading:
 	## forgets them.
 	var names := {}
 	var lands := {}
+	## WHICH CARD (MPN 0.3): the number of the state patch being read; each
+	## handle's key — its zone and its name as written — and since which
+	## patch it has had it; how many rows of the table have each key; and for
+	## a handle the record has removed, how many had its key just before the
+	## patch that removed it, and that moment.
+	var tick := 0
+	var key_of := {}
+	var since := {}
+	var count := {}
+	var gone_count := {}
+	var gone_at := {}
+	## The handles of the table that are phased out (MPN 0.3: a status of a
+	## card in play; before, the zone `phased_out`), and each player's
+	## counters as last seen (null: none seen yet).
+	var phased := {}
+	var counters: Array = [null, null]
 	## Names of permanents the last state removed, for a leave or a die that
 	## names no card (records written before 2026-10-24 did not); a die
 	## crosses off the first one left, at [member just_removed_next].
@@ -369,25 +600,36 @@ class _Reading:
 	var just_removed_next := 0
 	## WHERE A CARD THAT LEFT PLAY WENT when its leave or die names the
 	## handle it had in play, which the state before has removed (MPN 0.2
-	## always; 0.1 only for a card gone out of sight): the rows the latest
-	## patch that removed something added, by name, in the patch's order —
-	## [[ids off the battlefield], next, [ids on it], next] — each had by
-	## one card only; and the zone found for each handle a leave or die
-	## named.
+	## and 0.3 always; 0.1 only for a card gone out of sight): the row that
+	## says it `was` that handle (MPN 0.3, [member became]); else the rows
+	## the latest patch that removed something added, by name, in the
+	## patch's order — [[ids off the battlefield], next, [ids on it], next]
+	## — each had by one card only; and the zone found for each handle a
+	## leave or die named.
+	var became := {}
 	var arrivals := {}
 	var taken := {}
 	var went := {}
 	var stack := {}
 	var stack_names := {}       # source -> its entry's name as written
+	## The stack's entries by their own handle (the latest seen), the ones on
+	## the stack now, and how many of them have each name.
+	var entries := {}
+	var entry_names := {}
+	var stack_now := {}
+	var stack_count := {}
 	var lives: Array = [null, null]
-	var pending := {}           # player index -> [life before, life after, phase]
+	var pending := {}           # player index -> [life before, life after, step label]
 	var turns: Array = []       # [turn, active, actions]
 	var current: Array = []
 	var active := 0
 	var phase := ""
-	## Names cast this turn, by how many are not yet crossed off (R3: a list
-	## searched at every permanent entering).
+	## The spells cast this turn whose permanents have not entered: by stack
+	## name how many, and which (the latest last); and each by the handle its
+	## `cast` named (R3: a list searched at every permanent entering).
 	var cast_names := {}
+	var casts := {}
+	var cast_of := {}
 	## This turn's handles -> the latest action naming them; attackers ->
 	## their attack.
 	var owner_of := {}
@@ -433,11 +675,88 @@ class _Reading:
 			lands[id] = MpnMoveList._list(_row(id).get("types", [])).has("land")
 		return lands[id]
 
+	## The zone [param row] is in: MPN 0.1 and 0.2's `phased_out` is the
+	## battlefield (MPN 0.3: phasing is a status).
+	func _zone(row: Dictionary) -> String:
+		var zone: Variant = row.get("zone", "")
+		if zone is String and MpnMoveList.ZONES.has(zone):
+			return MpnMoveList.ZONES[zone]
+		var said := MpnMoveList.clean(zone)
+		return String(MpnMoveList.ZONES.get(said, said))
+
+	## The card [param id] as a line names it ([_Names]): judged by the table
+	## as it is, or — for a handle the record has removed — as it was just
+	## before the patch that removed it. [param said] is the name written,
+	## when it is not the row's (an ability is named by its stack entry).
+	func _card(id: String, said := "") -> Array:
+		if said == "":
+			said = _name(id)
+		if id == "":
+			return [said, "", "", 0, 0, 0]
+		if objects.has(id):
+			var key: String = key_of[id]
+			return [said, id, key, int(count.get(key, 0)), tick, int(since[id])]
+		if gone_at.has(id):
+			return [said, id, String(key_of[id]), int(gone_count[id]), int(gone_at[id]), int(since[id])]
+		return [said, id, "", 0, 0, 0]
+
+	## Is [param row] phased out: MPN 0.3's status, or the older zone.
+	func _phased_out(row: Dictionary) -> bool:
+		var status: Variant = row.get("phased_out")
+		if status is bool and status:
+			return true
+		var zone: Variant = row.get("zone", "")
+		return zone is String and (zone == "phased_out" or MpnMoveList.clean(zone) == "phased_out")
+
+	## A player's counters by their row: MPN 0.3's `counters`, or an older
+	## record's `poison`; null when the row reports neither. A count of zero
+	## is no counter.
+	func _counters_of(player: Dictionary) -> Variant:
+		var said := {}
+		var held: Variant = player.get("counters")
+		if held is Dictionary:
+			for label in held:
+				if label is String and MpnMoveList._is_number(held[label]):
+					var times := MpnMoveList._number(held[label], 0, 0, MpnMoveList.NUMBER_LIMIT)
+					if times > 0:
+						said[label] = times
+		elif MpnMoveList._is_number(player.get("poison")):
+			var poison := MpnMoveList._number(player["poison"], 0, 0, MpnMoveList.NUMBER_LIMIT)
+			if poison > 0:
+				said["poison"] = poison
+		else:
+			return null
+		return said
+
+	func _names_of(cards: Array, counted := false) -> _Names:
+		var list := _Names.new()
+		list.items = cards
+		list.counted = counted
+		return list
+
+	func _arrival(id: String, said := "") -> _Arrival:
+		var card := _Arrival.new()
+		card.text = said if said != "" else _name(id)
+		card.ids = [id]
+		return card
+
 	## A stack entry's name as written, the entry kept by [param source].
 	func _stack_name(source: String) -> String:
 		if not stack_names.has(source):
 			stack_names[source] = MpnMoveList.name_of(MpnMoveList._dict(stack.get(source, {})).get("name", ""))
 		return stack_names[source]
+
+	## The stack entry [param id] as a spell aimed at it names it: its name
+	## (its handle when the record never showed it), judged by the entries on
+	## the stack now.
+	func _entry(id: String) -> Array:
+		if not entry_names.has(id):
+			var said := MpnMoveList.name_of(MpnMoveList._dict(entries.get(id, {})).get("name", ""))
+			entry_names[id] = said if said != "" else MpnMoveList.handle_text(id)
+		var name_text: String = entry_names[id]
+		if not stack_now.has(id):
+			return [name_text, id, "", 0, 0, 0]
+		return [name_text, id, "s\n" + name_text, int(stack_count.get(name_text, 0)), tick, 0]
 
 	func _tag_of(player: Variant) -> int:
 		var said := MpnMoveList._id(player)
@@ -448,20 +767,43 @@ class _Reading:
 		var seat := MpnMoveList._number(value, -1, -1, 2)
 		return seat if seat <= 1 else -1
 
-	func _who(target: Variant) -> String:
+	## What a spell or an ability is aimed at: a player's tag, a card, a
+	## stack entry, or "?".
+	func _who(target: Variant) -> Variant:
 		var aim := MpnMoveList._dict(target)
 		var pid := _tag_of(aim.get("player", ""))
-		return tags[pid] if pid >= 0 else _name(MpnMoveList._id(aim.get("object", "")))
+		if pid >= 0:
+			return tags[pid]
+		var id := MpnMoveList._id(aim.get("object", ""))
+		if id != "":
+			return _card(id)
+		id = MpnMoveList._id(aim.get("stack", ""))
+		return _entry(id) if id != "" else "?"
+
+	## " → host" for a card put into play attached (MPN 0.3: to a card or to
+	## a player); nothing for one attached to nothing.
+	func _host(id: String) -> Array:
+		var host: Variant = _row(id).get("attached_to", "")
+		var pid := _tag_of(host)
+		if pid >= 0:
+			return [" %s " % MpnMoveList.ARROW, _names_of([tags[pid]])]
+		var on := MpnMoveList._id(host)
+		return [" %s " % MpnMoveList.ARROW, _names_of([_card(on)])] if on != "" else []
 
 	## The prefix tag of an action by [param actor] in the current turn.
 	func _actor_tag(actor: int) -> String:
 		return tags[actor] if actor >= 0 and not current.is_empty() and actor != int(current[1]) else ""
 
-	func _add(words: String, actor := -1, ids: Array = []) -> _Action:
+	## A new action of the current turn: [param words] its words, a String or
+	## its parts.
+	func _add(words: Variant, actor := -1, ids: Array = []) -> _Action:
 		if current.is_empty():
 			return null
 		var action := _Action.new()
-		action.words = words
+		if words is Array:
+			action.parts = words
+		elif String(words) != "":
+			action.parts = [String(words)]
 		action.actor = _actor_tag(actor)
 		action.phase = phase
 		action.ids = ids
@@ -482,7 +824,7 @@ class _Reading:
 			return null
 		return (current[2] as Array)[-1]
 
-	## Life changes no damage told: each a line of its own, in the phase it
+	## Life changes no damage told: each a line of its own, in the step it
 	## happened in, in the order they became pending — all but [param
 	## keep]'s, which the action at hand tells. A change that came back to
 	## where it began is no change (D11: it was told "−0").
@@ -516,6 +858,8 @@ class _Reading:
 		current = [number, active, []]
 		turns.append(current)
 		cast_names.clear()
+		casts.clear()
+		cast_of.clear()
 		owner_of.clear()
 		attack_of.clear()
 		fought.clear()
@@ -524,6 +868,7 @@ class _Reading:
 		first_draw_told = false
 
 	func _state(data: Dictionary) -> void:
+		tick += 1
 		# The active player carries over a patch that leaves it out (an extra
 		# turn keeps it).
 		if data.has("active"):
@@ -543,7 +888,7 @@ class _Reading:
 			if now != step:
 				hit.clear()
 			step = now
-			phase = String(MpnMoveList.PHASES.get(step, MpnMoveList.clip(step)))
+			phase = String(MpnMoveList.STEPS.get(step, MpnMoveList.clip(step)))
 		var removing := MpnMoveList._list(data.get("removed", []))
 		if not removing.is_empty():
 			just_removed.clear()
@@ -551,33 +896,89 @@ class _Reading:
 			arrivals.clear()
 			taken.clear()
 			went.clear()
+			# How many cards had each one's name in its zone just before
+			# this patch: which card it was is judged by that.
+			for value in removing:
+				var id := MpnMoveList._id(value)
+				if objects.has(id):
+					gone_count[id] = int(count.get(key_of[id], 0))
+					gone_at[id] = tick - 1
 		for value in removing:
 			var id := MpnMoveList._id(value)
-			var row := MpnMoveList._dict(objects.get(id, {}))
-			if not row.is_empty():
-				history[id] = row
-				if MpnMoveList.clean(row.get("zone", "")) == "battlefield":
-					just_removed.append(_name(id))
+			if not objects.has(id):
+				continue
+			var row := MpnMoveList._dict(objects[id])
+			history[id] = row
+			if _zone(row) == "battlefield":
+				just_removed.append(_name(id))
+			count[key_of[id]] = int(count.get(key_of[id], 0)) - 1
 			objects.erase(id)
+			phased.erase(id)
+		var phasing_out: Array = []
+		var phasing_in: Array = []
 		for value in MpnMoveList._list(data.get("objects", [])):
 			var row := MpnMoveList._dict(value)
 			var id := MpnMoveList._id(row.get("id", ""))
 			if id == "":
 				continue
-			var arriving := not removing.is_empty() and not objects.has(id)
+			var known := objects.has(id)
+			var arriving := not removing.is_empty() and not known
 			objects[id] = row     # a whole-row replacement (MPN §7)
 			names.erase(id)
 			lands.erase(id)
+			var key := "o%s\n%s" % [_zone(row), _name(id)]
+			if not known or key_of[id] != key:
+				if known:
+					count[key_of[id]] = int(count.get(key_of[id], 0)) - 1
+				count[key] = int(count.get(key, 0)) + 1
+				key_of[id] = key
+				since[id] = tick
+			# MPN 0.3: the handle this card had as its last public object.
+			var was := MpnMoveList._id(row.get("was", ""))
+			if was != "":
+				became[was] = id
 			if arriving:
 				_arrive(id)
-		for value in MpnMoveList._list(data.get("stack", [])):
-			var entry := MpnMoveList._dict(value)
-			var source := MpnMoveList._id(entry.get("source", ""))
-			# An entry with no source is never looked up (R6): an event
-			# naming no object would have found the latest one's name.
-			if source != "":
-				stack[source] = entry
-				stack_names.erase(source)
+			# A card of the table phasing out or in: told below. A row first
+			# seen phased out tells nothing.
+			var out := _phased_out(row)
+			if out != phased.has(id):
+				if out:
+					phased[id] = true
+				else:
+					phased.erase(id)
+				if known:
+					(phasing_out if out else phasing_in).append(id)
+		# Judged once the whole patch is folded: the cards phasing out as one
+		# list, then the cards phasing in.
+		for going in [true, false]:
+			var cards: Array = []
+			for id in (phasing_out if going else phasing_in):
+				cards.append(_card(id))
+			if not cards.is_empty():
+				var told := _add([_names_of(cards, true), " %s %s" % ["phases" if cards.size() == 1 else "phase",
+					"out" if going else "in"]])
+				if told != null:
+					told.never_marked = true
+		if data.get("stack") is Array:
+			stack_now.clear()
+			stack_count.clear()
+			for value in data["stack"]:
+				var entry := MpnMoveList._dict(value)
+				var source := MpnMoveList._id(entry.get("source", ""))
+				# An entry with no source is never looked up (R6): an event
+				# naming no object would have found the latest one's name.
+				if source != "":
+					stack[source] = entry
+					stack_names.erase(source)
+				var id := MpnMoveList._id(entry.get("id", ""))
+				if id != "":
+					entries[id] = entry
+					entry_names.erase(id)
+					if not stack_now.has(id):
+						stack_now[id] = true
+						var said: String = _entry(id)[0]
+						stack_count[said] = int(stack_count.get(said, 0)) + 1
 		var players_now := MpnMoveList._list(data.get("players", []))
 		for pid in mini(players_now.size(), 2):
 			var player := MpnMoveList._dict(players_now[pid])
@@ -588,36 +989,67 @@ class _Reading:
 				var before: int = int(pending[pid][0]) if pending.has(pid) else int(lives[pid])
 				pending[pid] = [before, life, phase]
 			lives[pid] = life
+		# A player's counters: each kind that changed, on a line of its own.
+		for pid in mini(players_now.size(), 2):
+			var now: Variant = _counters_of(MpnMoveList._dict(players_now[pid]))
+			if now == null:
+				continue
+			var before: Variant = counters[pid]
+			counters[pid] = now
+			if before == null:
+				continue
+			var labels := {}
+			for label in before:
+				labels[label] = true
+			for label in now:
+				labels[label] = true
+			var changed: Array = []
+			for label in labels:
+				if int(before.get(label, 0)) != int(now.get(label, 0)):
+					changed.append(label)
+			changed.sort()
+			for label in changed:
+				var said := MpnMoveList.name_of(label)
+				var told := _add("%s %s %d" % [tags[pid], said if said != "" else "?", int(now.get(label, 0))])
+				if told != null:
+					told.never_marked = true
 
 	## A row the latest removing patch added, by its name.
 	func _arrive(id: String) -> void:
 		var name_text := _name(id)
 		if not arrivals.has(name_text):
 			arrivals[name_text] = [[], 0, [], 0]
-		var on_field := MpnMoveList.clean(_row(id).get("zone", "")) == "battlefield"
+		var on_field := _zone(_row(id)) == "battlefield"
 		(arrivals[name_text][2 if on_field else 0] as Array).append(id)
 
 	## The zone the card [param id] names went to: its row's in the table;
-	## else, for a handle the table no longer holds, the zone of the first
-	## row of the same name the latest removing patch added that no other
-	## card has had, off the battlefield first; else "" (out of sight).
+	## else, for a handle the table no longer holds, the zone of the row that
+	## `was` it (MPN 0.3), else of the first row of the same name the latest
+	## removing patch added that no other card has had, off the battlefield
+	## first; else "" (out of sight).
 	func _destination(id: String) -> String:
 		if objects.has(id):
 			taken[id] = true
-			return MpnMoveList.clean(MpnMoveList._dict(objects[id]).get("zone", ""))
+			return _zone(MpnMoveList._dict(objects[id]))
 		if went.has(id):
 			return went[id]
 		var zone := ""
-		var queues: Array = arrivals.get(_name(id), [])
-		for at in ([0, 2] if not queues.is_empty() else []):
-			var ids: Array = queues[at]
-			while int(queues[at + 1]) < ids.size() and taken.has(ids[queues[at + 1]]):
-				queues[at + 1] += 1
-			if int(queues[at + 1]) < ids.size():
-				var arrival: String = ids[queues[at + 1]]
-				taken[arrival] = true
-				zone = MpnMoveList.clean(_row(arrival).get("zone", ""))
-				break
+		var next: String = became.get(id, "")
+		if next != "" and (objects.has(next) or history.has(next)):
+			taken[next] = true
+			zone = _zone(_row(next))
+		else:
+			var queues: Array = arrivals.get(_name(id), [])
+			for at in ([0, 2] if not queues.is_empty() else []):
+				var ids: Array = queues[at]
+				while int(queues[at + 1]) < ids.size() and (taken.has(ids[queues[at + 1]]) \
+						or MpnMoveList._id(_row(ids[queues[at + 1]]).get("was", "")) != ""):
+					queues[at + 1] += 1
+				if int(queues[at + 1]) < ids.size():
+					var arrival: String = ids[queues[at + 1]]
+					taken[arrival] = true
+					zone = _zone(_row(arrival))
+					break
 		went[id] = zone
 		return zone
 
@@ -637,9 +1069,14 @@ class _Reading:
 			# A permanent's or a trigger's damage, no action of its own told:
 			# "Dingus Egg deals 2", by the source's controller.
 			var amount := MpnMoveList._number(data.get("amount", 0), 0, 0, MpnMoveList.NUMBER_LIMIT)
-			owner = _add("%s deals %d" % [_name(source), amount], _seat(_row(source).get("controller")), [source])
+			owner = _add([_names_of([_card(source)]), " deals %d" % amount], _seat(_row(source).get("controller")), [source])
 		if owner == null:
 			owner = _last()
+			# Never a life line of its own, a payment, a phasing or a player's
+			# counters: the damage's life was lost in the first, changed the
+			# second and read as part of the others. A line of its own instead.
+			if owner != null and (owner.own_tag != "" or owner.never_marked):
+				owner = _add("")
 		if owner == null:
 			return
 		var after := int(pending[pid][1])
@@ -664,7 +1101,7 @@ class _Reading:
 		if int(life_at.get(pid, -1)) <= attack.index:
 			return attack
 		var last := _last()
-		if last.words == "" and last.gone.is_empty() and last.phase == phase:
+		if last.parts.is_empty() and last.gone.is_empty() and last.phase == phase:
 			return last
 		return _add("")
 
@@ -679,28 +1116,54 @@ class _Reading:
 			pending.erase(pid)
 			_told_life(pid, action)
 
+	## LIFE GAINED, LOST OR PAID other than by damage or mana burn (MPN 0.3's
+	## `life` event). A payment reads as one, "pays 2 → W 18", with the life
+	## the state before it left; a gain or a loss — any other cause — is told
+	## as MPN 0.2 told it by the states, on a line of its own, now. The total
+	## is always the state's: an event the state has not shown yet tells
+	## nothing, and the state that follows tells the change.
+	func _life(data: Dictionary) -> void:
+		var pid := _tag_of(data.get("player", ""))
+		if pid < 0 or MpnMoveList.clean(data.get("cause", "")) != "payment" or not pending.has(pid) \
+				or current.is_empty():
+			_flush()
+			return
+		_flush(pid)
+		var paid := absi(MpnMoveList._number(data.get("change", 0), 0, -MpnMoveList.NUMBER_LIMIT, MpnMoveList.NUMBER_LIMIT))
+		var action := _add("pays %d %s %s" % [paid, MpnMoveList.ARROW, tags[pid]], pid)
+		action.never_marked = true
+		action.lives.append([tags[pid], int(pending[pid][1]), false])
+		pending.erase(pid)
+		_told_life(pid, action)
+
 	## A card leaving play marks: in a combat damage step, its combat line
 	## when a fighter dealt it its latest damage there (in the first-strike
 	## step a first-strike mark); else the action before it, in the same
-	## phase — in combat never a comment, a regeneration or a combat line not
-	## naming it; else a line of its own ("† Bog Imp").
+	## step (in combat also the fight naming it, declared in an earlier
+	## step) — in combat never a comment, a regeneration or a combat line
+	## not naming it, and never a payment; else a line of its own
+	## ("† Bog Imp").
 	func _gone(kind: String, data: Dictionary) -> void:
 		var id := MpnMoveList._id(data.get("object", ""))
-		var gone_name := _name(id)
+		var card: Array
 		var zone := ""
+		# Named by no handle, or by one the table holds (MPN 0.1 could name
+		# the handle a card got where it went): it follows words by its name.
+		var by_name := id == "" or objects.has(id)
 		if id == "":
 			if just_removed_next >= just_removed.size():
 				return
-			gone_name = String(just_removed[just_removed_next])
+			card = [String(just_removed[just_removed_next]), "", "", 0, 0, 0]
 			if kind == "die":
 				just_removed_next += 1
 		else:
+			card = _card(id)
 			zone = _destination(id)
 		if kind == "leave" and zone == "battlefield":
 			return
 		# Still public: where it went; out of sight: to a hand or a library
 		# unrevealed, or a token gone; any other zone the same (D10).
-		var mark := "†" if kind == "die" else String(MpnMoveList.MARKS.get(zone, MpnMoveList.HIDDEN))
+		var symbol := "†" if kind == "die" else String(MpnMoveList.MARKS.get(zone, MpnMoveList.HIDDEN))
 		var first := false
 		var last: _Action = null
 		if id != "" and MpnMoveList.DAMAGE_STEPS.has(step) and fought.has(id) and fought.has(hit.get(id, "")):
@@ -709,18 +1172,43 @@ class _Reading:
 			first = step == MpnMoveList.FIRST_STRIKE_STEP
 		else:
 			last = _last()
-			if last != null and phase == "combat" and (last.takes_no_marks or (last.combat and not last.fighters.has(id))):
+			var fighting := MpnMoveList.COMBAT_STEPS.has(step)
+			if last != null and fighting and (last.takes_no_marks or (last.combat and not last.fighters.has(id))):
 				last = null
-			if last == null or last.phase != phase or last.own_tag != "":
+			# In its own step — or, in combat, the fight that names the card,
+			# whichever of combat's steps declared it.
+			if last != null and last.phase != phase and not (fighting and last.combat):
+				last = null
+			if last == null or last.own_tag != "" or last.never_marked:
 				last = _add("")
 				if last == null:
 					return
-		if kind == "die":
-			# Its leave told it gone out of sight: a death says more.
-			last.replace_hidden(gone_name)
-			if last.marks_dead(gone_name, first):
-				return
-		last.add_gone(gone_name, mark, first)
+		last.mark(card, symbol, first, by_name, kind == "die")
+
+	## The spell whose permanent [param id], named [param entered], is: a
+	## cast of this turn with that stack name whose permanent has not
+	## entered. A row that says what it `was` (MPN 0.3) is the cast of that
+	## handle or none — a card back from a graveyard is no spell arriving,
+	## whatever was cast; a row that says nothing, the latest such cast.
+	## Null when there is none: the permanent's entry is told.
+	func _cast_of(id: String, entered: String) -> _Action:
+		if int(cast_names.get(entered, 0)) <= 0:
+			return null
+		var was := MpnMoveList._id(_row(id).get("was", ""))
+		var cast: _Action = null
+		if was != "":
+			cast = cast_of.get(was)
+			if cast != null and (cast.crossed or cast.spell != entered):
+				cast = null
+		else:
+			var waiting: Array = casts.get(entered, [])
+			while cast == null and not waiting.is_empty():
+				var top: _Action = waiting.pop_back()
+				if not top.crossed:
+					cast = top
+		if cast != null:
+			cast_names[entered] = int(cast_names[entered]) - 1
+		return cast
 
 	func _event(kind: String, data: Dictionary) -> void:
 		var actor := _tag_of(data.get("player", ""))
@@ -729,33 +1217,50 @@ class _Reading:
 				var id := MpnMoveList._id(data.get("object", ""))
 				var entering: _Action = owner_of.get(id) if id != "" else null
 				if entering != null and entering.land_entering:
-					entering.words = _name(id)
+					entering.parts = [_arrival(id)]
 					entering.land_entering = false
 				else:
-					_add(_name(id), actor, [id] if id != "" else [])
+					_add([_arrival(id)], actor, [id] if id != "" else [])
 			"cast", "activate":
 				var id := MpnMoveList._id(data.get("object", ""))
 				# No object, no entry (R6): its name is "?".
 				var entry := MpnMoveList._dict(stack.get(id, {})) if id != "" else {}
 				var spell := _stack_name(id) if id != "" else ""
-				var words := spell if spell != "" else _name(id)
+				var said := spell if spell != "" else _name(id)
+				var entry_id := MpnMoveList._id(entry.get("id", ""))
+				var parts: Array = []
+				var arrival: _Arrival = null
 				if kind == "activate":
-					words = "uses " + words
+					# An ability's source is a card in play: which one.
+					var source := _names_of([_card(id, said)])
+					source.lazy = [entry_id]
+					parts = ["uses ", source]
+				else:
+					arrival = _arrival(id, said)
+					arrival.ids.append(entry_id)
+					parts = [arrival]
 				# An absent X is unreported (MPN 0.2), and 0 is never told.
 				var x := MpnMoveList._number(entry.get("x"), 0, 0, MpnMoveList.NUMBER_LIMIT)
 				if x > 0:
-					words += " X=%d" % x
+					parts.append(" X=%d" % x)
 				var aims := MpnMoveList._list(entry.get("targets", []))
 				if not aims.is_empty():
-					var targets: PackedStringArray = []
+					# The first 32 are read, the others only counted (R1).
+					var targets := _Names.new()
 					for i in mini(aims.size(), MpnMoveList.LIST_LIMIT):
-						targets.append(_who(aims[i]))
-					if aims.size() > MpnMoveList.LIST_LIMIT:
-						targets.append("… +%d" % (aims.size() - MpnMoveList.LIST_LIMIT))
-					words += " %s %s" % [MpnMoveList.ARROW, ", ".join(targets)]
-				_add(words, actor, [id] if id != "" else [])
-				if kind == "cast" and spell != "":
+						targets.items.append(_who(aims[i]))
+					targets.more = maxi(aims.size() - MpnMoveList.LIST_LIMIT, 0)
+					parts.append(" %s " % MpnMoveList.ARROW)
+					parts.append(targets)
+				var action := _add(parts, actor, [id] if id != "" else [])
+				if kind == "cast" and spell != "" and action != null:
+					action.spell = spell
+					action.arrival = arrival
 					cast_names[spell] = int(cast_names.get(spell, 0)) + 1
+					if not casts.has(spell):
+						casts[spell] = []
+					(casts[spell] as Array).append(action)
+					cast_of[id] = action
 			"attack":
 				var ids: Array = []
 				var attackers: Array = []
@@ -763,9 +1268,9 @@ class _Reading:
 					var id := MpnMoveList._id(value)
 					if id != "":
 						ids.append(id)
-						attackers.append(_name(id))
+						attackers.append(_card(id))
 				if not ids.is_empty():
-					var action := _add("%s %s" % [MpnMoveList.ATTACK, MpnMoveList.counted(attackers)], actor, ids)
+					var action := _add(["%s " % MpnMoveList.ATTACK, _names_of(attackers, true)], actor, ids)
 					if action != null:
 						action.combat = true
 						for id in ids:
@@ -777,17 +1282,19 @@ class _Reading:
 				if blocker == "":
 					return
 				var last := _last()
-				if last != null and last.blocked_id == attacker and last.phase == phase \
-						and last.actor == _actor_tag(actor):
-					last.add_blocker(_name(blocker))
-					last.blocked_name = _name(attacker)
+				if last != null and last.blockers != null and attacker != "" and last.blocked_id == attacker \
+						and last.phase == phase and last.actor == _actor_tag(actor):
+					last.blockers.items.append(_card(blocker))
+					last.blocked.items[0] = _card(attacker)
 					_fights(blocker, last)
 				else:
-					var action := _add("%s blocks %s" % [_name(blocker), _name(attacker)], actor)
+					var blockers := _names_of([_card(blocker)], true)
+					var blocked := _names_of([_card(attacker)])
+					var action := _add([blockers, " blocks ", blocked], actor)
 					if action != null:
-						action.blocked_id = attacker if attacker != "" else "?"
-						action.blocked_name = _name(attacker)
-						action.add_blocker(_name(blocker))
+						action.blocked_id = attacker
+						action.blockers = blockers
+						action.blocked = blocked
 						action.combat = true
 						_fights(blocker, action)
 						_fights(attacker, action)
@@ -797,23 +1304,28 @@ class _Reading:
 				if _is_land(id):
 					if id != "" and owner_of.has(id):
 						return      # its play is told
-					var action := _add("+" + entered, actor, [id] if id != "" else [])
+					var action := _add(["+", _arrival(id)], actor, [id] if id != "" else [])
 					if action != null:
 						action.land_entering = true
-				elif int(cast_names.get(entered, 0)) > 0:
-					cast_names[entered] = int(cast_names[entered]) - 1
 				else:
-					_add("+" + entered, actor, [id] if id != "" else [])
+					var cast := _cast_of(id, entered)
+					if cast != null:
+						# Its cast told it; the cast's line now knows the
+						# handle the permanent got.
+						cast.crossed = true
+						cast.arrival.ids.append(id)
+					else:
+						_add(["+", _arrival(id)] + _host(id), actor, [id] if id != "" else [])
 			"discard":
-				_add("discards " + _name(MpnMoveList._id(data.get("object", ""))), actor)
+				_add(["discards ", _arrival(MpnMoveList._id(data.get("object", "")))], actor)
 			"draw":
-				var count := MpnMoveList._number(data.get("count", 1), 1, 0, MpnMoveList.NUMBER_LIMIT)
+				var draws := MpnMoveList._number(data.get("count", 1), 1, 0, MpnMoveList.NUMBER_LIMIT)
 				# The turn's first draw, the active player's in the draw step.
-				if not current.is_empty() and count == 1 and phase == "draw" and not first_draw_told \
+				if not current.is_empty() and draws == 1 and step == "draw" and not first_draw_told \
 						and (actor == -1 or actor == int(current[1])):
 					first_draw_told = true
 					return
-				_add("draws %d" % count, actor)
+				_add("draws %d" % draws, actor)
 			"reveal":
 				# Each string a name (D11); anything else left out.
 				var cards: PackedStringArray = []
@@ -829,7 +1341,7 @@ class _Reading:
 					cards.append("… +%d" % (shown - MpnMoveList.LIST_LIMIT))
 				_add("reveals " + ", ".join(cards), actor)
 			"regenerate":
-				var saved := _add(_name(MpnMoveList._id(data.get("object", ""))) + " regenerates", actor)
+				var saved := _add([_names_of([_card(MpnMoveList._id(data.get("object", "")))]), " regenerates"], actor)
 				if saved != null:
 					saved.takes_no_marks = true
 			"comment":
@@ -878,6 +1390,8 @@ class _Reading:
 					_damage(data)
 				"mana_burn":
 					_mana_burn(data)
+				"life":
+					_life(data)
 				"die", "leave":
 					# A card leaving play belongs to the action before it, so
 					# the life it changed is told after it, not between.
@@ -889,6 +1403,12 @@ class _Reading:
 					_event(kind, data)
 		_flush()
 		_mark_lethal()
+		# WHICH HANDLES THE MOVE LIST TELLS: every one written for a card a
+		# line points at. The line a card arrived on tells the same handle.
+		var told := {}
+		for turn in turns:
+			for action in turn[2]:
+				(action as _Action).settle(told)
 		var tag_lines: Array = []
 		for i in 2:
 			tag_lines.append([tags[i], players[i]])
@@ -896,7 +1416,7 @@ class _Reading:
 		if started.length() >= 10:
 			tag_lines.append(["Date", started.left(10)])
 		tag_lines.append(["Result", result if result != "" else "*"])
-		var told: Array = []
+		var out_turns: Array = []
 		var budget := MpnMoveList.TEXT_LIMIT
 		for turn in turns:
 			if budget < 0:
@@ -909,11 +1429,11 @@ class _Reading:
 				who += " (%s)" % tags[seat]
 			var number := int(turn[0])
 			var heading := ("Turn %d · %s" % [number, who]) if number > 0 else "Before the game · %s" % who
-			# One line per action; the same line again in the same phase
+			# One line per action; the same line again in the same step
 			# counted on it ("×2"), its count kept apart from the words.
-			var lines: Array = []   # [phase, words, times]
+			var lines: Array = []   # [step, words, times]
 			for action in turn[2]:
-				var said := (action as _Action).render()
+				var said := (action as _Action).render(told)
 				if said == "":
 					continue
 				if not lines.is_empty() and lines[-1][0] == action.phase and lines[-1][1] == said:
@@ -931,7 +1451,7 @@ class _Reading:
 				out.append([phase_name if phase_name != shown else "",
 					String(line[1]) + (" ×%d" % int(line[2]) if int(line[2]) > 1 else "")])
 				shown = phase_name
-			told.append({"heading": heading, "lines": out, "player": who,
+			out_turns.append({"heading": heading, "lines": out, "player": who,
 				"label": ("Turn %d" % number) if number > 0 else "Before"})
-		return {"tags": tag_lines, "turns": told,
+		return {"tags": tag_lines, "turns": out_turns,
 			"result": result if result != "" else "* (unfinished)"}

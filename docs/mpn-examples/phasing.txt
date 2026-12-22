@@ -1,0 +1,48 @@
+[A "Alice"]
+[B "Bob"]
+[Date "2026-12-22"]
+[Result "*"]
+
+Symbols
+  Plains          a land played
+  Savannah Lions  a spell cast (it resolved unless told otherwise)
+  →               its targets; after damage, the life the player has left (→ B 12)
+  uses            an activated ability (uses Prodigal Sorcerer → B)
+  X=5             the X a spell was cast with
+  [o12]           which of several cards of one name: its handle, also told where it arrived
+  ⚔               attacks; "Wall blocks Knight" a block
+  combat          the beginning of combat; attack and block are its two declare steps
+  strike          the first-strike damage step; damage is the combat damage step
+  cmbt end        the end of combat step
+  Egg deals 2     damage from a permanent or a trigger, not a spell
+  †               died, or went to its owner's graveyard
+  ✕               exiled (removed from the game)
+  ↩               returned to its owner's hand
+  ↧               put into a library
+  ⇥               left play another way: out of sight (a hand, a library), another zone, a token gone
+  +Serra Angel    put into play without being cast or played
+  phases out      a permanent phased out; "phases in": it is back
+  W +4 → 24       a life change no damage tells (a gain, a loss)
+  pays 2 → W 18   life paid as a cost
+  burns 1 → W 19  mana burn: life lost for mana left unused
+  B poison 3      a player's counters of one kind, after they changed
+  #               the life that ended the game, as chess's mate
+  ×2              two of one name (⚔ Goblin ×2), or the same line twice in a row
+  [B]             an action by the player whose turn it is not
+  {…}             a comment written in the record
+  —               a turn in which nothing public happened
+  Taps, untaps, mana and each turn's first draw are not told.
+
+Turn 2 · Bob
+  —
+Turn 3 · Alice
+  untap    Sandbar Crocodile, Holy Strength phase out
+           {Sandbar Crocodile phases out as its controller's untap step begins, and the Aura on it with it: the same handles, the same zone, the same attachment.}
+Turn 4 · Bob
+  attack   ⚔ Grizzly Bears → A 18
+  damage   {Alice had no blocker: a phased-out creature is treated as though it did not exist, and is in no combat.}
+Turn 5 · Alice
+  untap    Sandbar Crocodile, Holy Strength phase in
+           {The Crocodile and its Aura phase in: the rows again, without `phased_out`.}
+
+* (unfinished)

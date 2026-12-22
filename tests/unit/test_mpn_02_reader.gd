@@ -33,9 +33,10 @@ func _row(id: String, card_name := "c", zone := "battlefield") -> Dictionary:
 		"toughness": 0, "damage": 0, "tapped": false, "face_down": false, "creature": false, "counters": {}}
 
 
+## Since MPN/0.3 (2026-12-22) the game writes 0.3; 0.1 and 0.2 still read.
 func test_the_game_writes_0_2_and_reads_0_1_and_0_2() -> void:
-	assert_eq(MpnCodec.VERSION, "MPN/0.2")
-	assert_eq(MpnCodec.READABLE, ["MPN/0.1", "MPN/0.2"])
+	assert_eq(MpnCodec.VERSION, "MPN/0.3")
+	assert_eq(MpnCodec.READABLE, ["MPN/0.1", "MPN/0.2", "MPN/0.3"])
 	for version in ["MPN/0.1", "MPN/0.2"]:
 		var parsed := MpnCodec.parse(_record_text(version))
 		assert_eq(parsed.error, "", version + " reads")
@@ -46,17 +47,17 @@ func test_the_game_writes_0_2_and_reads_0_1_and_0_2() -> void:
 
 
 func test_a_newer_version_is_refused_by_its_name_and_a_missing_one_said() -> void:
-	var newer := MpnCodec.parse(_record_text("MPN/0.3"))
-	assert_eq(newer.error, "This record is MPN/0.3; this game reads MPN/0.1 and MPN/0.2. A newer version of the game may open it.")
+	var newer := MpnCodec.parse(_record_text("MPN/0.4"))
+	assert_eq(newer.error, "This record is MPN/0.4; this game reads MPN/0.1, MPN/0.2 and MPN/0.3. A newer version of the game may open it.")
 	assert_eq(newer.version, "", "a refusal names no version read")
 	# A newer record's events are not judged by this version's rules first.
-	var unknown_event := _record_text("MPN/0.3") + "2 phase {}\n"
-	assert_string_contains(MpnCodec.parse(unknown_event).error, "This record is MPN/0.3;")
+	var unknown_event := _record_text("MPN/0.4") + "2 phase {}\n"
+	assert_string_contains(MpnCodec.parse(unknown_event).error, "This record is MPN/0.4;")
 	for notation: Variant in [null, 2, "", " ", ["MPN/0.2"]]:
 		assert_eq(MpnCodec.parse(_record_text(notation)).error, "Not an MPN record: the Notation header is missing.",
 			str(notation))
 	var long := MpnCodec.parse(_record_text("MPN/" + "9".repeat(100)))
-	assert_eq(long.error, "This record is MPN/%s…; this game reads MPN/0.1 and MPN/0.2. A newer version of the game may open it." % "9".repeat(36),
+	assert_eq(long.error, "This record is MPN/%s…; this game reads MPN/0.1, MPN/0.2 and MPN/0.3. A newer version of the game may open it." % "9".repeat(36),
 		"a long version named back clipped")
 
 
@@ -298,7 +299,7 @@ func test_a_block_tells_its_player_and_only_causes_own_damage() -> void:
 		["discard", {"player": "P1", "object": "o3"}],
 		["state", {"players": [{"life": 20}, {"life": 19}]}],
 		["damage", {"source": "o3", "target": "P2", "amount": 1}]]
-	assert_eq(_lines(records), [["combat", "[B] Wall blocks Knight"], ["main 2", "uses Prodigal Sorcerer → B 19"],
+	assert_eq(_lines(records), [["block", "[B] Wall blocks Knight"], ["main 2", "uses Prodigal Sorcerer → B 19"],
 		["", "Prodigal Sorcerer regenerates"], ["", "discards Prodigal Sorcerer"]],
 		"a regeneration or a discard names a card but deals no damage")
 
@@ -358,7 +359,8 @@ func test_two_cards_of_one_name_go_where_their_rows_went() -> void:
 		["state", {"removed": ["o1", "o2", "o3"], "objects": [_object("o20", "Bear", "battlefield"),
 			_object("o21", "Bear", "graveyard"), _object("o22", "Bear", "exile")]}],
 		["leave", {"object": "o1"}], ["die", {"object": "o1"}], ["leave", {"object": "o2"}]]
-	assert_eq(_lines(records)[0][1], "{x}; † Bear; ✕ Bear", "off the battlefield first, each row had once")
+	assert_eq(_lines(records)[0][1], "{x}; † Bear [o1]; ✕ Bear [o2]",
+		"off the battlefield first, each row had once; which of the two Bears each was (MPN 0.3)")
 
 
 func test_a_0_1_leave_naming_the_new_handle_reads_as_before() -> void:

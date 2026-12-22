@@ -22,7 +22,7 @@ extends RefCounted
 ##   deck_a.deck  deck A of the run, as the game writes a deck
 ##   deck_b.deck  deck B
 ##   game.log     the run's own game log (the `--record` file, header and all)
-##   game.mpn     the game's MPN record (spec MPN/0.2), from a second play of
+##   game.mpn     the game's MPN record (the version the game writes), from a second play of
 ##                the game, kept only when that play's log is the run's own
 ##   README.txt   how to play it again, in words
 ## A ZIP and not a folder: one file to attach to a report or send, and the

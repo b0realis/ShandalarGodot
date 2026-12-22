@@ -24,8 +24,9 @@ func after_each() -> void:
 	DirAccess.remove_absolute(folder)
 
 
+## A seat as the writer's version writes one (MPN/0.3: `counters`, no `poison`).
 func _seat() -> Dictionary:
-	return {"life": 20, "poison": 0, "hand": 7, "library": 53, "mana": {}}
+	return {"life": 20, "hand": 7, "library": 53, "mana": {}, "counters": {}}
 
 
 func _row(i: int, title: String, owner := 0) -> Dictionary:

@@ -17,6 +17,15 @@ var _retired := {}
 ## leave or die is told, and MPN 0.2 names it by the handle it had in play
 ## ([method _left_handle]).
 var _previous := {}
+## Card id -> {id, zone, masked} of a card that LEFT EVERY PUBLIC LIST while
+## the engine still has it in the same public zone: a spell that left the
+## stack to resolve is popped, its `zone` STACK until it lands (CR 608.2n),
+## and the table saw it all along. Its handle was retired with the state
+## that missed it; the object it lands as names that handle as its `was`
+## ([method _was]). Kept only while the engine's zone for the card is
+## unchanged ([method _sync_handles]): a card that went on to a hand (a
+## buyback) or a library is forgotten at the next observation.
+var _aloft := {}
 var _stack_handles := {}
 var _next_object := 0
 var _next_stack := 0
@@ -31,12 +40,13 @@ func _init(source: MtgGame) -> void:
 	game.event_occurred.connect(_event)
 	game.information_revealed.connect(_reveal)
 	game.game_ended.connect(_ended)
+	game.life_changed.connect(_life)
 	Subgame.watchers.append(_subgame_told)
 
 func detach() -> void:
 	if game == null: return
 	for pair in [[game.state_changed, observe], [game.event_occurred, _event],
-		[game.information_revealed, _reveal], [game.game_ended, _ended]]:
+		[game.information_revealed, _reveal], [game.game_ended, _ended], [game.life_changed, _life]]:
 		if pair[0].is_connected(pair[1]): pair[0].disconnect(pair[1])
 	Subgame.watchers.erase(_subgame_told)
 	game = null
@@ -94,6 +104,14 @@ func _stamp(card: CardInstance) -> Vector3i:
 		epoch = game.players[card.owner_id].library_top_epoch
 	return Vector3i(card.zone, card.layer_timestamp, epoch)
 
+## What stands for a card that has no handle (shared, never written).
+const NO_ENTRY := {}
+
+## The zones a card is followed between by `was` (MPN 0.3): public by
+## their nature. Never a hand or a library — not even one a rule shows
+## (Revelation, a library's shown top): the spec forbids a link there.
+const LINK_ZONES: Array[int] = [Mtg.Zone.BATTLEFIELD, Mtg.Zone.GRAVEYARD, Mtg.Zone.STACK, Mtg.Zone.EXILE, Mtg.Zone.ANTE]
+
 func _sync_handles(cards: Array) -> void:
 	var live := {}
 	for card: CardInstance in cards:
@@ -101,7 +119,11 @@ func _sync_handles(cards: Array) -> void:
 		# A public-to-public move is a new object too. Battlefield stamps
 		# distinguish a blink even if no intermediate state was observed.
 		var stamp := _stamp(card)
+		# Masked: face down where the record shows nothing of it ([method _card]).
+		var masked := card.face_down and card.zone != Mtg.Zone.BATTLEFIELD and card.zone != Mtg.Zone.STACK
 		if not _handles.has(card.id) or _handles[card.id].stamp != stamp:
+			# What it was, read before the tables below change.
+			var was := _was(card, masked)
 			# The handle it had in the zone it left, for its leave or die
 			# ([method _left_handle]); one retired earlier is stale now.
 			if _handles.has(card.id):
@@ -109,14 +131,25 @@ func _sync_handles(cards: Array) -> void:
 			else:
 				_previous.erase(card.id)
 			_retired.erase(card.id)
+			_aloft.erase(card.id)
 			_next_object += 1
-			_handles[card.id] = {"id": "o%d" % _next_object, "stamp": stamp, "zone": card.zone}
+			_handles[card.id] = {"id": "o%d" % _next_object, "stamp": stamp, "zone": card.zone,
+				"was": was, "masked": masked, "order": -1}
+		elif _handles[card.id].masked != masked:
+			_handles[card.id].masked = masked
 	for id in _handles.keys():
 		if not live.has(id):
 			_retired[id] = {"id": String(_handles[id].id), "zone": int(_handles[id].zone)}
+			_note_aloft(id)
 			_previous.erase(id)
 			_handles.erase(id)
 			_rows.erase(id)
+	# A card aloft is followed only while the engine keeps it in the zone
+	# it left the lists in: once its zone is another (a hand, a library)
+	# and it is not public there, the table has lost sight of it.
+	for id in _aloft.keys():
+		var card := game.find_instance(id)
+		if card == null or card.zone != int(_aloft[id].zone): _aloft.erase(id)
 	var stack_live := {}
 	for item in game.stack:
 		stack_live[item.id] = true
@@ -183,6 +216,54 @@ static func _types_of(bits: int) -> Array:
 		if bits & int(pair[1]): out.append(pair[0])
 	return out
 
+## THE HANDLE [param card] HAD AS ITS PREVIOUS PUBLIC OBJECT (MPN 0.3, the
+## row's `was`), "" when the record must not say. Called as the card gets a
+## new handle. It says one only when the move was PUBLIC FROM END TO END:
+##   - the card had a handle at the last observation, or left the lists
+##     aloft ([member _aloft]: a spell resolving) and the engine has kept
+##     it in that zone since;
+##   - both ends are zones public by nature ([constant LINK_ZONES]) — a
+##     card that goes to a hand or a library is hidden there, its handle
+##     retired by the observation the engine's move itself asks for, and
+##     what comes out of a hand or a library is new for all the record
+##     knows, shown hand or not;
+##   - it is a card: a token and a copy of a spell have none behind them;
+##   - neither end is a MASKED face-down card (face down in exile): the
+##     link would tell what the masked card is. A face-down permanent or
+##     spell is no secret of that kind — what it was is shown as it leaves
+##     (CR 708.9).
+## A link left out says nothing; a wrong one would tell a secret.
+func _was(card: CardInstance, masked: bool) -> String:
+	if card.is_token or card.is_copy or masked or not LINK_ZONES.has(card.zone): return ""
+	var from: Variant = _handles.get(card.id, _aloft.get(card.id))
+	if from == null or bool(from.masked) or not LINK_ZONES.has(int(from.zone)): return ""
+	return String(from.id)
+
+## Card [param id] is in no public list any more, as its handle is retired:
+## when the engine still has it in the public zone it had there, it is
+## aloft ([member _aloft]) — a card, unmasked, its zone unchanged.
+func _note_aloft(id: int) -> void:
+	var entry: Dictionary = _handles[id]
+	var card := game.find_instance(id)
+	if card != null and not card.is_token and not card.is_copy and not bool(entry.masked) \
+			and card.zone == int(entry.zone) and LINK_ZONES.has(card.zone):
+		_aloft[id] = {"id": String(entry.id), "zone": int(entry.zone), "masked": false}
+
+## EACH GRAVEYARD CARD'S PLACE (MPN 0.3, the row's `order`): within one
+## owner's graveyard, ascending `order` is bottom to top — the engine's own
+## pile, oldest first. A card keeps the number it got as it arrived: one
+## that leaves renumbers nothing (gaps are allowed), and a new one takes
+## the number above the top. Only when a card stands lower than its number
+## says (put under others) do it and what is above it take new ones.
+func _order_piles() -> void:
+	var top := [-1, -1]
+	for player in game.players:
+		for card: CardInstance in player.graveyard:
+			var entry: Variant = _handles.get(card.id)
+			if entry == null or card.owner_id < 0 or card.owner_id > 1: continue
+			if int(entry.order) <= int(top[card.owner_id]): entry.order = int(top[card.owner_id]) + 1
+			top[card.owner_id] = int(entry.order)
+
 func _ref(card: CardInstance) -> String:
 	return "" if card == null else String(_handles.get(card.id, {}).get("id", ""))
 
@@ -208,23 +289,31 @@ func _row_of(card: CardInstance) -> Dictionary:
 func _row_key(card: CardInstance) -> Array:
 	var attached := ""
 	if card.attached_to >= 0: attached = _ref(game.find_instance(card.attached_to))
-	return [_ref(card), card.zone, card.phased_out, card.face_down, card.owner_id, card.controller_id,
+	return [_ref(card), int(_handles.get(card.id, NO_ENTRY).get("order", -1)), card.zone, card.phased_out, card.face_down, card.owner_id, card.controller_id,
 		card.tapped, card.is_creature(), card.cur_power, card.cur_toughness, card.damage, card.is_token,
 		attached, card.data, String(card.get_meta(&"card_printing", "")), card.cur_types,
 		card.cur_subtypes.duplicate(), card.cur_keywords.duplicate(), card.counters.duplicate()]
 
 func _card(card: CardInstance) -> Dictionary:
 	var zone: String = _zone_names[card.zone]
-	if card.phased_out: zone = "phased_out"
+	# Phasing is a status of a permanent, not a zone (MPN 0.3; CR 702.26d):
+	# a phased-out card is a battlefield row with `phased_out: true`.
+	if card.phased_out: zone = "battlefield"
 	# A face-down exiled card still carries its printed characteristics in
 	# the engine. Even its type or power would disclose hidden information.
-	var masked := card.face_down and zone not in ["battlefield", "phased_out", "stack"]
+	var masked := card.face_down and zone not in ["battlefield", "stack"]
 	var row := {"id": _ref(card), "name": "Face-down card" if card.face_down else card.data.card_name,
 		"owner": card.owner_id, "controller": card.controller_id, "zone": zone,
 		"face_down": card.face_down, "tapped": false if masked else card.tapped, "creature": false if masked else card.is_creature(),
 		"power": 0 if masked else card.cur_power, "toughness": 0 if masked else card.cur_toughness, "damage": 0 if masked else card.damage,
 		"counters": {} if masked else card.counters.duplicate(), "attached_to": "", "token": false if masked else card.is_token}
 	if card.attached_to >= 0: row.attached_to = _ref(game.find_instance(card.attached_to))
+	if card.phased_out: row["phased_out"] = true
+	# Its place in its graveyard and the handle it had before (MPN 0.3),
+	# kept with its handle ([method _order_piles], [method _was]).
+	var entry: Dictionary = _handles.get(card.id, NO_ENTRY)
+	if card.zone == Mtg.Zone.GRAVEYARD and int(entry.get("order", -1)) >= 0: row["order"] = int(entry.order)
+	if String(entry.get("was", "")) != "": row["was"] = String(entry.was)
 	if not card.face_down:
 		row["definition_set"] = card.data.set_code
 		row["printing"] = String(card.get_meta(&"card_printing", ""))
@@ -249,13 +338,16 @@ func _target(target: TargetRef) -> Dictionary:
 func snapshot() -> Dictionary:
 	var cards := _public_cards()
 	_sync_handles(cards)
+	_order_piles()
 	var objects := {}
 	for card: CardInstance in cards: objects[_ref(card)] = _row_of(card)
 	var players: Array = []
 	for player in game.players:
 		var mana := {}
 		for pair in _mana_keys: mana[pair[0]] = player.mana_pool.total_of(pair[1])
-		players.append({"life": player.life, "poison": player.poison, "hand": player.hand.size(), "library": player.library.size(), "mana": mana})
+		# A player's counters (MPN 0.3): poison is the one kind this game has.
+		players.append({"life": player.life, "hand": player.hand.size(), "library": player.library.size(), "mana": mana,
+			"counters": {"poison": player.poison} if player.poison > 0 else {}})
 	var stack: Array = []
 	for item in game.stack:
 		var row := {"id": _stack_handles[item.id], "kind": _stack_kind_names[item.kind],
@@ -438,7 +530,7 @@ func _event(event: GameEvent) -> void:
 	if kind != "": _emit(kind, body)
 	if event.type == Mtg.EventType.DECLARED_ATTACKERS: _tell_bands()
 
-## A BAND, TOLD (campaign 1217m, mpn-3). MPN 0.2 has no field for a band
+## A BAND, TOLD (campaign 1217m, mpn-3). MPN has no field for a band
 ## (CR 702.22), and spec §11 lets a `comment` describe a public action the
 ## format has none for: one comment for each band of two or more, right
 ## after the `attack`, naming its members as their rows name them, in the
@@ -497,6 +589,18 @@ func _seat_name(pid: int) -> String:
 	if pid < seat_names.size() and seat_names[pid] is String and not String(seat_names[pid]).is_empty():
 		return seat_names[pid]
 	return game.players[pid].player_name
+
+## LIFE GAINED, LOST OR PAID OTHER THAN BY DAMAGE OR MANA BURN (MPN 0.3,
+## the `life` event; [signal MtgGame.life_changed]). The totals are in the
+## state — observed first, so the state before this event already shows the
+## new one — and the event says why it moved: `gain`, `loss`, or `payment`
+## where the engine pays life as a cost. Damage and mana burn have their
+## own events and come by another road: no life change is told twice.
+func _life(pid: int, change: int, cause: StringName) -> void:
+	if finished or game == null or game.is_probing() or change == 0 or pid < 0 or pid > 1: return
+	observe()
+	_emit("life", {"player": "P%d" % (pid + 1), "change": change,
+		"cause": String(cause) if cause != &"" else ("gain" if change > 0 else "loss")})
 
 func _reveal(viewer: int, _title: String, names: Array) -> void:
 	if finished or game.is_probing() or viewer != -1: return

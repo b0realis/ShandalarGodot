@@ -1,0 +1,16 @@
+# INVALID: an MPN/0.3 player row with `poison`; MPN/0.3 writes poison in `counters`.
+[Notation "MPN/0.3"]
+[Visibility "public"]
+[Coverage "public-observations"]
+[Started "2026-12-22T09:00:00Z"]
+[MatchStarted "2026-12-22T09:00:00Z"]
+[Match "example-invalid"]
+[Game 1]
+[Player.P1 "Alice"]
+[Player.P2 "Bob"]
+[RulesProfile "Modern rules"]
+[Recorder "ExampleEngine/1.0"]
+[Comments ["A broken record for conformance tests: a reader must refuse it."]]
+
+1 state {"turn":1,"step":"main1","active":0,"players":[{"life":20,"hand":7,"library":53,"mana":{},"counters":{},"poison":1},{"life":20,"hand":7,"library":53,"mana":{},"counters":{}}],"objects":[],"stack":[],"combat":{"attackers":[],"blocks":[]}}
+2 close {"reason":"recording-stopped"}

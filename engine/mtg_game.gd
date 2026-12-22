@@ -64,6 +64,13 @@ signal log_appended(line: String, meta: Dictionary)
 signal state_changed
 ## The game ended. winner_id is 0 or 1.
 signal game_ended(winner_id: int)
+## [param player_id]'s life total moved by [param change] other than by
+## damage or mana burn ([method adjust_life]): a gain, a loss, or — with
+## [param cause] `&"payment"` — life paid as a cost. For those who tell the
+## game, not for the rules: the public record's `life` event (MPN 0.3,
+## [MpnRecorder]). Never emitted while probing; nothing in the engine
+## listens, so play, the search journal and a seeded game are as they were.
+signal life_changed(player_id: int, change: int, cause: StringName)
 
 ## The key in a combat-damage split that means THE DEFENDING PLAYER rather
 ## than a creature — trample's spill-over (CR 702.19b). No instance ever
@@ -2604,7 +2611,7 @@ func pay_life_for_mana(pid: int, amount := 1) -> String:
 		return "pay at least 1 life"
 	if players[pid].life < amount:
 		return "not enough life to pay %d" % amount
-	adjust_life(pid, -amount)
+	adjust_life(pid, -amount, &"payment")
 	players[pid].mana_pool.add(Mtg.ManaColor.C, amount)
 	log_line("%s channels %d life into {C}" % [players[pid].player_name, amount])
 	_emit_state()
@@ -3053,7 +3060,7 @@ func tap_for_mana(pid: int, inst: CardInstance, ability_index := 0,
 			", ".join(PackedStringArray(shown)), inst.data.card_name], inst, "", pid)
 	OBJECT_COSTS.pay(self, pid, object_picks)
 	if ability.life_cost > 0:
-		adjust_life(pid, -ability.life_cost)
+		adjust_life(pid, -ability.life_cost, &"payment")
 	_count_loop_step(pid)
 	if ability.max_per_turn > 0:
 		_rec(inst, &"ability_uses")
@@ -4228,7 +4235,7 @@ func cast_spell(pid: int, inst: CardInstance, targets: Array = [], x_value := 0,
 	var restricted_x_paid := pool.pay(pay_cost, pay_extra, usage, subs, wildcard)
 	var object_receipt := OBJECT_COSTS.pay(self, pid, object_picks)
 	if pitch != null: exile_from_hand(pitch)
-	if int(alternate.get("life", 0)) > 0: adjust_life(pid, -int(alternate.life))
+	if int(alternate.get("life", 0)) > 0: adjust_life(pid, -int(alternate.life), &"payment")
 	for i in drought_picks: sacrifice_permanent(i)
 	# --- to the stack ---
 	if extra_sacrifice != null:
@@ -4244,9 +4251,9 @@ func cast_spell(pid: int, inst: CardInstance, targets: Array = [], x_value := 0,
 		else:
 			sacrifice_permanent(extra_sacrifice)
 	if inst.data.life_payment(x_value) > 0:
-		adjust_life(pid, -inst.data.life_payment(x_value))
+		adjust_life(pid, -inst.data.life_payment(x_value), &"payment")
 	if inst.data.extra_life_per_target > 0 and plan.count() > 0:
-		adjust_life(pid, -inst.data.extra_life_per_target * plan.count())   # Phyrexian Purge
+		adjust_life(pid, -inst.data.extra_life_per_target * plan.count(), &"payment")   # Phyrexian Purge
 	# A spell cast through a graveyard permission (Bösium Strip) leaves the
 	# graveyard, and keeps the permission's "exile it instead" as it goes.
 	# The permission was read at announcement (CR 601.2a: the card is on
@@ -4951,7 +4958,7 @@ func activate_ability(pid: int, inst: CardInstance, index: int, targets: Array =
 	# Evil's half, rounded up — [method ability_life_cost]).
 	var life_paid := ability_life_cost(pid, inst, ability)
 	if life_paid > 0:
-		adjust_life(pid, -life_paid)
+		adjust_life(pid, -life_paid, &"payment")
 	if ability.random_discard_cost > 0:
 		discard_random(pid, ability.random_discard_cost, false)
 	# WHAT THE COST ATE, collected for THIS activation and handed to the
@@ -5956,7 +5963,7 @@ func declare_blockers(chooser: int, block_map: Dictionary) -> String:
 		return "unable to pay blocking costs"
 	if block_life > 0:
 		# Paying life is losing it (CR 119.4, 118.3).
-		adjust_life(pid, -block_life)
+		adjust_life(pid, -block_life, &"payment")
 		log_line("%s pays %d life to block" % [players[pid].player_name, block_life],
 			null, "block", pid)
 	# THE JOURNAL (see `undo_log`): nothing above this line has written
@@ -12048,8 +12055,10 @@ func discard_random(pid: int, count := 1, by_effect := true) -> void:
 	_emit_state()
 
 
-## Gain/lose life outside of damage.
-func adjust_life(pid: int, delta: int) -> void:
+## Gain/lose life outside of damage. [param cause] changes nothing in the
+## game: it is told on with [signal life_changed] (`&"payment"` where the
+## life is a cost being paid; else the sign says gain or loss).
+func adjust_life(pid: int, delta: int, cause: StringName = &"") -> void:
 	# "Players can't gain life" (Forsaken Wastes) — CR 119.7: the gain does
 	# not happen, and "effects that would replace having the player gain
 	# life with some other event won't be applied" — so this comes FIRST,
@@ -12067,6 +12076,7 @@ func adjust_life(pid: int, delta: int) -> void:
 	if undo_log != null: _rec(players[pid], &"life")
 	players[pid].life += delta
 	_refresh_after_life_change()   # Pack 10 E3: Serra Avatar's size is live
+	if delta != 0 and not _probing: life_changed.emit(pid, delta, cause)
 	if delta < 0: dispatch_event(Mtg.EventType.LIFE_LOST, {"player": pid, "amount": -delta})
 	log_line("%s %s %d life (now %d)" % [players[pid].player_name,
 		"gains" if delta >= 0 else "loses", absi(delta), players[pid].life])

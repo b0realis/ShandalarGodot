@@ -1,8 +1,11 @@
 extends GutTest
 ## THE MOVE LIST (the owner, 2026-10-24: "try to make it human readable and
 ## lapidary!"): an MPN record read as a person reads a game ([MpnMoveList]) —
-## each turn under its player, one action a line under its phase, a phase
+## each turn under its player, one action a line under its step, a step
 ## where nothing happened left out, in the notation its class doc sets out.
+## Since MPN 0.3 (2026-12-22) combat's steps have labels of their own and a
+## card of two of one name carries its handle: the lines here that pinned
+## "combat" and a bare name of two were updated on purpose.
 
 
 ## A record of [param records] (`[kind, data]` pairs) under two players.
@@ -32,7 +35,8 @@ func test_the_legend_explains_every_symbol_the_text_can_hold() -> void:
 	var explained: PackedStringArray = []
 	for entry in MpnMoveList.LEGEND:
 		explained.append(String(entry[0]))
-	for symbol in ["→", "⚔", "†", "✕", "↩", "↧", "⇥", "burns 1 → W 19", "#", "×2", "[B]", "uses", "X=5", "{…}", "—"]:
+	for symbol in ["→", "⚔", "†", "✕", "↩", "↧", "⇥", "burns 1 → W 19", "#", "×2", "[B]", "uses", "X=5", "{…}", "—",
+			"[o12]", "pays 2 → W 18", "combat", "strike", "cmbt end"]:
 		assert_true(explained.has(symbol), "%s explained" % symbol)
 	for mark in MpnMoveList.MARKS.values():
 		assert_true(explained.has(String(mark)), "the mark %s explained" % mark)
@@ -105,15 +109,15 @@ func test_every_mark_of_the_notation() -> void:
 		"Turn 1 · White Wizard",
 		"  main 1   Plains",
 		"           Holy Strength → Savannah Lions ×2",
-		"  combat   ⚔ Savannah Lions, White Knight → B 16",
-		"           Wall of Bone ×2 block White Knight †",
+		"  attack   ⚔ Savannah Lions, White Knight → B 16",
+		"  block    Wall of Bone ×2 block White Knight †",
 		"  main 2   [B] Swords to Plowshares → Savannah Lions ✕",
 		"           W +4 → 24",
 		"  end      discards Plains",
 		"           {a fine turn}",
 		"Turn 2 · Black Wizard",
 		"  main 1   Fireball X=30 → W -6#",
-		"", "0-1", ""]), "every mark, its place, the phases kept and the empty ones left out;"
+		"", "0-1", ""]), "every mark, its place, the steps kept and the empty ones left out;"
 		+ " the unblocked attacker's damage on its attack line, the death on its block (mpn-9)")
 
 
@@ -194,7 +198,7 @@ func test_deaths_their_phase_and_which_card_died() -> void:
 		["die", {"object": "o4"}],
 	]
 	assert_eq(_lines(records), [["main 1", "Giant Growth → Timber Wolves; † Prismatic Dragon"],
-		["combat", "† Island"]], "the other card's death after '; ', a later phase's on a line of its own, told once")
+		["attack", "† Island"]], "the other card's death after '; ', a later step's on a line of its own, told once")
 
 
 func test_blocks_join_by_their_attacker_and_a_permanent_deals_damage() -> void:
@@ -209,9 +213,9 @@ func test_blocks_join_by_their_attacker_and_a_permanent_deals_damage() -> void:
 		["state", {"step": "main2", "players": [{"life": 18}, {"life": 20}]}],
 		["damage", {"source": "o5", "target": "P1", "amount": 2}],
 	]
-	assert_eq(_lines(records), [["combat", "⚔ Water Elemental ×2"], ["", "Zombie blocks Water Elemental"],
-		["", "Ghoul blocks Water Elemental"], ["main 2", "[B] Dingus Egg deals 2 → W 18"]],
-		"two attackers of one name blocked apart; the Egg's damage by its controller")
+	assert_eq(_lines(records), [["attack", "⚔ Water Elemental ×2"], ["", "Zombie blocks Water Elemental [o1]"],
+		["", "Ghoul blocks Water Elemental [o2]"], ["main 2", "[B] Dingus Egg deals 2 → W 18"]],
+		"two attackers of one name blocked apart, each by its handle (MPN 0.3); the Egg's damage by its controller")
 
 
 func test_extra_draws_are_told_and_a_land_put_into_play() -> void:
@@ -239,7 +243,8 @@ func test_counts_and_repeats_are_kept_apart() -> void:
 		["attack", {"player": "P1", "objects": ["o1", "o2"]}],
 		["attack", {"player": "P1", "objects": ["o1"]}],
 	]
-	assert_eq(_lines(records), [["combat", "⚔ Goblin ×2"], ["", "⚔ Goblin"]], "two Goblins, then one: no ×3")
+	assert_eq(_lines(records), [["attack", "⚔ Goblin ×2"], ["", "⚔ Goblin [o1]"]],
+		"two Goblins, then one of the two (MPN 0.3: by its handle): no ×3")
 
 
 func test_mate_only_on_the_life_that_ended_the_game() -> void:
@@ -287,11 +292,11 @@ func test_names_are_one_line_and_tags_take_the_first_letter() -> void:
 	assert_string_contains(said, '[A "Ann \\"the\\" Bold"]', "a quote escaped in its tag line")
 
 
-## THE CONFORMANCE PAIRS (docs/mpn-move-list.md §9): each example record
+## THE CONFORMANCE PAIRS (docs/mpn-move-list.md §11): each example record
 ## renders to its move list byte for byte — the test another implementation
 ## is held to.
 func test_the_examples_render_to_their_move_lists_byte_for_byte() -> void:
-	for example in ["knights-and-raiders", "mandurang-and-hydra"]:
+	for example in ["knights-and-raiders", "mandurang-and-hydra", "goblins-and-treefolk"]:
 		var record := FileAccess.get_file_as_bytes("res://docs/mpn-examples/%s.mpn" % example)
 		var parsed := MpnCodec.parse_bytes(record)
 		assert_eq(String(parsed.get("error", "")), "", "%s parses" % example)

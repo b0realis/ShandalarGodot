@@ -1,0 +1,17 @@
+# INVALID: o2's `was` names o1, which is still in the public state; `was` names the object a card was before.
+[Notation "MPN/0.3"]
+[Visibility "public"]
+[Coverage "public-observations"]
+[Started "2026-12-22T09:00:00Z"]
+[MatchStarted "2026-12-22T09:00:00Z"]
+[Match "example-invalid"]
+[Game 1]
+[Player.P1 "Alice"]
+[Player.P2 "Bob"]
+[RulesProfile "Modern rules"]
+[Recorder "ExampleEngine/1.0"]
+[Comments ["A broken record for conformance tests: a reader must refuse it."]]
+
+1 state {"turn":1,"step":"main1","active":0,"players":[{"life":20,"hand":7,"library":53,"mana":{},"counters":{}},{"life":20,"hand":7,"library":53,"mana":{},"counters":{}}],"objects":[{"id":"o1","name":"Grizzly Bears","zone":"battlefield","owner":0,"controller":0,"power":2,"toughness":2,"damage":0,"tapped":false,"face_down":false,"creature":true,"counters":{},"types":["creature"],"subtypes":["Bear"]}],"stack":[],"combat":{"attackers":[],"blocks":[]}}
+2 state {"objects":[{"id":"o2","name":"Grizzly Bears","zone":"graveyard","owner":0,"controller":0,"power":2,"toughness":2,"damage":0,"tapped":false,"face_down":false,"creature":true,"counters":{},"order":0,"was":"o1","types":["creature"],"subtypes":["Bear"]}]}
+3 close {"reason":"recording-stopped"}

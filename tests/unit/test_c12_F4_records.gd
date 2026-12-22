@@ -198,7 +198,7 @@ func test_the_pending_checkpoint_is_this_process_own() -> void:
 func _record_text() -> String:
 	var headers := {"Notation": MpnCodec.VERSION, "Visibility": "public", "Coverage": MpnCodec.COVERAGE,
 		"Started": "2026-10-27T00:00:00Z", "Match": "m1", "Player.P1": "One", "Player.P2": "Two"}
-	var player := {"life": 20, "hand": 7, "library": 33, "mana": {}}
+	var player := {"life": 20, "hand": 7, "library": 33, "mana": {}, "counters": {}}   # MPN/0.3: a seat has its counters
 	var state := {"turn": 1, "step": "main1", "active": 0, "players": [player, player],
 		"objects": [], "stack": [], "combat": {"attackers": [], "blocks": []}}
 	return MpnCodec.header_text(headers) + MpnCodec.record_text(1, "state", state)

@@ -1,8 +1,8 @@
-# Magic Public Notation (MPN) 0.2 — implementer's specification
+# Magic Public Notation (MPN) 0.3 — implementer's specification
 
-Status: **draft**, 4 December 2026; revised 17 December 2026 (combat pairs, match bundles) and 18 December 2026 (recovery marks, strict validation). Format identifier: `MPN/0.2`. Readers
-of this draft also read `MPN/0.1` records (21 October 2026), with that
-version's meanings ([§11](#11-compatibility-and-extensions)).
+Status: **draft**, 22 December 2026: the aim of reconstructing the public state, object links (`was`), ordered piles (`order`), phasing as a status, attachments to a player, the command zone, a player's counters and the `life` event. Format identifier: `MPN/0.3`. Readers
+of this draft also read `MPN/0.2` (4 December 2026) and `MPN/0.1` (21 October
+2026) records, with those versions' meanings ([§11](#11-compatibility-and-extensions)).
 
 MPN is a small, text-based interchange format for the **public history of a
 two-player Magic game**. It records what happened, not instructions for making
@@ -50,10 +50,36 @@ travel together as one [match bundle](#match-bundles) of unchanged records
 observations. Observations may begin after the game has started. An initial
 snapshot is mandatory; reconstructing unrecorded earlier actions is forbidden.
 
-MPN 0.2 does **not** promise every public choice or intermediate rules state.
+### The aim
+
+**From the headers and the records through serial N alone, with no rules
+engine and no card database, a reader reconstructs everything a neutral
+observer could see at that point:**
+
+- each player's life, counters, hand and library counts and mana pool;
+- every public object: its zone and its place in an ordered zone, its
+  controller, its status (tapped, face down, phased out), its counters, its
+  marked damage and what it is attached to (an object or a player);
+- the stack, bottom to top, with each item's targets;
+- the combat: who attacks, who blocks whom;
+- the turn, the step and the active player.
+
+That is what the state model of [§5](#5-public-state) holds, and the state at
+serial N is the fold of the `state` records through N
+([§7](#7-ordering-and-reconstruction)): nothing else is needed, and nothing a
+neutral observer could not see is in it. A writer MUST put each of these,
+as far as its game has it, into its `state` records: the fold at any serial
+it has written equals its own public table at that moment, field for field
+([§12](#12-conformance-checklist)). What a writer cannot report — a pile's
+order, a kind of counter — it leaves out and says so in its documentation;
+it never writes a guess. Unlike a chess position, a Magic table has cards
+that come into view and leave it again; [§4](#between-public-and-private)
+says how that history is kept without ever tracking a hidden card.
+
+MPN 0.3 does **not** promise every public choice or intermediate rules state.
 It cannot resume a live game, reproduce private decisions or random outcomes,
 prove legal play, or determine whether two engines implement the same rules.
-It has no command zone, multiplayer seats, team model or comprehensive modern
+It has no multiplayer seats, team model or comprehensive modern
 card-characteristic schema. Do not force unsupported information into an
 incorrect zone or pretend it is covered. A game played inside another game
 (a sub-battle, as Shahrazad makes) is not recorded; a writer MAY mark in the
@@ -101,7 +127,7 @@ The size and numeric bounds in section 10 apply throughout.
 
 | Header | Type / requirement | Meaning |
 |---|---|---|
-| `Notation` | Required string: `"MPN/0.2"` for a record written to this draft; readers also accept `"MPN/0.1"` (§11) | Selects this format and its version, not the game's version. |
+| `Notation` | Required string: `"MPN/0.3"` for a record written to this draft; readers also accept `"MPN/0.2"` and `"MPN/0.1"` (§11) | Selects this format and its version, not the game's version. |
 | `Visibility` | Required string, exactly `"public"` | Neutral-observer disclosure boundary. |
 | `Coverage` | Required string, exactly `"public-observations"` | No complete-replay claim. |
 | `Started` | Required timestamp string | Start of this game's recording. |
@@ -212,20 +238,75 @@ signed 64-bit integer. Treat IDs as strings, not JSON floating-point numbers.
 An object keeps its handle while it remains the same continuously public
 object. Changing controller, tapping, acquiring damage, or turning face up
 without becoming a new game object does not allocate another handle.
-Phasing preserves the handle. An ordinary zone change creates a fresh handle,
+Phasing preserves the handle: a phased-out permanent has not changed zones
+([§5](#object-row)). An ordinary zone change creates a fresh handle,
 including a public-to-public move such as stack to graveyard. If an object
 ceases to be publicly identifiable, remove it from public state and retire its
 handle. Any later public appearance gets a fresh handle. Never reuse retired IDs.
 Transient hidden-zone visits MUST also retire handles, even between snapshots.
 
 Historical records retain their old handles and names. This is not permission
-to track a presently hidden card. MPN has no explicit old-to-new object
-link: equal names or adjacent records do not prove the same physical card.
-In `MPN/0.2`, a `leave` or `die` event names the handle the object had in the
+to track a presently hidden card. Equal names or adjacent records never prove
+the same physical card: only `was`, below, says so.
+Since `MPN/0.2`, a `leave` or `die` event names the handle the object had in the
 zone it left, even when the same observation already gave it a new public
 handle in its destination; a reader names it from its history. An `MPN/0.1`
 writer could name the new handle instead (§11).
 Stack handles last for one stack entry; leaving and re-entering is a new entry.
+
+### Following a card: `was`
+
+Each zone change makes a new handle, as Magic's own rule makes a new object
+(CR 400.7). So that a reader can still follow one card through its public
+life, an object row MAY carry `was`: **the handle the same physical card had
+as its previous public object.** A creature cast, resolved and killed is
+three objects — `o12` in a graveyard `was` `o9` on the battlefield, which
+`was` `o7` on the stack — and a reader walks the chain backwards from any of
+them. The chain ends where the card came into view.
+
+A writer MUST write `was` only when the move was **public from end to end**:
+a neutral observer never lost sight of the card between the two objects
+(stack to battlefield, battlefield to graveyard, graveyard to battlefield,
+battlefield to exile, command zone to stack, …). It MUST NOT write `was`:
+
+- across a hidden zone: on a row in `hand` or `library`, or naming an object
+  that was in one — even a hand or a library top that a rule shows at that
+  moment;
+- for a token or a copy of a spell, on its row or naming it: there is no
+  card behind it to follow;
+- on a row that is a masked face-down card when it first appears, or naming
+  an object that last was one ([below](#neutral-observer-boundary)): the
+  link would tell what the masked card is. A face-down permanent or spell is
+  not masked in this sense; what it was is shown when it leaves (CR 708.9).
+
+The handle `was` names MUST have been public earlier in the record and MUST
+NOT be in the public state once the patch is applied: it is removed by the
+same patch or was removed by an earlier one (a spell that left the stack to
+resolve is in no zone a record lists until it lands, and the observer saw it
+all along). `was` is never the row's own handle, and no two objects name the
+same handle. Because an upsert replaces the whole row, every later upsert of
+a row repeats its `was` unchanged, and a row first written without one never
+gains one. When a writer is not certain, it omits `was`: an absent link says
+nothing, a wrong one tells a secret or a falsehood.
+
+### Between public and private
+
+A card can become public, go back to a hidden zone, and become public again.
+The record keeps exactly the public part of that history:
+
+| The card… | The record… |
+|---|---|
+| comes into view (played, cast, revealed, put into a public zone from a hidden one) | gives it a fresh handle and a row, with no `was`. |
+| stays in view and changes zone | removes the old handle and gives it a fresh one, whose row may name the old one with `was`. |
+| stays in view in its zone (control change, tapping, turning face up, phasing) | keeps its handle; the row is written again. |
+| goes out of view (returned to a hand, shuffled into a library, a reveal ends) | removes its row and retires its handle for good. |
+| comes into view again | gives it a fresh handle with **no link** to any earlier one. |
+
+What was recorded stays recorded: an earlier handle keeps its name and its
+row in the history after the card is hidden again. That is the whole of what
+a reader may know. A writer MUST NOT link, number or order anything so that a
+reader could tell which hidden card is which, and a reader MUST NOT join two
+public lives of what may be one card: without `was` they are two cards.
 
 ### Neutral-observer boundary
 
@@ -240,7 +321,8 @@ top library card may be represented as an object while that disclosure lasts.
 A temporary reveal can use `reveal` with card names only; it does not create
 persistent hidden-card IDs. A private look by one player is not a public reveal.
 Array order MUST NOT disclose secret library/hand ordering. Public hand and
-library object rows contain no position field in this version.
+library object rows contain no position field in this version: they never
+carry `order`, nor `was`.
 
 Face-down rows use the exact name `"Face-down card"`. They MUST omit
 `definition_set`, `printing`, `rules_text`, `types`, `subtypes` and `keywords`.
@@ -291,9 +373,15 @@ In pregame `active` may be a provisional seat, not the coin-toss winner.
 ### Player row
 
 Required fields: `life` (signed integer), `hand` and `library` (nonnegative
-counts), `mana` (object). Optional: `poison` (nonnegative integer).
-No other player-row fields are defined. A missing `poison` means unreported;
-writers SHOULD supply it, including zero.
+counts), `mana` (object) and `counters` (object).
+No other player-row fields are defined.
+
+`counters` maps each kind of counter the player has to a nonnegative integer
+count: `poison`, `energy`, `experience`, and any other kind, under the label
+the producer's players know it by (writers SHOULD use lower case). `{}` means
+the player has none; a kind that is absent, or at 0, is not there. Readers show an
+unfamiliar label as it is written. (`MPN/0.2` and `MPN/0.1` had an optional
+`poison` field instead, and no other counter: §11.)
 
 `mana` maps any subset of `W`, `U`, `B`, `R`, `G`, `C` to nonnegative integer
 amounts. An omitted color means zero; `{}` means an empty pool. `C` is colorless
@@ -307,13 +395,16 @@ publicly revealed members; do not add visible objects to those totals again.
 |---|---|---|
 | `id` | Yes; object handle | Identity for this public lifetime. |
 | `name` | Yes; string | Public card/object name; exact face-down label when masked. |
-| `zone` | Yes; string | `battlefield`, `graveyard`, `stack`, `exile`, `ante`, `hand`, `library`, `phased_out`. |
+| `zone` | Yes; string | `battlefield`, `graveyard`, `stack`, `exile`, `ante`, `command`, `hand`, `library`. |
 | `owner`, `controller` | Yes; 0 or 1 | Owner and attributed controller seat. Outside zones with a controller, writers SHOULD use owner; this field does not grant control there. |
 | `power`, `toughness` | Yes; signed integers | Observed effective values; zero placeholders when inapplicable/masked. |
 | `damage` | Yes; nonnegative integer | Marked damage, not damage received over the whole game. |
 | `tapped`, `face_down`, `creature` | Yes; booleans | Observed public status. `creature` governs whether P/T is applicable. |
+| `phased_out` | No; boolean | `true` while the permanent is phased out; absent or `false`, it is in phase. Only on a `battlefield` row. |
 | `counters` | Yes; object | Public counter labels mapped to nonnegative integer counts; `{}` for none. |
-| `attached_to` | No; object handle or `""` | Public attachment host, empty if none or unavailable. |
+| `attached_to` | No; object handle, `P1`, `P2` or `""` | Public attachment host: an object, or the player an Aura enchants; empty if none or unavailable. |
+| `order` | No; nonnegative integer | The object's place in its pile, bottom to top ([Ordered zones](#ordered-zones)). |
+| `was` | No; object handle | The handle this card had as its previous public object ([§4](#following-a-card-was)). |
 | `token` | No; boolean | Whether this is a token, when reportable. |
 | `definition_set` | No; string | Producer's source set for the card definition; not necessarily the physical printing. |
 | `printing` | No; string | Public printing/variant identifier, in the producer's vocabulary; empty when unspecified. |
@@ -324,8 +415,41 @@ No other object fields are defined. Optional absent data is unspecified.
 Writers SHOULD use recognizable card names and readable characteristic labels.
 Readers MUST NOT require globally recognized set/printing/keyword identifiers
 or use these fields to load code. A token may have no catalogue entry. Equal
-names never collapse distinct IDs. No field records the position of a card
-within its zone; object-array ordering is not a zone-order contract.
+names never collapse distinct IDs. The order of the `objects` array is never
+a zone-order contract; a card's place in its zone is `order`, where it has one.
+
+**Phasing is a status, not a zone** (CR 702.26d). A phased-out permanent
+stays a `battlefield` row with `phased_out: true`: it keeps its handle, its
+controller, its counters and what is attached to it, and it phases in by an
+upsert of the row without the field. `phased_out: true` on a row in any other
+zone is an error. While it is phased out it is treated as though it did not
+exist: it is in no combat (below), and a reader SHOULD show it apart from the
+permanents in phase.
+
+**The command zone** (`command`) holds what the rules put there: a
+commander, an emblem. Its objects are rows like any other, with the owner as
+`controller`. A commander that is cast, enters the battlefield, dies and is
+put back was public throughout, and `was` follows it there and back.
+
+**An attachment to a player.** `attached_to` names an object handle, or the
+seat `P1` or `P2` of the player an Aura enchants (a Curse). The row stays
+with its own `controller`, who need not be the enchanted player.
+
+### Ordered zones
+
+Where the order of a pile is public and matters — a graveyard above all —
+its rows carry `order`: within **one owner's pile in one zone**, ascending
+`order` runs from the bottom (the oldest card) to the top (the newest).
+Values MUST be unique among the live objects of that zone and owner. Gaps are
+allowed, so that a card leaving the pile renumbers nothing; a value is free
+again once its object has been removed. A writer that reports a pile's order
+MUST give `order` to every object in it: a pile whose rows have none is of
+unreported order, and a pile with `order` on only some rows is an error.
+
+`order` is written only on rows in `graveyard`, `exile`, `ante` and
+`command`. A `battlefield` row has no place in a pile; the stack's order is
+its own array ([below](#stack-item-row)); and a `hand` or `library` row never
+carries one (§4).
 
 ### Stack-item row
 
@@ -333,7 +457,7 @@ Required fields are `id` (stack handle), `name` (string), and `targets` (array).
 Recommended optional fields: `kind` (`spell`, `ability`, `trigger`),
 `controller` (0 or 1), and `source` (object handle or `""`). Further optional
 fields: `x` (nonnegative integer, announced X), `mode` (integer, producer's
-announced mode index). An `MPN/0.2` writer writes `x` only for a spell or
+announced mode index). Since `MPN/0.2` a writer writes `x` only for a spell or
 ability that has an X and `mode` only for a modal one. `ability` means activated ability; `trigger` means
 triggered ability. Mode indexes are not a portable rules definition and MUST
 NOT be used to execute an ability in another engine. An absent X/mode is
@@ -372,7 +496,7 @@ These pairs do not encode damage-assignment order or which attackers form a
 band; a writer may say a band in a `comment` (§11). Defending
 planeswalkers/battles and multi-defender combat are outside this draft.
 
-Only objects on the battlefield are listed. A creature no longer in play
+Only objects on the battlefield and in phase are listed. A creature no longer in play
 (it died, left the battlefield or phased out; CR 506.4) is neither an
 attacker nor at either end of a pair, even before the combat ends. Earlier
 records can still list one; a reader SHOULD show only objects on the
@@ -391,7 +515,7 @@ Only `state` changes reconstructed table state. Every other kind is a timeline
 annotation or an end marker. Optional common fields on action annotations
 are `player` (`P1`/`P2`) and `object` (a known public object handle). Omit these
 when unavailable; do not guess an actor or leak a private identity. They are
-permitted on `land` through `mana_burn` below, including `reveal`.
+permitted on `land` through `life` below, including `reveal`.
 
 | Kind | Additional payload | Meaning |
 |---|---|---|
@@ -412,11 +536,12 @@ permitted on `land` through `mana_burn` below, including `reveal`.
 | `regenerate` | None | Regeneration replacement applied, not merely a shield created. |
 | `reveal` | Required `cards`: array of strings | Card names revealed publicly; no persistent identity/order claim. |
 | `mana_burn` | Required `amount`: nonnegative integer | Life lost to mana burn, not damage. |
+| `life` | Required `player`: `P1` or `P2`; `change`: nonzero signed integer; optional `cause`: string | Life gained, lost or paid other than by a `damage` or `mana_burn` record; see below. |
 | `result` | Required `result`: string; optional `ended`: timestamp | Final game outcome; see below. |
 | `close` | Required `reason`: string | Recording stopped; not a result. |
 | `comment` | Required `text`: string | Human annotation, not authoritative game state. |
 
-There are no other portable action fields in MPN 0.2. A validator SHOULD flag
+There are no other portable action fields in MPN 0.3. A validator SHOULD flag
 unexpected fields; a tolerant reader MAY preserve them as uninterpreted data
 with a warning, but MUST NOT give them game-state semantics. Empty basic
 annotations such as `cast {}` are permitted when details were not observable.
@@ -429,6 +554,20 @@ prevention ordering or causal link is encoded; readers MUST NOT invent one.
 Changes in life do not necessarily mean damage, and an empty stack does not
 prove resolution rather than countering. Use recorded events, not deductions
 from state differences, to label those outcomes.
+
+**Every life change has its record.** The totals are in `state`; a `life`
+record says why a total moved when no `damage` or `mana_burn` record does:
+`player` is whose, `change` by how much (positive for a gain, negative for a
+loss; never 0), and `cause` is `gain`, `loss` or `payment` (life paid as a
+cost). Another word is a label a reader shows as it is; a writer that cannot
+tell a payment from other loss writes `loss`, and a reader told nothing
+reads the sign. `object`, when given, is the public object whose cost or
+effect it was. A writer MUST NOT write `life` for a change that a `damage`
+or `mana_burn` record tells: no change is told twice. Like every other
+event, `life` annotates; it is never applied to the totals (§7). A life total
+that moves with none of the three beside it was not explained by its writer:
+an `MPN/0.2` or `MPN/0.1` record, which had no `life`, or a writer that could
+not tell.
 
 `result.result` is exactly `"1-0"` (P1 won), `"0-1"` (P2 won), or
 `"1/2-1/2"` (draw). There is at most one result. It is the game outcome, not
@@ -470,6 +609,16 @@ apply(state, patch):
     return out
 ```
 
+The fold needs nothing more in `MPN/0.3`: `was`, `order`, `phased_out` and a
+player's `counters` are fields of rows, replaced whole with their rows. From
+the folded state a reader sorts a pile by `order`, shows a row with
+`phased_out` apart, and draws an attachment to a seat on that player. To
+follow a card it walks `was` through the rows it has seen, which is why a
+reader that offers this keeps retired rows in a historical lookup. Reading an
+`MPN/0.2` or `MPN/0.1` record, it first brings each `state` to this shape
+([§11](#11-compatibility-and-extensions)), so that one fold serves every
+version.
+
 Removing an already absent ID is a no-op for reconstruction; validators SHOULD
 warn. A reader may retain retired rows in a separate historical lookup, but
 must not display them as currently visible objects. Seeking backwards requires
@@ -479,8 +628,18 @@ captions. Checkpoints are a viewer cache, not another file record kind.
 The [finished-game example](mpn-examples/finished-game.mpn) starts at an already
 observed main phase: a Mountain produces mana, a spell targets P2, damage is
 dealt, and P2 concedes. The [stopped-game example](mpn-examples/stopped-game.mpn)
-has a recorded draw and no result. Both are illustrative histories, not
+has a recorded draw and no result. Both are illustrative `MPN/0.1` histories, not
 proofs that all earlier play or every intervening priority pass was recorded.
+
+Four more illustrative records, written by hand, show what `MPN/0.3` adds:
+[the command zone](mpn-examples/command-zone.mpn) (a commander followed
+through five handles by `was`),
+[an Aura on a player](mpn-examples/curse-on-a-player.mpn),
+[a player's counters](mpn-examples/energy-and-experience.mpn) and
+[phasing as a status](mpn-examples/phasing.mpn).
+[treefolk-and-raiders](mpn-examples/treefolk-and-raiders.mpn) is a whole duel
+recorded by the reference implementation as `MPN/0.3`, with `was`, graveyard
+`order` and `life` events throughout.
 
 ## 8. Implementing a writer
 
@@ -521,7 +680,14 @@ append(kind, data):
 
 Capture private-to-public transitions at the engine boundary so an object
 that leaves and returns between snapshots cannot retain a hidden identity
-link. Keep copied values, not live engine objects. The recorder MUST NOT
+link. Decide `was` there too, where the move itself is known — from a public
+zone to a public zone, a card and not a token — never from what two
+snapshots look like: the same name appearing as another disappears proves
+nothing. Number a pile's `order` from a counter that only grows, not from
+positions in a list, so that a card leaving the pile changes no other row.
+Tell `life` from the one place the engine changes a life total outside
+damage, and pass the cause along from where a cost is paid.
+Keep copied values, not live engine objects. The recorder MUST NOT
 consume gameplay RNG, change rules state, affect turn decisions or record
 speculative search. Recording errors should stop recording visibly, not alter
 the duel or manufacture a result. Use independent randomness for archive IDs.
@@ -558,7 +724,19 @@ read(bytes):
     outcome = recorded result, otherwise unknown
 ```
 
-A minimal viewer shows names, life, hand/library counts, public objects,
+A reader that also reads older records normalizes them as it reads, in one
+place, so that the rest of it handles one state model:
+
+```text
+normalize(state_patch) for a record whose Notation is MPN/0.1 or MPN/0.2:
+    for each player row:
+        row.counters = {"poison": row.poison} if row.poison > 0 else {}
+        delete row.poison
+    for each object row with zone == "phased_out":
+        row.zone = "battlefield"; row.phased_out = true
+```
+
+A minimal viewer shows names, life, counters, hand/library counts, public objects,
 stack, combat and the chronological captions. It can offer first/previous/next/
 last and seek without simulating Magic. Missing artwork or unrecognized card
 names are not parse errors. A richer reader may use an optional local database
@@ -577,8 +755,8 @@ combat picture without reconstructing a full damage-assignment interface.
 
 ## 10. Limits, errors and trust
 
-These are MPN 0.2's interoperability limits, chosen to match the prototype's
-bounded reader; they are 0.1's with the live-object limit added. Writers MUST
+These are MPN 0.3's interoperability limits, chosen to match the prototype's
+bounded reader; they are 0.2's, which were 0.1's with the live-object limit added. Writers MUST
 stay within them or stop with a visible warning.
 Readers MAY impose smaller resource budgets if they report the limitation
 clearly instead of presenting a silently truncated history.
@@ -592,7 +770,7 @@ clearly instead of presenting a silently truncated history.
 | Decoded JSON object key | 128 Unicode code points. |
 | Entries per JSON array/object | 4,096; also applies to the collected header object. |
 | JSON depth | At most 12 edges from payload/header-map root to any value, including scalar leaves. |
-| State integers | Absolute value at most 1,000,000; counts and damage nonnegative; seats only 0/1. |
+| State integers | Absolute value at most 1,000,000; counts, damage and `order` nonnegative; seats only 0/1. |
 | Live public objects | 8,192 at once: the objects in the public state after any patch. |
 
 For portability, writers SHOULD keep event counts/amounts, X/mode and game
@@ -629,20 +807,40 @@ older version already had. Headers are the one place a record may carry
 something new without a new identifier, because every reader may ignore an
 unknown header (§3). Versions numbered `0.x` are drafts.
 
-**Reading older versions.** A reader of this draft MUST read `MPN/0.1`
-records, with `MPN/0.1`'s meanings for the differences listed below. A
-writer writes only the newest version it implements, and never mixes
-versions in one file: an `MPN/0.1` record holds nothing that only 0.2
-defines.
+**Reading older versions.** A reader of this draft MUST read `MPN/0.2` and
+`MPN/0.1` records, with each version's meanings for the differences listed
+below. A writer writes only the newest version it implements, and never mixes
+versions in one file: an `MPN/0.2` record holds nothing that only 0.3
+defines, and an `MPN/0.3` record nothing 0.3 gave up. A strict validator
+holds each record to its own version and says which version spells it the
+other way.
 
 **Unknown versions.** Readers MUST reject a `Notation` they do not implement,
-and SHOULD name it in the message ("This record is MPN/0.3; this program
-reads MPN/0.1 and MPN/0.2"), as well as unsupported `Visibility`, `Coverage`,
+and SHOULD name it in the message ("This record is MPN/0.4; this program
+reads MPN/0.1, MPN/0.2 and MPN/0.3"), as well as unsupported `Visibility`, `Coverage`,
 unknown record kinds and unknown state/object/player fields, rather than
 silently misrepresenting a newer state model. Preserve unfamiliar public
 metadata and descriptive labels. No arbitrary executable extension hooks are
 allowed. Claiming to support a draft's syntax does not imply support for a
 future version or complete Magic rules coverage.
+
+**What changed from 0.2 to 0.3**, and how a 0.3 reader reads an older record:
+
+| | `MPN/0.2` and `MPN/0.1` | `MPN/0.3` | Reading an older record |
+|---|---|---|---|
+| The aim | Public observations, with no promise of what a reader can rebuild. | The public state at any serial from the record alone (§1). | As far as its states go; nothing is added to them. |
+| A card across zones | No link: equal names prove nothing. | `was` on the new object's row (§4). | No links: every object is a card of its own. |
+| A pile's order | Not recorded. | `order` on each row of an ordered pile (§5). | Unreported order. |
+| Phasing | A zone: `zone: "phased_out"`. | A status: `zone: "battlefield"` with `phased_out: true`. | `zone: "phased_out"` is read as the battlefield, phased out. |
+| A player's counters | Optional `poison` (a count); no other kind. | Required `counters` (an object of counts, any kind). | `poison: n` is read as `counters: {"poison": n}`; absent or 0, `{}`. |
+| An attachment | `attached_to` an object handle, or `""`. | Also the seat `P1` or `P2`. | No attachment to a player. |
+| The command zone | No such zone. | `zone: "command"`. | None. |
+| Life outside damage | Told only by the totals in `state`. | A `life` event with its cause (§6). | A life change without `damage` or `mana_burn` is unexplained. |
+
+A zone, a field or an event kind of the other version is an error in a
+record: `poison`, or the zone `phased_out`, in an `MPN/0.3` record; `was`,
+`order`, `phased_out`, a player's `counters`, the zone `command`, a seat in
+`attached_to` or a `life` event in an `MPN/0.2` or `MPN/0.1` record.
 
 **What changed from 0.1 to 0.2:**
 
@@ -664,10 +862,11 @@ read. Do not emit an event under a version that does not define it. A
 be presented as a typed, machine-replayable event. Optional metadata must not
 change patch semantics.
 
-Useful later work includes public object-transition links, explicit targets
+Useful later work includes explicit targets
 and mode descriptions, damage-packet identity/simultaneity, public costs and
 resolution choices, replacement/prevention order, complete public effects,
-coin-flip outcomes, more zones, sub-battles and multiplayer. None requires
+coin-flip outcomes, a typed event for a counter put on or paid by a player,
+sub-battles and multiplayer. None requires
 publishing private hands or RNG. Even a complete public history would remain
 distinct from a private saved-game/resumption format.
 
@@ -683,13 +882,26 @@ wrong with it), then test these boundaries:
 | CRLF or no final newline after complete JSON | Same parsed history. |
 | Duplicate header/JSON key, missing initial section, serial gap | Reject in strict validation. |
 | Unknown version/kind/zone, invalid seat or reference syntax | Reject, not guessed compatibility; name an unknown version. |
-| An `MPN/0.1` record read by a 0.2 reader | Read, with 0.1's meanings (§11). |
+| An `MPN/0.1` or `MPN/0.2` record read by a 0.3 reader | Read, with its own meanings; its `phased_out` zone and `poison` brought to 0.3's shape (§11). |
+| An `MPN/0.3` record with `poison` or the zone `phased_out`; an older record with `was`, `order`, `phased_out`, a player's `counters`, the zone `command`, a seat in `attached_to` or a `life` event | Reject; a strict validator names the other version's spelling. |
 | More live public objects than §10 allows | Explicit bounded failure. |
 | A hand revealed after draws and searches | Cards listed in a public order (by name), not in hand order. |
 | Partial `players` array or partial object upsert | Reject; these are replacement rows/sections. |
 | Empty `objects` vs explicit `removed` | First retains objects; second removes specified objects. |
 | Same-name cards, control change, phasing, zone change | Distinct handles; keep on control/phasing, renew on zone change. |
-| Public card enters a hidden zone and later returns | Retire old handle; do not link hidden lifetime. |
+| A card cast, resolved and put into a graveyard | Three handles, each `was` the one before; the chain ends at the stack. |
+| A permanent phases out and in | The same handle on the `battlefield` throughout; `phased_out` set, then gone; in no combat while out. |
+| `phased_out: true` on a row that is not on the battlefield | Reject. |
+| `was` naming a live handle, its own row, or a handle never public; two rows naming one handle; a row whose `was` changes | Reject in strict validation (a reader refuses the first two). |
+| `was` on a `hand` or `library` row, a token or a masked face-down row, or naming one | Reject in strict validation. |
+| Two objects of one owner's pile with the same `order`; a pile with `order` on only some rows; `order` on a `battlefield`, `stack`, `hand` or `library` row | Reject (the first by every reader, the others in strict validation). |
+| A graveyard after several cards arrive and one leaves | Sorted by `order`, the pile as it lies; the card that left changed no other row. |
+| An Aura on a player | `attached_to` is `P1` or `P2`; any other non-handle value is rejected. |
+| A player's counters of several kinds | All in `counters`; a negative or fractional count is rejected. |
+| Life gained, lost without damage, and paid | One `life` each, with `gain`, `loss` or `payment`; none for damage or mana burn. |
+| `life` with a `change` of 0, or without its `player` | Reject. |
+| The fold at serial N against the producer's own public table at that moment | The same in every field §5 defines. |
+| Public card enters a hidden zone and later returns | Retire old handle; do not link hidden lifetime: no `was`. |
 | Hidden round trip between observations | Still retire the old handle. |
 | Change only hidden cards/order/seed/internal IDs | Public output unchanged for the same public facts (excluding independent metadata IDs/times). |
 | Private look, omniscient UI, search branch, rejected action | No private/speculative facts recorded. |
@@ -726,7 +938,7 @@ another engine is [`mpn-agent-brief.md`](mpn-agent-brief.md). Since 24 October
 2026 its writer names a card that left play out of sight (a token ceasing, a
 card returned to a hand) in the `leave` and `die` events by the handle the
 card had (§4's historical handles); earlier records omit `object` there.
-Since 4 December 2026 it writes `MPN/0.2`: `leave` and `die` name the handle
+From 4 December 2026 it wrote `MPN/0.2`: `leave` and `die` name the handle
 the card had for every destination, `x` and `mode` appear only where a spell
 has them, a revealed hand is in name order, a shown library top gets a new
 handle after a shuffle, a Shahrazad sub-battle is marked by two `comment`
@@ -735,7 +947,28 @@ opening's rules (§3's custom keys; see the player guide). Since 17 December
 2026 its `combat` names only creatures in play and has a pair for every
 attacker a creature blocks (§5), a `block` names the blocking player, and a
 band is told in a `comment` right after its `attack` ("Benalish Hero and
-Grizzly Bears attack as a band."). Its reader reads `MPN/0.1` and `MPN/0.2`.
+Grizzly Bears attack as a band.").
+
+Since 22 December 2026 it writes `MPN/0.3`. `was` is on a card that moved
+between the battlefield, the stack, a graveyard, exile and the ante in
+public, a spell that resolved included — never into or out of a hand or a
+library, never for a token, a copy of a spell or a masked face-down card.
+Every graveyard card has its `order`: the number it got as it arrived, kept
+until it leaves. Phasing is `phased_out` on a battlefield row. A player's
+poison is in `counters`. A `life` event tells each gain, loss and payment
+outside damage and mana burn; `payment` is said where the engine pays life
+as a cost (an ability's or a spell's cost, an alternative cost, a blocking
+cost, life turned into mana), and life a card's own effect has a player pay
+reads `loss`. The 1997 game has no command zone, no Aura on a player and no
+player counter but poison, so its writer never writes `command`, a seat in
+`attached_to` or another counter; the four hand-written examples show
+those. Its reader reads `MPN/0.1`, `MPN/0.2` and `MPN/0.3`, each by its own
+fields, and brings an older record's states to 0.3's shape in one place as
+it reads them (`MpnCodec.normalize_patch`: §9), so its table, its player and
+its move list see one state model. On its table a phased-out permanent
+stands as the duel shows one; a player's counters other than poison and an
+Aura on a player are said under the player's name; a command-zone object is
+listed with that seat's public cards.
 
 Its reader is lenient where this draft lets a reader be, and on purpose, so
 that the game's records of every version keep opening: it does not reject
@@ -746,7 +979,12 @@ does not check timestamps, most annotation schemas, every optional
 object/stack field, counter values or the lifetimes of handles, takes
 negative marked `damage`, measures a line after trimming it and skipping
 comments, and passes over a leading byte-order mark. Passing the reader is
-therefore weaker than passing this draft's strict checks.
+therefore weaker than passing this draft's strict checks. Of what 0.3 adds
+it keeps what a fold rests on: each version's own fields, zones and event
+kinds, a `phased_out` that is a boolean on a battlefield row, an `order`
+that is a count and is not held twice in one pile, a `was` that is a handle
+and names neither its own row nor an object still in the public state, and
+a `life` with its player and a change that is not 0.
 
 Since 18 December 2026 the implementation has a **strict validator** beside
 it, `engine/records/mpn_validator.gd` (`MpnValidator.validate_bytes`), which
@@ -759,11 +997,19 @@ the wrong type; negative or fractional counters and negative marked
 `damage`; a handle both removed and upserted in one patch, a `removed`
 entry or stack handle given twice, a handle upserted after its removal, a
 stack handle that returns, and a reference to a handle never public in the
-record; and a leading byte-order mark. It also keeps every limit the
+record; and a leading byte-order mark. For `MPN/0.3` it holds each version
+to its own fields and says which version has the other spelling, and checks
+all of §4's and §5's rules for `was` (a handle public earlier and no longer
+live, named once, kept by its row, never across a hand, a library, a token
+or a masked face-down card), for `order` (a count, unique in its pile, the
+pile ordered whole or not at all, only in a graveyard, exile, the ante or
+the command zone), for `phased_out`, a seat in `attached_to`, a player's
+`counters` and the `life` event; it warns when a combat names a phased-out
+object. It also keeps every limit the
 game's reader keeps, so a record it calls valid is one the game opens: a
 header key, like every decoded JSON object key, is at most 128 characters
 (§10), and an `MPN/0.1` record, which set no bound of its own (§11), may
-hold at most 8,192 public objects at once, as `MPN/0.2` may. It measures
+hold at most 8,192 public objects at once, as later versions may. It measures
 every physical line, comments included, before anything is trimmed. It returns every problem
 with its line, and warns without rejecting where this draft says a
 validator SHOULD warn or a writer SHOULD NOT: spaces around a line, the
@@ -785,7 +1031,13 @@ The recorder follows existing coarse state callbacks and selected typed
 events. It does not capture every public choice, cost, pass, mana-production
 fast path, replacement order or temporary effect. It detects observed hidden
 intervals and common zone/lifetime changes, but an unobserved hidden round
-trip is not a general guaranteed boundary. LAN recording starts after the
+trip is not a general guaranteed boundary. Its `was` rests on the same
+observations: it links an object only to the handle the card had at the
+observation just before, or to a spell it saw leave the stack to resolve
+and the engine kept there until it landed. Every engine move into a hand or
+a library tells the table as it ends, so the recorder sees the card hidden
+before it can come back; and no link is written into or out of those zones
+whatever was observed. It does not tell why a player's counters changed. LAN recording starts after the
 opening deal; it records counts rather than inventing the missing draws.
 `definition_set` identifies the definition source, `rules_text` contains that
 definition's text, and keyword/mode values are producer-specific. Tournament

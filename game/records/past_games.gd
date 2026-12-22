@@ -797,6 +797,14 @@ static func _event_words(record: Dictionary, state: Dictionary, headers: Diction
 		"untap": return "%s untaps" % subject
 		"mana": return "%s produces mana" % subject
 		"mana_burn": return "%s loses %s life to mana burn" % [player, _number_text(data.get("amount"))]
+		"life":
+			# MPN 0.3: life gained, lost or paid other than by damage or
+			# mana burn; an unknown cause is told by the change's sign.
+			var change: Variant = data.get("change")
+			var moved: bool = change is float or change is int
+			var verb := "gains" if moved and change > 0 else "loses"
+			if verb == "loses" and data.get("cause") is String and data.cause == "payment": verb = "pays"
+			return "%s %s %s life" % [player, verb, _number_text(absf(change) if moved else null)]
 		"attack":
 			var attackers: Variant = data.get("objects")
 			# Room left for the count: ", … +4096".
@@ -838,7 +846,7 @@ static func _object_label(id: Variant, state: Dictionary, headers: Dictionary, n
 
 ## INFO, BOUNDED (MPN bug pass 2026-12-04): every header's whole JSON went
 ## into one wrapped label — up to some 31 MB of headers, a popup taller
-## than any screen. The record's own Notation first (MPN/0.1 or 0.2), then
+## than any screen. The record's own Notation first (MPN/0.1 to 0.3), then
 ## each header, its value cut to [constant VALUE_CHARS], while they fit
 ## [param lines] lines ([method info_lines]); the rest counted.
 static func header_words(parsed: Dictionary, lines := INFO_LINES) -> String:

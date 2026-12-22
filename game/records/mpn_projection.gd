@@ -10,6 +10,14 @@ var observation := {}
 var rows := {}
 var _ids := {}
 var _next_id := 0
+## What MPN 0.3 records that the duel has no furniture for, kept for the
+## table to say ([MpnDuelTable]): each seat's counters as recorded (label ->
+## count; poison is also the player's own [member MtgPlayer.poison]), the
+## command zone's objects by owner, and the names of the objects attached
+## to each seat (an Aura on a player).
+var counters: Array = [{}, {}]
+var command: Array = [[], []]
+var on_player: Array = [[], []]
 
 func _init() -> void:
 	players = [MtgPlayer.new(0, "P1", 20), MtgPlayer.new(1, "P2", 20)]
@@ -45,7 +53,16 @@ func ingest(state: Dictionary, headers: Dictionary) -> void:
 		# badge's and dialog's words.
 		player.player_name = PastGamesScreen.clip_name(headers["Player.P%d" % (pid + 1)])
 		player.life = int(row.life)
-		player.poison = int(row.get("poison", 0))
+		# MPN 0.3: a player's counters (an older record's `poison` is one of
+		# them once read, [method MpnCodec.normalize_patch]).
+		counters[pid] = {}
+		var recorded: Variant = row.get("counters")
+		if recorded is Dictionary:
+			for label in recorded:
+				if label is String and MpnCodec._integer(recorded[label], 1, 1000000): counters[pid][label] = int(recorded[label])
+		player.poison = int(counters[pid].get("poison", 0))
+		command[pid] = []
+		on_player[pid] = []
 		for zone in [player.battlefield, player.phased_out, player.hand,
 			player.library, player.graveyard, player.exile, player.ante]: zone.clear()
 		player.mana_pool.clear()
@@ -55,10 +72,14 @@ func ingest(state: Dictionary, headers: Dictionary) -> void:
 		var row: Dictionary = rows[handle]
 		var card := _card(row)
 		_instances[card.id] = card
-		var player := players[card.controller_id if row.zone in ["battlefield", "phased_out"] else card.owner_id]
+		var player := players[card.controller_id if row.zone == "battlefield" else card.owner_id]
 		match row.zone:
-			"battlefield": player.battlefield.append(card)
-			"phased_out": player.phased_out.append(card)
+			# Phasing is a status of a battlefield row (MPN 0.3): the duel
+			# keeps a phased-out permanent in a list of its own and draws it so.
+			"battlefield":
+				if card.phased_out: player.phased_out.append(card)
+				else: player.battlefield.append(card)
+			"command": command[card.owner_id].append(card)
 			"graveyard": player.graveyard.append(card)
 			"exile": player.exile.append(card)
 			"ante": player.ante.append(card)
@@ -68,6 +89,11 @@ func ingest(state: Dictionary, headers: Dictionary) -> void:
 	# reason to lose every card from the display or recurse through a fan.
 	for handle in rows:
 		var host: Variant = rows[handle].get("attached_to", "")
+		# An Aura on a player (MPN 0.3) stands with its controller, attached
+		# to no card; the table says it on the player it is on.
+		if host is String and host in ["P1", "P2"]:
+			on_player[0 if host == "P1" else 1].append(String(rows[handle].name))
+			continue
 		if not host is String or not rows.has(host) or host == handle: continue
 		var seen := {handle: true}
 		var next: Variant = host
@@ -135,7 +161,7 @@ func _card(row: Dictionary) -> CardInstance:
 			if subtype is String: data.subtypes.append(subtype)
 	var card := CardInstance.new(data, local_id(row.id), int(row.owner))
 	card.zone = Mtg.Zone.get(String(row.zone).to_upper(), Mtg.Zone.BATTLEFIELD)
-	card.phased_out = row.zone == "phased_out"
+	card.phased_out = row.get("phased_out") is bool and row.phased_out
 	card.controller_id = int(row.controller)
 	card.cur_power = int(row.power)
 	card.cur_toughness = int(row.toughness)

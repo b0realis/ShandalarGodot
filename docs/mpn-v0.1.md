@@ -1,4 +1,4 @@
-# Magic Public Notation — MPN 0.2 prototype
+# Magic Public Notation — MPN 0.3 prototype
 
 **A record of what happened, not a recipe for making it happen again.**
 
@@ -9,7 +9,7 @@ events, and includes a read-only viewer. It deliberately does **not** claim
 complete rules coverage or deterministic game resumption.
 
 Implementing MPN in another engine? See the standalone
-[MPN 0.2 implementer's specification](mpn-specification.md) for the grammar,
+[MPN 0.3 implementer's specification](mpn-specification.md) for the grammar,
 field schemas, public-information boundary, reconstruction algorithms and
 conformance checklist, with [importable examples](mpn-examples/). This page
 remains the player guide and overview of the ShandalarGodot prototype.
@@ -28,6 +28,12 @@ card pack, card-art download or simulation is required to read an archive.
 
 The table shows recorded life, mana, public cards, tapped states, counters,
 damage, the spell chain and recorded block/target arrows, and it looks like
+the duel. A phased-out permanent stands on its controller's side as the duel
+shows one, and poison counters are the duel's poison mark. What the 1997
+game has no place for is said rather than drawn, for records made by other
+programs: a player's other counters and an Aura on a player under the
+player's name (rest the pointer on the life total), a command-zone card
+among that seat's public cards (click the library). The table looks like
 the duel: each hand is the duel's hand window ("Bob (4)"), with any card the
 record shows in it face up beneath; the Situation Bar names the step or what
 happened; the Showcase shows the card that acted. While it plays, a cast card
@@ -45,11 +51,12 @@ and **History** or Escape returns to Past Games at the same point.
 Inspecting a pile pauses progress.
 
 Choose **Move list** to read the game as a move list, as chess games are
-read: each turn under its player, one action a line under its phase (untap,
-upkeep, draw, main 1, combat, main 2, end), the phases where nothing happened
-left out, and a table of every symbol it uses at the top — `⚔` attacks, `†`
-died, `✕` exiled, `→` a target or the life left after damage, `#` the life
-that ended the game, and the rest. **Copy** puts its text on the clipboard,
+read: each turn under its player, one action a line under its step (untap,
+upkeep, draw, main 1, combat, attack, block, strike, damage, cmbt end,
+main 2, end, cleanup), the steps where nothing happened left out, and a
+table of every symbol it uses at the top — `⚔` attacks, `†` died, `✕`
+exiled, `→` a target or the life left after damage, `[o24]` which of two
+cards of one name, `#` the life that ended the game, and the rest. **Copy** puts its text on the clipboard,
 **Save text…** writes it as a `.txt`; Escape or **Close** returns. The file
 stays MPN: the move list is read from it, word for word as
 [`mpn-move-list.md`](mpn-move-list.md) sets out.
@@ -90,9 +97,12 @@ The game keeps the newest 500 recordings, up to 64 MB: older ones are removed
 when a new recording starts, whole, never cut short; a file you imported or
 named yourself is never removed, and Past Games has **Delete** and **Delete all**.
 
-Recordings since 0.70.20 are written as `MPN/0.2`; the game still opens the
-`MPN/0.1` records written before, with their own meanings, and says which
-version a file is when it cannot open it.
+Recordings are written as `MPN/0.3` (as `MPN/0.2` from 0.70.20 until then);
+the game still opens the `MPN/0.2` and `MPN/0.1` records written before, with
+their own meanings, and says which version a file is when it cannot open it.
+`MPN/0.3` records say more than the older ones: each card is followed from
+the stack into play and to its graveyard, each graveyard keeps its order,
+and life gained, lost or paid is told with its cause, not only damage.
 
 **Online/LAN:** either player can use Export MPN at the result screen, before
 leaving the table. The host supplies the **same neutral record** to both
@@ -121,8 +131,9 @@ rules, not everything a spectator UI happens to display. Thus demo mode,
 hotseat Show Hand, and the optional Unfair opponent do not open hidden hands
 to this recorder.
 
-Record public player names, life/poison/mana totals, hand/library counts,
-public objects, declared targets, combat, damage and public reveals.
+Record public player names, life/counter/mana totals, hand/library counts,
+public objects, declared targets, combat, damage, life changes and public
+reveals.
 Never record private hand contents, library order, unrevealed decklists or
 sideboard swaps, shuffle seeds/RNG state, speculative search branches,
 private choice candidates, connection credentials, machine paths, or
@@ -148,7 +159,7 @@ One game per file. UTF-8, LF recommended; CRLF is accepted. Blank lines and
 lines beginning with `#` are ignored. Metadata precedes every event:
 
 ```text
-[Notation "MPN/0.2"]
+[Notation "MPN/0.3"]
 [Visibility "public"]
 [Coverage "public-observations"]
 [Started "2026-10-21T18:30:00Z"]
@@ -163,8 +174,8 @@ lines beginning with `#` are ignored. Metadata precedes every event:
 [Format "Unrestricted"]
 [Comments ["A friendly game."]]
 
-1 state {"turn":0,"step":"pregame","active":0,"players":[{"life":20,"poison":0,"hand":0,"library":60,"mana":{}},{"life":20,"poison":0,"hand":0,"library":60,"mana":{}}],"objects":[],"stack":[],"combat":{"attackers":[],"blocks":[]}}
-2 state {"players":[{"life":20,"poison":0,"hand":1,"library":59,"mana":{}},{"life":20,"poison":0,"hand":0,"library":60,"mana":{}}]}
+1 state {"turn":0,"step":"pregame","active":0,"players":[{"life":20,"hand":0,"library":60,"mana":{},"counters":{}},{"life":20,"hand":0,"library":60,"mana":{},"counters":{}}],"objects":[],"stack":[],"combat":{"attackers":[],"blocks":[]}}
+2 state {"players":[{"life":20,"hand":1,"library":59,"mana":{},"counters":{}},{"life":20,"hand":0,"library":60,"mana":{},"counters":{}}]}
 3 draw {"player":"P1","count":1}
 4 close {"reason":"recording-stopped"}
 ```
@@ -248,8 +259,11 @@ Public objects get sequential handles `o1`, `o2`, …; stack items get `s1`,
 `s2`, …. Two copies of the same card must have different handles. An object
 returning from a hidden zone gets a fresh handle, even if the engine knows
 which physical card it was. Public zone changes likewise allocate a new
-object handle; this prototype does not yet emit explicit old→new links.
-Phasing keeps the handle while reporting the phased-out location.
+object handle, and since `MPN/0.3` the new object's row says which one it was
+(`was`: the handle the same card had before) when the move was in full view
+— stack to battlefield, battlefield to graveyard — and never through a hand
+or a library, for a token, or for a face-down card in exile.
+Phasing keeps the handle and the zone: the row is marked `phased_out`.
 
 The first record is a complete `state` observation containing `turn`,
 `step`, `active`, `players`, `objects`, `stack` and `combat`. Later `state`
@@ -258,13 +272,17 @@ records are patches: absent fields are unchanged; `players`, `stack` and
 object rows by handle; `removed` deletes handles from the *current* view.
 Nothing removes earlier history. Every event after a patch sees that patch.
 
-Player rows carry life, poison, hand count, library count and available mana
+Player rows carry life, counters (`counters`: poison, and any other kind
+another game has), hand count, library count and available mana
 counts under `W`, `U`, `B`, `R`, `G`, `C`. Object rows carry name, zone,
 owner/controller, public P/T, marked damage, tapped/face-down/creature flags,
-counters and public attachment links. Face-up rows may also carry rules
+the phased-out status, counters and public attachment links (to a card, or
+to a player). A graveyard card also carries its place in the pile (`order`,
+bottom to top). Face-up rows may also carry rules
 text, types, subtypes, keywords and printing metadata. Current supported
-zones are battlefield, graveyard, exile, ante, stack, revealed hand,
-revealed library top and phased_out. Hidden hand/library cards have counts,
+zones are battlefield, graveyard, exile, ante, stack, command, revealed hand
+and revealed library top; this game writes all but the command zone. Hidden
+hand/library cards have counts,
 not numbered placeholders that can be tracked through a shuffle.
 
 Stack rows, in bottom-to-top order, carry kind, controller, source handle,
@@ -287,6 +305,7 @@ specific damage packet. Combat contains attacker handles and pairs in
 | `attack`, `block` | Declared combat participants |
 | `damage` | Applied amount, public source and recipient |
 | `mana_burn` | Player and life lost to mana burn, not damage |
+| `life` | Player, the change and its cause (`gain`, `loss`, `payment`): life gained, lost or paid other than by damage or mana burn |
 | `reveal` | Explicitly public card names |
 | `result` | Final result; never inferred from a stopped recording |
 | `close` | Recording stopped without necessarily finishing the game |
@@ -313,10 +332,11 @@ shows opening hand counts rather than inventing missing draw events.
 The viewer applies recorded state patches and presents event captions. Its
 graphical adapter supplies detached display values to existing duel widgets;
 it never starts or advances the rules engine. It does not infer a hidden card, validate historical legality,
-resume a duel or regenerate random outcomes. Future versions should add
-typed public events at the missing engine boundaries, explicit public
-object-transition links, full public effects/choices, and coverage tests
-before promising complete public-table reproduction. Even then, private
+resume a duel or regenerate random outcomes. Since `MPN/0.3` the states are
+meant to hold the whole public table, and a test compares them with the
+game's own table through whole duels. Future versions should add
+typed public events at the missing engine boundaries and full public
+effects/choices before promising a complete public history. Even then, private
 state resumption and proof of private legality require a different format.
 
 ## Reliability and trust

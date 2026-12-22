@@ -2,12 +2,15 @@ extends GutTest
 ## THE MOVE LIST TELLS EACH DEATH AND EACH BLOW WHERE IT HAPPENED (finding
 ## mpn-9; the owner, 2026-12-17: "a death is marked on the line that names
 ## the dead card, first strike gets its own line, and an unblocked attacker's
-## damage is told on its attack line"). docs/mpn-move-list.md §5 and §6, as
+## damage is told on its attack line"). docs/mpn-move-list.md §6 and §7, as
 ## revised on 17 December 2026: a combat's damage is told on the combat's own
 ## lines — the attack line the life its attackers left, each block line who
 ## died in that fight, a first-strike death told apart — from the record's
 ## steps and damage events alone. Before, every death of a combat and its
-## player damage landed on its last line.
+## player damage landed on its last line. Since MPN 0.3 (2026-12-22) the
+## lines stand under their own steps (attack, block, damage) and a card of
+## two of one name carries its handle: the expectations here that pinned
+## "combat" and a bare name of two were updated on purpose.
 
 
 func _document(records: Array, p1 := "Alice", p2 := "Bob") -> Dictionary:
@@ -85,8 +88,8 @@ func test_each_death_on_the_line_that_names_it_and_first_strike_told_apart() -> 
 	records += _dies("o14", "o29", "Llanowar Elves", 1)
 	records += [_step("combat_end"), _step("main2"), ["result", {"result": "1-0"}]]
 	assert_eq(_lines(records), [
-		["combat", "⚔ Craw Wurm, Grizzly Bears, Gray Ogre, White Knight"],
-		["", "Two-Headed Giant of Foriys blocks Grizzly Bears †"],
+		["attack", "⚔ Craw Wurm, Grizzly Bears, Gray Ogre, White Knight"],
+		["block", "Two-Headed Giant of Foriys blocks Grizzly Bears †"],
 		["", "Two-Headed Giant of Foriys blocks Gray Ogre †; † Two-Headed Giant of Foriys"],
 		["", "Hill Giant, Llanowar Elves block Craw Wurm †; † Hill Giant, Llanowar Elves"],
 		["", "Benalish Hero blocks White Knight; first strike † Benalish Hero"]],
@@ -106,10 +109,10 @@ func test_the_unblocked_attacker_s_damage_is_told_on_the_attack_line() -> void:
 	assert_eq(String(parsed.get("error", "")), "", "control: the example parses")
 	var turns: Array = MpnMoveList.read_game(parsed)["turns"]
 	assert_eq(turns[9]["heading"], "Turn 9 · Green Wizard", "control: turn 9")
-	assert_eq((turns[9]["lines"] as Array).slice(2), [["combat", "⚔ War Mammoth, Ironroot Treefolk → R 14"],
-		["", "Gray Ogre ×2 block War Mammoth †; † Gray Ogre"]])
-	assert_eq((turns[13]["lines"] as Array).slice(1), [["combat", "⚔ Ironroot Treefolk ×2 → R 5"],
-		["", "Gray Ogre blocks Ironroot Treefolk; † Gray Ogre"]])
+	assert_eq((turns[9]["lines"] as Array).slice(2), [["attack", "⚔ War Mammoth, Ironroot Treefolk [o24] → R 14"],
+		["block", "Gray Ogre ×2 block War Mammoth †; † Gray Ogre [o21]"]])
+	assert_eq((turns[13]["lines"] as Array).slice(1), [["attack", "⚔ Ironroot Treefolk ×2 → R 5"],
+		["block", "Gray Ogre blocks Ironroot Treefolk [o24]; † Gray Ogre"]])
 
 
 ## CASE 3, s13: False Orders moves the block; the Hill Giant, unblocked, deals
@@ -130,8 +133,8 @@ func test_a_moved_block_keeps_its_death_and_the_attack_its_damage() -> void:
 		_damage("o1", "P2", 3), _damage("o2", "o3", 1), _damage("o3", "o2", 2)]
 	records += _dies("o2", "o6", "Mons's Goblin Raiders", 0)
 	records += [_step("combat_end"), _step("main2")]
-	assert_eq(_lines(records), [["combat", "⚔ Hill Giant, Mons's Goblin Raiders → B 17"],
-		["", "Grizzly Bears blocks Hill Giant"], ["", "False Orders → Grizzly Bears"],
+	assert_eq(_lines(records), [["attack", "⚔ Hill Giant, Mons's Goblin Raiders → B 17"],
+		["block", "Grizzly Bears blocks Hill Giant"], ["", "False Orders → Grizzly Bears"],
 		["", "Grizzly Bears blocks Mons's Goblin Raiders †"]])
 
 
@@ -149,9 +152,10 @@ func test_first_strike_deaths_are_told_apart_on_their_lines() -> void:
 	records += [_step("combat_damage"), _damage("o2", "o4", 2), _damage("o4", "o2", 2)]
 	records += _dies("o2", "o6", "Grizzly Bears", 0)
 	records += _dies("o4", "o7", "Grizzly Bears", 1)
-	assert_eq(_lines(records), [["combat", "⚔ White Knight, Grizzly Bears"],
-		["", "[B] Gray Ogre blocks White Knight; first strike † Gray Ogre"],
-		["", "[B] Grizzly Bears blocks Grizzly Bears †; † Grizzly Bears"]], "a tagged block (mpn-4) reads the same")
+	assert_eq(_lines(records), [["attack", "⚔ White Knight, Grizzly Bears [o2]"],
+		["block", "[B] Gray Ogre blocks White Knight; first strike † Gray Ogre"],
+		["", "[B] Grizzly Bears [o4] blocks Grizzly Bears [o2] †; † Grizzly Bears"]],
+		"a tagged block (mpn-4) reads the same; each side's Bears by its handle, and both died (MPN 0.3)")
 	var double := [
 		_start([_object("o1", "White Knight", "battlefield"), _object("o2", "Llanowar Elves", "battlefield", 1),
 			_object("o3", "Hill Giant", "battlefield", 1)]),
@@ -161,7 +165,7 @@ func test_first_strike_deaths_are_told_apart_on_their_lines() -> void:
 	double += _dies("o2", "o4", "Llanowar Elves", 1)
 	double += [_step("combat_damage"), _damage("o3", "o1", 3)]
 	double += _dies("o1", "o5", "White Knight", 0)
-	assert_eq(_lines(double)[1], ["", "[B] Llanowar Elves, Hill Giant block White Knight †; first strike † Llanowar Elves"])
+	assert_eq(_lines(double)[1], ["block", "[B] Llanowar Elves, Hill Giant block White Knight †; first strike † Llanowar Elves"])
 
 
 ## s07: a blocked trampler's damage to the player is an attacker's damage like
@@ -175,8 +179,8 @@ func test_a_blocked_trampler_s_damage_is_told_on_its_attack_line() -> void:
 		_step("combat_damage"), _damage("o1", "o2", 1),
 		["state", {"players": [{"life": 20}, {"life": 18}]}], _damage("o1", "P2", 2), _damage("o2", "o1", 1)]
 	records += _dies("o2", "o3", "Llanowar Elves", 1)
-	assert_eq(_lines(records), [["combat", "⚔ War Mammoth → B 18"],
-		["", "Llanowar Elves blocks War Mammoth; † Llanowar Elves"]])
+	assert_eq(_lines(records), [["attack", "⚔ War Mammoth → B 18"],
+		["block", "Llanowar Elves blocks War Mammoth; † Llanowar Elves"]])
 
 
 ## Two unblocked attackers and a blocked one: the attack line tells the life
@@ -192,8 +196,8 @@ func test_two_unblocked_attackers_share_their_attack_line() -> void:
 		["state", {"players": [{"life": 20}, {"life": 16}]}], _damage("o5", "P2", 2),
 		_damage("o2", "o3", 3), _damage("o3", "o2", 2)]
 	records += _dies("o3", "o4", "Gray Ogre", 1)
-	assert_eq(_lines(records), [["combat", "⚔ Grizzly Bears, Hill Giant, Gray Ogre → B 16"],
-		["", "Gray Ogre blocks Hill Giant; † Gray Ogre"]])
+	assert_eq(_lines(records), [["attack", "⚔ Grizzly Bears, Hill Giant, Gray Ogre [o5] → B 16"],
+		["block", "Gray Ogre [o3] blocks Hill Giant; † Gray Ogre [o3]"]], "which Gray Ogre attacked, which blocked and died")
 
 
 ## s05 as the revised recorder writes it: a band's comment after the attack,
@@ -209,9 +213,9 @@ func test_a_band_blocked_through_one_member() -> void:
 		_step("combat_damage"), _damage("o1", "o3", 1), _damage("o2", "o3", 2), _damage("o3", "o1", 3)]
 	records += _dies("o1", "o4", "Benalish Hero", 0)
 	records += _dies("o3", "o5", "Hill Giant", 1)
-	assert_eq(_lines(records), [["combat", "⚔ Benalish Hero, Grizzly Bears"],
+	assert_eq(_lines(records), [["attack", "⚔ Benalish Hero, Grizzly Bears"],
 		["", "{Benalish Hero and Grizzly Bears attack as a band.}"],
-		["", "[B] Hill Giant blocks Benalish Hero †"], ["", "[B] Hill Giant blocks Grizzly Bears; † Hill Giant"]])
+		["block", "[B] Hill Giant blocks Benalish Hero †"], ["", "[B] Hill Giant blocks Grizzly Bears; † Hill Giant"]])
 	var unblocked := [
 		_start([_object("o1", "Benalish Hero", "battlefield"), _object("o2", "Grizzly Bears", "battlefield"),
 			_object("o9", "Holy Strength", "battlefield", 1, ["enchantment"])]),
@@ -241,8 +245,8 @@ func test_a_spell_keeps_its_death_and_a_pump_takes_none() -> void:
 	records += _dies("o2", "o7", "White Knight", 0)
 	records += [_step("combat_damage"), _damage("o1", "o3", 5), _damage("o3", "o1", 2)]
 	records += _dies("o3", "o8", "Gray Ogre", 1)
-	assert_eq(_lines(records), [["combat", "⚔ Grizzly Bears, White Knight"],
-		["", "Gray Ogre blocks Grizzly Bears; † Gray Ogre"], ["", "Giant Growth → Grizzly Bears"],
+	assert_eq(_lines(records), [["attack", "⚔ Grizzly Bears, White Knight"],
+		["block", "Gray Ogre blocks Grizzly Bears; † Gray Ogre"], ["", "Giant Growth → Grizzly Bears"],
 		["", "[B] Lightning Bolt → White Knight †"]])
 
 
@@ -271,9 +275,9 @@ func test_plays_after_the_damage_and_cards_named_on_no_combat_line() -> void:
 			"stack": [{"source": "o11", "name": "Lightning Bolt", "targets": [{"object": "o1"}]}]}],
 		["cast", {"object": "o11", "player": "P2"}], _damage("", "o1", 3)]
 	records += _dies("o1", "o12", "Hill Giant", 0)
-	assert_eq(_lines(records), [["combat", "⚔ Hill Giant, Grizzly Bears"],
-		["", "[B] Drudge Skeletons blocks Hill Giant"], ["", "[B] Gray Ogre blocks Grizzly Bears †; † Gray Ogre"],
-		["", "[B] uses Drudge Skeletons"], ["", "[B] Drudge Skeletons regenerates"], ["", "† Lure"],
+	assert_eq(_lines(records), [["attack", "⚔ Hill Giant, Grizzly Bears"],
+		["block", "[B] Drudge Skeletons blocks Hill Giant"], ["", "[B] Gray Ogre blocks Grizzly Bears †; † Gray Ogre"],
+		["damage", "[B] uses Drudge Skeletons"], ["", "[B] Drudge Skeletons regenerates"], ["", "† Lure"],
 		["", "[B] Lightning Bolt → Hill Giant †"]])
 
 
@@ -291,7 +295,7 @@ func test_a_life_told_after_the_attack_keeps_the_lives_in_order() -> void:
 		["state", {"players": [{"life": 20}, {"life": 2}]}], _damage("o2", "P2", 3),
 		_step("combat_damage", {"players": [{"life": 20}, {"life": 0}]}), _damage("o1", "P2", 2),
 		["result", {"result": "1-0"}]]
-	assert_eq(_lines(records), [["combat", "⚔ Grizzly Bears"], ["", "Lightning Bolt → B 2"], ["", "→ B 0#"]])
+	assert_eq(_lines(records), [["attack", "⚔ Grizzly Bears"], ["block", "Lightning Bolt → B 2"], ["damage", "→ B 0#"]])
 	var pumped := [
 		_start([_object("o1", "Shivan Dragon", "battlefield")]),
 		_step("declare_attackers"), ["attack", {"objects": ["o1"], "player": "P1"}],
@@ -300,7 +304,7 @@ func test_a_life_told_after_the_attack_keeps_the_lives_in_order() -> void:
 		["activate", {"object": "o1", "player": "P1"}],
 		["activate", {"object": "o1", "player": "P1"}],
 		_step("combat_damage", {"players": [{"life": 20}, {"life": 13}]}), _damage("o1", "P2", 7)]
-	assert_eq(_lines(pumped), [["combat", "⚔ Shivan Dragon → B 13"], ["", "uses Shivan Dragon ×2"]],
+	assert_eq(_lines(pumped), [["attack", "⚔ Shivan Dragon → B 13"], ["block", "uses Shivan Dragon ×2"]],
 		"pumps tell no life: the damage on the attack line")
 
 
@@ -319,4 +323,4 @@ func test_outside_combat_damage_today_s_rules_hold() -> void:
 		_step("main2", {"stack": [{"source": "o1", "name": "Prodigal Sorcerer", "targets": [{"player": "P2"}]}]}),
 		["activate", {"object": "o1", "player": "P1"}],
 		["state", {"stack": [], "players": [{"life": 20}, {"life": 19}]}], _damage("o1", "P2", 1)]
-	assert_eq(_lines(pinged), [["combat", "⚔ Prodigal Sorcerer"], ["main 2", "uses Prodigal Sorcerer → B 19"]])
+	assert_eq(_lines(pinged), [["attack", "⚔ Prodigal Sorcerer"], ["main 2", "uses Prodigal Sorcerer → B 19"]])

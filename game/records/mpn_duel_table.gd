@@ -339,6 +339,9 @@ func _keep_cards() -> void:
 				player.library, player.graveyard, player.exile, player.ante]:
 			for at in zone.size():
 				if swap.has(zone[at]): zone[at] = swap[zone[at]]
+	for zone: Array in projection.command:
+		for at in zone.size():
+			if swap.has(zone[at]): zone[at] = swap[zone[at]]
 	for item in projection.stack:
 		if swap.has(item.card): item.card = swap[item.card]
 
@@ -367,7 +370,7 @@ func _refresh() -> void:
 	for pid in 2:
 		var row: Dictionary = projection.observation.players[pid]
 		_life_buttons[pid].text = str(int(row.life))
-		_life_buttons[pid].tooltip_text = config.player_names[pid]
+		_life_buttons[pid].tooltip_text = seat_words(pid)
 		# The seat's own label under the portrait, as recorded (mpn-6,
 		# campaign 2026-12-17): it was built once from a fresh config and
 		# read "Player 1" / "Player 2" whatever the record said.
@@ -375,10 +378,13 @@ func _refresh() -> void:
 			_seat_name_labels[pid].text = config.player_names[pid]
 			_seat_name_labels[pid].tooltip_text = config.player_names[pid]
 		_fit_life_panel(pid)
-		_poison_labels[pid].visible = row.has("poison") and int(row.poison) > 0
-		_poison_labels[pid].text = str(int(row.get("poison", 0)))
+		# Poison is one of the player's counters (MPN 0.3; an older record's
+		# `poison` is read as one): the duel's own mark.
+		var poison := int(projection.counters[pid].get("poison", 0))
+		_poison_labels[pid].visible = poison > 0
+		_poison_labels[pid].text = str(poison)
 		if _poison_marks.size() == 2 and _poison_marks[pid] != null:
-			_poison_marks[pid].count = int(row.get("poison", 0))
+			_poison_marks[pid].count = poison
 		_lib_labels[pid].text = str(int(row.library))
 		_dress_deck_stack(pid, int(row.library))
 		if _deck_stacks.size() == 2 and _deck_stacks[pid] != null:
@@ -410,6 +416,29 @@ func _refresh() -> void:
 	_rebuild_stack()
 	_update_arrows()
 	_fit_hands.call_deferred()
+
+## WHAT STANDS ON A PLAYER, under the name on the life total (MPN 0.3): the
+## seat's name; then its counters as the record names them, in name order
+## ("energy 3, experience 1, poison 2"); then what is attached to the player
+## ("Attached: Curse of Thirst"). The duel has no furniture for a counter
+## other than poison or for an Aura on a player — the 1997 game has neither —
+## so the table says them here, in the record's own words, cut as the viewer
+## cuts a name. A seat with neither reads as it always did: its name.
+const SEAT_WORDS := 8
+
+func seat_words(pid: int) -> String:
+	var lines := PackedStringArray([config.player_names[pid]])
+	var labels: Array = projection.counters[pid].keys()
+	labels.sort()
+	var said: Array[String] = []
+	for label: String in labels.slice(0, SEAT_WORDS):
+		said.append("%s %d" % [PastGamesScreen.clip_text(label, 24).replace("\n", " "), int(projection.counters[pid][label])])
+	if not said.is_empty(): lines.append(PastGamesScreen.clip_list(said, labels.size()))
+	var names: Array[String] = []
+	for title: String in projection.on_player[pid].slice(0, SEAT_WORDS):
+		names.append(PastGamesScreen.clip_name(title).replace("\n", " "))
+	if not names.is_empty(): lines.append("Attached: " + PastGamesScreen.clip_list(names, projection.on_player[pid].size()))
+	return "\n".join(lines)
 
 ## THE HAND WINDOWS: each seat's in its own half, at the top of its middle,
 ## clear of the Spell Chain on the left and of the land piles on the right;
@@ -489,10 +518,12 @@ func _show_public_hand(pid: int) -> void:
 	var list := VBoxContainer.new()
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(list)
-	for zone in [game.players[pid].hand, game.players[pid].library]:
-		for card in zone:
+	# The seat's command zone too (MPN 0.3: a commander, an emblem): the
+	# duel has no place for one, so it is listed here with its zone's name.
+	for listed: Array in [[game.players[pid].hand, "hand"], [game.players[pid].library, "library"], [projection.command[pid], "command zone"]]:
+		for card: CardInstance in listed[0]:
 			# A recorded name, cut as the viewer cuts it (MPN bug pass 2026-12-04).
-			var button := OriginalDialog.button("%s (%s)" % [PastGamesScreen.clip_name(card.data.card_name), "hand" if card.zone == Mtg.Zone.HAND else "library"], Vector2(420, 30))
+			var button := OriginalDialog.button("%s (%s)" % [PastGamesScreen.clip_name(card.data.card_name), listed[1]], Vector2(420, 30))
 			button.pressed.connect(func() -> void:
 				_on_card_clicked(card)
 				dialog.dismiss())

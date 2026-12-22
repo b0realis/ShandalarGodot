@@ -81,7 +81,7 @@ static var last_turns := 0
 const MAX_STEPS := 20000
 
 ## WHO IS TOLD a sub-battle begins and ends: the main game's public record
-## ([MpnRecorder], MPN 0.2), which writes a comment for each — the main
+## ([MpnRecorder], MPN 0.2 and later), which writes a comment for each — the main
 ## game's own events say nothing of the libraries lifted out and brought
 ## back, nor why a life is halved. Each is called with (parent: MtgGame,
 ## sub: Subgame, begun: bool): as a sub-battle begins, before the libraries

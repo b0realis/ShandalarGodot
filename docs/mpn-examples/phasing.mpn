@@ -1,0 +1,28 @@
+# Illustrative, written by hand: phasing as a status of a battlefield row (`phased_out`), not a zone.
+[Notation "MPN/0.3"]
+[Visibility "public"]
+[Coverage "public-observations"]
+[Started "2026-12-22T09:00:00Z"]
+[MatchStarted "2026-12-22T09:00:00Z"]
+[Match "example-phasing"]
+[Game 1]
+[Player.P1 "Alice"]
+[Player.P2 "Bob"]
+[RulesProfile "Modern rules"]
+[Recorder "ExampleEngine/1.0"]
+[Comments ["Illustrative record, written by hand. Sandbar Crocodile phases out with the Aura on it, misses a combat, and phases in again: the same handles on the battlefield throughout, `phased_out` set and then gone. Attached at the end of turn 2; earlier play is not recorded."]]
+
+1 state {"turn":2,"step":"end","active":1,"players":[{"life":20,"hand":4,"library":52,"mana":{},"counters":{}},{"life":20,"hand":5,"library":52,"mana":{},"counters":{}}],"objects":[{"id":"o1","name":"Sandbar Crocodile","zone":"battlefield","owner":0,"controller":0,"power":7,"toughness":7,"damage":0,"tapped":false,"face_down":false,"creature":true,"counters":{},"types":["creature"],"subtypes":["Crocodile"],"keywords":["phasing"],"rules_text":"Phasing (This phases in or out before you untap during each of your untap steps. While it's phased out, it's treated as though it doesn't exist.)"},{"id":"o2","name":"Holy Strength","zone":"battlefield","owner":0,"controller":0,"power":0,"toughness":0,"damage":0,"tapped":false,"face_down":false,"creature":false,"counters":{},"attached_to":"o1","types":["enchantment"],"subtypes":["Aura"],"rules_text":"Enchant creature\nEnchanted creature gets +1/+2."},{"id":"o3","name":"Grizzly Bears","zone":"battlefield","owner":1,"controller":1,"power":2,"toughness":2,"damage":0,"tapped":false,"face_down":false,"creature":true,"counters":{},"types":["creature"],"subtypes":["Bear"]}],"stack":[],"combat":{"attackers":[],"blocks":[]}}
+2 state {"turn":3,"step":"untap","active":0,"objects":[{"id":"o1","name":"Sandbar Crocodile","zone":"battlefield","owner":0,"controller":0,"power":7,"toughness":7,"damage":0,"tapped":false,"face_down":false,"creature":true,"counters":{},"phased_out":true,"types":["creature"],"subtypes":["Crocodile"],"keywords":["phasing"],"rules_text":"Phasing (This phases in or out before you untap during each of your untap steps. While it's phased out, it's treated as though it doesn't exist.)"},{"id":"o2","name":"Holy Strength","zone":"battlefield","owner":0,"controller":0,"power":0,"toughness":0,"damage":0,"tapped":false,"face_down":false,"creature":false,"counters":{},"attached_to":"o1","phased_out":true,"types":["enchantment"],"subtypes":["Aura"],"rules_text":"Enchant creature\nEnchanted creature gets +1/+2."}]}
+3 comment {"text":"Sandbar Crocodile phases out as its controller's untap step begins, and the Aura on it with it: the same handles, the same zone, the same attachment."}
+4 state {"players":[{"life":20,"hand":5,"library":51,"mana":{},"counters":{}},{"life":20,"hand":5,"library":52,"mana":{},"counters":{}}],"step":"draw"}
+5 draw {"player":"P1","count":1}
+6 state {"turn":4,"step":"declare_attackers","active":1,"players":[{"life":20,"hand":5,"library":51,"mana":{},"counters":{}},{"life":20,"hand":6,"library":51,"mana":{},"counters":{}}]}
+7 state {"objects":[{"id":"o3","name":"Grizzly Bears","zone":"battlefield","owner":1,"controller":1,"power":2,"toughness":2,"damage":0,"tapped":true,"face_down":false,"creature":true,"counters":{},"types":["creature"],"subtypes":["Bear"]}],"combat":{"attackers":["o3"],"blocks":[]}}
+8 attack {"player":"P2","objects":["o3"]}
+9 state {"step":"combat_damage","players":[{"life":18,"hand":5,"library":51,"mana":{},"counters":{}},{"life":20,"hand":6,"library":51,"mana":{},"counters":{}}]}
+10 damage {"amount":2,"source":"o3","target":"P1"}
+11 comment {"text":"Alice had no blocker: a phased-out creature is treated as though it did not exist, and is in no combat."}
+12 state {"turn":5,"step":"untap","active":0,"combat":{"attackers":[],"blocks":[]},"objects":[{"id":"o1","name":"Sandbar Crocodile","zone":"battlefield","owner":0,"controller":0,"power":7,"toughness":7,"damage":0,"tapped":false,"face_down":false,"creature":true,"counters":{},"types":["creature"],"subtypes":["Crocodile"],"keywords":["phasing"],"rules_text":"Phasing (This phases in or out before you untap during each of your untap steps. While it's phased out, it's treated as though it doesn't exist.)"},{"id":"o2","name":"Holy Strength","zone":"battlefield","owner":0,"controller":0,"power":0,"toughness":0,"damage":0,"tapped":false,"face_down":false,"creature":false,"counters":{},"attached_to":"o1","types":["enchantment"],"subtypes":["Aura"],"rules_text":"Enchant creature\nEnchanted creature gets +1/+2."}]}
+13 comment {"text":"The Crocodile and its Aura phase in: the rows again, without `phased_out`."}
+14 close {"reason":"recording-stopped"}

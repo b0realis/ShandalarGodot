@@ -196,7 +196,7 @@ func test_every_card_of_the_embedded_table_stands_above_its_strip() -> void:
 	for i in 4: rows.append(_beast("o%d" % (10 + i), ["Craw Wurm", "Grizzly Bears", "Gray Ogre", "White Knight"][i], 0))
 	for i in 3: rows.append(_beast("o%d" % (20 + i), ["Two-Headed Giant of Foriys", "Hill Giant", "Benalish Hero"][i], 1))
 	var state := {"turn": 1, "step": "declare_blockers", "active": 0,
-		"players": [{"life": 20, "poison": 0, "hand": 4, "library": 30, "mana": {}}, {"life": 17, "poison": 0, "hand": 4, "library": 30, "mana": {}}],
+		"players": [{"life": 20, "hand": 4, "library": 30, "mana": {}, "counters": {}}, {"life": 17, "hand": 4, "library": 30, "mana": {}, "counters": {}}],
 		"objects": rows, "stack": [], "combat": {"attackers": ["o10", "o11", "o12", "o13"],
 			"blocks": [["o20", "o11"], ["o20", "o12"], ["o21", "o10"], ["o22", "o13"]]}}
 	var path := _recording(MpnCodec.header_text({"Notation": MpnCodec.VERSION, "Visibility": "public",

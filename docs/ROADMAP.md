@@ -24338,6 +24338,20 @@ The owner: "can you create 100 simple but beautiful emblems for choosing besides
 
 Version 0.80.1 (Android version code 80001), on the owner's "Bump version. commit and push all work.": everything since the 0.80.0 bump — the big hand's sliding row, the compact and movable fan and the pad on it, the Basilisk gang block, the Deck Lab's `--record errors`, the notice distance, Arcane Ink with its Inkwells, collection, starter and gifts of time, Player profiles as a switch that is off unless turned on, the LAN host's own lists, the hundred glyphs, the laboratory counter and the players' own look. Its notes are `docs/releases/0.80.1.md`; the entries above marked (0.80.0) were written while the version still read 0.80.0. LAN protocol 41, unchanged; both players need 0.80.1.
 
+## 2026-12-22 — MPN 0.3: which card, where it was, every life change
+
+An outside developer wrote "Thoughts on MPN" as issue 1 of the MPN repository: a reader should rebuild the public table at any point with no rules engine; follow a card across public zones; the command zone and graveyard order; phasing as a status; attachments to a player; a player's counters; duplicates told apart in the move list; every life change; the step an action happened in. The owner: "These are the comments, implement all, bump MPN version".
+
+- **The record (MPN/0.3)**: the aim stated in §1; `was` (the handle the same card had as its previous public object, only when the move was public from end to end — never through a hand or a library, never for a token or a copy, never to or from a masked face-down card); `order` in a pile (a graveyard above all); `phased_out` as a status on a battlefield row (the zone `phased_out` is gone); the zone `command`; `attached_to` a player; a player's `counters` (the field `poison` is gone); the event `life` with its cause (`gain`, `loss`, `payment`).
+- **The move list**: a card of several of one name carries its handle, `Ironroot Treefolk [o24]`, only when the name alone would not say which (`⚔ Goblin ×3` stays when all three attack); every step that tells something has its label (`combat`, `attack`, `block`, `strike`, `damage`, `cmbt end`; `end` and `cleanup` apart); a payment reads `pays 2 → W 18`; phasing out and in and a player's poison are told.
+- **The game** writes 0.3 and reads 0.1, 0.2 and 0.3, each by its own meanings; the strict validator holds each record to its version. The engine tells a life change outside damage (`MtgGame.life_changed`) without changing play: 42 seeded Lab games are byte-identical before and after, and the fold of whole recorded duels equals the engine's public table.
+- **Past Games** shows a phased-out card as the duel does, a player's other counters and a card attached to a player in the life total's tooltip, and a command-zone card with the public cards.
+- **Examples**: a recorded 0.3 duel (`treefolk-and-raiders`), four hand-written records (the command zone, an Aura on a player, energy and experience, phasing), six new invalid records; the older examples are unchanged and their move lists re-rendered.
+
+## 2026-12-22 — Version 0.80.2
+
+Version 0.80.2 (Android version code 80002), on the owner's "Lastly integrate new MPN to our ShandalarGodot repo. Bump again": MPN 0.3 in the game (the entry above), published first in the MPN repository (its commit c756614) with the answer on its issue 1. Its notes are `docs/releases/0.80.2.md`. LAN protocol 41, unchanged; both players need 0.80.2.
+
 ## THE CARD CENSUS (2026-12-15) — `--cards`: which cards the won games had
 
 The Lab said a deck won 54.5% and could not say with which cards. `--cards`

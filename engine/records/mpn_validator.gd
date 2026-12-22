@@ -28,6 +28,15 @@ extends RefCounted
 ## `comment` and `close {"reason":"recording-cut-off"}` — never a result
 ## (§10). It returns new bytes; the caller writes them to another file.
 ##
+## EACH VERSION BY ITS OWN RULES (MPN/0.3, 2026-12-22). A record is held
+## to the version its `Notation` names: an MPN/0.3 record with 0.2's
+## `poison` or its `phased_out` zone is refused, with the 0.3 spelling
+## said; an MPN/0.1 or 0.2 record with anything only 0.3 defines (`was`,
+## `order`, `phased_out` as a status, `counters` on a player, the
+## `command` zone, an attachment to a player, a `life` event) is refused as
+## a field or a kind that version does not have. What 0.3 adds has rules
+## of its own (§4, §5, §6): [method _fold_links] and [method _place].
+##
 ## Node-free (CONTRIBUTING rule 1). Its patterns are built as the script
 ## loads and only read after.
 
@@ -47,11 +56,15 @@ const CUT_WORDS := "Repaired: the recording was cut off here; its unfinished las
 const BOUND := 1000000
 const STATE_KEYS := ["turn", "step", "active", "players", "objects", "removed", "stack", "combat"]
 const INITIAL_KEYS := ["turn", "step", "active", "players", "objects", "stack", "combat"]
-const PLAYER_KEYS := ["life", "poison", "hand", "library", "mana"]
 const MANA_KEYS := ["W", "U", "B", "R", "G", "C"]
-const OBJECT_KEYS := ["id", "name", "zone", "owner", "controller", "power", "toughness", "damage",
-	"tapped", "face_down", "creature", "counters", "attached_to", "token", "definition_set",
-	"printing", "rules_text", "types", "subtypes", "keywords"]
+## The zones whose piles may be ordered (§5): a row there may carry `order`.
+const PILE_ZONES := ["graveyard", "exile", "ante", "command"]
+## What is remembered of a handle's last row, for a later `was` (§4): it was
+## in a hand, in a library, a masked face-down card, a token.
+const IN_HAND := 1
+const IN_LIBRARY := 2
+const MASKED := 4
+const TOKEN := 8
 ## What a face-down row leaves out (§4).
 const HIDDEN_KEYS := ["definition_set", "printing", "rules_text", "types", "subtypes", "keywords"]
 const STACK_KEYS := ["id", "name", "targets", "kind", "controller", "source", "x", "mode"]
@@ -61,7 +74,8 @@ const RESULTS := ["1-0", "0-1", "1/2-1/2"]
 ## The fields of each event kind beyond the common `player` and `object`
 ## (§6); `result`, `close` and `comment` take no common field.
 const EVENT_FIELDS := {"draw": ["count"], "attack": ["objects"], "block": ["attacker", "blocker"],
-	"damage": ["amount", "source", "target"], "reveal": ["cards"], "mana_burn": ["amount"]}
+	"damage": ["amount", "source", "target"], "reveal": ["cards"], "mana_burn": ["amount"],
+	"life": ["change", "cause"]}
 const END_FIELDS := {"result": ["result", "ended"], "close": ["reason"], "comment": ["text"]}
 const STRING_HEADERS := ["RulesProfile", "Format", "Mode", "Recorder"]
 const NAME_HEADERS := ["Match", "Player.P1", "Player.P2"]
@@ -170,10 +184,14 @@ static func _context() -> Dictionary:
 	return {"problems": [], "warnings": [], "more_problems": 0, "more_warnings": 0,
 		"stopped": false, "unended": false, "headers": {}, "header_lines": {}, "first_event_line": 0,
 		"events": 0, "too_many": false, "version": "", "finished": false, "result_line": 0,
-		"closed": false, "close_line": 0, "initial": false,
+		"closed": false, "close_line": 0, "initial": false, "older": false,
 		# Handles: on the table now (-> its `attached_to`), ever public,
 		# removed; the highest number given; what is attached to each.
 		"live": {}, "seen": {}, "retired": {}, "top_object": "", "attached": {},
+		# MPN/0.3: each handle's `was` ("" for none) and who names each
+		# handle as theirs; what a handle's last row was (IN_HAND …); who
+		# is phased out; each live handle's place in a pile, and the piles.
+		"links": {}, "was_of": {}, "kinds": {}, "phased": {}, "places": {}, "piles": {},
 		"stack": [], "stack_seen": {}, "stack_retired": {}, "top_stack": "",
 		"combat": {"attackers": [], "blocks": []}, "combat_named": {}}
 
@@ -294,7 +312,7 @@ static func _header_value(ctx: Dictionary, number: int, key: String, value: Vari
 	match key:
 		"Notation":
 			if not value is String:
-				_problem(ctx, number, "Notation must be a string, such as \"MPN/0.2\".")
+				_problem(ctx, number, "Notation must be a string, such as \"MPN/0.3\".")
 		"Visibility":
 			if not (value is String and value == "public"):
 				_problem(ctx, number, "Visibility must be \"public\".")
@@ -342,6 +360,7 @@ static func _headers_done(ctx: Dictionary) -> void:
 		ctx.stopped = true
 		return
 	ctx.version = notation
+	ctx.older = notation in MpnCodec.OLDER
 	for key in ["Visibility", "Coverage", "Started", "Match", "Player.P1", "Player.P2"]:
 		if not headers.has(key):
 			_problem(ctx, 0, "The required header %s is missing." % key)
@@ -396,6 +415,9 @@ static func _event_line(ctx: Dictionary, number: int, body: String) -> void:
 		return
 	if kind not in MpnCodec.KINDS:
 		_problem(ctx, number, "Unknown event kind \"%s\"." % _shown(kind))
+		return
+	if ctx.older and kind in MpnCodec.NEW_KINDS:
+		_problem(ctx, number, "Unknown event kind \"%s\" in %s: %s has it." % [kind, ctx.version, MpnCodec.VERSION])
 		return
 	_order(ctx, number, kind)
 	if initial and kind != "state":
@@ -470,6 +492,18 @@ static func _event(ctx: Dictionary, number: int, kind: String, data: Dictionary)
 			_amount(ctx, number, data.get("count"), "A draw's count", 1)
 		"mana_burn":
 			_amount(ctx, number, data.get("amount"), "A mana_burn's amount", 0)
+		"life":
+			# Whose life moved and by how much, other than by damage or mana
+			# burn (§6); the totals themselves are in the states.
+			if not data.has("player"):
+				_problem(ctx, number, "A life event needs its player, \"P1\" or \"P2\".")
+			var change: Variant = data.get("change")
+			if not _integer(change, -(1 << 53), 1 << 53) or float(change) == 0.0:
+				_problem(ctx, number, "A life event's change must be a whole number other than 0.")
+			elif absf(float(change)) > BOUND:
+				_warning(ctx, number, "A life event's change is above 1,000,000, past the bound writers should keep.")
+			if data.has("cause") and not data.cause is String:
+				_problem(ctx, number, "A life event's cause is a string.")
 		"damage":
 			_amount(ctx, number, data.get("amount"), "A damage event's amount", 0)
 			if not data.has("source"):
@@ -565,15 +599,28 @@ static func _players(ctx: Dictionary, number: int, players: Variant) -> void:
 			_problem(ctx, number, "%s's row is not an object." % who)
 			continue
 		for key in row:
-			if key not in PLAYER_KEYS:
+			if key in (MpnCodec.OLD_PLAYER_KEYS if ctx.older else MpnCodec.PLAYER_KEYS):
+				continue
+			if key == "poison":
+				_problem(ctx, number, "%s's row has no field \"poison\" in %s: poison is written in counters, {\"poison\": %s}." % [who, ctx.version, _shown(row[key])])
+			elif key == "counters":
+				_problem(ctx, number, "%s's row has no field \"counters\" in %s: %s has it." % [who, ctx.version, MpnCodec.VERSION])
+			else:
 				_problem(ctx, number, "%s's row has no field \"%s\"." % [who, _shown(key)])
 		if not _integer(row.get("life"), -BOUND, BOUND):
 			_problem(ctx, number, "%s's life must be a whole number." % who)
 		for key in ["hand", "library"]:
 			if not _integer(row.get(key), 0, BOUND):
 				_problem(ctx, number, "%s's %s must be a count from 0." % [who, key])
-		if row.has("poison") and not _integer(row.poison, 0, BOUND):
+		if ctx.older and row.has("poison") and not _integer(row.poison, 0, BOUND):
 			_problem(ctx, number, "%s's poison must be a count from 0." % who)
+		if not ctx.older:
+			if not row.get("counters") is Dictionary:
+				_problem(ctx, number, "%s's counters must be an object ({} for none)." % who)
+			else:
+				for label in row.counters:
+					if not _integer(row.counters[label], 0, BOUND):
+						_problem(ctx, number, "%s's counter \"%s\" must be a count from 0." % [who, _shown(label)])
 		if not row.get("mana") is Dictionary:
 			_problem(ctx, number, "%s's mana must be an object such as {\"R\":1}." % who)
 		else:
@@ -610,13 +657,22 @@ static func _objects(ctx: Dictionary, number: int, objects: Variant) -> Array:
 
 
 static func _object_row(ctx: Dictionary, number: int, id: String, row: Dictionary) -> void:
+	var older: bool = ctx.older
 	for key in row:
-		if key not in OBJECT_KEYS:
+		if key in MpnCodec.OLD_OBJECT_KEYS or (not older and key in MpnCodec.NEW_OBJECT_KEYS):
+			continue
+		if key in MpnCodec.NEW_OBJECT_KEYS:
+			_problem(ctx, number, "The object %s has no field \"%s\" in %s: %s has it." % [id, key, ctx.version, MpnCodec.VERSION])
+		else:
 			_problem(ctx, number, "The object %s has no field \"%s\"." % [id, _shown(key)])
 	if not row.get("name") is String:
 		_problem(ctx, number, "The object %s needs its name, a string." % id)
-	if row.get("zone") not in MpnCodec.ZONES:
-		_problem(ctx, number, "The object %s is in no zone MPN has (\"%s\")." % [id, _shown(row.get("zone"))])
+	var zone: Variant = row.get("zone")
+	if zone not in (MpnCodec.OLD_ZONES if older else MpnCodec.ZONES):
+		if not older and zone is String and zone == "phased_out":
+			_problem(ctx, number, "The object %s is in zone \"phased_out\": in %s phasing is a status, zone \"battlefield\" with phased_out true." % [id, ctx.version])
+		else:
+			_problem(ctx, number, "The object %s is in no zone %s has (\"%s\")." % [id, ctx.version, _shown(zone)])
 	for key in ["owner", "controller"]:
 		if not _integer(row.get(key), 0, 1):
 			_problem(ctx, number, "The object %s's %s is seat 0 or 1." % [id, key])
@@ -636,8 +692,25 @@ static func _object_row(ctx: Dictionary, number: int, id: String, row: Dictionar
 		for label in row.counters:
 			if not _integer(row.counters[label], 0, BOUND):
 				_problem(ctx, number, "The object %s's counter \"%s\" must be a count from 0." % [id, _shown(label)])
-	if row.has("attached_to") and not (row.attached_to is String and (row.attached_to == "" or MpnCodec._id(row.attached_to, "o"))):
-		_problem(ctx, number, "The object %s's attached_to is a handle or \"\"." % id)
+	if row.has("attached_to") and not (row.attached_to is String and (row.attached_to == "" or MpnCodec._id(row.attached_to, "o")
+			or (not older and row.attached_to in ["P1", "P2"]))):
+		_problem(ctx, number, ("The object %s's attached_to is a handle or \"\"." if older
+			else "The object %s's attached_to is a handle, \"P1\", \"P2\" or \"\".") % id)
+	if not older:
+		# MPN/0.3 (§5, §4): phasing as a status of a battlefield row; a place
+		# in a pile; the handle the card had before.
+		if row.has("phased_out"):
+			if not row.phased_out is bool:
+				_problem(ctx, number, "The object %s's phased_out must be true or false." % id)
+			elif row.phased_out and not (zone is String and zone == "battlefield"):
+				_problem(ctx, number, "The object %s is phased out, but not on the battlefield: phasing is a status of a permanent." % id)
+		if row.has("order"):
+			if not _integer(row.order, 0, BOUND):
+				_problem(ctx, number, "The object %s's order must be a whole number from 0 to 1,000,000." % id)
+			if zone is String and zone in MpnCodec.ZONES and zone not in PILE_ZONES:
+				_problem(ctx, number, "The object %s has an order: a %s row has none." % [id, zone])
+		if row.has("was") and not MpnCodec._id(row.was, "o"):
+			_problem(ctx, number, "The object %s's was is an object handle (o1, o2, …)." % id)
 	if row.has("token") and not row.token is bool:
 		_problem(ctx, number, "The object %s's token must be true or false." % id)
 	for key in ["definition_set", "printing", "rules_text"]:
@@ -695,6 +768,9 @@ static func _fold_objects(ctx: Dictionary, number: int, rows: Array, removed: Ar
 		_attach(attached, String(live[id]), -1)
 		live.erase(id)
 		ctx.retired[id] = true
+		_unplace(ctx, id)
+		(ctx.phased as Dictionary).erase(id)
+	var fresh := {}
 	for row: Dictionary in rows:
 		var id: String = row.id
 		if (ctx.retired as Dictionary).has(id):
@@ -706,7 +782,9 @@ static func _fold_objects(ctx: Dictionary, number: int, rows: Array, removed: Ar
 			if _above(digits, String(ctx.top_object)):
 				ctx.top_object = digits
 			ctx.seen[id] = true
-		var host: String = row.attached_to if row.get("attached_to") is String else ""
+			fresh[id] = true
+		# An attachment to a player (MPN/0.3) holds no object in play.
+		var host: String = row.attached_to if row.get("attached_to") is String and row.attached_to not in ["P1", "P2"] else ""
 		if live.has(id):
 			_attach(attached, String(live[id]), -1)
 		live[id] = host
@@ -719,6 +797,9 @@ static func _fold_objects(ctx: Dictionary, number: int, rows: Array, removed: Ar
 	if live.size() > MpnCodec.MAX_LIVE_OBJECTS:
 		_problem(ctx, number, "More than 8,192 public objects are on the table at once." if ctx.version != "MPN/0.1"
 			else "More than 8,192 public objects are on the table at once: more than this game reads (MPN/0.1 set no such bound).")
+	if not ctx.older:
+		_place(ctx, number, rows)
+		_fold_links(ctx, number, rows, fresh)
 	for row: Dictionary in rows:
 		var host: Variant = row.get("attached_to", "")
 		if host is String and host != "" and MpnCodec._id(host, "o") and not live.has(host):
@@ -729,6 +810,147 @@ static func _fold_objects(ctx: Dictionary, number: int, rows: Array, removed: Ar
 	for id: String in removed:
 		if int(attached.get(id, 0)) > 0:
 			_warning(ctx, number, "%s leaves the table while something is still attached to it." % id)
+
+
+## THE PILES (MPN/0.3 §5, "Ordered zones"). A row in a graveyard, exile,
+## ante or the command zone may carry `order`: within one owner's pile,
+## ascending `order` is bottom to top. No two live cards of a pile share
+## one (gaps are fine: a card that leaves renumbers nothing), and a pile is
+## ordered whole or not at all. Kept as the rows come and go: each live
+## handle's place ([pile, order]; -1 an order that is no number, -2 none),
+## each pile's cards, how many of them are ordered, and who holds each
+## order. A row is taken out of its old place before any is put in its new
+## one, so two cards may swap orders in one state.
+static func _place(ctx: Dictionary, number: int, rows: Array) -> void:
+	var piles: Dictionary = ctx.piles
+	for row: Dictionary in rows:
+		_unplace(ctx, row.id)
+	var touched := {}
+	for row: Dictionary in rows:
+		var zone: Variant = row.get("zone")
+		if not (zone is String and zone in PILE_ZONES) or not _integer(row.get("owner"), 0, 1):
+			continue
+		var key := "%s/%d" % [zone, int(row.owner)]
+		if not piles.has(key):
+			piles[key] = {"cards": 0, "ordered": 0, "orders": {}, "told": false}
+		var pile: Dictionary = piles[key]
+		var at := -2
+		if row.has("order"):
+			at = -1
+			pile.ordered = int(pile.ordered) + 1
+			if _integer(row.order, 0, BOUND):
+				var order := int(row.order)
+				if (pile.orders as Dictionary).has(order):
+					_problem(ctx, number, "%s and %s have the same order %d in %s." % [row.id, pile.orders[order], order, _pile_words(key)])
+				else:
+					pile.orders[order] = row.id
+					at = order
+		pile.cards = int(pile.cards) + 1
+		ctx.places[row.id] = [key, at]
+		touched[key] = true
+	for key: String in touched:
+		var pile: Dictionary = piles[key]
+		var mixed := int(pile.ordered) > 0 and int(pile.ordered) < int(pile.cards)
+		if mixed and not pile.told:
+			_problem(ctx, number, "A pile is ordered whole or not at all: some cards of %s have an order and some have none." % _pile_words(key))
+		pile.told = mixed
+
+
+## [param id] leaves its place in its pile, when it has one.
+static func _unplace(ctx: Dictionary, id: String) -> void:
+	var place: Variant = (ctx.places as Dictionary).get(id)
+	if place == null:
+		return
+	var pile: Dictionary = ctx.piles[place[0]]
+	pile.cards = int(pile.cards) - 1
+	if int(place[1]) != -2:
+		pile.ordered = int(pile.ordered) - 1
+	if int(place[1]) >= 0 and (pile.orders as Dictionary).get(int(place[1])) == id:
+		(pile.orders as Dictionary).erase(int(place[1]))
+	(ctx.places as Dictionary).erase(id)
+
+
+## "P1's graveyard", from a pile's key ("graveyard/0").
+static func _pile_words(key: String) -> String:
+	var zone := key.get_slice("/", 0)
+	return "P%d's %s" % [int(key.get_slice("/", 1)) + 1, "command zone" if zone == "command" else zone]
+
+
+## THE LINKS (MPN/0.3 §4, "Following a card"). A row's `was` is the handle
+## the same card had as its previous public object. It names a handle that
+## has been public and is no longer on the table once the state is folded
+## in — removed by this state or by an earlier one (a spell that left the
+## stack to resolve) — never the row's own; no two objects were the same
+## one; a row keeps its `was` (or its lack of one) on every later upsert,
+## as a row is replaced whole. And it never crosses what is hidden: not
+## into or out of a hand or a library (even one a rule shows), not for a
+## token (no card behind it), not into or out of a masked face-down card
+## (the link would tell what it is). [param fresh]: the handles this state
+## made public for the first time.
+static func _fold_links(ctx: Dictionary, number: int, rows: Array, fresh: Dictionary) -> void:
+	var links: Dictionary = ctx.links
+	var kinds: Dictionary = ctx.kinds
+	for row: Dictionary in rows:
+		var id: String = row.id
+		var zone: Variant = row.get("zone")
+		var kind := 0
+		if zone is String and zone == "hand":
+			kind |= IN_HAND
+		if zone is String and zone == "library":
+			kind |= IN_LIBRARY
+		if row.get("face_down") is bool and row.face_down and not (zone is String and zone in ["battlefield", "stack"]):
+			kind |= MASKED
+		if row.get("token") is bool and row.token:
+			kind |= TOKEN
+		if row.get("phased_out") is bool and row.phased_out:
+			ctx.phased[id] = true
+		else:
+			(ctx.phased as Dictionary).erase(id)
+		var was: String = row.was if row.get("was") is String else ""
+		if not fresh.has(id):
+			# The row again: as it was said first.
+			var had := String(links.get(id, ""))
+			if had != was and (was == "" or MpnCodec._id(was, "o")):
+				_problem(ctx, number, ("%s was %s on an earlier line: a row keeps its was." % [id, had]) if had != ""
+					else "%s had no was on an earlier line: a row keeps its was." % id)
+			_remember(kinds, id, kind)
+			continue
+		links[id] = was
+		_remember(kinds, id, kind)
+		if was == "" or not MpnCodec._id(was, "o"):
+			continue
+		if was == id:
+			_problem(ctx, number, "%s's was names %s itself." % [id, id])
+		elif kind & TOKEN:
+			_problem(ctx, number, "%s is a token: it has no card to follow." % id)
+		elif kind & (IN_HAND | IN_LIBRARY):
+			_problem(ctx, number, "%s is in a %s: a card is not followed into a hand or a library." % [id, zone])
+		elif kind & MASKED:
+			_problem(ctx, number, "%s is a masked face-down card: a link would tell what it is." % id)
+		elif not (ctx.seen as Dictionary).has(was):
+			_problem(ctx, number, "%s's was names %s, which has not been public in this record." % [id, was])
+		elif (ctx.live as Dictionary).has(was):
+			_problem(ctx, number, "%s's was names %s, which is on the table: was names the object a card was before." % [id, was])
+		elif (ctx.was_of as Dictionary).has(was):
+			_problem(ctx, number, "%s's was names %s, as %s's does: no two objects were the same one." % [id, was, ctx.was_of[was]])
+		else:
+			var past := int(kinds.get(was, 0))
+			if past & TOKEN:
+				_problem(ctx, number, "%s's was names %s, a token: it has no card to follow." % [id, was])
+			elif past & (IN_HAND | IN_LIBRARY):
+				_problem(ctx, number, "%s's was names %s, which was in a %s: a card is not followed out of a hand or a library." % [id, was, "hand" if past & IN_HAND else "library"])
+			elif past & MASKED:
+				_problem(ctx, number, "%s's was names %s, a masked face-down card: a link would tell what it was." % [id, was])
+			else:
+				ctx.was_of[was] = id
+
+
+## What [param id]'s last row was, kept only when it is something.
+static func _remember(kinds: Dictionary, id: String, kind: int) -> void:
+	if kind != 0:
+		kinds[id] = kind
+	else:
+		kinds.erase(id)
 
 
 static func _attach(attached: Dictionary, host: String, by: int) -> void:
@@ -894,6 +1116,8 @@ static func _combat_now(ctx: Dictionary, number: int, removed: Variant = null) -
 			_problem(ctx, number, "The combat names %s, which has not been public in this record." % id)
 		elif not (ctx.live as Dictionary).has(id):
 			_warning(ctx, number, "The combat names %s, which is not on the table now." % id)
+		elif (ctx.phased as Dictionary).has(id):
+			_warning(ctx, number, "The combat names %s, which is phased out." % id)
 
 
 # ----------------------------------------------------------------- JSON --

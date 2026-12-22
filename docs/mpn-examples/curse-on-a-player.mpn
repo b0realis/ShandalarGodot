@@ -1,0 +1,25 @@
+# Illustrative, written by hand: an Aura attached to a player (`attached_to` a seat).
+[Notation "MPN/0.3"]
+[Visibility "public"]
+[Coverage "public-observations"]
+[Started "2026-12-22T09:00:00Z"]
+[MatchStarted "2026-12-22T09:00:00Z"]
+[Match "example-curse"]
+[Game 1]
+[Player.P1 "Alice"]
+[Player.P2 "Bob"]
+[RulesProfile "Modern rules"]
+[Recorder "ExampleEngine/1.0"]
+[Comments ["Illustrative record, written by hand. Alice casts a Curse on Bob: once it resolves, its row is `attached_to` the seat `P2`. Attached in the first main phase of turn 3; earlier play is not recorded."]]
+
+1 state {"turn":3,"step":"main1","active":0,"players":[{"life":20,"hand":5,"library":51,"mana":{},"counters":{}},{"life":20,"hand":6,"library":52,"mana":{},"counters":{}}],"objects":[{"id":"o1","name":"Mountain","zone":"battlefield","owner":0,"controller":0,"power":0,"toughness":0,"damage":0,"tapped":false,"face_down":false,"creature":false,"counters":{},"types":["land"],"subtypes":["Mountain"]},{"id":"o2","name":"Mountain","zone":"battlefield","owner":0,"controller":0,"power":0,"toughness":0,"damage":0,"tapped":false,"face_down":false,"creature":false,"counters":{},"types":["land"],"subtypes":["Mountain"]}],"stack":[],"combat":{"attackers":[],"blocks":[]}}
+2 state {"players":[{"life":20,"hand":5,"library":51,"mana":{"R":2},"counters":{}},{"life":20,"hand":6,"library":52,"mana":{},"counters":{}}],"objects":[{"id":"o1","name":"Mountain","zone":"battlefield","owner":0,"controller":0,"power":0,"toughness":0,"damage":0,"tapped":true,"face_down":false,"creature":false,"counters":{},"types":["land"],"subtypes":["Mountain"]},{"id":"o2","name":"Mountain","zone":"battlefield","owner":0,"controller":0,"power":0,"toughness":0,"damage":0,"tapped":true,"face_down":false,"creature":false,"counters":{},"types":["land"],"subtypes":["Mountain"]}]}
+3 state {"players":[{"life":20,"hand":4,"library":51,"mana":{},"counters":{}},{"life":20,"hand":6,"library":52,"mana":{},"counters":{}}],"objects":[{"id":"o3","name":"Curse of the Pierced Heart","zone":"stack","owner":0,"controller":0,"power":0,"toughness":0,"damage":0,"tapped":false,"face_down":false,"creature":false,"counters":{},"types":["enchantment"],"subtypes":["Aura","Curse"],"rules_text":"Enchant player\nAt the beginning of enchanted player's upkeep, Curse of the Pierced Heart deals 1 damage to that player."}],"stack":[{"id":"s1","kind":"spell","controller":0,"source":"o3","name":"Curse of the Pierced Heart","targets":[{"player":"P2","amount":1}]}]}
+4 cast {"player":"P1","object":"o3"}
+5 state {"removed":["o3"],"objects":[{"id":"o4","name":"Curse of the Pierced Heart","zone":"battlefield","owner":0,"controller":0,"power":0,"toughness":0,"damage":0,"tapped":false,"face_down":false,"creature":false,"counters":{},"attached_to":"P2","was":"o3","types":["enchantment"],"subtypes":["Aura","Curse"],"rules_text":"Enchant player\nAt the beginning of enchanted player's upkeep, Curse of the Pierced Heart deals 1 damage to that player."}],"stack":[]}
+6 enter {"player":"P1","object":"o4"}
+7 state {"turn":4,"step":"untap","active":1}
+8 state {"step":"upkeep","stack":[{"id":"s2","kind":"trigger","controller":0,"source":"o4","name":"Curse of the Pierced Heart","targets":[]}]}
+9 state {"players":[{"life":20,"hand":4,"library":51,"mana":{},"counters":{}},{"life":19,"hand":6,"library":52,"mana":{},"counters":{}}],"stack":[]}
+10 damage {"amount":1,"source":"o4","target":"P2"}
+11 close {"reason":"recording-stopped"}

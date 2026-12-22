@@ -1,0 +1,105 @@
+[B "Black Wizard"]
+[G "Green Wizard"]
+[Date "2026-12-22"]
+[Result "0-1"]
+
+Symbols
+  Plains          a land played
+  Savannah Lions  a spell cast (it resolved unless told otherwise)
+  →               its targets; after damage, the life the player has left (→ B 12)
+  uses            an activated ability (uses Prodigal Sorcerer → B)
+  X=5             the X a spell was cast with
+  [o12]           which of several cards of one name: its handle, also told where it arrived
+  ⚔               attacks; "Wall blocks Knight" a block
+  combat          the beginning of combat; attack and block are its two declare steps
+  strike          the first-strike damage step; damage is the combat damage step
+  cmbt end        the end of combat step
+  Egg deals 2     damage from a permanent or a trigger, not a spell
+  †               died, or went to its owner's graveyard
+  ✕               exiled (removed from the game)
+  ↩               returned to its owner's hand
+  ↧               put into a library
+  ⇥               left play another way: out of sight (a hand, a library), another zone, a token gone
+  +Serra Angel    put into play without being cast or played
+  phases out      a permanent phased out; "phases in": it is back
+  W +4 → 24       a life change no damage tells (a gain, a loss)
+  pays 2 → W 18   life paid as a cost
+  burns 1 → W 19  mana burn: life lost for mana left unused
+  B poison 3      a player's counters of one kind, after they changed
+  #               the life that ended the game, as chess's mate
+  ×2              two of one name (⚔ Goblin ×2), or the same line twice in a row
+  [B]             an action by the player whose turn it is not
+  {…}             a comment written in the record
+  —               a turn in which nothing public happened
+  Taps, untaps, mana and each turn's first draw are not told.
+
+Before the game · Black Wizard
+  pregame  draws 1 ×7
+           [G] draws 1 ×7
+Turn 1 · Black Wizard
+  main 1   Mountain
+Turn 2 · Green Wizard
+  main 1   Forest
+           Llanowar Elves [o4]
+Turn 3 · Black Wizard
+  main 1   Swamp
+Turn 4 · Green Wizard
+  main 1   Forest
+           Grizzly Bears
+  end      [B] Lightning Bolt → Grizzly Bears †
+Turn 5 · Black Wizard
+  main 1   Mountain
+Turn 6 · Green Wizard
+  main 1   Forest
+           Grizzly Bears
+  end      [B] Lightning Bolt → Grizzly Bears †
+Turn 7 · Black Wizard
+  main 1   Mountain
+           Greed
+Turn 8 · Green Wizard
+  main 1   Forest
+           Ironroot Treefolk [o24]
+Turn 9 · Black Wizard
+  main 1   Scathe Zombies
+Turn 10 · Green Wizard
+  main 1   Forest
+           Ironroot Treefolk [o29]
+           Llanowar Elves [o31]
+  attack   ⚔ Ironroot Treefolk [o24] → B 17
+Turn 11 · Black Wizard
+  main 1   Lightning Bolt → Ironroot Treefolk [o29]
+           Disintegrate X=2 → Ironroot Treefolk [o29] ✕
+  attack   ⚔ Scathe Zombies → G 18
+Turn 12 · Green Wizard
+  main 1   Forest
+           Regrowth → Grizzly Bears [o11]
+           Grizzly Bears
+  attack   ⚔ Ironroot Treefolk, Llanowar Elves [o31] → B 13
+Turn 13 · Black Wizard
+  main 1   Swamp
+           Hypnotic Specter [o44]
+  attack   ⚔ Scathe Zombies
+  block    [G] Grizzly Bears blocks Scathe Zombies †; † Grizzly Bears
+Turn 14 · Green Wizard
+  main 1   Stream of Life X=7 → G
+           G +7 → 25
+  attack   ⚔ Ironroot Treefolk → B 10
+Turn 15 · Black Wizard
+  main 1   Hypnotic Specter
+  attack   ⚔ Hypnotic Specter [o44] → G 23
+Turn 16 · Green Wizard
+  main 1   Forest
+  attack   ⚔ Ironroot Treefolk → B 7
+Turn 17 · Black Wizard
+  main 1   Swamp
+           Erg Raiders
+  attack   ⚔ Hypnotic Specter ×2 → G 19
+Turn 18 · Green Wizard
+  upkeep   [B] pays 2 → B 5
+           [B] uses Greed
+           [B] draws 1
+  attack   ⚔ Llanowar Elves, Ironroot Treefolk, Llanowar Elves → B 0#
+  block    [B] Erg Raiders blocks Ironroot Treefolk
+           Giant Growth → Llanowar Elves [o4]
+
+0-1

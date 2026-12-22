@@ -511,6 +511,23 @@ Version 0.70.11, Android version code 70011; `docs/releases/0.70.11.md`,
   `DuelScreen._drop_departed_mana_marks`. Tests:
   `tests/**/test_c1127k_lanmark_*.gd`.
 
+## 0.80.2 (2026-12-22) — MPN 0.3
+
+Version 0.80.2, Android version code 80002; `docs/releases/0.80.2.md`. Its code is the section below. LAN protocol 41 and `SgCompatibility.RULES_REVISION` unchanged; saves v9; no settings revision; records are written as MPN/0.3.
+
+## MPN 0.3 (2026-12-22) — the record says which card, where it was, and every life change
+
+The MPN repository's issue 1 (an outside developer's eight points), on the owner's "implement all, bump MPN version". The record:
+
+- `engine/records/mpn_codec.gd`: `VERSION` "MPN/0.3", `READABLE` 0.1–0.3, `OLDER`, `NEW_KINDS`, `OLD_ZONES`, `PLAYER_KEYS` / `OLD_PLAYER_KEYS`, `OLD_OBJECT_KEYS` / `NEW_OBJECT_KEYS`, `normalize_patch` (the one place an older state is brought to 0.3's shape: zone `phased_out` → the battlefield with `phased_out`, `poison` → `counters`), `valid_patch(data, version)`, `_fold_checks`, `_valid_life`, `readable_words`.
+- `engine/records/mpn_validator.gd`: each version by its own rules; `_place` / `_unplace` (piles and `order`), `_fold_links` (`was`), `PILE_ZONES`, the `life` event.
+- `engine/records/mpn_recorder.gd`: writes 0.3 — `_was`, `_aloft` / `_note_aloft`, `LINK_ZONES`, `_order_piles`, `_life`.
+- `engine/mtg_game.gd`: `signal life_changed(player_id, change, cause)`; `adjust_life(pid, delta, cause := &"")`, `&"payment"` where a cost is paid in life. Play, the journal and seeded games are unchanged.
+- `game/records/mpn_projection.gd`: `counters`, `command`, `on_player`; `game/records/mpn_duel_table.gd`: `seat_words` (a player's counters and attachments in the life total's tooltip), the command zone in the public-cards window; `game/records/past_games.gd`: the `life` words.
+- The move list is the 2026-12-22 lines of `engine/records/mpn_move_list.gd`'s row below.
+- Tests: `tests/unit/test_c1222m_mcore_validator.gd`, `_reader.gd`, `_writer.gd`, `_fold.gd` (the fold of whole recorded games against the engine's public table), `_hidden_moves.gd`, `tests/ui/test_c1222m_mcore_table.gd`; `tests/unit/test_c1222m_mlist_handles.gd`, `_steps_life.gd`, `_phasing_counters.gd`.
+- LAN protocol and `SgCompatibility.RULES_REVISION`: unchanged (the LAN code sends a record's bytes and reads no MPN field).
+
 ## 0.80.1 (2026-12-22) — Arcane Ink, the players' glyphs and their own look, the compact fan, the notice distance
 
 Version 0.80.1, Android version code 80001; `docs/releases/0.80.1.md`. Its code is the bullets dated 2026-12-19 to 2026-12-22 in the section below (the sliding row and the compact, movable fan, the Basilisk gang block, `--record errors`, the notice distance, Arcane Ink and the Player profiles switch, the LAN host's own lists, the laboratory counter, the players' glyphs and `ProfileLook`). LAN protocol 41 and `SgCompatibility.RULES_REVISION` unchanged; saves v9; no settings revision.
@@ -4470,6 +4487,15 @@ Each fix in full: `docs/whole-project-review-2026-10-21.md`.
   `DAMAGE_STEPS`, `FIRST_STRIKE`; `_Reading.fought` (each fighter's attack
   or block line), `hit` (each card's latest damage in the step), `life_at`.
   Test: `tests/unit/test_c1217m_mlist_combat.gd`.
+  Since 2026-12-22 (MPN 0.3) it says which card, when, and every life
+  change: `_Names` (a list of cards named; a card of several of one name
+  carries its handle, `Goblin [o3]`), `_Arrival` (the line a card came on
+  tells a handle a later line tells), `handle_text`, `STEPS` (was `PHASES`:
+  a label for every step, combat's six apart), `COMBAT_STEPS`, `ZONES`
+  (`phased_out` read as the battlefield), `_Reading._life` (`pays 2 → W 18`),
+  the phasing and player-counter lines of `_state`. Tests:
+  `tests/unit/test_c1222m_mlist_handles.gd`,
+  `test_c1222m_mlist_steps_life.gd`, `test_c1222m_mlist_phasing_counters.gd`.
 - `tests/unit/test_mpn_records.gd`: hidden-state substitution, real combat
   and casts, public handles, quoting, parser rejection, reconstruction and
   importable specification examples (including CRLF and unterminated EOF).
@@ -4480,8 +4506,8 @@ Each fix in full: `docs/whole-project-review-2026-10-21.md`.
   actual WebSockets, chunk bounds and table/record authorization.
 - `docs/mpn-v0.1.md`: proposed notation, player instructions, privacy
   boundary, actual coverage, transfer contract and future work.
-- `docs/mpn-specification.md`: engine-independent MPN 0.2 implementer's
-  specification (reading 0.1 too): grammar, schemas, privacy, patch
+- `docs/mpn-specification.md`: engine-independent MPN 0.3 implementer's
+  specification (reading 0.1 and 0.2 too): grammar, schemas, privacy, patch
   algorithms, validation, versioning and explicit prototype conformance gaps.
 - `docs/mpn-examples/finished-game.mpn`: importable public spell/damage
   timeline ending in a recorded result; recording starts mid-game.
@@ -4489,8 +4515,13 @@ Each fix in full: `docs/whole-project-review-2026-10-21.md`.
   a private draw represented only by counts and no invented outcome.
 - `docs/mpn-examples/goblins-and-treefolk.mpn` / `.txt`: a recorded MPN 0.2
   game between two computer players and its move list.
+- `docs/mpn-examples/treefolk-and-raiders.mpn` / `.txt`: a recorded MPN 0.3
+  game (two Ironroot Treefolk in play and two spells aimed at one of them)
+  and its move list; `command-zone`, `curse-on-a-player`,
+  `energy-and-experience`, `phasing` (`.mpn` / `.txt`): hand-written MPN 0.3
+  records for what the 1997 game cannot produce, and phasing as a status.
 - `docs/mpn-examples/invalid/`: broken records a reader must refuse, each
-  saying in its first line what is wrong.
+  saying in its first line what is wrong (six of them for MPN 0.3's rules).
 
 Local duels attach the archive in `game/duel/duel_screen.gd`; local best-of
 games share grouping metadata from `game/match_screen.gd`. The LAN referee

@@ -264,7 +264,7 @@ file,version,content}],sources}`, `stood`, `errors{count,warnings,first}`,
 `checked{replayed,same_log,same_outcome,difference}`,
 `replay{command,plain,plain_text,note}`, `run_argv` (paths reduced to file
 names), `has_log`, `has_mpn`, `files{member: sha256}`), `deck_a.deck`,
-`deck_b.deck`, `game.log`, `game.mpn` (MPN/0.2: its `Match` header is the
+`deck_b.deck`, `game.log`, `game.mpn` (MPN/0.3: its `Match` header is the
 match's — the task's arm, pair and seed and its two decks — so every duel
 of one match and every replay of it share it, and `MatchStarted` is when
 that play of the match began, its first duel; a record that reaches MPN's
@@ -1297,13 +1297,14 @@ A check reads each file and changes nothing. Stdout is the report, one
 line a problem, as a compiler's: `FILE:LINE: reason` (`LINE` 0 is the file
 as a whole) and `FILE:LINE: warning: reason` (what the specification says
 a writer should not do; it does not make a file invalid), then a line for
-the file — `FILE: valid MPN/0.2 record, 412 events, finished` or `FILE:
+the file — `FILE: valid MPN/0.3 record, 412 events, finished` or `FILE:
 not valid: 2 problems, 1 warning`. At most 50 problems and 50 warnings
-are listed, the rest counted. MPN/0.1 records are checked by 0.1's own
-meanings. Every limit the game's own reader keeps is checked too, so a
+are listed, the rest counted. MPN/0.1 and MPN/0.2 records are checked by
+their own meanings (an MPN/0.3 record with `poison` or the zone
+`phased_out` is refused, as an older one with what only 0.3 defines). Every limit the game's own reader keeps is checked too, so a
 file called valid is one the game opens: a header key of at most 128
 characters, and at most 8,192 public objects at once in an MPN/0.1 record
-as in an MPN/0.2 one.
+as in a later one.
 
 `--repair FILE` (one file) keeps every whole line up to the last one that
 is valid, leaves out the rest (the unfinished last line a crash leaves)

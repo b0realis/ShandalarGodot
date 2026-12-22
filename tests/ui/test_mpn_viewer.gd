@@ -97,6 +97,9 @@ func test_optional_fields_from_another_writer_cannot_crash_either_view() -> void
 	doc.records[0].data.objects[0].printing = {}
 	doc.records[0].data.objects[0].rules_text = []
 	doc.records.insert(1, {"kind": "draw", "data": {"player": {}, "count": []}})
+	# A record once read is in MPN/0.3's shape ([method MpnCodec.normalize_patch]:
+	# this 0.1 example's seats now carry `counters`): written again, it is 0.3.
+	doc.headers.Notation = MpnCodec.VERSION
 	var text := MpnCodec.header_text(doc.headers)
 	for i in doc.records.size(): text += MpnCodec.record_text(i + 1, doc.records[i].kind, doc.records[i].data)
 	DirAccess.make_dir_recursive_absolute(folder)

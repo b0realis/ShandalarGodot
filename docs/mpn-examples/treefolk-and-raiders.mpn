@@ -1,0 +1,680 @@
+[Notation "MPN/0.3"]
+[Visibility "public"]
+[Coverage "public-observations"]
+[Started "2026-12-22T08:43:35Z"]
+[MatchStarted "2026-12-22T08:43:35Z"]
+[Match "77779a379997bdfe3002edfd"]
+[Game 1]
+[Player.P1 "Black Wizard"]
+[Player.P2 "Green Wizard"]
+[RulesProfile "Modern rules, mana burn on"]
+[RulesOptions {"attackers_revocable":true,"damage_effects_fixed_order":false,"damage_prevention_window":false,"delayed_effects_at_once":false,"earthbind_always_grounds":false,"free_damage_assignment":true,"life_checked_at_phase_end":false,"mana_burn":true,"modern_legend_rule":false,"no_window_after_combat_damage":false,"pool_empties_on_attack":true,"potential_draws":false,"sacrifice_clauses_wait":false,"shields_before_damage_effects":false,"tapped_artifacts_stop":false}]
+[CardPool ["2ed","arn","atq","leg","drk","4ed","past","phpr"]]
+[Mode "deck-lab"]
+[Recorder "ShandalarGodot/0.80.1"]
+[Comments []]
+[X.ShandalarGodot.Mulligan "paris"]
+[X.ShandalarGodot.StartingLife [20,20]]
+[X.ShandalarGodot.Ante false]
+
+1 state {"active":0,"combat":{"attackers":[],"blocks":[]},"objects":[],"players":[{"counters":{},"hand":0,"library":40,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":0,"library":40,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}],"stack":[],"step":"pregame","turn":0}
+2 state {"players":[{"counters":{},"hand":1,"library":39,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":0,"library":40,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}]}
+3 draw {"count":1,"player":"P1"}
+4 state {"players":[{"counters":{},"hand":2,"library":38,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":0,"library":40,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}]}
+5 draw {"count":1,"player":"P1"}
+6 state {"players":[{"counters":{},"hand":3,"library":37,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":0,"library":40,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}]}
+7 draw {"count":1,"player":"P1"}
+8 state {"players":[{"counters":{},"hand":4,"library":36,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":0,"library":40,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}]}
+9 draw {"count":1,"player":"P1"}
+10 state {"players":[{"counters":{},"hand":5,"library":35,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":0,"library":40,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}]}
+11 draw {"count":1,"player":"P1"}
+12 state {"players":[{"counters":{},"hand":6,"library":34,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":0,"library":40,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}]}
+13 draw {"count":1,"player":"P1"}
+14 state {"players":[{"counters":{},"hand":7,"library":33,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":0,"library":40,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}]}
+15 draw {"count":1,"player":"P1"}
+16 state {"players":[{"counters":{},"hand":7,"library":33,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":1,"library":39,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}]}
+17 draw {"count":1,"player":"P2"}
+18 state {"players":[{"counters":{},"hand":7,"library":33,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":2,"library":38,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}]}
+19 draw {"count":1,"player":"P2"}
+20 state {"players":[{"counters":{},"hand":7,"library":33,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":3,"library":37,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}]}
+21 draw {"count":1,"player":"P2"}
+22 state {"players":[{"counters":{},"hand":7,"library":33,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":4,"library":36,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}]}
+23 draw {"count":1,"player":"P2"}
+24 state {"players":[{"counters":{},"hand":7,"library":33,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":5,"library":35,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}]}
+25 draw {"count":1,"player":"P2"}
+26 state {"players":[{"counters":{},"hand":7,"library":33,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":6,"library":34,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}]}
+27 draw {"count":1,"player":"P2"}
+28 state {"players":[{"counters":{},"hand":7,"library":33,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":7,"library":33,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}]}
+29 draw {"count":1,"player":"P2"}
+30 state {"step":"untap","turn":1}
+31 state {"step":"upkeep"}
+32 state {"step":"draw"}
+33 state {"step":"main1"}
+34 state {"objects":[{"attached_to":"","controller":0,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o1","keywords":[],"name":"Mountain","owner":0,"power":0,"printing":"","rules_text":"({T}: Add {R}.)","subtypes":["mountain"],"tapped":false,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"}],"players":[{"counters":{},"hand":6,"library":33,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":7,"library":33,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}]}
+35 enter {"object":"o1","player":"P1"}
+36 land {"object":"o1","player":"P1"}
+37 state {"step":"combat_begin"}
+38 state {"step":"declare_attackers"}
+39 state {"step":"combat_end"}
+40 state {"step":"main2"}
+41 state {"step":"end"}
+42 state {"step":"cleanup"}
+43 state {"active":1,"step":"untap","turn":2}
+44 state {"step":"upkeep"}
+45 state {"players":[{"counters":{},"hand":6,"library":33,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":8,"library":32,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}],"step":"draw"}
+46 draw {"count":1,"player":"P2"}
+47 state {"step":"main1"}
+48 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o2","keywords":[],"name":"Forest","owner":1,"power":0,"printing":"","rules_text":"({T}: Add {G}.)","subtypes":["forest"],"tapped":false,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"}],"players":[{"counters":{},"hand":6,"library":33,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":7,"library":32,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}]}
+49 enter {"object":"o2","player":"P2"}
+50 land {"object":"o2","player":"P2"}
+51 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o2","keywords":[],"name":"Forest","owner":1,"power":0,"printing":"","rules_text":"({T}: Add {G}.)","subtypes":["forest"],"tapped":true,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"}],"players":[{"counters":{},"hand":6,"library":33,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":7,"library":32,"life":20,"mana":{"B":0,"C":0,"G":1,"R":0,"U":0,"W":0}}]}
+52 mana {"object":"o2","player":"P2"}
+53 tap {"object":"o2","player":"P2"}
+54 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":true,"damage":0,"definition_set":"2ed","face_down":false,"id":"o3","keywords":[],"name":"Llanowar Elves","owner":1,"power":1,"printing":"","rules_text":"{T}: Add {G}.","subtypes":["elf","druid"],"tapped":false,"token":false,"toughness":1,"types":["creature"],"zone":"stack"}],"players":[{"counters":{},"hand":6,"library":33,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":6,"library":32,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}],"stack":[{"controller":1,"id":"s1","kind":"spell","name":"Llanowar Elves","source":"o3","targets":[]}]}
+55 cast {"object":"o3","player":"P2"}
+56 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":true,"damage":0,"definition_set":"2ed","face_down":false,"id":"o4","keywords":[],"name":"Llanowar Elves","owner":1,"power":1,"printing":"","rules_text":"{T}: Add {G}.","subtypes":["elf","druid"],"tapped":false,"token":false,"toughness":1,"types":["creature"],"was":"o3","zone":"battlefield"}],"removed":["o3"],"stack":[]}
+57 enter {"object":"o4","player":"P2"}
+58 state {"step":"combat_begin"}
+59 state {"step":"declare_attackers"}
+60 state {"step":"combat_end"}
+61 state {"step":"main2"}
+62 state {"step":"end"}
+63 state {"step":"cleanup"}
+64 state {"active":0,"step":"untap","turn":3}
+65 state {"step":"upkeep"}
+66 state {"players":[{"counters":{},"hand":7,"library":32,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":6,"library":32,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}],"step":"draw"}
+67 draw {"count":1,"player":"P1"}
+68 state {"step":"main1"}
+69 state {"objects":[{"attached_to":"","controller":0,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o5","keywords":[],"name":"Swamp","owner":0,"power":0,"printing":"","rules_text":"({T}: Add {B}.)","subtypes":["swamp"],"tapped":false,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"}],"players":[{"counters":{},"hand":6,"library":32,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":6,"library":32,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}]}
+70 enter {"object":"o5","player":"P1"}
+71 land {"object":"o5","player":"P1"}
+72 state {"step":"combat_begin"}
+73 state {"step":"declare_attackers"}
+74 state {"step":"combat_end"}
+75 state {"step":"main2"}
+76 state {"step":"end"}
+77 state {"step":"cleanup"}
+78 state {"active":1,"step":"untap","turn":4}
+79 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o2","keywords":[],"name":"Forest","owner":1,"power":0,"printing":"","rules_text":"({T}: Add {G}.)","subtypes":["forest"],"tapped":false,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"}]}
+80 untap {"object":"o2","player":"P2"}
+81 state {"step":"upkeep"}
+82 state {"players":[{"counters":{},"hand":6,"library":32,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":7,"library":31,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}],"step":"draw"}
+83 draw {"count":1,"player":"P2"}
+84 state {"step":"main1"}
+85 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o6","keywords":[],"name":"Forest","owner":1,"power":0,"printing":"","rules_text":"({T}: Add {G}.)","subtypes":["forest"],"tapped":false,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"}],"players":[{"counters":{},"hand":6,"library":32,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":6,"library":31,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}]}
+86 enter {"object":"o6","player":"P2"}
+87 land {"object":"o6","player":"P2"}
+88 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o2","keywords":[],"name":"Forest","owner":1,"power":0,"printing":"","rules_text":"({T}: Add {G}.)","subtypes":["forest"],"tapped":true,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"}],"players":[{"counters":{},"hand":6,"library":32,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":6,"library":31,"life":20,"mana":{"B":0,"C":0,"G":1,"R":0,"U":0,"W":0}}]}
+89 mana {"object":"o2","player":"P2"}
+90 tap {"object":"o2","player":"P2"}
+91 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":true,"damage":0,"definition_set":"2ed","face_down":false,"id":"o4","keywords":[],"name":"Llanowar Elves","owner":1,"power":1,"printing":"","rules_text":"{T}: Add {G}.","subtypes":["elf","druid"],"tapped":true,"token":false,"toughness":1,"types":["creature"],"was":"o3","zone":"battlefield"}],"players":[{"counters":{},"hand":6,"library":32,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":6,"library":31,"life":20,"mana":{"B":0,"C":0,"G":2,"R":0,"U":0,"W":0}}]}
+92 tap {"object":"o4","player":"P2"}
+93 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":true,"damage":0,"definition_set":"2ed","face_down":false,"id":"o7","keywords":[],"name":"Grizzly Bears","owner":1,"power":2,"printing":"","rules_text":"","subtypes":["bear"],"tapped":false,"token":false,"toughness":2,"types":["creature"],"zone":"stack"}],"players":[{"counters":{},"hand":6,"library":32,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":5,"library":31,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}],"stack":[{"controller":1,"id":"s2","kind":"spell","name":"Grizzly Bears","source":"o7","targets":[]}]}
+94 cast {"object":"o7","player":"P2"}
+95 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":true,"damage":0,"definition_set":"2ed","face_down":false,"id":"o8","keywords":[],"name":"Grizzly Bears","owner":1,"power":2,"printing":"","rules_text":"","subtypes":["bear"],"tapped":false,"token":false,"toughness":2,"types":["creature"],"was":"o7","zone":"battlefield"}],"removed":["o7"],"stack":[]}
+96 enter {"object":"o8","player":"P2"}
+97 state {"step":"combat_begin"}
+98 state {"step":"declare_attackers"}
+99 state {"step":"combat_end"}
+100 state {"step":"main2"}
+101 state {"step":"end"}
+102 state {"objects":[{"attached_to":"","controller":0,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o1","keywords":[],"name":"Mountain","owner":0,"power":0,"printing":"","rules_text":"({T}: Add {R}.)","subtypes":["mountain"],"tapped":true,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"}],"players":[{"counters":{},"hand":6,"library":32,"life":20,"mana":{"B":0,"C":0,"G":0,"R":1,"U":0,"W":0}},{"counters":{},"hand":5,"library":31,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}]}
+103 mana {"object":"o1","player":"P1"}
+104 tap {"object":"o1","player":"P1"}
+105 state {"objects":[{"attached_to":"","controller":0,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o9","keywords":[],"name":"Lightning Bolt","owner":0,"power":0,"printing":"","rules_text":"Lightning Bolt deals 3 damage to any target.","subtypes":[],"tapped":false,"token":false,"toughness":0,"types":["instant"],"zone":"stack"}],"players":[{"counters":{},"hand":5,"library":32,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":5,"library":31,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}],"stack":[{"controller":0,"id":"s3","kind":"spell","name":"Lightning Bolt","source":"o9","targets":[{"amount":1,"object":"o8"}]}]}
+106 cast {"object":"o9","player":"P1"}
+107 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":true,"damage":3,"definition_set":"2ed","face_down":false,"id":"o8","keywords":[],"name":"Grizzly Bears","owner":1,"power":2,"printing":"","rules_text":"","subtypes":["bear"],"tapped":false,"token":false,"toughness":2,"types":["creature"],"was":"o7","zone":"battlefield"}],"removed":["o9"],"stack":[]}
+108 damage {"amount":3,"source":"","target":"o8"}
+109 state {"objects":[{"attached_to":"","controller":0,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o10","keywords":[],"name":"Lightning Bolt","order":0,"owner":0,"power":0,"printing":"","rules_text":"Lightning Bolt deals 3 damage to any target.","subtypes":[],"tapped":false,"token":false,"toughness":0,"types":["instant"],"was":"o9","zone":"graveyard"},{"attached_to":"","controller":1,"counters":{},"creature":true,"damage":0,"definition_set":"2ed","face_down":false,"id":"o11","keywords":[],"name":"Grizzly Bears","order":0,"owner":1,"power":2,"printing":"","rules_text":"","subtypes":["bear"],"tapped":false,"token":false,"toughness":2,"types":["creature"],"was":"o8","zone":"graveyard"}],"removed":["o8"]}
+110 leave {"object":"o8"}
+111 die {"object":"o8","player":"P2"}
+112 state {"step":"cleanup"}
+113 state {"active":0,"step":"untap","turn":5}
+114 state {"objects":[{"attached_to":"","controller":0,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o1","keywords":[],"name":"Mountain","owner":0,"power":0,"printing":"","rules_text":"({T}: Add {R}.)","subtypes":["mountain"],"tapped":false,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"}]}
+115 untap {"object":"o1","player":"P1"}
+116 state {"step":"upkeep"}
+117 state {"players":[{"counters":{},"hand":6,"library":31,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":5,"library":31,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}],"step":"draw"}
+118 draw {"count":1,"player":"P1"}
+119 state {"step":"main1"}
+120 state {"objects":[{"attached_to":"","controller":0,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o12","keywords":[],"name":"Mountain","owner":0,"power":0,"printing":"","rules_text":"({T}: Add {R}.)","subtypes":["mountain"],"tapped":false,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"}],"players":[{"counters":{},"hand":5,"library":31,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":5,"library":31,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}]}
+121 enter {"object":"o12","player":"P1"}
+122 land {"object":"o12","player":"P1"}
+123 state {"step":"combat_begin"}
+124 state {"step":"declare_attackers"}
+125 state {"step":"combat_end"}
+126 state {"step":"main2"}
+127 state {"step":"end"}
+128 state {"step":"cleanup"}
+129 state {"active":1,"step":"untap","turn":6}
+130 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o2","keywords":[],"name":"Forest","owner":1,"power":0,"printing":"","rules_text":"({T}: Add {G}.)","subtypes":["forest"],"tapped":false,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"},{"attached_to":"","controller":1,"counters":{},"creature":true,"damage":0,"definition_set":"2ed","face_down":false,"id":"o4","keywords":[],"name":"Llanowar Elves","owner":1,"power":1,"printing":"","rules_text":"{T}: Add {G}.","subtypes":["elf","druid"],"tapped":false,"token":false,"toughness":1,"types":["creature"],"was":"o3","zone":"battlefield"}]}
+131 untap {"object":"o2","player":"P2"}
+132 untap {"object":"o4","player":"P2"}
+133 state {"step":"upkeep"}
+134 state {"players":[{"counters":{},"hand":5,"library":31,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":6,"library":30,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}],"step":"draw"}
+135 draw {"count":1,"player":"P2"}
+136 state {"step":"main1"}
+137 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o13","keywords":[],"name":"Forest","owner":1,"power":0,"printing":"","rules_text":"({T}: Add {G}.)","subtypes":["forest"],"tapped":false,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"}],"players":[{"counters":{},"hand":5,"library":31,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":5,"library":30,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}]}
+138 enter {"object":"o13","player":"P2"}
+139 land {"object":"o13","player":"P2"}
+140 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o2","keywords":[],"name":"Forest","owner":1,"power":0,"printing":"","rules_text":"({T}: Add {G}.)","subtypes":["forest"],"tapped":true,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"}],"players":[{"counters":{},"hand":5,"library":31,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":5,"library":30,"life":20,"mana":{"B":0,"C":0,"G":1,"R":0,"U":0,"W":0}}]}
+141 mana {"object":"o2","player":"P2"}
+142 tap {"object":"o2","player":"P2"}
+143 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":true,"damage":0,"definition_set":"2ed","face_down":false,"id":"o4","keywords":[],"name":"Llanowar Elves","owner":1,"power":1,"printing":"","rules_text":"{T}: Add {G}.","subtypes":["elf","druid"],"tapped":true,"token":false,"toughness":1,"types":["creature"],"was":"o3","zone":"battlefield"}],"players":[{"counters":{},"hand":5,"library":31,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":5,"library":30,"life":20,"mana":{"B":0,"C":0,"G":2,"R":0,"U":0,"W":0}}]}
+144 tap {"object":"o4","player":"P2"}
+145 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":true,"damage":0,"definition_set":"2ed","face_down":false,"id":"o14","keywords":[],"name":"Grizzly Bears","owner":1,"power":2,"printing":"","rules_text":"","subtypes":["bear"],"tapped":false,"token":false,"toughness":2,"types":["creature"],"zone":"stack"}],"players":[{"counters":{},"hand":5,"library":31,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":4,"library":30,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}],"stack":[{"controller":1,"id":"s4","kind":"spell","name":"Grizzly Bears","source":"o14","targets":[]}]}
+146 cast {"object":"o14","player":"P2"}
+147 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":true,"damage":0,"definition_set":"2ed","face_down":false,"id":"o15","keywords":[],"name":"Grizzly Bears","owner":1,"power":2,"printing":"","rules_text":"","subtypes":["bear"],"tapped":false,"token":false,"toughness":2,"types":["creature"],"was":"o14","zone":"battlefield"}],"removed":["o14"],"stack":[]}
+148 enter {"object":"o15","player":"P2"}
+149 state {"step":"combat_begin"}
+150 state {"step":"declare_attackers"}
+151 state {"step":"combat_end"}
+152 state {"step":"main2"}
+153 state {"step":"end"}
+154 state {"objects":[{"attached_to":"","controller":0,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o1","keywords":[],"name":"Mountain","owner":0,"power":0,"printing":"","rules_text":"({T}: Add {R}.)","subtypes":["mountain"],"tapped":true,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"}],"players":[{"counters":{},"hand":5,"library":31,"life":20,"mana":{"B":0,"C":0,"G":0,"R":1,"U":0,"W":0}},{"counters":{},"hand":4,"library":30,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}]}
+155 mana {"object":"o1","player":"P1"}
+156 tap {"object":"o1","player":"P1"}
+157 state {"objects":[{"attached_to":"","controller":0,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o16","keywords":[],"name":"Lightning Bolt","owner":0,"power":0,"printing":"","rules_text":"Lightning Bolt deals 3 damage to any target.","subtypes":[],"tapped":false,"token":false,"toughness":0,"types":["instant"],"zone":"stack"}],"players":[{"counters":{},"hand":4,"library":31,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":4,"library":30,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}],"stack":[{"controller":0,"id":"s5","kind":"spell","name":"Lightning Bolt","source":"o16","targets":[{"amount":1,"object":"o15"}]}]}
+158 cast {"object":"o16","player":"P1"}
+159 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":true,"damage":3,"definition_set":"2ed","face_down":false,"id":"o15","keywords":[],"name":"Grizzly Bears","owner":1,"power":2,"printing":"","rules_text":"","subtypes":["bear"],"tapped":false,"token":false,"toughness":2,"types":["creature"],"was":"o14","zone":"battlefield"}],"removed":["o16"],"stack":[]}
+160 damage {"amount":3,"source":"","target":"o15"}
+161 state {"objects":[{"attached_to":"","controller":0,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o17","keywords":[],"name":"Lightning Bolt","order":1,"owner":0,"power":0,"printing":"","rules_text":"Lightning Bolt deals 3 damage to any target.","subtypes":[],"tapped":false,"token":false,"toughness":0,"types":["instant"],"was":"o16","zone":"graveyard"},{"attached_to":"","controller":1,"counters":{},"creature":true,"damage":0,"definition_set":"2ed","face_down":false,"id":"o18","keywords":[],"name":"Grizzly Bears","order":1,"owner":1,"power":2,"printing":"","rules_text":"","subtypes":["bear"],"tapped":false,"token":false,"toughness":2,"types":["creature"],"was":"o15","zone":"graveyard"}],"removed":["o15"]}
+162 leave {"object":"o15"}
+163 die {"object":"o15","player":"P2"}
+164 state {"step":"cleanup"}
+165 state {"active":0,"step":"untap","turn":7}
+166 state {"objects":[{"attached_to":"","controller":0,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o1","keywords":[],"name":"Mountain","owner":0,"power":0,"printing":"","rules_text":"({T}: Add {R}.)","subtypes":["mountain"],"tapped":false,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"}]}
+167 untap {"object":"o1","player":"P1"}
+168 state {"step":"upkeep"}
+169 state {"players":[{"counters":{},"hand":5,"library":30,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":4,"library":30,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}],"step":"draw"}
+170 draw {"count":1,"player":"P1"}
+171 state {"step":"main1"}
+172 state {"objects":[{"attached_to":"","controller":0,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o19","keywords":[],"name":"Mountain","owner":0,"power":0,"printing":"","rules_text":"({T}: Add {R}.)","subtypes":["mountain"],"tapped":false,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"}],"players":[{"counters":{},"hand":4,"library":30,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":4,"library":30,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}]}
+173 enter {"object":"o19","player":"P1"}
+174 land {"object":"o19","player":"P1"}
+175 state {"objects":[{"attached_to":"","controller":0,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o5","keywords":[],"name":"Swamp","owner":0,"power":0,"printing":"","rules_text":"({T}: Add {B}.)","subtypes":["swamp"],"tapped":true,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"}],"players":[{"counters":{},"hand":4,"library":30,"life":20,"mana":{"B":1,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":4,"library":30,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}]}
+176 mana {"object":"o5","player":"P1"}
+177 tap {"object":"o5","player":"P1"}
+178 state {"objects":[{"attached_to":"","controller":0,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o1","keywords":[],"name":"Mountain","owner":0,"power":0,"printing":"","rules_text":"({T}: Add {R}.)","subtypes":["mountain"],"tapped":true,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"}],"players":[{"counters":{},"hand":4,"library":30,"life":20,"mana":{"B":1,"C":0,"G":0,"R":1,"U":0,"W":0}},{"counters":{},"hand":4,"library":30,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}]}
+179 mana {"object":"o1","player":"P1"}
+180 tap {"object":"o1","player":"P1"}
+181 state {"objects":[{"attached_to":"","controller":0,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o12","keywords":[],"name":"Mountain","owner":0,"power":0,"printing":"","rules_text":"({T}: Add {R}.)","subtypes":["mountain"],"tapped":true,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"}],"players":[{"counters":{},"hand":4,"library":30,"life":20,"mana":{"B":1,"C":0,"G":0,"R":2,"U":0,"W":0}},{"counters":{},"hand":4,"library":30,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}]}
+182 mana {"object":"o12","player":"P1"}
+183 tap {"object":"o12","player":"P1"}
+184 state {"objects":[{"attached_to":"","controller":0,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o19","keywords":[],"name":"Mountain","owner":0,"power":0,"printing":"","rules_text":"({T}: Add {R}.)","subtypes":["mountain"],"tapped":true,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"}],"players":[{"counters":{},"hand":4,"library":30,"life":20,"mana":{"B":1,"C":0,"G":0,"R":3,"U":0,"W":0}},{"counters":{},"hand":4,"library":30,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}]}
+185 mana {"object":"o19","player":"P1"}
+186 tap {"object":"o19","player":"P1"}
+187 state {"objects":[{"attached_to":"","controller":0,"counters":{},"creature":false,"damage":0,"definition_set":"4ed","face_down":false,"id":"o20","keywords":[],"name":"Greed","owner":0,"power":0,"printing":"","rules_text":"{B}, Pay 2 life: Draw a card.","subtypes":[],"tapped":false,"token":false,"toughness":0,"types":["enchantment"],"zone":"stack"}],"players":[{"counters":{},"hand":3,"library":30,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":4,"library":30,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}],"stack":[{"controller":0,"id":"s6","kind":"spell","name":"Greed","source":"o20","targets":[]}]}
+188 cast {"object":"o20","player":"P1"}
+189 state {"objects":[{"attached_to":"","controller":0,"counters":{},"creature":false,"damage":0,"definition_set":"4ed","face_down":false,"id":"o21","keywords":[],"name":"Greed","owner":0,"power":0,"printing":"","rules_text":"{B}, Pay 2 life: Draw a card.","subtypes":[],"tapped":false,"token":false,"toughness":0,"types":["enchantment"],"was":"o20","zone":"battlefield"}],"removed":["o20"],"stack":[]}
+190 enter {"object":"o21","player":"P1"}
+191 state {"step":"combat_begin"}
+192 state {"step":"declare_attackers"}
+193 state {"step":"combat_end"}
+194 state {"step":"main2"}
+195 state {"step":"end"}
+196 state {"step":"cleanup"}
+197 state {"active":1,"step":"untap","turn":8}
+198 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o2","keywords":[],"name":"Forest","owner":1,"power":0,"printing":"","rules_text":"({T}: Add {G}.)","subtypes":["forest"],"tapped":false,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"},{"attached_to":"","controller":1,"counters":{},"creature":true,"damage":0,"definition_set":"2ed","face_down":false,"id":"o4","keywords":[],"name":"Llanowar Elves","owner":1,"power":1,"printing":"","rules_text":"{T}: Add {G}.","subtypes":["elf","druid"],"tapped":false,"token":false,"toughness":1,"types":["creature"],"was":"o3","zone":"battlefield"}]}
+199 untap {"object":"o2","player":"P2"}
+200 untap {"object":"o4","player":"P2"}
+201 state {"step":"upkeep"}
+202 state {"players":[{"counters":{},"hand":3,"library":30,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":5,"library":29,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}],"step":"draw"}
+203 draw {"count":1,"player":"P2"}
+204 state {"step":"main1"}
+205 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o22","keywords":[],"name":"Forest","owner":1,"power":0,"printing":"","rules_text":"({T}: Add {G}.)","subtypes":["forest"],"tapped":false,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"}],"players":[{"counters":{},"hand":3,"library":30,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":4,"library":29,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}]}
+206 enter {"object":"o22","player":"P2"}
+207 land {"object":"o22","player":"P2"}
+208 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o2","keywords":[],"name":"Forest","owner":1,"power":0,"printing":"","rules_text":"({T}: Add {G}.)","subtypes":["forest"],"tapped":true,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"}],"players":[{"counters":{},"hand":3,"library":30,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":4,"library":29,"life":20,"mana":{"B":0,"C":0,"G":1,"R":0,"U":0,"W":0}}]}
+209 mana {"object":"o2","player":"P2"}
+210 tap {"object":"o2","player":"P2"}
+211 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":true,"damage":0,"definition_set":"2ed","face_down":false,"id":"o4","keywords":[],"name":"Llanowar Elves","owner":1,"power":1,"printing":"","rules_text":"{T}: Add {G}.","subtypes":["elf","druid"],"tapped":true,"token":false,"toughness":1,"types":["creature"],"was":"o3","zone":"battlefield"}],"players":[{"counters":{},"hand":3,"library":30,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":4,"library":29,"life":20,"mana":{"B":0,"C":0,"G":2,"R":0,"U":0,"W":0}}]}
+212 tap {"object":"o4","player":"P2"}
+213 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o6","keywords":[],"name":"Forest","owner":1,"power":0,"printing":"","rules_text":"({T}: Add {G}.)","subtypes":["forest"],"tapped":true,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"}],"players":[{"counters":{},"hand":3,"library":30,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":4,"library":29,"life":20,"mana":{"B":0,"C":0,"G":3,"R":0,"U":0,"W":0}}]}
+214 mana {"object":"o6","player":"P2"}
+215 tap {"object":"o6","player":"P2"}
+216 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o13","keywords":[],"name":"Forest","owner":1,"power":0,"printing":"","rules_text":"({T}: Add {G}.)","subtypes":["forest"],"tapped":true,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"}],"players":[{"counters":{},"hand":3,"library":30,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":4,"library":29,"life":20,"mana":{"B":0,"C":0,"G":4,"R":0,"U":0,"W":0}}]}
+217 mana {"object":"o13","player":"P2"}
+218 tap {"object":"o13","player":"P2"}
+219 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o22","keywords":[],"name":"Forest","owner":1,"power":0,"printing":"","rules_text":"({T}: Add {G}.)","subtypes":["forest"],"tapped":true,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"}],"players":[{"counters":{},"hand":3,"library":30,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":4,"library":29,"life":20,"mana":{"B":0,"C":0,"G":5,"R":0,"U":0,"W":0}}]}
+220 mana {"object":"o22","player":"P2"}
+221 tap {"object":"o22","player":"P2"}
+222 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":true,"damage":0,"definition_set":"2ed","face_down":false,"id":"o23","keywords":[],"name":"Ironroot Treefolk","owner":1,"power":3,"printing":"","rules_text":"","subtypes":["treefolk"],"tapped":false,"token":false,"toughness":5,"types":["creature"],"zone":"stack"}],"players":[{"counters":{},"hand":3,"library":30,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":3,"library":29,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}],"stack":[{"controller":1,"id":"s7","kind":"spell","name":"Ironroot Treefolk","source":"o23","targets":[]}]}
+223 cast {"object":"o23","player":"P2"}
+224 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":true,"damage":0,"definition_set":"2ed","face_down":false,"id":"o24","keywords":[],"name":"Ironroot Treefolk","owner":1,"power":3,"printing":"","rules_text":"","subtypes":["treefolk"],"tapped":false,"token":false,"toughness":5,"types":["creature"],"was":"o23","zone":"battlefield"}],"removed":["o23"],"stack":[]}
+225 enter {"object":"o24","player":"P2"}
+226 state {"step":"combat_begin"}
+227 state {"step":"declare_attackers"}
+228 state {"step":"combat_end"}
+229 state {"step":"main2"}
+230 state {"step":"end"}
+231 state {"step":"cleanup"}
+232 state {"active":0,"step":"untap","turn":9}
+233 state {"objects":[{"attached_to":"","controller":0,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o1","keywords":[],"name":"Mountain","owner":0,"power":0,"printing":"","rules_text":"({T}: Add {R}.)","subtypes":["mountain"],"tapped":false,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"},{"attached_to":"","controller":0,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o5","keywords":[],"name":"Swamp","owner":0,"power":0,"printing":"","rules_text":"({T}: Add {B}.)","subtypes":["swamp"],"tapped":false,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"},{"attached_to":"","controller":0,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o12","keywords":[],"name":"Mountain","owner":0,"power":0,"printing":"","rules_text":"({T}: Add {R}.)","subtypes":["mountain"],"tapped":false,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"},{"attached_to":"","controller":0,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o19","keywords":[],"name":"Mountain","owner":0,"power":0,"printing":"","rules_text":"({T}: Add {R}.)","subtypes":["mountain"],"tapped":false,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"}]}
+234 untap {"object":"o1","player":"P1"}
+235 untap {"object":"o5","player":"P1"}
+236 untap {"object":"o12","player":"P1"}
+237 untap {"object":"o19","player":"P1"}
+238 state {"step":"upkeep"}
+239 state {"players":[{"counters":{},"hand":4,"library":29,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":3,"library":29,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}],"step":"draw"}
+240 draw {"count":1,"player":"P1"}
+241 state {"step":"main1"}
+242 state {"objects":[{"attached_to":"","controller":0,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o5","keywords":[],"name":"Swamp","owner":0,"power":0,"printing":"","rules_text":"({T}: Add {B}.)","subtypes":["swamp"],"tapped":true,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"}],"players":[{"counters":{},"hand":4,"library":29,"life":20,"mana":{"B":1,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":3,"library":29,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}]}
+243 mana {"object":"o5","player":"P1"}
+244 tap {"object":"o5","player":"P1"}
+245 state {"objects":[{"attached_to":"","controller":0,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o1","keywords":[],"name":"Mountain","owner":0,"power":0,"printing":"","rules_text":"({T}: Add {R}.)","subtypes":["mountain"],"tapped":true,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"}],"players":[{"counters":{},"hand":4,"library":29,"life":20,"mana":{"B":1,"C":0,"G":0,"R":1,"U":0,"W":0}},{"counters":{},"hand":3,"library":29,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}]}
+246 mana {"object":"o1","player":"P1"}
+247 tap {"object":"o1","player":"P1"}
+248 state {"objects":[{"attached_to":"","controller":0,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o12","keywords":[],"name":"Mountain","owner":0,"power":0,"printing":"","rules_text":"({T}: Add {R}.)","subtypes":["mountain"],"tapped":true,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"}],"players":[{"counters":{},"hand":4,"library":29,"life":20,"mana":{"B":1,"C":0,"G":0,"R":2,"U":0,"W":0}},{"counters":{},"hand":3,"library":29,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}]}
+249 mana {"object":"o12","player":"P1"}
+250 tap {"object":"o12","player":"P1"}
+251 state {"objects":[{"attached_to":"","controller":0,"counters":{},"creature":true,"damage":0,"definition_set":"2ed","face_down":false,"id":"o25","keywords":[],"name":"Scathe Zombies","owner":0,"power":2,"printing":"","rules_text":"","subtypes":["zombie"],"tapped":false,"token":false,"toughness":2,"types":["creature"],"zone":"stack"}],"players":[{"counters":{},"hand":3,"library":29,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":3,"library":29,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}],"stack":[{"controller":0,"id":"s8","kind":"spell","name":"Scathe Zombies","source":"o25","targets":[]}]}
+252 cast {"object":"o25","player":"P1"}
+253 state {"objects":[{"attached_to":"","controller":0,"counters":{},"creature":true,"damage":0,"definition_set":"2ed","face_down":false,"id":"o26","keywords":[],"name":"Scathe Zombies","owner":0,"power":2,"printing":"","rules_text":"","subtypes":["zombie"],"tapped":false,"token":false,"toughness":2,"types":["creature"],"was":"o25","zone":"battlefield"}],"removed":["o25"],"stack":[]}
+254 enter {"object":"o26","player":"P1"}
+255 state {"step":"combat_begin"}
+256 state {"step":"declare_attackers"}
+257 state {"step":"combat_end"}
+258 state {"step":"main2"}
+259 state {"step":"end"}
+260 state {"step":"cleanup"}
+261 state {"active":1,"step":"untap","turn":10}
+262 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o2","keywords":[],"name":"Forest","owner":1,"power":0,"printing":"","rules_text":"({T}: Add {G}.)","subtypes":["forest"],"tapped":false,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"},{"attached_to":"","controller":1,"counters":{},"creature":true,"damage":0,"definition_set":"2ed","face_down":false,"id":"o4","keywords":[],"name":"Llanowar Elves","owner":1,"power":1,"printing":"","rules_text":"{T}: Add {G}.","subtypes":["elf","druid"],"tapped":false,"token":false,"toughness":1,"types":["creature"],"was":"o3","zone":"battlefield"},{"attached_to":"","controller":1,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o6","keywords":[],"name":"Forest","owner":1,"power":0,"printing":"","rules_text":"({T}: Add {G}.)","subtypes":["forest"],"tapped":false,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"},{"attached_to":"","controller":1,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o13","keywords":[],"name":"Forest","owner":1,"power":0,"printing":"","rules_text":"({T}: Add {G}.)","subtypes":["forest"],"tapped":false,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"},{"attached_to":"","controller":1,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o22","keywords":[],"name":"Forest","owner":1,"power":0,"printing":"","rules_text":"({T}: Add {G}.)","subtypes":["forest"],"tapped":false,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"}]}
+263 untap {"object":"o2","player":"P2"}
+264 untap {"object":"o4","player":"P2"}
+265 untap {"object":"o6","player":"P2"}
+266 untap {"object":"o13","player":"P2"}
+267 untap {"object":"o22","player":"P2"}
+268 state {"step":"upkeep"}
+269 state {"players":[{"counters":{},"hand":3,"library":29,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":4,"library":28,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}],"step":"draw"}
+270 draw {"count":1,"player":"P2"}
+271 state {"step":"main1"}
+272 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o27","keywords":[],"name":"Forest","owner":1,"power":0,"printing":"","rules_text":"({T}: Add {G}.)","subtypes":["forest"],"tapped":false,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"}],"players":[{"counters":{},"hand":3,"library":29,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":3,"library":28,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}]}
+273 enter {"object":"o27","player":"P2"}
+274 land {"object":"o27","player":"P2"}
+275 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o2","keywords":[],"name":"Forest","owner":1,"power":0,"printing":"","rules_text":"({T}: Add {G}.)","subtypes":["forest"],"tapped":true,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"}],"players":[{"counters":{},"hand":3,"library":29,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":3,"library":28,"life":20,"mana":{"B":0,"C":0,"G":1,"R":0,"U":0,"W":0}}]}
+276 mana {"object":"o2","player":"P2"}
+277 tap {"object":"o2","player":"P2"}
+278 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":true,"damage":0,"definition_set":"2ed","face_down":false,"id":"o4","keywords":[],"name":"Llanowar Elves","owner":1,"power":1,"printing":"","rules_text":"{T}: Add {G}.","subtypes":["elf","druid"],"tapped":true,"token":false,"toughness":1,"types":["creature"],"was":"o3","zone":"battlefield"}],"players":[{"counters":{},"hand":3,"library":29,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":3,"library":28,"life":20,"mana":{"B":0,"C":0,"G":2,"R":0,"U":0,"W":0}}]}
+279 tap {"object":"o4","player":"P2"}
+280 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o6","keywords":[],"name":"Forest","owner":1,"power":0,"printing":"","rules_text":"({T}: Add {G}.)","subtypes":["forest"],"tapped":true,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"}],"players":[{"counters":{},"hand":3,"library":29,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":3,"library":28,"life":20,"mana":{"B":0,"C":0,"G":3,"R":0,"U":0,"W":0}}]}
+281 mana {"object":"o6","player":"P2"}
+282 tap {"object":"o6","player":"P2"}
+283 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o13","keywords":[],"name":"Forest","owner":1,"power":0,"printing":"","rules_text":"({T}: Add {G}.)","subtypes":["forest"],"tapped":true,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"}],"players":[{"counters":{},"hand":3,"library":29,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":3,"library":28,"life":20,"mana":{"B":0,"C":0,"G":4,"R":0,"U":0,"W":0}}]}
+284 mana {"object":"o13","player":"P2"}
+285 tap {"object":"o13","player":"P2"}
+286 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o22","keywords":[],"name":"Forest","owner":1,"power":0,"printing":"","rules_text":"({T}: Add {G}.)","subtypes":["forest"],"tapped":true,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"}],"players":[{"counters":{},"hand":3,"library":29,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":3,"library":28,"life":20,"mana":{"B":0,"C":0,"G":5,"R":0,"U":0,"W":0}}]}
+287 mana {"object":"o22","player":"P2"}
+288 tap {"object":"o22","player":"P2"}
+289 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":true,"damage":0,"definition_set":"2ed","face_down":false,"id":"o28","keywords":[],"name":"Ironroot Treefolk","owner":1,"power":3,"printing":"","rules_text":"","subtypes":["treefolk"],"tapped":false,"token":false,"toughness":5,"types":["creature"],"zone":"stack"}],"players":[{"counters":{},"hand":3,"library":29,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":2,"library":28,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}],"stack":[{"controller":1,"id":"s9","kind":"spell","name":"Ironroot Treefolk","source":"o28","targets":[]}]}
+290 cast {"object":"o28","player":"P2"}
+291 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":true,"damage":0,"definition_set":"2ed","face_down":false,"id":"o29","keywords":[],"name":"Ironroot Treefolk","owner":1,"power":3,"printing":"","rules_text":"","subtypes":["treefolk"],"tapped":false,"token":false,"toughness":5,"types":["creature"],"was":"o28","zone":"battlefield"}],"removed":["o28"],"stack":[]}
+292 enter {"object":"o29","player":"P2"}
+293 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o27","keywords":[],"name":"Forest","owner":1,"power":0,"printing":"","rules_text":"({T}: Add {G}.)","subtypes":["forest"],"tapped":true,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"}],"players":[{"counters":{},"hand":3,"library":29,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":2,"library":28,"life":20,"mana":{"B":0,"C":0,"G":1,"R":0,"U":0,"W":0}}]}
+294 mana {"object":"o27","player":"P2"}
+295 tap {"object":"o27","player":"P2"}
+296 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":true,"damage":0,"definition_set":"2ed","face_down":false,"id":"o30","keywords":[],"name":"Llanowar Elves","owner":1,"power":1,"printing":"","rules_text":"{T}: Add {G}.","subtypes":["elf","druid"],"tapped":false,"token":false,"toughness":1,"types":["creature"],"zone":"stack"}],"players":[{"counters":{},"hand":3,"library":29,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":1,"library":28,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}],"stack":[{"controller":1,"id":"s10","kind":"spell","name":"Llanowar Elves","source":"o30","targets":[]}]}
+297 cast {"object":"o30","player":"P2"}
+298 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":true,"damage":0,"definition_set":"2ed","face_down":false,"id":"o31","keywords":[],"name":"Llanowar Elves","owner":1,"power":1,"printing":"","rules_text":"{T}: Add {G}.","subtypes":["elf","druid"],"tapped":false,"token":false,"toughness":1,"types":["creature"],"was":"o30","zone":"battlefield"}],"removed":["o30"],"stack":[]}
+299 enter {"object":"o31","player":"P2"}
+300 state {"step":"combat_begin"}
+301 state {"step":"declare_attackers"}
+302 state {"combat":{"attackers":["o24"],"blocks":[]},"objects":[{"attached_to":"","controller":1,"counters":{},"creature":true,"damage":0,"definition_set":"2ed","face_down":false,"id":"o24","keywords":[],"name":"Ironroot Treefolk","owner":1,"power":3,"printing":"","rules_text":"","subtypes":["treefolk"],"tapped":true,"token":false,"toughness":5,"types":["creature"],"was":"o23","zone":"battlefield"}]}
+303 tap {"object":"o24","player":"P2"}
+304 attack {"objects":["o24"],"player":"P2"}
+305 state {"step":"declare_blockers"}
+306 state {"players":[{"counters":{},"hand":3,"library":29,"life":17,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":1,"library":28,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}],"step":"combat_damage"}
+307 damage {"amount":3,"source":"o24","target":"P1"}
+308 state {"step":"combat_end"}
+309 state {"combat":{"attackers":[],"blocks":[]}}
+310 state {"step":"main2"}
+311 state {"step":"end"}
+312 state {"step":"cleanup"}
+313 state {"active":0,"step":"untap","turn":11}
+314 state {"objects":[{"attached_to":"","controller":0,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o1","keywords":[],"name":"Mountain","owner":0,"power":0,"printing":"","rules_text":"({T}: Add {R}.)","subtypes":["mountain"],"tapped":false,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"},{"attached_to":"","controller":0,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o5","keywords":[],"name":"Swamp","owner":0,"power":0,"printing":"","rules_text":"({T}: Add {B}.)","subtypes":["swamp"],"tapped":false,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"},{"attached_to":"","controller":0,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o12","keywords":[],"name":"Mountain","owner":0,"power":0,"printing":"","rules_text":"({T}: Add {R}.)","subtypes":["mountain"],"tapped":false,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"}]}
+315 untap {"object":"o1","player":"P1"}
+316 untap {"object":"o5","player":"P1"}
+317 untap {"object":"o12","player":"P1"}
+318 state {"step":"upkeep"}
+319 state {"players":[{"counters":{},"hand":4,"library":28,"life":17,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":1,"library":28,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}],"step":"draw"}
+320 draw {"count":1,"player":"P1"}
+321 state {"step":"main1"}
+322 state {"objects":[{"attached_to":"","controller":0,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o1","keywords":[],"name":"Mountain","owner":0,"power":0,"printing":"","rules_text":"({T}: Add {R}.)","subtypes":["mountain"],"tapped":true,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"}],"players":[{"counters":{},"hand":4,"library":28,"life":17,"mana":{"B":0,"C":0,"G":0,"R":1,"U":0,"W":0}},{"counters":{},"hand":1,"library":28,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}]}
+323 mana {"object":"o1","player":"P1"}
+324 tap {"object":"o1","player":"P1"}
+325 state {"objects":[{"attached_to":"","controller":0,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o32","keywords":[],"name":"Lightning Bolt","owner":0,"power":0,"printing":"","rules_text":"Lightning Bolt deals 3 damage to any target.","subtypes":[],"tapped":false,"token":false,"toughness":0,"types":["instant"],"zone":"stack"}],"players":[{"counters":{},"hand":3,"library":28,"life":17,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":1,"library":28,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}],"stack":[{"controller":0,"id":"s11","kind":"spell","name":"Lightning Bolt","source":"o32","targets":[{"amount":1,"object":"o29"}]}]}
+326 cast {"object":"o32","player":"P1"}
+327 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":true,"damage":3,"definition_set":"2ed","face_down":false,"id":"o29","keywords":[],"name":"Ironroot Treefolk","owner":1,"power":3,"printing":"","rules_text":"","subtypes":["treefolk"],"tapped":false,"token":false,"toughness":5,"types":["creature"],"was":"o28","zone":"battlefield"}],"removed":["o32"],"stack":[]}
+328 damage {"amount":3,"source":"","target":"o29"}
+329 state {"objects":[{"attached_to":"","controller":0,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o33","keywords":[],"name":"Lightning Bolt","order":2,"owner":0,"power":0,"printing":"","rules_text":"Lightning Bolt deals 3 damage to any target.","subtypes":[],"tapped":false,"token":false,"toughness":0,"types":["instant"],"was":"o32","zone":"graveyard"}]}
+330 state {"objects":[{"attached_to":"","controller":0,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o12","keywords":[],"name":"Mountain","owner":0,"power":0,"printing":"","rules_text":"({T}: Add {R}.)","subtypes":["mountain"],"tapped":true,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"}],"players":[{"counters":{},"hand":3,"library":28,"life":17,"mana":{"B":0,"C":0,"G":0,"R":1,"U":0,"W":0}},{"counters":{},"hand":1,"library":28,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}]}
+331 mana {"object":"o12","player":"P1"}
+332 tap {"object":"o12","player":"P1"}
+333 state {"objects":[{"attached_to":"","controller":0,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o5","keywords":[],"name":"Swamp","owner":0,"power":0,"printing":"","rules_text":"({T}: Add {B}.)","subtypes":["swamp"],"tapped":true,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"}],"players":[{"counters":{},"hand":3,"library":28,"life":17,"mana":{"B":1,"C":0,"G":0,"R":1,"U":0,"W":0}},{"counters":{},"hand":1,"library":28,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}]}
+334 mana {"object":"o5","player":"P1"}
+335 tap {"object":"o5","player":"P1"}
+336 state {"objects":[{"attached_to":"","controller":0,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o19","keywords":[],"name":"Mountain","owner":0,"power":0,"printing":"","rules_text":"({T}: Add {R}.)","subtypes":["mountain"],"tapped":true,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"}],"players":[{"counters":{},"hand":3,"library":28,"life":17,"mana":{"B":1,"C":0,"G":0,"R":2,"U":0,"W":0}},{"counters":{},"hand":1,"library":28,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}]}
+337 mana {"object":"o19","player":"P1"}
+338 tap {"object":"o19","player":"P1"}
+339 state {"objects":[{"attached_to":"","controller":0,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o34","keywords":[],"name":"Disintegrate","owner":0,"power":0,"printing":"","rules_text":"Disintegrate deals X damage to any target. If it's a creature, it can't be regenerated this turn, and if it would die this turn, exile it instead.","subtypes":[],"tapped":false,"token":false,"toughness":0,"types":["sorcery"],"zone":"stack"}],"players":[{"counters":{},"hand":2,"library":28,"life":17,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":1,"library":28,"life":20,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}],"stack":[{"controller":0,"id":"s12","kind":"spell","name":"Disintegrate","source":"o34","targets":[{"amount":1,"object":"o29"}],"x":2}]}
+340 cast {"object":"o34","player":"P1"}
+341 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":true,"damage":5,"definition_set":"2ed","face_down":false,"id":"o29","keywords":[],"name":"Ironroot Treefolk","owner":1,"power":3,"printing":"","rules_text":"","subtypes":["treefolk"],"tapped":false,"token":false,"toughness":5,"types":["creature"],"was":"o28","zone":"battlefield"}],"removed":["o34"],"stack":[]}
+342 damage {"amount":2,"source":"","target":"o29"}
+343 state {"objects":[{"attached_to":"","controller":0,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o35","keywords":[],"name":"Disintegrate","order":3,"owner":0,"power":0,"printing":"","rules_text":"Disintegrate deals X damage to any target. If it's a creature, it can't be regenerated this turn, and if it would die this turn, exile it instead.","subtypes":[],"tapped":false,"token":false,"toughness":0,"types":["sorcery"],"was":"o34","zone":"graveyard"},{"attached_to":"","controller":1,"counters":{},"creature":true,"damage":0,"definition_set":"2ed","face_down":false,"id":"o36","keywords":[],"name":"Ironroot Treefolk","owner":1,"power":3,"printing":"","rules_text":"","subtypes":["treefolk"],"tapped":false,"token":false,"toughness":5,"types":["creature"],"was":"o29","zone":"exile"}],"removed":["o29"]}
+344 leave {"object":"o29"}
+345 state {"step":"combat_begin"}
+346 state {"step":"declare_attackers"}
+347 state {"combat":{"attackers":["o26"],"blocks":[]},"objects":[{"attached_to":"","controller":0,"counters":{},"creature":true,"damage":0,"definition_set":"2ed","face_down":false,"id":"o26","keywords":[],"name":"Scathe Zombies","owner":0,"power":2,"printing":"","rules_text":"","subtypes":["zombie"],"tapped":true,"token":false,"toughness":2,"types":["creature"],"was":"o25","zone":"battlefield"}]}
+348 tap {"object":"o26","player":"P1"}
+349 attack {"objects":["o26"],"player":"P1"}
+350 state {"step":"declare_blockers"}
+351 state {"players":[{"counters":{},"hand":2,"library":28,"life":17,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":1,"library":28,"life":18,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}],"step":"combat_damage"}
+352 damage {"amount":2,"source":"o26","target":"P2"}
+353 state {"step":"combat_end"}
+354 state {"combat":{"attackers":[],"blocks":[]}}
+355 state {"step":"main2"}
+356 state {"step":"end"}
+357 state {"step":"cleanup"}
+358 state {"active":1,"step":"untap","turn":12}
+359 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o2","keywords":[],"name":"Forest","owner":1,"power":0,"printing":"","rules_text":"({T}: Add {G}.)","subtypes":["forest"],"tapped":false,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"},{"attached_to":"","controller":1,"counters":{},"creature":true,"damage":0,"definition_set":"2ed","face_down":false,"id":"o4","keywords":[],"name":"Llanowar Elves","owner":1,"power":1,"printing":"","rules_text":"{T}: Add {G}.","subtypes":["elf","druid"],"tapped":false,"token":false,"toughness":1,"types":["creature"],"was":"o3","zone":"battlefield"},{"attached_to":"","controller":1,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o6","keywords":[],"name":"Forest","owner":1,"power":0,"printing":"","rules_text":"({T}: Add {G}.)","subtypes":["forest"],"tapped":false,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"},{"attached_to":"","controller":1,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o13","keywords":[],"name":"Forest","owner":1,"power":0,"printing":"","rules_text":"({T}: Add {G}.)","subtypes":["forest"],"tapped":false,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"},{"attached_to":"","controller":1,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o22","keywords":[],"name":"Forest","owner":1,"power":0,"printing":"","rules_text":"({T}: Add {G}.)","subtypes":["forest"],"tapped":false,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"},{"attached_to":"","controller":1,"counters":{},"creature":true,"damage":0,"definition_set":"2ed","face_down":false,"id":"o24","keywords":[],"name":"Ironroot Treefolk","owner":1,"power":3,"printing":"","rules_text":"","subtypes":["treefolk"],"tapped":false,"token":false,"toughness":5,"types":["creature"],"was":"o23","zone":"battlefield"},{"attached_to":"","controller":1,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o27","keywords":[],"name":"Forest","owner":1,"power":0,"printing":"","rules_text":"({T}: Add {G}.)","subtypes":["forest"],"tapped":false,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"}]}
+360 untap {"object":"o2","player":"P2"}
+361 untap {"object":"o4","player":"P2"}
+362 untap {"object":"o6","player":"P2"}
+363 untap {"object":"o13","player":"P2"}
+364 untap {"object":"o22","player":"P2"}
+365 untap {"object":"o24","player":"P2"}
+366 untap {"object":"o27","player":"P2"}
+367 state {"step":"upkeep"}
+368 state {"players":[{"counters":{},"hand":2,"library":28,"life":17,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":2,"library":27,"life":18,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}],"step":"draw"}
+369 draw {"count":1,"player":"P2"}
+370 state {"step":"main1"}
+371 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o37","keywords":[],"name":"Forest","owner":1,"power":0,"printing":"","rules_text":"({T}: Add {G}.)","subtypes":["forest"],"tapped":false,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"}],"players":[{"counters":{},"hand":2,"library":28,"life":17,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":1,"library":27,"life":18,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}]}
+372 enter {"object":"o37","player":"P2"}
+373 land {"object":"o37","player":"P2"}
+374 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o2","keywords":[],"name":"Forest","owner":1,"power":0,"printing":"","rules_text":"({T}: Add {G}.)","subtypes":["forest"],"tapped":true,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"}],"players":[{"counters":{},"hand":2,"library":28,"life":17,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":1,"library":27,"life":18,"mana":{"B":0,"C":0,"G":1,"R":0,"U":0,"W":0}}]}
+375 mana {"object":"o2","player":"P2"}
+376 tap {"object":"o2","player":"P2"}
+377 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":true,"damage":0,"definition_set":"2ed","face_down":false,"id":"o4","keywords":[],"name":"Llanowar Elves","owner":1,"power":1,"printing":"","rules_text":"{T}: Add {G}.","subtypes":["elf","druid"],"tapped":true,"token":false,"toughness":1,"types":["creature"],"was":"o3","zone":"battlefield"}],"players":[{"counters":{},"hand":2,"library":28,"life":17,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":1,"library":27,"life":18,"mana":{"B":0,"C":0,"G":2,"R":0,"U":0,"W":0}}]}
+378 tap {"object":"o4","player":"P2"}
+379 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o38","keywords":[],"name":"Regrowth","owner":1,"power":0,"printing":"","rules_text":"Return target card from your graveyard to your hand.","subtypes":[],"tapped":false,"token":false,"toughness":0,"types":["sorcery"],"zone":"stack"}],"players":[{"counters":{},"hand":2,"library":28,"life":17,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":0,"library":27,"life":18,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}],"stack":[{"controller":1,"id":"s13","kind":"spell","name":"Regrowth","source":"o38","targets":[{"amount":1,"object":"o11"}]}]}
+380 cast {"object":"o38","player":"P2"}
+381 state {"players":[{"counters":{},"hand":2,"library":28,"life":17,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":1,"library":27,"life":18,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}],"removed":["o11","o38"],"stack":[]}
+382 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o39","keywords":[],"name":"Regrowth","order":2,"owner":1,"power":0,"printing":"","rules_text":"Return target card from your graveyard to your hand.","subtypes":[],"tapped":false,"token":false,"toughness":0,"types":["sorcery"],"was":"o38","zone":"graveyard"}]}
+383 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o6","keywords":[],"name":"Forest","owner":1,"power":0,"printing":"","rules_text":"({T}: Add {G}.)","subtypes":["forest"],"tapped":true,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"}],"players":[{"counters":{},"hand":2,"library":28,"life":17,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":1,"library":27,"life":18,"mana":{"B":0,"C":0,"G":1,"R":0,"U":0,"W":0}}]}
+384 mana {"object":"o6","player":"P2"}
+385 tap {"object":"o6","player":"P2"}
+386 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o13","keywords":[],"name":"Forest","owner":1,"power":0,"printing":"","rules_text":"({T}: Add {G}.)","subtypes":["forest"],"tapped":true,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"}],"players":[{"counters":{},"hand":2,"library":28,"life":17,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":1,"library":27,"life":18,"mana":{"B":0,"C":0,"G":2,"R":0,"U":0,"W":0}}]}
+387 mana {"object":"o13","player":"P2"}
+388 tap {"object":"o13","player":"P2"}
+389 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":true,"damage":0,"definition_set":"2ed","face_down":false,"id":"o40","keywords":[],"name":"Grizzly Bears","owner":1,"power":2,"printing":"","rules_text":"","subtypes":["bear"],"tapped":false,"token":false,"toughness":2,"types":["creature"],"zone":"stack"}],"players":[{"counters":{},"hand":2,"library":28,"life":17,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":0,"library":27,"life":18,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}],"stack":[{"controller":1,"id":"s14","kind":"spell","name":"Grizzly Bears","source":"o40","targets":[]}]}
+390 cast {"object":"o40","player":"P2"}
+391 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":true,"damage":0,"definition_set":"2ed","face_down":false,"id":"o41","keywords":[],"name":"Grizzly Bears","owner":1,"power":2,"printing":"","rules_text":"","subtypes":["bear"],"tapped":false,"token":false,"toughness":2,"types":["creature"],"was":"o40","zone":"battlefield"}],"removed":["o40"],"stack":[]}
+392 enter {"object":"o41","player":"P2"}
+393 state {"step":"combat_begin"}
+394 state {"step":"declare_attackers"}
+395 state {"combat":{"attackers":["o24","o31"],"blocks":[]},"objects":[{"attached_to":"","controller":1,"counters":{},"creature":true,"damage":0,"definition_set":"2ed","face_down":false,"id":"o24","keywords":[],"name":"Ironroot Treefolk","owner":1,"power":3,"printing":"","rules_text":"","subtypes":["treefolk"],"tapped":true,"token":false,"toughness":5,"types":["creature"],"was":"o23","zone":"battlefield"},{"attached_to":"","controller":1,"counters":{},"creature":true,"damage":0,"definition_set":"2ed","face_down":false,"id":"o31","keywords":[],"name":"Llanowar Elves","owner":1,"power":1,"printing":"","rules_text":"{T}: Add {G}.","subtypes":["elf","druid"],"tapped":true,"token":false,"toughness":1,"types":["creature"],"was":"o30","zone":"battlefield"}]}
+396 tap {"object":"o24","player":"P2"}
+397 tap {"object":"o31","player":"P2"}
+398 attack {"objects":["o24","o31"],"player":"P2"}
+399 state {"step":"declare_blockers"}
+400 state {"players":[{"counters":{},"hand":2,"library":28,"life":14,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":0,"library":27,"life":18,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}],"step":"combat_damage"}
+401 damage {"amount":3,"source":"o24","target":"P1"}
+402 state {"players":[{"counters":{},"hand":2,"library":28,"life":13,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":0,"library":27,"life":18,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}]}
+403 damage {"amount":1,"source":"o31","target":"P1"}
+404 state {"step":"combat_end"}
+405 state {"combat":{"attackers":[],"blocks":[]}}
+406 state {"step":"main2"}
+407 state {"step":"end"}
+408 state {"step":"cleanup"}
+409 state {"active":0,"step":"untap","turn":13}
+410 state {"objects":[{"attached_to":"","controller":0,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o1","keywords":[],"name":"Mountain","owner":0,"power":0,"printing":"","rules_text":"({T}: Add {R}.)","subtypes":["mountain"],"tapped":false,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"},{"attached_to":"","controller":0,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o5","keywords":[],"name":"Swamp","owner":0,"power":0,"printing":"","rules_text":"({T}: Add {B}.)","subtypes":["swamp"],"tapped":false,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"},{"attached_to":"","controller":0,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o12","keywords":[],"name":"Mountain","owner":0,"power":0,"printing":"","rules_text":"({T}: Add {R}.)","subtypes":["mountain"],"tapped":false,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"},{"attached_to":"","controller":0,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o19","keywords":[],"name":"Mountain","owner":0,"power":0,"printing":"","rules_text":"({T}: Add {R}.)","subtypes":["mountain"],"tapped":false,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"},{"attached_to":"","controller":0,"counters":{},"creature":true,"damage":0,"definition_set":"2ed","face_down":false,"id":"o26","keywords":[],"name":"Scathe Zombies","owner":0,"power":2,"printing":"","rules_text":"","subtypes":["zombie"],"tapped":false,"token":false,"toughness":2,"types":["creature"],"was":"o25","zone":"battlefield"}]}
+411 untap {"object":"o1","player":"P1"}
+412 untap {"object":"o5","player":"P1"}
+413 untap {"object":"o12","player":"P1"}
+414 untap {"object":"o19","player":"P1"}
+415 untap {"object":"o26","player":"P1"}
+416 state {"step":"upkeep"}
+417 state {"players":[{"counters":{},"hand":3,"library":27,"life":13,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":0,"library":27,"life":18,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}],"step":"draw"}
+418 draw {"count":1,"player":"P1"}
+419 state {"step":"main1"}
+420 state {"objects":[{"attached_to":"","controller":0,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o42","keywords":[],"name":"Swamp","owner":0,"power":0,"printing":"","rules_text":"({T}: Add {B}.)","subtypes":["swamp"],"tapped":false,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"}],"players":[{"counters":{},"hand":2,"library":27,"life":13,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":0,"library":27,"life":18,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}]}
+421 enter {"object":"o42","player":"P1"}
+422 land {"object":"o42","player":"P1"}
+423 state {"objects":[{"attached_to":"","controller":0,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o5","keywords":[],"name":"Swamp","owner":0,"power":0,"printing":"","rules_text":"({T}: Add {B}.)","subtypes":["swamp"],"tapped":true,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"}],"players":[{"counters":{},"hand":2,"library":27,"life":13,"mana":{"B":1,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":0,"library":27,"life":18,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}]}
+424 mana {"object":"o5","player":"P1"}
+425 tap {"object":"o5","player":"P1"}
+426 state {"objects":[{"attached_to":"","controller":0,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o42","keywords":[],"name":"Swamp","owner":0,"power":0,"printing":"","rules_text":"({T}: Add {B}.)","subtypes":["swamp"],"tapped":true,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"}],"players":[{"counters":{},"hand":2,"library":27,"life":13,"mana":{"B":2,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":0,"library":27,"life":18,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}]}
+427 mana {"object":"o42","player":"P1"}
+428 tap {"object":"o42","player":"P1"}
+429 state {"objects":[{"attached_to":"","controller":0,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o1","keywords":[],"name":"Mountain","owner":0,"power":0,"printing":"","rules_text":"({T}: Add {R}.)","subtypes":["mountain"],"tapped":true,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"}],"players":[{"counters":{},"hand":2,"library":27,"life":13,"mana":{"B":2,"C":0,"G":0,"R":1,"U":0,"W":0}},{"counters":{},"hand":0,"library":27,"life":18,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}]}
+430 mana {"object":"o1","player":"P1"}
+431 tap {"object":"o1","player":"P1"}
+432 state {"objects":[{"attached_to":"","controller":0,"counters":{},"creature":true,"damage":0,"definition_set":"2ed","face_down":false,"id":"o43","keywords":["flying"],"name":"Hypnotic Specter","owner":0,"power":2,"printing":"","rules_text":"Flying\nWhenever this creature deals damage to an opponent, that player discards a card at random.","subtypes":["specter"],"tapped":false,"token":false,"toughness":2,"types":["creature"],"zone":"stack"}],"players":[{"counters":{},"hand":1,"library":27,"life":13,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":0,"library":27,"life":18,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}],"stack":[{"controller":0,"id":"s15","kind":"spell","name":"Hypnotic Specter","source":"o43","targets":[]}]}
+433 cast {"object":"o43","player":"P1"}
+434 state {"objects":[{"attached_to":"","controller":0,"counters":{},"creature":true,"damage":0,"definition_set":"2ed","face_down":false,"id":"o44","keywords":["flying"],"name":"Hypnotic Specter","owner":0,"power":2,"printing":"","rules_text":"Flying\nWhenever this creature deals damage to an opponent, that player discards a card at random.","subtypes":["specter"],"tapped":false,"token":false,"toughness":2,"types":["creature"],"was":"o43","zone":"battlefield"}],"removed":["o43"],"stack":[]}
+435 enter {"object":"o44","player":"P1"}
+436 state {"step":"combat_begin"}
+437 state {"step":"declare_attackers"}
+438 state {"combat":{"attackers":["o26"],"blocks":[]},"objects":[{"attached_to":"","controller":0,"counters":{},"creature":true,"damage":0,"definition_set":"2ed","face_down":false,"id":"o26","keywords":[],"name":"Scathe Zombies","owner":0,"power":2,"printing":"","rules_text":"","subtypes":["zombie"],"tapped":true,"token":false,"toughness":2,"types":["creature"],"was":"o25","zone":"battlefield"}]}
+439 tap {"object":"o26","player":"P1"}
+440 attack {"objects":["o26"],"player":"P1"}
+441 state {"step":"declare_blockers"}
+442 state {"combat":{"attackers":["o26"],"blocks":[["o41","o26"]]}}
+443 block {"attacker":"o26","blocker":"o41","player":"P2"}
+444 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":true,"damage":2,"definition_set":"2ed","face_down":false,"id":"o41","keywords":[],"name":"Grizzly Bears","owner":1,"power":2,"printing":"","rules_text":"","subtypes":["bear"],"tapped":false,"token":false,"toughness":2,"types":["creature"],"was":"o40","zone":"battlefield"}],"step":"combat_damage"}
+445 damage {"amount":2,"source":"o26","target":"o41"}
+446 state {"objects":[{"attached_to":"","controller":0,"counters":{},"creature":true,"damage":2,"definition_set":"2ed","face_down":false,"id":"o26","keywords":[],"name":"Scathe Zombies","owner":0,"power":2,"printing":"","rules_text":"","subtypes":["zombie"],"tapped":true,"token":false,"toughness":2,"types":["creature"],"was":"o25","zone":"battlefield"}]}
+447 damage {"amount":2,"source":"o41","target":"o26"}
+448 state {"combat":{"attackers":[],"blocks":[]},"objects":[{"attached_to":"","controller":0,"counters":{},"creature":true,"damage":0,"definition_set":"2ed","face_down":false,"id":"o45","keywords":[],"name":"Scathe Zombies","order":4,"owner":0,"power":2,"printing":"","rules_text":"","subtypes":["zombie"],"tapped":false,"token":false,"toughness":2,"types":["creature"],"was":"o26","zone":"graveyard"}],"removed":["o26"]}
+449 leave {"object":"o26"}
+450 die {"object":"o26","player":"P1"}
+451 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":true,"damage":0,"definition_set":"2ed","face_down":false,"id":"o46","keywords":[],"name":"Grizzly Bears","order":3,"owner":1,"power":2,"printing":"","rules_text":"","subtypes":["bear"],"tapped":false,"token":false,"toughness":2,"types":["creature"],"was":"o41","zone":"graveyard"}],"removed":["o41"]}
+452 leave {"object":"o41"}
+453 die {"object":"o41","player":"P2"}
+454 state {"step":"combat_end"}
+455 state {"step":"main2"}
+456 state {"step":"end"}
+457 state {"step":"cleanup"}
+458 state {"active":1,"step":"untap","turn":14}
+459 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o2","keywords":[],"name":"Forest","owner":1,"power":0,"printing":"","rules_text":"({T}: Add {G}.)","subtypes":["forest"],"tapped":false,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"},{"attached_to":"","controller":1,"counters":{},"creature":true,"damage":0,"definition_set":"2ed","face_down":false,"id":"o4","keywords":[],"name":"Llanowar Elves","owner":1,"power":1,"printing":"","rules_text":"{T}: Add {G}.","subtypes":["elf","druid"],"tapped":false,"token":false,"toughness":1,"types":["creature"],"was":"o3","zone":"battlefield"},{"attached_to":"","controller":1,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o6","keywords":[],"name":"Forest","owner":1,"power":0,"printing":"","rules_text":"({T}: Add {G}.)","subtypes":["forest"],"tapped":false,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"},{"attached_to":"","controller":1,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o13","keywords":[],"name":"Forest","owner":1,"power":0,"printing":"","rules_text":"({T}: Add {G}.)","subtypes":["forest"],"tapped":false,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"},{"attached_to":"","controller":1,"counters":{},"creature":true,"damage":0,"definition_set":"2ed","face_down":false,"id":"o24","keywords":[],"name":"Ironroot Treefolk","owner":1,"power":3,"printing":"","rules_text":"","subtypes":["treefolk"],"tapped":false,"token":false,"toughness":5,"types":["creature"],"was":"o23","zone":"battlefield"},{"attached_to":"","controller":1,"counters":{},"creature":true,"damage":0,"definition_set":"2ed","face_down":false,"id":"o31","keywords":[],"name":"Llanowar Elves","owner":1,"power":1,"printing":"","rules_text":"{T}: Add {G}.","subtypes":["elf","druid"],"tapped":false,"token":false,"toughness":1,"types":["creature"],"was":"o30","zone":"battlefield"}]}
+460 untap {"object":"o2","player":"P2"}
+461 untap {"object":"o4","player":"P2"}
+462 untap {"object":"o6","player":"P2"}
+463 untap {"object":"o13","player":"P2"}
+464 untap {"object":"o24","player":"P2"}
+465 untap {"object":"o31","player":"P2"}
+466 state {"step":"upkeep"}
+467 state {"players":[{"counters":{},"hand":1,"library":27,"life":13,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":1,"library":26,"life":18,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}],"step":"draw"}
+468 draw {"count":1,"player":"P2"}
+469 state {"step":"main1"}
+470 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o2","keywords":[],"name":"Forest","owner":1,"power":0,"printing":"","rules_text":"({T}: Add {G}.)","subtypes":["forest"],"tapped":true,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"}],"players":[{"counters":{},"hand":1,"library":27,"life":13,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":1,"library":26,"life":18,"mana":{"B":0,"C":0,"G":1,"R":0,"U":0,"W":0}}]}
+471 mana {"object":"o2","player":"P2"}
+472 tap {"object":"o2","player":"P2"}
+473 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":true,"damage":0,"definition_set":"2ed","face_down":false,"id":"o4","keywords":[],"name":"Llanowar Elves","owner":1,"power":1,"printing":"","rules_text":"{T}: Add {G}.","subtypes":["elf","druid"],"tapped":true,"token":false,"toughness":1,"types":["creature"],"was":"o3","zone":"battlefield"}],"players":[{"counters":{},"hand":1,"library":27,"life":13,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":1,"library":26,"life":18,"mana":{"B":0,"C":0,"G":2,"R":0,"U":0,"W":0}}]}
+474 tap {"object":"o4","player":"P2"}
+475 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o6","keywords":[],"name":"Forest","owner":1,"power":0,"printing":"","rules_text":"({T}: Add {G}.)","subtypes":["forest"],"tapped":true,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"}],"players":[{"counters":{},"hand":1,"library":27,"life":13,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":1,"library":26,"life":18,"mana":{"B":0,"C":0,"G":3,"R":0,"U":0,"W":0}}]}
+476 mana {"object":"o6","player":"P2"}
+477 tap {"object":"o6","player":"P2"}
+478 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o13","keywords":[],"name":"Forest","owner":1,"power":0,"printing":"","rules_text":"({T}: Add {G}.)","subtypes":["forest"],"tapped":true,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"}],"players":[{"counters":{},"hand":1,"library":27,"life":13,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":1,"library":26,"life":18,"mana":{"B":0,"C":0,"G":4,"R":0,"U":0,"W":0}}]}
+479 mana {"object":"o13","player":"P2"}
+480 tap {"object":"o13","player":"P2"}
+481 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o22","keywords":[],"name":"Forest","owner":1,"power":0,"printing":"","rules_text":"({T}: Add {G}.)","subtypes":["forest"],"tapped":true,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"}],"players":[{"counters":{},"hand":1,"library":27,"life":13,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":1,"library":26,"life":18,"mana":{"B":0,"C":0,"G":5,"R":0,"U":0,"W":0}}]}
+482 mana {"object":"o22","player":"P2"}
+483 tap {"object":"o22","player":"P2"}
+484 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o27","keywords":[],"name":"Forest","owner":1,"power":0,"printing":"","rules_text":"({T}: Add {G}.)","subtypes":["forest"],"tapped":true,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"}],"players":[{"counters":{},"hand":1,"library":27,"life":13,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":1,"library":26,"life":18,"mana":{"B":0,"C":0,"G":6,"R":0,"U":0,"W":0}}]}
+485 mana {"object":"o27","player":"P2"}
+486 tap {"object":"o27","player":"P2"}
+487 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":true,"damage":0,"definition_set":"2ed","face_down":false,"id":"o31","keywords":[],"name":"Llanowar Elves","owner":1,"power":1,"printing":"","rules_text":"{T}: Add {G}.","subtypes":["elf","druid"],"tapped":true,"token":false,"toughness":1,"types":["creature"],"was":"o30","zone":"battlefield"}],"players":[{"counters":{},"hand":1,"library":27,"life":13,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":1,"library":26,"life":18,"mana":{"B":0,"C":0,"G":7,"R":0,"U":0,"W":0}}]}
+488 tap {"object":"o31","player":"P2"}
+489 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o37","keywords":[],"name":"Forest","owner":1,"power":0,"printing":"","rules_text":"({T}: Add {G}.)","subtypes":["forest"],"tapped":true,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"}],"players":[{"counters":{},"hand":1,"library":27,"life":13,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":1,"library":26,"life":18,"mana":{"B":0,"C":0,"G":8,"R":0,"U":0,"W":0}}]}
+490 mana {"object":"o37","player":"P2"}
+491 tap {"object":"o37","player":"P2"}
+492 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o47","keywords":[],"name":"Stream of Life","owner":1,"power":0,"printing":"","rules_text":"Target player gains X life.","subtypes":[],"tapped":false,"token":false,"toughness":0,"types":["sorcery"],"zone":"stack"}],"players":[{"counters":{},"hand":1,"library":27,"life":13,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":0,"library":26,"life":18,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}],"stack":[{"controller":1,"id":"s16","kind":"spell","name":"Stream of Life","source":"o47","targets":[{"amount":1,"player":"P2"}],"x":7}]}
+493 cast {"object":"o47","player":"P2"}
+494 state {"players":[{"counters":{},"hand":1,"library":27,"life":13,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":0,"library":26,"life":25,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}],"removed":["o47"],"stack":[]}
+495 life {"cause":"gain","change":7,"player":"P2"}
+496 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o48","keywords":[],"name":"Stream of Life","order":4,"owner":1,"power":0,"printing":"","rules_text":"Target player gains X life.","subtypes":[],"tapped":false,"token":false,"toughness":0,"types":["sorcery"],"was":"o47","zone":"graveyard"}]}
+497 state {"step":"combat_begin"}
+498 state {"step":"declare_attackers"}
+499 state {"combat":{"attackers":["o24"],"blocks":[]},"objects":[{"attached_to":"","controller":1,"counters":{},"creature":true,"damage":0,"definition_set":"2ed","face_down":false,"id":"o24","keywords":[],"name":"Ironroot Treefolk","owner":1,"power":3,"printing":"","rules_text":"","subtypes":["treefolk"],"tapped":true,"token":false,"toughness":5,"types":["creature"],"was":"o23","zone":"battlefield"}]}
+500 tap {"object":"o24","player":"P2"}
+501 attack {"objects":["o24"],"player":"P2"}
+502 state {"step":"declare_blockers"}
+503 state {"players":[{"counters":{},"hand":1,"library":27,"life":10,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":0,"library":26,"life":25,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}],"step":"combat_damage"}
+504 damage {"amount":3,"source":"o24","target":"P1"}
+505 state {"step":"combat_end"}
+506 state {"combat":{"attackers":[],"blocks":[]}}
+507 state {"step":"main2"}
+508 state {"step":"end"}
+509 state {"step":"cleanup"}
+510 state {"active":0,"step":"untap","turn":15}
+511 state {"objects":[{"attached_to":"","controller":0,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o1","keywords":[],"name":"Mountain","owner":0,"power":0,"printing":"","rules_text":"({T}: Add {R}.)","subtypes":["mountain"],"tapped":false,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"},{"attached_to":"","controller":0,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o5","keywords":[],"name":"Swamp","owner":0,"power":0,"printing":"","rules_text":"({T}: Add {B}.)","subtypes":["swamp"],"tapped":false,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"},{"attached_to":"","controller":0,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o42","keywords":[],"name":"Swamp","owner":0,"power":0,"printing":"","rules_text":"({T}: Add {B}.)","subtypes":["swamp"],"tapped":false,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"}]}
+512 untap {"object":"o1","player":"P1"}
+513 untap {"object":"o5","player":"P1"}
+514 untap {"object":"o42","player":"P1"}
+515 state {"step":"upkeep"}
+516 state {"players":[{"counters":{},"hand":2,"library":26,"life":10,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":0,"library":26,"life":25,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}],"step":"draw"}
+517 draw {"count":1,"player":"P1"}
+518 state {"step":"main1"}
+519 state {"objects":[{"attached_to":"","controller":0,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o5","keywords":[],"name":"Swamp","owner":0,"power":0,"printing":"","rules_text":"({T}: Add {B}.)","subtypes":["swamp"],"tapped":true,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"}],"players":[{"counters":{},"hand":2,"library":26,"life":10,"mana":{"B":1,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":0,"library":26,"life":25,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}]}
+520 mana {"object":"o5","player":"P1"}
+521 tap {"object":"o5","player":"P1"}
+522 state {"objects":[{"attached_to":"","controller":0,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o42","keywords":[],"name":"Swamp","owner":0,"power":0,"printing":"","rules_text":"({T}: Add {B}.)","subtypes":["swamp"],"tapped":true,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"}],"players":[{"counters":{},"hand":2,"library":26,"life":10,"mana":{"B":2,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":0,"library":26,"life":25,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}]}
+523 mana {"object":"o42","player":"P1"}
+524 tap {"object":"o42","player":"P1"}
+525 state {"objects":[{"attached_to":"","controller":0,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o1","keywords":[],"name":"Mountain","owner":0,"power":0,"printing":"","rules_text":"({T}: Add {R}.)","subtypes":["mountain"],"tapped":true,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"}],"players":[{"counters":{},"hand":2,"library":26,"life":10,"mana":{"B":2,"C":0,"G":0,"R":1,"U":0,"W":0}},{"counters":{},"hand":0,"library":26,"life":25,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}]}
+526 mana {"object":"o1","player":"P1"}
+527 tap {"object":"o1","player":"P1"}
+528 state {"objects":[{"attached_to":"","controller":0,"counters":{},"creature":true,"damage":0,"definition_set":"2ed","face_down":false,"id":"o49","keywords":["flying"],"name":"Hypnotic Specter","owner":0,"power":2,"printing":"","rules_text":"Flying\nWhenever this creature deals damage to an opponent, that player discards a card at random.","subtypes":["specter"],"tapped":false,"token":false,"toughness":2,"types":["creature"],"zone":"stack"}],"players":[{"counters":{},"hand":1,"library":26,"life":10,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":0,"library":26,"life":25,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}],"stack":[{"controller":0,"id":"s17","kind":"spell","name":"Hypnotic Specter","source":"o49","targets":[]}]}
+529 cast {"object":"o49","player":"P1"}
+530 state {"objects":[{"attached_to":"","controller":0,"counters":{},"creature":true,"damage":0,"definition_set":"2ed","face_down":false,"id":"o50","keywords":["flying"],"name":"Hypnotic Specter","owner":0,"power":2,"printing":"","rules_text":"Flying\nWhenever this creature deals damage to an opponent, that player discards a card at random.","subtypes":["specter"],"tapped":false,"token":false,"toughness":2,"types":["creature"],"was":"o49","zone":"battlefield"}],"removed":["o49"],"stack":[]}
+531 enter {"object":"o50","player":"P1"}
+532 state {"step":"combat_begin"}
+533 state {"step":"declare_attackers"}
+534 state {"combat":{"attackers":["o44"],"blocks":[]},"objects":[{"attached_to":"","controller":0,"counters":{},"creature":true,"damage":0,"definition_set":"2ed","face_down":false,"id":"o44","keywords":["flying"],"name":"Hypnotic Specter","owner":0,"power":2,"printing":"","rules_text":"Flying\nWhenever this creature deals damage to an opponent, that player discards a card at random.","subtypes":["specter"],"tapped":true,"token":false,"toughness":2,"types":["creature"],"was":"o43","zone":"battlefield"}]}
+535 tap {"object":"o44","player":"P1"}
+536 attack {"objects":["o44"],"player":"P1"}
+537 state {"step":"declare_blockers"}
+538 state {"players":[{"counters":{},"hand":1,"library":26,"life":10,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":0,"library":26,"life":23,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}],"step":"combat_damage"}
+539 damage {"amount":2,"source":"o44","target":"P2"}
+540 state {"stack":[{"controller":0,"id":"s18","kind":"trigger","name":"Hypnotic Specter","source":"o44","targets":[]}]}
+541 state {"stack":[]}
+542 state {"step":"combat_end"}
+543 state {"combat":{"attackers":[],"blocks":[]}}
+544 state {"step":"main2"}
+545 state {"step":"end"}
+546 state {"step":"cleanup"}
+547 state {"active":1,"step":"untap","turn":16}
+548 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o2","keywords":[],"name":"Forest","owner":1,"power":0,"printing":"","rules_text":"({T}: Add {G}.)","subtypes":["forest"],"tapped":false,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"},{"attached_to":"","controller":1,"counters":{},"creature":true,"damage":0,"definition_set":"2ed","face_down":false,"id":"o4","keywords":[],"name":"Llanowar Elves","owner":1,"power":1,"printing":"","rules_text":"{T}: Add {G}.","subtypes":["elf","druid"],"tapped":false,"token":false,"toughness":1,"types":["creature"],"was":"o3","zone":"battlefield"},{"attached_to":"","controller":1,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o6","keywords":[],"name":"Forest","owner":1,"power":0,"printing":"","rules_text":"({T}: Add {G}.)","subtypes":["forest"],"tapped":false,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"},{"attached_to":"","controller":1,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o13","keywords":[],"name":"Forest","owner":1,"power":0,"printing":"","rules_text":"({T}: Add {G}.)","subtypes":["forest"],"tapped":false,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"},{"attached_to":"","controller":1,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o22","keywords":[],"name":"Forest","owner":1,"power":0,"printing":"","rules_text":"({T}: Add {G}.)","subtypes":["forest"],"tapped":false,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"},{"attached_to":"","controller":1,"counters":{},"creature":true,"damage":0,"definition_set":"2ed","face_down":false,"id":"o24","keywords":[],"name":"Ironroot Treefolk","owner":1,"power":3,"printing":"","rules_text":"","subtypes":["treefolk"],"tapped":false,"token":false,"toughness":5,"types":["creature"],"was":"o23","zone":"battlefield"},{"attached_to":"","controller":1,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o27","keywords":[],"name":"Forest","owner":1,"power":0,"printing":"","rules_text":"({T}: Add {G}.)","subtypes":["forest"],"tapped":false,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"},{"attached_to":"","controller":1,"counters":{},"creature":true,"damage":0,"definition_set":"2ed","face_down":false,"id":"o31","keywords":[],"name":"Llanowar Elves","owner":1,"power":1,"printing":"","rules_text":"{T}: Add {G}.","subtypes":["elf","druid"],"tapped":false,"token":false,"toughness":1,"types":["creature"],"was":"o30","zone":"battlefield"},{"attached_to":"","controller":1,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o37","keywords":[],"name":"Forest","owner":1,"power":0,"printing":"","rules_text":"({T}: Add {G}.)","subtypes":["forest"],"tapped":false,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"}]}
+549 untap {"object":"o2","player":"P2"}
+550 untap {"object":"o4","player":"P2"}
+551 untap {"object":"o6","player":"P2"}
+552 untap {"object":"o13","player":"P2"}
+553 untap {"object":"o22","player":"P2"}
+554 untap {"object":"o24","player":"P2"}
+555 untap {"object":"o27","player":"P2"}
+556 untap {"object":"o31","player":"P2"}
+557 untap {"object":"o37","player":"P2"}
+558 state {"step":"upkeep"}
+559 state {"players":[{"counters":{},"hand":1,"library":26,"life":10,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":1,"library":25,"life":23,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}],"step":"draw"}
+560 draw {"count":1,"player":"P2"}
+561 state {"step":"main1"}
+562 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o51","keywords":[],"name":"Forest","owner":1,"power":0,"printing":"","rules_text":"({T}: Add {G}.)","subtypes":["forest"],"tapped":false,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"}],"players":[{"counters":{},"hand":1,"library":26,"life":10,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":0,"library":25,"life":23,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}]}
+563 enter {"object":"o51","player":"P2"}
+564 land {"object":"o51","player":"P2"}
+565 state {"step":"combat_begin"}
+566 state {"step":"declare_attackers"}
+567 state {"combat":{"attackers":["o24"],"blocks":[]},"objects":[{"attached_to":"","controller":1,"counters":{},"creature":true,"damage":0,"definition_set":"2ed","face_down":false,"id":"o24","keywords":[],"name":"Ironroot Treefolk","owner":1,"power":3,"printing":"","rules_text":"","subtypes":["treefolk"],"tapped":true,"token":false,"toughness":5,"types":["creature"],"was":"o23","zone":"battlefield"}]}
+568 tap {"object":"o24","player":"P2"}
+569 attack {"objects":["o24"],"player":"P2"}
+570 state {"step":"declare_blockers"}
+571 state {"players":[{"counters":{},"hand":1,"library":26,"life":7,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":0,"library":25,"life":23,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}],"step":"combat_damage"}
+572 damage {"amount":3,"source":"o24","target":"P1"}
+573 state {"step":"combat_end"}
+574 state {"combat":{"attackers":[],"blocks":[]}}
+575 state {"step":"main2"}
+576 state {"step":"end"}
+577 state {"step":"cleanup"}
+578 state {"active":0,"step":"untap","turn":17}
+579 state {"objects":[{"attached_to":"","controller":0,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o1","keywords":[],"name":"Mountain","owner":0,"power":0,"printing":"","rules_text":"({T}: Add {R}.)","subtypes":["mountain"],"tapped":false,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"},{"attached_to":"","controller":0,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o5","keywords":[],"name":"Swamp","owner":0,"power":0,"printing":"","rules_text":"({T}: Add {B}.)","subtypes":["swamp"],"tapped":false,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"},{"attached_to":"","controller":0,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o42","keywords":[],"name":"Swamp","owner":0,"power":0,"printing":"","rules_text":"({T}: Add {B}.)","subtypes":["swamp"],"tapped":false,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"},{"attached_to":"","controller":0,"counters":{},"creature":true,"damage":0,"definition_set":"2ed","face_down":false,"id":"o44","keywords":["flying"],"name":"Hypnotic Specter","owner":0,"power":2,"printing":"","rules_text":"Flying\nWhenever this creature deals damage to an opponent, that player discards a card at random.","subtypes":["specter"],"tapped":false,"token":false,"toughness":2,"types":["creature"],"was":"o43","zone":"battlefield"}]}
+580 untap {"object":"o1","player":"P1"}
+581 untap {"object":"o5","player":"P1"}
+582 untap {"object":"o42","player":"P1"}
+583 untap {"object":"o44","player":"P1"}
+584 state {"step":"upkeep"}
+585 state {"players":[{"counters":{},"hand":2,"library":25,"life":7,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":0,"library":25,"life":23,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}],"step":"draw"}
+586 draw {"count":1,"player":"P1"}
+587 state {"step":"main1"}
+588 state {"objects":[{"attached_to":"","controller":0,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o52","keywords":[],"name":"Swamp","owner":0,"power":0,"printing":"","rules_text":"({T}: Add {B}.)","subtypes":["swamp"],"tapped":false,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"}],"players":[{"counters":{},"hand":1,"library":25,"life":7,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":0,"library":25,"life":23,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}]}
+589 enter {"object":"o52","player":"P1"}
+590 land {"object":"o52","player":"P1"}
+591 state {"objects":[{"attached_to":"","controller":0,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o5","keywords":[],"name":"Swamp","owner":0,"power":0,"printing":"","rules_text":"({T}: Add {B}.)","subtypes":["swamp"],"tapped":true,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"}],"players":[{"counters":{},"hand":1,"library":25,"life":7,"mana":{"B":1,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":0,"library":25,"life":23,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}]}
+592 mana {"object":"o5","player":"P1"}
+593 tap {"object":"o5","player":"P1"}
+594 state {"objects":[{"attached_to":"","controller":0,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o1","keywords":[],"name":"Mountain","owner":0,"power":0,"printing":"","rules_text":"({T}: Add {R}.)","subtypes":["mountain"],"tapped":true,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"}],"players":[{"counters":{},"hand":1,"library":25,"life":7,"mana":{"B":1,"C":0,"G":0,"R":1,"U":0,"W":0}},{"counters":{},"hand":0,"library":25,"life":23,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}]}
+595 mana {"object":"o1","player":"P1"}
+596 tap {"object":"o1","player":"P1"}
+597 state {"objects":[{"attached_to":"","controller":0,"counters":{},"creature":true,"damage":0,"definition_set":"4ed","face_down":false,"id":"o53","keywords":[],"name":"Erg Raiders","owner":0,"power":2,"printing":"","rules_text":"At the beginning of your end step, if this creature didn't attack this turn, it deals 2 damage to you unless it came under your control this turn.","subtypes":["human","warrior"],"tapped":false,"token":false,"toughness":3,"types":["creature"],"zone":"stack"}],"players":[{"counters":{},"hand":0,"library":25,"life":7,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":0,"library":25,"life":23,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}],"stack":[{"controller":0,"id":"s19","kind":"spell","name":"Erg Raiders","source":"o53","targets":[]}]}
+598 cast {"object":"o53","player":"P1"}
+599 state {"objects":[{"attached_to":"","controller":0,"counters":{},"creature":true,"damage":0,"definition_set":"4ed","face_down":false,"id":"o54","keywords":[],"name":"Erg Raiders","owner":0,"power":2,"printing":"","rules_text":"At the beginning of your end step, if this creature didn't attack this turn, it deals 2 damage to you unless it came under your control this turn.","subtypes":["human","warrior"],"tapped":false,"token":false,"toughness":3,"types":["creature"],"was":"o53","zone":"battlefield"}],"removed":["o53"],"stack":[]}
+600 enter {"object":"o54","player":"P1"}
+601 state {"step":"combat_begin"}
+602 state {"step":"declare_attackers"}
+603 state {"combat":{"attackers":["o44","o50"],"blocks":[]},"objects":[{"attached_to":"","controller":0,"counters":{},"creature":true,"damage":0,"definition_set":"2ed","face_down":false,"id":"o44","keywords":["flying"],"name":"Hypnotic Specter","owner":0,"power":2,"printing":"","rules_text":"Flying\nWhenever this creature deals damage to an opponent, that player discards a card at random.","subtypes":["specter"],"tapped":true,"token":false,"toughness":2,"types":["creature"],"was":"o43","zone":"battlefield"},{"attached_to":"","controller":0,"counters":{},"creature":true,"damage":0,"definition_set":"2ed","face_down":false,"id":"o50","keywords":["flying"],"name":"Hypnotic Specter","owner":0,"power":2,"printing":"","rules_text":"Flying\nWhenever this creature deals damage to an opponent, that player discards a card at random.","subtypes":["specter"],"tapped":true,"token":false,"toughness":2,"types":["creature"],"was":"o49","zone":"battlefield"}]}
+604 tap {"object":"o44","player":"P1"}
+605 tap {"object":"o50","player":"P1"}
+606 attack {"objects":["o44","o50"],"player":"P1"}
+607 state {"step":"declare_blockers"}
+608 state {"players":[{"counters":{},"hand":0,"library":25,"life":7,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":0,"library":25,"life":21,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}],"step":"combat_damage"}
+609 damage {"amount":2,"source":"o44","target":"P2"}
+610 state {"players":[{"counters":{},"hand":0,"library":25,"life":7,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":0,"library":25,"life":19,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}],"stack":[{"controller":0,"id":"s20","kind":"trigger","name":"Hypnotic Specter","source":"o44","targets":[]}]}
+611 damage {"amount":2,"source":"o50","target":"P2"}
+612 state {"stack":[{"controller":0,"id":"s20","kind":"trigger","name":"Hypnotic Specter","source":"o44","targets":[]},{"controller":0,"id":"s21","kind":"trigger","name":"Hypnotic Specter","source":"o50","targets":[]}]}
+613 state {"stack":[{"controller":0,"id":"s20","kind":"trigger","name":"Hypnotic Specter","source":"o44","targets":[]}]}
+614 state {"stack":[]}
+615 state {"step":"combat_end"}
+616 state {"combat":{"attackers":[],"blocks":[]}}
+617 state {"step":"main2"}
+618 state {"step":"end"}
+619 state {"step":"cleanup"}
+620 state {"active":1,"step":"untap","turn":18}
+621 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":true,"damage":0,"definition_set":"2ed","face_down":false,"id":"o24","keywords":[],"name":"Ironroot Treefolk","owner":1,"power":3,"printing":"","rules_text":"","subtypes":["treefolk"],"tapped":false,"token":false,"toughness":5,"types":["creature"],"was":"o23","zone":"battlefield"}]}
+622 untap {"object":"o24","player":"P2"}
+623 state {"step":"upkeep"}
+624 state {"objects":[{"attached_to":"","controller":0,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o42","keywords":[],"name":"Swamp","owner":0,"power":0,"printing":"","rules_text":"({T}: Add {B}.)","subtypes":["swamp"],"tapped":true,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"}],"players":[{"counters":{},"hand":0,"library":25,"life":7,"mana":{"B":1,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":0,"library":25,"life":19,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}]}
+625 mana {"object":"o42","player":"P1"}
+626 tap {"object":"o42","player":"P1"}
+627 state {"players":[{"counters":{},"hand":0,"library":25,"life":5,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":0,"library":25,"life":19,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}]}
+628 life {"cause":"payment","change":-2,"player":"P1"}
+629 state {"stack":[{"controller":0,"id":"s22","kind":"ability","name":"Greed","source":"o21","targets":[]}]}
+630 activate {"object":"o21","player":"P1"}
+631 state {"players":[{"counters":{},"hand":1,"library":24,"life":5,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":0,"library":25,"life":19,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}],"stack":[]}
+632 draw {"count":1,"player":"P1"}
+633 state {"players":[{"counters":{},"hand":1,"library":24,"life":5,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":1,"library":24,"life":19,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}],"step":"draw"}
+634 draw {"count":1,"player":"P2"}
+635 state {"step":"main1"}
+636 state {"step":"combat_begin"}
+637 state {"step":"declare_attackers"}
+638 state {"combat":{"attackers":["o4","o24","o31"],"blocks":[]},"objects":[{"attached_to":"","controller":1,"counters":{},"creature":true,"damage":0,"definition_set":"2ed","face_down":false,"id":"o4","keywords":[],"name":"Llanowar Elves","owner":1,"power":1,"printing":"","rules_text":"{T}: Add {G}.","subtypes":["elf","druid"],"tapped":true,"token":false,"toughness":1,"types":["creature"],"was":"o3","zone":"battlefield"},{"attached_to":"","controller":1,"counters":{},"creature":true,"damage":0,"definition_set":"2ed","face_down":false,"id":"o24","keywords":[],"name":"Ironroot Treefolk","owner":1,"power":3,"printing":"","rules_text":"","subtypes":["treefolk"],"tapped":true,"token":false,"toughness":5,"types":["creature"],"was":"o23","zone":"battlefield"},{"attached_to":"","controller":1,"counters":{},"creature":true,"damage":0,"definition_set":"2ed","face_down":false,"id":"o31","keywords":[],"name":"Llanowar Elves","owner":1,"power":1,"printing":"","rules_text":"{T}: Add {G}.","subtypes":["elf","druid"],"tapped":true,"token":false,"toughness":1,"types":["creature"],"was":"o30","zone":"battlefield"}]}
+639 tap {"object":"o4","player":"P2"}
+640 tap {"object":"o24","player":"P2"}
+641 tap {"object":"o31","player":"P2"}
+642 attack {"objects":["o4","o24","o31"],"player":"P2"}
+643 state {"step":"declare_blockers"}
+644 state {"combat":{"attackers":["o4","o24","o31"],"blocks":[["o54","o24"]]}}
+645 block {"attacker":"o24","blocker":"o54","player":"P1"}
+646 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o2","keywords":[],"name":"Forest","owner":1,"power":0,"printing":"","rules_text":"({T}: Add {G}.)","subtypes":["forest"],"tapped":true,"token":false,"toughness":0,"types":["land"],"zone":"battlefield"}],"players":[{"counters":{},"hand":1,"library":24,"life":5,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":1,"library":24,"life":19,"mana":{"B":0,"C":0,"G":1,"R":0,"U":0,"W":0}}]}
+647 mana {"object":"o2","player":"P2"}
+648 tap {"object":"o2","player":"P2"}
+649 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o55","keywords":[],"name":"Giant Growth","owner":1,"power":0,"printing":"","rules_text":"Target creature gets +3/+3 until end of turn.","subtypes":[],"tapped":false,"token":false,"toughness":0,"types":["instant"],"zone":"stack"}],"players":[{"counters":{},"hand":1,"library":24,"life":5,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":0,"library":24,"life":19,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}],"stack":[{"controller":1,"id":"s23","kind":"spell","name":"Giant Growth","source":"o55","targets":[{"amount":1,"object":"o4"}]}]}
+650 cast {"object":"o55","player":"P2"}
+651 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":true,"damage":0,"definition_set":"2ed","face_down":false,"id":"o4","keywords":[],"name":"Llanowar Elves","owner":1,"power":4,"printing":"","rules_text":"{T}: Add {G}.","subtypes":["elf","druid"],"tapped":true,"token":false,"toughness":4,"types":["creature"],"was":"o3","zone":"battlefield"}],"removed":["o55"],"stack":[]}
+652 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":false,"damage":0,"definition_set":"2ed","face_down":false,"id":"o56","keywords":[],"name":"Giant Growth","order":5,"owner":1,"power":0,"printing":"","rules_text":"Target creature gets +3/+3 until end of turn.","subtypes":[],"tapped":false,"token":false,"toughness":0,"types":["instant"],"was":"o55","zone":"graveyard"}]}
+653 state {"players":[{"counters":{},"hand":1,"library":24,"life":1,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":0,"library":24,"life":19,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}],"step":"combat_damage"}
+654 damage {"amount":4,"source":"o4","target":"P1"}
+655 state {"objects":[{"attached_to":"","controller":0,"counters":{},"creature":true,"damage":3,"definition_set":"4ed","face_down":false,"id":"o54","keywords":[],"name":"Erg Raiders","owner":0,"power":2,"printing":"","rules_text":"At the beginning of your end step, if this creature didn't attack this turn, it deals 2 damage to you unless it came under your control this turn.","subtypes":["human","warrior"],"tapped":false,"token":false,"toughness":3,"types":["creature"],"was":"o53","zone":"battlefield"}]}
+656 damage {"amount":3,"source":"o24","target":"o54"}
+657 state {"players":[{"counters":{},"hand":1,"library":24,"life":0,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}},{"counters":{},"hand":0,"library":24,"life":19,"mana":{"B":0,"C":0,"G":0,"R":0,"U":0,"W":0}}]}
+658 damage {"amount":1,"source":"o31","target":"P1"}
+659 state {"objects":[{"attached_to":"","controller":1,"counters":{},"creature":true,"damage":2,"definition_set":"2ed","face_down":false,"id":"o24","keywords":[],"name":"Ironroot Treefolk","owner":1,"power":3,"printing":"","rules_text":"","subtypes":["treefolk"],"tapped":true,"token":false,"toughness":5,"types":["creature"],"was":"o23","zone":"battlefield"}]}
+660 damage {"amount":2,"source":"o54","target":"o24"}
+661 result {"ended":"2026-12-22T08:43:36Z","result":"0-1"}

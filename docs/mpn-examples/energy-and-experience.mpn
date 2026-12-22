@@ -1,0 +1,29 @@
+# Illustrative, written by hand: a player's counters (energy, experience, poison) in `counters`.
+[Notation "MPN/0.3"]
+[Visibility "public"]
+[Coverage "public-observations"]
+[Started "2026-12-22T09:00:00Z"]
+[MatchStarted "2026-12-22T09:00:00Z"]
+[Match "example-player-counters"]
+[Game 1]
+[Player.P1 "Alice"]
+[Player.P2 "Bob"]
+[RulesProfile "Modern rules"]
+[Recorder "ExampleEngine/1.0"]
+[Comments ["Illustrative record, written by hand. Alice has energy counters and one poison counter; Bob gets an experience counter. A player's counters are in the player row's `counters`, whatever their kind. Attached in the first main phase of turn 4; earlier play is not recorded."]]
+
+1 state {"turn":4,"step":"main1","active":1,"players":[{"life":20,"hand":5,"library":50,"mana":{},"counters":{"energy":2,"poison":1}},{"life":20,"hand":5,"library":50,"mana":{},"counters":{}}],"objects":[{"id":"o1","name":"Aether Hub","zone":"battlefield","owner":0,"controller":0,"power":0,"toughness":0,"damage":0,"tapped":false,"face_down":false,"creature":false,"counters":{},"types":["land"],"rules_text":"When Aether Hub enters the battlefield, you get {E} (an energy counter).\n{T}: Add {C}.\n{T}, Pay {E}: Add one mana of any color."},{"id":"o2","name":"Mountain","zone":"battlefield","owner":1,"controller":1,"power":0,"toughness":0,"damage":0,"tapped":false,"face_down":false,"creature":false,"counters":{},"types":["land"],"subtypes":["Mountain"]},{"id":"o3","name":"Mizzix of the Izmagnus","zone":"battlefield","owner":1,"controller":1,"power":2,"toughness":2,"damage":0,"tapped":false,"face_down":false,"creature":true,"counters":{},"types":["creature"],"subtypes":["Goblin","Wizard"],"rules_text":"Whenever you cast an instant or sorcery spell with mana value greater than the number of experience counters you have, you get an experience counter.\nInstant and sorcery spells you cast cost {1} less to cast for each experience counter you have."}],"stack":[],"combat":{"attackers":[],"blocks":[]}}
+2 state {"players":[{"life":20,"hand":5,"library":50,"mana":{},"counters":{"energy":2,"poison":1}},{"life":20,"hand":5,"library":50,"mana":{"R":1},"counters":{}}],"objects":[{"id":"o2","name":"Mountain","zone":"battlefield","owner":1,"controller":1,"power":0,"toughness":0,"damage":0,"tapped":true,"face_down":false,"creature":false,"counters":{},"types":["land"],"subtypes":["Mountain"]}]}
+3 state {"players":[{"life":20,"hand":5,"library":50,"mana":{},"counters":{"energy":2,"poison":1}},{"life":20,"hand":4,"library":50,"mana":{},"counters":{}}],"objects":[{"id":"o4","name":"Lightning Bolt","zone":"stack","owner":1,"controller":1,"power":0,"toughness":0,"damage":0,"tapped":false,"face_down":false,"creature":false,"counters":{},"types":["instant"],"rules_text":"Lightning Bolt deals 3 damage to any target."}],"stack":[{"id":"s1","kind":"spell","controller":1,"source":"o4","name":"Lightning Bolt","targets":[{"player":"P1","amount":1}]}]}
+4 cast {"player":"P2","object":"o4"}
+5 state {"stack":[{"id":"s1","kind":"spell","controller":1,"source":"o4","name":"Lightning Bolt","targets":[{"player":"P1","amount":1}]},{"id":"s2","kind":"trigger","controller":1,"source":"o3","name":"Mizzix of the Izmagnus","targets":[]}]}
+6 state {"players":[{"life":20,"hand":5,"library":50,"mana":{},"counters":{"energy":2,"poison":1}},{"life":20,"hand":4,"library":50,"mana":{},"counters":{"experience":1}}],"stack":[{"id":"s1","kind":"spell","controller":1,"source":"o4","name":"Lightning Bolt","targets":[{"player":"P1","amount":1}]}]}
+7 state {"players":[{"life":17,"hand":5,"library":50,"mana":{},"counters":{"energy":2,"poison":1}},{"life":20,"hand":4,"library":50,"mana":{},"counters":{"experience":1}}]}
+8 damage {"amount":3,"source":"o4","target":"P1"}
+9 state {"removed":["o4"],"objects":[{"id":"o5","name":"Lightning Bolt","zone":"graveyard","owner":1,"controller":1,"power":0,"toughness":0,"damage":0,"tapped":false,"face_down":false,"creature":false,"counters":{},"order":0,"was":"o4","types":["instant"],"rules_text":"Lightning Bolt deals 3 damage to any target."}],"stack":[]}
+10 state {"turn":5,"step":"main1","active":0}
+11 state {"players":[{"life":17,"hand":5,"library":50,"mana":{"G":1},"counters":{"energy":1,"poison":1}},{"life":20,"hand":4,"library":50,"mana":{},"counters":{"experience":1}}],"objects":[{"id":"o1","name":"Aether Hub","zone":"battlefield","owner":0,"controller":0,"power":0,"toughness":0,"damage":0,"tapped":true,"face_down":false,"creature":false,"counters":{},"types":["land"],"rules_text":"When Aether Hub enters the battlefield, you get {E} (an energy counter).\n{T}: Add {C}.\n{T}, Pay {E}: Add one mana of any color."}]}
+12 tap {"player":"P1","object":"o1"}
+13 mana {"player":"P1","object":"o1"}
+14 comment {"text":"Alice paid one energy counter for a green mana: her `counters` went from energy 2 to energy 1. No event kind tells a counter being paid; the states do."}
+15 close {"reason":"recording-stopped"}

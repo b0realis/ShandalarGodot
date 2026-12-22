@@ -6,7 +6,7 @@ extends GutTest
 ## file's header lines and last lines only, fast enough for the 500
 ## recordings Past Games lists ([constant MpnArchive.KEEP_RECORDS]).
 
-const PLAYER := {"life": 20, "hand": 7, "library": 33, "mana": {}}
+const PLAYER := {"life": 20, "hand": 7, "library": 33, "mana": {}, "counters": {}}   # MPN/0.3: a seat has its counters
 
 var _folder := ""
 var _minute := 0

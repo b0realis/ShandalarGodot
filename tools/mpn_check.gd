@@ -23,14 +23,14 @@ USAGE
 
 CHECK
   Each FILE is validated strictly against docs/mpn-specification.md:
-  MPN/0.2, and MPN/0.1 records by 0.1's own meanings. The grammar, strict
+  MPN/0.3, and MPN/0.2 and MPN/0.1 records by their own meanings. The grammar, strict
   UTF-8 and JSON (no key twice in an object), the headers and their
   timestamps, every state section, row and event field, and the
   lifetimes of the handles. Every problem is one line on stdout,
     FILE:LINE: reason            (LINE 0: the file as a whole)
     FILE:LINE: warning: reason
   then one line for the file:
-    FILE: valid MPN/0.2 record, 412 events, finished
+    FILE: valid MPN/0.3 record, 412 events, finished
     FILE: not valid: 2 problems, 1 warning
   A warning is what the specification says a writer should not do; it
   does not make a file invalid. Every limit the game's own reader keeps
