@@ -100,7 +100,12 @@ func _ready() -> void:
 	var layout := VBoxContainer.new()
 	layout.add_theme_constant_override("separation", 10)
 	margin.add_child(layout)
-	var bar := HBoxContainer.new()
+	# One row where it fits, as it was; on an upright canvas (over a player's
+	# page) the buttons wrap to a second (bug campaign 2026-12-22: from Watch
+	# duel on they stood past the screen's edge, Back among them, and a
+	# finger had no way out; the table was as wide as the row and cut too).
+	var bar := HFlowContainer.new()
+	bar.name = "Bar"
 	layout.add_child(bar)
 	var heading := _light("Past Games", 30)
 	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -402,9 +407,18 @@ func _dress() -> void:
 		_title.text = "%s  vs  %s  ·  match %d–%d" % [clip_name(players[0]), clip_name(players[1]), int(score[0]), int(score[1])]
 	else:
 		_title.text = "%s  vs  %s" % [clip_name(headers["Player.P1"]), clip_name(headers["Player.P2"])]
-	_notice.text = "%s · %s\nPublic observations, not a complete rules replay. %s" % [clip_name(headers.Started),
+	_notice.text = "%s · %s\nPublic observations, not a complete rules replay. %s" % [clip_name(started_words(headers.Started)),
 		clip_name(_text_or(headers.get("RulesProfile"), "Rules not specified")),
 		"Finished." if document.finished else "Incomplete / stopped: no final result recorded."]
+
+## When the recording shown began, on the player's own clock as its row in
+## the list says it ("2026-12-16 20:52:11"; bug campaign 2026-12-22: the
+## line over the table still said the file's UTC time); what is no whole UTC
+## time, as written.
+static func started_words(started: Variant) -> String:
+	var said := str(started)
+	return LocalClock.local(said).replace("T", " ") if LocalClock.is_utc(said) else said
+
 
 ## What Delete would remove: the recording shown, every recording of the
 ## match chosen, or the match file chosen; [] for a file opened from
@@ -1126,6 +1140,12 @@ const EVERYONE := "Everyone"
 func show_player(id: String, path := "") -> void:
 	player_filter = id if not PlayerProfiles.by_id(id).is_empty() else ""
 	refresh()
+	open_row(path)
+
+
+## The recording at [param path] opened when it is listed, else — with none
+## of the list open — the newest.
+func open_row(path := "") -> void:
 	var row := _row_of(path) if path != "" else -1
 	if row >= 0:
 		_choose_game(row)

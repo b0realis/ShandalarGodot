@@ -326,8 +326,9 @@ func close() -> void:
 
 func _gui_input(event: InputEvent) -> void:
 	if finished(): return
-	if (event is InputEventMouseButton and (event as InputEventMouseButton).pressed) \
-			or (event is InputEventScreenTouch and (event as InputEventScreenTouch).pressed):
+	# A finger is a click here ([method InkBooster._gui_input]); the wheel is not.
+	if event is InputEventMouseButton and (event as InputEventMouseButton).pressed \
+			and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
 		accept_event()
 		skip()
 

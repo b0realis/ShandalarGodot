@@ -88,6 +88,9 @@ func _ready() -> void:
 	# The ring comes home when what stands over the page closes (bui-2).
 	child_entered_tree.connect(_note_ring)
 	child_exiting_tree.connect(_ring_home_later)
+	# Past Games compiled behind the page, before it is asked for: in the
+	# first seconds after the start it brings the duel's own screens with it.
+	ScreenWarmup.request([PAST_GAMES] as Array[String])
 
 
 ## The canvas turned (the window was resized): built again for it — AT ITS
@@ -105,6 +108,7 @@ func _turned() -> void:
 	_view = null
 	_build()
 	move_child(_page, at)
+	_page.visible = not _under_past_games()
 
 
 ## Whether something stands over the page: the Inkwells, Past Games, a question.
@@ -131,9 +135,19 @@ func _note_ring(_child: Node) -> void:
 	_ring_hidden = not ring.has_focus(true)
 
 
-func _ring_home_later(_child: Node) -> void:
+## Past Games has gone from over the page ([method open_past_games] hid it):
+## shown again before the ring is given back.
+func _ring_home_later(child: Node) -> void:
 	if is_queued_for_deletion(): return
+	if DuelRecordBook.is_a(child, PAST_GAMES) and not _under_past_games(child): _page.show()
 	_ring_home.call_deferred()
+
+
+## Whether Past Games stands over the page ([param leaving] aside).
+func _under_past_games(leaving: Node = null) -> bool:
+	for child in get_children():
+		if child != leaving and not child.is_queued_for_deletion() and DuelRecordBook.is_a(child, PAST_GAMES): return true
+	return false
 
 
 func _ring_home() -> void:
@@ -415,13 +429,19 @@ func open_game(at: int) -> Control:
 
 
 ## Past Games over this page, showing this player's games ([param path]
-## opened, else the newest): loaded now ([constant PAST_GAMES]).
+## opened, else the newest): loaded now ([constant PAST_GAMES]). It is told
+## whose games to list before it stands, so its list is made once (smoothness
+## campaign 2026-12-22: everyone's was made first and thrown away). The page
+## under it is put away, as Options puts its rows away (bug campaign
+## 2026-12-22): the arrows and Tab walked out of the viewer onto it.
 func open_past_games(path := "") -> Control:
 	var viewer: Control = (load(PAST_GAMES) as GDScript).new()
 	viewer.set("overlay", true)
 	viewer.set("archive_directory", archive_directory)
+	viewer.set("player_filter", player_id)
 	add_child(viewer)
-	viewer.call("show_player", player_id, path)
+	viewer.call("open_row", path)
+	_page.hide()
 	viewer.tree_exited.connect(func() -> void:
 		if is_inside_tree():
 			_games.deselect_all()

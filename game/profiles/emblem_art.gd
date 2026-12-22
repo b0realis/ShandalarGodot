@@ -82,6 +82,10 @@ static var _places: Dictionary = _placed()
 ## [constant KEEP_MOST].
 static var _kept := {}
 const KEEP_MOST := 600
+## The rim and the ground without a glyph, by their pixels ([method
+## _ground]): the same for every glyph and every color.
+static var _grounds := {}
+const GROUNDS_MOST := 16
 
 
 static func _placed() -> Dictionary:
@@ -131,6 +135,22 @@ static func texture(mark: String, color: String, pixels: int) -> Texture2D:
 static func image(mark: String, color: String, pixels: int) -> Image:
 	var px := clampi(pixels, 8, 512)
 	var ink: Array = INKS.get(color, INKS["W"])
+	var img := Image.new()
+	img.copy_from(_ground(px))
+	if has(mark):
+		var glyph := fit(glyph_ops(mark), Vector2(0.5, 0.5), GLYPH_BOX)
+		var top := 0.5 - GLYPH_BOX / 2.0
+		_paint(img, _mask(glyph, px, px * GLYPH_BOX), _ramp(ink[0], ink[1], px, top, top + GLYPH_BOX))
+	return img
+
+
+## THE RIM AND THE GROUND, PAINTED ONCE A SIZE (smoothness campaign
+## 2026-12-22): they are five sixths of an emblem's work and the same under
+## every glyph, so turning the glyphs and a list of players painted them
+## over and over. Copied by [method image], never changed in place.
+static func _ground(px: int) -> Image:
+	var kept: Variant = _grounds.get(px)
+	if kept is Image: return kept
 	var img := Image.create_empty(px, px, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0, 0, 0, 0))
 	var middle := Vector2(0.5, 0.5)
@@ -139,10 +159,8 @@ static func image(mark: String, color: String, pixels: int) -> Image:
 	_paint(img, _mask([[1, circle(middle, DISC + rim + hair)]], px), _flat(EDGE))
 	_paint(img, _mask([[1, circle(middle, DISC + rim)]], px), _ramp(GOLD_LIT, GOLD_DARK, px, 0.05, 0.95))
 	_paint(img, _mask([[1, circle(middle, DISC)]], px), _sheen(GROUND[0], GROUND[1], px))
-	if has(mark):
-		var glyph := fit(glyph_ops(mark), middle, GLYPH_BOX)
-		var top := 0.5 - GLYPH_BOX / 2.0
-		_paint(img, _mask(glyph, px, px * GLYPH_BOX), _ramp(ink[0], ink[1], px, top, top + GLYPH_BOX))
+	if _grounds.size() >= GROUNDS_MOST: _grounds.clear()
+	_grounds[px] = img
 	return img
 
 

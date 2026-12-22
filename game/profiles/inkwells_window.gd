@@ -60,8 +60,11 @@ const BUTTON := 36.0
 const SEPARATION := 10
 
 var player_id := ""
-## The booster's ink mix, `{color: ink}`.
+## The booster's ink mix, `{color: ink}`; [member mix_own] once the player
+## has changed it. Until then it is the even mix of what the wells hold,
+## and follows them ([method refresh]).
 var mix := {}
+var mix_own := false
 var _upright := false
 var _panel: PanelContainer
 var _wide := WIDTH
@@ -171,9 +174,11 @@ func _ready() -> void:
 	var gift := gift_words(ArcaneInk.welcome_back(player_id))
 	_gift.text = gift
 	_gift.visible = gift != ""
-	mix = even_mix(ArcaneInk.of(player_id)["ink"])
 	refresh()
 	_fit()
+	# A rare's flood is ready before it is wanted, where it is drawn at all
+	# (not on a light device).
+	if not InkDrawing.light() and not InkDrawing.FloodWarm.done: add_child(InkDrawing.FloodWarm.new())
 	resized.connect(_turned)
 	_done.grab_focus()
 
@@ -353,10 +358,15 @@ func _stepper(color: String) -> Control:
 
 # ------------------------------------------------------------ the reads --
 
-## The wells, the mix and the collection again, from the file.
+## The wells, the mix and the collection again, from the file. A mix the
+## player has not touched is the even mix again (bug campaign 2026-12-22:
+## after a card was revealed the wells still held 60 and more, but the mix
+## kept under them gave 58, and Open a booster was grey until Even was
+## pressed); the player's own only gives no more than the wells hold.
 func refresh() -> void:
 	var data := ArcaneInk.of(player_id)
 	var ink: Dictionary = data["ink"]
+	if not mix_own: mix = even_mix(ink)
 	var deepest := 75
 	for color in ArcaneInk.COLORS: deepest = maxi(deepest, int(ink[color]))
 	for color in ArcaneInk.COLORS:
@@ -400,6 +410,7 @@ func change_mix(color: String, by: int) -> void:
 	var ink: Dictionary = ArcaneInk.of(player_id)["ink"]
 	var room := ArcaneInk.BOOSTER_COST - mix_total()
 	mix[color] = clampi(int(mix[color]) + clampi(by, -int(mix[color]), room), 0, int(ink[color]))
+	mix_own = true
 	_why.text = ""
 	_show_mix(ink)
 
@@ -407,6 +418,7 @@ func change_mix(color: String, by: int) -> void:
 func set_even() -> void:
 	var ink: Dictionary = ArcaneInk.of(player_id)["ink"]
 	mix = even_mix(ink)
+	mix_own = false
 	_why.text = ""
 	_show_mix(ink)
 
@@ -440,7 +452,7 @@ func open_booster() -> Control:
 		_why.text = String(opened.get("why", ""))
 		return null
 	_why.text = ""
-	mix = even_mix(ArcaneInk.of(player_id)["ink"])
+	mix_own = false
 	refresh()
 	changed.emit()
 	_remember_opener(_open)

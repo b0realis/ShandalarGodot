@@ -83,9 +83,14 @@ const FILE_KEYS := ["format", "version", "about", "active", "profiles", "retired
 const EXTRA_MOST := 32
 
 ## The file as last read or written: [method _doc]. The game's own thread
-## only; dropped whenever [member file] changes.
+## only; dropped whenever [member file] changes, and when the file itself
+## did ([member _kept_stamp]: its time and size, and its `.bak`'s).
 static var _kept := {}
 static var _kept_path := ""
+static var _kept_stamp := ""
+## The player playing now in THIS copy of the game, once the file was read
+## or written here; null before ([method _doc]).
+static var _here: Variant = null
 
 
 # ------------------------------------------------------------ the switch --
@@ -217,9 +222,27 @@ static func rename(id: String, text: String) -> String:
 	var doc := _doc().duplicate(true)
 	for row in doc["profiles"]:
 		if String(row["id"]) == id:
+			var before := String(row["name"])
 			row["name"] = clean(text)
-			return "" if _save(doc) else "The players could not be written."
+			if not _save(doc): return "The players could not be written."
+			_rename_seats(before, String(row["name"]))
+			return ""
 	return "No such player."
+
+
+## THE SEATS REMEMBERED UNDER THE OLD NAME (bug campaign 2026-12-22): Magic
+## Battle opens with the names it was last played with ([constant
+## SetupScreen.REMEMBER_PREFIX]), and a seat is a player's by its name — a
+## player renamed sat there as a guest under the old one, their duels
+## counted for nobody. The settings' keys by name: the class would compile
+## Magic Battle with the title.
+const SEAT_KEYS := ["battle_name_0", "battle_name_1"]
+
+
+static func _rename_seats(before: String, after: String) -> void:
+	if before == after: return
+	for key in SEAT_KEYS:
+		if clean(str(Settings.get_value(key, ""))) == before: Settings.set_value(key, after)
 
 
 ## The player [param id]'s emblem: the color [param emblem] and the glyph
@@ -291,18 +314,48 @@ static func _new_id(doc: Dictionary) -> String:
 
 # ------------------------------------------------------------- the file --
 
+## THE FILE AS IT IS KEPT, read again when it changed on disk since (bug
+## campaign 2026-12-22): with two copies of the game open, one wrote back
+## the players it had read at its start, and a player added in the other was
+## gone — their name with them, while their record and ink stayed behind.
+## Each copy keeps its own player playing now through such a change (the
+## other's choice is not this one's); one deleted in the other copy leaves
+## a guest here.
 static func _doc() -> Dictionary:
+	var stamp := stamp_of(file)
 	# A file that was there and did not open is asked for again once it
 	# opens: the other program let go of it (bink-3).
-	if _kept_path != file or _kept.is_empty() or (bool(_kept.get("held", false)) and not held(file)):
+	if _kept_path != file or _kept.is_empty() or _kept_stamp != stamp:
+		if _kept_path != file: _here = null
 		_kept = _read_profiles()
 		_kept_path = file
+		_kept_stamp = stamp
+		if _here is String: _kept["active"] = _here if _has_id(_kept, _here) else ""
+		_here = String(_kept["active"])
 	return _kept
+
+
+static func _has_id(doc: Dictionary, id: String) -> bool:
+	for row in doc["profiles"]:
+		if String(row["id"]) == id: return true
+	return false
+
+
+## The time and the size of the file at [param path] and of its `.bak`, as
+## one word: another when either was written, went or opens again. [ArcaneInk]
+## and [DuelRecordBook] ask their files with it too.
+static func stamp_of(path: String) -> String:
+	var said := PackedStringArray()
+	for each in [path, path + BACKUP_TAIL]:
+		var opened := FileAccess.open(each, FileAccess.READ) if FileAccess.file_exists(each) else null
+		said.append("-" if opened == null else "%d:%d" % [FileAccess.get_modified_time(each), opened.get_length()])
+	return "|".join(said)
 
 
 ## Forget what was read: the next question reads the file again.
 static func read_again() -> void:
 	_kept = {}
+	_here = null
 
 
 static func _read_profiles() -> Dictionary:
@@ -368,7 +421,8 @@ static func _save(doc: Dictionary) -> bool:
 	data.merge({"format": FORMAT, "version": FORMAT_VERSION, "about": ABOUT, "active": doc["active"],
 		"profiles": doc["profiles"], "retired": doc["retired"]}, true)
 	var ok := save_doc(file, data, doc.get("good", PackedByteArray()), bool(doc.get("damaged", false)))
-	read_again()
+	_kept = {}
+	if ok: _here = String(doc["active"])
 	return ok
 
 
@@ -441,7 +495,12 @@ static func save_bytes(path: String, bytes: PackedByteArray, good: PackedByteArr
 		while FileAccess.file_exists(aside):
 			aside = "%s.bad%d" % [path, n]
 			n += 1
-		DirAccess.rename_absolute(path, aside)
+		# One that will not move is left as it is, and nothing is written
+		# (bug campaign 2026-12-22: the write went on over it, whatever the
+		# move said).
+		if DirAccess.rename_absolute(path, aside) != OK:
+			push_warning("PlayerProfiles: cannot set %s aside: not written" % path)
+			return false
 	elif not good.is_empty():
 		Settings.write_atomically(path + BACKUP_TAIL, good)
 	if Settings.write_atomically(path, bytes) != OK or _bytes_at(path, most) != bytes:

@@ -110,8 +110,11 @@ func _ready() -> void:
 			stop()
 			seek(int(value)))
 	body.add_child(_slider)
-	var controls := HBoxContainer.new()
-	controls.add_theme_constant_override("separation", 6)
+	# One row where it fits; narrower (an upright canvas, a long match's
+	# games) it wraps ([PastGamesScreen]'s bar does too).
+	var controls := HFlowContainer.new()
+	controls.add_theme_constant_override("h_separation", 6)
+	controls.add_theme_constant_override("v_separation", 4)
 	body.add_child(controls)
 	controls.add_child(_button("|<", func() -> void: step_to(0), "First observation"))
 	controls.add_child(_button("< Turn", func() -> void: jump_turn(-1), "Previous recorded turn"))

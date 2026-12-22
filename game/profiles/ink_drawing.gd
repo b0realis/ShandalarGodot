@@ -426,6 +426,47 @@ void fragment() {
 }
 """
 
+## The flood's shader, one for every rare: a new one each time was compiled
+## each time. The game's own thread only.
+static var _flood_code: Shader = null
+
+
+static func flood_shader() -> Shader:
+	if _flood_code == null:
+		_flood_code = Shader.new()
+		_flood_code.code = FLOOD_SHADER
+	return _flood_code
+
+
+## A RARE'S FLOOD DRAWN ONCE BEFORE A RARE NEEDS IT (smoothness campaign
+## 2026-12-22): the graphics driver compiles what it draws the first time it
+## draws it, and the session's first rare stood still twice for it — as its
+## card began to rise and, a tenth of a second, as it turned its face. One
+## card's flood is drawn whole here, a few points large and all but clear, a
+## moment after the Inkwells open, while nothing but the counter moves; once
+## a session.
+class FloodWarm extends Control:
+	const WAIT := 8
+	const SHOWN := 4
+	## Drawn already, this session.
+	static var done := false
+	var _frame := 0
+
+	func _init() -> void:
+		name = "FloodWarm"
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		scale = Vector2(0.01, 0.01)
+		modulate.a = 0.012   # the canvas leaves out what is clearer than this
+
+	func _process(_delta: float) -> void:
+		_frame += 1
+		if _frame == WAIT:
+			done = true
+			add_child(InkDrawing.Flood.new("Forest", InkDrawing.INK["G"], false))
+		elif _frame >= WAIT + SHOWN:
+			queue_free()
+
+
 ## THE RARE'S WATERCOLOR FLOOD (the owner: "A, with B's flood for rares"):
 ## the card's face drawn as an ink sketch in its color, its colors flooding
 ## in from the middle with a tide line — [method set_wash] 0 the sketch,
@@ -468,10 +509,8 @@ class Flood extends Control:
 		picture.texture = viewport.get_texture()
 		picture.size = InkDrawing.CARD_SIZE
 		picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var shader := Shader.new()
-		shader.code = InkDrawing.FLOOD_SHADER
 		_material = ShaderMaterial.new()
-		_material.shader = shader
+		_material.shader = InkDrawing.flood_shader()
 		_material.set_shader_parameter("ink", ink)
 		picture.material = _material
 		add_child(picture)

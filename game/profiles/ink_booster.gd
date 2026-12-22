@@ -109,13 +109,7 @@ func _ready() -> void:
 	_heading.offset_top = 14
 	ProfileLook.stage_heading(_heading)
 	add_child(_heading)
-	for i in cards.size():
-		var card := InkDrawing.CardTurn.new(card_name(i))
-		card.name = "Card_%d" % i
-		card.visible = false
-		add_child(card)
-		_cards.append(card)
-		_shown.append(0.0)
+	for i in cards.size(): _shown.append(0.0)
 	_pack = InkDrawing.PackWrap.new(mix)
 	add_child(_pack)
 	for color in InkDrawing.COLORS:
@@ -142,6 +136,26 @@ func _ready() -> void:
 	# The ring is the stage's while it plays (bui-1): Space and A turn cards,
 	# they never press the window's button under the stage again.
 	InkDrawing.hold_ring(self)
+
+
+## THE CARDS ARE MADE BEHIND THE SEALED PACK (smoothness campaign
+## 2026-12-22): one a frame, where all fifteen, each reading its picture,
+## held the click on Open a booster for a tenth of a second. The pack stands
+## still over them; whatever wants them sooner has the rest made at once
+## ([method _all_cards]).
+func _make_card() -> void:
+	var i := _cards.size()
+	if i >= cards.size(): return
+	var card := InkDrawing.CardTurn.new(card_name(i))
+	card.name = "Card_%d" % i
+	card.visible = false
+	add_child(card)
+	move_child(card, _pack.get_index())   # over the last one, under the pack
+	_cards.append(card)
+
+
+func _all_cards() -> void:
+	while _cards.size() < cards.size(): _make_card()
 
 
 ## The heading and its plate drawn last: over the sparks and the sunburst.
@@ -248,6 +262,7 @@ func _wear_seal(i: int) -> void:
 ## The tearing at its end: the fan laid out face down.
 func finish_tear() -> void:
 	if stage != Stage.TEARING and stage != Stage.SEALED: return
+	_all_cards()
 	stage = Stage.FAN
 	_tear = 1.0
 	_fly = 1.0
@@ -453,12 +468,19 @@ func _lay_out() -> void:
 	if _lifted != null: _lay_out_lifted()
 
 
+## [param label] [param wide] wide and as tall as its words are at that
+## width. (Bug campaign 2026-12-22: brought to its least size first, a line
+## that wraps was measured at no width, a word a line, and the plate under
+## the sealed pack ran off the foot of the screen.)
+static func _fit_words(label: Label, wide: float) -> void:
+	label.size.x = wide
+	label.size.y = label.get_minimum_size().y
+
+
 func _place(label: Label, y: float) -> void:
 	var v := _view()
-	label.size = Vector2(v.x - 24.0, 0)
 	label.position = Vector2(12.0, y)
-	label.reset_size()
-	label.size.x = v.x - 24.0
+	_fit_words(label, v.x - 24.0)
 
 
 ## The lowest point of the fan.
@@ -491,10 +513,8 @@ func _lay_out_lifted() -> void:
 	var y := at.y + CardPreview.SIZE.y * k * 0.5 + 12.0
 	for label in [title, line]:
 		var l := label as Label
-		l.size = Vector2(v.x, 0)
 		l.position = Vector2(0, y)
-		l.reset_size()
-		l.size.x = v.x
+		_fit_words(l, v.x)
 		y += l.size.y + 4.0
 	_counter.position.y = y + 6.0
 	_hint.position.y = y + 40.0
@@ -512,8 +532,11 @@ static func _ease(x: float) -> float:
 
 func _process(delta: float) -> void:
 	var moved := false
+	if _cards.size() < cards.size(): _make_card()
 	if stage == Stage.TEARING:
-		if _tear < 1.0: _tear = minf(1.0, _tear + delta / TEAR_TIME)
+		if _tear < 1.0:
+			_tear = minf(1.0, _tear + delta / TEAR_TIME)
+			if _tear >= 1.0: _all_cards()
 		elif _fly < 1.0: _fly = minf(1.0, _fly + delta / FLY_TIME)
 		if _tear >= 1.0 and _fly >= 1.0: stage = Stage.FAN
 		moved = true
@@ -528,11 +551,15 @@ func _process(delta: float) -> void:
 	if moved: _lay_out()
 
 
+## A FINGER IS A CLICK AND NOTHING MORE (bug campaign 2026-12-22): the engine
+## gives every tap twice, as the touch and as the mouse's left button
+## ([TouchControls] makes one click of the two while it is on), and both
+## were taken — a tap opened the pack and finished its tearing at once, and
+## turned the cards two by two.
 func _gui_input(event: InputEvent) -> void:
 	if stage == Stage.DONE: return
-	if (event is InputEventMouseButton and (event as InputEventMouseButton).pressed \
-			and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT) \
-			or (event is InputEventScreenTouch and (event as InputEventScreenTouch).pressed):
+	if event is InputEventMouseButton and (event as InputEventMouseButton).pressed \
+			and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
 		accept_event()
 		advance()
 

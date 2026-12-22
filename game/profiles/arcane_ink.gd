@@ -712,7 +712,7 @@ static func _zeros() -> Dictionary:
 static func _doc(profile_id: String) -> Dictionary:
 	var path := file_of(profile_id)
 	if path == "": return {"doc": _blank(), "damaged": false, "good": PackedByteArray(), "stamp": ""}
-	var stamp := _stamp(path)
+	var stamp := PlayerProfiles.stamp_of(path)
 	var kept: Variant = _kept.get(path)
 	if not kept is Dictionary or String(kept["stamp"]) != stamp:
 		kept = _read(path)
@@ -737,17 +737,9 @@ static func _write(changing: Dictionary) -> bool:
 	data.merge(doc)
 	var bytes := JSON.stringify(data).to_utf8_buffer()
 	var ok := PlayerProfiles.save_bytes(path, bytes, changing["good"], bool(changing["damaged"]), READ_MOST)
-	if ok: _kept[path] = {"doc": doc, "damaged": false, "good": bytes, "stamp": _stamp(path)}
+	if ok: _kept[path] = {"doc": doc, "damaged": false, "good": bytes, "stamp": PlayerProfiles.stamp_of(path)}
 	else: _kept.erase(path)
 	return ok
-
-
-static func _stamp(path: String) -> String:
-	var said := PackedStringArray()
-	for each in [path, path + PlayerProfiles.BACKUP_TAIL]:
-		var opened := FileAccess.open(each, FileAccess.READ) if FileAccess.file_exists(each) else null
-		said.append("-" if opened == null else "%d:%d" % [FileAccess.get_modified_time(each), opened.get_length()])
-	return "|".join(said)
 
 
 ## The file at [param path], field by field: what is not of its kind is

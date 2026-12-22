@@ -419,23 +419,15 @@ static func read_again() -> void:
 
 ## THE FILE AS IT IS KEPT: read when it was never read, when [member file]
 ## points elsewhere, or when the file or its `.bak` changed on disk since
-## (their times and sizes, [method _stamp]). Shared: never changed in place
+## (their times and sizes, [method PlayerProfiles.stamp_of]). Shared: never changed in place
 ## ([method _changing]).
 static func _doc() -> Dictionary:
-	var stamp := _stamp()
+	var stamp := PlayerProfiles.stamp_of(file)
 	if _kept.is_empty() or _kept_path != file or String(_kept["stamp"]) != stamp:
 		_kept = _read()
 		_kept["stamp"] = stamp
 		_kept_path = file
 	return _kept
-
-
-static func _stamp() -> String:
-	var said := PackedStringArray()
-	for path in [file, file + PlayerProfiles.BACKUP_TAIL]:
-		var opened := FileAccess.open(path, FileAccess.READ) if FileAccess.file_exists(path) else null
-		said.append("-" if opened == null else "%d:%d" % [FileAccess.get_modified_time(path), opened.get_length()])
-	return "|".join(said)
 
 
 ## The kept books to change: a new table of them, each book copied before
@@ -537,7 +529,7 @@ static func _write(read: Dictionary) -> bool:
 		bytes = _bytes_of(books)
 	var ok := PlayerProfiles.save_bytes(file, bytes, read.get("good", PackedByteArray()), bool(read["damaged"]),
 		READ_MOST)
-	_kept = {"books": books, "damaged": false, "good": bytes, "stamp": _stamp()} if ok else {}
+	_kept = {"books": books, "damaged": false, "good": bytes, "stamp": PlayerProfiles.stamp_of(file)} if ok else {}
 	_kept_path = file
 	return ok
 

@@ -103,7 +103,7 @@ static func duels_words(played: int) -> String:
 
 
 func _note_words() -> String:
-	var said := "Test hands and Try out duels are not counted. A duel left unfinished is not a loss."
+	var said := "LAN, Test hands and Try out duels never count. A duel left unfinished is not a loss."
 	if int(book.get("seeded", 0)) > 0:
 		said += " %d older duel%s counted from the recordings." % [int(book["seeded"]),
 			" was" if int(book["seeded"]) == 1 else "s were"]
@@ -168,8 +168,11 @@ func _chip(duel: Dictionary) -> Control:
 	chip.add_child(letter)
 	var whom := String(duel.get("them", ""))
 	if String(duel.get("level", "")) != "": whom += " (%s)" % String(duel["level"])
-	chip.tooltip_text = "%s · %s · %s · %s" % [String(duel.get("at", "")), whom,
+	# The day on the player's own clock, as the games' list says it (bug
+	# campaign 2026-12-22: this was the file's own UTC time, as written).
+	var parts := [DuelRecordBook.date_words(String(duel.get("at", ""))), whom,
 		DuelRecordBook.kind_words(String(duel.get("kind", ""))), result if result != "left" else "left unfinished"]
+	chip.tooltip_text = " · ".join(PackedStringArray(parts.filter(func(s: String) -> bool: return s != "")))
 	chip.mouse_filter = Control.MOUSE_FILTER_STOP
 	return chip
 

@@ -24371,6 +24371,34 @@ The bug campaign above left three questions; the owner: "1. Yes 2. Yes 3. Yes".
 - **The sideways fan stands anywhere on the table.** The bug campaign kept a dragged fan on your own half, because each half of the board clips what lies outside it; asked whether it may "float over the opponent's half as well, as it can upright", the owner said yes. The fan no longer lives inside the half: a bare row holds its home in your half's column and the fan stands on a floor over the whole board, exactly over that row (`FanHand.stand_over`), so a fan at home lays out and draws as before and a moved one goes over either half and across the seam, drawn whole and played from there. The whole fan keeps clear of the Situation Bar, which takes the mouse over whatever is under it (`DuelScreen._fan_keeps_clear`, `FanHand._stand_in`); a longer sentence moves the fan aside for as long as it lasts. A fan is still never lost: a place remembered outside the board comes back into view. One change at home: where a fan card is drawn over a card moved by hand, the fan card now takes the click (the hidden card took it before). The upright table is unchanged.
 - **Left**: the fan's front row is drawn over the windows that take the mouse (hand windows, the Spell Chain, an open pile, the Combat window, the log) — as before on your half, now over the other half too; a fan of five or more cards finds no room across the seam beside the bar at 1280 wide and stands above or below it.
 
+## 2026-12-22 — The players' screens and Arcane Ink: a bug and a smoothness campaign (0.80.2)
+
+On the owner's "go through player profiles and ink game and do a bug fix campaign, smoothness campaign": every file of the players' screens, the ink and the record page read, each suspicion proven by a probe on the running game before it was fixed, every click and every frame timed before and after.
+
+**Bugs, all fixed**
+
+- **Two copies of the game over one players file**: the second one's write put back the players it had read at its start, and a player added in the other was gone. `PlayerProfiles._doc` reads the file again when it changed on disk (`stamp_of`, now the one stamp of the players', ink and record files); each copy keeps its own player playing now.
+- **A finger's tap counted twice** on the reveal and the booster while the touch layer is off: the engine gives a tap as the mouse's button and as the touch, and both were taken — the pack opened and finished tearing at once, the cards turned two by two. A tap is the click alone.
+- **Escape and a pad's B did nothing on the name question** unless the ring was on the name field.
+- **The arrows and Tab walked out from under an open page**: from a player's page onto the Players window behind it, where Enter chose a player unseen, and from Past Games onto the page. What is covered whole is put away while it is, as Options does.
+- **The players' list did not follow the ring** past its eighth row.
+- **Past Games over a player's page, upright**: its buttons from Watch duel on stood past the screen's edge, Back among them, and a finger had no way out. The two button rows wrap; sideways they are pixel for pixel as they were.
+- **The plate under the sealed pack ran off the foot of the screen**: its lines were measured at no width, a word a line (`InkBooster._fit_words`). Found by looking at every state of the reveal and the booster, sideways and upright.
+- **Open a booster went grey after a card was revealed** though the wells still held 60 and more, until Even was pressed: a mix the player has not touched follows the ink (`InkwellsWindow.mix_own`).
+- **A player renamed sat in Magic Battle as a guest** under the old, remembered name: the remembered seats are renamed too (`PlayerProfiles.SEAT_KEYS`).
+- **A damaged file that will not move aside is not written over** (`save_bytes`).
+- The mouse wheel skipped a reveal; a last duel's tooltip and Past Games' line over the table said the file's UTC time (the owner's local day of the entry above, two places missed); the record's note left out LAN duels.
+
+**Smoothness, measured at 1280x800 in software drawing**
+
+- **Before the cards are in** (the first seconds after the start; longer with all packs): Player record…, Inkwells…, Collection… and a new player's starter stopped the game until the pool was read. The buttons say "Loading cards…" and open when it is, as the title's do (hink-8).
+- **Open a booster**: 124 ms to 28, the next one 99 to 7 — the cards are made one a frame behind the sealed pack.
+- **The session's first rare** stood still for 230 ms as it rose and 120 ms as it turned its face, while the graphics driver compiled its watercolor flood: it is drawn once, unseen, a moment after the Inkwells open (`InkDrawing.FloodWarm`). No frame of it is slow now.
+- **Turning the glyphs**: 27–33 ms to 15–17 a step, and the Players window's first frame 65 to 30: an emblem's rim and ground are painted once a size (`EmblemArt._ground`), every emblem pixel for pixel as it was.
+- **Past Games from a player's page**: 408 ms to 348, again 254 to 214: the list is made once, for that player.
+
+**Left**: Past Games pressed in the first seconds after the start still waits for its own scripts (about 3 s on the desk; it is compiled behind the page now).
+
 ## THE CARD CENSUS (2026-12-15) — `--cards`: which cards the won games had
 
 The Lab said a deck won 54.5% and could not say with which cards. `--cards`

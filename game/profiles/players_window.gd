@@ -132,6 +132,9 @@ func _ready() -> void:
 	column.add_child(ProfileLook.rule())
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	# The row the ring is on in sight (bug campaign 2026-12-22): past eight
+	# players the arrows walked it out under the list's edge.
+	scroll.follow_focus = true
 	scroll.custom_minimum_size = Vector2(WIDTH - 40.0, 0)
 	column.add_child(scroll)
 	_scroll = scroll
@@ -178,16 +181,72 @@ func _ready() -> void:
 	_veil = dim
 	child_entered_tree.connect(_note_ring)
 	child_exiting_tree.connect(_ring_home_later)
+	set_process(false)
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not is_visible_in_tree() or not event.is_action_pressed("ui_cancel", false, true): return
 	for child in get_children():
-		if child is ProfileRecordScreen or child.name == "PlayerName": return
+		if child is ProfileRecordScreen: return
 	get_viewport().set_input_as_handled()
+	# Escape and a pad's B close the name question wherever its ring is (bug
+	# campaign 2026-12-22): only the name field took them, and on a color, the
+	# glyph, Cancel or the verb they did nothing.
+	var question := get_node_or_null("PlayerName")
+	if question != null:
+		question.queue_free()
+		return
 	var popup := UiChrome.open_popup(self)
 	if popup != null: UiChrome.dismiss_popup(popup)
 	else: close()
+
+
+# ------------------------------------------------- before the cards are in --
+
+## THE CARDS STILL LOADING (smoothness campaign 2026-12-22, hink-8): in the
+## first seconds after the game starts the card pool is built on its own
+## thread, and the starter, the Inkwells, the collection and the record page
+## (its gift can be a card) stopped the whole game until it was in. What was
+## pressed waits for it as the title's own buttons do ([constant
+## MainScreen.WAITING_TEXT]), the last press winning; the starter of a
+## player chosen meanwhile is dealt when the cards are in.
+const WAITING_TEXT := "Loading cards…"
+## The actions that read the cards.
+const CARD_ACTIONS := ["PlayerRecord", "Inkwells", "Collection"]
+var _waiting: Button = null
+var _waiting_words := ""
+var _waiting_act := Callable()
+## A player was chosen before the cards were in: their starter is owed.
+var _starter_owed := false
+
+
+## [param act] now, or once the cards are in — [param button] saying so.
+func _with_cards(button: Button, act: Callable) -> void:
+	_let_go()
+	if not CardRegistry.is_loading():
+		act.call()
+		return
+	_waiting = button
+	_waiting_words = button.text
+	_waiting_act = act
+	button.text = WAITING_TEXT
+	set_process(true)
+
+
+func _let_go() -> void:
+	if is_instance_valid(_waiting): _waiting.text = _waiting_words
+	_waiting = null
+	_waiting_act = Callable()
+
+
+func _process(_delta: float) -> void:
+	if CardRegistry.is_loading(): return
+	set_process(false)
+	if _starter_owed: _starter_for_chosen()
+	_starter_owed = false
+	var act := _waiting_act
+	_let_go()
+	if act.is_valid(): act.call()
 
 
 func close() -> void:
@@ -211,8 +270,11 @@ func _note_ring(_child: Node) -> void:
 	_ring_hidden = not ring.has_focus(true)
 
 
-func _ring_home_later(_child: Node) -> void:
+## A page over the window has gone ([method open_record] hid the panel):
+## shown again before the ring is given back.
+func _ring_home_later(child: Node) -> void:
 	if is_queued_for_deletion(): return
+	if child is ProfileRecordScreen: _panel.show()
 	_ring_home.call_deferred()
 
 
@@ -387,9 +449,13 @@ func _row(id: String, emblem: String, words: String, note: String, mark := "") -
 func choose(id: String) -> void:
 	chosen = id
 	PlayerProfiles.set_active(id)
+	# Another player chosen: what the last one's buttons waited for is off.
+	_let_go()
 	# Arcane Ink's starter, once a player: one just made, or one made
-	# before the ink the first time they are chosen.
-	if id != "": ArcaneInk.grant_starter(id)
+	# before the ink the first time they are chosen — when the cards are in.
+	_starter_owed = CardRegistry.is_loading()
+	if _starter_owed: set_process(true)
+	elif id != "": ArcaneInk.grant_starter(id)
 	for row in _rows.get_children():
 		(row as Button).set_pressed_no_signal(String(row.get_meta(&"player_id", "")) == id)
 	_dress()
@@ -480,11 +546,16 @@ static func delete_words(name_text: String) -> String:
 	return "%s's record, list of games, inks and collection are deleted. The recordings in Past Games and the decks are kept. This cannot be undone." % name_text
 
 
-## Player record…: the chosen player's page.
+## Player record…: the chosen player's page. The window under it is put
+## away meanwhile, as Options puts its rows away under Past Games (bug
+## campaign 2026-12-22): the page covers it whole, and the arrows and Tab
+## walked off the page onto its players, where Enter chose one unseen.
 func open_record() -> ProfileRecordScreen:
 	if chosen == "": return null
 	_starter_for_chosen()
-	return ProfileRecordScreen.open(self, chosen)
+	var page := ProfileRecordScreen.open(self, chosen)
+	_panel.hide()
+	return page
 
 
 ## Inkwells…: the chosen player's Arcane Ink over the window ([InkwellsWindow]).
@@ -697,8 +768,6 @@ func _name_question(title: String, text: String, emblem: String, verb: String, a
 	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
 	veil.add_child(panel)
-	veil.gui_input.connect(func(event: InputEvent) -> void:
-		if event.is_action_pressed("ui_cancel", false, true): veil.queue_free())
 	field.gui_input.connect(func(event: InputEvent) -> void:
 		if event.is_action_pressed("ui_cancel", false, true):
 			field.accept_event()
@@ -730,7 +799,8 @@ func _name_question(title: String, text: String, emblem: String, verb: String, a
 func _action(words: String, button_name: String, act: Callable) -> Button:
 	var button := ProfileLook.button(words, Vector2(0, ACTION_HEIGHT), 17, button_name == "Done")
 	button.name = button_name
-	button.pressed.connect(func() -> void: act.call())
+	if button_name in CARD_ACTIONS: button.pressed.connect(func() -> void: _with_cards(button, act))
+	else: button.pressed.connect(func() -> void: act.call())
 	return button
 
 
