@@ -511,6 +511,10 @@ Version 0.70.11, Android version code 70011; `docs/releases/0.70.11.md`,
   `DuelScreen._drop_departed_mana_marks`. Tests:
   `tests/**/test_c1127k_lanmark_*.gd`.
 
+## 0.80.1 (2026-12-22) — Arcane Ink, the players' glyphs and their own look, the compact fan, the notice distance
+
+Version 0.80.1, Android version code 80001; `docs/releases/0.80.1.md`. Its code is the bullets dated 2026-12-19 to 2026-12-22 in the section below (the sliding row and the compact, movable fan, the Basilisk gang block, `--record errors`, the notice distance, Arcane Ink and the Player profiles switch, the LAN host's own lists, the laboratory counter, the players' glyphs and `ProfileLook`). LAN protocol 41 and `SgCompatibility.RULES_REVISION` unchanged; saves v9; no settings revision.
+
 ## 0.80.0 (2026-12-18) — player profiles, the upright table, the layer system's leftovers, the strict MPN validator and repair, Pack 10 AI, the Deck Lab's report bundle
 
 Version 0.80.0, Android version code 80000; `docs/releases/0.80.0.md`. Its code is the section below (the open-items campaign and its bug campaign, 2026-12-18). LAN protocol 41; `SgCompatibility.RULES_REVISION` "sgmanalink-open-items-campaign-2026-12-18"; saves v9; no settings revision.

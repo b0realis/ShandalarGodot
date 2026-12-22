@@ -24334,6 +24334,10 @@ The owner: "can you create 100 simple but beautiful emblems for choosing besides
 - **Storage**: `emblem` stays the color (the starter follows it), `mark` names the glyph; an unknown mark is shown as the mana symbol and kept; older builds read the file safely.
 - Every place an emblem shows wears it: the title's Player button, the Players window, Magic Battle's seat button and list, the record page (small), Past Games' player filter.
 
+## 2026-12-22 — Version 0.80.1
+
+Version 0.80.1 (Android version code 80001), on the owner's "Bump version. commit and push all work.": everything since the 0.80.0 bump — the big hand's sliding row, the compact and movable fan and the pad on it, the Basilisk gang block, the Deck Lab's `--record errors`, the notice distance, Arcane Ink with its Inkwells, collection, starter and gifts of time, Player profiles as a switch that is off unless turned on, the LAN host's own lists, the hundred glyphs, the laboratory counter and the players' own look. Its notes are `docs/releases/0.80.1.md`; the entries above marked (0.80.0) were written while the version still read 0.80.0. LAN protocol 41, unchanged; both players need 0.80.1.
+
 ## THE CARD CENSUS (2026-12-15) — `--cards`: which cards the won games had
 
 The Lab said a deck won 54.5% and could not say with which cards. `--cards`
