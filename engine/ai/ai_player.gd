@@ -3099,6 +3099,7 @@ const URZA_TACTICS := preload("res://engine/ai/urza_tactics.gd")   # fopp (count
 const OUTLET_PICKS := preload("res://engine/ai/outlet_picks.gd")   # campaign 2026-12-18 (picks_outlet_fodder, feeds_extruders)
 const FORMATION_READS := preload("res://engine/ai/formation_reads.gd")   # campaign 2026-12-18 (reads_formations, reads_their_formations)
 const GAZE_READS := preload("res://engine/ai/gaze_reads.gd")   # campaign 2026-12-19, hgaze (counts_the_gaze)
+const TAPPED_BLOCKS := preload("res://engine/ai/tapped_blocks.gd")   # 1997: a tapped blocker deals nothing
 
 
 ## Activate the best-scoring ability that clears the bar for [param moment],
@@ -3855,6 +3856,7 @@ func _ability_option(game: MtgGame, inst: CardInstance, index: int, moment: int)
 		own_bar = maxf(own_bar, ABILITY_BAR_MAIN)
 	price += sacrifice
 	price += _discard_price(game, ability)
+	price += TAPPED_BLOCKS.price(game, self, inst, index, targets)   # 1997: the blow our tapped blocker does not strike
 	value -= price
 	var out := {"inst": inst, "index": index, "targets": targets, "value": value}
 	if expansion != null and expansion.has("x"): out["x"] = int(expansion.x)
@@ -7573,6 +7575,9 @@ func _respond_action(game: MtgGame) -> String:
 		var pumped := _combat_self_pumps(game)
 		if pumped != "":
 			return pumped
+		response = TAPPED_BLOCKS.respond(game, self)   # 1997: a ping or a fight, their blocker tapped (tapped_blocks.gd)
+		if response != "":
+			return response
 		if game.active_player != pid:
 			response = _defensive_combat_response(game)
 		else:
@@ -8773,7 +8778,8 @@ func _incoming_combat_damage(game: MtgGame, inst: CardInstance, opposite: Array[
 	var incoming := 0
 	for other_id in opposite:
 		var other := game.find_instance(other_id)
-		if other != null and other.zone == Mtg.Zone.BATTLEFIELD:
+		if other != null and other.zone == Mtg.Zone.BATTLEFIELD \
+				and not game.blocker_sits_out(other):   # tapped, 1997
 			incoming += _damage_from(other, inst)
 	return incoming
 
@@ -8927,7 +8933,8 @@ func _combat_damage_to(game: MtgGame, inst: CardInstance) -> int:
 	if game.combat.attackers.has(inst.id):
 		for blocker_id in game.combat.blockers_of(inst.id):
 			var blocker := game.find_instance(blocker_id)
-			if blocker != null and blocker.zone == Mtg.Zone.BATTLEFIELD:
+			if blocker != null and blocker.zone == Mtg.Zone.BATTLEFIELD \
+					and not game.blocker_sits_out(blocker):   # tapped, 1997
 				# A blocker its pending flanking triggers shrink to nothing
 				# is gone before damage (Pack 8, reads_gaze).
 				var shrink := MIRAGE_TACTICS.pending_flank(game, blocker) \
@@ -9075,6 +9082,10 @@ func _dies_to(game: MtgGame, victim: CardInstance, hitter: CardInstance,
 				and GAZE_READS.outlives(game, self, hitter, victim, victim_bonus):
 			return not _shieldable(game, victim)
 		venom = (kinds & GAZE_READS.VENOM) != 0
+	# A BLOCKER THAT IS TAPPED deals no damage under the 1997 rules
+	# ([method MtgGame.blocker_sits_out]); its gaze above is no damage.
+	if game.blocker_sits_out(hitter):
+		return false
 	# THEIR PUMPS ARE PUBLIC (2026-09-10, [member AiProfile.reads_pumps]):
 	# a creature THEY control does not die at its printed toughness, it
 	# dies at the toughness their open mana can pay for — the way [method
@@ -11551,7 +11562,8 @@ func _berserk_their_attacker(game: MtgGame) -> String:
 		var punch := 0
 		var dies_anyway := false
 		for blocker in blockers:
-			punch += maxi(blocker.cur_power, 0)
+			if not game.blocker_sits_out(blocker):   # tapped, 1997
+				punch += maxi(blocker.cur_power, 0)
 			if _dies_to(game, attacker, blocker):
 				dies_anyway = true
 		if dies_anyway or (blockers.size() > 1 and not attacker.cur_indestructible \

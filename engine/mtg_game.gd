@@ -20235,11 +20235,64 @@ func _combat_damage_step(first_strike_wave: bool) -> void:
 			unmasked = true
 	if unmasked:
 		_damage_requests = _collect_damage_requests(first_strike_wave)
+	_log_blockers_sitting_out(first_strike_wave)
 	_damage_splits = []
 	_damage_splits.resize(_damage_requests.size())
 	_damage_cursor = 0
 	_wave_assigned = {}
 	_resume_damage_assignment()
+
+
+## [1997] IS THIS BLOCKER TAPPED OUT OF THE FIGHT? Under the Fifth Edition
+## rules a blocker that is tapped as a combat damage step begins deals no
+## combat damage in it; it still takes the attacker's, and the attacker
+## stays blocked ([method RulesOptions.tapped_blockers_deal_nothing] has the
+## sources of both answers). Asked for each of the two damage steps, as the
+## 1997 program asks it: a blocker tapped between them has dealt its first
+## strike damage and deals nothing in the second step, and one untapped
+## before the damage deals it. Always false under the modern rules (CR
+## 506.4b) and for an attacker, whom attacking has tapped.
+func blocker_sits_out(inst: CardInstance) -> bool:
+	return inst.tapped and rules.tapped_blockers_deal_nothing() \
+		and combat.blocks.has(inst.id)
+
+
+## [1997] WOULD TAPPING [param inst] NOW TAKE ITS COMBAT DAMAGE AWAY? True
+## for an untapped blocker with damage still to deal, from its block until
+## its own damage step, under the rule of [method blocker_sits_out]. The
+## mana planner taps such a creature last ([method ManaPlanner._tap_rank])
+## and the computer prices a {T} ability of it (tapped_blocks.gd).
+func tap_forfeits_damage(inst: CardInstance) -> bool:
+	if inst.tapped or not rules.tapped_blockers_deal_nothing() \
+			or not combat.blocks.has(inst.id) or inst.cur_power <= 0 \
+			or inst.cur_assigns_no_combat_damage or combat_damage_prevented:
+		return false
+	var step := current_step()
+	if step != Mtg.Step.DECLARE_BLOCKERS and (step != Mtg.Step.FIRST_STRIKE_DAMAGE
+			or _first_strike_ids.has(inst.id)):
+		return false
+	for id in combat.attackers_blocked_by(inst.id):
+		var attacker := find_instance(id)
+		if attacker != null and attacker.zone == Mtg.Zone.BATTLEFIELD:
+			return true
+	return false
+
+
+## Say in the log which blockers [method blocker_sits_out] keeps from
+## dealing damage in this step: a creature that blocked and deals nothing
+## is otherwise a mystery to a player used to the modern rule.
+func _log_blockers_sitting_out(first_strike_wave: bool) -> void:
+	if not rules.tapped_blockers_deal_nothing():
+		return
+	for id in combat.blocks:
+		var blocker := find_instance(id)
+		if blocker == null or blocker.zone != Mtg.Zone.BATTLEFIELD \
+				or not blocker_sits_out(blocker) or blocker.cur_power <= 0 \
+				or blocker.cur_assigns_no_combat_damage \
+				or _first_strike_ids.has(blocker.id) != first_strike_wave:
+			continue
+		log_line("%s is tapped and deals no combat damage (1997 rules)"
+			% log_name(blocker), blocker)
 
 
 ## Will [param request] (one of [method _collect_damage_requests]') assign
@@ -20387,7 +20440,7 @@ func _collect_damage_requests(first_strike_wave: bool) -> Array:
 		# which can be two different bands). Emitting inside this loop gave
 		# it one request per band and had it deal its full power twice.
 		for blocker in blockers:
-			if blocker.cur_assigns_no_combat_damage:
+			if blocker.cur_assigns_no_combat_damage or blocker_sits_out(blocker):
 				continue
 			if _first_strike_ids.has(blocker.id) != first_strike_wave:
 				continue

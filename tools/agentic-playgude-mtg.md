@@ -824,7 +824,7 @@ are in [RulesOptions](../engine/rules_options.gd).
 | Tapped artifacts stop working | When enabled, continuous effects of tapped noncreature artifacts cease. This is not a general ban on their activated abilities. |
 | Negative life is survivable | When enabled, life-based losses are checked at phase boundaries. A later life gain in the same phase can matter; poison is not delayed by this switch. |
 | 1997 mana-pool timing | When enabled, pools clear at phase ends, with combat treated as one phase. Otherwise use the modern step/phase boundaries. |
-| Damage prevention step | When enabled, pending damage has a special prevention/redirection process and a subsequent regeneration opportunity. Only eligible actions belong in those windows. |
+| Damage prevention step | When enabled, pending damage has a special prevention/redirection process and a subsequent regeneration opportunity. Only eligible actions belong in those windows. The same switch carries the 1997 rule for a **tapped blocker**: tapped before combat damage it deals none, still takes damage, and the attacker stays blocked, so a blocking Prodigal Sorcerer pings or fights. When disabled (modern, CR 506.4b), a tapped blocker deals its combat damage. |
 | Free combat damage division | When enabled, divide among blockers without lethal-first order. When disabled, obey the game's ordered-assignment constraints. Trample still has its own lethal-assignment requirement. |
 
 The internal key `pool_empties_on_attack` names the alternate pool schedule;

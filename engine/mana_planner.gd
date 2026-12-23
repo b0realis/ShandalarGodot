@@ -723,7 +723,8 @@ static func color_hint(game: MtgGame, pid: int, made: int, colors: Array) -> int
 ## a Meekstone- or Paralyze-style lock): the mana is had once.
 const RANK_STAYS_TAPPED := 1
 ## A source wearing an Aura that punishes its tapping (Psychic Venom, Blight,
-## Kudzu, Orcish Mine, Relic Bind, Seizures, a Stinging Licid).
+## Kudzu, Orcish Mine, Relic Bind, Seizures, a Stinging Licid), or a blocker
+## that loses its combat damage by it (1997, MtgGame.tap_forfeits_damage).
 const RANK_TAP_TOLL := 2
 ## A source that is sacrificed or exiled to make its mana (Black Lotus,
 ## Elvish Spirit Guide) — the planner's oldest "last".
@@ -799,6 +800,11 @@ static func _tap_rank(game: MtgGame, inst: CardInstance) -> int:
 				continue
 			rank |= RANK_TAP_TOLL
 			break
+	# [1997] A BLOCKER WITH ITS DAMAGE STILL TO DEAL loses it by the tap
+	# (MtgGame.tap_forfeits_damage): a Llanowar Elves that blocked is
+	# tapped for mana after the lands.
+	if game.tap_forfeits_damage(inst):
+		rank |= RANK_TAP_TOLL
 	return rank
 
 

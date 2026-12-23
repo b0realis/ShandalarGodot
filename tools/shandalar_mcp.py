@@ -810,7 +810,7 @@ CARD_FLAGS = (("cur_cant_attack", "can't attack"), ("cur_must_be_blocked", "must
 RULE_WORDS = (("mana_burn", "mana burn"),
               ("pool_empties_on_attack", "mana pools empty at each phase's end (1997)"),
               ("life_checked_at_phase_end", "life is checked at phase ends (1997)"),
-              ("damage_prevention_window", "a damage-prevention step (1997)"),
+              ("damage_prevention_window", "a damage-prevention step, and a blocker tapped before combat damage deals none (1997)"),
               ("free_damage_assignment", "free combat damage division"),
               ("damage_effects_fixed_order", "a fixed order for damage effects"),
               ("tapped_artifacts_stop", "tapped artifacts stop working"),

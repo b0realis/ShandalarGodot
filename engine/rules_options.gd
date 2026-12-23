@@ -136,13 +136,17 @@ const FORKS := [
 		"fifth_value": true,
 		"fifth": "Damage waits: after it is dealt, both players may use "
 			+ "prevention, healing and redirection effects on it, and then "
-			+ "regenerate whatever still has lethal damage.",
+			+ "regenerate whatever still has lethal damage. A blocker "
+			+ "that is tapped before combat damage deals none.",
 		"modern": "Prevention is applied automatically as the damage is "
-			+ "dealt, with no window to respond in.",
+			+ "dealt, with no window to respond in. A tapped blocker "
+			+ "still deals its combat damage.",
 		"source": "Duel.hlp topic Damage Dealing (\"During damage dealing, "
-			+ "players may use only damage prevention fast effects\"); the "
-			+ "prevention step was removed in Sixth Edition (1999), which is "
-			+ "why modern CR 615 has replacement effects and no step",
+			+ "players may use only damage prevention fast effects\", \"Tapped "
+			+ "blockers do not deal combat damage\"); both were removed in "
+			+ "Sixth Edition (1999), which is why modern CR 615 has "
+			+ "replacement effects and no step, and CR 506.4b says tapping "
+			+ "a blocker \"doesn't prevent its combat damage\"",
 	},
 	{
 		"key": "free_damage_assignment",
@@ -642,6 +646,45 @@ func counters_annihilate() -> bool:
 ## damage-prevention step did, so it follows that switch — derived, never
 ## stored, the same on the referee's game and every seat's view.
 func mana_sources_while_paying() -> bool:
+	return damage_prevention_window
+
+
+## DOES A TAPPED BLOCKER DEAL ITS COMBAT DAMAGE? The two rulesets answer
+## the opposite of each other (the owner's question of 2026-12-23, "block
+## with a creature, say a Samite Healer, and then tap it to do its special
+## and it still does combat damage").
+##
+## 1997, FIFTH EDITION: NO, when it is tapped before the damage. `Duel.hlp`
+## says so in three topics. **Dealing Damage**: "If a blocker is tapped,
+## then that blocker deals no combat damage. The tapped blocker can still
+## be damaged (or destroyed) by the creature it blocked, which still deals
+## its damage. Attacking usually requires tapping the attacking creature,
+## so attacking creatures deal damage whether they are tapped or not."
+## **Fast Effects**: "If a blocker becomes tapped, it will not deal combat
+## damage. Any creature blocked by it remains blocked, and the blocker
+## might still receive damage." **Damage Dealing**: "Tapped blockers do not
+## deal combat damage, though they can certainly receive it." The 1997
+## program does what they say: `Shandalar.exe` 0x422294, the combat damage
+## routine, runs once for each of the two damage steps, and at 0x42277E it
+## leaves a blocker with the tapped bit at no damage; the attackers' loop
+## above it asks no such thing.
+##
+## AND YES for a blocker tapped AFTER the damage: prevention effects are
+## used in the damage prevention step, which follows the damage ("any
+## damage dealing step during which damage is dealt is followed by a damage
+## prevention step"), so a Samite Healer that heals there has dealt its
+## point already.
+##
+## MODERN: YES, always. CR 506.4b: "Tapping or untapping a creature that's
+## already been declared as an attacker or blocker doesn't remove it from
+## combat and doesn't prevent its combat damage." The change came with the
+## Sixth Edition rules (1999).
+##
+## NOT A FORK OF ITS OWN (the owner, 2026-12-23), for [method
+## counters_annihilate]'s reason: it left the game together with the damage
+## prevention step, so it follows that switch — derived, never stored. The
+## engine asks it through [method MtgGame.blocker_sits_out].
+func tapped_blockers_deal_nothing() -> bool:
 	return damage_prevention_window
 
 

@@ -24484,6 +24484,41 @@ trample damage should carry over automatically, as in 1997".
 - `tests/unit/test_trample_carries_over_2026_12_23.gd`,
   `tests/ui/test_duel_prompts.gd`, Help (combat, the Trample entry).
 
+## A tapped blocker deals nothing, in 1997 (2026-12-23), folded into 0.80.2
+
+The owner: "you can block with a creature say a samite healer and then tap it
+to do its special and it still does combat damage" — memory of paper Magic
+says otherwise. Both are right, for their own rules, and the game played the
+modern answer under both presets.
+
+| | A blocker tapped before combat damage | Source |
+|---|---|---|
+| **1997, Fifth Edition** | deals **no** combat damage; still takes it; the attacker stays blocked | `Duel.hlp`, Dealing Damage: "If a blocker is tapped, then that blocker deals no combat damage. The tapped blocker can still be damaged (or destroyed) by the creature it blocked"; Fast Effects: "If a blocker becomes tapped, it will not deal combat damage. Any creature blocked by it remains blocked"; Damage Dealing: "Tapped blockers do not deal combat damage, though they can certainly receive it." `Shandalar.exe` 0x422294 does it, at 0x42277E, in each of the two damage steps |
+| **Modern** (since Sixth Edition, 1999) | deals its combat damage | CR 506.4b (2026-11-06): "Tapping or untapping a creature that's already been declared as an attacker or blocker doesn't remove it from combat and doesn't prevent its combat damage."; 510.1a |
+
+Attackers deal their damage tapped under both. A Samite Healer used in the
+1997 damage prevention step is tapped after the damage: its own is dealt.
+
+- `RulesOptions.tapped_blockers_deal_nothing()`: derived from
+  `damage_prevention_window`, no switch of its own (the owner's choice), as
+  `counters_annihilate()` and `mana_sources_while_paying()` are. On in
+  "1997 — Fifth Edition", off in both modern presets, so a default game does
+  not change. The switch's two texts in Options say it.
+- `MtgGame.blocker_sits_out`, asked by `_collect_damage_requests` as each
+  damage step begins; the duel log names the blocker ("is tapped and deals no
+  combat damage (1997 rules)"). `MtgGame.tap_forfeits_damage`: an untapped
+  blocker whose damage is still to come.
+- `ManaPlanner._tap_rank`: a blocking mana creature is the last source tapped.
+- The computer (`engine/ai/tapped_blocks.gd`, under `forecasts_tactics`): the
+  price of a {T} ability of its own blocker, by the engine's forecast of the
+  combat; the ping that kills an attacker first, or the last one of a blocker
+  that dies anyway; an Icy Manipulator or a Twiddle on the blocker that would
+  kill its attacker. Silent under the modern rules.
+- `SgCompatibility.RULES_REVISION` "tapped-blocker-2026-12-23": both players
+  at a LAN table need this build. LAN protocol 41, saves unchanged.
+- `tests/unit/test_tapped_blocker_2026_12_23.gd`; Help (Combat, Damage), the
+  MCP rules line, the agents' play guide.
+
 ## THE CARD CENSUS (2026-12-15) — `--cards`: which cards the won games had
 
 The Lab said a deck won 54.5% and could not say with which cards. `--cards`

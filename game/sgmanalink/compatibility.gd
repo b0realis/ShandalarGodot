@@ -6,7 +6,7 @@ extends RefCounted
 ## The readable stamp travels beside the digest so a mismatch can be named
 ## ("you run 0.31.0", "the host has Pack 3 enabled") instead of only detected.
 
-const RULES_REVISION := "trample-carries-over-2026-12-23"
+const RULES_REVISION := "tapped-blocker-2026-12-23"
 const MAX_PACKS := 12
 static var _fingerprint := ""
 static var _cache_key := ""

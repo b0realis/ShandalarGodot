@@ -515,6 +515,7 @@ static func _struck_first(g: MtgGame, attacker: CardInstance) -> bool:
 	var first := 0
 	for blocker_id in g.combat.blockers_of(attacker.id):
 		var blocker := g.find_instance(int(blocker_id))
-		if blocker != null and blocker.has_keyword(Mtg.Keyword.FIRST_STRIKE):
+		if blocker != null and blocker.has_keyword(Mtg.Keyword.FIRST_STRIKE) \
+				and not g.blocker_sits_out(blocker):   # tapped, 1997
 			first += maxi(blocker.cur_power, 0)
 	return first > 0 and first >= attacker.cur_toughness - attacker.damage

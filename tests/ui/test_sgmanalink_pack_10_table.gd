@@ -159,7 +159,7 @@ func test_protocol_31_and_the_urza_block_rules_revision() -> void:
 	# 2026-12-11 (the computer's new play and the shields-first fork). And
 	# with the duel-screen campaign of 2026-12-15 (Power Artifact on an X
 	# ability, the X window's bound at the referee, Take back mana).
-	assert_eq(SgCompatibility.RULES_REVISION, "trample-carries-over-2026-12-23")
+	assert_eq(SgCompatibility.RULES_REVISION, "tapped-blocker-2026-12-23")
 	assert_true(SgCompatibility.valid_stamp(SgCompatibility.stamp()), "the stamp's rules text fits the wire")
 	assert_true(SgProtocol.subprotocols().has("sgmanalink-local-v30"),
 		"the last protocol is still named, so a 30 build is told, not hung up on")

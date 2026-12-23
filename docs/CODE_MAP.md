@@ -5191,6 +5191,12 @@ The tests each fixer added, by owner:
   - `tests/unit/test_trample_carries_over_2026_12_23.gd`: the attacking
     player's trample carries over unasked, a band's ordinary damage first
     (`MtgGame._trample_carries_over`, `_tramplers_last`).
+  - `tests/unit/test_tapped_blocker_2026_12_23.gd`: a blocker tapped before
+    combat damage deals none under the 1997 rules and deals it under the modern
+    ones (`RulesOptions.tapped_blockers_deal_nothing`, derived from
+    `damage_prevention_window`; `MtgGame.blocker_sits_out`,
+    `tap_forfeits_damage`), and what the computer makes of it
+    (`engine/ai/tapped_blocks.gd`, preloaded as `TAPPED_BLOCKS`).
   - `tests/unit/test_c2_f_enga_trample_question.gd`: a lone-blocker trampler is
     asked only when its damage exceeds the blocker's lethal remaining.
 - Engine, state-based actions and zones:

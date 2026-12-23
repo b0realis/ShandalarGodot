@@ -596,6 +596,15 @@ and casts a sorcery keyword pump such as Angelic Blessing only in the
 main phase before an attack it changes. The Apprentice and the Magician
 still cast a Hymn to Tourach into an empty hand.
 
+**A tapped blocker, by the rules in play (2026-12-23).** Under the 1997
+rules a blocker tapped before combat damage deals none, so the rungs that
+forecast a combat (`forecasts_tactics`) price a {T} ability of their own
+blocker by what the fight loses, shoot an attacker the ping kills before it
+strikes, spend the last ping of a blocker that dies anyway, and tap your
+blocker with an Icy Manipulator or a Twiddle when that saves their attacker.
+Under the modern rules a tapped blocker deals its damage (CR 506.4b), and
+the computer plays as before. `engine/ai/tapped_blocks.gd`.
+
 **What the AI campaign of 2026-12-11 added, rung by rung.** Every rung
 now charges a mana battery with mana it would otherwise lose (at your end
 step, or in its second main phase when it holds no instant) and spends

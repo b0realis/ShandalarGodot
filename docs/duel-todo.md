@@ -4454,6 +4454,13 @@ Lab's determinism check byte-identical every time (`--matrix decks
    `HumanAgent` asks for the window; the duel screen names it in the
    Situation Bar and refuses to run through it.
 
+*(Added 2026-12-23, the owner's question about a Samite Healer: the same
+fork now carries the 1997 rule for a TAPPED BLOCKER. 1997: tapped before
+combat damage it deals none and still takes it — `Duel.hlp`, Dealing
+Damage, Fast Effects and Damage Dealing; `Shandalar.exe` 0x42277E. Modern:
+it deals its damage, CR 506.4b.
+`RulesOptions.tapped_blockers_deal_nothing`, `docs/ROADMAP.md`.)*
+
 **WHAT BUILDING PROVED — four things the design got wrong or did not say.**
 
 **1. Slices 2 and 3 had to swap.** §6.8a's slice 2 was "damage as a
