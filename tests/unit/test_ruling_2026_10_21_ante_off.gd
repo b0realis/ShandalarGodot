@@ -280,7 +280,7 @@ func test_darkpact_still_works_played_for_ante() -> void:
 	resolve_stack()
 	assert_eq(theirs.owner_id, 0)
 	assert_eq(theirs.zone, Mtg.Zone.LIBRARY)
-	assert_eq(g.players[0].ante.size(), 1, "our top card took its place")
+	assert_eq([g.players[0].ante.size(), g.players[1].ante.size()], [0, 1], "our top card took its place")
 
 
 func test_rebirth_still_works_played_for_ante() -> void:

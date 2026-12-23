@@ -24421,6 +24421,22 @@ A player: "Cant play on my laptop text is to small for me to read." The game ope
 - The guide's problem list gains "The text is too small on my laptop": Full screen, UI scale, the large card.
 - Measured on a bare X screen and under GNOME, X11 and Wayland: the size is set through the root window, since told to the DisplayServer alone X11 grew the window and not the picture in it.
 
+## Darkpact is a swap (2026-12-23), folded into 0.80.2
+
+A player: "When I swap a card with my opponent's ante, it adds it to my ante
+instead." Taking the opponent's ante card worked; the library card given for
+it stayed its giver's, and an ante pile is its owner's, so it lay on the
+giver's side and the opponent's pile was left empty. The card given now
+becomes the owner's of the card taken (`MtgGame.change_owner`), which is what
+the 1997 program did (`card_darkpact`, 0x41F310, writes it into the chosen
+player's ante) and what the 1993-94 printings say ("this swap is permanent").
+A stake of one's own is swapped on one's own side, as before. After an
+adventure duel each card is settled from its first owner to its last, so the
+winner has both piles as before; only a drawn duel can end differently: the
+card given stays with the opponent. LAN tables are not played for ante, so
+the rules stamp is unchanged. `tests/cards/test_pool_wave46.gd`,
+`tests/unit/test_c1127f_spoils_exchanges.gd`.
+
 ## THE CARD CENSUS (2026-12-15) — `--cards`: which cards the won games had
 
 The Lab said a deck won 54.5% and could not say with which cards. `--cards`

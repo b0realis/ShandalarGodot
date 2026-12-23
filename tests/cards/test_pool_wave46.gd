@@ -93,6 +93,42 @@ func test_darkpact_takes_a_card_from_the_ante() -> void:
 	assert_eq(theirs.owner_id, 0, "we own it now")
 	assert_eq(theirs.zone, Mtg.Zone.LIBRARY, "and it came back to our library")
 	assert_eq(my_top.zone, Mtg.Zone.ANTE, "our top card took its place")
+	# A player, 2026-12-23: "When I swap a card with my opponent's ante, it
+	# adds it to my ante instead."
+	assert_eq(g.players[1].ante, [my_top] as Array[CardInstance], "in THEIR ante, where the card it was swapped for lay")
+	assert_eq(g.players[0].ante, [] as Array[CardInstance], "nothing added to ours")
+	assert_eq(g.players[0].library.back(), theirs, "their card on top of our library")
+	assert_eq(my_top.owner_id, 1, "a swap for good, both ways")
+
+
+## Our own stake taken back: the top card takes its place on our side.
+func test_darkpact_on_our_own_stake_stays_on_our_side() -> void:
+	var ours := g.ante_top_of_library(0)
+	var theirs := g.ante_top_of_library(1)
+	var my_top: CardInstance = g.players[0].library.back()
+	var darkpact := give_hand(0, "Darkpact")
+	advance_to_step(Mtg.Step.MAIN1)
+	add_mana(0, Mtg.ManaColor.B, 3)
+	assert_ok(g.cast_spell(0, darkpact, [TargetRef.card(ours)]))
+	resolve_stack()
+	assert_eq(g.players[0].ante, [my_top] as Array[CardInstance])
+	assert_eq(g.players[1].ante, [theirs] as Array[CardInstance])
+	assert_eq(g.players[0].library.back(), ours)
+	assert_eq([ours.owner_id, my_top.owner_id], [0, 0])
+	assert_eq(g.owner_changes, [] as Array[Dictionary], "no card changed hands")
+
+
+## No library to swap from: the card is ours, still in the ante.
+func test_darkpact_with_an_empty_library_only_takes_the_card() -> void:
+	var theirs := g.ante_top_of_library(1)
+	var darkpact := give_hand(0, "Darkpact")
+	advance_to_step(Mtg.Step.MAIN1)
+	add_mana(0, Mtg.ManaColor.B, 3)
+	assert_ok(g.cast_spell(0, darkpact, [TargetRef.card(theirs)]))
+	g.players[0].library.clear()
+	resolve_stack()
+	assert_eq([theirs.owner_id, theirs.zone], [0, Mtg.Zone.ANTE])
+	assert_eq(g.players[1].ante, [] as Array[CardInstance])
 
 
 func test_darkpact_needs_a_card_in_the_ante() -> void:

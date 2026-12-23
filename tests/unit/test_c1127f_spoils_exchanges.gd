@@ -653,3 +653,41 @@ func test_jeweled_bird_played_for_real() -> void:
 	assert_eq(spoils["lost"], ["Jeweled Bird"] as Array[String])
 	assert_eq(_count("Llanowar Elves"), 4, "the stake left the ante: kept")
 	assert_eq(_count("Jeweled Bird"), 0)
+
+
+## A DARKPACT IS A SWAP (a player, 2026-12-23: "When I swap a card with my
+## opponent's ante, it adds it to my ante instead"): the hero's top card lies
+## in the creature's ante, and is the creature's. Won, the hero takes it back
+## with the pile; lost, it is gone with the hero's stake; the creature's stake
+## is the hero's either way.
+func test_a_darkpact_swap_played_for_real() -> void:
+	for hero_wins in [false, true]:
+		before_each()
+		_thirty()
+		_no_hints()
+		var meeting := _meeting()
+		var stake := String((meeting["creature_ante"] as Array)[0])
+		var tops: Array[String] = []
+		var report := await _duel_with(meeting, func(game: MtgGame) -> void:
+			var pact := CardInstance.new(CardRegistry.get_card("Darkpact"), game._next_instance_id, 0)
+			game._next_instance_id += 1
+			game._instances[pact.id] = pact
+			pact.zone = Mtg.Zone.HAND
+			game.players[0].hand.append(pact)
+			tops.append(game.players[0].library.back().printed_data.card_name)
+			game.players[0].mana_pool.add(Mtg.ManaColor.B, 3)
+			assert_eq(game.cast_spell(0, pact, [TargetRef.card(game.players[1].ante[0])]), ""), hero_wins)
+		assert_eq(report.ante, [["Llanowar Elves"], [tops[0]]], "each side one card, the hero's top card on theirs")
+		var owned := player.cards.size()
+		var had := _count(stake)
+		var top_had := _count(tops[0])
+		var spoils := DuelSpoils.settle(player, meeting, report)
+		assert_eq(_exchange(spoils).get("gained", []), [stake], "won %s: the stake taken" % hero_wins)
+		assert_eq(_count(stake), had + 1)
+		if hero_wins:
+			assert_eq(_count(tops[0]), top_had, "the top card won back")
+			assert_eq(_exchange(spoils).get("lost", []), [], "and not called lost")
+			assert_eq(player.cards.size(), owned + (spoils["cards"] as Array).size())
+		else:
+			assert_eq(_count(tops[0]), top_had - (2 if tops[0] == "Llanowar Elves" else 1), "the top card lost")
+			assert_eq(player.cards.size(), owned - 2 + 1, "the stake and the top card for the one taken")

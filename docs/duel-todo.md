@@ -5689,6 +5689,7 @@ and leaves the opponent's alone (it had nothing to dump before),
 Tablet** cannot hold a staked card to ransom (the ante is not the
 battlefield and `CARD_IN_ANTE` is its own kind) while still settling a
 battlefield hostage normally. Darkpact can take the opening stake.
+(Since 2026-12-23 its top card lies in the ante of the player whose card it took.)
 Pinned in `tests/cards/test_pool_wave46.gd`.
 
 **SETTLING the ante when the duel ends — the winner takes it — is NOT
