@@ -57,14 +57,30 @@ extends RefCounted
 ## The boot then caps the frame rate at the screen's refresh rate (60
 ## where that is unknown) ([method apply_frame_cap]). A cap a launcher set
 ## (ArkOS's `--max-fps 30`) is kept.
+##
+## THE WINDOW FILLS MOST OF THE SCREEN (2026-12-23). A player: "Cant play on
+## my laptop text is to small for me to read." The window opened at 1280x800
+## PIXELS whatever the screen: on a 2880x1800 laptop less than half its
+## width, every letter with it. A window still at that size is grown at
+## start to the largest of the same shape that fits [constant FILL] of the
+## screen, and put in its middle ([method fit_window]); the canvas stretches
+## with it, so the picture is the same one, larger. A screen with no more
+## room than 1280x800 keeps the window as it was, and so does a window of
+## any other size: the player's own, or the engine's `--resolution`.
 
-## The [Settings] key. `false` is the shipped window — 1280x800, resizable
-## — which is what the game has always opened into.
+## The [Settings] key. `false` is a window, resizable; `true` the whole
+## screen.
 const KEY := "fullscreen"
 ## The [Settings] key of the power saver.
 const POWER_KEY := "power_saver"
 ## The frame cap where V-Sync is refused and the screen's rate is unknown.
 const FALLBACK_FPS := 60
+## How much of the screen's free room the window takes, and the title bar
+## counted where the desktop has not told its height yet.
+const FILL := 0.95
+const TITLE_BAR := 40
+## How long the desktop has to give the window back after full screen.
+const SETTLE := 0.3
 
 
 ## What the stored setting asks the window to be.
@@ -86,8 +102,58 @@ static func apply_settings() -> void:
 		return          # the launcher's word, until the player has one
 	var wanted := wanted_mode()
 	if DisplayServer.window_get_mode() == wanted:
+		fit_window()
 		return
 	DisplayServer.window_set_mode(wanted)
+	if wanted == DisplayServer.WINDOW_MODE_WINDOWED:
+		# The desktop gives the window its old size back a moment later.
+		var tree := Engine.get_main_loop() as SceneTree
+		if tree != null:
+			tree.create_timer(SETTLE).timeout.connect(fit_window)
+
+
+## The size the project opens its window at.
+static func opening_size() -> Vector2i:
+	return Vector2i(int(ProjectSettings.get_setting("display/window/size/viewport_width", 1280)),
+		int(ProjectSettings.get_setting("display/window/size/viewport_height", 800)))
+
+
+## Grow a window still at its opening size to most of its screen (class
+## doc). A desktop's window only: a phone and a browser give the game theirs.
+static func fit_window() -> void:
+	if DisplayServer.get_name() == "headless" or not OS.has_feature("pc"):
+		return
+	if DisplayServer.window_get_mode() != DisplayServer.WINDOW_MODE_WINDOWED \
+			or DisplayServer.window_get_size() != opening_size():
+		return
+	var place := fitted(opening_size(),
+		DisplayServer.screen_get_usable_rect(DisplayServer.window_get_current_screen()),
+		DisplayServer.window_get_position() - DisplayServer.window_get_position_with_decorations(),
+		DisplayServer.window_get_size_with_decorations() - DisplayServer.window_get_size())
+	var tree := Engine.get_main_loop() as SceneTree
+	if place.size == opening_size() or tree == null:
+		return
+	# Through the root window, not the DisplayServer: told there, X11 grew
+	# the window and the canvas in it stayed at 1280x800.
+	tree.root.size = place.size
+	tree.root.position = place.position
+
+
+## The rule, pure: where a window that opens at [param opening] goes on a
+## screen with [param room] free. [param corner] is the frame above and to
+## the left of the picture, [param frame] the whole frame's size. The same
+## shape, in the middle, never smaller than it opened: with no room to grow
+## the answer's size is [param opening].
+static func fitted(opening: Vector2i, room: Rect2i, corner: Vector2i, frame: Vector2i) -> Rect2i:
+	var top := corner.y if corner.y > 0 else TITLE_BAR
+	var edges := Vector2i(maxi(frame.x, 0), maxi(frame.y, top))
+	var free := Vector2(room.size) * FILL - Vector2(edges)
+	var grow := minf(free.x / opening.x, free.y / opening.y)
+	if grow <= 1.0:
+		return Rect2i(room.position, opening)
+	var size := Vector2i((Vector2(opening) * grow).floor())
+	var at := room.position + (room.size - size - edges) / 2
+	return Rect2i(at + Vector2i(maxi(corner.x, 0), top), size)
 
 
 ## Whether the engine was started with `--fullscreen` (or its short

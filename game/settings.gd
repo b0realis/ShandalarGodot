@@ -1305,9 +1305,9 @@ static func default_for(key: String, desktop: Variant) -> Variant:
 
 ## [QoL] `Full screen` on the Options screen — see [GameDisplay] for what
 ## 1997 had instead (nothing but `M&inimize` and a frameless-window
-## config key). Off by default: the shipped window is what the game has
-## always opened into, and a default that changed under the owner would
-## be a surprise, not a setting. On by default under a handheld launcher
+## config key). Off by default: the game has always opened into a window,
+## and a default that changed under the owner would be a surprise, not a
+## setting. On by default under a handheld launcher
 ## ([method default_for]).
 static func fullscreen() -> bool:
 	return get_value("fullscreen", default_for("fullscreen", false))

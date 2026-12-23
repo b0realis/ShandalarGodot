@@ -325,18 +325,19 @@ static func _focusables(node: Node) -> Array[Control]:
 ## for what the 1997 game had instead (a `M&inimize` entry and a
 ## frameless-window config key with no menu entry); this row exists
 ## because the owner asked for it on 2026-09-07: *"options menu in the
-## main menu lacks full screen / windowed option."* Off is the window the
-## game has always opened into; on is borderless full screen at the
-## desktop's own resolution. Applied the moment it is ticked, so the
-## player sees what they chose while this screen is still up — and
-## remembered, so the next run opens into it ([Lifecycle]).
+## main menu lacks full screen / windowed option."* Off is a window, most
+## of the screen since 2026-12-23 ([method GameDisplay.fit_window]); on is
+## borderless full screen at the desktop's own resolution. Applied the
+## moment it is ticked, so the player sees what they chose while this
+## screen is still up — and remembered, so the next run opens into it
+## ([Lifecycle]).
 func _add_display_section(content: VBoxContainer) -> void:
 	content.add_child(UiChrome.body_label("Display:"))
 	var fullscreen := CheckButton.new()
 	fullscreen.text = "Full screen"
 	fullscreen.tooltip_text = "On: borderless full screen at your " \
-		+ "desktop's resolution. Off: the 1280x800 window. Takes effect " \
-		+ "at once and is remembered for the next run."
+		+ "desktop's resolution. Off: a window that fills most of the " \
+		+ "screen. Takes effect at once and is remembered for the next run."
 	fullscreen.button_pressed = Settings.fullscreen()
 	fullscreen.toggled.connect(func(on: bool) -> void:
 		GameDisplay.set_fullscreen(on))

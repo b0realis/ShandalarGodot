@@ -24411,6 +24411,14 @@ The campaign above ended with a list of what was missing; the owner said yes to 
 - **Ink enough for something.** End of Duel adds "Alice has enough ink for a booster." (or "to reveal a card.") after an award; the title's Player button wears a small full well of the player's deepest ink while it is so, and says it in its tooltip.
 - **New cards in the Collection.** A first copy found by a reveal, a booster or a gift of time is new until the Collection is opened: they come first in the list and wear the red seal for that visit. The starter's cards are not new. The ink file's `fresh` holds the names; its format is unchanged and an older build reads the file as before, dropping the marks.
 
+## 2026-12-23 — The window fills most of the screen (0.80.2)
+
+A player: "Cant play on my laptop text is to small for me to read." The game opened at 1280x800 pixels on every screen, so on a 2880x1800 laptop it took less than half the width, letters and all. The owner: "Yes" to a window that fills most of the screen.
+
+- `GameDisplay.fit_window`, at start and when Full screen is switched off: a window still at its opening size grows to the largest of the same shape that fits 95% of the free screen, title bar counted, in the middle. The canvas stretches with it: the same picture, 2.09 times as large on 2880x1800 and about 1.2 times on 1920x1080 (Full screen: 2.25 and 1.35).
+- Left as it was: a screen without the room (1366x768), a window of any other size (the player's own, the engine's `--resolution`), Full screen, phones, tablets and browsers.
+- Measured on a bare X screen and under GNOME, X11 and Wayland: the size is set through the root window, since told to the DisplayServer alone X11 grew the window and not the picture in it.
+
 ## THE CARD CENSUS (2026-12-15) — `--cards`: which cards the won games had
 
 The Lab said a deck won 54.5% and could not say with which cards. `--cards`
