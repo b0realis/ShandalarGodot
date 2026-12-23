@@ -5188,6 +5188,9 @@ The tests each fixer added, by owner:
     names the departed source of an ability on the stack; a departed source is
     read as it last existed (colour, types, controller) only while its ability
     is in flight (`MtgGame.source_colors` / `source_types` / `source_controller`).
+  - `tests/unit/test_trample_carries_over_2026_12_23.gd`: the attacking
+    player's trample carries over unasked, a band's ordinary damage first
+    (`MtgGame._trample_carries_over`, `_tramplers_last`).
   - `tests/unit/test_c2_f_enga_trample_question.gd`: a lone-blocker trampler is
     asked only when its damage exceeds the blocker's lethal remaining.
 - Engine, state-based actions and zones:

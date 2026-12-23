@@ -372,10 +372,9 @@ func test_trample_keeps_its_own_rule_under_the_whole_preset() -> void:
 	advance_to_step(Mtg.Step.DECLARE_BLOCKERS)
 	assert_ok(g.declare_blockers(1, {bear.id: mammoth.id}))
 	advance_to_step(Mtg.Step.COMBAT_DAMAGE)
-	assert_refused(g.assign_combat_damage(0,
-		{bear.id: 1, MtgGame.DAMAGE_TO_PLAYER: 2}), "lethal")
-	assert_ok(g.assign_combat_damage(0,
-		{bear.id: 2, MtgGame.DAMAGE_TO_PLAYER: 1}))
+	# The excess carries over by itself (2026-12-23): lethal to the Bears,
+	# the rest to the player, and no question.
+	assert_false(g.awaiting_damage_assignment)
 	_end_window()
 	assert_eq(g.players[1].life, 19)
 	assert_eq(bear.zone, Mtg.Zone.GRAVEYARD)

@@ -24456,6 +24456,34 @@ rest Steam's *Gamepad with Mouse Trackpad*.
 - `tools/test_handheld_launchers.py`, `tests/ui/test_pad_controls.gd`. Not
   yet tried on a Deck.
 
+## Trample carries over by itself (2026-12-23), folded into 0.80.2
+
+A player: "Not sure if I don't understand how to activate trample or if it's
+not working correctly. [...] Surge of strength specifically was not carrying
+over excess damage". The rule and the card were right; the screen was not
+clear. A person was asked to divide a trampler's damage, the prompt named
+only the blockers, and the excess went through only by clicking the
+opponent's life: 7 clicks on the blocker put all 7 there. The owner: "the
+trample damage should carry over automatically, as in 1997".
+
+- `MtgGame._trample_carries_over`: the attacking player whose trampler has
+  more damage than all its blockers still need is not asked. Each blocker is
+  given lethal, the rest hits the player. The 1997 program does the same
+  (`Magic.exe` 0x4B26EF, 0x4B376D). The computer's tramplers always did.
+- `MtgGame._tramplers_last`: where a trampler shares a blocker with another
+  attacker (a band), the other's damage counts first, so more tramples over
+  (0x4B36FD; CR 702.19b). The band's order decided it before.
+- Still asked: a trampler that can't bury all of two or more blockers; the
+  defending player dividing it (a banding block, Defensive Formation), who
+  may keep it all on the blockers; a creature that may deal its damage as
+  though it weren't blocked, whose excess carries over once its blockers
+  have lethal (`DuelScreen._carry_trample_over`).
+- Gone with the question: putting more than lethal on the blockers by choice.
+- `SgCompatibility.RULES_REVISION` "trample-carries-over-2026-12-23": both
+  players at a LAN table need this build. LAN protocol 41, saves unchanged.
+- `tests/unit/test_trample_carries_over_2026_12_23.gd`,
+  `tests/ui/test_duel_prompts.gd`, Help (combat, the Trample entry).
+
 ## THE CARD CENSUS (2026-12-15) — `--cards`: which cards the won games had
 
 The Lab said a deck won 54.5% and could not say with which cards. `--cards`

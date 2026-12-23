@@ -20400,6 +20400,7 @@ func _collect_damage_requests(first_strike_wave: bool) -> Array:
 					reach.append(id)
 			if members.size() >= 2:
 				blocker_band_owner[blocker.id] = members[0].controller_id
+	_tramplers_last(out)
 	for blocker in blocker_order:
 		var banded_attack := blocker_band_owner.has(blocker.id)
 		out.append({
@@ -20419,6 +20420,29 @@ func _collect_damage_requests(first_strike_wave: bool) -> Array:
 			"defender": defender,
 		})
 	return out
+
+
+## TRAMPLE IS COUNTED LAST where a trampler and another attacker share a
+## blocker (a band, or one creature blocking two attackers): the other's
+## damage counts toward the blocker's lethal (CR 702.19b), so more of the
+## trampler's gets through. [1997] Magic.exe 0x4B36FD takes the ordinary
+## damage off the blocker's toughness before it carries any trample over.
+## [param requests] keeps its order otherwise, and entirely when no
+## ordinary attacker comes after a trampler it shares a blocker with.
+func _tramplers_last(requests: Array) -> void:
+	var trampled := {}
+	var shared := false
+	for request in requests:
+		for id in request["targets"]:
+			if bool(request["trample"]):
+				trampled[id] = true
+			elif trampled.has(id):
+				shared = true
+	if not shared:
+		return
+	var tramplers := requests.filter(func(r: Dictionary) -> bool: return bool(r["trample"]))
+	var others := requests.filter(func(r: Dictionary) -> bool: return not bool(r["trample"]))
+	requests.assign(others + tramplers)
 
 
 ## The engine's own lethal-first division — the heuristic that used to be
@@ -20492,13 +20516,15 @@ func lethal_remaining(inst: CardInstance, already: Dictionary) -> int:
 
 
 ## Does [param request] present a real DIVISION for its assigner to make?
-## Two or more blockers, or trample with more damage than the blocker still
-## needs (how much spills over is then a choice on its own). A single
-## blocker with no trample has exactly one legal answer — and so does a
-## trampler that cannot even reach lethal on its one blocker: every point
+## Two or more blockers do. A single blocker never does: every point goes to
+## it, and what a trampler has beyond its lethal goes on to the player by
+## itself ([method _trample_carries_over]). A trampler that cannot even
+## reach lethal on its one blocker has one legal answer too: every point
 ## must go there first (CR 702.19b), so a War Mammoth blocked by a Wall of
-## Stone is not a question (campaign 2026-10-12, b6-6). "Lethal" counts the
-## damage already marked and what this step has already put on it.
+## Stone is not a question (campaign 2026-10-12, b6-6). The DEFENDING player
+## dividing a trampler's damage (a banding block, Defensive Formation) is
+## asked whenever some of it could go through: they may keep all of it on
+## the blockers.
 func _request_is_a_choice(request: Dictionary) -> bool:
 	if int(request["amount"]) <= 0:
 		return false
@@ -20507,16 +20533,43 @@ func _request_is_a_choice(request: Dictionary) -> bool:
 	if request.get("special", "") == "redirect": return not targets.is_empty()
 	if bool(request["spill_to_last"]):
 		return targets.size() >= 2
+	if _trample_carries_over(request):
+		return false
 	if targets.size() >= 2:
 		return true
 	if not bool(request["trample"]) or targets.is_empty():
 		return false
+	return int(request["amount"]) > _lethal_needed(targets)
+
+
+## TRAMPLE CARRIES OVER BY ITSELF (a player's report, 2026-12-23: Surge of
+## Strength on a blocked creature, and nothing got through). An attacking
+## player whose trampler has more damage than all its blockers still need is
+## not asked: each blocker is given its lethal and the rest hits the player
+## ([method default_damage_split]). [1997] Magic.exe 0x4B26EF asks for no
+## division with one blocker, and 0x4B376D sends every trample point above a
+## blocker's toughness on to the player. Until 0.80.2 the screen asked, and
+## only a click on the opponent's life sent the excess through: clicking the
+## blocker put all of it there.
+func _trample_carries_over(request: Dictionary) -> bool:
+	if not bool(request["trample"]) or bool(request.get("free_order", false)):
+		return false
+	var targets: Array = request["targets"]
+	var source: CardInstance = request["source"]
+	return int(request["assigner"]) == source.controller_id \
+		and not targets.is_empty() \
+		and int(request["amount"]) > _lethal_needed(targets)
+
+
+## What it takes to bury every one of [param targets] still on the table,
+## counting the damage already marked and what this step has put on them.
+func _lethal_needed(targets: Array) -> int:
 	var needed := 0
 	for id in targets:
 		var blocker := find_instance(int(id))
 		if blocker != null and blocker.zone == Mtg.Zone.BATTLEFIELD:
 			needed += lethal_remaining(blocker, _wave_assigned)
-	return int(request["amount"]) > needed
+	return needed
 
 
 ## Validate one split against its request. "" when legal, else the refusal

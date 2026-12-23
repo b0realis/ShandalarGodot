@@ -71,18 +71,13 @@ func test_the_trample_spill_goes_to_the_defender_on_seat_ones_turn() -> void:
 	assert_eq(g.declare_attackers(1, [mammoth.id]), "")
 	_pass_until(g, func() -> bool: return g.awaiting_blockers)
 	assert_eq(g.declare_blockers(0, {elves.id: mammoth.id}), "")
-	_pass_until(g, func() -> bool: return g.awaiting_damage_assignment)
-	screen._refresh()
-	assert_eq(screen.mode, DuelScreen.Mode.DAMAGE, "control: seat 1 divides the damage")
-	assert_eq(screen._viewing_seat(), 1, "the screen serves seat 1, who decides")
-	screen._assign_one_point(elves.id)
-	assert_eq(screen._damage_picks, {elves.id: 1}, "control: lethal to the Elves first")
-	screen._on_life_clicked(1)
-	assert_false(screen._damage_picks.has(MtgGame.DAMAGE_TO_PLAYER),
-		"seat 1's own life takes no point of its own Mammoth")
-	screen._on_life_clicked(0)
-	assert_eq(int(screen._damage_picks.get(MtgGame.DAMAGE_TO_PLAYER, 0)), 1,
-		"the defender's life takes the trample spill")
+	_pass_until(g, func() -> bool: return g.current_step() == Mtg.Step.MAIN2 \
+		or g.awaiting_damage_assignment)
+	assert_false(g.awaiting_damage_assignment,
+		"the excess carries over by itself (2026-12-23): seat 1 is not asked")
+	assert_eq(elves.zone, Mtg.Zone.GRAVEYARD)
+	assert_eq(g.players[1].life, 20, "seat 1 takes no point of its own Mammoth")
+	assert_eq(g.players[0].life, 18, "the defender takes the trample spill")
 
 
 func test_every_read_serves_the_deciding_human() -> void:

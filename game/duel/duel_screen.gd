@@ -2877,11 +2877,31 @@ func _assign_one_point(id: int) -> void:
 		or (request.get("special", "") == "bypass" and (id == MtgGame.DAMAGE_TO_PLAYER \
 		or int(request.get("normal_assigner", request.assigner)) != int(request.assigner)))
 	_damage_picks[id] = int(request.amount) if whole else int(_damage_picks.get(id, 0)) + 1
+	if not whole: _carry_trample_over(request)
 	if _points_left() <= 0 or _damage_candidates().is_empty():
 		_confirm_damage()
 		return
 	_set_prompt(_damage_prompt())
 	_refresh()
+
+
+## Once every blocker has lethal, the rest of the attacking player's own
+## trample damage goes to the defending player by itself, as the engine does
+## where it asks nothing ([method MtgGame._trample_carries_over]). Only a
+## creature that may also deal its damage as though it weren't blocked (Lone
+## Wolf given trample) still comes here with damage to spare.
+func _carry_trample_over(request: Dictionary) -> void:
+	if not bool(request["trample"]) or bool(request.get("free_order", false)) \
+			or int(request.get("normal_assigner", request.assigner)) != int(request.assigner):
+		return
+	var assigned: Dictionary = request["assigned"]
+	for id in request["targets"]:
+		var inst := game.find_instance(int(id))
+		if inst != null and game.lethal_remaining(inst, assigned) > int(_damage_picks.get(int(id), 0)):
+			return
+	var left := _points_left()
+	if left > 0:
+		_damage_picks[MtgGame.DAMAGE_TO_PLAYER] = left
 
 
 ## `@PROMPT_RESOLVECOMBAT` entries 1 and 2, verbatim.

@@ -111,6 +111,56 @@ func test_the_screen_runs_the_1997_points_left_loop() -> void:
 	assert_eq(cast[2].damage, 1, "the second took the remainder")
 
 
+## Trample carries over by itself (a player's report, 2026-12-23: Surge of
+## Strength): the screen has nothing to click and the excess hits the player.
+func test_a_tramplers_excess_needs_no_click() -> void:
+	var game: MtgGame = screen.game
+	var giant := _make(0, "Hill Giant", Mtg.Zone.BATTLEFIELD)
+	var elves := _make(1, "Llanowar Elves", Mtg.Zone.BATTLEFIELD)
+	var life := game.players[1].life
+	game.active_player = 0
+	game._enter_step(Mtg.STEP_ORDER.find(Mtg.Step.DECLARE_ATTACKERS))
+	assert_eq(game.declare_attackers(0, [giant.id]), "")
+	game._enter_step(Mtg.STEP_ORDER.find(Mtg.Step.DECLARE_BLOCKERS))
+	game.awaiting_blockers = true
+	assert_eq(game.declare_blockers(1, {elves.id: giant.id}), "")
+	game.continuous.add_until_eot_pump(giant.id, 4, 0, [Mtg.Keyword.TRAMPLE])
+	game.recalculate()
+	game._enter_step(Mtg.STEP_ORDER.find(Mtg.Step.COMBAT_DAMAGE))
+	screen._refresh()
+	assert_false(game.awaiting_damage_assignment)
+	assert_ne(screen.mode, DuelScreen.Mode.DAMAGE)
+	assert_eq(elves.zone, Mtg.Zone.GRAVEYARD)
+	assert_eq(game.players[1].life, life - 6, "7 damage: 1 to the Elves, 6 carry over")
+
+
+## A creature that may deal its damage as though it weren't blocked still
+## asks; with trample too, lethal on the blocker sends the rest through.
+func test_a_bypassing_trampler_carries_over_after_lethal() -> void:
+	var game: MtgGame = screen.game
+	var giant := _make(0, "Hill Giant", Mtg.Zone.BATTLEFIELD)
+	var bears := _make(1, "Grizzly Bears", Mtg.Zone.BATTLEFIELD)
+	var life := game.players[1].life
+	game.active_player = 0
+	game._enter_step(Mtg.STEP_ORDER.find(Mtg.Step.DECLARE_ATTACKERS))
+	assert_eq(game.declare_attackers(0, [giant.id]), "")
+	game._enter_step(Mtg.STEP_ORDER.find(Mtg.Step.DECLARE_BLOCKERS))
+	game.awaiting_blockers = true
+	assert_eq(game.declare_blockers(1, {bears.id: giant.id}), "")
+	game.continuous.add_until_eot_pump(giant.id, 0, 0, [Mtg.Keyword.TRAMPLE])
+	game.recalculate()
+	giant.cur_damage_as_unblocked = true
+	game._enter_step(Mtg.STEP_ORDER.find(Mtg.Step.COMBAT_DAMAGE))
+	screen._refresh()
+	assert_true(game.awaiting_damage_assignment, "control: it may bypass its blocker")
+	screen._on_card_clicked(bears)
+	assert_eq(screen._damage_picks, {bears.id: 1})
+	screen._on_card_clicked(bears)
+	assert_false(game.awaiting_damage_assignment, "lethal: the last point goes through by itself")
+	assert_eq(bears.zone, Mtg.Zone.GRAVEYARD)
+	assert_eq(game.players[1].life, life - 1)
+
+
 func test_a_fresh_duel_opens_every_blocker_at_once() -> void:
 	# The owner's playtest (2026-09-18): blocked by two, every click on the
 	# second blocker answered "Illegal target (wrong attack group)". That

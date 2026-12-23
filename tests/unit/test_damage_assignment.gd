@@ -233,19 +233,19 @@ func test_the_1997_rule_lets_the_attacker_split_freely() -> void:
 func test_trample_may_only_spill_once_every_blocker_has_lethal() -> void:
 	g.agents[0] = PromptAgent.new()
 	var mammoth := put_battlefield(0, "War Mammoth")   # 3/3 trample
-	var wall := put_battlefield(1, "Grizzly Bears")    # 2/2
+	var bear := put_battlefield(1, "Grizzly Bears")    # 2/2
+	var second := put_battlefield(1, "Grizzly Bears")
 	advance_to_step(Mtg.Step.DECLARE_ATTACKERS)
 	assert_ok(g.declare_attackers(0, [mammoth.id]))
 	advance_to_step(Mtg.Step.DECLARE_BLOCKERS)
-	assert_ok(g.declare_blockers(1, {wall.id: mammoth.id}))
+	assert_ok(g.declare_blockers(1, {bear.id: mammoth.id, second.id: mammoth.id}))
 	advance_to_step(Mtg.Step.COMBAT_DAMAGE)
-	assert_true(g.awaiting_damage_assignment, "trample is a choice too")
+	assert_true(g.awaiting_damage_assignment, "3 can't bury both: a real division")
 	assert_refused(g.assign_combat_damage(0,
-		{wall.id: 1, MtgGame.DAMAGE_TO_PLAYER: 2}), "lethal")
-	assert_ok(g.assign_combat_damage(0,
-		{wall.id: 2, MtgGame.DAMAGE_TO_PLAYER: 1}))
-	assert_eq(g.players[1].life, 19)
-	assert_eq(wall.zone, Mtg.Zone.GRAVEYARD)
+		{bear.id: 2, MtgGame.DAMAGE_TO_PLAYER: 1}), "lethal")
+	assert_ok(g.assign_combat_damage(0, {bear.id: 2, second.id: 1}))
+	assert_eq(g.players[1].life, 20)
+	assert_eq(bear.zone, Mtg.Zone.GRAVEYARD)
 
 
 func test_a_lone_blocker_is_never_asked() -> void:

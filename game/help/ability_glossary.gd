@@ -20,7 +20,7 @@ static func pages() -> Array:
 		_page("Abilities — Combat", [
 			["Flying and reach", "A flying attacker can be blocked only by creatures with flying or reach. Reach does not let a creature fly. Giving flying after blockers are chosen does not remove an existing block."],
 			["First strike", "First strikers deal combat damage before creatures without first strike. A creature killed by that early damage does not strike back. First strike does not double the damage."],
-			["Trample", "An attacker can assign excess combat damage to the defending player after assigning lethal damage to its blockers. Without trample, an attacker that became blocked normally stays blocked even if its blockers leave."],
+			["Trample", "Each blocker is given lethal damage and the attacker's excess combat damage carries over to the defending player by itself. Without trample, an attacker that became blocked normally stays blocked even if its blockers leave."],
 			["Vigilance, haste and defender", "Vigilance means attacking does not tap the creature. Haste removes the usual summoning-sickness restriction on attacking and tap-symbol abilities. Defender prevents attacking unless another effect specifically allows it."],
 			["Landwalk and menace", "Landwalk makes an attacker unblockable while the defender controls the named land type. Menace means it cannot be blocked by just one creature: the defender needs at least two legal blockers. Goblin War Drums gives this blocking restriction to your creatures."],
 		]),

@@ -10,10 +10,12 @@ extends GameTest
 ## question, and the player who wants to divide their own damage (the
 ## human) was put into the damage loop to click the Wall three times.
 ##
-## The rule now: one blocker and trample is a question only when the damage
-## is MORE than the blocker's lethal remaining (counting damage already
-## marked and what this step has already put on it); two or more blockers
-## always are.
+## Since 2026-12-23 (a player's report: Surge of Strength's excess stayed on
+## the blocker) a trampler with MORE than its blockers' lethal is not a
+## question for the attacking player either: the excess carries over by
+## itself, as in 1997 ([method MtgGame._trample_carries_over];
+## tests/unit/test_trample_carries_over_2026_12_23.gd). Two or more blockers
+## are still a question while the damage can't bury them all.
 
 const PRESETS := ["modern_mana_burn", "fifth"]
 
@@ -79,15 +81,14 @@ func test_exactly_lethal_is_not_asked_either() -> void:
 		assert_eq(g.players[1].life, 20, "%s" % preset)
 
 
-func test_more_than_lethal_is_still_asked() -> void:
+func test_more_than_lethal_carries_over_unasked() -> void:
 	for preset in PRESETS:
 		_fresh(preset)
 		var cast := _block("War Mammoth", ["Grizzly Bears"])   # 3 into a 2/2
 		_to_damage()
-		assert_true(g.awaiting_damage_assignment,
-			"%s: trample over or not is a choice" % preset)
-		assert_ok(g.assign_combat_damage(0,
-			{cast[1].id: 2, MtgGame.DAMAGE_TO_PLAYER: 1}))
+		assert_false(g.awaiting_damage_assignment, "%s: nothing to click" % preset)
+		advance_to_step(Mtg.Step.COMBAT_END)
+		assert_eq(cast[1].zone, Mtg.Zone.GRAVEYARD, "%s" % preset)
 		assert_eq(g.players[1].life, 19, "%s" % preset)
 
 
@@ -99,11 +100,10 @@ func test_lethal_counts_damage_already_marked() -> void:
 		var cast := _block("War Mammoth", ["Wall of Stone"])
 		cast[1].damage = 6
 		_to_damage()
-		assert_true(g.awaiting_damage_assignment,
-			"%s: 2 lethal remaining, 3 to assign" % preset)
-		assert_ok(g.assign_combat_damage(0,
-			{cast[1].id: 2, MtgGame.DAMAGE_TO_PLAYER: 1}))
-		assert_eq(g.players[1].life, 19, "%s" % preset)
+		advance_to_step(Mtg.Step.COMBAT_END)
+		assert_eq(cast[1].zone, Mtg.Zone.GRAVEYARD, "%s" % preset)
+		assert_eq(g.players[1].life, 19,
+			"%s: 2 lethal remaining, 3 dealt" % preset)
 
 
 # Two blockers are a division whatever the numbers: which of them takes

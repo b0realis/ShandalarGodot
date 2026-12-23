@@ -13,6 +13,10 @@ extends GameTest
 ## is the defending player's whoever divides — at the local table and on a
 ## networked guest's screen — and the referee names that point "You" in
 ## the defender's own view.
+##
+## Since 2026-12-23 the attacking player's trample carries over by itself,
+## so their only click on the defender's register is a creature that may deal
+## its damage as though it weren't blocked (Thorn Elemental).
 
 var referee: SgPracticeMatch
 var revision := 1
@@ -156,10 +160,10 @@ func _local(screen: SgDuelView, card: CardInstance) -> CardInstance:
 
 ## The host's War Mammoth (seat 0) attacks the guest (seat 1), who blocks
 ## with Llanowar Elves — under the guest's Defensive Formation when
-## [param formation].
-func _mammoth_blocked(formation: bool) -> Array:
+## [param formation], or with [param attacker] in the Mammoth's place.
+func _mammoth_blocked(formation: bool, attacker := "War Mammoth") -> Array:
 	if formation: put_battlefield(1, "Defensive Formation")
-	var mammoth := put_battlefield(0, "War Mammoth")
+	var mammoth := put_battlefield(0, attacker)
 	var elves := put_battlefield(1, "Llanowar Elves")
 	_until(func() -> bool: return g.awaiting_attackers)
 	assert_ok(referee.act(0, {"op": "attack", "cards": [referee._handle(0, mammoth)]}))
@@ -198,26 +202,45 @@ func test_a_defending_guest_clicks_their_own_register_for_the_spill() -> void:
 	assert_eq(g.players[0].life, 20)
 
 
-func test_the_attacking_guest_still_clicks_the_defenders_register() -> void:
-	# The control the fix must keep: the guest attacks, the host defends
-	# without a Formation, and the guest divides its own trampler.
-	var mammoth := put_battlefield(1, "War Mammoth")
+## The guest's [param attacker] (seat 1) blocked by the host's Llanowar Elves.
+func _guest_attacks(attacker: String) -> CardInstance:
+	var body := put_battlefield(1, attacker)
 	var elves := put_battlefield(0, "Llanowar Elves")
 	advance_to_next_turn()
 	_until(func() -> bool: return g.awaiting_attackers)
-	assert_ok(referee.act(1, {"op": "attack", "cards": [referee._handle(1, mammoth)]}))
+	assert_ok(referee.act(1, {"op": "attack", "cards": [referee._handle(1, body)]}))
 	_until(func() -> bool: return g.awaiting_blockers)
 	assert_ok(referee.act(0, {"op": "block", "pairs": [[referee._handle(0, elves),
-		referee._handle(0, mammoth)]]}))
+		referee._handle(0, body)]]}))
+	return elves
+
+
+func test_the_attacking_guests_trample_carries_over_by_itself() -> void:
+	var elves := _guest_attacks("War Mammoth")
+	_until(func() -> bool: return g.awaiting_damage_assignment or g.current_step() == Mtg.Step.MAIN2)
+	assert_false(g.awaiting_damage_assignment, "the guest has nothing to click")
+	assert_eq(elves.zone, Mtg.Zone.GRAVEYARD)
+	assert_eq(g.players[0].life, 18, "2 of the 3 carry over to the host")
+	assert_eq(g.players[1].life, 20)
+
+
+func test_the_attacking_guest_still_clicks_the_defenders_register() -> void:
+	# The control the fix must keep: the guest attacks, the host defends
+	# without a Formation, and the guest divides its own creature's damage.
+	_guest_attacks("Thorn Elemental")
 	_until(func() -> bool: return g.awaiting_damage_assignment)
 	assert_eq(int(g.damage_assignment_request().assigner), 1, "control: the attacking guest divides")
 	var screen := _screen(1)
 	await _pump()
-	screen._assign_one_point(_local(screen, elves).id)
 	screen._on_life_clicked(0)   # the guest's own register
 	assert_false(screen._damage_picks.has(MtgGame.DAMAGE_TO_PLAYER), "never the attacker's own life")
+	assert_eq(commands.size(), 0)
 	screen._on_life_clicked(1)   # the defending host's register
-	assert_eq(int(screen._damage_picks.get(MtgGame.DAMAGE_TO_PLAYER, 0)), 1)
+	await _pump()
+	assert_eq(refusals, [])
+	assert_eq(commands.size(), 1, "all 7 at once: the division went in")
+	if commands.size() == 1:
+		assert_eq(commands[0].points, [["player", 7]])
 
 
 # ------------------------------------------------ the referee's label --
@@ -237,7 +260,7 @@ func test_the_defenders_own_view_names_the_player_point_you() -> void:
 
 
 func test_the_attackers_view_still_names_the_player_point_opponent() -> void:
-	_mammoth_blocked(false)
+	_mammoth_blocked(false, "Thorn Elemental")
 	assert_eq(int(g.damage_assignment_request().assigner), 0, "control: the attacker divides")
 	var view := referee.view(0)
 	assert_true(SgViewProtocol.game(view))

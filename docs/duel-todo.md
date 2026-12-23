@@ -762,9 +762,16 @@ last point is spent. The screen only offers clicks the engine will accept,
 so it never has to refuse a whole division after the fact. Trample's spill
 is a click on the opponent's life register (`@MENU_LIFE`'s "Target %s").
 
+*(Superseded 2026-12-23, a player's report: the attacking player's trample
+carries over by itself and that click is gone — read below.)*
+
 Two things the entry got wrong, worth recording: the split is NOT only
-meaningful "with two blockers" (a single blocker plus trample is a real
-division too, and the original prompts for it), and the blocker-side pass
+meaningful "with two blockers" (we took a single blocker plus trample for a
+division the original prompts for. It does not: `Magic.exe` 0x4B26EF skips
+the prompt with one blocker, 0x4B36FD takes the ordinary damage off each
+blocker's toughness and 0x4B376D sends every trample point above it on to
+the player. `MtgGame._trample_carries_over` and `_tramplers_last` do the
+same since 2026-12-23), and the blocker-side pass
 §6.9 names — `%s: Assign damage to attackers` — is a BANDING pass in our
 model, so it goes through the same hook but is credited to the blocker's
 controller (documented in `combat.gd`).
