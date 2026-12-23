@@ -24437,7 +24437,7 @@ card given stays with the opponent. LAN tables are not played for ante, so
 the rules stamp is unchanged. `tests/cards/test_pool_wave46.gd`,
 `tests/unit/test_c1127f_spoils_exchanges.gd`.
 
-## A Steam Deck controller layout to share (2026-12-23), after 0.80.2
+## A Steam Deck controller layout to share (2026-12-23), folded into 0.80.2
 
 The owner: "Could we also supply custom steam deck controller template to be
 reused and shared?", from the layout played on the owner's Deck: the right
