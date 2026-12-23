@@ -14877,7 +14877,9 @@ shandalar/
 │   │                          WINDOW_MODE_FULLSCREEN, not exclusive;
 │   │                          idempotent; silent headless), and the
 │   │                          opening window grown to most of the
-│   │                          screen (`fit_window`, 2026-12-23;
+│   │                          screen (`fit_window`, 2026-12-23) or to
+│   │                          the size the player gave it
+│   │                          (`remember_window`, as the game ends;
 │   │                          `tests/unit/test_c1223_opening_window.gd`).
 │   │                          [QoL] —
 │   │                          1997 had `M&inimize` and a frameless-

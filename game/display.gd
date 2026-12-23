@@ -67,6 +67,13 @@ extends RefCounted
 ## with it, so the picture is the same one, larger. A screen with no more
 ## room than 1280x800 keeps the window as it was, and so does a window of
 ## any other size: the player's own, or the engine's `--resolution`.
+##
+## AND THE SIZE A PLAYER GIVES IT IS KEPT (2026-12-23, the owner's "yes do
+## it"): a window the player resized or maximized opens that way next time
+## ([method remember_window], as the game ends and as Full screen goes on),
+## in the middle, no larger than the screen it opens on. Only what the player
+## changed is written: the size the game chose is chosen again for the next
+## screen, and a launcher's is the launcher's.
 
 ## The [Settings] key. `false` is a window, resizable; `true` the whole
 ## screen.
@@ -81,6 +88,19 @@ const FILL := 0.95
 const TITLE_BAR := 40
 ## How long the desktop has to give the window back after full screen.
 const SETTLE := 0.3
+## The [Settings] keys of the player's own window: its size, `[width,
+## height]`, and whether it was maximized. Unwritten until they change it.
+const SIZE_KEY := "window_size"
+const MAXIMIZED_KEY := "window_maximized"
+## A stored size below this is not one (a damaged file).
+const LEAST := Vector2i(320, 200)
+
+## The window as the game left it: what differs from this at the end is the
+## player's doing. Zero until it has settled.
+static var _own_size := Vector2i.ZERO
+static var _own_maximized := false
+## Maximized as Full screen went on: maximized again as it goes off.
+static var _maximize_again := false
 
 
 ## What the stored setting asks the window to be.
@@ -118,40 +138,108 @@ static func opening_size() -> Vector2i:
 		int(ProjectSettings.get_setting("display/window/size/viewport_height", 800)))
 
 
-## Grow a window still at its opening size to most of its screen (class
-## doc). A desktop's window only: a phone and a browser give the game theirs.
+## Whether the window is the game's to size: a desktop's. A phone and a
+## browser give the game theirs.
+static func _sizes_window() -> bool:
+	return DisplayServer.get_name() != "headless" and OS.has_feature("pc")
+
+
+## Put a window still at its opening size where it belongs: the player's own
+## size, or most of its screen (class doc).
 static func fit_window() -> void:
-	if DisplayServer.get_name() == "headless" or not OS.has_feature("pc"):
-		return
-	if DisplayServer.window_get_mode() != DisplayServer.WINDOW_MODE_WINDOWED \
-			or DisplayServer.window_get_size() != opening_size():
-		return
-	var place := fitted(opening_size(),
-		DisplayServer.screen_get_usable_rect(DisplayServer.window_get_current_screen()),
-		DisplayServer.window_get_position() - DisplayServer.window_get_position_with_decorations(),
-		DisplayServer.window_get_size_with_decorations() - DisplayServer.window_get_size())
 	var tree := Engine.get_main_loop() as SceneTree
-	if place.size == opening_size() or tree == null:
+	if tree == null or not _sizes_window() \
+			or DisplayServer.window_get_mode() != DisplayServer.WINDOW_MODE_WINDOWED:
 		return
-	# Through the root window, not the DisplayServer: told there, X11 grew
-	# the window and the canvas in it stayed at 1280x800.
-	tree.root.size = place.size
-	tree.root.position = place.position
+	var maximize := _maximize_again
+	_maximize_again = false
+	if DisplayServer.window_get_size() == opening_size():
+		maximize = maximize or Settings.get_value(MAXIMIZED_KEY, false) == true
+		var place := fitted(opening_size(),
+			DisplayServer.screen_get_usable_rect(DisplayServer.window_get_current_screen()),
+			DisplayServer.window_get_position() - DisplayServer.window_get_position_with_decorations(),
+			DisplayServer.window_get_size_with_decorations() - DisplayServer.window_get_size(),
+			size_from(Settings.get_value(SIZE_KEY, null)))
+		if place.size != opening_size():
+			# Through the root window, not the DisplayServer: told there, X11
+			# grew the window and the canvas in it stayed at 1280x800.
+			tree.root.size = place.size
+			tree.root.position = place.position
+	_own_size = DisplayServer.window_get_size()
+	_own_maximized = maximize
+	if maximize:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_MAXIMIZED)
+	else:
+		# A desktop may round what it was asked for: its answer is no choice
+		# of the player's.
+		tree.create_timer(SETTLE).timeout.connect(func() -> void:
+			if DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_WINDOWED:
+				_own_size = DisplayServer.window_get_size())
+
+
+## Keep the window as the player left it, if they changed it (class doc).
+static func remember_window() -> void:
+	if not _sizes_window() or _own_size == Vector2i.ZERO:
+		return
+	var mode := DisplayServer.window_get_mode()
+	var kept := to_keep(mode, DisplayServer.window_get_size(), _own_size, _own_maximized)
+	if kept.is_empty():
+		return
+	for key: String in kept:
+		Settings.set_value(key, kept[key], false)
+	Settings.flush()
+	_own_maximized = mode == DisplayServer.WINDOW_MODE_MAXIMIZED
+	if not _own_maximized:
+		_own_size = DisplayServer.window_get_size()
+
+
+## The rule, pure: the settings a window in [param mode] at [param size]
+## writes, when the game had left it at [param own_size], maximized or not.
+## Nothing for an unchanged one, nor for a minimized one or a full screen.
+static func to_keep(mode: int, size: Vector2i, own_size: Vector2i, own_maximized: bool) -> Dictionary:
+	if mode == DisplayServer.WINDOW_MODE_MAXIMIZED:
+		return {} if own_maximized else {MAXIMIZED_KEY: true}
+	if mode != DisplayServer.WINDOW_MODE_WINDOWED:
+		return {}
+	var kept := {}
+	if own_maximized:
+		kept[MAXIMIZED_KEY] = false
+	# Maximized from the start, Wayland gives the opening size back, not the
+	# one asked for: no size of the player's either.
+	if size != own_size and not (own_maximized and size == opening_size()):
+		kept[MAXIMIZED_KEY] = false
+		kept[SIZE_KEY] = [size.x, size.y]
+	return kept
+
+
+## A stored size read back; zero for none and for anything that is not one.
+static func size_from(stored: Variant) -> Vector2i:
+	if not stored is Array or (stored as Array).size() != 2:
+		return Vector2i.ZERO
+	for side: Variant in stored:
+		if not (side is int or side is float) or not is_finite(float(side)):
+			return Vector2i.ZERO
+	var size := Vector2i(int(stored[0]), int(stored[1]))
+	return size if size.x >= LEAST.x and size.y >= LEAST.y else Vector2i.ZERO
 
 
 ## The rule, pure: where a window that opens at [param opening] goes on a
 ## screen with [param room] free. [param corner] is the frame above and to
-## the left of the picture, [param frame] the whole frame's size. The same
-## shape, in the middle, never smaller than it opened: with no room to grow
-## the answer's size is [param opening].
-static func fitted(opening: Vector2i, room: Rect2i, corner: Vector2i, frame: Vector2i) -> Rect2i:
+## the left of the picture, [param frame] the whole frame's size. In the
+## middle: at [param chosen], the player's own size, cut to the screen; else
+## at the largest of its own shape that fits, never smaller than it opened —
+## with no room to grow the answer's size is [param opening].
+static func fitted(opening: Vector2i, room: Rect2i, corner: Vector2i, frame: Vector2i,
+		chosen := Vector2i.ZERO) -> Rect2i:
 	var top := corner.y if corner.y > 0 else TITLE_BAR
 	var edges := Vector2i(maxi(frame.x, 0), maxi(frame.y, top))
-	var free := Vector2(room.size) * FILL - Vector2(edges)
-	var grow := minf(free.x / opening.x, free.y / opening.y)
-	if grow <= 1.0:
-		return Rect2i(room.position, opening)
-	var size := Vector2i((Vector2(opening) * grow).floor())
+	var size := chosen.min(room.size - edges)
+	if chosen == Vector2i.ZERO or size.x < LEAST.x or size.y < LEAST.y:
+		var free := Vector2(room.size) * FILL - Vector2(edges)
+		var grow := minf(free.x / opening.x, free.y / opening.y)
+		if grow <= 1.0:
+			return Rect2i(room.position, opening)
+		size = Vector2i((Vector2(opening) * grow).floor())
 	var at := room.position + (room.size - size - edges) / 2
 	return Rect2i(at + Vector2i(maxi(corner.x, 0), top), size)
 
@@ -196,6 +284,9 @@ static func launcher_fullscreen_from(args: PackedStringArray, mode: int,
 ## The switch's own setter: store, then apply. The Options screen calls
 ## this and nothing else, so the file and the window cannot disagree.
 static func set_fullscreen(on: bool) -> void:
+	if on and _sizes_window():
+		remember_window()
+		_maximize_again = DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_MAXIMIZED
 	Settings.set_value(KEY, on)
 	apply_settings()
 

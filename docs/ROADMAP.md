@@ -24417,6 +24417,8 @@ A player: "Cant play on my laptop text is to small for me to read." The game ope
 
 - `GameDisplay.fit_window`, at start and when Full screen is switched off: a window still at its opening size grows to the largest of the same shape that fits 95% of the free screen, title bar counted, in the middle. The canvas stretches with it: the same picture, 2.09 times as large on 2880x1800 and about 1.2 times on 1920x1080 (Full screen: 2.25 and 1.35).
 - Left as it was: a screen without the room (1366x768), a window of any other size (the player's own, the engine's `--resolution`), Full screen, phones, tablets and browsers.
+- **The size a player gives the window is kept** (the owner: "yes do it"): resized or maximized, it opens that way next time, in the middle and no larger than the screen it opens on (`window_size`, `window_maximized`; `GameDisplay.remember_window`, as the game ends and as Full screen goes on). Only what the player changed is written, so the game's own size is chosen again for another screen, and a launcher's size is never kept.
+- The guide's problem list gains "The text is too small on my laptop": Full screen, UI scale, the large card.
 - Measured on a bare X screen and under GNOME, X11 and Wayland: the size is set through the root window, since told to the DisplayServer alone X11 grew the window and not the picture in it.
 
 ## THE CARD CENSUS (2026-12-15) — `--cards`: which cards the won games had

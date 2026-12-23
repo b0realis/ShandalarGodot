@@ -71,6 +71,8 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	# The window as the player leaves it, for the next start.
+	GameDisplay.remember_window()
 	# The title's background screen loads first ([ScreenWarmup]): a loader
 	# thread must not be compiling while static state tears down, and a
 	# threaded load never taken is a leaked token the gate reads as red.

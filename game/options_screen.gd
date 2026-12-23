@@ -337,7 +337,8 @@ func _add_display_section(content: VBoxContainer) -> void:
 	fullscreen.text = "Full screen"
 	fullscreen.tooltip_text = "On: borderless full screen at your " \
 		+ "desktop's resolution. Off: a window that fills most of the " \
-		+ "screen. Takes effect at once and is remembered for the next run."
+		+ "screen, or the size you last gave it. Takes effect at once and is " \
+		+ "remembered for the next run."
 	fullscreen.button_pressed = Settings.fullscreen()
 	fullscreen.toggled.connect(func(on: bool) -> void:
 		GameDisplay.set_fullscreen(on))

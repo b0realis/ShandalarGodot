@@ -51,6 +51,55 @@ func test_a_frame_not_told_yet_leaves_room_for_a_title_bar() -> void:
 	assert_lte(place.end.y, 1080)
 
 
+# ---- the size a player gives it ----
+
+const WINDOWED := DisplayServer.WINDOW_MODE_WINDOWED
+const MAXIMIZED := DisplayServer.WINDOW_MODE_MAXIMIZED
+
+
+func test_the_players_own_size_comes_back_in_the_middle() -> void:
+	var room := Rect2i(0, 32, 2560, 1408)
+	for chosen in [Vector2i(1000, 640), Vector2i(1280, 800), Vector2i(1700, 900)]:
+		var place := GameDisplay.fitted(OPENING, room, CORNER, FRAME, chosen)
+		assert_eq(place.size, chosen)
+		var whole := Rect2i(place.position - CORNER, place.size + FRAME)
+		assert_almost_eq(whole.get_center().x, room.get_center().x, 2)
+		assert_almost_eq(whole.get_center().y, room.get_center().y, 2)
+
+
+func test_a_size_from_a_larger_screen_is_cut_to_this_one() -> void:
+	var room := Rect2i(0, 0, 1366, 728)
+	var place := GameDisplay.fitted(OPENING, room, CORNER, FRAME, Vector2i(3000, 1800))
+	assert_eq(place.size, room.size - FRAME)
+	assert_true(room.encloses(Rect2i(place.position - CORNER, place.size + FRAME)))
+
+
+func test_only_what_the_player_changed_is_kept() -> void:
+	var own := Vector2i(2000, 1250)
+	assert_eq(GameDisplay.to_keep(WINDOWED, own, own, false), {}, "the game's own size is not written")
+	assert_eq(GameDisplay.to_keep(WINDOWED, Vector2i(1500, 900), own, false),
+		{GameDisplay.MAXIMIZED_KEY: false, GameDisplay.SIZE_KEY: [1500, 900]})
+	assert_eq(GameDisplay.to_keep(MAXIMIZED, Vector2i(2560, 1400), own, false), {GameDisplay.MAXIMIZED_KEY: true},
+		"maximized: the size under it stays as it was")
+	assert_eq(GameDisplay.to_keep(MAXIMIZED, Vector2i(2560, 1400), own, true), {}, "it opened maximized")
+	assert_eq(GameDisplay.to_keep(WINDOWED, own, own, true), {GameDisplay.MAXIMIZED_KEY: false}, "no longer maximized")
+	assert_eq(GameDisplay.to_keep(WINDOWED, OPENING, own, true), {GameDisplay.MAXIMIZED_KEY: false},
+		"the opening size a desktop falls back to is no choice")
+	assert_eq(GameDisplay.to_keep(WINDOWED, OPENING, own, false),
+		{GameDisplay.MAXIMIZED_KEY: false, GameDisplay.SIZE_KEY: [1280, 800]}, "chosen, it is")
+	for mode in [DisplayServer.WINDOW_MODE_MINIMIZED, DisplayServer.WINDOW_MODE_FULLSCREEN, DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN]:
+		assert_eq(GameDisplay.to_keep(mode, Vector2i(10, 10), own, false), {}, "mode %d is no size" % mode)
+
+
+func test_a_damaged_size_is_none() -> void:
+	assert_eq(GameDisplay.size_from([1500, 900]), Vector2i(1500, 900))
+	assert_eq(GameDisplay.size_from([1500.0, 900.0]), Vector2i(1500, 900))
+	for bad: Variant in [null, "1500x900", 7, [], [1500], [1500, "900"], [1500, NAN], [INF, 900], [0, 0], [-1500, 900], [20, 900], [1, 2, 3], {}]:
+		assert_eq(GameDisplay.size_from(bad), Vector2i.ZERO, str(bad))
+
+
 func test_no_window_is_no_matter() -> void:
 	GameDisplay.fit_window()
+	GameDisplay.remember_window()
+	assert_false(Settings.has_value(GameDisplay.SIZE_KEY))
 	pass_test("silent without a display")
