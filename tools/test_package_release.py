@@ -261,6 +261,10 @@ class PackageReleaseTest(unittest.TestCase):
                         if platform == "steam-deck":
                             launcher = archive.read(prefix + "run.sh").decode()
                             self.assertIn("--resolution 1280x800", launcher)
+                            self.assertIn("./steam-controller-layout.sh", readme)
+                            self.assertIn(prefix + "controller_neptune_shandalar.vdf", entries)
+                            self.assertEqual(archive.getinfo(prefix + "steam-controller-layout.sh")
+                                             .external_attr >> 16 & 0o777, 0o755)
                             self.assertIn("--max-fps 60", launcher)
                         if platform == "meta-quest":
                             # A headset installs one signed APK over adb and

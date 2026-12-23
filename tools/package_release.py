@@ -85,8 +85,12 @@ HANDHELD_FILES = {
     "android-arm64-experimental": {
         "ANDROID.md": "docs/android-experimental.md",
         "android-export-preset.cfg": "packaging/android/export-preset.cfg"},
+    # The controller layout for Steam's templates and the script that puts it
+    # there (2026-12-23), beside the launcher.
     "steam-deck": {"run.sh": "packaging/handhelds/steam-deck.sh",
-                   "HANDHELD.md": "docs/handhelds.md"},
+                   "HANDHELD.md": "docs/handhelds.md",
+                   "steam-controller-layout.sh": "packaging/handhelds/steam-controller-layout.sh",
+                   "controller_neptune_shandalar.vdf": "packaging/handhelds/controller_neptune_shandalar.vdf"},
     "arkos-rk3326-experimental": {
         "shandalar.gptk": "packaging/handhelds/shandalar.gptk",
         "HANDHELD.md": "docs/handhelds.md"},
@@ -255,9 +259,10 @@ START["raspberry-pi5-arm64"] = (
 START["steam-deck"] = (
     "Steam Deck / SteamOS: native Linux x86-64, no Proton required.\n"
     "Extract the whole folder in Desktop Mode and add run.sh as a Non-Steam Game.\n"
-    "Choose the Gamepad with Mouse Trackpad layout: the game's own pad pointer\n"
-    "plays the table, the right trackpad is the mouse and RT/LT click where it\n"
-    "points. A keyboard/mouse layout works too. See HANDHELD.md for the bindings.\n"
+    "Controller: run ./steam-controller-layout.sh once and choose Shandalar under\n"
+    "Templates in the game's controller settings: the right trackpad is the mouse,\n"
+    "R2 and its click are the left button, L2 the right one, and the rest is the\n"
+    "gamepad. Gamepad with Mouse Trackpad works too. See HANDHELD.md.\n"
     "Local test package, not hardware-validated or Steam Deck Verified.")
 START["arkos-rk3326-experimental"] = (
     "EXPERIMENTAL: RK3326 / R36 Ultra with 64-bit ArkOS and current PortMaster.\n"

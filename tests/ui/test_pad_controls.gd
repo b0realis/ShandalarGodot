@@ -673,6 +673,73 @@ func test_a_trigger_clicks_where_the_trackpad_put_the_pointer() -> void:
 	_near(layer.pointer(), Vector2(640, 400), "no fresh mouse: the focus, as before")
 
 
+## A Steam Input layout with real mouse clicks on R2 and L2 (the shared
+## Steam Deck layout, 2026-12-23): the stick or the D-pad has the pointer,
+## the mouse has not moved since, and its click lands on the arrow the
+## player sees - not where the trackpad was left.
+func test_a_mouse_click_without_a_motion_lands_on_the_arrow() -> void:
+	layer.choose(PadControls.ON)
+	_build_table()
+	var right := _add_button("right", Vector2(1000, 380))
+	var left := _add_button("left", Vector2(240, 280))
+	await _settle()
+	_mouse_move(Vector2(300, 300))
+	_mouse_button(MOUSE_BUTTON_LEFT, true, Vector2(300, 300))
+	_mouse_button(MOUSE_BUTTON_LEFT, false, Vector2(300, 300))
+	await _settle()
+	assert_eq(_seen_devices(), [0, 0], "the trackpad's own click, untouched")
+	assert_eq(get_tree().root.gui_get_hovered_control(), left)
+	_mouse_move(Vector2(600, 400))      # beside the first button's middle
+	_mouse_move(Vector2(600, 400))
+	await _settle()
+	_pad(JOY_BUTTON_DPAD_RIGHT, true)
+	_pad(JOY_BUTTON_DPAD_RIGHT, false)
+	await _settle()
+	assert_eq(get_tree().root.gui_get_hovered_control(), right, "the D-pad hopped")
+	_seen.clear()
+	for button in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
+		_made.clear()
+		_mouse_button(button, true, Vector2(600, 400))
+		await _settle()
+		assert_true(layer.is_awake(), "the arrow keeps the pointer")
+		_mouse_button(button, false, Vector2(600, 400))
+		await _settle()
+		assert_eq(_made_buttons(), [[button, true], [button, false]], "one press and its release, the layer's")
+	assert_eq(_seen_devices(), [PadControls.SYNTH_DEVICE, PadControls.SYNTH_DEVICE,
+		PadControls.SYNTH_DEVICE, PadControls.SYNTH_DEVICE], "all on a button, none from the old place")
+	assert_eq(get_tree().root.gui_get_hovered_control(), right)
+	# Elsewhere than the mouse was left (a finger's tap): where it points.
+	_seen.clear()
+	_mouse_button(MOUSE_BUTTON_LEFT, true, Vector2(300, 300))
+	_mouse_button(MOUSE_BUTTON_LEFT, false, Vector2(300, 300))
+	await _settle()
+	assert_eq(_seen_devices(), [0, 0], "a click of its own")
+	assert_false(layer.is_awake())
+
+
+## The same with the pad's trigger sent beside the mouse's click (the
+## layout as Steam makes it): still one press.
+func test_a_trigger_sent_beside_the_mouse_click_on_the_arrow_is_one_press() -> void:
+	layer.choose(PadControls.ON)
+	_build_table()
+	_add_button("right", Vector2(1000, 380))
+	await _settle()
+	_mouse_move(Vector2(600, 400))
+	await _settle()
+	_pad(JOY_BUTTON_DPAD_RIGHT, true)
+	_pad(JOY_BUTTON_DPAD_RIGHT, false)
+	await _settle()
+	_made.clear()
+	_mouse_button(MOUSE_BUTTON_LEFT, true, Vector2(600, 400))
+	_tilt(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	await _settle()
+	_mouse_button(MOUSE_BUTTON_LEFT, false, Vector2(600, 400))
+	_tilt(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	await _settle()
+	assert_eq(_made_buttons(), [[MOUSE_BUTTON_LEFT, true], [MOUSE_BUTTON_LEFT, false]])
+	assert_eq(_presses, 1)
+
+
 func test_the_wake_never_touches_the_os_pointer_headless() -> void:
 	# On a screen the OS pointer is hidden while the arrow is up and
 	# shown when it goes; headless there is none to hide.

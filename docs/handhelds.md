@@ -145,7 +145,10 @@ D-pad press (Down the first line, Up the last), as the arrow keys do.
 A pad click lands where the pointer is: on the button that has the focus
 when the pad alone is in use, or wherever a mouse or trackpad last put the
 pointer — so on a Deck the right trackpad can point and RT click, like a
-mouse with its button under the other finger. A window taller than the
+mouse with its button under the other finger. A layout that sends real mouse
+clicks from the triggers instead (the Shandalar layout for the Steam Deck)
+clicks in the same place: on the arrow while the stick or the D-pad has the
+pointer, under the trackpad's pointer otherwise. A window taller than the
 screen (a pool with many sets in AutoDeck) keeps its buttons on the screen
 and scrolls its body: the right stick, or a hop, reaches every line.
 
@@ -218,14 +221,24 @@ two fifths of the window.
    `Shandalar.pck` beside it. If permissions were lost, run
    `chmod +x run.sh Shandalar.x86_64` from that folder.
 3. Leave forced Proton compatibility off: this is a native Linux executable.
-4. Choose a Steam Input layout, then launch from Gaming Mode. Either works;
-   do not mix the two on one button.
-   - **Gamepad layout** — the recommended template is **Gamepad with Mouse
-     Trackpad**: the game sees the controller and its pad pointer plays the
-     table with the buttons listed under *Controller pointer* above, the
-     right trackpad is the mouse and takes the pointer whenever it is
+4. Choose a Steam Input layout, then launch from Gaming Mode. Any of these
+   works; do not give one button two of them.
+   - **The Shandalar layout**, in this package — run
+     `./steam-controller-layout.sh` once in Desktop Mode (it copies
+     `controller_neptune_shandalar.vdf` into Steam's templates folder,
+     `~/.local/share/Steam/controller_base/templates/`, and changes nothing
+     else; `--remove` takes it out), go back to Gaming Mode, open the game's
+     page, press the controller button, then the name of the current layout,
+     and choose **Shandalar** under **Templates**. Right trackpad: mouse; its
+     click and R2: left click; L2: right click; hold R2 and move on the
+     trackpad to drag. Everything else is the gamepad, with the buttons
+     listed under *Controller pointer* above. The file works for any copy of
+     the game: pass it on.
+   - **Gamepad with Mouse Trackpad**, Steam's own template — the game sees
+     the controller and its pad pointer plays the table with the buttons
+     listed under *Controller pointer* above, the right trackpad is the mouse and takes the pointer whenever it is
      touched, and RT and LT click where it points. Leave the triggers as
-     the gamepad's own triggers in the layout; the game makes them the
+     the gamepad's own triggers in that layout; the game makes them the
      mouse buttons itself. (The plain *Gamepad* template works too, with
      the left stick as the pointer and no trackpad.)
    - **Keyboard and mouse layout**: the game sees no controller and Steam

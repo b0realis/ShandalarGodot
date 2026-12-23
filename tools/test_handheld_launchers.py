@@ -4,6 +4,7 @@ No actual mount, privilege escalation, firmware change or download is performed.
 """
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -269,11 +270,124 @@ exec env -i "${keep[@]}" "$@"
                          'an explicit -- --help goes through as given')
 
     def test_all_launchers_parse(self):
-        for name in ('arkos.sh', 'steam-deck.sh'):
+        for name in ('arkos.sh', 'steam-deck.sh', 'steam-controller-layout.sh'):
             result = subprocess.run(['bash', '-n', str(ROOT / 'packaging/handhelds' / name)],
                                     capture_output=True, text=True, timeout=5)
             self.assertEqual(result.returncode, 0, result.stderr)
 
+
+
+class SteamDeckLayoutTest(unittest.TestCase):
+    """The Steam Input layout for Steam's templates (2026-12-23, the owner's
+    own Deck layout) and the script that puts it there."""
+
+    LAYOUT = "controller_neptune_shandalar.vdf"
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.home = Path(temporary.name) / "home"
+        self.game = Path(temporary.name) / "a game folder"
+        self.home.mkdir()
+        self.game.mkdir()
+        for name in ("steam-controller-layout.sh", self.LAYOUT):
+            shutil.copyfile(ROOT / "packaging/handhelds" / name, self.game / name)
+
+    def run_script(self, *arguments):
+        env = {"HOME": str(self.home), "PATH": os.environ["PATH"]}
+        return subprocess.run(["sh", str(self.game / "steam-controller-layout.sh"), *arguments], env=env,
+                              cwd=self.home, capture_output=True, text=True, timeout=5)
+
+    @staticmethod
+    def parse(text):
+        """Valve's text format as nested lists of (key, value)."""
+        tokens = re.findall(r'"([^"]*)"|([{}])', text)
+        stack, key = [[]], None
+        for word, brace in tokens:
+            if brace == "{":
+                stack.append([])
+                stack[-2].append((key, stack[-1]))
+                key = None
+            elif brace == "}":
+                stack.pop()
+            elif key is None:
+                key = word
+            else:
+                stack[-1].append((key, word))
+                key = None
+        assert len(stack) == 1 and key is None, "unbalanced"
+        return stack[0]
+
+    def bindings(self):
+        """source -> {input: binding} of the one preset, and its groups."""
+        text = (ROOT / "packaging/handhelds" / self.LAYOUT).read_text(encoding="ascii")
+        self.assertNotRegex(text, r"\d{8,}", "no Steam account number")
+        self.assertNotIn("creator", text)
+        self.assertNotIn("/home/", text)
+        (name, body), = self.parse(text)
+        self.assertEqual(name, "controller_mappings")
+        head = {k: v for k, v in body if isinstance(v, str)}
+        self.assertEqual(head["controller_type"], "controller_neptune", "the Steam Deck's controls")
+        self.assertEqual(head["url"], "template://" + self.LAYOUT)
+        groups = {dict(v)["id"]: dict(v) for k, v in body if k == "group"}
+        preset, = [dict(v) for k, v in body if k == "preset"]
+        out = {}
+        for group, where in preset["group_source_bindings"]:
+            source, state = where.split(" ")
+            self.assertEqual(state, "active")
+            out[source] = {}
+            for control, value in groups.pop(group)["inputs"]:
+                (_kind, activator), = dict(value)["activators"]
+                (_word, binding), = dict(activator)["bindings"]
+                out[source][control] = binding.removesuffix(", , ")
+        self.assertEqual(groups, {}, "every group is used")
+        return out, body
+
+    def test_each_control_does_one_thing(self):
+        found, body = self.bindings()
+        self.assertEqual(found["right_trackpad"], {"click": "mouse_button LEFT"})
+        self.assertEqual(found["right_trigger"], {"click": "mouse_button LEFT"})
+        self.assertEqual(found["left_trigger"], {"click": "mouse_button RIGHT"})
+        self.assertEqual(found["button_diamond"], {f"button_{b.lower()}": f"xinput_button {b}" for b in "ABXY"})
+        self.assertEqual(found["switch"], {"button_escape": "xinput_button START",
+                                           "button_menu": "xinput_button SELECT",
+                                           "left_bumper": "xinput_button SHOULDER_LEFT",
+                                           "right_bumper": "xinput_button SHOULDER_RIGHT"})
+        self.assertEqual(set(found["dpad"].values()), {f"xinput_button DPAD_{w}" for w in ("UP", "DOWN", "LEFT", "RIGHT")})
+        # A trigger that also were the pad's own would click twice in a slow pull.
+        for key, value in body:
+            if key == "group":
+                self.assertNotIn("output_trigger", dict(dict(value).get("settings", [])))
+        modes = {dict(v)["id"]: dict(v)["mode"] for k, v in body if k == "group"}
+        self.assertIn("absolute_mouse", modes.values())
+
+    def test_it_is_copied_into_steams_templates_and_taken_out(self):
+        steam = self.home / ".local/share/Steam/controller_base"
+        (steam / "templates").mkdir(parents=True)
+        valve = steam / "templates/controller_neptune_wasd.vdf"
+        valve.write_text("Valve's")
+        result = self.run_script()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("choose Shandalar under Templates", result.stdout)
+        placed = steam / "templates" / self.LAYOUT
+        self.assertEqual(placed.read_bytes(), (self.game / self.LAYOUT).read_bytes())
+        self.assertEqual(self.run_script().returncode, 0, "again: the newer one replaces it")
+        self.assertEqual(self.run_script("--remove").returncode, 0)
+        self.assertFalse(placed.exists())
+        self.assertEqual(valve.read_text(), "Valve's")
+        self.assertTrue((self.game / self.LAYOUT).exists())
+
+    def test_without_steam_or_the_layout_it_says_so(self):
+        result = self.run_script()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("Steam's folder was not found", result.stdout)
+        self.assertEqual(list(self.home.iterdir()), [], "nothing made")
+        (self.home / ".local/share/Steam/controller_base").mkdir(parents=True)
+        (self.game / self.LAYOUT).unlink()
+        result = self.run_script()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("is missing", result.stdout)
+        self.assertEqual(self.run_script("--what").returncode, 2)
 
 
 class ArkosMappingTest(unittest.TestCase):

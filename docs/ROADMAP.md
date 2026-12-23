@@ -24437,6 +24437,25 @@ card given stays with the opponent. LAN tables are not played for ante, so
 the rules stamp is unchanged. `tests/cards/test_pool_wave46.gd`,
 `tests/unit/test_c1127f_spoils_exchanges.gd`.
 
+## A Steam Deck controller layout to share (2026-12-23), after 0.80.2
+
+The owner: "Could we also supply custom steam deck controller template to be
+reused and shared?", from the layout played on the owner's Deck: the right
+trackpad the mouse, its click and R2 the left button, L2 the right one, the
+rest Steam's *Gamepad with Mouse Trackpad*.
+
+- `packaging/handhelds/controller_neptune_shandalar.vdf`, in Valve's own
+  format, without an account number; `steam-controller-layout.sh` copies it
+  into Steam's templates folder (or takes it out, `--remove`). Both in the
+  Steam Deck package. One change from the Deck's file: the triggers send the
+  mouse click alone, not the pad's trigger beside it, which in a slow pull
+  was a second click.
+- `PadControls._arrow_press`: a real mouse click while the stick or the D-pad
+  has the pointer, the mouse not moved since, lands on the arrow. It landed
+  where the trackpad was left, under a hidden pointer.
+- `tools/test_handheld_launchers.py`, `tests/ui/test_pad_controls.gd`. Not
+  yet tried on a Deck.
+
 ## THE CARD CENSUS (2026-12-15) — `--cards`: which cards the won games had
 
 The Lab said a deck won 54.5% and could not say with which cards. `--cards`

@@ -69,6 +69,14 @@ extends Node
 ## one is skipped, and a pad button already down is not pressed again
 ## by another device ([member _pad_down]).
 ##
+## A MOUSE'S CLICK WITHOUT ITS MOTION IS THE ARROW'S (2026-12-23, the
+## shared Steam Deck layout, `packaging/handhelds/`): there R2 and L2 are
+## real mouse clicks, for the trackpad that points and to drag with. The
+## stick or the D-pad has the pointer, the mouse has not moved since - and
+## its click used to land where the trackpad was left, under a hidden OS
+## pointer. The player sees one arrow, so the click is on it
+## ([method _arrow_press]).
+##
 ## THE D-PAD WALKS WHERE A SCREEN WALKS (campaign 2026-11-26, a player:
 ## *"All the controller configuration options seem to be related to the
 ## actual games of Magic, not moving around the Shandalar world map"*; the
@@ -269,6 +277,10 @@ var _eat_release := {MOUSE_BUTTON_LEFT: false, MOUSE_BUTTON_RIGHT: false}
 ## The mouse moved since the pad last had the pointer: the next wake
 ## is where the mouse is, not where the focus is.
 var _mouse_fresh := false
+## Where the real mouse last was ([constant Vector2.INF]: not seen yet), and
+## the real releases owed to presses clicked on the arrow instead.
+var _mouse_at := Vector2.INF
+var _arrow_release := {MOUSE_BUTTON_LEFT: false, MOUSE_BUTTON_RIGHT: false}
 var _last_click_ms := -1000000
 var _last_click_pos := Vector2.ZERO
 ## Fraction of a wheel notch the right stick has earned.
@@ -379,6 +391,7 @@ func set_active(on: bool) -> void:
 		_pad_down.clear()
 	for button in _eat_release:
 		_eat_release[button] = false
+		_arrow_release[button] = false
 		_synth_ms[button] = -1000000
 		_real_ms[button] = -1000000
 	_mouse_fresh = false
@@ -436,9 +449,13 @@ func _input(event: InputEvent) -> void:
 		if event is InputEventMouseButton and _doubled_real(event as InputEventMouseButton):
 			get_viewport().set_input_as_handled()
 			return
+		if event is InputEventMouseButton and _arrow_press(event as InputEventMouseButton):
+			_take()
+			return
 		# A real pointer moved or clicked: it is the pointer now, and
 		# the next wake starts where it left it.
 		_pointer = event.position
+		_mouse_at = event.position
 		_mouse_fresh = true
 		_sleep()
 		return
@@ -538,6 +555,26 @@ func _doubled_real(mb: InputEventMouseButton) -> bool:
 	return false
 
 
+## A real click while the pad has the pointer, from a mouse that has not
+## moved since (the class doc): queued as a click on the arrow, and its
+## release with it. Not one that already is on the arrow, nor one from
+## elsewhere - a finger's tap points for itself. [method _doubled_real] has
+## noted the press, so the pad's own copy of it is still skipped.
+func _arrow_press(mb: InputEventMouseButton) -> bool:
+	if not _arrow_release.has(mb.button_index) or mb.device == InputEvent.DEVICE_ID_EMULATION:
+		return false
+	if mb.pressed:
+		if not _awake or mb.position.distance_to(_mouse_at) > 1.0 or mb.position.distance_to(_pointer) <= 1.0:
+			return false
+		_arrow_release[mb.button_index] = true
+	elif _arrow_release[mb.button_index]:
+		_arrow_release[mb.button_index] = false
+	else:
+		return false
+	_queue.append({"kind": "click", "button": mb.button_index, "pressed": mb.pressed, "mouse": true})
+	return true
+
+
 ## Ours now: handled, and spent next frame.
 func _take() -> void:
 	get_viewport().set_input_as_handled()
@@ -599,10 +636,11 @@ func _spend(intent: Dictionary) -> void:
 			var pressed: bool = intent["pressed"]
 			if pressed:
 				var now := Time.get_ticks_msec()
-				if now - _real_ms[button] <= DOUBLED_MS:
+				if not intent.get("mouse", false) and now - _real_ms[button] <= DOUBLED_MS:
 					_real_ms[button] = -1000000        # one copy per press
 					return      # the mouse's copy of this press clicked already
-				_synth_ms[button] = now
+				if not intent.get("mouse", false):
+					_synth_ms[button] = now
 				_wake()
 				var double := false
 				if button == MOUSE_BUTTON_LEFT:
@@ -685,6 +723,8 @@ func _wake() -> void:
 		var mouse := get_viewport().get_mouse_position()
 		_pointer = mouse if view.has_point(mouse) else view.get_center()
 	_mouse_fresh = false
+	if not _mouse_at.is_finite() and DisplayServer.get_name() != "headless":
+		_mouse_at = get_viewport().get_mouse_position()   # never moved yet: where the system has it
 	_pointer = _pointer.clamp(view.position, view.end)
 	_arrow.visible = true
 	_arrow.tip = _pointer
