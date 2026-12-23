@@ -6,6 +6,11 @@ extends Button
 ## window ([PlayersWindow]). In the group [constant GROUP], so a layout that
 ## re-seats the title (the upright one) can find it and seat it above the
 ## set badges.
+##
+## ENOUGH INK FOR A CARD OR A BOOSTER (the owner, 2026-12-22: "A hint when
+## you can afford a reveal or booster"): while the player's wells pay for one
+## ([method ArcaneInk.affords]) a small full well of their deepest ink stands
+## after the name, and the tooltip says what it is for.
 
 const GROUP := &"title_profile_strip"
 const GUEST := "Guest"
@@ -15,8 +20,14 @@ const HEIGHT := 34.0
 ## than a tall upright canvas of 480).
 const MOST_WIDTH := 440.0
 
+const TIP := "Choose who is playing, add players and see each player's record."
+const TIP_CARD := "Enough ink to reveal a card: open Inkwells… in here."
+const TIP_BOOSTER := "Enough ink for a booster: open Inkwells… in here."
+const WELL := Vector2(20, 24)
+
 var _emblem: ProfileEmblem
 var _name: Label
+var _well: InkDrawing.Well
 
 
 func _init() -> void:
@@ -26,7 +37,7 @@ func _init() -> void:
 	for key in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
 		add_theme_stylebox_override(key, style.get_theme_stylebox(key))
 	style.free()
-	tooltip_text = "Choose who is playing, add players and see each player's record."
+	tooltip_text = TIP
 	size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
@@ -40,6 +51,11 @@ func _init() -> void:
 	row.add_child(_emblem)
 	_name = _ink(GUEST)
 	row.add_child(_name)
+	_well = InkDrawing.Well.new("R", 1.0)
+	_well.name = "InkHint"
+	_well.custom_minimum_size = WELL
+	_well.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(_well)
 	pressed.connect(open_players)
 	refresh()
 
@@ -49,11 +65,23 @@ func refresh() -> void:
 	var player := PlayerProfiles.active()
 	_name.text = GUEST if player.is_empty() else String(player["name"])
 	_emblem.wear(player)
+	var id := String(player.get("id", ""))
+	var pays := ArcaneInk.affords(id)
+	_well.visible = pays != ""
+	tooltip_text = TIP
+	if pays != "":
+		tooltip_text = TIP + "\n" + (TIP_BOOSTER if pays == ArcaneInk.AFFORDS_BOOSTER else TIP_CARD)
+		var ink := ArcaneInk.ink_of(id)
+		var deepest := ArcaneInk.COLORS[0]
+		for color in ArcaneInk.COLORS:
+			if int(ink[color]) > int(ink[deepest]): deepest = color
+		_well.letter = deepest
+		_well.queue_redraw()
 	var font: Font = _name.get_theme_font("font")
 	var words := 0.0
 	if font != null:
 		words = font.get_string_size("Player: " + _name.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
-	var wanted := words + 20.0 + 6.0 * 2 + 24.0 + 4.0
+	var wanted := words + 20.0 + 6.0 * 2 + 24.0 + 4.0 + (WELL.x + 6.0 if pays != "" else 0.0)
 	var cut := wanted > MOST_WIDTH
 	_name.clip_text = cut
 	_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS if cut else TextServer.OVERRUN_NO_TRIMMING
@@ -75,8 +103,14 @@ func open_players() -> PlayersWindow:
 	var hidden := before != null and not before.has_focus(true)
 	var window := PlayersWindow.open(host)
 	window.changed.connect(refresh)
+	# The Inkwells open from there: ink spent, the well after the name may go.
+	window.tree_exited.connect(_window_gone)
 	window.tree_exited.connect(PlayersWindow.ring_back.bind(viewport, weakref(before) if before != null else null, hidden))
 	return window
+
+
+func _window_gone() -> void:
+	if is_inside_tree(): refresh()
 
 
 static func _ink(text: String) -> Label:

@@ -326,6 +326,12 @@ var badge_min := 2
 ## — which is what keeps the audit pass's `DeckFilter.revision` gate
 ## meaningful.
 var count_source := Callable()
+## [QoL] A MARK OF ITS OWNER'S ON SOME CARDS (2026-12-22, the player's
+## collection: the cards new to it): `func(card_name) -> bool`, asked per
+## visible cell, and `func() -> Control`, the mark, made for a cell the first
+## time it needs one and laid on its top right corner. Unset, no cell has it.
+var mark_for := Callable()
+var mark_make := Callable()
 ## Optional `func(CardData) -> String` used by the Inventory to choose a
 ## displayed reprint. It affects artwork only; entries remain name-based.
 var art_set_for := Callable()
@@ -1753,6 +1759,8 @@ class Cell extends Control:
 	var rarity_label: Label = null
 	## [QoL] The cost plate — see [member CardArea.show_cost].
 	var cost: Control = null
+	## [QoL] The owner's mark — see [member CardArea.mark_for].
+	var mark: Control = null
 
 	## [QoL] Owner's playtest #8, 2026-09-13. The default tooltip put
 	## Animate Dead in a 1899px-wide popup inside a 1280px window. Give
@@ -1959,6 +1967,19 @@ func _bind_cell(cell: Cell, data: CardData, count: int) -> void:
 	_bind_badge(cell, count)
 	_dress_rarity(cell)
 	_dress_cost(cell)
+	_dress_mark(cell)
+
+
+## The owner's mark ([member mark_for]) on [param cell], or none.
+func _dress_mark(cell: Cell) -> void:
+	var on := mark_for.is_valid() and mark_make.is_valid() and bool(mark_for.call(cell.card_name))
+	if on and cell.mark == null:
+		cell.mark = mark_make.call() as Control
+		cell.mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cell.mark.z_index = 3
+		cell.mark.position = Vector2(MiniCard.SIZE.x - cell.mark.size.x + 5.0, -5.0)
+		cell.add_child(cell.mark)
+	if cell.mark != null: cell.mark.visible = on
 
 
 func _bind_badge(cell: Cell, count: int) -> void:

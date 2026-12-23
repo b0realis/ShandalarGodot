@@ -118,6 +118,9 @@ const SYNTH_DEVICE := 4096
 ## Half of the 44-px minimum touch target: how far a tap on nothing may
 ## be moved to reach the nearest button.
 const SNAP_RADIUS := 22.0
+## A button with this meta goes on while it is held down: a finger resting
+## on it holds it ([method _hold_begins]).
+const HOLD_META := &"touch_hold"
 
 ## Every event this layer pushes, in order — for tests and for anyone
 ## curious. Not the raw touches, not the engine's emulation, ours only.
@@ -129,6 +132,8 @@ var _active := false
 var _queue: Array[Dictionary] = []
 ## A synthesized LEFT press is outstanding (a drag is in progress).
 var _left_held := false
+## That press is a finger resting on a [constant HOLD_META] button.
+var _holding := false
 ## Where the last synthesized event put the mouse.
 var _pointer := Vector2.ZERO
 ## The [ScrollContainer] a one-finger scroll began in, and the fraction
@@ -281,9 +286,11 @@ func _spend(intents: Array[Dictionary]) -> void:
 				if not _window_took_press(open):
 					_button(MOUSE_BUTTON_LEFT, false, at, false)
 			"context":
+				if _holding: continue   # it was a hold ([method _hold_begins]); let go below
 				_button(MOUSE_BUTTON_RIGHT, true, intent.pos, false)
 				_button(MOUSE_BUTTON_RIGHT, false, intent.pos, false)
 			"drag_start":
+				if _holding: continue   # pressed already
 				_button(MOUSE_BUTTON_LEFT, true, intent.origin, false)
 				_left_held = true
 				_motion(intent.pos, intent.pos - intent.origin)
@@ -303,7 +310,20 @@ func _spend(intents: Array[Dictionary]) -> void:
 				pinch.factor = intent.factor
 				_push(pinch)
 			"long_press":
-				pass            # armed; the menu comes on the lift (see TouchGestures)
+				_hold_begins(intent.pos)   # else armed; the menu comes on the lift (see TouchGestures)
+	if _holding and _gestures.finger_count() == 0: _let_go()
+
+
+## A FINGER RESTING ON A BUTTON THAT GOES ON WHILE IT IS HELD (2026-12-22:
+## the booster mix's + and −): a button that says so ([constant HOLD_META])
+## is pressed for the long press and let go with the finger, where any other
+## place has its context menu on the lift.
+func _hold_begins(pos: Vector2) -> void:
+	var under := get_tree().root.gui_get_hovered_control() as BaseButton
+	if under == null or under.disabled or not under.has_meta(HOLD_META): return
+	_holding = true
+	_left_held = true
+	_button(MOUSE_BUTTON_LEFT, true, pos, false)
 
 
 ## A drag interrupted by the switch going off: the button is let go where
@@ -312,6 +332,7 @@ func _let_go() -> void:
 	if _left_held:
 		_button(MOUSE_BUTTON_LEFT, false, _pointer, false)
 		_left_held = false
+	_holding = false
 
 
 # ------------------------------------------------------ event synthesis --

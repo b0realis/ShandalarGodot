@@ -1319,6 +1319,8 @@ func _show_result_window(verdict: String) -> void:
 ## duel this screen counted ([constant DuelRecordBook.COUNTED_META]) and
 ## only for the award of this very duel: its time is the time of the
 ## player's newest duel in the record book, that row this duel's recording.
+## After an award, what the player's wells pay for by now ([method
+## ArcaneInk.affords]): "Alice has enough ink for a booster."
 ## Nothing with the players switched off, for a guest, in the adventure or
 ## at a LAN table (neither earns).
 func ink_award_lines() -> Array[String]:
@@ -1349,6 +1351,10 @@ func ink_award_lines() -> Array[String]:
 		var said := "%s: %s" % [who, ", ".join(parts)]
 		if bool(award["declined"]): said += " (you have played this matchup a lot)"
 		out.append(said)
+		# What the wells pay for now (the owner, 2026-12-22).
+		match ArcaneInk.affords(id):
+			ArcaneInk.AFFORDS_BOOSTER: out.append("%s has enough ink for a booster." % who)
+			ArcaneInk.AFFORDS_CARD: out.append("%s has enough ink to reveal a card." % who)
 	return out
 
 

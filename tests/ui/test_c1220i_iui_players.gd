@@ -100,7 +100,7 @@ func test_the_record_page_shows_the_inks_the_collection_and_the_gifts() -> void:
 	assert_eq((page.find_child("PageCount_G", true, false) as Label).text, str(int(ArcaneInk.of(_alice)["ink"]["G"])))
 	var line := (page.find_child("CollectionLine", true, false) as Label).text
 	assert_string_contains(line, "3 cards")
-	assert_string_contains(line, "2 different")
+	assert_string_contains(line, "3 cards, 2 of %d different" % int(ArcaneInk.progress(_alice)["whole"]))
 	assert_string_contains(line, "a reward record, like a wall of medals — it never limits which decks you can play")
 	var gift := page.find_child("Gift", true, false) as Label
 	assert_not_null(gift)

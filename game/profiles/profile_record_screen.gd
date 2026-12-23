@@ -51,6 +51,7 @@ var _page: MarginContainer
 var _inks: Control
 var _gift_words := ""
 const INKWELLS := "Inkwells…"
+const EARNED := "Ink earned in duels: %d in all (%s)."
 ## The page's head and the name on it, no wider than the page ([method
 ## _fit_heading]).
 var _bar: HBoxContainer
@@ -336,6 +337,12 @@ func _ink_row(tall: float) -> Control:
 	open.name = "PageInkwells"
 	open.pressed.connect(func() -> void: open_inkwells())
 	row.add_child(open)
+	var earned := DuelRecordView._label("", 14 if small else 15, ProfileLook.ink())
+	earned.name = "EarnedLine"
+	earned.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	earned.custom_minimum_size.x = 200
+	earned.mouse_filter = Control.MOUSE_FILTER_PASS   # its tooltip, upright
+	column.add_child(earned)
 	var line := DuelRecordView._label("", 14 if small else 15, ProfileLook.ink())
 	line.name = "CollectionLine"
 	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -360,7 +367,26 @@ func _show_inks(row: Control, data: Dictionary) -> void:
 		well.level = clampf(float(ink[color]) / float(deepest), 0.04 if int(ink[color]) > 0 else 0.0, 1.0)
 		well.queue_redraw()
 		(row.find_child("PageCount_" + color, true, false) as Label).text = str(int(ink[color]))
-	(row.find_child("CollectionLine", true, false) as Label).text = InkwellsWindow.collection_words(data)
+	(row.find_child("CollectionLine", true, false) as Label).text = InkwellsWindow.collection_words(data, ArcaneInk.progress(player_id))
+	var earned := row.find_child("EarnedLine", true, false) as Label
+	var by_color := earned_words(ArcaneInk.earned_of(player_id))
+	earned.text = by_color.get_slice(" (", 0) + "." if _upright and by_color != "" else by_color
+	earned.tooltip_text = by_color if _upright else ""
+	earned.visible = by_color != ""
+
+
+## THE INK A PLAYER'S DUELS EARNED IN ALL (the owner, 2026-12-22; [method
+## ArcaneInk.earned_of]): "Ink earned in duels: 412 in all (120 white, 292
+## red)." — "" before the first. Upright the sum alone, the colors its tip.
+static func earned_words(earned: Dictionary) -> String:
+	var whole := 0
+	var parts := PackedStringArray()
+	for color in ArcaneInk.COLORS:
+		var ink := int(earned.get(color, 0))
+		if ink <= 0: continue
+		whole += ink
+		parts.append("%d %s" % [ink, String(InkDrawing.WORDS[color])])
+	return "" if whole == 0 else EARNED % [whole, ", ".join(parts)]
 
 
 ## Inkwells… over the page; the inks read again as it closes.

@@ -97,12 +97,15 @@ const GIFT_CARD_DAYS := 3
 ## first deck, 40 cards in two colors.
 const STARTER_LEVEL := 1
 const DAY := 86400
+## What the wells pay for ([method affords]).
+const AFFORDS_CARD := "card"
+const AFFORDS_BOOSTER := "booster"
 
 ## The file ([method file_of]).
 const FOLDER := "profiles"
 const FORMAT := "shandalar-arcane-ink"
 const FORMAT_VERSION := 1
-const ABOUT := "One player's Arcane Ink (the player's id is in profiles.json). ink: the five balances, W U B R G. earned: the ink their duels earned, by color. collection: card name -> copies owned (a card whose set is not installed is kept by name). matchups: own deck identity:opponent deck identity -> [duels counted toward earning less (a duel that earns the least adds none), unix time of the last] (an identity is a digest of a deck's sorted card list, never the list). last_award: the newest counted duel's award. last_visit: the unix time the gifts of time were last counted. since: the day this file began. starter: the day the starter deck was given, empty before."
+const ABOUT := "One player's Arcane Ink (the player's id is in profiles.json). ink: the five balances, W U B R G. earned: the ink their duels earned, by color. collection: card name -> copies owned (a card whose set is not installed is kept by name). matchups: own deck identity:opponent deck identity -> [duels counted toward earning less (a duel that earns the least adds none), unix time of the last] (an identity is a digest of a deck's sorted card list, never the list). last_award: the newest counted duel's award. last_visit: the unix time the gifts of time were last counted. since: the day this file began. starter: the day the starter deck was given, empty before. fresh: the cards found since the Collection was last opened."
 const READ_MOST := 8 * 1024 * 1024
 ## The most matchups kept (the oldest played go first), the longest card
 ## name and the most copies a file may say.
@@ -133,6 +136,10 @@ static var _kept := {}
 static var _pool := {}
 static var _pool_at := -1
 static var _pool_size := -1
+## The pool's cards by set ([method card_sets]), read again as the pool is.
+static var _sets := {}
+static var _sets_at := -1
+static var _sets_size := -1
 
 
 # ------------------------------------------------------------ the reads --
@@ -164,6 +171,72 @@ static func owned_counts(profile_id: String) -> Dictionary:
 	for card_name in collection:
 		if installed(card_name): out[card_name] = int(collection[card_name])
 	return out
+
+
+## The five wells of [param profile_id], `{color: ink}`, and no more: cheap
+## enough for a button held down ([InkwellsWindow]'s steppers) and for the
+## title ([ProfileStrip]), before the cards are in.
+static func ink_of(profile_id: String) -> Dictionary:
+	return (_doc(profile_id)["doc"]["ink"] as Dictionary).duplicate()
+
+
+## The ink [param profile_id]'s duels earned in all, `{color: ink}`: never
+## less, whatever was spent; the gifts of time are not in it.
+static func earned_of(profile_id: String) -> Dictionary:
+	return (_doc(profile_id)["doc"]["earned"] as Dictionary).duplicate()
+
+
+## What [param profile_id]'s wells pay for now: [constant AFFORDS_BOOSTER],
+## [constant AFFORDS_CARD] or "" (nothing yet, a guest, the players switched
+## off).
+static func affords(profile_id: String) -> String:
+	if not offered(profile_id): return ""
+	var ink := ink_of(profile_id)
+	var whole := 0
+	var deepest := 0
+	for color in COLORS:
+		whole += int(ink[color])
+		deepest = maxi(deepest, int(ink[color]))
+	if whole >= BOOSTER_COST: return AFFORDS_BOOSTER
+	return AFFORDS_CARD if deepest >= SINGLE_COST else ""
+
+
+## THE CARDS NEW TO THE COLLECTION since it was last opened, `{name: true}`:
+## a first copy revealed, out of a booster or a gift of time; never the
+## starter's. [CollectionBuilder] marks them and takes them off ([method
+## seen]).
+static func fresh_of(profile_id: String) -> Dictionary:
+	return (_doc(profile_id)["doc"]["fresh"] as Dictionary).duplicate()
+
+
+## [param names] were shown to [param profile_id] in the Collection: new no
+## more. Nothing is written when none of them was.
+static func seen(profile_id: String, names: Array) -> void:
+	if file_of(profile_id) == "": return
+	var fresh: Dictionary = _doc(profile_id)["doc"]["fresh"]
+	if not names.any(func(card_name: Variant) -> bool: return fresh.has(card_name)): return
+	var changing := _changing(profile_id)
+	for card_name in names: (changing["doc"]["fresh"] as Dictionary).erase(card_name)
+	_write(changing)
+
+
+## THE WALL OF MEDALS BY SET ([CollectionSets]): `{found, whole, sets:
+## [{code, found, whole}]}` — the cards of the installed pool that may be
+## discovered, each counted once, in the set it was first printed in, and how
+## many of them [param profile_id] has; the sets those with a card. A card
+## whose pack is not installed is in neither number.
+static func progress(profile_id: String) -> Dictionary:
+	var table := card_sets()
+	var set_of: Dictionary = table["of"]
+	var have := {}
+	var total := 0
+	for card_name in _doc(profile_id)["doc"]["collection"]:
+		if not set_of.has(card_name): continue
+		total += 1
+		have[set_of[card_name]] = int(have.get(set_of[card_name], 0)) + 1
+	var sets: Array = []
+	for code in table["sizes"]: sets.append({"code": code, "found": int(have.get(code, 0)), "whole": int(table["sizes"][code])})
+	return {"found": total, "whole": set_of.size(), "sets": sets}
 
 
 ## The newest counted duel's award for [param profile_id] (the End of Duel
@@ -365,6 +438,29 @@ static func _read_pool() -> Dictionary:
 	return {"rarity": rarity, "sheets": sheets, "reveal": reveal}
 
 
+## THE POOL'S CARDS BY SET, `{of: {card name: the set it was first printed
+## in}, sizes: {set: its cards}}`, kept as the pool is ([method pool]) but
+## read apart from it: the rarities, the pool's long read, are not asked for
+## a count, and the Inkwells open with one ([method progress]).
+static func card_sets() -> Dictionary:
+	CardRegistry.ensure_loaded()
+	if _sets.is_empty() or _sets_at != CardRegistry.revision or _sets_size != CardRegistry.size():
+		var community := {}
+		for card_name in CardRegistry.community_names(): community[card_name] = true
+		var of_card := {}
+		var sizes := {}
+		for value in CardRegistry.all_names():
+			var card_name := String(value)
+			if not admits(card_name, community): continue
+			var code := CardRegistry.get_card(card_name).set_code
+			of_card[card_name] = code
+			sizes[code] = int(sizes.get(code, 0)) + 1
+		_sets = {"of": of_card, "sizes": sizes}
+		_sets_at = CardRegistry.revision
+		_sets_size = CardRegistry.size()
+	return _sets
+
+
 ## Whether [param card_name] may be discovered: a card the registry holds,
 ## not one of [param community] (names as keys).
 static func admits(card_name: String, community: Dictionary) -> bool:
@@ -442,7 +538,7 @@ static func reveal_card(profile_id: String, color: String) -> Dictionary:
 		return out
 	doc["ink"][color] = int(doc["ink"][color]) - SINGLE_COST
 	out["new"] = _is_new(doc["collection"], String(drawn["card"]))
-	_add_card(doc["collection"], String(drawn["card"]))
+	_find_card(doc, String(drawn["card"]))
 	if not _write(changing):
 		out["why"] = WHY_WRITE
 		out["new"] = false
@@ -493,7 +589,7 @@ static func open_booster(profile_id: String, mix: Dictionary) -> Dictionary:
 	var opened: Array = []
 	for card_name in cards:
 		opened.append({"card": card_name, "rarity": rarity_of(card_name), "new": _is_new(doc["collection"], card_name)})
-		_add_card(doc["collection"], card_name)
+		_find_card(doc, card_name)
 	if not _write(changing):
 		out["why"] = WHY_WRITE
 		return out
@@ -634,7 +730,7 @@ static func welcome_back(profile_id: String) -> Dictionary:
 		var drawn := draw_card(order[0], _dice())
 		if not drawn.is_empty():
 			cards.append(String(drawn["card"]))
-			_add_card(doc["collection"], String(drawn["card"]))
+			_find_card(doc, String(drawn["card"]))
 	doc["last_visit"] = last + days * DAY if days <= GIFT_DAYS_MOST else now
 	# Gifts that could not be written are not announced: they are still
 	# owed, the clock has not moved (bink-4).
@@ -698,7 +794,7 @@ static func _dice() -> RandomNumberGenerator:
 
 static func _blank() -> Dictionary:
 	return {"ink": _zeros(), "earned": _zeros(), "collection": {}, "matchups": {}, "last_award": {},
-		"last_visit": 0, "since": "", "starter": ""}
+		"last_visit": 0, "since": "", "starter": "", "fresh": {}}
 
 
 static func _zeros() -> Dictionary:
@@ -735,6 +831,7 @@ static func _write(changing: Dictionary) -> bool:
 	var doc: Dictionary = changing["doc"]
 	var data := {"format": FORMAT, "version": FORMAT_VERSION, "about": ABOUT}
 	data.merge(doc)
+	data["fresh"] = (doc["fresh"] as Dictionary).keys()
 	var bytes := JSON.stringify(data).to_utf8_buffer()
 	var ok := PlayerProfiles.save_bytes(path, bytes, changing["good"], bool(changing["damaged"]), READ_MOST)
 	if ok: _kept[path] = {"doc": doc, "damaged": false, "good": bytes, "stamp": PlayerProfiles.stamp_of(path)}
@@ -760,6 +857,10 @@ static func _read(path: String) -> Dictionary:
 			var copies := _count(collection[card_name])
 			if card_name is String and card_name != "" and (card_name as String).length() <= NAME_MOST and copies > 0:
 				doc["collection"][card_name] = mini(copies, COUNT_MOST)
+	var fresh: Variant = data.get("fresh")
+	if fresh is Array:
+		for card_name in fresh:
+			if card_name is String and (doc["collection"] as Dictionary).has(card_name): doc["fresh"][card_name] = true
 	var matchups: Variant = data.get("matchups")
 	if matchups is Dictionary:
 		for key in matchups:
@@ -799,6 +900,13 @@ static func _names(value: Variant) -> Array:
 
 static func _is_new(collection: Dictionary, card_name: String) -> bool:
 	return int(collection.get(card_name, 0)) == 0
+
+
+## A card discovered: into [param doc]'s collection, and new to it when it is
+## the first copy ([method fresh_of]).
+static func _find_card(doc: Dictionary, card_name: String) -> void:
+	if _is_new(doc["collection"], card_name): doc["fresh"][card_name] = true
+	_add_card(doc["collection"], card_name)
 
 
 static func _add_card(collection: Dictionary, card_name: String) -> void:

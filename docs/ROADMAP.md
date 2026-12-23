@@ -24399,6 +24399,18 @@ On the owner's "go through player profiles and ink game and do a bug fix campaig
 
 **Left**: Past Games pressed in the first seconds after the start still waits for its own scripts (about 3 s on the desk; it is compiled behind the page now).
 
+## 2026-12-22 — Seven additions to the players' screens and Arcane Ink (0.80.2)
+
+The campaign above ended with a list of what was missing; the owner said yes to all seven: "Go baby!"
+
+- **A booster's cards large.** After Show all the fan overlaps and no card could be read whole. The pointer raises a card out of the fan (1.5 times, upright, over its neighbors); a click, a tap, or Left and Right from Done show it at the duel's own large size over the dimmed fan, with its name, rarity and "5 of 15"; the arrows, the wheel and ‹ › go round; a click, Space or Escape goes back. A seen-whole card wears its "New" seal on the right edge, off its name and its mana cost.
+- **− and + held down** in the booster's ink go on after 0.35 s, faster after six steps, and stop at what the wells or the 60 allow. A click is one step as before. A finger that rests on such a button holds it (`TouchControls.HOLD_META`); everywhere else a long press stays a right click.
+- **The collection by set.** The Inkwells' line says "1189 of 3684 different"; the button "Collection by set" lists every installed set, the 1997 sets first and the packs' after them, with a bar and "86 of 292", "All 87" when whole. A card counts once, in the set it was first printed in, so the sets add up to the whole. A card of a pack that is not installed is in neither number.
+- **Ink earned in all** on the record page, color by color sideways, the sum upright with the colors in its tooltip; no line before the first award.
+- **The Gauntlet's player**: the options window's first line is the emblem and "Player: Alice — counted in their record", or "Player: a guest — not counted". Not there with the players switched off.
+- **Ink enough for something.** End of Duel adds "Alice has enough ink for a booster." (or "to reveal a card.") after an award; the title's Player button wears a small full well of the player's deepest ink while it is so, and says it in its tooltip.
+- **New cards in the Collection.** A first copy found by a reveal, a booster or a gift of time is new until the Collection is opened: they come first in the list and wear the red seal for that visit. The starter's cards are not new. The ink file's `fresh` holds the names; its format is unchanged and an older build reads the file as before, dropping the marks.
+
 ## THE CARD CENSUS (2026-12-15) — `--cards`: which cards the won games had
 
 The Lab said a deck won 54.5% and could not say with which cards. `--cards`

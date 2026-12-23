@@ -21,6 +21,9 @@ var _alice := ""
 var _profiles_was: Variant = null
 var _window_was := Vector2i.ZERO
 var _canvas_was := Vector2i.ZERO
+## The runner's own panel lies over the right half of a sideways canvas, and
+## the Inkwells' Done with it: hidden while a tap is asked for.
+var _gut_layer: CanvasLayer
 
 
 func before_all() -> void:
@@ -43,6 +46,8 @@ func before_each() -> void:
 
 
 func after_each() -> void:
+	if _gut_layer != null: _gut_layer.visible = true
+	_gut_layer = null
 	get_window().size = _window_was
 	get_window().content_scale_size = _canvas_was
 	if _profiles_was == null: Settings.clear_value(PlayerProfiles.SETTING)
@@ -109,6 +114,8 @@ func _under(at: Vector2) -> Control:
 
 
 func test_a_page_turned_under_the_inkwells_stays_under_them() -> void:
+	_gut_layer = get_tree().root.find_child("GutLayer", true, false) as CanvasLayer
+	if _gut_layer != null: _gut_layer.visible = false
 	await _canvas(SIDEWAYS)
 	var page := await _page()
 	var wells := page.open_inkwells()

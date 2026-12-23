@@ -68,6 +68,10 @@ const YOUR_DECK := "Your deck:"
 const RANDOM_DECK := "<random deck>"
 ## Entry 15 — the button that starts the run.
 const RUN := "Run the gauntlet"
+## Who plays the run ([method player_row]).
+const PLAYER_LINE := "Player: %s — counted in their record"
+const PLAYER_GUEST := "Player: a guest — not counted"
+const PLAYER_TIP := "The gauntlet is run by the player playing now: choose one with Player on the title screen."
 ## `&Create Deck...`, `@DIALOG_GAUNTLETSTARTUP` entry 13
 ## (`Program/UIStrings.txt:648` = `s30/assets/text/Uistrings.txt:648`) —
 ## the startup screen's own door into the Deck Builder, and the reason
@@ -278,6 +282,11 @@ func window(decks: Array[String], on_run: Callable, on_exit: Callable,
 	# screen DISABLES its opponent combo and `Pick a deck` whenever
 	# `&Gauntlet` is chosen (controls `0x463`/`0x468`), because in a
 	# gauntlet you do not choose who you meet.
+	var who := player_row()
+	if who != null:
+		box.add_child(who)
+		# The taller fallback font needs the row's height beside the rest.
+		dialog.ready.connect(dialog.fit_height, CONNECT_ONE_SHOT)
 	box.add_child(OriginalDialog.label(YOUR_DECK, 14, true))
 	var deck_list := OptionButton.new()
 	# Constrain the CLOSED selector, not the full names in its popup.
@@ -412,6 +421,30 @@ func window(decks: Array[String], on_run: Callable, on_exit: Callable,
 		dialog.dismiss()
 		on_exit.call())
 	return dialog
+
+
+## [QoL] WHO RUNS THE GAUNTLET (the owner, 2026-12-22): it plays as the
+## player playing now ([method PlayerProfiles.active]), and this window never
+## said so — the player's emblem and name, and that the run counts for them,
+## or that a guest's does not. null with the players switched off.
+static func player_row() -> Control:
+	if not PlayerProfiles.enabled(): return null
+	var player := PlayerProfiles.active()
+	var row := HBoxContainer.new()
+	row.name = "WhoPlays"
+	row.add_theme_constant_override("separation", 8)
+	row.mouse_filter = Control.MOUSE_FILTER_PASS
+	row.tooltip_text = PLAYER_TIP
+	var emblem := ProfileEmblem.of(player, 24.0)
+	emblem.figure = OriginalDialog.HIGHLIGHT
+	row.add_child(emblem)
+	var said := OriginalDialog.label(PLAYER_GUEST if player.is_empty() else PLAYER_LINE % String(player["name"]), 14, true)
+	said.name = "WhoPlaysWords"
+	said.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	said.clip_text = true
+	said.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	row.add_child(said)
+	return row
 
 
 ## How long the run will actually be: [member num_opponents] if it was

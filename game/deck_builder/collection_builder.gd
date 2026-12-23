@@ -24,6 +24,12 @@ extends DeckBuilderScreen
 ##  - the well says what the collection is ([constant WELL_LINE], the whole
 ##    of it [constant ABOUT] on its tip and the title slab's), and the title
 ##    slab whose it is ([constant OWNER_LINE]);
+##  - THE CARDS NEW TO THE COLLECTION since it was last opened (the owner,
+##    2026-12-22: "New cards marked in the Collection"; [method
+##    ArcaneInk.fresh_of]) wear the reveal's red "New" seal, stand first in
+##    the Inventory and are counted in the well as it opens ([constant
+##    FRESH_LINE]); this visit is the one that shows them ([method
+##    ArcaneInk.seen]);
 ##  - cards of a card pack not installed now stay in the collection by name
 ##    (`missing`): a line beside the Stats counts them and opens their list
 ##    ([method open_missing]), as the Deck menu does; they cannot be added;
@@ -44,6 +50,11 @@ const ABOUT := "Your collection is a reward record, like a wall of medals: build
 const WELL_LINE := "A wall of medals. Basic lands are free."
 ## Said on opening a collection with no card yet (one line of the well too).
 const EMPTY := "No cards yet: duels earn ink for the Inkwells."
+## Said on opening a collection with cards new to it (one line of the well).
+const FRESH_LINE := "%d new cards since your last visit: they come first."
+const FRESH_ONE := "1 new card since your last visit: it comes first."
+## The seal on a new card's corner, its radius.
+const FRESH_SEAL := 15.0
 ## Under the deck's name on the title slab: whose collection this is.
 const OWNER_LINE := "%s's collection"
 const OWNER_GUEST := "Your collection"
@@ -94,6 +105,8 @@ var owned: Dictionary = {}
 var missing: Dictionary = {}
 ## The free basic lands the game holds now, `{name: true}` ([method _read]).
 var free_lands: Dictionary = {}
+## The cards new to the collection as it opened, `{name: true}`.
+var fresh: Dictionary = {}
 var _owner: Label
 var _who := ""
 var _missing_button: Button
@@ -162,7 +175,9 @@ func _ready() -> void:
 	# the surface stays 0 × 0.
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	super._ready()
-	_say(EMPTY if owned.is_empty() and missing.is_empty() else WELL_LINE)
+	if owned.is_empty() and missing.is_empty(): _say(EMPTY)
+	elif fresh.is_empty(): _say(WELL_LINE)
+	else: _say(FRESH_ONE if fresh.size() == 1 else FRESH_LINE % fresh.size())
 
 
 ## THE COLLECTION GOES IN BEFORE THE FIRST FILL ([method
@@ -170,12 +185,16 @@ func _ready() -> void:
 ## the player's cards.
 func _before_first_fill() -> void:
 	_read()
+	_read_fresh()
 	var pool := SealedPool.new()
 	pool.counts = _pool_counts()
 	_put_pool_in_force(pool)
 	# The badge is the copies in hand, as under any pool — none on a free land.
 	_inventory.count_source = _copies_in_hand
 	_inventory.title = INVENTORY_TITLE
+	if not fresh.is_empty():
+		_inventory.mark_for = func(card_name: String) -> bool: return fresh.has(card_name)
+		_inventory.mark_make = func() -> Control: return InkDrawing.NewSeal.new(FRESH_SEAL)
 	_dice_button.hide()
 	_pool_button.hide()
 	_build_owner_line()
@@ -215,6 +234,29 @@ func _read() -> void:
 	for land in FREE_LANDS:
 		if CardRegistry.has_card(land) and DeckFormat.is_basic(land):
 			free_lands[land] = true
+
+
+## The cards new to the collection: those Arcane Ink keeps as new, a free
+## land aside, that the game knows now — a card of a pack not installed is
+## new when the pack is back. Seen from here on ([method ArcaneInk.seen]).
+func _read_fresh() -> void:
+	if source.is_valid(): return
+	var shown: Array = []
+	for card_name: String in ArcaneInk.fresh_of(profile_id):
+		if owned.has(card_name): shown.append(card_name)
+	for card_name in shown:
+		if not free_lands.has(card_name): fresh[card_name] = true
+	ArcaneInk.seen(profile_id, shown)
+
+
+## The new cards first, each half in the sort's own order.
+func _arranged(entries: Array) -> Array:
+	if fresh.is_empty(): return entries
+	var first: Array = []
+	var rest: Array = []
+	for entry in entries: (first if fresh.has((entry[0] as CardData).card_name) else rest).append(entry)
+	first.append_array(rest)
+	return first
 
 
 ## The pool in force: the owned cards, and every free land many times over.

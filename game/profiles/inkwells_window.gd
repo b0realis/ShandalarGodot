@@ -16,9 +16,10 @@ extends Control
 ##    has), "60 of 60", Even, Open a booster ([constant
 ##    ArcaneInk.BOOSTER_COST] in all) — the booster plays over the window
 ##    ([InkBooster]);
-##  - the collection's size, said as what it is: a reward record, like a
-##    wall of medals, never a limit on the decks anyone plays;
-##  - Done (Escape).
+##  - the collection's size and how much of the installed sets it is, said
+##    as what it is: a reward record, like a wall of medals, never a limit on
+##    the decks anyone plays;
+##  - "Collection by set…" ([CollectionSets]) and Done (Escape).
 ## The wells stand on an alchemist's laboratory counter (flab2, 2026-12-21,
 ## the owner's "B, the living counter", busy): [InkDrawing.Lab] on the
 ## stone under the column, [InkDrawing.LabLife] moving over it, both drawn
@@ -44,8 +45,9 @@ const TOTAL := "%d of %d"
 const EVEN := "Even"
 const OPEN := "Open a booster"
 const DONE := "Done"
+const BY_SET := "Collection by set…"
 const AWAY := "While you were away (%s): %s."
-const COLLECTION := "Your collection: %s, %d different: a reward record, like a wall of medals — it never limits which decks you can play."
+const COLLECTION := "Your collection: %s, %d of %d different: a reward record, like a wall of medals — it never limits which decks you can play."
 ## The reveal and the booster, played by their paths ([InkReveal],
 ## [InkBooster]): named, they would compile the duel's large card — and the
 ## duel screen behind it — with the title, through the Players window
@@ -56,6 +58,12 @@ const WIDTH := 980.0
 const UPRIGHT_MARGIN := 12.0
 const FINGER := 48.0
 const BUTTON := 36.0
+## A STEPPER HELD DOWN GOES ON (the owner, 2026-12-22): after this long the
+## first time, then this often, and faster once it has gone on a while.
+const HOLD_DELAY := 0.35
+const HOLD_STEP := 0.09
+const HOLD_FAST := 0.04
+const HOLD_SLOW_STEPS := 6
 ## The column's rows apart.
 const SEPARATION := 10
 
@@ -65,6 +73,13 @@ var player_id := ""
 ## and follows them ([method refresh]).
 var mix := {}
 var mix_own := false
+## The stepper held down ([method hold_mix]): its button, its color, what it
+## adds, the time to its next step and the steps it has made.
+var _held: Button = null
+var _held_color := ""
+var _held_by := 0
+var _held_in := 0.0
+var _held_steps := 0
 var _upright := false
 var _panel: PanelContainer
 var _wide := WIDTH
@@ -78,6 +93,7 @@ var _total: Label
 var _even: Button
 var _open: Button
 var _done: Button
+var _by_set: Button
 var _why: Label
 var _gift: Label
 var _note: Label
@@ -152,10 +168,11 @@ static func gift_words(gift: Dictionary) -> String:
 	return AWAY % ["1 day" if days == 1 else "%d days" % days, said]
 
 
-## The collection's line for [param data] ([method ArcaneInk.of]).
-static func collection_words(data: Dictionary) -> String:
+## The collection's line for [param data] ([method ArcaneInk.of]) and
+## [param progress] ([method ArcaneInk.progress]).
+static func collection_words(data: Dictionary, progress: Dictionary) -> String:
 	var cards := int(data.get("cards", 0))
-	return COLLECTION % ["1 card" if cards == 1 else "%d cards" % cards, int(data.get("unique", 0))]
+	return COLLECTION % ["1 card" if cards == 1 else "%d cards" % cards, int(progress.get("found", 0)), int(progress.get("whole", 0))]
 
 
 func _ready() -> void:
@@ -274,10 +291,19 @@ func _build() -> void:
 	column.add_child(_why)
 	_collection = _para("CollectionLine", "", 14, ProfileLook.ink())
 	column.add_child(_collection)
+	var foot := HFlowContainer.new()
+	foot.name = "Foot"
+	foot.alignment = FlowContainer.ALIGNMENT_CENTER
+	foot.add_theme_constant_override("h_separation", 12)
+	foot.add_theme_constant_override("v_separation", 6)
+	_by_set = _button("BySet", BY_SET, 190.0, 17)
+	_by_set.tooltip_text = "How many cards of each set you have found."
+	_by_set.pressed.connect(func() -> void: open_sets())
+	foot.add_child(_by_set)
 	_done = _button("Done", DONE, 160.0, 18)
-	_done.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_done.pressed.connect(close)
-	column.add_child(_done)
+	foot.add_child(_done)
+	column.add_child(foot)
 	_panel = ProfileLook.panel_around(column, 18.0)
 	_panel.name = "Panel"
 	_lab = InkDrawing.Lab.new()
@@ -338,7 +364,8 @@ func _stepper(color: String) -> Control:
 		row.add_child(letter)
 	var less := _button("Less_" + color, "-", 30.0, 16)
 	less.tooltip_text = "Less %s ink" % String(InkDrawing.WORDS[color])
-	less.pressed.connect(func() -> void: change_mix(color, -1))
+	less.pressed.connect(func() -> void: _step_mix(color, -1))
+	_holds(less, color, -1)
 	row.add_child(less)
 	_less[color] = less
 	var amount := InkDrawing.words("0", 17, ProfileLook.ink())
@@ -350,10 +377,51 @@ func _stepper(color: String) -> Control:
 	_mix_counts[color] = amount
 	var more := _button("More_" + color, "+", 30.0, 16)
 	more.tooltip_text = "More %s ink" % String(InkDrawing.WORDS[color])
-	more.pressed.connect(func() -> void: change_mix(color, 1))
+	more.pressed.connect(func() -> void: _step_mix(color, 1))
+	_holds(more, color, 1)
 	row.add_child(more)
 	_more[color] = more
 	return row
+
+
+## [param button] steps [param color] by [param by] and, held, goes on: the
+## mouse, Enter, a pad's A, and a finger resting on it ([constant
+## TouchControls.HOLD_META]).
+func _holds(button: Button, color: String, by: int) -> void:
+	button.set_meta(TouchControls.HOLD_META, true)
+	button.button_down.connect(hold_mix.bind(button, color, by))
+	button.button_up.connect(func() -> void: _held = null)
+
+
+## [param button] went down: its first step is the press itself's, when it is
+## let go ([method _step_mix]); held past [constant HOLD_DELAY] it goes on.
+func hold_mix(button: Button, color: String, by: int) -> void:
+	_held = button
+	_held_color = color
+	_held_by = by
+	_held_in = HOLD_DELAY
+	_held_steps = 0
+
+
+## A stepper let go: one step — none when it has gone on while it was held.
+func _step_mix(color: String, by: int) -> void:
+	var went_on := _held_steps > 0 and _held_color == color and _held_by == by
+	_held_steps = 0
+	if not went_on: change_mix(color, by)
+
+
+## The held stepper's next step; it ends when the button does (nothing left
+## to give or to take).
+func _go_on(delta: float) -> void:
+	if _held == null: return
+	if not is_instance_valid(_held) or _held.disabled or not _held.is_visible_in_tree():
+		_held = null
+		return
+	_held_in -= delta
+	if _held_in > 0.0: return
+	_held_steps += 1
+	_held_in = HOLD_STEP if _held_steps < HOLD_SLOW_STEPS else HOLD_FAST
+	change_mix(_held_color, _held_by)
 
 
 # ------------------------------------------------------------ the reads --
@@ -380,7 +448,7 @@ func refresh() -> void:
 		mix[color] = clampi(int(mix.get(color, 0)), 0, have)
 	_note.text = String(data.get("notice", ""))
 	_note.visible = _note.text != ""
-	_collection.text = collection_words(data)
+	_collection.text = collection_words(data, ArcaneInk.progress(player_id))
 	_show_mix(ink)
 
 
@@ -407,7 +475,7 @@ func can_open() -> bool:
 
 
 func change_mix(color: String, by: int) -> void:
-	var ink: Dictionary = ArcaneInk.of(player_id)["ink"]
+	var ink := ArcaneInk.ink_of(player_id)
 	var room := ArcaneInk.BOOSTER_COST - mix_total()
 	mix[color] = clampi(int(mix[color]) + clampi(by, -int(mix[color]), room), 0, int(ink[color]))
 	mix_own = true
@@ -461,6 +529,15 @@ func open_booster() -> Control:
 	return stage
 
 
+## "Collection by set…": the wall of medals over the window ([CollectionSets]).
+func open_sets() -> CollectionSets:
+	if _stage_playing(): return null
+	_remember_opener(_by_set)
+	var window := CollectionSets.open(self, player_id)
+	window.closed.connect(_back)
+	return window
+
+
 ## The counter drawn again: its place or the wells' moved.
 func _lab_again() -> void:
 	if _lab == null: return
@@ -508,16 +585,21 @@ func close() -> void:
 
 func _playing() -> bool:
 	for child in get_children():
-		if DuelRecordBook.is_a(child, REVEAL_SCRIPT) or DuelRecordBook.is_a(child, BOOSTER_SCRIPT): return true
+		if _is_over(child): return true
 	return false
+
+
+## Whether [param child] is what may stand over the window: a reveal, a
+## booster, the collection by set.
+static func _is_over(child: Node) -> bool:
+	return child is CollectionSets or DuelRecordBook.is_a(child, REVEAL_SCRIPT) or DuelRecordBook.is_a(child, BOOSTER_SCRIPT)
 
 
 ## Whether a reveal or a booster stands over the window still (one that has
 ## closed this frame does not).
 func _stage_playing() -> bool:
 	for child in get_children():
-		if child.is_queued_for_deletion(): continue
-		if DuelRecordBook.is_a(child, REVEAL_SCRIPT) or DuelRecordBook.is_a(child, BOOSTER_SCRIPT): return true
+		if not child.is_queued_for_deletion() and _is_over(child): return true
 	return false
 
 
@@ -650,6 +732,7 @@ func _fence() -> void:
 ## have placed every button.
 func _process(delta: float) -> void:
 	if _life != null and lab_moving(): _life.advance(delta)
+	_go_on(delta)
 	if _recenter_in > 0:
 		_recenter_in -= 1
 		if _recenter_in == 0: _center()

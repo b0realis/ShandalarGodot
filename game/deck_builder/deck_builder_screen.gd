@@ -2366,7 +2366,7 @@ func _refresh_inventory(keep_scroll := false) -> void:
 			if left > 0:
 				entries.append([data, left])
 	_printing_count = _count_printings(entries) if sealed == null else 0
-	_inventory.set_entries(entries)
+	_inventory.set_entries(_arranged(entries))
 	if not keep_scroll:
 		_inventory.reset_scroll()
 	_update_count_line()
@@ -3076,6 +3076,12 @@ func _enter_sealed(pool: SealedPool, fresh := false) -> void:
 	_drawn_revision = -1
 	_refresh_inventory()
 	_say(("Card pool — %s" if pool == _auto_pool else "Sealed Deck — %s") % pool.summary())
+
+
+## The Inventory's entries in the order they are laid out: the sort's. A
+## builder with a reason of its own puts some first ([CollectionBuilder]).
+func _arranged(entries: Array) -> Array:
+	return entries
 
 
 ## [param pool] in force WITHOUT DRAWING IT: [member sealed], the
