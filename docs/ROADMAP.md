@@ -24532,8 +24532,7 @@ alone the list is empty.
 - Help (Card packs, in the Embark page): Pack 1 is not on the list, and an
   adventure keeps the packs it set out with, whatever is enabled or disabled
   later.
-- `tests/ui/test_plugins_window_embark.gd`. On main, not in the published
-  v0.80.2 packages.
+- `tests/ui/test_plugins_window_embark.gd`. Released in v0.80.3.
 
 ## Food on or off (2026-12-24), version 0.80.3
 
@@ -24568,7 +24567,9 @@ as grind."
   `tests/ui/test_c19_A1_campaign_settings.gd`.
 - Version 0.80.3 (Android version code 80003): this and the Pack 1 words
   above. Its notes are `docs/releases/0.80.3.md`. LAN protocol 41 and the
-  rules revision unchanged; both players need 0.80.3. Not released yet.
+  rules revision unchanged; both players need 0.80.3.
+- Released the same day: the published Christmas release was retitled
+  v0.80.3 (tag `v0.80.3`, 8b06d98f) and all its packages replaced.
 
 ## THE CARD CENSUS (2026-12-15) — `--cards`: which cards the won games had
 
