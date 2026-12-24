@@ -10630,14 +10630,18 @@ func _refresh() -> void:
 	# situation"* (§6.11).
 	if _cancel_button != null:
 		_cancel_button.visible = _can_cancel()
+		_cancel_button.tooltip_text = "Cancel" + Controls.hint("duel_cancel") \
+			+ Controls.pad_hint("duel_second")
 	# ...and at the beginning of your own combat Done says `Begin` and
 	# Skip stands beside it (2026-09-08, [constant SKIP_OFFER]).
 	var offer := _skip_offer_applies()
 	_pass_button.text = "Begin" if offer else "Done"
 	_pass_button.tooltip_text = ("Begin combat" if offer else "Pass priority") \
-		+ Controls.hint("duel_space")
+		+ Controls.hint("duel_space") + Controls.pad_hint("duel_done")
 	if _skip_button != null:
 		_skip_button.visible = offer
+		_skip_button.tooltip_text = "Skip combat: straight to the second main phase" \
+			+ Controls.hint("duel_second") + Controls.pad_hint("duel_second")
 	# The table-wide toggle reads back the per-territory flags the menu
 	# entries set. no_signal, or setting it here would re-enter the handler
 	# that set the flags in the first place.
@@ -17299,7 +17303,6 @@ func _build_ui() -> void:
 	# `allow_cancel` bit spec's whole point. Until now the targeting prompt
 	# said "(Cancel to abort)" and offered no control to click.
 	_cancel_button = OriginalDialog.button("Cancel", Vector2(64, 26))
-	_cancel_button.tooltip_text = "Cancel" + Controls.hint("duel_cancel")
 	_cancel_button.pressed.connect(_on_escape)
 	_cancel_button.visible = false
 	msg_row.add_child(_cancel_button)
@@ -17311,7 +17314,6 @@ func _build_ui() -> void:
 	# stands (_refresh) — and this is the second: the same art at the
 	# same size, up only then. See [constant SKIP_OFFER].
 	_skip_button = OriginalDialog.button("Skip", Vector2(64, 26))
-	_skip_button.tooltip_text = "Skip combat: straight to the second main phase"
 	_skip_button.pressed.connect(_order_skip_combat)
 	_skip_button.visible = false
 	msg_row.add_child(_skip_button)
@@ -18489,7 +18491,7 @@ func _on_control(event: InputEvent) -> void:
 				_on_choice_option(choice)
 		elif Controls.pressed(event, "duel_pause"):
 			_toggle_pause()
-		elif Controls.pressed(event, "duel_cancel"):
+		elif Controls.pressed(event, "duel_cancel") or Controls.pressed(event, "duel_second"):
 			_on_escape()
 		return
 	if Controls.pressed(event, "duel_space"):
@@ -18531,7 +18533,15 @@ func _on_control(event: InputEvent) -> void:
 			_hurry_opponent_action()   # campaign 2026-12-01, as Space does
 			# The order has not seen the spell being read, so it still
 			# stops for it (campaign 2026-12-02, duel F1: _chain_seen_by).
-			_on_pass_turn()
+			# A damage-prevention or regeneration window that waits for the
+			# player refuses every order, and leaving it is the Done
+			# button's single pass (@PROMPT_ENDHEALING): given there, this
+			# is that pass. It did nothing (2026-12-24).
+			if (game.awaiting_damage_prevention or game.awaiting_regeneration) \
+					and _is_human(game.priority_player) and _window_holds_for(game.priority_player):
+				_on_done()
+			else:
+				_on_pass_turn()
 		else:
 			_on_done()
 	elif Controls.pressed(event, "duel_cancel"):
@@ -18549,6 +18559,8 @@ func _on_control(event: InputEvent) -> void:
 			_on_escape()
 		else:
 			_toggle_pause()
+	elif Controls.pressed(event, "duel_second"):
+		_press_second_button()
 	elif Controls.pressed(event, "duel_pause"):
 		# The Pause window's own key, and it carries no 1997 duty
 		# of any kind — so unlike Esc it opens the window whatever
@@ -18596,6 +18608,23 @@ func _on_control(event: InputEvent) -> void:
 		# The duel screen options' key (the polish pass) — A unless moved
 		# in that window, which is also where it is switched off.
 		_attack_with_everything()
+
+
+## THE SECOND BUTTON (2026-12-24, [QoL]; the owner, for the Steam Deck: "X
+## button that is always pass priority in duel (or done) regardless of mouse
+## position and Y that is the second button in priority (like skip battle in
+## combat phase)"). Presses what stands beside Done on the Situation Bar,
+## through that button's own door: Skip while the bar asks [constant
+## SKIP_OFFER], Cancel while there is something to cancel. With Done alone on
+## the bar it does nothing — unlike Cancel's own key, which then opens the
+## Pause window — so it can be pressed without looking.
+func _press_second_button() -> void:
+	if _verdict_answers():
+		return
+	if _skip_offer_applies() and not _dialogs_open():
+		_order_skip_combat()
+	elif _can_cancel():
+		_on_escape()
 
 
 # --- a tester's tool: the debug win (main.gd's DEBUG_WIN_FLAG) ---

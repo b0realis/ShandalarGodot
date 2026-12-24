@@ -24571,6 +24571,36 @@ as grind."
 - Released the same day: the published Christmas release was retitled
   v0.80.3 (tag `v0.80.3`, 8b06d98f) and all its packages replaced.
 
+## X is Done, Y the button beside it (2026-12-24), after 0.80.3
+
+The owner, for the Steam Deck: "Could we implement an X button that is always
+pass priority in duel (or done) regardless of mouse position and Y that is
+the second button in priority (like skip battle in combat phase)."
+
+- **Y, "The second button"** (`duel_second`, a thirteenth listed action, no
+  key of its own): presses what stands beside Done on the Situation Bar,
+  through that button's own door: Skip at "Begin Combat or skip?", Cancel
+  while there is something to cancel. With Done alone on the bar it does
+  nothing, where B opens the Pause window
+  (`DuelScreen._press_second_button`).
+- **X** was Done already (`duel_done`), but not in a damage prevention or
+  regeneration window that waits for the player: a standing order is refused
+  there and the press did nothing. It is now the Done button's single pass,
+  for Enter too, at a LAN table as well.
+- **Show or hide the hand** moves from Y to the left stick's press (L3), for
+  every controller. H and the ArkOS mapping are unchanged. On the world map Y
+  is the map as before.
+- `Controls.apply`: a new default yields to a button the player gave another
+  action of the same group; the row shows the gap.
+- The Steam Deck layout names its buttons in Steam's own layout screen
+  ("Done / First choice", "Skip or Cancel / Map"). What it sends is the same:
+  a Deck with the earlier file needs only the new game.
+- With a controller connected the bar's tooltips name X and Y.
+- `tests/ui/test_second_button_2026_12_24.gd`, `tests/unit/test_controls.gd`,
+  `tools/test_handheld_launchers.py`; Help (Keep these keys handy),
+  `docs/handhelds.md`. Not released yet; the guide's button list
+  (`pages/index.html`) follows with the release. Not yet tried on a Deck.
+
 ## THE CARD CENSUS (2026-12-15) — `--cards`: which cards the won games had
 
 The Lab said a deck won 54.5% and could not say with which cards. `--cards`

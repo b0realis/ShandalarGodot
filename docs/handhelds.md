@@ -79,9 +79,10 @@ used in turn without a switch.
 | LT | Right click too, the same way |
 | Right stick | Scroll wheel |
 | RB | The one button: advances the duel (Space) |
-| X | Done (Enter) |
+| X | Done (Enter), wherever the pointer is: passes priority, confirms the attack or the block, ends a damage prevention window |
 | B | Cancel (Escape); closes a mini-menu |
-| Y | Fold the hand to name bands and unfold it (the hand's title shows `[+]` while folded) |
+| Y | The button beside Done on the Situation Bar, wherever the pointer is: **Skip** when the bar asks *Begin Combat or skip?*, **Cancel** when there is something to cancel; with Done alone there it does nothing |
+| Left stick press (L3) | Fold the hand to name bands and unfold it (the hand's title shows `[+]` while folded) |
 | Start | Pause menu |
 | Back | Duel log |
 | Right stick press (R3) | Read the card: the sidebar's card full-size; the same press closes it |
@@ -130,7 +131,7 @@ Options → Controls says the same in three groups: *Controls* (the duel),
 *World map* and *Menus and screens*.
 
 While a mini-menu is open the D-pad walks its entries and A picks one. RB,
-X, B, Y, Start, Back and R3 can be rebound in Options → Controls — the
+X, B, Y, Start, Back, L3 and R3 can be rebound in Options → Controls — the
 duel's under *Controls*, the adventure's under *World map* (Y, Back, Start,
 RB, X, and a Quicksave button of your choice); a button may serve both, as
 the two are pressed on different screens. A, LB, the
@@ -232,7 +233,9 @@ two fifths of the window.
      and choose **Shandalar** under **Templates**. Right trackpad: mouse; its
      click and R2: left click; L2: right click; hold R2 and move on the
      trackpad to drag. Everything else is the gamepad, with the buttons
-     listed under *Controller pointer* above. The file works for any copy of
+     listed under *Controller pointer* above; Steam's layout screen names
+     what each does. In a duel X is Done and Y the button beside it, so the
+     pointer can stay on the cards. The file works for any copy of
      the game: pass it on.
    - **Gamepad with Mouse Trackpad**, Steam's own template — the game sees
      the controller and its pad pointer plays the table with the buttons

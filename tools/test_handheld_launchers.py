@@ -320,6 +320,7 @@ class SteamDeckLayoutTest(unittest.TestCase):
 
     def bindings(self):
         """source -> {input: binding} of the one preset, and its groups."""
+        self.labels = {}
         text = (ROOT / "packaging/handhelds" / self.LAYOUT).read_text(encoding="ascii")
         self.assertNotRegex(text, r"\d{8,}", "no Steam account number")
         self.assertNotIn("creator", text)
@@ -339,7 +340,11 @@ class SteamDeckLayoutTest(unittest.TestCase):
             for control, value in groups.pop(group)["inputs"]:
                 (_kind, activator), = dict(value)["activators"]
                 (_word, binding), = dict(activator)["bindings"]
-                out[source][control] = binding.removesuffix(", , ")
+                # "xinput_button X, Done / First choice, , ": what it sends, then the
+                # words Steam's own layout screen shows for it.
+                out[source][control], label = binding.removesuffix(", , ").partition(", ")[::2]
+                self.assertNotIn(",", label, "a comma ends the label")
+                self.labels[out[source][control]] = label
         self.assertEqual(groups, {}, "every group is used")
         return out, body
 
@@ -354,6 +359,11 @@ class SteamDeckLayoutTest(unittest.TestCase):
                                            "left_bumper": "xinput_button SHOULDER_LEFT",
                                            "right_bumper": "xinput_button SHOULDER_RIGHT"})
         self.assertEqual(set(found["dpad"].values()), {f"xinput_button DPAD_{w}" for w in ("UP", "DOWN", "LEFT", "RIGHT")})
+        # Steam's layout screen says what the game does with each button.
+        self.assertEqual(self.labels["xinput_button X"], "Done / First choice")
+        self.assertEqual(self.labels["xinput_button Y"], "Skip or Cancel / Map")
+        self.assertEqual([b for b, label in self.labels.items() if b.startswith("xinput_button")
+                          and not label and "DPAD" not in b], [], "every button is named")
         # A trigger that also were the pad's own would click twice in a slow pull.
         for key, value in body:
             if key == "group":

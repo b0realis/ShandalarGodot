@@ -46,8 +46,8 @@ func test_every_world_action_is_declared_by_the_project() -> void:
 		assert_eq(Controls.group_of(action), Controls.WORLD_GROUP)
 		assert_ne(String(Controls.entry_of(action).get("label", "")), "", "%s has its word" % action)
 	assert_eq(Controls.group_of("duel_done"), Controls.DUEL_GROUP)
-	assert_eq(Controls.names().size(), 22, "the duel's own list is what it was")
-	assert_eq(Controls.all_names().size(), 28)
+	assert_eq(Controls.names().size(), 23, "the duel's own list")
+	assert_eq(Controls.all_names().size(), 29)
 
 
 func test_the_defaults_are_the_world_s_old_keys_and_the_duel_s_sense() -> void:
@@ -101,7 +101,7 @@ func test_a_binding_moves_inside_its_group_only() -> void:
 	assert_true(Controls.bind("world_quicksave", _pad(JOY_BUTTON_Y)))
 	assert_eq(Controls.pad_text("world_quicksave"), "Y")
 	assert_eq(Controls.pad_text("world_map"), Controls.UNBOUND, "the map lost Y to it")
-	assert_eq(Controls.pad_text("duel_hand"), "Y", "the duel's Y is untouched")
+	assert_eq(Controls.pad_text("duel_second"), "Y", "the duel's Y is untouched")
 	assert_true(Controls.bind("duel_mute", _pad(JOY_BUTTON_BACK)))
 	assert_eq(Controls.pad_text("duel_log"), Controls.UNBOUND, "the duel's Back moved in the duel")
 	assert_eq(Controls.pad_text("world_hero"), "Back", "the world's Back is untouched")

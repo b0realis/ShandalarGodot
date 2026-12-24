@@ -202,7 +202,7 @@ func test_a_press_moves_the_key_off_the_other_action_and_both_rows_say_so() -> v
 	await get_tree().process_frame
 	assert_eq(_slot("duel_mute", "key").text, "H")
 	assert_eq(_slot("duel_hand", "key").text, Controls.UNBOUND, "the hand lost its H")
-	assert_eq(_slot("duel_hand", "pad").text, "Y", "and kept its Y")
+	assert_eq(_slot("duel_hand", "pad").text, "L3", "and kept its L3")
 
 
 func test_one_popup_at_a_time() -> void:

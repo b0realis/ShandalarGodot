@@ -121,7 +121,7 @@ func test_a_world_row_rebinds_like_a_duel_s_and_reset_restores() -> void:
 	await get_tree().process_frame
 	assert_eq((_named("Pad_world_hero") as Button).text, "Y")
 	assert_eq((_named("Pad_world_map") as Button).text, Controls.UNBOUND, "the map's row shows the gap")
-	assert_eq((_named("Pad_duel_hand") as Button).text, "Y", "the duel's hand keeps its Y")
+	assert_eq((_named("Pad_duel_second") as Button).text, "Y", "the duel's second button keeps its Y")
 	(_named("ResetControls") as Button).pressed.emit()
 	assert_eq((_named("Pad_world_map") as Button).text, "Y", "reset: the defaults, the rows follow")
 	assert_eq((_named("Pad_world_quicksave") as Button).text, Controls.UNBOUND)

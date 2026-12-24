@@ -112,8 +112,8 @@ extends Node
 ## every other screen hops as it did.
 ##
 ## Every other button passes through untouched to the duel's own
-## actions: B cancels, X is Done, Y the hand, Start the pause menu, Back
-## the log, and RB — [Controls] `duel_space`, "the one button" — presses
+## actions: B cancels, X is Done, Y the bar's second button (Skip or
+## Cancel), L3 the hand, Start the pause menu, Back the log, and RB — [Controls] `duel_space`, "the one button" — presses
 ## whatever the Situation Bar's only button is, which is how a turn is
 ## advanced with the pad (*"one button dedicated to advance game
 ## stage"*). A is no longer that button by default: on a pad A is the

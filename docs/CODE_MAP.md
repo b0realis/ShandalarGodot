@@ -8109,16 +8109,19 @@ The same tests keep set/rarity text out of the original illustrator/P/T footer.
 
 ## The input map and Controls (2026-09-18)
 
-- `project.godot [input]`: the duel's keys as twenty ACTIONS (`duel_space`,
-  `duel_done`, `duel_cancel`, `duel_pause`, `duel_hand`, `duel_log`, `duel_mute`,
+- `project.godot [input]`: the duel's keys as ACTIONS (`duel_space`,
+  `duel_done`, `duel_cancel`, `duel_second` (2026-12-24: the button beside Done,
+  a pad's Y; `DuelScreen._press_second_button`,
+  `tests/ui/test_second_button_2026_12_24.gd`), `duel_pause`, `duel_hand`, `duel_log`, `duel_mute`,
   `duel_id_tags`, `duel_invisible`, `duel_sickness`, `duel_screenshot`,
   `duel_choice_1..9`), each with its 1997 key as the default and, for six, a
-  controller button (A, X, B, Start, Y, Back). Keycodes, not positions.
+  controller button (today RB, X, B, Y, Start, L3, Back, R3). Keycodes, not positions.
 - `game/input/controls.gd` (`Controls`): the one file that knows the list — the
   words, the two slots an action has (a key and a pad button), the exact-modifier
   match (`pressed`), `bind` (replaces the slot of its kind, moves the event off
   any other action), the file (`Settings.controls`, only what differs from the
-  defaults, which stay in `project.godot`), `apply` at boot from `Lifecycle`.
+  defaults, which stay in `project.godot`), `apply` at boot from `Lifecycle`; a
+  default yields to a button the file gives another action (`_given_by_player`).
 - `game/duel/duel_screen.gd`: `_unhandled_key_input` (keys) and `_unhandled_input`
   (pad buttons) both feed `_on_control`, the old `match` rewritten on actions;
   the tooltips and the Help screen's key line read the live bindings.

@@ -2,7 +2,7 @@
 {
 	"version"		"3"
 	"title"		"Shandalar"
-	"description"		"For ShandalarGodot. Right trackpad: mouse, its click and R2: left click, L2: right click. Everything else is the gamepad: left stick and D-pad point, A clicks, L1 right-clicks, R1 moves the duel on, X is Done, B is Cancel."
+	"description"		"For ShandalarGodot. Right trackpad: mouse, its click and R2: left click, L2: right click. Everything else is the gamepad: left stick and D-pad point, A clicks, L1 right-clicks. In a duel X is Done wherever the pointer is, Y the button beside it (Skip or Cancel), B is Cancel, R1 moves the duel on."
 	"export_type"		"template"
 	"url"		"template://controller_neptune_shandalar.vdf"
 	"controller_type"		"controller_neptune"
@@ -20,7 +20,7 @@
 					{
 						"bindings"
 						{
-							"binding"		"xinput_button A, , "
+							"binding"		"xinput_button A, Click, , "
 						}
 					}
 				}
@@ -33,7 +33,7 @@
 					{
 						"bindings"
 						{
-							"binding"		"xinput_button B, , "
+							"binding"		"xinput_button B, Cancel or close, , "
 						}
 					}
 				}
@@ -46,7 +46,7 @@
 					{
 						"bindings"
 						{
-							"binding"		"xinput_button X, , "
+							"binding"		"xinput_button X, Done / First choice, , "
 						}
 					}
 				}
@@ -59,7 +59,7 @@
 					{
 						"bindings"
 						{
-							"binding"		"xinput_button Y, , "
+							"binding"		"xinput_button Y, Skip or Cancel / Map, , "
 						}
 					}
 				}
@@ -177,7 +177,7 @@
 					{
 						"bindings"
 						{
-							"binding"		"xinput_button JOYSTICK_LEFT, , "
+							"binding"		"xinput_button JOYSTICK_LEFT, Show or hide the hand, , "
 						}
 					}
 				}
@@ -260,7 +260,7 @@
 					{
 						"bindings"
 						{
-							"binding"		"xinput_button JOYSTICK_RIGHT, , "
+							"binding"		"xinput_button JOYSTICK_RIGHT, Read the card, , "
 						}
 					}
 				}
@@ -281,7 +281,7 @@
 					{
 						"bindings"
 						{
-							"binding"		"xinput_button START, , "
+							"binding"		"xinput_button START, Pause menu / Options, , "
 						}
 					}
 				}
@@ -294,7 +294,7 @@
 					{
 						"bindings"
 						{
-							"binding"		"xinput_button SELECT, , "
+							"binding"		"xinput_button SELECT, Duel log / Your hero, , "
 						}
 					}
 				}
@@ -307,7 +307,7 @@
 					{
 						"bindings"
 						{
-							"binding"		"xinput_button SHOULDER_LEFT, , "
+							"binding"		"xinput_button SHOULDER_LEFT, Right click, , "
 						}
 					}
 				}
@@ -320,7 +320,7 @@
 					{
 						"bindings"
 						{
-							"binding"		"xinput_button SHOULDER_RIGHT, , "
+							"binding"		"xinput_button SHOULDER_RIGHT, Next / Stop, , "
 						}
 					}
 				}

@@ -60,6 +60,8 @@ const ACTIONS: Array[Dictionary] = [
 		"tip": "Done, whatever else is on the bar: pass priority, confirm the attack or the block, finish a choice."},
 	{"name": "duel_cancel", "label": "Cancel",
 		"tip": "Cancel, one layer at a time — and with nothing to cancel, the pause menu."},
+	{"name": "duel_second", "label": "The second button",
+		"tip": "Presses the button beside Done on the Situation Bar, wherever the pointer is: Skip when the bar asks Begin Combat or skip?, Cancel when there is something to cancel. With Done alone on the bar it does nothing."},
 	{"name": "duel_pause", "label": "Pause menu",
 		"tip": "Opens and closes the pause menu whatever else is going on. F10 does too (a handheld's Select)."},
 	{"name": "duel_hand", "label": "Show or hide the hand",
@@ -159,8 +161,13 @@ const MODIFIERS: Array[Key] = [KEY_SHIFT, KEY_CTRL, KEY_ALT, KEY_META]
 ## reason to lose the keyboard.
 static func apply() -> void:
 	var stored: Dictionary = Settings.get_value(SETTINGS_KEY, {})
+	var given := _given_by_player(stored)
 	for action in all_names():
 		var events := defaults(action)
+		if not CHOICES.has(action):
+			var mine: Array = given[group_of(action)]
+			events = events.filter(func(event: InputEvent) -> bool:
+				return not mine.any(func(taken: InputEvent) -> bool: return _same(taken, event)))
 		# The choices are always the project's digits (campaign 2026-10-12
 		# f-shell): a stored row for one is the old bug's leftover (r2-10).
 		if stored.get(action) is Array and not CHOICES.has(action):
@@ -172,6 +179,24 @@ static func apply() -> void:
 				if event != null:
 					events.append(event)
 		_set_events(action, events)
+
+
+## A DEFAULT YIELDS TO THE PLAYER'S OWN BUTTON (2026-12-24: Y became the
+## second button and the hand moved to L3). The file holds only what the
+## player changed, so a default that is new or has moved can meet a button
+## the player gave another action long ago; that action keeps it and the
+## default's row shows the gap, as [method bind] does it. Group -> the
+## events [param stored] gives to that group's actions.
+static func _given_by_player(stored: Dictionary) -> Dictionary:
+	var out := {DUEL_GROUP: [], WORLD_GROUP: []}
+	for action in all_names():
+		if CHOICES.has(action) or not (stored.get(action) is Array):
+			continue
+		for text in stored[action]:
+			var event := decode(String(text)) if text is String else null
+			if event != null:
+				out[group_of(action)].append(event)
+	return out
 
 
 ## Every action this file owns — the listed ones, the choices and the duel

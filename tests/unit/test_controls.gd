@@ -77,8 +77,9 @@ func test_the_project_declares_every_action_with_the_1997_keys() -> void:
 		"duel_space": ["Space", "RB"],
 		"duel_done": ["Enter", "X"],
 		"duel_cancel": ["Escape", "B"],
+		"duel_second": [Controls.UNBOUND, "Y"],
 		"duel_pause": ["Q", "Start"],
-		"duel_hand": ["H", "Y"],
+		"duel_hand": ["H", "L3"],
 		"duel_log": ["L", "Back"],
 		"duel_read": ["R", "R3"],
 		"duel_mute": ["M", Controls.UNBOUND],
@@ -101,8 +102,8 @@ func test_the_project_declares_every_action_with_the_1997_keys() -> void:
 		var choice := Controls.CHOICES[i]
 		assert_true(InputMap.has_action(choice), "%s is declared" % choice)
 		assert_eq(Controls.key_text(choice), str(i + 1), "%s is the digit" % choice)
-	assert_eq(Controls.names().size(), 22,
-		"twelve listed actions, nine choices and the duel screen options' one key")
+	assert_eq(Controls.names().size(), 23,
+		"thirteen listed actions, nine choices and the duel screen options' one key")
 	# The polish pass (2026-10-28): the attack-all key is the duel screen
 	# options' own — declared and rebindable, never on the Options list.
 	for entry in Controls.PANEL_ACTIONS:
@@ -182,7 +183,8 @@ func test_the_pad_buttons_press_the_duels_actions() -> void:
 	assert_true(Controls.pressed(_pad(JOY_BUTTON_X), "duel_done"))
 	assert_true(Controls.pressed(_pad(JOY_BUTTON_B), "duel_cancel"))
 	assert_true(Controls.pressed(_pad(JOY_BUTTON_START), "duel_pause"))
-	assert_true(Controls.pressed(_pad(JOY_BUTTON_Y), "duel_hand"))
+	assert_true(Controls.pressed(_pad(JOY_BUTTON_Y), "duel_second"), "Skip or Cancel (2026-12-24)")
+	assert_true(Controls.pressed(_pad(JOY_BUTTON_LEFT_STICK), "duel_hand"))
 	assert_true(Controls.pressed(_pad(JOY_BUTTON_BACK), "duel_log"))
 	assert_false(Controls.pressed(_pad(JOY_BUTTON_RIGHT_SHOULDER), "duel_done"), "RB is not X")
 	for action in Controls.names():
@@ -228,7 +230,7 @@ func test_a_binding_takes_the_same_event_off_any_other_action() -> void:
 	assert_true(Controls.bind("duel_mute", _key(KEY_H)))
 	assert_eq(Controls.key_text("duel_mute"), "H")
 	assert_eq(Controls.key_text("duel_hand"), Controls.UNBOUND, "H left the hand")
-	assert_eq(Controls.pad_text("duel_hand"), "Y", "but the hand keeps its Y")
+	assert_eq(Controls.pad_text("duel_hand"), "L3", "but the hand keeps its L3")
 	assert_true(Controls.pressed(_key(KEY_H), "duel_mute"))
 	assert_false(Controls.pressed(_key(KEY_H), "duel_hand"), "one press, one action")
 	assert_true(Controls.bind("duel_log", _pad(JOY_BUTTON_RIGHT_SHOULDER)))
@@ -301,11 +303,12 @@ func test_the_file_holds_only_what_differs_from_the_defaults() -> void:
 	var stored: Dictionary = Settings.get_value(Controls.SETTINGS_KEY, {})
 	assert_eq(stored, {"duel_mute": ["key:N"]}, "one action, in words")
 	assert_eq(_on_disk(), {"duel_mute": ["key:N"]}, "on disk at once")
-	# L3: a button no action owns (R3 reads the card since 0.50.3, and a
-	# binding takes the same event off its other action).
-	assert_true(Controls.bind("duel_space", _pad(JOY_BUTTON_LEFT_STICK)))
+	# Misc: a button no action owns (R3 reads the card since 0.50.3, L3 is
+	# the hand since 2026-12-24, and a binding takes the same event off its
+	# other action).
+	assert_true(Controls.bind("duel_space", _pad(JOY_BUTTON_MISC1)))
 	stored = Settings.get_value(Controls.SETTINGS_KEY, {})
-	assert_eq(stored, {"duel_mute": ["key:N"], "duel_space": ["key:Space", "pad:L3"]},
+	assert_eq(stored, {"duel_mute": ["key:N"], "duel_space": ["key:Space", "pad:Misc"]},
 		"both slots of a changed action, in the map's order")
 
 
@@ -331,6 +334,30 @@ func test_reset_is_the_defaults_again_and_forgets() -> void:
 	assert_true(Controls.pressed(_pad(JOY_BUTTON_RIGHT_SHOULDER), "duel_space"))
 
 
+## A file written before Y became the second button and L3 the hand
+## (2026-12-24) holds only what its player changed: a button they had given
+## to something else stays there, and the new default yields.
+func test_a_new_default_yields_to_the_button_a_player_gave_away() -> void:
+	Settings.set_value(Controls.SETTINGS_KEY, {
+		"duel_hand": ["key:H"], "duel_log": ["key:L", "pad:Y"], "duel_mute": ["key:M", "pad:L3"]})
+	Controls.apply()
+	assert_true(Controls.pressed(_pad(JOY_BUTTON_Y), "duel_log"), "the player's own Y")
+	assert_eq(Controls.pad_text("duel_second"), Controls.UNBOUND, "the new row shows the gap")
+	assert_eq(Controls.pad_text("world_map"), "Y", "the world's Y is another screen's")
+	Settings.set_value(Controls.SETTINGS_KEY, {"duel_mute": ["key:M", "pad:L3"]})
+	Controls.apply()
+	assert_eq(Controls.text("duel_hand"), "H", "the hand's new button yields, its key stays")
+	assert_eq(Controls.pad_text("duel_second"), "Y")
+	# A hand moved to another key keeps the Y it was written with.
+	Settings.set_value(Controls.SETTINGS_KEY, {"duel_hand": ["key:J", "pad:Y"]})
+	Controls.apply()
+	assert_eq(Controls.text("duel_hand"), "J or Y")
+	assert_eq(Controls.pad_text("duel_second"), Controls.UNBOUND, "one press, one action")
+	Controls.reset()
+	assert_eq(Controls.pad_text("duel_second"), "Y")
+	assert_eq(Controls.pad_text("duel_hand"), "L3")
+
+
 func test_apply_lays_a_stored_file_over_the_defaults() -> void:
 	Settings.set_value(Controls.SETTINGS_KEY, {
 		"duel_log": ["key:Ctrl+L", "pad:RB"],
@@ -343,7 +370,8 @@ func test_apply_lays_a_stored_file_over_the_defaults() -> void:
 	assert_false(Controls.pressed(_key(KEY_L), "duel_log"))
 	assert_eq(Controls.key_text("duel_mute"), Controls.UNBOUND, "an empty list is unbound")
 	assert_eq(Controls.text("duel_mute"), Controls.UNBOUND)
-	assert_true(Controls.is_default("duel_space"), "an action the file does not name is the default")
+	assert_true(Controls.is_default("duel_cancel"), "an action the file does not name is the default")
+	assert_eq(Controls.text("duel_space"), "Space", "but for the button the file gives away")
 
 
 func test_an_old_file_cannot_lose_the_keyboard() -> void:
@@ -414,7 +442,8 @@ func test_the_help_page_reads_the_live_bindings() -> void:
 	var before := _keys_handy()
 	assert_true(before.begins_with("Enter: Done · Escape: Cancel · Space: press the sole available action button."),
 		"the 1997 keys, as the page always said: %s" % before)
-	assert_string_contains(before, "On a controller RB is that button, X is Done, B is Cancel and Start opens the pause menu.")
+	assert_string_contains(before, "On a controller RB is that button, X is Done and Y the button beside it (Skip or Cancel), "
+		+ "wherever the pointer is; B is Cancel, L3 shows or hides the hand and Start opens the pause menu.")
 	assert_string_contains(before, "Options, Controls")
 	assert_true(Controls.bind("duel_done", _key(KEY_D)))
 	assert_true(Controls.bind("duel_space", _pad(JOY_BUTTON_RIGHT_STICK)))

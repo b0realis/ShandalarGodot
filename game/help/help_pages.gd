@@ -275,9 +275,10 @@ static func _page_table() -> Dictionary:
 		_text("Ring of Ma'rûf works as in 1997: when you would draw a card during your turn and the Ring is untapped with {5} to pay, the duel asks whether to use it. Yes pays {5}, and you pick any card of the 1997 game to put into your hand instead of the draw; the Ring is exiled. The computer uses its Ring too, and wishes for the card its moment needs: burn that wins, an answer to an attack that would kill it, a Mox for a card it cannot pay for, or the biggest creature it can cast."),
 		_text("Some payments belong to no card's ability: Channel's life for colorless mana, Guardian Angel's extra points of prevention, the mana that pays off Sabertooth Cobra's or Nafs Asp's later effect, a licid's cost to end its effect, and the permanent sacrificed to ignore Volrath's Curse or Damping Engine. Right-click your territory, or the card concerned, to make them. The Situation Bar reminds you of a payment that is due."),
 		_heading("Keep these keys handy"),
-		_text("%s: Done · %s: Cancel · %s: press the sole available action button. On a controller %s is that button, %s is Done, %s is Cancel and %s opens the pause menu. %s brings the Showcase card up full-size to read, and closes it again; a click on the card does the same unless Options, Display turns that off. Change any of them under Options, Controls. Right-click cards and table areas for their menus." % [
+		_text("%s: Done · %s: Cancel · %s: press the sole available action button. On a controller %s is that button, %s is Done and %s the button beside it (Skip or Cancel), wherever the pointer is; %s is Cancel, %s shows or hides the hand and %s opens the pause menu. %s brings the Showcase card up full-size to read, and closes it again; a click on the card does the same unless Options, Display turns that off. Change any of them under Options, Controls. Right-click cards and table areas for their menus." % [
 			Controls.key_text("duel_done"), Controls.key_text("duel_cancel"), Controls.key_text("duel_space"),
-			Controls.pad_text("duel_space"), Controls.pad_text("duel_done"), Controls.pad_text("duel_cancel"),
+			Controls.pad_text("duel_space"), Controls.pad_text("duel_done"), Controls.pad_text("duel_second"),
+			Controls.pad_text("duel_cancel"), Controls.pad_text("duel_hand"),
 			Controls.pad_text("duel_pause"), Controls.text("duel_read")]),
 		# THE ESCAPE LADDER (DuelScreen._on_escape; a LAN table's own window,
 		# SgDuelView): the window on top first, the Pause window last.

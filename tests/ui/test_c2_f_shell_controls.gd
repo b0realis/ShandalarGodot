@@ -107,7 +107,7 @@ func test_with_the_pad_pointer_on_the_pointers_buttons_are_not_bound() -> void:
 		await get_tree().process_frame
 		_parse_pad(button, false)
 		await get_tree().process_frame
-		assert_eq(Controls.pad_text("duel_hand"), "Y", "pad %d is the pointer's, not a binding" % button)
+		assert_eq(Controls.pad_text("duel_hand"), "L3", "pad %d is the pointer's, not a binding" % button)
 	var veil := _named("ControlsListener") as Control
 	assert_not_null(veil, "still listening")
 	var said := ""
