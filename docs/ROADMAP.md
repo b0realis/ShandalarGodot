@@ -24519,6 +24519,22 @@ Attackers deal their damage tapped under both. A Samite Healer used in the
 - `tests/unit/test_tapped_blocker_2026_12_23.gd`; Help (Combat, Damage), the
   MCP rules line, the agents' play guide.
 
+## Pack 1 alone is not "no card packs" (2026-12-24), after v0.80.2
+
+A player on Android had Pack 1 (DotP Complete) installed and enabled, and the
+Embark said "No card packs are installed". No adventure offers Pack 1
+(`AdventureSetup.IGNORED_PACKS`, the owner's ruling of 2026-10-22), so with it
+alone the list is empty.
+
+- `EmbarkScreen.no_packs_words`: with Pack 1 alone the words name it, say
+  adventures don't use it, and point at Options › Get Card Packs... for Packs
+  2 to 10 (Card Packs... in the browser). With nothing installed, as before.
+- Help (Card packs, in the Embark page): Pack 1 is not on the list, and an
+  adventure keeps the packs it set out with, whatever is enabled or disabled
+  later.
+- `tests/ui/test_plugins_window_embark.gd`. On main, not in the published
+  v0.80.2 packages.
+
 ## THE CARD CENSUS (2026-12-15) — `--cards`: which cards the won games had
 
 The Lab said a deck won 54.5% and could not say with which cards. `--cards`

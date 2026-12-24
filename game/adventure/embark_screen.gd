@@ -864,7 +864,7 @@ func _build_journey() -> Control:
 	_packs_about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(_packs_about)
 	if installed.is_empty():
-		var none := _text("No card packs are installed. Options › Card Packs... adds them.", 14)
+		var none := _text(no_packs_words(not _installed_packs().is_empty()), 14)
 		none.name = "NoPacks"
 		none.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		box.add_child(none)
@@ -2008,6 +2008,18 @@ func _show_pack_mode() -> void:
 		return
 	_packs_about.add_theme_color_override("font_color", DIM)
 	_packs_about.text = PACKS_ABOUT
+
+
+## THE LIST WITH NO PACK ON IT says which of two things it is (a player on
+## Android, 2026-12-24: Pack 1 installed and enabled, and the Embark said "No
+## card packs are installed"): nothing installed, or [param pack_1] alone,
+## which no adventure offers ([constant AdventureSetup.IGNORED_PACKS]).
+## [param web]: the browser version has no `Get Card Packs...`.
+static func no_packs_words(pack_1: bool, web := OS.has_feature("web")) -> String:
+	if not pack_1:
+		return "No card packs are installed. Options › Card Packs... adds them."
+	return "Pack 1 (DotP Complete) is for Magic Battle and the Deck Builder; adventures don't use it. Packs 2 to 10 can join: Options › %s adds them." \
+		% ("Card Packs..." if web else "Get Card Packs...")
 
 
 const PACKS_ABOUT := "Each ticked pack adds its own cards to shops and rewards on Shandalar: 20% of random cards per pack, 60% at most in all. Your first deck uses base cards."

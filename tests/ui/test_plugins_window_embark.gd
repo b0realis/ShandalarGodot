@@ -92,6 +92,32 @@ func test_the_no_packs_words_have_the_button_under_them_too() -> void:
 	bare.close_plugins()
 
 
+## Pack 1 installed and nothing else (a player on Android, 2026-12-24): the
+## words name it and say what joins; with nothing installed they say that.
+func test_pack_1_alone_is_not_called_no_packs() -> void:
+	var had_pack_1 := CardPacks._available.has("pack-1")
+	for id in CardPacks.available_ids():
+		_hidden[id] = CardPacks._available[id]
+		CardPacks._available.erase(id)
+	var bare := await _embark()
+	assert_string_contains((bare.find_child("NoPacks", true, false) as Label).text, "No card packs are installed")
+	CardPacks._available["pack-1"] = _hidden.get("pack-1", {})
+	bare = await _embark()
+	if not had_pack_1:
+		CardPacks._available.erase("pack-1")
+	var words := bare.find_child("NoPacks", true, false) as Label
+	assert_false(words.text.contains("No card packs are installed"), words.text)
+	assert_string_contains(words.text, "Pack 1 (DotP Complete)")
+	assert_string_contains(words.text, "adventures don't use it")
+	assert_string_contains(words.text, "Options › Get Card Packs...")
+	assert_null(bare.find_child("Pack_pack-1", true, false), "still never offered")
+	await get_tree().process_frame
+	var button := bare.find_child("AdventurePlugins", true, false) as Control
+	assert_lte(words.get_global_rect().end.y, button.get_global_rect().position.y + 1.0, "all of it over the button")
+	assert_lte(button.get_global_rect().end.y, bare.get_global_rect().end.y, "and the button on the screen")
+	assert_string_contains(EmbarkScreen.no_packs_words(true, true), "Options › Card Packs... adds them", "the browser has no Get Card Packs...")
+
+
 func test_the_window_ticks_the_embarks_pack_box_and_the_tooltip_counts() -> void:
 	screen.open_plugins()
 	var window := _window()
