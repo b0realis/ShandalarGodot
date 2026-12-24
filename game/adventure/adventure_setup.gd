@@ -12,7 +12,8 @@ extends RefCounted
 ## battle's rule (2026-10-27, part C), the card hold, the Classic rule's
 ## ban list and the sieges' pace (2026-10-28); the creatures' way, the
 ## duels' starting life and the ascetic hero (2026-10-29); Negative life is
-## survivable (2026-11-13, issue #13); the notice distance (2026-12-20). The 1997 game asked three
+## survivable (2026-11-13, issue #13); the notice distance (2026-12-20);
+## food off (2026-12-24). The 1997 game asked three
 ## of these on three screens (difficulty, colour, face); version 1.3
 ## designed the face and typed the name; the rest is ours, and every row
 ## below says which it is.
@@ -260,6 +261,11 @@ var life_start := AdventurePlayer.START_LINKS
 ## THE ASCETIC HERO ([member AdventurePlayer.ascetic]) — the owner's
 ## setting of 2026-10-29; off, 1997's, for a new adventure.
 var ascetic := false
+## FOOD OFF ([member AdventurePlayer.food_off]) — the owner's setting of
+## 2026-12-24: the hero never eats and never walks hungry; false, 1997's
+## food, for a new adventure and under As 1997. The Embark's box says it the
+## other way round (ticked: the hero needs food).
+var food_off := false
 ## NEGATIVE LIFE IS SURVIVABLE in the adventure's duels ([member
 ## AdventurePlayer.life_checked_at_phase_end]) — the owner's setting of
 ## 2026-11-13; off for a new adventure (the Options decide), on under As 1997.
@@ -471,6 +477,7 @@ func resolve(pack_versions: Dictionary, rolled := 0) -> Dictionary:
 		"notice_distance": AdventurePlayer.notice_distance_of(notice_distance),
 		"life_start": AdventurePlayer.life_start_of(life_start),
 		"ascetic": ascetic,
+		"food_off": food_off,
 		"life_checked_at_phase_end": life_checked_at_phase_end,
 		"mulligan_any_hand": mulligan_any_hand,
 		"random_quest_spell": random_quest_spell,
@@ -580,6 +587,7 @@ func remember() -> void:
 	Settings.set_value(KEY_PREFIX + "notice_distance", AdventurePlayer.notice_distance_of(notice_distance), false)
 	Settings.set_value(KEY_PREFIX + "life_start", AdventurePlayer.life_start_of(life_start), false)
 	Settings.set_value(KEY_PREFIX + "ascetic", ascetic, false)
+	Settings.set_value(KEY_PREFIX + "food_off", food_off, false)
 	Settings.set_value(KEY_PREFIX + "life_checked_at_phase_end", life_checked_at_phase_end, false)
 	Settings.set_value(KEY_PREFIX + "mulligan_any_hand", mulligan_any_hand, false)
 	Settings.set_value(KEY_PREFIX + "random_quest_spell", random_quest_spell, false)
@@ -648,6 +656,8 @@ static func restore(installed: Array[String]) -> AdventureSetup:
 	setup.life_start = AdventurePlayer.life_start_of(Settings.get_value(KEY_PREFIX + "life_start", null))
 	var ascetic_kept: Variant = Settings.get_value(KEY_PREFIX + "ascetic", false)
 	setup.ascetic = ascetic_kept is bool and bool(ascetic_kept)
+	var food_kept: Variant = Settings.get_value(KEY_PREFIX + "food_off", false)
+	setup.food_off = food_kept is bool and bool(food_kept)
 	var life_kept: Variant = Settings.get_value(KEY_PREFIX + "life_checked_at_phase_end", false)
 	setup.life_checked_at_phase_end = life_kept is bool and bool(life_kept)
 	var mulligan_kept: Variant = Settings.get_value(KEY_PREFIX + "mulligan_any_hand", false)
@@ -670,7 +680,7 @@ static func restore(installed: Array[String]) -> AdventureSetup:
 const REMEMBERED: Array[String] = ["portrait", "name", "walker", "color",
 	"playmat_color", "playmat_type", "packs", "plugins", "expanded_adventure", "difficulty", "figure_colors", "card_rule", "copy_limit",
 	"life_rule", "card_hold", "ban_list", "all_trader_cards", "sieges", "creatures", "notice_distance", "life_start",
-	"ascetic", "life_checked_at_phase_end", "mulligan_any_hand", "random_quest_spell", "ironman", "handicaps"]
+	"ascetic", "food_off", "life_checked_at_phase_end", "mulligan_any_hand", "random_quest_spell", "ironman", "handicaps"]
 
 
 ## Forget the remembered hero, so the screen opens on the defaults.

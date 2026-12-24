@@ -24535,6 +24535,41 @@ alone the list is empty.
 - `tests/ui/test_plugins_window_embark.gd`. On main, not in the published
   v0.80.2 packages.
 
+## Food on or off (2026-12-24), version 0.80.3
+
+The owner: "For the next release lets also implement an option besides ascetic
+hero, food mechanic on/off - if on the game behaves like now where hero eats or
+eats half (depending on ascetic setting; on default); if off the hero has
+starting food and it does not deplete whatsoever. You can buy still food but it
+has no mechanic - this is because some players perceive this food of 1997 game
+as grind."
+
+- **The setting.** The Embark's Campaign Settings: a row Food with "Your hero
+  needs food", ticked for a new adventure and by As 1997, and the ascetic
+  hero's box beside it (the window holds no thirteenth row at 1280 × 800),
+  greyed with its tick kept while no food is needed. One line under both says
+  what they come to. `AdventureSetup.food_off`, `AdventurePlayer.food_off`
+  (`hero.food_off`, saves v9; absent or odd: the hero eats).
+- **What it does.** `AdventurePlayer.eats_this_step` is never true and
+  `hungry_with` never either, so the food stays as it is, no pace is a hungry
+  one even with no food at all, and `HeroWalk.forecast` foresees no hungry
+  tile (every path arrow orange). The quest's and the sieges' clocks go on.
+- **What stays.** Everything that sells, gives or asks for food: a town's Buy
+  10 food, tributes, rewards, the wise man, Fruit of Sustenance's two in the
+  forests, a plugin place's price in food.
+- **What is said.** The food's tip on the panel (`WorldHud.FOOD_OFF_TIP`) and
+  Fruit of Sustenance's (`NO_FOOD`, as the sieges' World Magics are marked
+  under Sieges None), the arrival, the line under the button, Help.
+- **The window whole.** Campaign Settings was 17 units too tall for 1280 × 800
+  and opened scrolled, its first row cut: the rows stand a little closer
+  (`SETTINGS_GAP` 6), and a window that does scroll opens at its top
+  (`OriginalDialog.scroll_to_top`).
+- `tests/unit/test_food_off_2026_12_24.gd`,
+  `tests/ui/test_c19_A1_campaign_settings.gd`.
+- Version 0.80.3 (Android version code 80003): this and the Pack 1 words
+  above. Its notes are `docs/releases/0.80.3.md`. LAN protocol 41 and the
+  rules revision unchanged; both players need 0.80.3. Not released yet.
+
 ## THE CARD CENSUS (2026-12-15) — `--cards`: which cards the won games had
 
 The Lab said a deck won 54.5% and could not say with which cards. `--cards`

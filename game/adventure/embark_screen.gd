@@ -287,13 +287,26 @@ const QUEST_SPELL_ON_LINE := "A card quest's card is drawn at random from all th
 const QUEST_SPELL_OFF_LINE := "You choose which card a card quest takes."
 const QUEST_SPELL_SUMMARY := "Random quest spell: a card quest's card is drawn at random from all that fit."
 const QUEST_SPELL_SHORT := "Random quest spell"
-## THE ASCETIC HERO [ours, the owner's ruling of 2026-10-29]: a box.
+## FOOD ON OR OFF [ours, the owner's word of 2026-12-24: *"food mechanic
+## on/off … on default … because some players perceive this food of 1997
+## game as grind"*]: a box, ticked for a new adventure and by As 1997;
+## unticked, [member AdventureSetup.food_off].
+var _food: CheckBox
+const FOOD_BOX := "Your hero needs food"
+const FOOD_TIP := "Ticked, food works as in 1997: your hero eats on the march, and with none left walks slower. Unticked, your hero never eats: the food you set out with stays, and you never walk slower for want of it. Towns still sell food, and you may still be given some, but you need none."
+const FOOD_ON_LINE := "Your hero eats on the march and walks slower with no food left, as in 1997."
+const FOOD_OFF_LINE := "Your hero never eats: food is never used up and never slows you."
+const FOOD_OFF_SUMMARY := "No food needed: your hero never eats and never walks slower for want of food."
+const FOOD_OFF_SHORT := "No food needed"
+## THE ASCETIC HERO [ours, the owner's ruling of 2026-10-29]: a box beside
+## the food's, on its row (the window holds no row more at 1280 × 800), read
+## only while the hero needs food — greyed else, its tick kept.
 var _ascetic: CheckBox
-const ASCETIC_BOX := "Eat half as much"
+const ASCETIC_BOX := "Ascetic hero: eats half as much"
 const ASCETIC_TIP := "Your hero eats half as much: food lasts twice as long. Fruit of Sustenance still gives its food in the forests; with none left you still walk slower."
 const ASCETIC_ON_LINE := "Your hero eats half as much: food lasts twice as long."
-const ASCETIC_OFF_LINE := "Your hero eats a food every few steps, as in 1997."
 const ASCETIC_SUMMARY := "Ascetic hero: your food lasts twice as long."
+const ASCETIC_GREYED := "Used only while your hero needs food: there is nothing to halve."
 ## THE ROWS' PLAIN LINES, always shown under each choice in the Campaign
 ## Settings (the owner, 2026-10-29: "all modern settings with short
 ## explanations there") — what the one chosen does, in a line; the
@@ -929,7 +942,7 @@ func _build_plugins_button() -> Control:
 ## with short explanations there"*): the 1997 dark stone of the game's
 ## dialogs ([OriginalDialog], its own fallback without the skin) over a veil
 ## that keeps the screen under it from the pointer; a row a setting — its
-## name, its choice (a list, a box for the ascetic hero) and under it one
+## name, its choice (a list, or a box) and under it one
 ## plain line of what the choice does, always shown (the whole in the
 ## choice's tooltip) — in the owner's order: [constant SETTING_ROWS]. Its
 ## buttons: `As 1997` ([method as_1997]: every row the 1997 game's choice,
@@ -961,7 +974,7 @@ func _build_settings() -> Control:
 	body.add_child(_build_life_start())
 	body.add_child(_build_negative_life())
 	body.add_child(_build_mulligan())
-	body.add_child(_build_ascetic())
+	body.add_child(_build_food())
 	body.add_child(_build_quest_spell())
 	_as_1997 = _settings_dialog.add_button(AS_1997_WORDS)
 	_as_1997.name = "As1997"
@@ -980,17 +993,20 @@ func _build_settings() -> Control:
 ## The window's size as made; it grows to what its rows hold ([method
 ## OriginalDialog.fit_height]) as it opens.
 const SETTINGS_SIZE := Vector2(700, 300)
-## The rows' spacing, and the width of the names' column.
-const SETTINGS_GAP := 8
+## The rows' spacing — its twelve rows whole at 1280 × 800, nothing to
+## scroll (2026-12-24; 8 was 17 units too tall) — and the width of the
+## names' column.
+const SETTINGS_GAP := 6
 const SETTING_NAME_WIDTH := 132
 const SETTINGS_TITLE := "Campaign Settings"
 const SETTINGS_BUTTON := "Campaign Settings..."
 ## The rows, in the owner's order (2026-10-29), by the names of their
 ## choices' nodes; Negative life is survivable (2026-11-13) under the
 ## starting life, the other row of the duels' life; Random quest spell
-## (2026-12-04) last, a row of the world's.
+## (2026-12-04) last, a row of the world's. Food (2026-12-24) holds the
+## ascetic hero's box beside its own.
 const SETTING_ROWS: Array[String] = ["LifeRule", "CardRule", "BanList", "AllTraderCards", "CardHold", "Sieges",
-	"Creatures", "LifeStart", "NegativeLife", "Mulligan", "Ascetic", "QuestSpell"]
+	"Creatures", "LifeStart", "NegativeLife", "Mulligan", "Food", "QuestSpell"]
 const AS_1997_WORDS := "As 1997"
 const AS_1997_TIP := "Reset these campaign settings to their 1997 choices: reload allowed, copies not counted, the 1998 ban list, original traders, a 500-card bag, accelerating sieges, hunting creatures (with the 1997 notice distance, should you choose Notice), links-only life, negative life survivable, the 1997 mulligan, normal food use and a random quest spell. The ban list is inactive under this card rule. Selected card packs are unchanged."
 ## WHAT "AS 1997" CHOOSES, each row the 1997 game's own: the card rule as
@@ -1013,7 +1029,7 @@ const AS_1997 := {"life_rule": AdventurePlayer.LIFE_RELOAD, "card_rule": Adventu
 	"sieges": AdventurePlayer.SIEGES_1997, "creatures": AdventurePlayer.CREATURES_HUNT,
 	"notice_distance": AdventurePlayer.NOTICE_1997,
 	"life_start": AdventurePlayer.START_LINKS, "life_checked_at_phase_end": true,
-	"mulligan_any_hand": false, "ascetic": false, "random_quest_spell": true}
+	"mulligan_any_hand": false, "food_off": false, "ascetic": false, "random_quest_spell": true}
 
 
 ## A SETTING'S ROW: its name, dim, in a column of its own and beside it
@@ -1462,38 +1478,74 @@ func _show_mulligan() -> void:
 	_show_settings_summary()
 
 
-## THE ASCETIC HERO [ours, the owner's ruling of 2026-10-29: "The option
+## THE FOOD'S ROW: food on or off [ours, the owner's word of 2026-12-24;
+## [constant FOOD_BOX], [member AdventureSetup.food_off], [member
+## AdventurePlayer.food_off]], a box ticked by default, and beside it the
+## ascetic hero's [ours, the owner's ruling of 2026-10-29: "The option
 ## halves food consumption by the hero"; [member AdventureSetup.ascetic],
-## [member AdventurePlayer.ascetic]]: a box, off by default.
-func _build_ascetic() -> Control:
-	_ascetic = CheckBox.new()
-	_ascetic.text = ASCETIC_BOX
-	_ascetic.add_theme_color_override("font_color", OriginalDialog.CHOICE)
-	_ascetic.add_theme_color_override("font_hover_color", OriginalDialog.CHOICE_LIT)
-	_ascetic.add_theme_color_override("font_pressed_color", OriginalDialog.CHOICE_LIT)
-	_ascetic.add_theme_color_override("font_hover_pressed_color", OriginalDialog.CHOICE_LIT)
-	_ascetic.add_theme_color_override("font_focus_color", OriginalDialog.CHOICE_LIT)
-	_ascetic.add_theme_font_size_override("font_size", 15)
-	_ascetic.add_theme_icon_override("checked", UiChrome.check_icon(true))
-	_ascetic.add_theme_icon_override("unchecked", UiChrome.check_icon(false))
-	_ascetic.tooltip_text = ASCETIC_TIP
-	var row := _setting_row("Ascetic", "Ascetic hero", _ascetic)
+## [member AdventurePlayer.ascetic]], a box off by default. One line under
+## both says what they come to.
+func _build_food() -> Control:
+	_food = _food_box(FOOD_BOX)
+	_food.tooltip_text = FOOD_TIP
+	var row := _setting_row("Food", "Food", _food)
+	_ascetic = _food_box(ASCETIC_BOX)
+	_ascetic.name = "Ascetic"
+	_ascetic.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_food.get_parent().add_child(_ascetic)
+	_food.toggled.connect(choose_food)
 	_ascetic.toggled.connect(choose_ascetic)
-	_show_ascetic()
+	_show_food()
 	return row
+
+
+## A box of the food's row, saying [param words].
+func _food_box(words: String) -> CheckBox:
+	var box := CheckBox.new()
+	box.text = words
+	box.add_theme_color_override("font_color", OriginalDialog.CHOICE)
+	box.add_theme_color_override("font_hover_color", OriginalDialog.CHOICE_LIT)
+	box.add_theme_color_override("font_pressed_color", OriginalDialog.CHOICE_LIT)
+	box.add_theme_color_override("font_hover_pressed_color", OriginalDialog.CHOICE_LIT)
+	box.add_theme_color_override("font_focus_color", OriginalDialog.CHOICE_LIT)
+	box.add_theme_color_override("font_disabled_color", OriginalDialog.CHOICE)
+	box.add_theme_font_size_override("font_size", 15)
+	for state in ["checked", "checked_disabled"]:
+		box.add_theme_icon_override(state, UiChrome.check_icon(true))
+	for state in ["unchecked", "unchecked_disabled"]:
+		box.add_theme_icon_override(state, UiChrome.check_icon(false))
+	return box
+
+
+## Food needed ([param on], 1997's) or not.
+func choose_food(on: bool) -> void:
+	setup.food_off = not on
+	_show_food()
 
 
 ## The ascetic hero chosen ([param on]) or not.
 func choose_ascetic(on: bool) -> void:
 	setup.ascetic = on
-	_show_ascetic()
+	_show_food()
 
 
-func _show_ascetic() -> void:
-	if _ascetic == null:
+func _show_food() -> void:
+	if _food == null or _ascetic == null:
 		return
+	var eats := not setup.food_off
+	_food.set_pressed_no_signal(eats)
 	_ascetic.set_pressed_no_signal(setup.ascetic)
-	_explain_line("Ascetic", ASCETIC_ON_LINE if setup.ascetic else ASCETIC_OFF_LINE, ASCETIC_TIP)
+	_ascetic.disabled = not eats
+	_ascetic.focus_mode = Control.FOCUS_ALL if eats else Control.FOCUS_NONE
+	_ascetic.modulate = Color.WHITE if eats else Color(1, 1, 1, 0.45)
+	_ascetic.tooltip_text = ASCETIC_TIP if eats else "%s\n\n%s" % [ASCETIC_GREYED, ASCETIC_TIP]
+	if not eats:
+		_explain_line("Food", FOOD_OFF_LINE, FOOD_TIP)
+	elif setup.ascetic:
+		_explain_line("Food", ASCETIC_ON_LINE, ASCETIC_TIP)
+	else:
+		_explain_line("Food", FOOD_ON_LINE, FOOD_TIP)
+	_fence_settings()
 	_show_settings_summary()
 
 
@@ -1545,7 +1597,7 @@ func _show_settings() -> void:
 	_show_life_start()
 	_show_negative_life()
 	_show_mulligan()
-	_show_ascetic()
+	_show_food()
 	_show_quest_spell()
 
 
@@ -1562,6 +1614,7 @@ func as_1997() -> void:
 	setup.life_start = String(AS_1997["life_start"])
 	setup.life_checked_at_phase_end = bool(AS_1997["life_checked_at_phase_end"])
 	setup.mulligan_any_hand = bool(AS_1997["mulligan_any_hand"])
+	setup.food_off = bool(AS_1997["food_off"])
 	setup.ascetic = bool(AS_1997["ascetic"])
 	setup.random_quest_spell = bool(AS_1997["random_quest_spell"])
 	_show_settings()
@@ -1579,6 +1632,7 @@ func open_settings() -> void:
 	_settings_dialog.keep_on_screen()
 	_fence_settings()
 	_life_rule.grab_focus()
+	_settings_dialog.scroll_to_top()
 
 
 ## Done (or Escape): the window closes, the keyboard back on its button.
@@ -1596,8 +1650,9 @@ func settings_shown() -> bool:
 
 
 ## THE RING STAYS IN THE WINDOW: Up and Down (and Tab) walk its rows, the
-## greyed ban list passed over, round to the buttons and back; Left and
-## Right walk the buttons (UiChrome's fence, a column of it).
+## greyed ban list and the greyed ascetic hero passed over, round to the
+## buttons and back; Left and Right walk the buttons (UiChrome's fence, a
+## column of it) and the two boxes or lists that share a row.
 func _fence_settings() -> void:
 	if _settings_dialog == null or _done == null:
 		return
@@ -1609,6 +1664,9 @@ func _fence_settings() -> void:
 		# The notice distance after the Creatures list beside it, under Notice.
 		if base == "Creatures" and _notice_distance != null and _notice_distance.focus_mode != Control.FOCUS_NONE:
 			ring.append(_notice_distance)
+		# The ascetic hero after the food's box beside it, while it is read.
+		if base == "Food" and _ascetic != null and _ascetic.focus_mode != Control.FOCUS_NONE:
+			ring.append(_ascetic)
 	var last_row := ring.size()
 	ring.append(_as_1997)
 	ring.append(_done)
@@ -1628,6 +1686,10 @@ func _fence_settings() -> void:
 	if _notice_distance in ring and _creatures in ring:
 		_creatures.focus_neighbor_right = _creatures.get_path_to(_notice_distance)
 		_notice_distance.focus_neighbor_left = _notice_distance.get_path_to(_creatures)
+	# And the food's line: its box and the ascetic hero's.
+	if _ascetic in ring and _food in ring:
+		_food.focus_neighbor_right = _food.get_path_to(_ascetic)
+		_ascetic.focus_neighbor_left = _ascetic.get_path_to(_food)
 	_as_1997.focus_neighbor_left = _as_1997.get_path_to(_done)
 	_as_1997.focus_neighbor_right = _as_1997.get_path_to(_done)
 	_done.focus_neighbor_left = _done.get_path_to(_as_1997)
@@ -1651,7 +1713,9 @@ static func settings_line(chosen: AdventureSetup) -> String:
 		parts.append(NEGATIVE_LIFE_SHORT)
 	if chosen.mulligan_any_hand:
 		parts.append(MULLIGAN_SHORT)
-	if chosen.ascetic:
+	if chosen.food_off:
+		parts.append(FOOD_OFF_SHORT)
+	elif chosen.ascetic:
 		parts.append(ASCETIC_SHORT)
 	if chosen.random_quest_spell:
 		parts.append(QUEST_SPELL_SHORT)
@@ -1680,7 +1744,9 @@ static func settings_words(chosen: AdventureSetup) -> String:
 		"Starting life: %s" % START_NAMES[AdventurePlayer.life_start_of(chosen.life_start)],
 		"Negative life is survivable: %s" % ("on" if chosen.life_checked_at_phase_end else "off"),
 		"Mulligan any hand: %s" % ("on" if chosen.mulligan_any_hand else "off"),
-		"Ascetic hero: %s" % ("on" if chosen.ascetic else "off"),
+		"Your hero needs food: %s" % ("off" if chosen.food_off else "on"),
+		"Ascetic hero: %s%s" % ["on" if chosen.ascetic else "off",
+			" (used only while your hero needs food)" if chosen.food_off else ""],
 		"Random quest spell: %s" % ("on" if chosen.random_quest_spell else "off")]
 	return "\n".join(lines)
 
@@ -2581,7 +2647,9 @@ func summary(record: Dictionary) -> String:
 		# Under the No mulligans handicap the hero redraws none: said so.
 		lines.append(MULLIGAN_SUMMARY if not Handicaps.on(handicaps, Handicaps.NO_MULLIGANS)
 			else MULLIGAN_BARRED_SUMMARY)
-	if record.get("ascetic") is bool and bool(record.get("ascetic")):
+	if record.get("food_off") is bool and bool(record.get("food_off")):
+		lines.append(FOOD_OFF_SUMMARY)
+	elif record.get("ascetic") is bool and bool(record.get("ascetic")):
 		lines.append(ASCETIC_SUMMARY)
 	if record.get("random_quest_spell") is bool and bool(record.get("random_quest_spell")):
 		lines.append(QUEST_SPELL_SUMMARY)

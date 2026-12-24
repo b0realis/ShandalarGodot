@@ -511,6 +511,14 @@ Version 0.70.11, Android version code 70011; `docs/releases/0.70.11.md`,
   `DuelScreen._drop_departed_mana_marks`. Tests:
   `tests/**/test_c1127k_lanmark_*.gd`.
 
+## 0.80.3 (2026-12-24) — food on or off, the Pack 1 words
+
+Version 0.80.3, Android version code 80003; `docs/releases/0.80.3.md`. LAN protocol 41 and `SgCompatibility.RULES_REVISION` unchanged; saves v9; no settings revision.
+
+- **Food on or off** (the owner, 2026-12-24: "if off the hero has starting food and it does not deplete whatsoever"): `AdventurePlayer.food_off` (`hero.food_off`; absent: the hero eats), `eats_this_step`, `hungry_with(left)` (the one question whether a pace is a hungry one, asked by `HeroWalk.step`), `HeroWalk.forecast` (every tile fed), `AdventureSetup.food_off` (remembered, in the record); `EmbarkScreen` the `Food` row (`_build_food`, `_food_box`, `choose_food`, `choose_ascetic`, `_show_food`, `FOOD_*`) with the `Ascetic` box on its line, greyed while no food is needed; `WorldHud.FOOD_OFF_TIP`, `NO_FOOD` (`magic_tip` marks Fruit of Sustenance). Test: `tests/unit/test_food_off_2026_12_24.gd`.
+- **The Campaign Settings whole at 1280 × 800**: `EmbarkScreen.SETTINGS_GAP` 6; `OriginalDialog.scroll_to_top` (a window that scrolls opens at its first line).
+- **Pack 1 alone is not "no card packs"**: `EmbarkScreen.no_packs_words(pack_1, web)`. Test: `tests/ui/test_plugins_window_embark.gd`.
+
 ## The owner's answers of 2026-12-22 (0.80.2) — the day on your own clock, the seals seen whole, the fan over the whole table
 
 After the bug campaign below, the owner's "1. Yes 2. Yes 3. Yes" to its three open questions:

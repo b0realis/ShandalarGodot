@@ -1389,6 +1389,14 @@ func _scroll_body() -> void:
 	_column.move_child(_scroll, at)
 
 
+## A window that scrolls shown from its first line: the scroll follows the
+## ring, and a ring set before the rows are laid out left the first one cut
+## (the Campaign Settings, 2026-12-24). Nothing for a window that fits.
+func scroll_to_top() -> void:
+	if _scroll != null:
+		_scroll.set_deferred("scroll_vertical", 0)
+
+
 ## GROW TO WHAT IS WRITTEN. [method create] sizes a window for the lines
 ## it usually carries; a window whose lines FOLD ([method wrapped]) can
 ## need more rows than that, and a column taller than its ground pushes

@@ -2390,3 +2390,11 @@ The owner: *"When player visits town the button to leave is still 'Leave the vil
 - Kept as 1997 wrote them: "The village is glad to be rid of…" (said only in villages), and the plural headings that call every settlement a city (Cities Saved, Cities Recovered, City Info, City list).
 
 Pinned in `tests/unit/test_c1208i_town_words.gd`.
+
+### Follow-up: food on or off (2026-12-24)
+
+The owner: *"an option besides ascetic hero, food mechanic on/off - if on the game behaves like now … (on default); if off the hero has starting food and it does not deplete whatsoever. You can buy still food but it has no mechanic - this is because some players perceive this food of 1997 game as grind."*
+
+What 1997 did: a food on every 32nd walking tick, and with none left every pace's divisor two more, at most four (`UpdateAdventureWorldInputAndMovement`). That is the default, and what As 1997 ticks.
+
+The setting: Campaign Settings' row **Food**, the box *Your hero needs food*, with *Ascetic hero: eats half as much* on the same line. Unticked (`hero.food_off`), the two things the food does are off and nothing else: it is never eaten (`AdventurePlayer.eats_this_step`) and never missed (`hungry_with`: a hero with no food walks as a fed one). The clocks a walking step moves (the quest's, the sieges', the journey's) go on. Towns sell food, creatures and wise men give it, Fruit of Sustenance adds its two in a forest and a plugin's place may ask for some, as before; the panel's tip and the World Magic's say none is needed. An adventure from before the setting, or an odd value, eats (the format stays 9). Pinned by `tests/unit/test_food_off_2026_12_24.gd` and `tests/ui/test_c19_A1_campaign_settings.gd`.

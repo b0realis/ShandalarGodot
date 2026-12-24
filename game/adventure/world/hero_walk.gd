@@ -16,7 +16,9 @@ extends RefCounted
 ##  - every 32nd tick a walking hero eats one food (Fruit of Sustenance
 ##    gives two back in a forest; [ours] an ascetic hero, chosen at the
 ##    Embark, eats on every other such tick, [member
-##    AdventurePlayer.ascetic]) and the quest and siege clocks move on —
+##    AdventurePlayer.ascetic]; with food off there ([member
+##    AdventurePlayer.food_off]) the hero never eats and no pace is a
+##    hungry one) and the quest and siege clocks move on —
 ##    the siege clock's step begins or resolves a wizard's siege when it
 ##    says ([method Sieges.on_step], as 1997 did right there), whose news
 ##    waits in [member news] for the world screen to show — [ours] under
@@ -447,7 +449,7 @@ func step() -> bool:
 	var entered := false
 	var d := heading
 	var here := player.tile()
-	var divisor := pace(player.position, d, player.food == 0)
+	var divisor := pace(player.position, d, player.hungry_with(player.food))
 	stepped = player.monster_timer % divisor == 0
 	if stepped:
 		var before := player.position
@@ -514,9 +516,9 @@ func stride(at: Vector2i, d: int, divisor: int, timer: int, quickening: int, tar
 
 ## THE MEAL of a walking hero's 32nd tick, on tile [param tile]: [param
 ## food] less the one eaten — every other step for an ascetic hero [ours,
-## the owner's ruling of 2026-10-29] ([method
-## AdventurePlayer.eats_this_step]) — and two given back by Fruit of
-## Sustenance in a forest.
+## the owner's ruling of 2026-10-29], never with food off [ours, the
+## owner's word of 2026-12-24] ([method AdventurePlayer.eats_this_step]) —
+## and two given back by Fruit of Sustenance in a forest.
 func meal(food: int, tile: Vector2i) -> int:
 	if food != 0 and player.eats_this_step():
 		food -= 1
@@ -534,11 +536,15 @@ func meal(food: int, tile: Vector2i) -> int:
 ## ([method pace], [method stride], [method meal]; an ascetic's half-meal
 ## put back after) — tick for tick what the walk will do, unless a creature
 ## met or a siege's news stops it first. The shore rule never takes a step
-## of a way found on land back, so it is not run.
+## of a way found on land back, so it is not run. With food off ([member
+## AdventurePlayer.food_off]) no step is walked hungry: every tile 1.
 func forecast(tiles: Array[Vector2i]) -> PackedByteArray:
 	var fed := PackedByteArray()
 	fed.resize(tiles.size())
 	if player == null or player.world == null:
+		return fed
+	if player.food_off:
+		fed.fill(1)
 		return fed
 	var at := player.position
 	var food := player.food

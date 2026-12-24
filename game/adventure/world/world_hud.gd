@@ -82,6 +82,10 @@ const STRIP_TIPS := {"gold": "Buys cards, food and World Magics in the towns.",
 	"food": "Eaten as you walk; with none left you walk slower.",
 	"ankh": "Each town whose mana you have linked adds a life in your duels.",
 	"book": "The cards in your deck, of all the cards you own."}
+## [Ours] THE FOOD'S TIP WITH FOOD OFF (the Embark's Food, 2026-12-24;
+## [member AdventurePlayer.food_off]), in the place of [constant
+## STRIP_TIPS]'s.
+const FOOD_OFF_TIP := "Not needed in this adventure: your hero never eats and never walks slower for want of food."
 ## `Amsprite.spr`'s frame for each colour (the file holds white, blue,
 ## black, red, green), in the frame's order.
 const AMULETS := [["black", 2], ["blue", 1], ["green", 4], ["red", 3], ["white", 0]]
@@ -127,6 +131,11 @@ const MAGIC_TIPS := {
 ## leave the Ring out ([method WorldMagicShop.idle]).
 const SIEGE_MAGICS: Array[String] = ["Sword of Resistance", "Ring of the Guardian"]
 const NO_SIEGES := " (no sieges in this campaign)"
+## [Ours] FRUIT OF SUSTENANCE MARKED THE SAME WAY WITH FOOD OFF (the Embark's
+## Food, 2026-12-24): its food is of no use there. It is sold still — under
+## "Base 10 + links" it adds life ([constant AdventurePlayer.LIFE_BONUSES]).
+const FOOD_MAGIC := "Fruit of Sustenance"
+const NO_FOOD := " (no food needed in this campaign)"
 ## The keys, for the help (?): what the line under the world once said —
 ## the world's keys ([method WorldScreen._unhandled_input]), 1997's where
 ## they were 1997's (adventure_input.c 304–503: F1–F6, L, Escape and Q,
@@ -1601,11 +1610,14 @@ func base_life_words(key: String) -> String:
 
 ## What World Magic [param magic] does, in its 1997 words ([constant
 ## MAGIC_TIPS]); for [param player]'s campaign with no siege to come, a
-## siege's World Magic marked [constant NO_SIEGES] (h3-2).
+## siege's World Magic marked [constant NO_SIEGES] (h3-2), and for one with
+## food off Fruit of Sustenance marked [constant NO_FOOD].
 static func magic_tip(magic: String, player: AdventurePlayer = null) -> String:
 	var words := String(MAGIC_TIPS.get(magic, ""))
 	if player != null and magic in SIEGE_MAGICS and Sieges.calm(player):
 		words += NO_SIEGES
+	if player != null and magic == FOOD_MAGIC and player.food_off:
+		words += NO_FOOD
 	return words
 
 
@@ -1615,6 +1627,8 @@ func tip_for(tip: String) -> Array[String]:
 	var key := tip.get_slice(":", 1)
 	match kind:
 		"strip":
+			if key == "food" and player != null and player.food_off:
+				return [STRIP_NAMES[key], FOOD_OFF_TIP]
 			return [STRIP_NAMES[key], String(STRIP_TIPS[key]) + base_life_words(key)]
 		"minimap":
 			return ["Small map (N)", "The land round your hero. Click on it to walk there."]

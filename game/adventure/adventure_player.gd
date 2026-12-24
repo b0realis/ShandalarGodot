@@ -68,7 +68,8 @@ extends RefCounted
 ## random_quest_spell]); absent, off — the version unchanged again. And the
 ## notice distance (2026-12-20), `hero.notice_distance` ([member
 ## notice_distance]: "modern" or "1997"); absent or another value, Modern —
-## the version unchanged.
+## the version unchanged. And Food off (2026-12-24), `hero.food_off` ([member
+## food_off]); absent, false: the hero eats — the version unchanged.
 const FORMAT := "shandalar-adventure"
 const FORMAT_VERSION := 9
 ## Where the adventures are saved (tests point it elsewhere): this folder
@@ -376,6 +377,15 @@ var life_start := START_LINKS
 ## a meal. Fruit of Sustenance's gift in the forests is as it was. An
 ## adventure from before the choice: off.
 var ascetic := false
+## FOOD OFF, chosen at the Embark [ours, the owner's word of 2026-12-24:
+## *"if off the hero has starting food and it does not deplete whatsoever.
+## You can buy still food but it has no mechanic - this is because some
+## players perceive this food of 1997 game as grind"*]: true, a walking hero
+## never eats ([method eats_this_step]) and never walks hungry, even with no
+## food at all ([method hungry_with]) — the ascetic's half meal has nothing
+## to halve. Everything that sells, gives or asks for food does as before.
+## False, 1997's food. An adventure from before the choice: false.
+var food_off := false
 ## NEGATIVE LIFE IS SURVIVABLE in every duel of the adventure, chosen at the
 ## Embark [ours, the owner's ruling of 2026-11-13 on issue #13: "Add this
 ## setting to campaign settings and explain it!"]: on, the 1997 rule (the
@@ -671,6 +681,7 @@ static func begin(record: Dictionary, made: ShandalarWorld) -> AdventurePlayer:
 	player.notice_distance = notice_distance_of(record.get("notice_distance"))
 	player.life_start = life_start_of(record.get("life_start"))
 	player.ascetic = record.get("ascetic") is bool and bool(record.get("ascetic"))
+	player.food_off = _flag(record.get("food_off"))
 	player.life_checked_at_phase_end = _flag(record.get("life_checked_at_phase_end"))
 	player.mulligan_any_hand = _flag(record.get("mulligan_any_hand"))
 	player.random_quest_spell = _flag(record.get("random_quest_spell"))
@@ -922,12 +933,22 @@ func restore_link(slot: int) -> bool:
 
 ## WHETHER THIS CLOCK STEP'S FOOD IS EATEN ([HeroWalk], every 32nd tick a
 ## hero walks with food): always, unless the hero is ascetic ([member
-## ascetic]) — then every other step, the half kept in [member meal_half].
+## ascetic]) — then every other step, the half kept in [member meal_half] —
+## and never with food off ([member food_off]), the half left as it is.
 func eats_this_step() -> bool:
+	if food_off:
+		return false
 	if not ascetic:
 		return true
 	meal_half = 1 - clampi(meal_half, 0, 1)
 	return meal_half == 0
+
+
+## WHETHER THE HERO WALKS HUNGRY, slower ([method HeroWalk.pace]), with
+## [param left] food: with none, as in 1997 — never with food off ([member
+## food_off]).
+func hungry_with(left: int) -> bool:
+	return left == 0 and not food_off
 
 
 # ------------------------------------------------------- the duels' record --
@@ -1134,7 +1155,7 @@ func to_dict(include_regions := true) -> Dictionary:
 			"card_hold": card_hold, "ban_list": ban_list, "all_trader_cards": all_trader_cards,
 			"sieges": sieges,
 			"creatures": creatures, "notice_distance": notice_distance,
-			"life_start": life_start, "ascetic": ascetic,
+			"life_start": life_start, "ascetic": ascetic, "food_off": food_off,
 			"life_checked_at_phase_end": life_checked_at_phase_end,
 			"mulligan_any_hand": mulligan_any_hand,
 			"random_quest_spell": random_quest_spell, "handicaps": handicaps,
@@ -1314,6 +1335,8 @@ static func _read_hero(player: AdventurePlayer, hero: Dictionary) -> void:
 	player.notice_distance = notice_distance_of(hero.get("notice_distance"))
 	player.life_start = life_start_of(hero.get("life_start"))
 	player.ascetic = _flag(hero.get("ascetic"))
+	# A save from before Food off (2026-12-24): the hero eats, as it did.
+	player.food_off = _flag(hero.get("food_off"))
 	# A save from before Negative life is survivable (2026-11-13): off.
 	player.life_checked_at_phase_end = _flag(hero.get("life_checked_at_phase_end"))
 	# A save from before Mulligan any hand (2026-12-02): off, 1997's.

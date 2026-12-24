@@ -6,7 +6,8 @@ extends GutTest
 ## playmat opens a window of the 1997 dark stone with a row a setting —
 ## Final battle, Card rule, Ban list (greyed unless Classic), Traders, Card hold,
 ## Sieges, Creatures, Starting life, Life at 0 (Negative life is survivable,
-## issue #13, 2026-11-13), Mulligan (issue #18, 2026-12-02), Ascetic hero,
+## issue #13, 2026-11-13), Mulligan (issue #18, 2026-12-02), Food (Your hero
+## needs food, the owner, 2026-12-24) with the Ascetic hero's box beside it,
 ## Quest spell (Random quest spell, the owner, 2026-12-04) — each with its plain line
 ## under it; "As 1997" and "Done"; Escape is Done; the keys walk the rows
 ## and stay in the window; a line under the button says what is chosen.
@@ -87,8 +88,8 @@ func test_the_rules_left_the_screen_for_one_button() -> void:
 	var line := _find("CampaignSummary") as Label
 	assert_eq(line.text, "Steady sieges · Creatures notice · Reload allowed", "the defaults in a line")
 	for words in ["Final battle: Reload allowed", "Sieges: Steady", "Creatures: Notice",
-			"Starting life: Links only", "Negative life is survivable: off", "Ascetic hero: off",
-			"Card hold: 1997 card hold limit",
+			"Starting life: Links only", "Negative life is survivable: off", "Your hero needs food: on",
+			"Ascetic hero: off", "Card hold: 1997 card hold limit",
 			"All cards offered by traders: off"]:
 		assert_string_contains(line.tooltip_text, words)
 	assert_eq(button.tooltip_text, line.tooltip_text)
@@ -109,7 +110,7 @@ func test_the_window_holds_every_row_in_the_owners_order() -> void:
 	var names := {"LifeRule": "Final battle", "CardRule": "Card rule", "BanList": "Ban list",
 		"AllTraderCards": "Traders",
 		"CardHold": "Card hold", "Sieges": "Sieges", "Creatures": "Creatures", "LifeStart": "Starting life",
-		"NegativeLife": "Life at 0", "Mulligan": "Mulligan", "Ascetic": "Ascetic hero",
+		"NegativeLife": "Life at 0", "Mulligan": "Mulligan", "Food": "Food",
 		"QuestSpell": "Quest spell"}
 	for base in EmbarkScreen.SETTING_ROWS:
 		var row := _find(base + "Row") as Control
@@ -181,12 +182,14 @@ func test_the_starting_life_row() -> void:
 
 func test_the_ascetic_hero_box() -> void:
 	var box := _find("Ascetic") as CheckBox
+	assert_eq(box.text, "Ascetic hero: eats half as much")
+	assert_true((_find("FoodRow") as Control).is_ancestor_of(box), "beside the food's box, on its row")
 	assert_false(box.button_pressed, "off by default")
-	assert_string_contains((_find("AsceticLine") as Label).text, "as in 1997")
+	assert_string_contains((_find("FoodLine") as Label).text, "as in 1997")
 	assert_string_contains(box.tooltip_text, "food lasts twice as long")
 	box.button_pressed = true
 	assert_true(screen.setup.ascetic)
-	assert_eq((_find("AsceticLine") as Label).text, "Your hero eats half as much: food lasts twice as long.")
+	assert_eq((_find("FoodLine") as Label).text, "Your hero eats half as much: food lasts twice as long.")
 	watch_signals(screen)
 	(_find("HeroName") as LineEdit).text = "Ysolde Starfall"
 	screen.embark()
@@ -197,6 +200,56 @@ func test_the_ascetic_hero_box() -> void:
 	var plain := AdventureSetup.new()
 	plain.player_name = "Ysolde Starfall"
 	assert_false(screen.summary(plain.resolve({})).contains(EmbarkScreen.ASCETIC_SUMMARY), "off says nothing")
+
+
+## The owner, 2026-12-24: *"food mechanic on/off … on default; if off the
+## hero has starting food and it does not deplete whatsoever"*: the food's
+## box, ticked; unticked, no food is needed and the ascetic hero's box beside
+## it is greyed, its tick kept.
+func test_the_food_box() -> void:
+	var box := _find("Food") as CheckBox
+	var ascetic := _find("Ascetic") as CheckBox
+	assert_eq(box.text, "Your hero needs food")
+	assert_true(box.button_pressed, "on by default: 1997's food")
+	assert_false(screen.setup.food_off)
+	assert_eq((_find("FoodLine") as Label).text, EmbarkScreen.FOOD_ON_LINE)
+	assert_false(EmbarkScreen.settings_line(screen.setup).contains(EmbarkScreen.FOOD_OFF_SHORT), "on says nothing")
+	for words in ["1997", "walks slower", "never eats", "stays", "still sell food"]:
+		assert_string_contains(box.tooltip_text, words)
+	ascetic.button_pressed = true
+	box.button_pressed = false
+	assert_true(screen.setup.food_off)
+	assert_eq((_find("FoodLine") as Label).text, EmbarkScreen.FOOD_OFF_LINE)
+	assert_true(ascetic.disabled, "nothing to halve: the ascetic hero greyed")
+	assert_eq(ascetic.focus_mode, Control.FOCUS_NONE, "and no stop for the keys")
+	assert_string_contains(ascetic.tooltip_text, EmbarkScreen.ASCETIC_GREYED)
+	assert_true(ascetic.button_pressed and screen.setup.ascetic, "its tick kept")
+	var line := (_find("CampaignSummary") as Label).text
+	assert_string_contains(line, EmbarkScreen.FOOD_OFF_SHORT)
+	assert_false(line.contains(EmbarkScreen.ASCETIC_SHORT), "the ascetic hero is not played")
+	var words_all := EmbarkScreen.settings_words(screen.setup)
+	assert_string_contains(words_all, "Your hero needs food: off")
+	assert_string_contains(words_all, "Ascetic hero: on (used only while your hero needs food)")
+	watch_signals(screen)
+	(_find("HeroName") as LineEdit).text = "Ysolde Starfall"
+	screen.embark()
+	var record: Dictionary = get_signal_parameters(screen, "embarked")[0]
+	assert_true(bool(record["food_off"]))
+	assert_true(AdventureSetup.restore([] as Array[String]).food_off, "the next visit")
+	var arrival := screen.summary(record)
+	assert_string_contains(arrival, EmbarkScreen.FOOD_OFF_SUMMARY, "the arrival")
+	assert_string_contains(arrival, "50 food", "the food it starts with")
+	assert_false(arrival.contains(EmbarkScreen.ASCETIC_SUMMARY), "and no word of the ascetic hero")
+	var hero := AdventurePlayer.begin(record, AdventureSetup.make_world(record))
+	assert_true(hero.food_off, "the adventure plays it")
+	assert_eq(hero.food, 50)
+	box.button_pressed = true
+	assert_false(ascetic.disabled, "ticked again: the ascetic hero back")
+	assert_eq((_find("FoodLine") as Label).text, EmbarkScreen.ASCETIC_ON_LINE)
+	var plain := AdventureSetup.new()
+	plain.player_name = "Ysolde Starfall"
+	assert_false(screen.summary(plain.resolve({})).contains(EmbarkScreen.FOOD_OFF_SUMMARY), "on says nothing")
+	assert_false(AdventurePlayer.begin(plain.resolve({}), AdventureSetup.make_world(plain.resolve({}))).food_off)
 
 
 ## Issue #13 (the owner's ruling of 2026-11-13: "Add this setting to
@@ -321,6 +374,7 @@ func test_as_1997_sets_every_row_to_the_1997_game() -> void:
 	screen.choose_card_hold(AdventurePlayer.HOLD_UNLIMITED)
 	screen.choose_life_start(AdventurePlayer.START_BASE)
 	screen.choose_ascetic(true)
+	screen.choose_food(false)
 	screen.choose_negative_life(false)
 	screen.choose_mulligan(true)
 	screen.choose_random_quest_spell(false)
@@ -340,6 +394,9 @@ func test_as_1997_sets_every_row_to_the_1997_game() -> void:
 	assert_eq((_find("Creatures") as OptionButton).selected, 0)
 	assert_eq((_find("CardRule") as OptionButton).selected, 1)
 	assert_false((_find("Ascetic") as CheckBox).button_pressed)
+	assert_false((_find("Ascetic") as CheckBox).disabled)
+	assert_false(s.food_off, "1997's hero eats")
+	assert_true((_find("Food") as CheckBox).button_pressed)
 	assert_false(s.all_trader_cards)
 	assert_false((_find("AllTraderCards") as CheckBox).button_pressed)
 	assert_true((_find("BanList") as OptionButton).disabled, "no Classic rule: the list greyed")
@@ -380,16 +437,29 @@ func test_by_the_mouse_and_the_keys() -> void:
 	life_rule.grab_focus()
 	await _frames()
 	var walked: Array[String] = []
-	for i in 13:
+	for i in 14:
 		walked.append(String(port.gui_get_focus_owner().name))
 		await _key(port, KEY_DOWN)
 	assert_eq(walked, ["LifeRule", "CardRule", "AllTraderCards", "CardHold", "Sieges", "Creatures", "LifeStart",
-		"NegativeLife", "Mulligan", "Ascetic", "QuestSpell", "As1997", "Done"] as Array[String], "the rows, then the buttons")
+		"NegativeLife", "Mulligan", "Food", "Ascetic", "QuestSpell", "As1997", "Done"] as Array[String], "the rows, then the buttons")
 	assert_eq(String(port.gui_get_focus_owner().name), "LifeRule", "and round again: the ring stays in")
 	await _key(port, KEY_UP)
 	assert_eq(String(port.gui_get_focus_owner().name), "Done")
 	await _key(port, KEY_LEFT)
 	assert_eq(String(port.gui_get_focus_owner().name), "As1997")
+	# Left and Right walk the food's row; with no food needed the ascetic
+	# hero is no stop.
+	(_find("Food", shown) as Control).grab_focus()
+	await _key(port, KEY_RIGHT)
+	assert_eq(String(port.gui_get_focus_owner().name), "Ascetic")
+	await _key(port, KEY_LEFT)
+	assert_eq(String(port.gui_get_focus_owner().name), "Food")
+	await _key(port, KEY_SPACE)
+	assert_true(shown.setup.food_off, "Space unticks it")
+	await _key(port, KEY_RIGHT)
+	assert_eq(String(port.gui_get_focus_owner().name), "Food", "the greyed box passed over")
+	await _key(port, KEY_DOWN)
+	assert_eq(String(port.gui_get_focus_owner().name), "QuestSpell")
 	shown.choose_card_rule(AdventurePlayer.RULE_CLASSIC)
 	(_find("CardRule", shown) as Control).grab_focus()
 	await _key(port, KEY_DOWN)
@@ -421,6 +491,32 @@ func test_the_screen_and_the_window_stay_whole() -> void:
 	bare.choose_card_rule(AdventurePlayer.RULE_CLASSIC)
 	await _whole(bare, Vector2(1280, 800), "1280 × 800 without the art", false)
 	await _whole(bare, Vector2(1280, 960), "1280 × 960 without the art", false)
+
+
+## The window on a screen of its own (2026-12-24: it was 17 units too tall
+## at 1280 × 800, and opened with its first row cut): every row whole there
+## with nothing to scroll, and on a lower screen, where it scrolls, the first
+## row, which has the ring, whole as it opens.
+func test_the_window_opens_on_its_first_row() -> void:
+	for height in [800, 560]:
+		var port := SubViewport.new()
+		port.size = Vector2i(1280, height)
+		port.gui_embed_subwindows = true
+		add_child_autofree(port)
+		var shown: EmbarkScreen = load("res://game/adventure/embark_screen.tscn").instantiate()
+		port.add_child(shown)
+		await _frames()
+		shown.open_settings()
+		await _frames(5)
+		var scroll := _find("BodyScroll", shown) as ScrollContainer
+		if height == 800:
+			assert_true(scroll == null or not scroll.get_v_scroll_bar().visible, "1280 × 800: nothing to scroll")
+			continue
+		assert_not_null(scroll, "control: 1280 × %d scrolls" % height)
+		assert_true(scroll.get_v_scroll_bar().visible, "control: with a bar")
+		assert_eq(port.gui_get_focus_owner(), _find("LifeRule", shown) as Control)
+		assert_true(scroll.get_global_rect().grow(0.5).encloses((_find("LifeRuleRow", shown) as Control).get_global_rect()),
+			"the first row whole")
 
 
 func _whole(on: EmbarkScreen, size: Vector2, how: String, every_column: bool) -> void:
