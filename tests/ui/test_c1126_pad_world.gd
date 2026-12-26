@@ -263,6 +263,22 @@ func test_the_rule_is_true_only_on_the_free_world() -> void:
 	screen.visible = true
 
 
+## A hint the pointer left standing (the engine keeps one up while the mouse
+## rests) is no window: the hero walks on (campaign 2026-12-26).
+func test_a_hint_left_standing_does_not_stop_the_walk() -> void:
+	var hint := PopupPanel.new()
+	hint.theme_type_variation = &"TooltipPanel"
+	hint.set_flag(Window.FLAG_NO_FOCUS, true)
+	hint.set_flag(Window.FLAG_POPUP, false)
+	hint.set_flag(Window.FLAG_MOUSE_PASSTHROUGH, true)
+	screen.add_child(hint)
+	hint.popup(Rect2i(200, 200, 120, 40))
+	await wait_process_frames(2)
+	assert_true(hint.visible and get_viewport().get_embedded_subwindows().has(hint), "control: it stands")
+	assert_true(screen.pad_dpad_walks(), "and the D-pad walks")
+	hint.free()
+
+
 func test_no_walker_on_the_stage_means_a_hop() -> void:
 	screen.remove_from_group(PadControls.WALK_GROUP)
 	assert_false(layer.dpad_walks(), "nobody says the D-pad is theirs")

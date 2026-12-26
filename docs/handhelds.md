@@ -72,7 +72,7 @@ used in turn without a switch.
 | Control | Action |
 | --- | --- |
 | Left stick | Pointer (fine near the centre, fast at full tilt) |
-| D-pad | Hop to the nearest card, button or pile in that direction |
+| D-pad | Hop to the nearest card, button, pile, text field or row of a list in that direction; held, it keeps hopping |
 | A | Left click; hold and move for a drag; two quick presses to auto-cast |
 | LB | Right click: the card, territory and life-box mini-menus |
 | RT | Left click too, pulled past half way — for a trackpad under the same hand |
@@ -125,7 +125,9 @@ setup screens, the lobby — the pointer does what a mouse does, and:
 | LB, RB | In Help: the page before and the next page (LB is no right click there) |
 | D-pad on a page of text | Hops onto a summary or a long explanation that scrolls, then scrolls it up and down; at its end it hops on. The right stick scrolls it too |
 | A on a text field | Brings up the on-screen keyboard where the system has none of its own (Options → Display → On-screen keyboard on `Auto`); a field clicked with the mouse never shows it |
-| A file window | Opened by the pad it is the game's own, inside the window: the left stick points and RT clicks, LT is the right click, the right stick scrolls; the D-pad and A walk its list and B cancels. Opened by the mouse it is the system's, as before (and always on Android) |
+| D-pad on a list, a table or tabs | Walks it row by row (tabs sideways), scrolling as it goes; at its end it hops on |
+| D-pad on the Deck Builder's cards | Walks them card by card, the strip and the deck scrolling along; A puts a copy in or out, LB all of them |
+| A file window | Opened by the pad it is the game's own, inside the window, and the pointer, the D-pad, A and the triggers work in it as everywhere: A picks a file, two quick presses open a folder, B cancels. Opened by the mouse it is the system's, as before (and always on Android) |
 
 Options → Controls says the same in three groups: *Controls* (the duel),
 *World map* and *Menus and screens*.
@@ -160,7 +162,14 @@ each card's band, and left and right leave the stack for whatever stands
 beside it — a card on the table, a button in the Situation Bar, the
 graveyard and exile plates, which are hop targets like any button. A hop
 never lands on what is already under the pointer, so pressing the same
-direction again always moves on. An open graveyard or exile view stays
+direction again always moves on. It finds everything that can be seen: cards
+hidden under a window, however many, and a tooltip over the next button never
+stop it, and from an empty place, with nothing that way, it goes to the
+nearest thing there is. When a window or a question opens and the pointer
+rests on nothing, the pointer goes to the button the window highlights. On a
+duel's table, Right from the sidebar stops at the Phase Bar, where A runs the
+turn to that phase and LB opens its menu, which sets a Stop; Left from the
+table passes it by. An open graveyard or exile view stays
 over every duel window; while you only look through it, it lies over the
 Situation Bar too, and its **Done** button under the shelves (or B) closes
 it and brings the bar back (since 0.70.20). While you choose a

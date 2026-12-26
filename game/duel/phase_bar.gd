@@ -124,6 +124,9 @@ func _init() -> void:
 		for slot in SLOTS:
 			var zone := Control.new()
 			zone.mouse_filter = Control.MOUSE_FILTER_STOP
+			# A D-pad's hop stops here on its way from the sidebar and
+			# passes by on its way back to it (`PadControls.EDGE`).
+			zone.set_meta("pad_target", "edge")
 			var h := half
 			var s := slot
 			zone.gui_input.connect(func(event: InputEvent) -> void:

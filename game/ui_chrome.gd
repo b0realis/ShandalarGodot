@@ -478,6 +478,25 @@ static func watch_tooltips(tree: SceneTree) -> void:
 		tree.node_added.connect(fit_tooltip)
 
 
+## Whether [param window] is a tooltip: the engine draws one as an embedded
+## window that takes neither the focus nor the pointer, and keeps it up for
+## as long as the pointer rests. To the player it is no window, so nothing
+## may count it as one (campaign 2026-12-26: a hint left standing kept the
+## D-pad from walking the hero, and the computer's thinking off its thread).
+static func is_tip(window: Window) -> bool:
+	return window.theme_type_variation == &"TooltipPanel" \
+		or (window.get_flag(Window.FLAG_NO_FOCUS) and window.get_flag(Window.FLAG_MOUSE_PASSTHROUGH))
+
+
+## Whether a window of the engine's stands open in [param viewport] — a
+## menu, a list, a file box; a tooltip is none ([method is_tip]).
+static func window_open(viewport: Viewport) -> bool:
+	for window: Window in viewport.get_embedded_subwindows():
+		if window.visible and not is_tip(window):
+			return true
+	return false
+
+
 ## THE TOOLTIP'S PAPER: dark, all but opaque, a thin gold rule — for every
 ## tooltip in the game (the owner, 2026-11-03: "Fix tooltip see through
 ## over the playmat"). The engine's own panel is see-through, so a hint

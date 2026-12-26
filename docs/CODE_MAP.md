@@ -15031,6 +15031,10 @@ shandalar/
 │   │                            the combat window's and the hand's title
 │   │                            bars — read the event in hand instead. No
 │   │                            class_name — an autoload is its name
+│   │   ├── pad_rows.gd        class PadRows — the rows a D-pad walks
+│   │                            inside one control (an ItemList's, a
+│   │                            Tree's, a TabBar's tabs), scrolled into
+│   │                            sight; asked by `PadControls` (2026-12-26)
 │   │   ├── pad_controls.gd    AUTOLOAD `PadControls` — THE PAD LAYER
 │   │                            (2026-09-27, the Steam Deck release): the
 │   │                            one place a controller becomes the mouse,

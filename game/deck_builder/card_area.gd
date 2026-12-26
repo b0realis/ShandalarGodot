@@ -500,6 +500,7 @@ var _pointer_known := false
 
 
 func _init(vertical_bar := true) -> void:
+	add_to_group(PAD_GUIDE_GROUP)
 	_vertical_bar = vertical_bar
 	clip_contents = true
 	mouse_filter = Control.MOUSE_FILTER_PASS
@@ -1407,6 +1408,61 @@ func handle_key(event: InputEventKey) -> bool:
 	return false
 
 
+# ---------------------------------------------- a controller's D-pad --
+# Campaign 2026-12-26: a cell is no button, so no hop ever landed on a card
+# and the strip, the deck and the sideboard were the stick's alone. The
+# surface stands in the pad layer's group of guides, as the fan of cards
+# does, and walks its own cards: the D-pad goes card by card as they lie,
+# the surface scrolled so the card stands whole, and past its last card
+# that way the hop leaves it (Up from the strip is the deck). A puts a copy
+# in or out and LB the whole pile, the click and the right click they are.
+
+## By the pad layer's own words ([PadControls]): a hop target whatever it is,
+## and the group of the controls that guide a hop over themselves.
+const PAD_TARGET := "pad_target"
+const PAD_GUIDE_GROUP := "pad_hop_guides"
+
+
+## The pad layer's question: where a D-pad hop from [param here] goes, [param
+## dir] one of the four ways — the next card, in view already; this surface
+## itself for "off me"; null when [param here] is none of its cards.
+func pad_guide(here: Control, dir: Vector2) -> Control:
+	var slot := -1
+	var node: Node = here
+	while node != null and node != self:
+		if node is Cell:
+			slot = _cells.find(node)
+			break
+		node = node.get_parent()
+	if slot < 0 or slot >= _shown:
+		return null
+	var next := _beside(_offset + slot, dir)
+	if next < 0:
+		return self
+	_reveal(next)
+	slot = next - _offset
+	return _cells[slot] if slot >= 0 and slot < _shown else null
+
+
+## The card beside card [param index] of the list as they lie, -1 past the
+## surface's edge that way. A last row (or column) cut short takes a step
+## onto it at its last card.
+func _beside(index: int, dir: Vector2) -> int:
+	var count := _visible_entries().size()
+	var line := maxi(1, scroll_step())      # cards side by side across the scroll
+	var along := dir.y if _vertical_bar else dir.x      # the way it scrolls
+	var across := dir.x if _vertical_bar else dir.y
+	if across > 0.0:
+		return index + 1 if index % line < line - 1 and index + 1 < count else -1
+	if across < 0.0:
+		return index - 1 if index % line > 0 else -1
+	if along < 0.0:
+		return index - line if index >= line else -1
+	if along > 0.0 and index / line < (count - 1) / line:
+		return mini(index + line, count - 1)
+	return -1
+
+
 ## The page's live widgets, in display order. For tests and for the
 ## keyboard, which needs the card under the cursor.
 func cell_nodes() -> Array[Cell]:
@@ -1848,6 +1904,7 @@ func _make_cell(first: CardData) -> Cell:
 	holder.custom_minimum_size = _cell
 	holder.size = _cell
 	holder.mouse_filter = Control.MOUSE_FILTER_STOP
+	holder.set_meta(PAD_TARGET, true)
 	_dress_face(holder, first)
 	var badge := _badge()
 	holder.badge = badge

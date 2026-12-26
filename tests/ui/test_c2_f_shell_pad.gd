@@ -21,6 +21,7 @@ var _presses := 0
 
 func before_each() -> void:
 	layer = get_tree().root.get_node("PadControls")
+	layer._mouse_at = Vector2.INF   # no script before this one has moved the mouse
 	_saved = Settings.get_value(PadControls.KEY, null) if Settings.has_value(PadControls.KEY) else null
 	Settings.set_value(PadControls.KEY, PadControls.ON, false)
 	layer.apply_settings()

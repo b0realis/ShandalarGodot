@@ -45,6 +45,7 @@ func before_each() -> void:
 	Settings.set_value("fullscreen_cards", true, false)
 	Settings.clear_value(FullscreenCard.FULL_TEXT_SETTING)
 	layer = get_tree().root.get_node("PadControls")
+	layer._mouse_at = Vector2.INF   # no script before this one has moved the mouse
 
 
 func after_each() -> void:

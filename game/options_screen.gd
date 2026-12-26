@@ -469,7 +469,8 @@ func _add_display_section(content: VBoxContainer) -> void:
 	pad.add_item("On", 1)
 	pad.add_item("Off", 2)
 	pad.tooltip_text = "Play with a controller: the left stick moves a " \
-		+ "pointer, the D-pad hops it between cards and buttons, A " \
+		+ "pointer, the D-pad hops it between cards, buttons, fields and " \
+		+ "the rows of a list, A " \
 		+ "clicks, LB opens the right-click menu, the right stick " \
 		+ "scrolls. Auto turns it on when a controller is present; On " \
 		+ "forces it; Off leaves the pad to the duel's own buttons."
@@ -641,12 +642,12 @@ func _add_world_controls(content: VBoxContainer) -> void:
 ## plain lines: none of it is rebindable (the pad pointer's own buttons).
 const MENU_PAD_LINES: Array[String] = [
 	"Controller: the left stick moves the pointer; A or RT clicks, LB or LT is the right click, the right stick scrolls.",
-	"The D-pad jumps from button to button; on a page of text it scrolls up and down.",
+	"The D-pad jumps to the next button, card or text field that way and walks a list row by row; held, it keeps going. On a page of text it scrolls up and down.",
 	"B closes or cancels on every screen.",
 	"Start opens the screen's menu where it has one: the Deck Builder's menu, a duel's pause menu, the world's options.",
 	"In Help, LB and RB turn the pages.",
 	"Click a text field with A and a keyboard comes up on the screen (Screen keyboard: Auto).",
-	"In a file window the left stick points and RT clicks; the D-pad and A walk its list, B cancels.",
+	"In a file window it is the same: A picks a file, two quick presses open a folder, B cancels.",
 ]
 
 

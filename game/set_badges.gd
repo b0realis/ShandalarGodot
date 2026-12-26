@@ -264,6 +264,7 @@ func _badge(code: String) -> Control:
 		DeckFilter.SET_LABELS.get(code, code.to_upper()))
 	badge.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	badge.set_meta("set_code", code)
+	badge.set_meta("pad_target", true)      # a D-pad's hop lands on it ([PadControls])
 	badge.gui_input.connect(_on_badge_input.bind(code))
 
 	var art: Texture2D = symbol(code) if icons else null

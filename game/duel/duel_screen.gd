@@ -6960,7 +6960,7 @@ func _thinks_on_thread() -> bool:
 		return false
 	if _modal_open() or not is_inside_tree():
 		return false
-	return get_tree().root.get_embedded_subwindows().is_empty()
+	return not UiChrome.window_open(get_tree().root)
 
 
 ## A local table thinks on a thread; a LAN table's view ([SgDuelView]) and a

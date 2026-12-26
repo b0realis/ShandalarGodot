@@ -51,6 +51,7 @@ var _presses := 0
 
 func before_each() -> void:
 	layer = get_tree().root.get_node_or_null("PadControls")
+	layer._mouse_at = Vector2.INF   # no script before this one has moved the mouse
 	assert_not_null(layer, "the autoload is in the tree")
 	_xform = get_tree().root.get_final_transform()
 	_saved = Settings.get_value(PadControls.KEY, null) \
@@ -661,7 +662,7 @@ func test_a_trigger_clicks_where_the_trackpad_put_the_pointer() -> void:
 	assert_eq(get_tree().root.gui_get_hovered_control(), other)
 	# The pad has the pointer now: the next wake after a sleep with no
 	# mouse motion between goes back to the focus.
-	_mouse_move(Vector2(300, 300))
+	_mouse_move(Vector2(310, 300))
 	await _settle()
 	assert_false(layer.is_awake())
 	get_viewport().gui_release_focus()

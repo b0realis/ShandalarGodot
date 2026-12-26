@@ -3932,9 +3932,8 @@ func pad_dpad_walks() -> bool:
 	var held := get_viewport().gui_get_focus_owner()
 	if held is LineEdit or held is TextEdit:
 		return false
-	for window in get_viewport().get_embedded_subwindows():
-		if window.visible:
-			return false
+	if UiChrome.window_open(get_viewport()):
+		return false
 	if reader != null and reader.is_open():
 		return false
 	if on_board():
@@ -3998,8 +3997,6 @@ func _pad_in_pane(pad: InputEventJoypadButton) -> bool:
 				return true
 	if building() or _duel_held or not modal() or (reader != null and reader.is_open()):
 		return false
-	if PAD_ROW_WAYS.has(pad.button_index) and _pad_walk(PAD_ROW_WAYS[pad.button_index]):
-		return true
 	if action == "world_confirm":
 		return _pad_confirm()
 	if action == "" and Controls.pressed(pad, "duel_read"):
@@ -4027,31 +4024,6 @@ func _pad_confirm() -> bool:
 	if layer.is_on(first):
 		return layer.tap()
 	return layer.point_at(first)
-
-
-## The D-pad's four ways, for a list of cards ([method _pad_walk]).
-const PAD_ROW_WAYS := {
-	JOY_BUTTON_DPAD_UP: Vector2.UP, JOY_BUTTON_DPAD_DOWN: Vector2.DOWN,
-	JOY_BUTTON_DPAD_LEFT: Vector2.LEFT, JOY_BUTTON_DPAD_RIGHT: Vector2.RIGHT,
-}
-
-
-## [QoL] THE D-PAD ON A LIST OF CARDS (smoothness campaign of 2026-12-01,
-## sa-2): with the pad's pointer on a pane's list — a trader's, a pick, a
-## creature's deck, the castle's picks — the D-pad walks it a row at a time
-## (the pane's `pad_walk`, [method PaneStyle.pad_walk_list]): scrolled to
-## the row, the card shown large, A to choose it. At the list's edge, or
-## off it, the pad layer's hop goes on as everywhere. True when it walked.
-func _pad_walk(dir: Vector2) -> bool:
-	var layer := _pad_layer()
-	if layer == null or not layer.is_active() or not layer.is_awake():
-		return false
-	var node: Node = get_viewport().gui_get_hovered_control()
-	while node != null and node != self:
-		if node.has_method("pad_walk"):
-			return node.call("pad_walk", dir, layer) == true
-		node = node.get_parent()
-	return false
 
 
 ## X's choice on the pane on top: the pane's own where it has one (`pad_first`:

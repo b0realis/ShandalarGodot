@@ -263,21 +263,7 @@ static func pad_walk_list(list: ItemList, dir: Vector2, layer: Node) -> bool:
 ## The row of [param list] beside row [param from] the way of [param dir]
 ## (its columns as drawn), -1 at the list's edge.
 static func row_beside(list: ItemList, from: int, dir: Vector2) -> int:
-	var count := list.item_count
-	var most := list.max_columns if list.max_columns > 0 else count
-	var columns := 1
-	var top := list.get_item_rect(0).position.y
-	while columns < count and columns < most and is_equal_approx(list.get_item_rect(columns).position.y, top):
-		columns += 1
-	if dir.x > 0.0:
-		return from + 1 if from % columns < columns - 1 and from + 1 < count else -1
-	if dir.x < 0.0:
-		return from - 1 if from % columns > 0 else -1
-	if dir.y > 0.0:
-		return from + columns if from + columns < count else -1
-	if dir.y < 0.0:
-		return from - columns if from - columns >= 0 else -1
-	return -1
+	return PadRows.item_beside(list, from, dir)
 
 
 ## Row [param index] of [param list] scrolled into sight, and its mark
@@ -288,15 +274,8 @@ static func row_mark(list: ItemList, index: int) -> Control:
 	if mark == null or index < 0 or index >= list.item_count:
 		return null
 	var row := list.get_item_rect(index)
-	var panel := list.get_theme_stylebox("panel")
-	var top := panel.get_margin(SIDE_TOP) if panel != null else 0.0
-	var bottom := list.size.y - (panel.get_margin(SIDE_BOTTOM) if panel != null else 0.0)
+	PadRows.show_item(list, index)
 	var bar := list.get_v_scroll_bar()
-	if bar != null:
-		if row.position.y - bar.value < top:
-			bar.value = row.position.y - top
-		elif row.end.y - bar.value > bottom:
-			bar.value = row.end.y - bottom
 	var scrolled := bar.value if bar != null else 0.0
 	# A little inside the row, so the pointer is on no other.
 	mark.position = row.position - Vector2(0, scrolled) + Vector2(2, 2)

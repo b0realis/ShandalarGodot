@@ -24571,7 +24571,7 @@ as grind."
 - Released the same day: the published Christmas release was retitled
   v0.80.3 (tag `v0.80.3`, 8b06d98f) and all its packages replaced.
 
-## X is Done, Y the button beside it (2026-12-24), after 0.80.3
+## X is Done, Y the button beside it (2026-12-24), folded into 0.80.3
 
 The owner, for the Steam Deck: "Could we implement an X button that is always
 pass priority in duel (or done) regardless of mouse position and Y that is
@@ -24598,8 +24598,56 @@ the second button in priority (like skip battle in combat phase)."
 - With a controller connected the bar's tooltips name X and Y.
 - `tests/ui/test_second_button_2026_12_24.gd`, `tests/unit/test_controls.gd`,
   `tools/test_handheld_launchers.py`; Help (Keep these keys handy),
-  `docs/handhelds.md`. Not released yet; the guide's button list
-  (`pages/index.html`) follows with the release. Not yet tried on a Deck.
+  `docs/handhelds.md`, the guide's button list (`pages/index.html`). Folded
+  into v0.80.3 on 2026-12-26. Not yet tried on a Deck.
+
+## A controller never loses the pointer (2026-12-26), folded into 0.80.3
+
+A player: "Couple gripes with the way controllers work, (sometimes fails to
+recognize where the pointer is, leading to soft locks needing to use analog
+stick)". The owner: "fix all controller bugs and go over controller support!
+We should really have a good and robust controller support!"
+
+Found by walking every screen with the D-pad alone (131 states: the title,
+Options, the setup screens, the Deck Builder, Past Games, Embark, the
+adventure's panes, duels), and each reproduced first:
+
+- **A window over a full table** stopped the D-pad: a hop tried the six
+  nearest targets and all six were covered cards. Every target ahead is tried
+  now, the near cone first, then the wide one (`PadControls._hop`).
+- **A tooltip** is a window to the engine and never times out. It covered the
+  next button, which the hop then skipped; on the world map it kept the D-pad
+  from walking the hero, and in a duel it kept the computer's thinking off its
+  own thread, for the mouse too (`UiChrome.is_tip`, `window_open`).
+- **A mouse event that moves nothing** took the pointer back to where the
+  mouse lay. The mouse needs three pixels now (`MOUSE_SLOP`).
+- **A file window** (Add pack, Import, Export, Open MPN) held the D-pad in its
+  list: Open and Cancel were out of reach, and B did nothing. **The Embark's
+  color popups** heard neither the D-pad, A nor the stick. The pointer works
+  inside both as everywhere else (`PadControls.Guest`, `_stage`), and B closes
+  every such window. **The arrow was drawn behind** the engine's windows and
+  tooltips; it is over them now (`LAYER`), and away while a mini-menu is open.
+- **The Deck Builder's cards**, text fields, lists, tables, tabs and texts
+  that scroll themselves were no targets. All are; lists are walked row by row
+  (`game/input/pad_rows.gd`), the Deck Builder's cards card by card
+  (`CardArea.pad_guide`), scrolling along. The title's set badges and the
+  Phase and Combat Bars' cells are targets too, the bars only on the way in
+  from the sidebar (`PadControls.EDGE`).
+- **From an empty place** a press with nothing that way goes to the nearest
+  target. A window or a question that opens takes a pointer that rests on
+  nothing to the button it highlights, never within a double-click
+  (`_follow`); the highlight is not drawn while the arrow stands on another
+  button.
+- **A direction held** keeps hopping.
+- Two devices telling of one stick (Steam's virtual pad beside the real one)
+  no longer let go of each other's tilt; another program taking the screen
+  lets go of everything held.
+- `tests/ui/test_pad_robust_2026_12_26.gd`, `tests/ui/test_c1126_pad_world.gd`;
+  Help (Keep these keys handy), Options (Menus and screens),
+  `docs/handhelds.md`. Checked with synthetic controller events, not yet with
+  a controller in hand. Folded into v0.80.3 the same day, with no version
+  bump: no rule, card, save or LAN code changed, so older and newer 0.80.3
+  packages share a table.
 
 ## THE CARD CENSUS (2026-12-15) — `--cards`: which cards the won games had
 

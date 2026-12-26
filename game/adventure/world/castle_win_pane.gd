@@ -544,7 +544,7 @@ func _input(input: InputEvent) -> void:
 
 
 ## THE D-PAD ON THE PICKS' LIST (the pad layer on, [method
-## WorldScreen._pad_walk]): a row that way, true when it moved.
+## PadControls._walk_list]): a row that way, true when it moved.
 func pad_walk(dir: Vector2, layer: Node) -> bool:
 	return step == "pick" and PaneStyle.pad_walk_list(_list, dir, layer)
 

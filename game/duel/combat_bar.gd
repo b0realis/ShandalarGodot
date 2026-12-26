@@ -162,6 +162,7 @@ func _init() -> void:
 	for i in SLOT_Y.size():
 		var zone := Control.new()
 		zone.mouse_filter = Control.MOUSE_FILTER_STOP
+		zone.set_meta("pad_target", "edge")      # as the Phase Bar's
 		zone.tooltip_text = TOOLTIPS[i]
 		var index := i
 		zone.gui_input.connect(func(event: InputEvent) -> void:

@@ -26,6 +26,7 @@ var _made: Array[InputEvent] = []
 
 func before_each() -> void:
 	layer = get_tree().root.get_node_or_null("PadControls")
+	layer._mouse_at = Vector2.INF   # no script before this one has moved the mouse
 	board = get_tree().root.get_node_or_null("ScreenKeyboard")
 	_saved_pad = Settings.get_value(PadControls.KEY, null) if Settings.has_value(PadControls.KEY) else null
 	_saved_board = Settings.get_value(ScreenKeyboard.KEY, null) if Settings.has_value(ScreenKeyboard.KEY) else null

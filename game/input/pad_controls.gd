@@ -111,6 +111,27 @@ extends Node
 ## plain one ([method _guided]). The fan answers only for its own pieces;
 ## every other screen hops as it did.
 ##
+## A HOP ALWAYS FINDS WHAT CAN BE SEEN (campaign 2026-12-26; a player: the
+## controller *"sometimes fails to recognize where the pointer is, leading to
+## soft locks needing to use analog stick"*). Five ways the D-pad could go
+## dead until the stick moved the pointer, all closed:
+##   - only the six nearest targets were tried, so a window over a full table
+##     used them up on the covered cards under it: now every one ahead is,
+##     the near cone first and then the wide one ([method _hop]);
+##   - a TOOLTIP is a window to the engine and never times out: resting on a
+##     button half a second laid one over its neighbour, which the hop then
+##     read as covered ([method _clear_tips]);
+##   - a mouse event that moved nothing took the pointer back to where the
+##     mouse lay ([constant MOUSE_SLOP]);
+##   - text fields, lists, tables, tabs and scrolling texts were no targets
+##     at all ([method _listens]; their rows are walked by [PadRows]);
+##   - on nothing, with nothing ahead, a press did nothing: now it goes to
+##     the nearest target, whichever way that is. From ON a target it still
+##     stays, for there the player sees where they are.
+## And a window that opens takes the pointer to the button it gives the
+## focus, when the pointer rests on nothing ([method _follow]); a direction
+## HELD hops on ([constant REPEAT_AFTER]).
+##
 ## Every other button passes through untouched to the duel's own
 ## actions: B cancels, X is Done, Y the bar's second button (Skip or
 ## Cancel), L3 the hand, Start the pause menu, Back the log, and RB — [Controls] `duel_space`, "the one button" — presses
@@ -203,16 +224,29 @@ const DOUBLED_MS := 100
 ## A control that is a hop target whatever it is — the graveyard and
 ## exile plates, [TextureRect]s with a click of their own.
 const TARGET_META := "pad_target"
+## The value of that mark on a rail between two parts of a screen: the
+## Phase Bar's cells and the Combat Bar's, a hop's stop on the way in from
+## the window's edge (Right from the sidebar) and passed over on the way out
+## (Left from the table is the sidebar, not one cell of sixteen beside every
+## card), unless nothing else lies that way.
+const EDGE := "edge"
 ## A D-pad hop: how far sideways a target may sit before the cone
-## widens with distance, and how many candidates are tried before the
-## pointer stays put.
+## widens with distance.
 const SNAP_CONE := 160.0
-const SNAP_TRIES := 6
+## A direction held hops again after this many seconds, and then this often.
+const REPEAT_AFTER := 0.4
+const REPEAT_EVERY := 0.11
+## The mouse takes the pointer back once it is this far from where it lay
+## when the pad took it: a system repeats a mouse's place without a move
+## (a window opened under it), and a desk or a thumb at rest trembles.
+const MOUSE_SLOP := 3.0
 ## The wheel notches one D-pad press turns a page of words by.
 const READ_NOTCHES := 3
 ## The canvas layer the arrow is drawn on: above the fullscreen card
-## reader (100) and the skin's drop veil (128).
-const LAYER := 900
+## reader (100), the skin's drop veil (128) and the engine's own windows,
+## which it draws on 1024 (its SUBWINDOW_CANVAS_LAYER): at 900 the arrow went
+## behind a file box, a mini-menu and every tooltip (campaign 2026-12-26).
+const LAYER := 1100
 ## The four D-pad buttons and the way each hops.
 const HOPS := {
 	JOY_BUTTON_DPAD_UP: Vector2.UP, JOY_BUTTON_DPAD_DOWN: Vector2.DOWN,
@@ -253,8 +287,13 @@ var _active := false
 var _awake := false
 ## Where the pointer is, in the viewport's own coordinates.
 var _pointer := Vector2.ZERO
-## The last value seen on each of the four stick axes.
+## The last value seen on each of the four stick axes: the strongest of
+## every pad's ([member _tilts]).
 var _axes: Array[float] = [0.0, 0.0, 0.0, 0.0]
+## The last value of every stick and trigger, by device and then by axis. Two
+## devices can tell of one stick — Steam's virtual pad beside the real one —
+## and the one at rest must not let go what the other holds.
+var _tilts := {}
 ## Pad events recorded at `_input`, spent at `_process` (see the doc).
 var _queue: Array[Dictionary] = []
 ## A synthesized press is outstanding.
@@ -289,9 +328,17 @@ var _wheel_accum := 0.0
 ## ([method dpad_walks]): each is let go when its button is, whatever is on
 ## the screen by then.
 var _dpad_keys := {}
+## The direction held, by its pad button (-1: none), and the seconds until it
+## hops again ([constant REPEAT_AFTER]).
+var _hop_button := -1
+var _hop_wait := 0.0
+## The control the focus went to while the pad had the pointer, not looked at
+## yet ([method _follow]).
+var _focused: WeakRef = null
 ## The windows' watch ([method _watch_windows]) and whether the last frame
 ## read the pad itself ([method _poll]).
 var _watch: Timer = null
+var _guest: Guest = null
 var _polled := false
 var _layer: CanvasLayer = null
 var _arrow: Arrow = null
@@ -308,6 +355,15 @@ func _ready() -> void:
 	set_process_input(false)
 	set_process(false)
 	Input.joy_connection_changed.connect(_on_pads_changed)
+	get_viewport().gui_focus_changed.connect(_on_focus_changed)
+	# B closes the engine's own windows as Escape does (campaign 2026-12-26):
+	# their action knew only the key, so B did nothing in a file box. With the
+	# pointer off too.
+	var close := InputEventJoypadButton.new()
+	close.device = -1
+	close.button_index = JOY_BUTTON_B
+	if not InputMap.action_has_event(&"ui_close_dialog", close):
+		InputMap.action_add_event(&"ui_close_dialog", close)
 	apply_settings()
 
 
@@ -384,11 +440,14 @@ func set_active(on: bool) -> void:
 		_let_go()
 		_sleep()
 		_queue.clear()
+		_tilts.clear()
 		_axes = [0.0, 0.0, 0.0, 0.0]
 		_wheel_accum = 0.0
 		for axis in _trigger_down:
 			_trigger_down[axis] = false
 		_pad_down.clear()
+		_hop_button = -1
+		_focused = null
 	for button in _eat_release:
 		_eat_release[button] = false
 		_arrow_release[button] = false
@@ -432,12 +491,23 @@ func _on_pads_changed(device: int, connected: bool) -> void:
 ## fraction and anything not yet spent.
 func _forget_the_pad() -> void:
 	_queue.clear()
+	_hop_button = -1
+	_tilts.clear()
 	_let_go()
 	_axes = [0.0, 0.0, 0.0, 0.0]
 	_wheel_accum = 0.0
 	for axis in _trigger_down:
 		_trigger_down[axis] = false
 	_pad_device.clear()
+
+
+## ANOTHER PROGRAM TOOK THE SCREEN (a Deck's overlay, Alt+Tab) with a stick
+## tilted or a button held: what comes next may never reach the game, so
+## nothing stays held (campaign 2026-12-26), as when a pad leaves.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and _active:
+		_pad_down.clear()
+		_forget_the_pad()
 
 
 # ---------------------------------------------------------------- input --
@@ -450,6 +520,10 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 		if event is InputEventMouseButton and _arrow_press(event as InputEventMouseButton):
+			_take()
+			return
+		if event is InputEventMouseMotion and _awake and _mouse_still(event as InputEventMouseMotion):
+			_queue.append({"kind": "rest"})
 			_take()
 			return
 		# A real pointer moved or clicked: it is the pointer now, and
@@ -491,14 +565,31 @@ func _input(event: InputEvent) -> void:
 			_queue.append({"kind": "key", "code": WALK_KEYS[jb.button_index], "pressed": true})
 		elif jb.pressed:
 			_queue.append({"kind": "hop", "dir": HOPS[jb.button_index]})
+			_hop_button = jb.button_index
+			_hop_wait = REPEAT_AFTER
+		if not jb.pressed and jb.button_index == _hop_button:
+			_hop_button = -1
 		_take()
 	elif event is InputEventJoypadMotion:
 		var jm := event as InputEventJoypadMotion
 		if TRIGGERS.has(jm.axis):
-			_trigger(jm.axis, jm.axis_value)
+			_trigger(jm.axis, _strongest(jm))
 		elif jm.axis >= JOY_AXIS_LEFT_X and jm.axis <= JOY_AXIS_RIGHT_Y:
-			_axes[jm.axis] = jm.axis_value
+			_axes[jm.axis] = _strongest(jm)
 			_take()
+
+
+## [param jm] noted for its own device, and its axis as the pads hold it
+## together: the furthest from rest ([member _tilts]).
+func _strongest(jm: InputEventJoypadMotion) -> float:
+	var own: Dictionary = _tilts.get_or_add(jm.device, {})
+	own[jm.axis] = jm.axis_value
+	var held := 0.0
+	for device: int in _tilts:
+		var value: float = (_tilts[device] as Dictionary).get(jm.axis, 0.0)
+		if absf(value) > absf(held):
+			held = value
+	return held
 
 
 ## A trigger crossing [constant TRIGGER_PULL] on the way in is a mouse
@@ -564,7 +655,7 @@ func _arrow_press(mb: InputEventMouseButton) -> bool:
 	if not _arrow_release.has(mb.button_index) or mb.device == InputEvent.DEVICE_ID_EMULATION:
 		return false
 	if mb.pressed:
-		if not _awake or mb.position.distance_to(_mouse_at) > 1.0 or mb.position.distance_to(_pointer) <= 1.0:
+		if not _awake or mb.position.distance_to(_mouse_at) > MOUSE_SLOP or mb.position.distance_to(_pointer) <= 1.0:
 			return false
 		_arrow_release[mb.button_index] = true
 	elif _arrow_release[mb.button_index]:
@@ -573,6 +664,15 @@ func _arrow_press(mb: InputEventMouseButton) -> bool:
 		return false
 	_queue.append({"kind": "click", "button": mb.button_index, "pressed": mb.pressed, "mouse": true})
 	return true
+
+
+## A mouse's event that moved nothing while the pad has the pointer: the
+## system telling its place again. [member _mouse_at] stays as it was, so a
+## slow move adds up and is one after [constant MOUSE_SLOP]. A finger (the
+## engine's mouse from touch) always means its place.
+func _mouse_still(motion: InputEventMouseMotion) -> bool:
+	return motion.device != InputEvent.DEVICE_ID_EMULATION and _mouse_at.is_finite() \
+		and motion.position.distance_to(_mouse_at) <= MOUSE_SLOP
 
 
 ## Ours now: handled, and spent next frame.
@@ -596,15 +696,35 @@ func flush(delta := 1.0 / 60.0) -> void:
 	if (window != null or _polled) and not fenced:
 		_polled = window != null
 		_poll()
+		_visit(window)
 	var pending := _queue
 	_queue = []
 	for intent in pending:
 		_spend(intent)
 	if not fenced:
+		_repeat(delta)
 		_stick(delta)
 		_wheel_stick(delta)
-	if _queue.is_empty() and _sticks_rest() and window == null:
+		_follow()
+	if _queue.is_empty() and _sticks_rest() and window == null and _hop_button < 0 and _focused == null:
 		set_process(false)
+
+
+## A DIRECTION HELD HOPS ON, as in every console's menu: a long list is one
+## press. Not once a mini-menu has the pad (its release goes
+## there), nor where the D-pad walks the hero, nor when the pad says it is up
+## already.
+func _repeat(delta: float) -> void:
+	if _hop_button < 0:
+		return
+	if not Input.is_joy_button_pressed(_pad_device.get(_hop_button, 0), _hop_button as JoyButton) \
+			or _menu_has_pad() or dpad_walks():
+		_hop_button = -1
+		return
+	_hop_wait -= delta
+	if _hop_wait <= 0.0:
+		_hop_wait = REPEAT_EVERY
+		_hop(HOPS[_hop_button])
 
 
 ## THE POINTER STANDS STILL WHILE THE COMPUTER THINKS (the robustness
@@ -631,6 +751,10 @@ func _spend(intent: Dictionary) -> void:
 		"hop":
 			_wake()
 			_hop(intent["dir"])
+		"rest":
+			# The engine read the still mouse's place before this layer did.
+			if _awake:
+				_hover(_pointer)
 		"click":
 			var button: int = intent["button"]
 			var pressed: bool = intent["pressed"]
@@ -656,6 +780,7 @@ func _spend(intent: Dictionary) -> void:
 				_button(button, true, _pointer, double)
 				if _window_took_press(open):
 					_hand_over(button)
+					_show_arrow()
 				if button == MOUSE_BUTTON_LEFT:
 					_offer_keys()
 			elif button == MOUSE_BUTTON_LEFT and _left_held:
@@ -726,7 +851,7 @@ func _wake() -> void:
 	if not _mouse_at.is_finite() and DisplayServer.get_name() != "headless":
 		_mouse_at = get_viewport().get_mouse_position()   # never moved yet: where the system has it
 	_pointer = _pointer.clamp(view.position, view.end)
-	_arrow.visible = true
+	_show_arrow()
 	_arrow.tip = _pointer
 	if DisplayServer.get_name() != "headless":
 		Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
@@ -741,6 +866,13 @@ func _sleep() -> void:
 	_arrow.visible = false
 	if DisplayServer.get_name() != "headless":
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+## The arrow is up while the pad has the pointer, but not over a mini-menu:
+## there the D-pad walks the lit row, and an arrow at rest on another would
+## be a second mark.
+func _show_arrow() -> void:
+	_arrow.visible = _awake and not _menu_has_pad()
 
 
 ## Release whatever is held, so a screen never keeps a phantom press.
@@ -763,26 +895,33 @@ func _let_go() -> void:
 ## aim — the centre of what is seen of it, [method _aim] — how far along
 ## the direction, weighted by how far across it — inside a cone that
 ## starts [constant SNAP_CONE] wide and opens at 45 degrees; with
-## nothing in it, a cone twice as wide, so the hand's far corner is
-## still "down" from the Situation Bar but what sits beside the pointer
+## nothing to be had in it, a cone twice as wide, so the hand's far corner
+## is still "down" from the Situation Bar but what sits beside the pointer
 ## is never "ahead". What is under the pointer already is no target: a
 ## hop moves. Each candidate is tried in turn and kept only if it is
 ## what is really drawn at its aim (a window over the table), read from
 ## the viewport's own answer to "what is hovered" — the touch layer's
-## rule. With nothing reachable the pointer stays where it was.
+## rule. With nothing reachable that way the pointer stays where it was;
+## a pointer on no target at all goes to the nearest there is.
 func _hop(dir: Vector2) -> void:
+	_clear_tips()
+	_hover(_pointer)            # what is under it as the screen stands now
 	var from := _pointer
-	var here: Control = get_tree().root.gui_get_hovered_control()
-	# On a page of words that scrolls, up and down turn it first ([method
+	var here := _hovered()
+	# On a text that scrolls, up and down turn it first ([method
 	# _reading]); at its end the hop goes on.
 	var page := _reading(here)
 	if page != null and dir.y != 0.0:
-		var bar := page.get_v_scroll_bar()
+		var bar := _bar_of(page)
 		var room := bar.value > bar.min_value if dir.y < 0.0 else bar.value < bar.max_value - bar.page
 		if room:
 			for i in READ_NOTCHES:
 				_wheel(MOUSE_BUTTON_WHEEL_UP if dir.y < 0.0 else MOUSE_BUTTON_WHEEL_DOWN, _pointer)
 			return
+	# In a list, the row beside: the list's own way ([constant WALK_LIST]),
+	# or the plain one ([PadRows]); at its edge the hop goes on.
+	if _walk_list(here, dir):
+		return
 	# A control that knows its own way says where the hop goes (the fan of
 	# cards; [constant GUIDE_GROUP]) — kept, as a plain hop's is, only when
 	# it is what is really drawn there. Answered with the guide itself, the
@@ -792,40 +931,114 @@ func _hop(dir: Vector2) -> void:
 	if guided != null and guided.is_ancestor_of(here):
 		past = guided
 	elif guided != null:
-		_hover(_aim(guided))
-		if _is_under(guided):
+		if _land(guided, from):
 			return
 		_hover(from)
 	var in_cone: Array = []
 	var ahead: Array = []
-	for target in _targets(get_tree().root, get_viewport().get_visible_rect()):
+	var edges: Array = []
+	var others: Array = []
+	var standing := false
+	var on_edge := here != null and _is_edge(here)
+	var stage := _stage()
+	for target in _targets(stage, _frame_of(stage)):
 		if target == here or (here != null and target.is_ancestor_of(here)):
+			standing = true
 			continue
 		if past != null and (target == past or past.is_ancestor_of(target)):
 			continue
-		var centre := _aim(target)
-		var offset := centre - from
+		var offset := _spot(target, from) - from
+		others.append([offset.length(), target])
 		var along := offset.dot(dir)
 		if along < 1.0:
 			continue
 		var across := absf(offset.cross(dir))
 		if across > 2.0 * along + SNAP_CONE:
 			continue
-		var entry := [along + 2.0 * across, target, centre]
-		ahead.append(entry)
-		if across <= along + SNAP_CONE:
+		var entry := [along + 2.0 * across, target]
+		if not on_edge and _is_edge(target) and not _inward(target, dir):
+			edges.append(entry)
+		elif across <= along + SNAP_CONE:
 			in_cone.append(entry)
-	var ranked := in_cone if not in_cone.is_empty() else ahead
-	ranked.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
-	for entry in ranked.slice(0, SNAP_TRIES):
-		_hover(entry[2])
-		if _is_under(entry[1]):
-			return
+		else:
+			ahead.append(entry)
+	for ranked: Array in [in_cone, ahead, edges, [] if standing else others]:
+		ranked.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+		for entry: Array in ranked:
+			if _land(entry[1], from):
+				return
 	_hover(from)
 
 
-## Every control a hop could land on: a visible, enabled button, slider
-## or spin box that listens, or a control marked [constant TARGET_META]
+static func _is_edge(control: Control) -> bool:
+	return control.has_meta(TARGET_META) and str(control.get_meta(TARGET_META)) == EDGE
+
+
+## Whether [param dir] goes from the window's edge by [param control] towards
+## its middle ([constant EDGE]).
+func _inward(control: Control, dir: Vector2) -> bool:
+	return (get_viewport().get_visible_rect().get_center() - _on_screen(control).get_center()).x * dir.x > 0.0
+
+
+## The pointer put on [param target] as a hop from [param from] puts it
+## there; whether that is what the screen shows at that place.
+func _land(target: Control, from: Vector2) -> bool:
+	_hover(_spot(target, from))
+	return _is_under(target)
+
+
+## Where a hop from [param from] lands on [param target]: the row nearest to
+## it in a list ([PadRows]), else [method _aim].
+func _spot(target: Control, from: Vector2) -> Vector2:
+	if PadRows.has_rows(target):
+		var placed := _placed(target)
+		var row := PadRows.nearest(target, placed.affine_inverse() * from)
+		if row.has_area():
+			return placed * row.get_center()
+	return _aim(target)
+
+
+## The method of a list that walks its own rows for the pad (the
+## adventure's lists of cards, whose row shows its card large):
+## `pad_walk(dir: Vector2, layer: Node) -> bool`, false at its edge.
+const WALK_LIST := "pad_walk"
+
+## One row on in the list under the pointer ([param here]), its own way or
+## the plain one; false: no list there, or its edge.
+func _walk_list(here: Control, dir: Vector2) -> bool:
+	var node: Node = here
+	while node != null and not (node is Window):
+		if node.has_method(WALK_LIST):
+			if node.call(WALK_LIST, dir, self) == true:
+				return true
+			break
+		node = node.get_parent()
+	if here == null or not PadRows.has_rows(here):
+		return false
+	var placed := _placed(here)
+	var row := PadRows.beside(here, placed.affine_inverse() * _pointer, dir)
+	if not row.has_area():
+		return false
+	var was := _pointer
+	_hover(placed * row.get_center())
+	if _is_under(here):
+		return true
+	_hover(was)
+	return false
+
+
+## A TOOLTIP IS NO WINDOW TO A HOP: the engine draws one as an embedded
+## window that takes no focus, keeps it up for as long as the pointer rests,
+## and answers "nothing" for whatever lies under it. Put away before a hop
+## looks round; the engine shows the next one as ever.
+func _clear_tips() -> void:
+	for window: Window in get_tree().root.get_embedded_subwindows():
+		if window.visible and UiChrome.is_tip(window):
+			window.hide()
+
+
+## Every control a hop could land on ([method _listens]): a visible, enabled
+## button, slider, field or list, or a control marked [constant TARGET_META]
 ## (the graveyard and exile plates), inside [param clip] — the window, cut down
 ## by every clipping ancestor on the way, so a line scrolled out of a
 ## [ScrollContainer] is no target (a window cut to the Deck's screen
@@ -838,7 +1051,7 @@ func _targets(node: Node, clip: Rect2) -> Array[Control]:
 	var out: Array[Control] = []
 	if node is CanvasItem and not (node as CanvasItem).visible:
 		return out
-	if node is Window and node != get_tree().root:
+	if node is Window and node != _stage():
 		return out
 	if node is Control:
 		var control := node as Control
@@ -859,45 +1072,64 @@ func _targets(node: Node, clip: Rect2) -> Array[Control]:
 			if _listens(inner) and inner.mouse_filter != Control.MOUSE_FILTER_IGNORE \
 					and inner.is_visible_in_tree() and clip.intersects(_on_screen(inner)):
 				out.append(inner)
-	for child in node.get_children():
+	if node is TabContainer:    # its bar is an internal child too
+		out.append_array(_targets((node as TabContainer).get_tab_bar(), clip))
+	# A file box holds all it shows as internal children of the window.
+	for child in node.get_children(node is Window):
 		out.append_array(_targets(child, clip))
 	return out
 
 
+## Whether [param control] is a place to hop to: marked so, or of a kind the
+## player clicks (a button, a slider, a number, a text field, a list, a
+## table, tabs), or a text that scrolls ([method _is_reading]).
 static func _listens(control: Control) -> bool:
 	if control.has_meta(TARGET_META):
 		return true
-	if control is ScrollContainer:
-		return _is_reading(control as ScrollContainer)
 	if control is BaseButton:
 		return not (control as BaseButton).disabled
 	if control is Slider:
 		return (control as Slider).editable
 	if control is SpinBox:
 		return (control as SpinBox).editable
-	return false
+	if control is LineEdit:
+		return (control as LineEdit).editable
+	if control is TextEdit:
+		return (control as TextEdit).editable or _is_reading(control)
+	if control is ItemList or control is Tree or control is TabBar:
+		return PadRows.has_rows(control)
+	return _is_reading(control)
 
 
-## Where [param control] is drawn, in the viewport's own coordinates —
-## through its [CanvasLayer]'s transform too, which `get_global_rect`
-## leaves out (the test runner's scaled panel is where that shows).
 ## A PAGE OF WORDS THAT SCROLLS (campaign 2026-11-26: a window's summary,
 ## a "?" popup's text): a [ScrollContainer] taller inside than out with
-## nothing in it a hop could land on. It is a hop's target itself, so the
+## nothing in it a hop could land on, or a text that scrolls itself (the
+## duel log's, a note's). It is a hop's target itself, so the
 ## D-pad can reach it, and with the pointer on it up and down scroll it
 ## ([method _hop]) as the right stick does.
-static func _is_reading(scroll: ScrollContainer) -> bool:
-	var bar := scroll.get_v_scroll_bar()
+static func _is_reading(control: Control) -> bool:
+	var bar := _bar_of(control)
 	if bar == null or bar.max_value - bar.min_value <= bar.page + 1.0:
 		return false
-	return not _holds_a_target(scroll)
+	return not (control is ScrollContainer) or not _holds_a_target(control)
+
+
+## The upright scroll bar of a control that scrolls words, or null.
+static func _bar_of(control: Control) -> VScrollBar:
+	if control is ScrollContainer:
+		return (control as ScrollContainer).get_v_scroll_bar()
+	if control is RichTextLabel:
+		return (control as RichTextLabel).get_v_scroll_bar() if (control as RichTextLabel).scroll_active else null
+	if control is TextEdit:
+		return (control as TextEdit).get_v_scroll_bar()
+	return null
 
 
 static func _holds_a_target(node: Node) -> bool:
 	for child in node.get_children():
 		if child is ScrollBar:
 			continue
-		if child is Control and not (child is ScrollContainer) and (child as Control).visible \
+		if child is Control and _bar_of(child as Control) == null and (child as Control).visible \
 				and _listens(child as Control):
 			return true
 		if _holds_a_target(child):
@@ -906,17 +1138,45 @@ static func _holds_a_target(node: Node) -> bool:
 
 
 ## The page of words [param here] is on or in ([method _is_reading]), or null.
-static func _reading(here: Control) -> ScrollContainer:
+static func _reading(here: Control) -> Control:
 	var node: Node = here
 	while node != null:
-		if node is ScrollContainer and _is_reading(node as ScrollContainer):
-			return node as ScrollContainer
+		if node is Control and _is_reading(node as Control):
+			return node as Control
 		node = node.get_parent()
 	return null
 
 
+## Where [param control] is drawn, in the viewport's own coordinates —
+## through its [CanvasLayer]'s transform too, which `get_global_rect`
+## leaves out (the test runner's scaled panel is where that shows).
 static func _on_screen(control: Control) -> Rect2:
-	return control.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, control.size)
+	return _placed(control) * Rect2(Vector2.ZERO, control.size)
+
+
+## The way from [param control]'s own coordinates to the pointer's: a window
+## inside the game (a file box) counts its controls from its own corner.
+static func _placed(control: Control) -> Transform2D:
+	var placed := control.get_global_transform_with_canvas()
+	var window := control.get_window()
+	return placed.translated(Vector2(window.position)) if window != null and window.is_embedded() else placed
+
+
+## What [param stage] shows of the screen, in the pointer's coordinates.
+static func _frame_of(stage: Window) -> Rect2:
+	return Rect2(stage.position, stage.size) if stage.is_embedded() else stage.get_visible_rect()
+
+
+## Where the pad is played: a window of the engine's that has the focus
+## ([method _focused_window]), else the game's own.
+func _stage() -> Window:
+	var window := _focused_window()
+	return window if window != null else get_tree().root
+
+
+## What the pointer is on, there.
+func _hovered() -> Control:
+	return _stage().gui_get_hovered_control()
 
 
 ## Where a hop lands on [param target]: the centre of what is SEEN of it
@@ -959,7 +1219,9 @@ func _aim(target: Control) -> Vector2:
 ## The window, cut down by every clipping ancestor of [param control] —
 ## what [method _targets] computes on its way down, for one control.
 static func _clip_of(control: Control) -> Rect2:
-	var clip := control.get_viewport().get_visible_rect()
+	var window := control.get_window()
+	var clip := _frame_of(window) if window != null and window.is_embedded() \
+		else control.get_viewport().get_visible_rect()
 	var node := control.get_parent()
 	while node != null and not (node is Window):
 		if node is Control and (node as Control).clip_contents:
@@ -1008,8 +1270,49 @@ func _guided(here: Control, dir: Vector2) -> Control:
 ## Whether [param target] is what the viewport says is under the pointer
 ## — itself, or a child of its own that draws over it.
 func _is_under(target: Control) -> bool:
-	var under: Control = get_tree().root.gui_get_hovered_control()
+	var under := _hovered()
 	return under == target or (under != null and target.is_ancestor_of(under))
+
+
+# ----------------------------------------- a window that opens under it --
+
+func _on_focus_changed(control: Control) -> void:
+	if not _awake or not _listens(control) or control is LineEdit or control is TextEdit:
+		return
+	_focused = weakref(control)
+	set_process(true)
+
+
+## THE POINTER GOES WHERE A NEW WINDOW POINTS (campaign 2026-12-26). A
+## screen or a question that opens rings its first button; the arrow stayed
+## where the last press was, often over nothing, so A did nothing and the
+## player looked for the pointer with the stick. When the focus goes to a
+## button or a list while the pad has the pointer and the pointer is on no
+## target, it goes there. Never off a target, never under a moving stick or a
+## held button, and never inside a double-click of the last press: a second
+## quick A is for what the first one pressed, not for the answer that came
+## up under it.
+func _follow() -> void:
+	if _focused == null:
+		return
+	var target := _focused.get_ref() as Control
+	if not _awake or target == null or not target.is_visible_in_tree() \
+			or not (target.has_focus() or target.get_window().is_embedded()) or not _listens(target) \
+			or not _sticks_rest() or _menu_has_pad() or target.get_window() != _stage():
+		_focused = null
+		return
+	if _left_held or _right_held or Time.get_ticks_msec() - _last_click_ms <= DOUBLE_CLICK_MS:
+		return                  # not yet
+	_focused = null
+	var from := _pointer
+	_hover(from)
+	var node: Node = _hovered()
+	while node != null and not (node is Window):
+		if node is Control and _listens(node as Control):
+			return
+		node = node.get_parent()
+	if not _land(target, from):
+		_hover(from)
 
 
 # ------------------------------------------------- the D-pad that walks --
@@ -1045,22 +1348,68 @@ func _offer_keys() -> void:
 
 # ------------------------------------------- a window of the engine's --
 
-## THE POINTER INSIDE A FILE BOX (campaign 2026-11-26). An embedded window
-## that holds the focus — the engine's own file box, opened inside the
-## game for a controller ([method Controls.system_file_box]) — is handed
-## every pad event before this layer hears one: its D-pad walks the box's
-## own focus, A presses what is focused, B cancels. Left at that, the
-## pointer froze over it and its buttons across the box (`Select Current
-## Folder`) were out of reach. So while such a window is up the layer
-## READS the pad instead of hearing it ([method Input.get_joy_axis]): the
-## left stick moves the pointer, the right stick is the wheel, and the
-## triggers click — RT the left button, LT the right; A stays the box's
-## own. A mini-menu (a [Popup]) is left alone, as ever: it walks itself.
+## THE POINTER INSIDE A FILE BOX (campaign 2026-11-26, and whole since
+## 2026-12-26). An embedded window that holds the focus — the engine's own
+## file box, opened inside the game for a controller ([method
+## Controls.system_file_box]), or a popup of the game's own that is no menu
+## (the Embark's colors) — is handed every pad event before this layer hears
+## one. Left at that its D-pad walked the engine's focus: inside a file box
+## it stood in the list for good (the list keeps all four ways), so `Open`
+## and `Cancel` were the stick's alone, and a popup with no focus in it was
+## deaf to everything but B. So while such a window is up the layer sends a
+## [Guest] into it, which hears the pad first and hands on what is this
+## layer's: the pointer, the hop from row to row and button to button, A the
+## click, the triggers and the wheel are inside it what they are everywhere
+## ([method _stage]). B closes it ([method _ready]). Until the guest stands,
+## and should an event pass it by, the sticks and triggers are read off the
+## pad itself ([method _poll]). A mini-menu (a [PopupMenu]) is left alone, as
+## ever: it walks itself.
 func _focused_window() -> Window:
 	for window: Window in get_tree().root.get_embedded_subwindows():
-		if window.visible and window.has_focus() and not (window is Popup):
+		if window.visible and window.has_focus() and not (window is PopupMenu):
 			return window
 	return null
+
+
+## Hears the pad inside a window of the engine's, for this layer.
+class Guest extends Node:
+	var layer: Node = null
+
+	func _init() -> void:
+		name = "PadGuest"
+		process_mode = Node.PROCESS_MODE_ALWAYS
+
+	func _input(event: InputEvent) -> void:
+		if layer != null and layer.owns(event):
+			layer._input(event)
+			get_viewport().set_input_as_handled()
+
+
+## The guest sent into [param window] ([method _focused_window]), once.
+func _visit(window: Window) -> void:
+	if window == null or not _awake or (is_instance_valid(_guest) and _guest.get_parent() == window):
+		return
+	if is_instance_valid(_guest):
+		_guest.queue_free()
+	_guest = Guest.new()
+	_guest.layer = self
+	window.add_child(_guest, false, Node.INTERNAL_MODE_FRONT)
+	# The pointer starts inside: where the window has its focus, else on its
+	# first place to press.
+	var first := window.gui_get_focus_owner()
+	if first == null or not _listens(first):
+		var places := _targets(window, _frame_of(window))
+		first = places[0] if not places.is_empty() else null
+	if first != null:
+		_focused = weakref(first)
+
+
+## Whether a mini-menu holds the focus: the pad's buttons go there.
+func _menu_has_pad() -> bool:
+	for window: Window in get_tree().root.get_embedded_subwindows():
+		if window is PopupMenu and window.visible and window.has_focus():
+			return true
+	return false
 
 
 ## The sticks and the triggers as the pads hold them now, the strongest
@@ -1089,6 +1438,7 @@ func _watch_windows(on: bool) -> void:
 		_watch = Timer.new()
 		_watch.wait_time = 0.2
 		_watch.timeout.connect(func() -> void:
+			_show_arrow()
 			if _focused_window() != null:
 				set_process(true))
 		add_child(_watch)
@@ -1204,6 +1554,21 @@ func _motion(pos: Vector2, relative: Vector2) -> void:
 	_pointer = pos
 	_arrow.tip = pos
 	_push(mm)
+	_one_mark()
+
+
+## ONE MARK ON THE SCREEN (campaign 2026-12-26). A screen rings its first
+## button for the keyboard; with the arrow gone on to another button two were
+## marked, and A pressed the one that was not ringed. The ring is not drawn
+## while the arrow stands elsewhere: the button keeps the focus, and the
+## first key that walks it brings the ring back (the engine's own rule for a
+## click).
+func _one_mark() -> void:
+	if not _awake:
+		return
+	var ringed := get_viewport().gui_get_focus_owner() as BaseButton
+	if ringed != null and ringed.has_focus(true) and not _is_under(ringed):
+		ringed.grab_focus(true)
 
 
 func _mask() -> int:
