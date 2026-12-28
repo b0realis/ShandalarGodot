@@ -926,23 +926,7 @@ static func _add(path: String, pre := {}) -> void:
 	if id != "":
 		_plugins[id] = {"row": row, "manifest": manifest, "data": {}, "descriptor": {}, "path": path,
 			"kind": String(read["kind"]), "top": String(read["top"]), "hashes": {}}
-	# The stages, the first with a problem the last run.
-	problems.append_array(read["problems"])
-	if not problems.is_empty():
-		return
-	if parsed == null:
-		problems.append("%s could not be read." % PluginPackage.MANIFEST)
-		return
-	problems.append_array(manifest_problems(parsed))
-	if not problems.is_empty():
-		return
-	problems.append_array(integrity_problems(manifest, files, known))
-	if not problems.is_empty():
-		return
-	var content: Dictionary = content_reader.call(manifest, files) if content_reader.is_valid() \
-		else PluginSchema.read(manifest, files)
-	for problem: Variant in content.get("problems", []):
-		problems.append(String(problem))
+	var content := _judge(problems, read, parsed, known)
 	if not problems.is_empty():
 		return
 	var hashes := {}
@@ -959,6 +943,59 @@ static func _add(path: String, pre := {}) -> void:
 	var schema: Dictionary = content.get("descriptor", {}) if content_reader.is_valid() \
 		else PluginSchema.descriptor(manifest, plugin["data"])
 	plugin["descriptor"] = _descriptor(manifest, schema)
+
+
+## THE CHECKS, in stages, the first with a problem the last run: every
+## problem of [param read] ([method PluginPackage.read]'s, its plugin.json
+## [param parsed]) goes into [param problems]. What [PluginSchema] made of it,
+## or {} once something is wrong.
+static func _judge(problems: Array[String], read: Dictionary, parsed: Variant, known: Dictionary) -> Dictionary:
+	var files: Dictionary = read["files"]
+	problems.append_array(read["problems"])
+	if not problems.is_empty():
+		return {}
+	if parsed == null:
+		problems.append("%s could not be read." % PluginPackage.MANIFEST)
+		return {}
+	problems.append_array(manifest_problems(parsed))
+	if not problems.is_empty():
+		return {}
+	var manifest: Dictionary = parsed
+	problems.append_array(integrity_problems(manifest, files, known))
+	if not problems.is_empty():
+		return {}
+	var content: Dictionary = content_reader.call(manifest, files) if content_reader.is_valid() \
+		else PluginSchema.read(manifest, files)
+	for problem: Variant in content.get("problems", []):
+		problems.append(String(problem))
+	return content
+
+
+## THE PLUGIN AT [param path] JUDGED AS A SCAN WOULD, and not filed ("Add
+## plugin...", [PluginInstall]): its row's `id`, `name`, `version` and
+## `problems`, and the `top` folder of its zip.
+static func check(path: String) -> Dictionary:
+	var read := PluginPackage.read(path)
+	var row := _row(path, String(read["kind"]))
+	row["top"] = String(read["top"])
+	var problems: Array[String] = row["problems"]
+	var parsed: Variant = null
+	if (read["files"] as Dictionary).has(PluginPackage.MANIFEST):
+		var json := PluginPackage.json(PluginPackage.MANIFEST, read["files"][PluginPackage.MANIFEST])
+		parsed = json["value"]
+		if String(json["problem"]) != "" and (read["problems"] as Array).is_empty():
+			problems.append(String(json["problem"]))
+	_fill(row, parsed if parsed is Dictionary else {})
+	_judge(problems, read, parsed, {})
+	return row
+
+
+## The id the plugin at [param path] names, "" when it names none.
+static func id_at(path: String) -> String:
+	for id: String in _plugins:
+		if String(_plugins[id]["path"]) == path:
+			return id
+	return String(check(path)["id"])
 
 
 ## The row's words from [param manifest], each only when of its kind (a

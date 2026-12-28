@@ -163,7 +163,7 @@ static func _resolve(g: MtgGame, source: CardInstance, _event: GameEvent,
 		source.data.card_name, ages, " " + cost.text if cost.text != "" else "",
 		" and %d life" % (life * ages) if life > 0 else "",
 		" and sacrifice %d %s(s)" % [ages, sacrifice_type] if sacrifice_type != "" else ""]
-	if not affordable or not g.agents[pid].choose_yes_no(g, pid, prompt, hint):
+	if not affordable or not g.agents[pid].choose_to_pay(g, pid, prompt, hint, cost, USAGE):
 		_unpaid(g, source, pid, ages)
 		return
 	var selected: Array[CardInstance] = []

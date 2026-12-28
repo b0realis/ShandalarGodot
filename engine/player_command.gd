@@ -375,6 +375,74 @@ static func _choose_step(game: MtgGame, victim: int, asking: String, rows: Array
 		step: Array, cost: ManaCost, extra: int, usage: Array,
 		land_prompt := "", decline := "", serve := Callable(), held: Array = []) -> Array:
 	var planned: CardInstance = step[0]
+	var ways := _step_ways(game, victim, rows, step, cost, extra, usage, held)
+	var lands: Array[CardInstance] = ways["lands"]
+	var helps: Dictionary = ways["helps"]
+	if not lands.has(planned):
+		return step
+	var land := planned
+	if lands.size() > 1 and bool(ways["spare"]) and not bool(ways["same"]):
+		var prompt := land_prompt if land_prompt != "" \
+			else "%s: choose a land of %s's to tap for mana." % [asking,
+				game.players[victim].player_name]
+		var picked: CardInstance = null
+		if serve.is_valid():
+			serve.call(PlayerChoice.Kind.CARD)
+		if decline != "":
+			picked = game.agents[victim].choose_card_or_decline(game, victim, lands,
+				prompt, decline)
+			if picked == null or not lands.has(picked):
+				return []
+		else:
+			picked = game.agents[victim].choose_card(game, victim, lands, prompt,
+				false, false, true)
+		if picked != null and lands.has(picked):
+			land = picked
+	var good: Array = helps[land.id]
+	var row: Array = good[0]
+	for s: Array in good:
+		if land == planned and _is_step(s, step):
+			row = s
+	if good.size() > 1:
+		var clear := _makes_what(land, ways, rows, cost, extra, usage)
+		if clear.is_empty():
+			var labels: Array[String] = []
+			for s: Array in good:
+				labels.append(_row_label(s))
+			if serve.is_valid():
+				serve.call(PlayerChoice.Kind.OPTION)
+			var index := game.agents[victim].choose_option(game, victim, labels,
+				"%s: choose the mana %s makes." % [asking, land.data.card_name],
+				good.find(row))
+			if index >= 0 and index < good.size():
+				row = good[index]
+		elif land != planned and good.has(clear):
+			row = clear
+	if land == planned and _is_step(row, step):
+		return step
+	return ManaPlanner.step_of(row)
+
+
+## The one row of [param land]'s that is clearly the one to tap ([method
+## ManaPlanner.payment_pick]) — [] where what it makes is a real choice.
+static func _makes_what(land: CardInstance, ways: Dictionary, rows: Array, cost: ManaCost,
+		extra: int, usage: Array) -> Array:
+	var options: Array = ways["of_land"].get(land.id, [])
+	var abilities: Array = []
+	for s: Array in options:
+		abilities.append(land.cur_mana_abilities[int(s[1])])
+	var others := rows.filter(func(s: Array) -> bool: return s[0] != land)
+	return ManaPlanner.payment_pick(options, others, cost, extra, usage, abilities)
+
+
+## WHAT MAY BE TAPPED at [param step] of a payment ([method _choose_step]):
+## `lands`, the sources that pay something still owed and leave the rest
+## payable, the planned one first; `helps`, each one's rows that may be
+## tapped now; `of_land`, all its rows; `spare`, whether one of them could
+## stay untapped; `same`, whether they are all alike. Reads only.
+static func _step_ways(game: MtgGame, victim: int, rows: Array, step: Array, cost: ManaCost,
+		extra: int, usage: Array, held: Array = []) -> Dictionary:
+	var planned: CardInstance = step[0]
 	var owed := ManaPlanner._owed_after_floating(cost, extra, rows, usage)
 	var of_land := {}   # land id -> its rows
 	var order: Array[CardInstance] = [planned]
@@ -415,58 +483,11 @@ static func _choose_step(game: MtgGame, victim: int, asking: String, rows: Array
 		helps[land.id] = good
 		lands.append(land)
 		spare = spare or not ManaPlanner.plan_from(others + held, cost, extra, usage).is_empty()
-	if not lands.has(planned):
-		return step
-	var land := planned
 	var same := true
 	for other in lands:
-		same = same and _alike(other, planned) \
+		same = same and helps.has(planned.id) and _alike(other, planned) \
 			and (helps[other.id] as Array).size() == (helps[planned.id] as Array).size()
-	if lands.size() > 1 and spare and not same:
-		var prompt := land_prompt if land_prompt != "" \
-			else "%s: choose a land of %s's to tap for mana." % [asking,
-				game.players[victim].player_name]
-		var picked: CardInstance = null
-		if serve.is_valid():
-			serve.call(PlayerChoice.Kind.CARD)
-		if decline != "":
-			picked = game.agents[victim].choose_card_or_decline(game, victim, lands,
-				prompt, decline)
-			if picked == null or not lands.has(picked):
-				return []
-		else:
-			picked = game.agents[victim].choose_card(game, victim, lands, prompt,
-				false, false, true)
-		if picked != null and lands.has(picked):
-			land = picked
-	var good: Array = helps[land.id]
-	var row: Array = good[0]
-	for s: Array in good:
-		if land == planned and _is_step(s, step):
-			row = s
-	if good.size() > 1:
-		var options: Array = of_land[land.id]
-		var abilities: Array = []
-		for s: Array in options:
-			abilities.append(land.cur_mana_abilities[int(s[1])])
-		var others := rows.filter(func(s: Array) -> bool: return s[0] != land)
-		var clear := ManaPlanner.payment_pick(options, others, cost, extra, usage, abilities)
-		if clear.is_empty():
-			var labels: Array[String] = []
-			for s: Array in good:
-				labels.append(_row_label(s))
-			if serve.is_valid():
-				serve.call(PlayerChoice.Kind.OPTION)
-			var index := game.agents[victim].choose_option(game, victim, labels,
-				"%s: choose the mana %s makes." % [asking, land.data.card_name],
-				good.find(row))
-			if index >= 0 and index < good.size():
-				row = good[index]
-		elif land != planned and good.has(clear):
-			row = clear
-	if land == planned and _is_step(row, step):
-		return step
-	return ManaPlanner.step_of(row)
+	return {"lands": lands, "helps": helps, "of_land": of_land, "spare": spare, "same": same}
 
 
 # ------------------------------------------------- a payment tapped by hand --
@@ -503,17 +524,59 @@ const TAP_THE_REST := "Tap the rest for me"
 ## computer seat's, and every payment outside a resolution (an attack or
 ## block tax, a special action) is planned exactly as before.
 static func chooses_payment(game: MtgGame, pid: int) -> bool:
+	if not _can_choose_payment(game, pid):
+		return false
+	var source: CardInstance = game._resolving_item.card
+	var agent: DecisionAgent = game.agents[decision_seat(game, pid)]
+	return agent.wants_payments_by_hand() or agent.said_by_hand() \
+		or (source != null and agent.wants_to_choose_mana(game, pid, source))
+
+
+static func _can_choose_payment(game: MtgGame, pid: int) -> bool:
 	if not game.interactive_choices or game._resolving_item == null \
 			or game._engine_paying > 0 or pid < 0 or pid >= game.agents.size():
 		return false
-	var source: CardInstance = game._resolving_item.card
 	var seat := decision_seat(game, pid)
 	var agent: DecisionAgent = game.agents[seat]
-	if agent == null or not agent.wants_to_be_asked() \
-			or not agent.can_answer(PlayerChoice.new(PlayerChoice.Kind.CARD, seat, "")):
+	return agent != null and agent.wants_to_be_asked() \
+		and agent.can_answer(PlayerChoice.new(PlayerChoice.Kind.CARD, seat, ""))
+
+
+## MAY A "MAY YOU PAY?" QUESTION OFFER "YES, CHOOSE THE MANA" ([method
+## DecisionAgent.choose_to_pay], GitHub issue #32)? Where the payment could go
+## to the seat ([method chooses_payment]) but would not by itself, and there
+## is something to choose ([method has_payment_choice]).
+static func offers_by_hand(game: MtgGame, pid: int, cost: ManaCost, usage: Array = []) -> bool:
+	if not _can_choose_payment(game, pid):
 		return false
-	return agent.wants_payments_by_hand() \
-		or (source != null and agent.wants_to_choose_mana(game, pid, source))
+	var source: CardInstance = game._resolving_item.card
+	var agent: DecisionAgent = game.agents[decision_seat(game, pid)]
+	if agent.wants_payments_by_hand() \
+			or (source != null and agent.wants_to_choose_mana(game, pid, source)):
+		return false
+	return has_payment_choice(game, pid, cost, usage)
+
+
+## COULD [param cost] BE PAID BY [param pid] IN MORE THAN ONE WAY — would
+## [method pay_by_hand] have anything to ask at its first tap? By the same
+## reading as [method _choose_step]'s: two sources that are not alike either
+## of which may stay untapped, or one source that could make different mana.
+## Mana already floating pays first and is no choice here. Reads only.
+static func has_payment_choice(game: MtgGame, pid: int, cost: ManaCost, usage: Array = [],
+		excluded: Dictionary = {}) -> bool:
+	if ManaPlanner.pool_covers(game, pid, cost, 0, usage):
+		return false
+	var rows: Array = game._payment_rows(pid, -1, excluded)
+	for step: Array in ManaPlanner.plan_from(rows, cost, 0, usage):
+		if step[0] == null:
+			continue   # mana already floating
+		var ways := _step_ways(game, pid, rows, step, cost, 0, usage)
+		if (ways["lands"] as Array).size() > 1 and bool(ways["spare"]) and not bool(ways["same"]):
+			return true
+		var land: CardInstance = step[0]
+		return _makes_what(land, ways, rows, cost, 0, usage).is_empty() \
+			and (ways["helps"].get(land.id, []) as Array).size() > 1
+	return false
 
 
 ## [param pid] pays [param cost] for the card resolving, naming the sources

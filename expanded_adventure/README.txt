@@ -7,8 +7,13 @@ places (sites plugins) that stand on the mainland and on those lands. A
 plugin is a .zip file (or an unpacked folder) with a plugin.json at its top.
 
 INSTALLING A PLUGIN
-Put the plugin's .zip in your plugins folder: the folder Options shows on
-its "Adventure plugins folder" line (the expanded_adventure_folder key in
+Start a new adventure, press "Expanded adventure plugins..." at the bottom
+of the card-pack list, then "Add plugin...", and choose the plugin's .zip: it
+is checked and copied into your plugins folder. That is the way on a phone.
+The release page's adventure-plugins .zip holds all of the game's own
+plugins: choose it as it is, and all of them are added.
+You can also put a plugin's .zip in your plugins folder yourself: the folder
+Options shows on its "Adventure plugins folder" line (the expanded_adventure_folder key in
 settings.cfg moves it). A plugin in this folder beside the game is found
 too. Then start a new adventure, press "Expanded adventure plugins..." at
 the bottom of the card-pack list and tick it. A plugin names the card packs

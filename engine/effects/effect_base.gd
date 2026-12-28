@@ -382,7 +382,7 @@ static func unless_paid(game: MtgGame, payer: int, cost: ManaCost,
 		return false
 	if not game.can_afford_cost(payer, cost):
 		return false
-	if not game.agents[payer].choose_yes_no(game, payer, prompt, hint):
+	if not game.agents[payer].choose_to_pay(game, payer, prompt, hint, cost):
 		return false
 	if not game.try_pay(payer, cost):
 		return false

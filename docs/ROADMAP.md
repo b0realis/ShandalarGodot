@@ -24734,7 +24734,37 @@ mock-ups. No version bump.
 - `tests/ui/test_issue_32_deck_builder.gd`, `tests/ui/test_issue_32_card_view.gd`;
   Help (The Deck Builder). Checked with synthetic taps and drags at
   1280 × 800 and 1280 × 1160, not yet on a phone.
-- Still open of the twelve: 8 and 12.
+- Still open of the twelve after this group: 8 and 12.
+
+## Yes, choose the mana; Add plugin...; the Handicap button (2026-12-28), in 0.80.4
+
+GitHub issue #32's last two points and three picks of the owner's. No
+version bump, no protocol change.
+
+- **A third answer (8).** A question whose Yes pays mana offers "Yes, choose
+  the mana" when more than one source, or pool mana of more than one color,
+  could pay: that one payment then goes card by card, as the mark "Choose the
+  mana for its payments" does for good. It stands last, so 1 and 2 keep their
+  meaning; at a LAN table it is one more line, answered by its place. Unless-
+  pays, echo, cumulative upkeep, countered abilities' tolls and the attack
+  and block taxes ask through `DecisionAgent.choose_to_pay`.
+- **Add plugin... (12).** The plugins window takes a plugin's zip from the
+  system's file box, checks it as the scan does and copies it into the plugins
+  folder, over the older copy of the same plugin and never over another's. A
+  zip that holds plugins' zips is taken apart first: the release page offers
+  the seven in one (`package_release.py --adventure-plugins`), with the
+  authors' guide. A plugin that fails a check replaces nothing.
+- **The mana cost shows from the start** in the Deck Builder; whoever switched
+  it off keeps it off.
+- **The Handicap button** ("if handicaps is on lets have a handicap small
+  button appear - if it is on all barred cards should be black and white"):
+  in the adventure's Edit deck, only for a hero with handicaps, off until
+  pressed and remembered. The large card stays in color.
+- `tests/unit/test_issue_32_choose_the_mana.gd`,
+  `tests/ui/test_issue_32_add_plugin.gd`,
+  `tests/ui/test_issue_32_handicap_button.gd`; Help (the duel, Adventure
+  plugins, the world). Pictured at 1280 × 800, 1280 × 1160 and 800 × 1280, not
+  yet tried on a phone. All twelve points are answered.
 
 ## THE CARD CENSUS (2026-12-15) — `--cards`: which cards the won games had
 

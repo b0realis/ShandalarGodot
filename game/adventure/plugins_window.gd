@@ -45,8 +45,13 @@ signal closed
 
 const TITLE := "Expanded adventure plugins"
 const ABOUT := "Each plugin adds a land to the adventure, reached by ship from a mainland harbor. Tick the ones this campaign takes; a plugin ticks the card packs it needs."
-const NONE_FOUND := "No adventure plugins were found. Put a plugin's .zip in the folder above, then press Rescan."
-const OPEN_FOLDER_ANDROID := "This device has no file manager that can open the plugins folder."
+const NONE_FOUND := "No adventure plugins were found. Press Add plugin... to choose one, or put its .zip in the folder above and press Rescan. The game's page offers its own plugins in one download."
+const OPEN_FOLDER_ANDROID := "This device has no file manager that can open the plugins folder. Use Add plugin... to bring a plugin in."
+## "Add plugin..." ([PluginInstall], GitHub issue #32).
+const ADD_PLUGIN := "Add plugin..."
+const ADD_PLUGIN_TIP := "Choose a plugin's zip (from your Downloads, say), or the release page's adventure-plugins zip with all of the game's own: each plugin is checked and copied into the plugins folder."
+const ADD_PLUGIN_WEB := "The browser game has no plugins folder."
+const ADDING := "Adding %s..."
 ## The pane's width at most and at least, what it keeps from every edge of
 ## the screen, the list's least height and the room kept for its scroll bar.
 const WIDTH := 780.0
@@ -73,8 +78,11 @@ var setup: AdventureSetup = null
 var installed: Array[String] = []
 ## [Tests] Called by Open folder in place of [method open_folder].
 var folder_opener := Callable()
+## [Tests] Called by Add plugin... in place of [method pick_plugin].
+var file_picker := Callable()
 
 var rescan_button: Button
+var add_button: Button
 var open_button: Button
 var ok_button: Button
 var _pane: PanelContainer
@@ -165,6 +173,15 @@ func _build() -> void:
 	rescan_button.tooltip_text = "Look in the plugins folders again: for a plugin added or taken away while the game runs."
 	rescan_button.pressed.connect(rescan)
 	buttons.add_child(rescan_button)
+	add_button = UiChrome.menu_button(ADD_PLUGIN, Vector2(170, 38), 18)
+	add_button.name = "AddPlugin"
+	add_button.tooltip_text = ADD_PLUGIN_TIP
+	add_button.pressed.connect(_on_add_plugin)
+	if OS.has_feature("web"):
+		add_button.disabled = true
+		add_button.focus_mode = Control.FOCUS_NONE
+		add_button.tooltip_text = ADD_PLUGIN_WEB
+	buttons.add_child(add_button)
 	open_button = UiChrome.menu_button("Open folder", Vector2(170, 38), 18)
 	open_button.name = "OpenFolder"
 	open_button.pressed.connect(_on_open_folder)
@@ -604,6 +621,18 @@ func shown() -> bool:
 ## RESCAN: the folders read again; a ticked plugin no longer found (or now
 ## refused) is unticked, and the line says so.
 func rescan() -> void:
+	var gone := _read_again()
+	var count := AdventurePlugins.all().size()
+	var words := "Rescanned: %s found." % ("no plugin" if count == 0 else ("1 plugin" if count == 1 else "%d plugins" % count))
+	say(words + gone)
+	_fit(true)   # a longer list: in the middle again
+	focus_first()
+	changed.emit()
+
+
+## The folders read again and the rows made anew; the words for each ticked
+## plugin that had to be unticked, "" for none.
+func _read_again() -> String:
 	var names := {}
 	if setup != null:
 		for id in setup.adventures:
@@ -611,14 +640,97 @@ func rescan() -> void:
 	AdventurePlugins.scan()
 	var gone := _prune()
 	_fill()
-	var count := AdventurePlugins.all().size()
-	var words := "Rescanned: %s found." % ("no plugin" if count == 0 else ("1 plugin" if count == 1 else "%d plugins" % count))
+	var words := ""
 	for id in gone:
 		words += " %s is no longer found or cannot be read, so it is unticked." % String(names.get(id, id))
-	say(words)
-	_fit()
+	return words
+
+
+# -------------------------------------------------------- Add plugin... --
+
+var _adding := false
+
+
+func _on_add_plugin() -> void:
+	if _adding:
+		return
+	if file_picker.is_valid():
+		file_picker.call()
+	else:
+		pick_plugin()
+
+
+## The system's file box (a phone's own picker, the only door to its
+## storage), as Options › Card Packs' Add pack... opens it ([method
+## CardPacks.pick_pack]); then [method add_plugin].
+func pick_plugin() -> void:
+	if OS.has_feature("web"):
+		return
+	var box := FileDialog.new()
+	box.name = "PluginChooser"
+	box.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+	box.title = "Choose an adventure plugin's zip"   # after the mode, which retitles it
+	box.access = FileDialog.ACCESS_FILESYSTEM
+	box.filters = PackedStringArray(["*.zip ; Adventure plugins"])
+	box.use_native_dialog = Controls.system_file_box()
+	box.size = Vector2i(760, 520)
+	box.current_dir = SkinPack.pick_start_dir()
+	box.file_selected.connect(func(path: String) -> void:
+		box.queue_free()
+		add_plugin(path))
+	box.canceled.connect(box.queue_free)
+	add_child(box)
+	box.popup_centered()
+
+
+## THE FILE CHOSEN, ADDED: one plugin's zip or a bundle of them ([method
+## PluginInstall.unpack]), each judged and put into the plugins folder, a
+## frame between two so the line says how far it is; then the folders are
+## read again. The line under the list says what was added and, by its first
+## problem, what was not. Nothing is ticked by it.
+func add_plugin(source: String, folder := "") -> void:
+	if _adding:
+		return
+	_adding = true
+	var into := folder if folder != "" else GamePaths.expanded_adventure_folder()
+	say(ADDING % "the plugin")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var found := PluginInstall.unpack(source)
+	var files: Array[String] = found["files"]
+	var added: Array[String] = []
+	var refused: Array[String] = []
+	for i in files.size():
+		if files.size() > 1:
+			say(ADDING % ("the plugins, %d of %d" % [i + 1, files.size()]))
+			await get_tree().process_frame
+		var done := PluginInstall.install(files[i], into)
+		if bool(done["ok"]):
+			added.append(String(done["name"]))
+		else:
+			refused.append("%s was not added: %s" % [String(done["name"]) if files.size() > 1 else "It", String(done["message"])])
+	PluginInstall.clear()
+	_adding = false
+	var gone := _read_again() if not added.is_empty() else ""
+	say(added_words(added, refused, String(found["problem"])) + gone)
+	_fit(true)
 	focus_first()
-	changed.emit()
+	if not added.is_empty():
+		changed.emit()
+
+
+## The line for [param added] plugins and [param refused] ones, or for a file
+## with none ([param problem]).
+static func added_words(added: Array[String], refused: Array[String], problem := "") -> String:
+	var words: Array[String] = []
+	if problem != "":
+		words.append("Nothing was added: %s" % problem)
+	if added.size() == 1:
+		words.append("Added: %s. Tick it to play with it." % added[0])
+	elif added.size() > 1:
+		words.append("Added %d plugins: %s. Tick the ones this campaign takes." % [added.size(), _and(added)])
+	words.append_array(refused)
+	return " ".join(words)
 
 
 ## The ticked plugins that can no longer be ticked, unticked; their ids.
@@ -709,7 +821,7 @@ func _fence() -> void:
 			ring.append(tick)
 	var first_button := ring.size()
 	var buttons: Array[Control] = []
-	for button: Button in [rescan_button, open_button, ok_button]:
+	for button: Button in [rescan_button, add_button, open_button, ok_button]:
 		if not button.disabled and button.focus_mode != Control.FOCUS_NONE:
 			buttons.append(button)
 	ring.append_array(buttons)

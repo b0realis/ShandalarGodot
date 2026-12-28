@@ -790,6 +790,8 @@ func _choice_entries() -> Array:
 	match question.kind:
 		PlayerChoice.Kind.YES_NO:
 			entries = [{"label": "Yes", "answer": true}, {"label": "No", "answer": false}]
+			if question.by_hand:
+				entries.append({"label": DuelScreen.PAY_BY_HAND, "answer": PlayerChoice.YES_BY_HAND})
 		PlayerChoice.Kind.COLOR:
 			var colors: Array = Array(question.colors) if not question.colors.is_empty() \
 				else [Mtg.ManaColor.W, Mtg.ManaColor.U, Mtg.ManaColor.B, Mtg.ManaColor.R, Mtg.ManaColor.G]

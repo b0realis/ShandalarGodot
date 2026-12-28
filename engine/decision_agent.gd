@@ -401,6 +401,7 @@ func choose_yes_no(game: MtgGame, pid: int, prompt: String, hint: bool) -> bool:
 	if commander != null:
 		return commander.choose_yes_no(game, pid, prompt, hint)
 	var choice := PlayerChoice.new(PlayerChoice.Kind.YES_NO, pid, prompt, hint)
+	choice.by_hand = _pay_ask
 	choice.source = game.current_resolution_source()
 	choice.asker = game.asking_card()
 	choice.step = game.current_step()
@@ -410,6 +411,35 @@ func choose_yes_no(game: MtgGame, pid: int, prompt: String, hint: bool) -> bool:
 	choice.answer = said
 	_file(game, choice)
 	return said
+
+
+## Set only while [method choose_to_pay] is asking about a payment whose mana
+## could come from more than one place.
+var _pay_ask := false
+
+
+## "MAY [param pid] PAY [param cost]?" — [method choose_yes_no] for a question
+## whose Yes pays that mana at once ([method MtgGame.try_pay] with the same
+## [param usage]). Exactly the same question and answers, but a person's
+## carries [member PlayerChoice.by_hand] where the mana could come from more
+## than one place, so a front end may offer "yes, and I choose the mana"
+## (GitHub issue #32). A seat that chooses it by hand anyway (the card's mark,
+## Options' switch) is not offered it twice; a computer seat never.
+func choose_to_pay(game: MtgGame, pid: int, prompt: String, hint: bool,
+		cost: ManaCost, usage: Array = []) -> bool:
+	var commander := PlayerCommand.boss(game, pid, self)
+	if commander != null:
+		return commander.choose_to_pay(game, pid, prompt, hint, cost, usage)
+	_pay_ask = PlayerCommand.offers_by_hand(game, pid, cost, usage)
+	var said := choose_yes_no(game, pid, prompt, hint)
+	_pay_ask = false
+	return said
+
+
+## Did this seat's last yes/no answer say "yes, and I choose the mana"
+## ([constant PlayerChoice.YES_BY_HAND])? It holds for that one payment.
+func said_by_hand() -> bool:
+	return false
 
 
 ## Set only while [method choose_card_in_order] is asking.

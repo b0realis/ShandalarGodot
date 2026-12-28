@@ -158,6 +158,19 @@ var copying := false
 var colors: Array[int] = []
 
 
+## YES_NO only: does Yes pay MANA that could come from more than one place —
+## so the seat may say "yes, and I choose the mana" (GitHub issue #32: Brass
+## Man untapped with the first land played, of whatever color)? Set by
+## [method DecisionAgent.choose_to_pay] and for "Pay for attacker?" / "Pay
+## for blocker?"; the answer is then [constant YES_BY_HAND] instead of true,
+## and the seat names the sources of that one payment ([method
+## PlayerCommand.pay_by_hand]).
+var by_hand := false
+
+## The answer to a [member by_hand] question: yes, and the seat taps for it.
+const YES_BY_HAND := "by hand"
+
+
 ## Was this asked while a COST was being assembled (CR 601.2h) rather than
 ## while a spell or ability RESOLVED (CR 608)? The distinction is the whole
 ## of docs/duel-todo.md §1.3's last four rows: a cost is paid before its

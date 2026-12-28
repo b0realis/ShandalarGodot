@@ -5481,17 +5481,32 @@ func _attack_tax_clauses(inst: CardInstance) -> Array[String]:
 ## Put "Pay for attacker?" / "Pay for blocker?" to [param pid] about
 ## [param inst] through the cost hold. Returns 1 (yes), 0 (no) or -1 when
 ## the duel is now held on it ([param action] is re-issued with the answer).
+## [param mana] of the tax is mana, which [param barred] may not make: where
+## it could be paid in more than one way the question offers "yes, and I
+## choose the mana" ([member PlayerChoice.by_hand], GitHub issue #32), and
+## that answer puts [param inst] among [member _tax_hand_ids].
 func _ask_combat_tax(pid: int, inst: CardInstance, prompt: String,
-		action: Dictionary) -> int:
+		action: Dictionary, mana := 0, barred := {}) -> int:
 	var question := _turn_question(pid, inst.data.card_name, PlayerChoice.Kind.YES_NO, prompt)
 	question.hint = true
+	question.by_hand = mana > 0 and PlayerCommand.has_payment_choice(self, pid,
+		ManaCost.parse("{%d}" % mana), [], barred)
 	if _hold_cost_choice(question, action):
 		return -1
 	var outer := _turn_source
 	_turn_source = inst.data.card_name
 	var yes := agents[pid].choose_yes_no(self, pid, prompt, true)
 	_turn_source = outer
+	if yes and agents[pid].said_by_hand():
+		_tax_hand_ids[inst.id] = true
 	return 1 if yes else 0
+
+
+## The creatures whose attack or block tax the seat said it taps for itself,
+## in the declaration being made ([method _ask_combat_tax]) — instance id ->
+## true. Started afresh by every declaration, a held one's replay included,
+## which is served the same answers again.
+var _tax_hand_ids := {}
 
 
 ## THE ATTACKERS' QUESTIONS ([param declared], already judged legal and each
@@ -5509,6 +5524,7 @@ func _ask_pay_for_attackers(pid: int, declared: Array[CardInstance],
 		taxed = taxed or not _attack_tax_clauses(inst).is_empty()
 	if not taxed:
 		return {}
+	_tax_hand_ids = {}
 	var action := {"kind": "attackers", "pid": pid, "ids": attacker_ids, "bands": band_list}
 	var kept: Array[CardInstance] = declared.duplicate()
 	var land_total := 0
@@ -5530,15 +5546,19 @@ func _ask_pay_for_attackers(pid: int, declared: Array[CardInstance],
 		if clauses.is_empty():
 			continue
 		var own_mana := 0
+		var asks := false   # some of it paid by the plan, unless the seat says otherwise
 		for cost in inst.cur_attack_costs:
-			own_mana += int(cost.get("generic_mana", 0))
+			var part := int(cost.get("generic_mana", 0))
+			own_mana += part
+			asks = asks or (part > 0 and not _tax_by_hand(pid, inst, cost))
 		var own_lands := inst.cur_attack_land_sacrifices
 		if not _attack_tax_payable(pid, inst, mana, lands, land_total, kept):
 			kept.erase(inst)
 			notes.append("%s does not attack: its cost can't be paid now" % inst.data.card_name)
 			continue
 		var said := _ask_combat_tax(pid, inst, "%s can't attack unless %s. Pay for attacker?" % [
-			inst.data.card_name, " and ".join(clauses)], action)
+			inst.data.card_name, " and ".join(clauses)], action,
+			own_mana if asks else 0, attack_tax_barred_payers(pid, kept))
 		if said < 0:
 			return {"held": true}
 		if said == 0:
@@ -5597,6 +5617,7 @@ func _ask_pay_for_blockers(pid: int, chooser: int, declared_blocks: Dictionary,
 	if chooser != pid or camouflage_this_turn or not _asks_combat_taxes(pid):
 		return {}
 	var declaration = load("res://engine/core/combat_declaration.gd")
+	_tax_hand_ids = {}
 	var action := {"kind": "blockers", "pid": chooser, "map": block_map}
 	var kept := declared_blocks.duplicate()
 	var taxed := false
@@ -5636,7 +5657,8 @@ func _ask_pay_for_blockers(pid: int, chooser: int, declared_blocks: Dictionary,
 			if attacker != null:
 				names.append("a face-down creature" if attacker.face_down else attacker.data.card_name)
 		var said := _ask_combat_tax(pid, blocker, "%s can't block %s unless you pay %s. Pay for blocker?" % [
-			blocker.data.card_name, " and ".join(names), " and ".join(price)], action)
+			blocker.data.card_name, " and ".join(names), " and ".join(price)], action,
+			0 if _block_tax_by_hand(pid, int(blocker_id), against) else fee)
 		if said < 0:
 			return {"held": true}
 		if said == 0:
@@ -5665,7 +5687,8 @@ func _ask_pay_for_blockers(pid: int, chooser: int, declared_blocks: Dictionary,
 ## `payments_by_hand` op, and the wire carries no mode of its own.
 func _tax_by_hand(pid: int, inst: CardInstance, cost: Dictionary) -> bool:
 	var agent: DecisionAgent = agents[pid]
-	if agent.wants_mana_by_hand() or agent.wants_payments_by_hand():
+	if agent.wants_mana_by_hand() or agent.wants_payments_by_hand() \
+			or _tax_hand_ids.has(inst.id):
 		return true
 	var imposers: Array[CardInstance] = []
 	if cost.has("source"):
@@ -5701,25 +5724,32 @@ func _block_tax_hand_mana(pid: int, chooser: int, blocks: Dictionary) -> int:
 	if chooser != pid or camouflage_this_turn or not _asks_combat_taxes(pid):
 		return 0
 	var declaration = load("res://engine/core/combat_declaration.gd")
-	var agent: DecisionAgent = agents[pid]
 	var out := 0
 	for blocker_id in blocks:
 		var against: Array = blocks[blocker_id]
 		var fee: int = declaration.block_fee(self, {blocker_id: against})
-		if fee <= 0:
-			continue
-		var by_hand := agent.wants_mana_by_hand() or agent.wants_payments_by_hand()   # hduel-4
-		var imposers: Array[CardInstance] = [find_instance(int(blocker_id))]
-		for attacker_id in against:
-			var attacker := find_instance(int(attacker_id))
-			if attacker != null:
-				for id in attacker.attachments:
-					imposers.append(find_instance(id))
-		for card in imposers:
-			by_hand = by_hand or (card != null and agent.wants_to_choose_mana(self, pid, card))
-		if by_hand:
+		if fee > 0 and _block_tax_by_hand(pid, int(blocker_id), against):
 			out += fee
 	return out
+
+
+## Does [param pid] tap by hand for [param blocker_id]'s fee for blocking
+## [param against]? [method _tax_by_hand]'s reading, for a blocker.
+func _block_tax_by_hand(pid: int, blocker_id: int, against: Array) -> bool:
+	var agent: DecisionAgent = agents[pid]
+	if agent.wants_mana_by_hand() or agent.wants_payments_by_hand() \
+			or _tax_hand_ids.has(blocker_id):   # hduel-4
+		return true
+	var imposers: Array[CardInstance] = [find_instance(blocker_id)]
+	for attacker_id in against:
+		var attacker := find_instance(int(attacker_id))
+		if attacker != null:
+			for id in attacker.attachments:
+				imposers.append(find_instance(id))
+	for card in imposers:
+		if card != null and agent.wants_to_choose_mana(self, pid, card):
+			return true
+	return false
 
 
 ## HOLD the by-hand taps of a combat tax on the seat's next unanswered
@@ -13637,7 +13667,8 @@ func _preflight_probe() -> PlayerChoice:
 ## (docs/duel-todo.md §1.3). [param value] is handed VERBATIM to the asked
 ## seat's [method DecisionAgent.accept_answer]; what it must be is that
 ## agent's business. HumanAgent, the only implementation, wants: a bool for
-## a YES_NO, an Mtg.ManaColor bitmask for a COLOR, a card NAME for a CARD
+## a YES_NO (or [constant PlayerChoice.YES_BY_HAND], where the question
+## offers it), an Mtg.ManaColor bitmask for a COLOR, a card NAME for a CARD
 ## ("" declines, where declining is legal), and an Array of card names for a
 ## DISCARD — names rather than instances, because a shuffle between the
 ## question and the answer can replace the instances.

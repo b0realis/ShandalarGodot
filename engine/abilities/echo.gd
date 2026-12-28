@@ -132,7 +132,7 @@ static func _resolve(g: MtgGame, source: CardInstance, _event: GameEvent, cost_t
 	var hint := affordable and g.agents[pid].echo_hint(g, pid, source, cost)
 	var prompt := "Pay echo %s for %s? If you don't, sacrifice it." % [
 		cost.text if cost.text != "" else "{0}", source.data.card_name]
-	if affordable and g.agents[pid].choose_yes_no(g, pid, prompt, hint) \
+	if affordable and g.agents[pid].choose_to_pay(g, pid, prompt, hint, cost, USAGE) \
 			and g.try_pay(pid, cost, USAGE):
 		g.log_line("%s pays echo for %s" % [g.players[pid].player_name,
 			source.data.card_name], source)

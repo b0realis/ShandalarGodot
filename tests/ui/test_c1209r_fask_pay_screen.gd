@@ -120,7 +120,8 @@ func test_done_asks_pay_for_attacker_with_yes_and_no() -> void:
 	if held == null: return
 	assert_eq(DuelScreen.choice_question(held),
 		"Grizzly Bears can't attack unless its controller pays {3}. Pay for attacker?")
-	assert_eq(DuelScreen.choice_options(held), ["Yes", "No"])
+	assert_eq(DuelScreen.choice_options(held), ["Yes", "No", "Yes, choose the mana"],
+		"the third since GitHub issue #32: the lands are not alike")
 	assert_eq(_tapped(setup.lands), 0)
 	screen._on_choice_option(0)
 	assert_null(g.awaiting_choice)

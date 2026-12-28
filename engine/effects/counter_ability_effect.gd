@@ -37,9 +37,9 @@ func resolve(game: MtgGame, _source: CardInstance, _controller: int,
 	if unless_cost != null:
 		var payer := item.controller
 		if game.can_afford_cost(payer, unless_cost) \
-				and game.agents[payer].choose_yes_no(game, payer,
+				and game.agents[payer].choose_to_pay(game, payer,
 					"Pay %s to save %s?" % [unless_cost.text, item.description],
-					true) \
+					true, unless_cost) \
 				and game.try_pay(payer, unless_cost):
 			game.log_line("%s pays %s and keeps the ability" % [
 				game.players[payer].player_name, unless_cost.text])

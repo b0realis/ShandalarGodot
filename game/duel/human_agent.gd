@@ -150,12 +150,13 @@ func _take(kind: int, mark := true) -> Variant:
 
 
 func begin_resolution(_source: String) -> void:
-	pass   # answers are parked BEFORE the resolution starts
+	_said_by_hand = false   # answers are parked BEFORE the resolution starts
 
 
 func end_resolution(source: String) -> void:
 	# A "keep this order" lasts for the one resolution it was given in.
 	_keep_order_source = ""
+	_said_by_hand = false
 	# Anything this resolution did not ask for is dropped: an unnamed
 	# answer is good for exactly one resolution, and a named one only
 	# until its own card has resolved.
@@ -305,10 +306,27 @@ func answer_card(game: MtgGame, pid: int, candidates: Array[CardInstance],
 
 
 func answer_yes_no(game: MtgGame, pid: int, prompt: String, hint: bool) -> bool:
+	_said_by_hand = false
 	var parked: Variant = _take(PlayerChoice.Kind.YES_NO)
+	if parked is String:
+		# "Yes, choose the mana" ([constant PlayerChoice.YES_BY_HAND]).
+		_said_by_hand = parked == PlayerChoice.YES_BY_HAND
+		return _said_by_hand
 	if parked != null:
 		return bool(parked)
 	return super.answer_yes_no(game, pid, prompt, hint)
+
+
+## "YES, CHOOSE THE MANA" (GitHub issue #32): the last yes/no question was
+## answered so, and the payment it was about is tapped by hand ([method
+## PlayerCommand.chooses_payment]) — that one alone: the next yes/no answer,
+## or the end of the resolution, ends it. A pre-flight probe rewinds it with
+## the rest of this seat (GameSnapshot).
+var _said_by_hand := false
+
+
+func said_by_hand() -> bool:
+	return _said_by_hand
 
 
 func answer_color(game: MtgGame, pid: int, prompt: String, hint: int) -> int:

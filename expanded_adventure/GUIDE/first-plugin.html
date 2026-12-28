@@ -108,7 +108,7 @@
 <p>This writes <code>dist/my_isle.zip</code> (<code>dist/</code> in the current folder is also where it goes without <code>--out</code>): one top folder, the files in sorted order with fixed times, and a manifest carrying every file’s SHA-256 in its <code>files</code> list. The zip is checked again as it is written. Your folder is left as it was. The hashes let the game notice a file changed after export; they are integrity, not a signature.</p></li>
 
 <li><h3 id="install">Install</h3>
-<p>Copy the zip into the plugins folder: the one <b>Options</b> shows on its <b>Adventure plugins folder</b> line, <code>expanded_adventure</code> in the game’s user folder unless you moved it. While you work, the unpacked folder may sit there instead: a folder holding <code>plugin.json</code> is read the same way as a zip.</p>
+<p>Copy the zip into the plugins folder: the one <b>Options</b> shows on its <b>Adventure plugins folder</b> line, <code>expanded_adventure</code> in the game’s user folder unless you moved it. <b>Add plugin...</b> in the window of the next step does the same with a zip you choose. While you work, the unpacked folder may sit there instead: a folder holding <code>plugin.json</code> is read the same way as a zip.</p>
 <div class="note"><strong>One copy at a time</strong><p>In one folder the zips are read before the folders, and the first copy of an id wins. An exported <code>my_isle.zip</code> beside your working <code>my_isle/</code> folder would be the one played, and the window would list the folder as a copy not used. That is why <code>export</code> refuses an <code>--out</code> that is the folder holding your plugin’s folder: export to <code>dist</code>, as above.</p></div></li>
 
 <li><h3 id="tick">Tick it at the Embark</h3>

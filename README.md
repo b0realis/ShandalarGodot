@@ -107,7 +107,9 @@ without it. A **sites plugin** adds places to the lands instead. The desktop
 downloads ship seven plugins: **The Last Refuge** (Fallen Empires), a
 finished game-design and learning demo for authors to play and take apart,
 and six places, among them *An Old Adventurer's Hut* and the *Conjuration
-Wizard Guild*; new lands and places are the community's to make. The authors' guide is
+Wizard Guild*; for Android and the Meta Quest the seven are one download on
+the release page, and **Add plugin...** in that window takes it as it is.
+New lands and places are the community's to make. The authors' guide is
 `expanded_adventure/GUIDE/index.html` in the game folder, the tool
 `tools/adventure_plugin.py` (`new`, `validate`, `export`, `compat`), and the
 developer reference [docs/adventure-plugins.md](docs/adventure-plugins.md).

@@ -362,7 +362,14 @@ class PackageReleaseTest(unittest.TestCase):
         self.assertEqual(pack.prototype_zip(self.root)[1], data, "deterministic")
         targets = pack.write_adventure_plugins(self.out, self.root)
         self.assertEqual([t.name for t in targets], ["Fallen_Empires_Refuge_prototype.zip"]
-                         + [name.split("/")[-1] for name in PLACE_ZIPS])
+                         + [name.split("/")[-1] for name in PLACE_ZIPS] + ["Shandalar-1.2.3-adventure-plugins.zip"])
+        with zipfile.ZipFile(targets[-1]) as bundle:
+            held = bundle.namelist()
+            self.assertEqual(held[:len(targets) - 1], ["expanded_adventure/" + t.name for t in targets[:-1]])
+            self.assertIn("expanded_adventure/README.txt", held)
+            self.assertIn("expanded_adventure/GUIDE/index.html", held)
+            for t in targets[:-1]:
+                self.assertEqual(bundle.read("expanded_adventure/" + t.name), t.read_bytes(), "the very zips")
         target = targets[0]
         self.assertEqual(target.read_bytes(), data)
         self.assertEqual(pack.write_adventure_plugins(self.out, self.root), targets, "the same bytes again are fine")
@@ -385,7 +392,7 @@ class PackageReleaseTest(unittest.TestCase):
                                  self.temp.name], capture_output=True, text=True, timeout=300)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.strip().splitlines(),
-                         [f"{hashlib.sha256(data).hexdigest()}  {name}" for name, data in zips])
+                         [f"{hashlib.sha256(data).hexdigest()}  {name}" for name, data in zips + [pack.plugin_bundle(zips)]])
 
     def test_a_guide_or_prototype_problem_refuses_the_package(self):
         self.make_export("linux64")

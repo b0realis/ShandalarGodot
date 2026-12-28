@@ -7172,11 +7172,24 @@ var _choice_picks := PackedInt32Array()
 ## Attack and block costs have their own strings again (`Pay for attacker` /
 ## `Pay for blocker`) and are asked in the combat steps, so they are not
 ## swallowed here — they are a separate item (§6.17).
-static func yes_no_labels(prompt: String, step := -1) -> Array:
-	if prompt.begins_with("Pay") and (step == Mtg.Step.UPKEEP
-			or prompt.to_lower().contains("upkeep")):
-		return ["Pay Upkeep costs.", "Don't pay Upkeep."]
-	return ["Yes", "No"]
+##
+## [param by_hand] ([member PlayerChoice.by_hand], GitHub issue #32) adds the
+## third line, LAST: 1 and 2 keep the meaning the hand knows, and an older
+## LAN guest's do too.
+static func yes_no_labels(prompt: String, step := -1, by_hand := false) -> Array:
+	var labels: Array = ["Yes", "No"]
+	var upkeep := prompt.begins_with("Pay") and (step == Mtg.Step.UPKEEP
+			or prompt.to_lower().contains("upkeep"))
+	if upkeep:
+		labels = ["Pay Upkeep costs.", "Don't pay Upkeep."]
+	if by_hand:
+		labels.append(PAY_BY_HAND_UPKEEP if upkeep else PAY_BY_HAND)
+	return labels
+
+
+## `[QoL]` "Yes, and I choose the mana" ([constant PlayerChoice.YES_BY_HAND]).
+const PAY_BY_HAND := "Yes, choose the mana"
+const PAY_BY_HAND_UPKEEP := "Pay, and choose the mana."
 
 
 ## The colours a COLOR question offers, in the original's own order and
@@ -7219,7 +7232,7 @@ static func choice_colors(choice: PlayerChoice) -> Array:
 static func choice_options(choice: PlayerChoice, decline := "Cancel.") -> Array:
 	match choice.kind:
 		PlayerChoice.Kind.YES_NO:
-			return yes_no_labels(choice.prompt, choice.step)
+			return yes_no_labels(choice.prompt, choice.step, choice.by_hand)
 		PlayerChoice.Kind.COLOR:
 			var colors: Array = []
 			for flag in choice_colors(choice):
@@ -8204,7 +8217,7 @@ func _on_choice_option(index: int) -> void:
 		return
 	match choice.kind:
 		PlayerChoice.Kind.YES_NO:
-			_answer_choice(index == 0)
+			_answer_choice(PlayerChoice.YES_BY_HAND if index == 2 else index == 0)
 		PlayerChoice.Kind.OPTION:
 			_answer_choice(index)   # the answer IS the index
 		PlayerChoice.Kind.COLOR:

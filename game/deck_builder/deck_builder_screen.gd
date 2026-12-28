@@ -243,6 +243,9 @@ const FORMAT_WARNING := "%d card%s break%s the tournament rules (four copies, th
 const RARITY_SETTING := "deck_rarity_marks"
 ## [QoL] Whether the mini cards wear their mana cost — see [member CardArea.show_cost].
 const COST_SETTING := "deck_cost_marks"
+## On until the player says otherwise (the owner, 2026-12-28, GitHub issue
+## #32): since it stands at the bottom left it covers no art.
+const COST_AT_FIRST := true
 ## [QoL] A TAP ONLY SHOWS A CARD, A DRAG MOVES IT (GitHub issue #32: "too
 ## easy to accidentally add or remove cards … all it takes is one tap"; the
 ## owner, 2026-12-28). Until the player says otherwise in the Deck menu, so
@@ -507,7 +510,7 @@ func _ready() -> void:
 		area.only_looks = _only_looks
 		area.card_looked.connect(_on_card_looked)
 	_apply_rarity_marks(bool(Settings.get_value(RARITY_SETTING, false)))
-	_apply_cost_marks(bool(Settings.get_value(COST_SETTING, false)))
+	_apply_cost_marks(bool(Settings.get_value(COST_SETTING, COST_AT_FIRST)))
 	_layout()
 	_before_first_fill()
 	refresh()
@@ -1124,7 +1127,7 @@ func _build_command_bar() -> void:
 	_cost_button.name = "CostButton"
 	_cost_button.toggle_mode = true
 	_cost_button.tooltip_text = "Show every card's mana cost on its face"
-	_cost_button.set_pressed_no_signal(bool(Settings.get_value(COST_SETTING, false)))
+	_cost_button.set_pressed_no_signal(bool(Settings.get_value(COST_SETTING, COST_AT_FIRST)))
 	_cost_button.toggled.connect(_set_cost_marks)
 	_command_row.add_child(_cost_button)
 

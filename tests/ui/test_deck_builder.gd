@@ -2832,6 +2832,8 @@ func test_the_rarity_switch_letters_every_card() -> void:
 	screen._add_one("Serra Angel")
 	screen._add_one("Savannah Lions")
 	screen._add_one("Jedit Ojanen")
+	# With the cost plate on (as it starts, issue #32) the letter stands over it.
+	screen._apply_cost_marks(false)
 	var button := _rarity_button()
 	button.button_pressed = true
 	await get_tree().process_frame
@@ -3327,6 +3329,9 @@ func test_the_cost_switch_plates_every_card_at_the_bottom_left() -> void:
 	screen._add_one("Ornithopter")
 	screen._add_one("Plains")
 	var button := _cost_button()
+	if not bool(kept[0]):
+		assert_true(button.button_pressed, "down until the player says otherwise (issue #32)")
+	button.button_pressed = false
 	button.button_pressed = true
 	await get_tree().process_frame
 	assert_true(screen._deck_area.show_cost)

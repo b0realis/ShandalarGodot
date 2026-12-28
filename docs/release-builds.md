@@ -92,8 +92,10 @@ Deck and ArkOS packages (not Web, Quest or Android), and every package
 carries `tools/adventure_plugin.py`, `game/adventure/plugins/schema_v1.json`
 and the generated `tools/adventure_plugin_cards.json` (card NAMES only). For
 the release page, `python3 tools/package_release.py --adventure-plugins DIR`
-writes the shipped plugins' zips alone, assets Quest and Android players can
-download. The `build_release.sh --package` paths stage only the card-names
+writes the shipped plugins' zips alone and
+`Shandalar-<version>-adventure-plugins.zip`, all of them with their README and
+the guide. That one bundle is the release asset (Quest and Android players
+choose it in the game with **Add plugin...**); add it to `SHA256SUMS`. The `build_release.sh --package` paths stage only the card-names
 file, not `expanded_adventure/`.
 Only `-with-skin` includes `skin/original_skin.zip`; no package carries card
 pictures. Validate the supplied skin with `tools/skin_catalogue.py --check`.

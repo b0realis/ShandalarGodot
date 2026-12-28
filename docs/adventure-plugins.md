@@ -110,6 +110,13 @@ them."*
 
 In each folder the `.zip` files by name, then the subfolders holding
 `plugin.json` by name; anything else (the guide, a README) is passed over.
+**Add plugin...** in the plugins window (`PluginsWindow.add_plugin`,
+[`plugin_install.gd`](../game/adventure/plugins/plugin_install.gd)) puts a
+chosen zip into the first of these folders: judged by the same stages first
+(`AdventurePlugins.check`), over the zip that already holds that id, never
+over another plugin's. A zip that holds plugins' zips (at any depth, 64 at
+most, 32 MiB in all) is a bundle: each one is judged and added by itself.
+
 The first copy of an id wins; later copies are listed in its row's
 `shadowed`. `scan()` runs once on first use and again from the plugins
 window's Rescan; `revision` counts scans, and a rescan lets go of every

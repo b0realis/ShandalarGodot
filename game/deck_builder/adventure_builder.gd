@@ -250,6 +250,7 @@ func _before_first_fill() -> void:
 	for i in _slot_buttons.size():
 		_slot_buttons[i].tooltip_text = SLOT_TIP_LOOKING % [i + 1, _slot + 1] if looking \
 			else SLOT_TIP % (i + 1)
+	_build_handicap_button()
 	if sell_site >= 0:
 		_sell_button = OriginalDialog.button("Sell", Vector2(150, COMMAND_BAR_H))
 		_sell_button.name = "SellButton"
@@ -272,6 +273,54 @@ func _before_first_fill() -> void:
 	# room ([method DeckBuilderScreen._layout]), and Done stays in the window
 	# beside the town's Sell.
 	_layout()
+
+
+# --------------------------------------------- the handicaps' button --
+
+## THE HANDICAP BUTTON (the owner, 2026-12-28: "if handicaps is on lets have a
+## handicap small button appear - if it is on all barred cards should be black
+## and white"). In the command bar beside Cost, for a hero with handicaps and
+## nobody else; pressed, every card the handicaps bar from the deck
+## ([method Handicaps.refusal]) is drawn in black and white, in the deck and in
+## the Inventory. It only shows: what the deck may hold is decided as before.
+## Off until pressed, and remembered.
+const HANDICAP_SETTING := "adventure_handicap_grey"
+const HANDICAP_BUTTON := "Handicap"
+const HANDICAP_BUTTON_TIP := "Show the cards your handicaps keep out of the deck in black and white.\n\nYour handicaps:\n%s"
+const HANDICAP_ON := "Black and white: the cards your handicaps bar"
+const HANDICAP_OFF := "Every card in color"
+const HANDICAP_DONE_WIDTH := 90.0
+var _handicap_button: Button = null
+
+
+func _build_handicap_button() -> void:
+	if player.handicaps.is_empty():
+		return
+	_handicap_button = OriginalDialog.button(HANDICAP_BUTTON, Vector2(78, COMMAND_BAR_H))
+	_handicap_button.name = "HandicapButton"
+	_handicap_button.toggle_mode = true
+	_handicap_button.tooltip_text = HANDICAP_BUTTON_TIP % Handicaps.words(player.handicaps)
+	_handicap_button.set_pressed_no_signal(bool(Settings.get_value(HANDICAP_SETTING, false)))
+	_handicap_button.toggled.connect(_on_handicap_toggled)
+	_command_row.add_child(_handicap_button)
+	_command_row.move_child(_handicap_button, _cost_button.get_index() + 1)
+	# Its room on the full bar of a town's builder comes from Done, the widest.
+	(_command_row.get_node("DoneButton") as Control).custom_minimum_size.x = HANDICAP_DONE_WIDTH
+	for area: CardArea in [_deck_area, _inventory]:
+		area.grey_for = _is_greyed
+
+
+func _on_handicap_toggled(on: bool) -> void:
+	Settings.set_value(HANDICAP_SETTING, on)
+	for area: CardArea in [_deck_area, _inventory]:
+		area.refresh_grey()
+	_say(HANDICAP_ON if on else HANDICAP_OFF)
+
+
+## Is [param card_name] drawn in black and white now?
+func _is_greyed(card_name: String) -> bool:
+	return _handicap_button != null and _handicap_button.button_pressed \
+		and Handicaps.refusal(player.handicaps, card_name) != ""
 
 
 # --------------------------------------------------- the hero's cards --

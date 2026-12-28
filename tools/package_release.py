@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import io
 import os
 from pathlib import Path, PurePosixPath
 import re
@@ -639,11 +640,34 @@ def prototype_sources(root: Path = ROOT) -> list[Path]:
     return sorted(p for folder in SHIPPED_PLUGINS for p in (root / folder).rglob("*") if p.is_file())
 
 
+def plugin_bundle(zips: list[tuple[str, bytes]], root: Path = ROOT) -> tuple[str, bytes]:
+    """THE RELEASE PAGE'S ONE DOWNLOAD of every shipped plugin, its name and
+    bytes: expanded_adventure/ as the desktop packages carry it — [zips], the
+    README and the authors' guide. The game's Add plugin... takes it whole (a
+    phone, GitHub issue #32); unpacked beside a game it is that folder."""
+    version = tool_banner.project_version(root)
+    if not version:
+        raise ValueError("Invalid project version")
+    held = io.BytesIO()
+    with zipfile.ZipFile(held, "w", compresslevel=9) as archive:
+        for name, data in zips:
+            member(archive, f"{PLUGIN_FOLDER}/{name}", data)
+        files = plugin_files(root)
+        guard_private(sorted(files.values()))
+        for name, path in sorted(files.items()):
+            member(archive, name, path)
+    data = held.getvalue()
+    if len(data) > 32 * 1024 * 1024:
+        raise ValueError("The plugins' bundle is bigger than the 32 MiB the game reads")
+    return f"Shandalar-{version}-adventure-plugins.zip", data
+
+
 def write_adventure_plugins(out: Path, root: Path = ROOT) -> list[Path]:
-    """`--adventure-plugins DIR`: the shipped plugins' zips alone, in [out]
-    (every one checked before any is written)."""
+    """`--adventure-plugins DIR`: the shipped plugins' zips alone, in [out],
+    and the bundle of them all (every one checked before any is written)."""
     guard_private(prototype_sources(root))
     zips = shipped_zips(root)
+    zips.append(plugin_bundle(zips, root))
     for name, data in zips:
         target = out / name
         if target.is_symlink() or (target.exists() and target.read_bytes() != data):

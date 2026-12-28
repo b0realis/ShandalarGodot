@@ -328,6 +328,12 @@ var badge_min := 2
 ## moves it: a Callable taking the event (GitHub issue #32: a finger adds
 ## and removes cards by accident). Unset, a click moves the card, as ever.
 var only_looks := Callable()
+
+## [QoL] WHICH CARDS ARE DRAWN IN BLACK AND WHITE: `func(card_name) -> bool`
+## — the adventure's Handicap button (the owner, 2026-12-28: "if it is on all
+## barred cards should be black and white", [AdventureBuilder]). Unset: none.
+## The card's plates (its cost, its copies) keep their colors.
+var grey_for := Callable()
 ## [QoL] Where a cell's badge number comes from, when it is not the entry's
 ## own count: `func(card_name) -> int`. The Inventory sets this to the
 ## deck's count. It is called PER VISIBLE CELL, never per pool card, so
@@ -2080,6 +2086,42 @@ func _bind_cell(cell: Cell, data: CardData, count: int) -> void:
 	_dress_rarity(cell)
 	_dress_cost(cell)
 	_dress_mark(cell)
+	_dress_grey(cell)
+
+
+## [param cell]'s face in black and white, or in color again ([member
+## grey_for]). The face draws itself through many small nodes of its own; each
+## takes the face's one material.
+func _dress_grey(cell: Cell) -> void:
+	var face := cell.face_node()
+	if face == null:
+		return
+	var on := grey_for.is_valid() and bool(grey_for.call(cell.card_name))
+	if not on and face.material == null:
+		return
+	if on and _grey == null:
+		var shader := Shader.new()
+		shader.code = GREY_CODE
+		_grey = ShaderMaterial.new()
+		_grey.shader = shader
+	face.material = _grey if on else null
+	for node in face.find_children("*", "CanvasItem", true, false):
+		(node as CanvasItem).use_parent_material = on
+
+
+const GREY_CODE := """shader_type canvas_item;
+void fragment() {
+	COLOR.rgb = vec3(dot(COLOR.rgb, vec3(0.299, 0.587, 0.114)));
+}
+"""
+static var _grey: ShaderMaterial = null
+
+
+## [member grey_for] answers differently now: every card on show again.
+func refresh_grey() -> void:
+	for cell: Cell in _cells:
+		if cell.data != null:
+			_dress_grey(cell)
 
 
 ## The owner's mark ([member mark_for]) on [param cell], or none.
