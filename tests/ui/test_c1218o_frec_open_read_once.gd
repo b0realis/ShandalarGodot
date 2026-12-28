@@ -80,10 +80,17 @@ func _open_and_swap(screen: PastGamesScreen, path: String, after: PackedByteArra
 				break
 			continue
 		var check: Node = checks[0]
-		if not swapped and int(check.get("task")) >= 0 and WorkerThreadPool.is_task_completed(int(check.get("task"))):
+		if swapped or int(check.get("task")) < 0:
+			continue
+		# Held until the file is swapped: a worker that ended between this
+		# look and the node's own _process handed its answer on unseen
+		# (GitHub's gate, 2026-12-28).
+		check.set_process(false)
+		if WorkerThreadPool.is_task_completed(int(check.get("task"))):
 			if not after.is_empty():
 				Group._put(path, after)
 			swapped = true
+			check.set_process(true)
 			last = Time.get_ticks_usec()
 	await get_tree().process_frame
 	longest = maxf(longest, (Time.get_ticks_usec() - last) / 1000.0)
