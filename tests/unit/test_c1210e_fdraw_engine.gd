@@ -18,6 +18,9 @@ extends GameTest
 ## the step begins, exactly as before.
 
 
+const SANCTUARY_ASKS: String = preload("res://cards/sets/2ed/island_sanctuary.gd").QUESTION
+
+
 func before_each() -> void:
 	super()
 	advance_to_step(Mtg.Step.MAIN1)
@@ -284,7 +287,7 @@ func test_island_sanctuary_asks_as_a_potential_draw_is_taken() -> void:
 	assert_ok(g.draw_potential(0))
 	assert_not_null(g.awaiting_choice, "held for the person")
 	if g.awaiting_choice == null: return
-	assert_eq(g.awaiting_choice.prompt, "Select draw potential.", "the 1997 prompt")
+	assert_eq(g.awaiting_choice.prompt, SANCTUARY_ASKS)
 	assert_eq(g.awaiting_choice.source, MtgGame.DRAW_STEP_SOURCE)
 	assert_eq(g.awaiting_choice.pid, 0)
 	assert_eq(g.players[0].potential_draws, 1, "nothing happened while held")
@@ -322,7 +325,7 @@ func test_island_sanctuary_asks_as_the_step_draws_the_rest() -> void:
 	assert_ok(g.pass_priority(1))
 	assert_not_null(g.awaiting_choice, "the step's own draw holds the same question")
 	if g.awaiting_choice == null: return
-	assert_eq(g.awaiting_choice.prompt, "Select draw potential.")
+	assert_eq(g.awaiting_choice.prompt, SANCTUARY_ASKS)
 	assert_eq(g.current_step(), Mtg.Step.DRAW)
 	assert_ok(g.answer_choice(false))
 	assert_eq(g.players[0].hand.size(), hand + 1)
@@ -439,7 +442,7 @@ func test_two_replacements_ask_their_order_as_a_draw_is_taken() -> void:
 	assert_ok(g.answer_choice(index))
 	assert_not_null(g.awaiting_choice, "then the Sanctuary's own question")
 	if g.awaiting_choice != null:
-		assert_eq(g.awaiting_choice.prompt, "Select draw potential.")
+		assert_eq(g.awaiting_choice.prompt, SANCTUARY_ASKS)
 		assert_ok(g.answer_choice(true))
 	assert_null(g.awaiting_choice)
 	assert_eq(g.players[0].hand.size(), hand, "declined (CR 616.1: the player's order)")

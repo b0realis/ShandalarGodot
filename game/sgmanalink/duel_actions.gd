@@ -946,7 +946,7 @@ func choice_view(pid: int, handle: Callable = Callable()) -> Dictionary:
 	var count := 1
 	if question.kind == PlayerChoice.Kind.DISCARD: count = mini(question.count, labels.size())
 	elif several_colors(question): count = labels.size() - 1
-	return {"prompt": question.prompt, "source": question.source, "options": labels, "information": shown,
+	return {"prompt": question.prompt, "source": question.asker_name(), "options": labels, "information": shown,
 		"count": count, "cancel": question.is_cost and not question.adverse, "cards": cards}
 
 

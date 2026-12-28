@@ -8,6 +8,8 @@ extends GameTest
 ## projection of the referee's view — shows them and sends `draw` for a
 ## click. A computer seat at the table (a bot) draws at once.
 
+const SANCTUARY_ASKS: String = preload("res://cards/sets/2ed/island_sanctuary.gd").QUESTION
+
 var referee: SgPracticeMatch
 var _revision := 1
 
@@ -138,7 +140,7 @@ func test_island_sanctuary_asks_the_guest() -> void:
 	assert_true(SgViewProtocol.game(theirs))
 	assert_eq(String(theirs.mode), "choice")
 	assert_eq(int(theirs.actor), 1)
-	assert_string_contains(String(theirs.choice.get("prompt", "")), "Select draw potential.")
+	assert_string_contains(String(theirs.choice.get("prompt", "")), SANCTUARY_ASKS)
 	var mine := referee.view(0)
 	assert_true(SgViewProtocol.game(mine))
 	assert_eq(mine.choice, {}, "the host seat sees only the wait")

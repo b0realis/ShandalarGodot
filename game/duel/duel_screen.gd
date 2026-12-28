@@ -2215,8 +2215,8 @@ func _phase_status_message() -> String:
 		# instruction while its hand is hidden, without disclosing that card.
 		if config.private_hotseat() and not _hotseat_revealed:
 			return "Make your choice."
-		if asking.source != "":
-			return "Process %s" % asking.source
+		if asking.asker_name() != "":
+			return "Process %s" % asking.asker_name()
 		return "Paused"
 	# THE DAMAGE-PREVENTION WINDOW (§6.8). `Damage prevention` and `Use
 	# Regeneration Effects` are entries 0 and 11 of the SAME
@@ -7527,6 +7527,9 @@ func _build_choice_overlay(choice: PlayerChoice) -> void:
 		face.scale = Vector2(0.9, 0.9)
 		face.position = Vector2(18, 12)
 		dialog.add_child(face)
+		face.mouse_filter = Control.MOUSE_FILTER_STOP
+		face.gui_input.connect(_on_choice_card_input.bind(face))
+		scrim.set_meta(CHOICE_FACE_META, face)
 		_preview_choice_line(face, asking)
 	var lines := VBoxContainer.new()
 	lines.position = Vector2(300, 26)
@@ -7535,8 +7538,8 @@ func _build_choice_overlay(choice: PlayerChoice) -> void:
 	# `@PROMPT_NEWFULLCARD` (UIStrings.txt:1114) is "%s selects:" — the
 	# original announces WHO is choosing before it lists the choices.
 	lines.add_child(OriginalDialog.label("You select:", 16, true))
-	if choice.source != "":
-		var reason := OriginalDialog.label(choice.source, 14)
+	if choice.asker_name() != "":
+		var reason := OriginalDialog.label(choice.asker_name(), 14)
 		reason.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		lines.add_child(reason)
 	var question := OriginalDialog.label(choice_question(choice), 14)
@@ -7638,6 +7641,32 @@ func _preview_choice_line(face: CardPreview, inst: CardInstance) -> void:
 		face.show_card(inst)
 	else:
 		face.show_back()
+
+
+## Where the question's window keeps its large card.
+const CHOICE_FACE_META := &"choice_face"
+
+
+## THE QUESTION'S CARD, FULL SIZE (GitHub issue #33: with the question up
+## no card could be read). A click or a tap on the window's large card, or
+## the read key, opens the reader the showcase opens on a click; closing it
+## is back at the question. False when there is no card, or its face is not
+## this seat's to see.
+func _read_choice_card() -> bool:
+	if _choice_overlay == null or not _choice_overlay.has_meta(CHOICE_FACE_META) \
+			or _fullscreen_card == null or is_paused() or _window_above_selection():
+		return false
+	var face: Variant = _choice_overlay.get_meta(CHOICE_FACE_META)
+	if not is_instance_valid(face) or not (face as CardPreview).visible:
+		return false
+	return _fullscreen_card.open_instance((face as CardPreview)._shown)
+
+
+func _on_choice_card_input(event: InputEvent, face: CardPreview) -> void:
+	if event is InputEventMouseButton and event.pressed \
+			and event.button_index == MOUSE_BUTTON_LEFT and Settings.fullscreen_cards() \
+			and _read_choice_card():
+		face.accept_event()
 
 
 # --- 2026-12-09: a long list takes a search line ---
@@ -8099,8 +8128,13 @@ func _add_private_hide_action(scrim: Control) -> void:
 	hide_hand.pressed.connect(_toggle_hotseat_hand.bind(_hotseat_seat))
 
 
-## The card the question came from, so the overlay can show its face.
+## The card the question came from, so the overlay can show its face: the
+## card whose replacement asks ([member PlayerChoice.asker] — Island
+## Sanctuary in the draw step, GitHub issue #33), else the one
+## [member PlayerChoice.source] names.
 func _choice_source_card(choice: PlayerChoice) -> CardInstance:
+	if choice.asker != null:
+		return choice.asker
 	if choice.source == "":
 		return null
 	if not game.stack.is_empty():
@@ -18463,7 +18497,7 @@ func _on_control(event: InputEvent) -> void:
 	# the reader on the sidebar's card — the reader a click on it opens,
 	# behind the same gate — and the reader closes on the same key.
 	if Controls.pressed(event, "duel_read") and _fullscreen_card != null \
-			and _fullscreen_card.open_card(true):
+			and (_fullscreen_card.open_card(true) or _read_choice_card()):
 		return
 	# The arrows walk a selection window (2026-11-20, [method _walk_selection]).
 	if _walk_selection(event):

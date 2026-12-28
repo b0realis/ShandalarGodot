@@ -66,9 +66,12 @@ static func _dig(game: MtgGame, _source: CardInstance, event: GameEvent) -> void
 		if pick == null or not drawn.has(pick):
 			pick = drawn[0]
 		settled.append(pick)
-		# `@SYLVAN_LIBRARY` entries 1 and 2 — the whole card in one question.
+		# `@SYLVAN_LIBRARY` entries 1 and 2 (`Pay 4 life.` / put it back) —
+		# the whole card in one question, which says what No does.
 		var affordable := game.players[pid].life > 14
-		if game.agents[pid].choose_yes_no(game, pid, "Pay 4 life.", affordable):
+		if game.agents[pid].choose_yes_no(game, pid,
+				"Pay 4 life to keep %s? If you don't, it goes on top of your library."
+				% pick.data.card_name, affordable):
 			game.adjust_life(pid, -4)
 		else:
 			game.put_from_hand_on_top_of_library(pick)

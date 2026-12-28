@@ -386,6 +386,7 @@ func choose_discard(game: MtgGame, pid: int, count: int) -> Array[CardInstance]:
 	choice.count = count
 	choice.candidates = game.players[pid].hand.duplicate()
 	choice.source = game.current_resolution_source()
+	choice.asker = game.asking_card()
 	choice.step = game.current_step()
 	choice.is_cost = game.is_paying_cost()
 	_current_choice = choice
@@ -401,6 +402,7 @@ func choose_yes_no(game: MtgGame, pid: int, prompt: String, hint: bool) -> bool:
 		return commander.choose_yes_no(game, pid, prompt, hint)
 	var choice := PlayerChoice.new(PlayerChoice.Kind.YES_NO, pid, prompt, hint)
 	choice.source = game.current_resolution_source()
+	choice.asker = game.asking_card()
 	choice.step = game.current_step()
 	choice.is_cost = game.is_paying_cost()
 	_current_choice = choice
@@ -487,6 +489,7 @@ func choose_card(game: MtgGame, pid: int, candidates: Array[CardInstance],
 	if (adverse or ordered) and not candidates.is_empty():
 		choice.hint = candidates[0]
 	choice.source = game.current_resolution_source()
+	choice.asker = game.asking_card()
 	choice.step = game.current_step()
 	choice.is_cost = game.is_paying_cost()
 	_current_choice = choice
@@ -512,6 +515,7 @@ func choose_color(game: MtgGame, pid: int, prompt: String, hint: int,
 	if several:
 		choice.count = Mtg.WUBRG.size()
 	choice.source = game.current_resolution_source()
+	choice.asker = game.asking_card()
 	choice.step = game.current_step()
 	choice.is_cost = game.is_paying_cost()
 	_current_choice = choice
@@ -539,6 +543,7 @@ func choose_option(game: MtgGame, pid: int, options: Array[String],
 	choice.adverse = adverse
 	choice.ordered = ordered
 	choice.source = game.current_resolution_source()
+	choice.asker = game.asking_card()
 	choice.step = game.current_step()
 	choice.is_cost = game.is_paying_cost()
 	_current_choice = choice

@@ -10,6 +10,9 @@ extends GameTest
 ## replacement asks OUTSIDE a resolution").
 
 
+const SANCTUARY_ASKS: String = preload("res://cards/sets/2ed/island_sanctuary.gd").QUESTION
+
+
 func before_each() -> void:
 	super()
 	advance_to_step(Mtg.Step.MAIN1)
@@ -51,7 +54,7 @@ func test_island_sanctuary_holds_a_human_in_the_draw_step() -> void:
 	assert_eq(g.awaiting_choice.kind, PlayerChoice.Kind.YES_NO)
 	assert_eq(g.awaiting_choice.pid, 0)
 	assert_eq(g.awaiting_choice.source, MtgGame.DRAW_STEP_SOURCE)
-	assert_eq(g.awaiting_choice.prompt, "Select draw potential.")
+	assert_eq(g.awaiting_choice.prompt, SANCTUARY_ASKS)
 	assert_false(g.awaiting_choice.is_cost, "a turn-based action, not a cost")
 	assert_eq(g.players[0].hand.size(), hand, "nothing drawn while held")
 	assert_refused(g.pass_priority(0), "waiting for a choice")
@@ -181,7 +184,7 @@ func test_two_replacements_hold_the_order_question_first() -> void:
 	assert_ok(g.answer_choice(index))
 	assert_not_null(g.awaiting_choice, "then the Sanctuary's own question")
 	if g.awaiting_choice == null: return
-	assert_eq(g.awaiting_choice.prompt, "Select draw potential.")
+	assert_eq(g.awaiting_choice.prompt, SANCTUARY_ASKS)
 	assert_ok(g.answer_choice(true))
 	assert_null(g.awaiting_choice)
 	assert_eq(g.players[0].hand.size(), hand, "skipped (CR 616.1: the player's order)")

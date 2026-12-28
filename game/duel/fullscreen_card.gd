@@ -50,6 +50,9 @@ var _hint: Label
 var _text_toggle: Button
 var _previous_focus: WeakRef
 var _sharpening := false
+## Open on a card of its own ([method open_instance]): the watched showcase
+## behind it is not its card, and a change there does not close it.
+var _on_its_own := false
 ## campaign 2026-10-12 f-duel (b6-2): set by the duel screen — its pause
 ## key closes the reader and reaches the duel's pause menu (see [method
 ## _input]). Off elsewhere (the Deck Builder keeps its own keys).
@@ -146,6 +149,7 @@ func open_card(by_key: bool = false) -> bool:
 		return false
 	if _may_open.is_valid() and not _may_open.call():
 		return false
+	_on_its_own = false
 	_present(_source._shown, _source._shown_printing_set)
 	return true
 
@@ -158,6 +162,7 @@ func open_card(by_key: bool = false) -> bool:
 func open_instance(inst: CardInstance) -> bool:
 	if is_open() or inst == null:
 		return false
+	_on_its_own = true
 	_present(inst, "")
 	return true
 
@@ -210,7 +215,7 @@ func _source_input(event: InputEvent) -> void:
 
 
 func _source_changed() -> void:
-	if not is_open():
+	if not is_open() or _on_its_own:
 		return
 	if not _readable() or _source._shown != _card._shown \
 			or _source._shown_printing_set != _card._shown_printing_set:

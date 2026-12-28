@@ -511,6 +511,14 @@ Version 0.70.11, Android version code 70011; `docs/releases/0.70.11.md`,
   `DuelScreen._drop_departed_mana_marks`. Tests:
   `tests/**/test_c1127k_lanmark_*.gd`.
 
+## 0.80.4 (2026-12-28) — a question says which card asks
+
+Version 0.80.4, Android version code 80004; `docs/releases/0.80.4.md`. LAN protocol 41 and `SgCompatibility.RULES_REVISION` unchanged; saves v9; no settings revision.
+
+- **Who asks** (GitHub issue #33): `PlayerChoice.asker` (the card whose replacement puts the question; null when `source` names it) and `asker_name()`, stamped by the `DecisionAgent` funnel from `MtgGame.asking_card()` (`_asking_card`, set around a draw's and the draw step's replacements in `_replace_draw` and `_draw_step_skipped`; a one-shot of `replace_next_draw` keeps the `card` that made it). `source` stays what a parked answer is matched by (`DRAW_STEP_SOURCE`). Shown by `DuelScreen._build_choice_overlay`, `_choice_source_card`, the Situation Bar's `Process ...` and `SgDuelActions.choice_view` (the wire's `source`). Tests: `tests/unit/test_issue_33_who_asks.gd`, `tests/ui/test_issue_33_question_card.gd`.
+- **The question's card full-size**: `DuelScreen._read_choice_card` (a click on the window's large card, `CHOICE_FACE_META`, or `duel_read`), `FullscreenCard.open_instance`, whose card no longer closes when the showcase behind it changes (`_on_its_own`).
+- **The words**: `cards/sets/2ed/island_sanctuary.gd` `QUESTION`; Sylvan Library's 4 life names the card and says where it goes otherwise; the computer reads that price by its shape (`AiPlayer._keep_price_in`).
+
 ## 0.80.3 (2026-12-24) — food on or off, the Pack 1 words
 
 Version 0.80.3, Android version code 80003; `docs/releases/0.80.3.md`. LAN protocol 41 and `SgCompatibility.RULES_REVISION` unchanged; saves v9; no settings revision.

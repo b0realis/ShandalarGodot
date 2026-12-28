@@ -24649,6 +24649,30 @@ adventure's panes, duels), and each reproduced first:
   bump: no rule, card, save or LAN code changed, so older and newer 0.80.3
   packages share a table.
 
+## A question says which card asks (2026-12-28), version 0.80.4
+
+GitHub issue #33, on Island Sanctuary: "Select draw potential." over a Yes
+and a No, under the name "Draw step", with no card shown and none in reach.
+
+- **Which card.** Every question a draw's or the draw step's replacement asks
+  (Island Sanctuary, Fasting, Abundance, Chains of Mephistopheles, Zur's
+  Weirding, Breathstealer's Crypt, Forbidden Crypt, Pursuit of Knowledge, Ring
+  of Ma'rûf, Aladdin's Lamp) now names that card and shows it in the question's
+  window, in the draw step and inside a draw spell alike; the Situation Bar and
+  a LAN table say it too. The name a parked answer is matched by is unchanged.
+- **What Yes does.** Island Sanctuary asks "Skip this draw?" and says what it
+  brings: the 1997 line was for clicking a potential draw, not for a Yes and a
+  No. Sylvan Library's "Pay 4 life." names the card and says where it goes
+  otherwise. They were the only two yes/no prompts of the card pool that
+  were not worded as questions.
+- **Reading the card.** A click or a tap on the window's large card, or the
+  read key (R, R3), opens it full-size; closing it is back at the question.
+- `tests/unit/test_issue_33_who_asks.gd`,
+  `tests/ui/test_issue_33_question_card.gd`; Help (The Dueling Table).
+- Version 0.80.4 (Android version code 80004), `docs/releases/0.80.4.md`; not
+  released yet. LAN protocol 41 and the rules revision unchanged; both players
+  need the same version.
+
 ## THE CARD CENSUS (2026-12-15) — `--cards`: which cards the won games had
 
 The Lab said a deck won 54.5% and could not say with which cards. `--cards`

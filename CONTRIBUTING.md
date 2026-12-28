@@ -1,8 +1,8 @@
 # Contributing to Shandalar
 
 The development and contribution guide for ShandalarGodot, a GPL-3.0 remake
-of MicroProse's 1997 *Magic: The Gathering*. Checked against **0.80.3** on
-**26 November 2026**. The version in `project.godot` is authoritative;
+of MicroProse's 1997 *Magic: The Gathering*. Checked against **0.80.4** on
+**28 December 2026**. The version in `project.godot` is authoritative;
 published downloads can lag behind `main`.
 
 Start here for setup, tests and contribution rules. Use the

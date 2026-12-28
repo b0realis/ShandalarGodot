@@ -20,6 +20,8 @@ extends GameTest
 ##  * Defensive Formation: the DEFENDER divides the attacker's damage (E6);
 ##  * Serra's Hymn's divided total read from its counters (E7).
 
+const SANCTUARY_ASKS: String = preload("res://cards/sets/2ed/island_sanctuary.gd").QUESTION
+
 var referee: SgPracticeMatch
 
 
@@ -122,7 +124,7 @@ func test_the_draw_steps_question_is_held_for_the_guest() -> void:
 	assert_eq(g.current_step(), Mtg.Step.DRAW, "held in the draw step itself")
 	assert_eq(asked.source, MtgGame.DRAW_STEP_SOURCE)
 	var hand := g.players[1].hand.size()
-	var choice := _guest_sees("Select draw potential.")
+	var choice := _guest_sees(SANCTUARY_ASKS)
 	assert_eq(choice.options, ["Yes", "No"])
 	_answer(1, "Yes")
 	assert_null(g.awaiting_choice)

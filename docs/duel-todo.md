@@ -5851,7 +5851,7 @@ the step cannot end while one waits: as every player passes, the next is
 drawn and the active player gets priority again (the draws are
 "mandatory"; Island Sanctuary *"must use it during your draw phase"*);
 **declining** is the replacement's own question as the draw is taken
-(Island Sanctuary's `Select draw potential.`), never a button that would
+(Island Sanctuary's "Skip this draw?", 1997's `Select draw potential.`), never a button that would
 skip the card's effect. A person's seat only (`wants_potential_draws`): the
 computer draws at once, so computer duels are unchanged. A hotseat seat
 and a LAN guest see and click theirs (protocol 36, the `draw` op). Not

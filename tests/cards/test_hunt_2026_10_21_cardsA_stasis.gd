@@ -19,13 +19,16 @@ extends GameTest
 ## untap step.
 
 
+const SANCTUARY_ASKS: String = preload("res://cards/sets/2ed/island_sanctuary.gd").QUESTION
+
+
 ## Says yes to Island Sanctuary's first offer only; every other question is
 ## answered with its hint.
 class SanctuaryOnce extends DecisionAgent:
 	var used := false
 
 	func answer_yes_no(_game: MtgGame, _pid: int, prompt: String, hint: bool) -> bool:
-		if prompt == "Select draw potential.":
+		if prompt == SANCTUARY_ASKS:
 			if used:
 				return false
 			used = true

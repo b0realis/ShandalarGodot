@@ -41,6 +41,16 @@ var prompt: String = ""
 ## The card whose resolution asked, "" when the question came from the turn
 ## machine rather than from a resolving spell or ability.
 var source: String = ""
+
+## The card that puts the question, when [member source] is not its name
+## (GitHub issue #33): a replacement asks under the name of whatever is
+## drawing — the draw step's questions all wear `Draw step`
+## ([constant MtgGame.DRAW_STEP_SOURCE]), a draw spell's wear the spell's —
+## and a parked answer is matched by that name, so it stays. This is who to
+## SHOW: Island Sanctuary, Fasting, Chains of Mephistopheles. Null when
+## [member source] says it already ([method MtgGame.asking_card]).
+var asker: CardInstance = null
+
 ## Rule-authorized information seen BEFORE this question, captured by the
 ## preflight. Viewer -1 is public; other values name the sole allowed seat.
 ## Never an unrestricted log or library/hand snapshot.
@@ -190,6 +200,12 @@ const BASIC_LAND_NAMES := ["Plains", "Island", "Swamp", "Mountain", "Forest"]
 ## our pool has: `Fellwar Stone: What kind of mana?`.
 static func mana_color_prompt(source_name: String) -> String:
 	return "%s: What kind of mana?" % source_name
+
+
+## The name of the card that asks, for the player to read: [member asker]'s,
+## else [member source] ("" when nothing asked).
+func asker_name() -> String:
+	return asker.data.card_name if asker != null else source
 
 
 func is_hand_candidate(card: CardInstance) -> bool:

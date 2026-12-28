@@ -29,11 +29,16 @@ extends CardScript
 ## granted flying, or islandwalk by Scarwood Hag, walks straight in.
 ##
 ## The 1997 game called the offer `@ISLAND_SANCTUARY`, `Select draw
-## potential.` (`Program/prompts.txt:495`).
+## potential.` (`Program/prompts.txt:495`): there the player CLICKED the
+## potential draw to give it up. Over our Yes and No the line did not say
+## which of them skips the draw (GitHub issue #33), so it is asked in plain
+## words.
 ##
-## Note the QUESTION is asked from the draw step — a turn-based action, not
-## a resolution — so the pre-flight cannot hold it open for a human seat
-## (docs/ROADMAP.md, "draw replacements ask outside a resolution").
+## The question is asked from the draw step — a turn-based action, not a
+## resolution — and is held for a human seat there (MtgGame._hold_draw_step).
+
+const QUESTION := "Skip this draw? If you do, only creatures with flying or " \
+	+ "islandwalk can attack you until your next turn."
 
 
 func build() -> CardData:
@@ -59,9 +64,7 @@ static func _offer(game: MtgGame, source: CardInstance, pid: int,
 		ctx: Dictionary) -> bool:
 	if pid != source.controller_id or not bool(ctx["in_draw_step"]):
 		return false
-	# `@ISLAND_SANCTUARY`, Program/prompts.txt:495 — the original's own words.
-	if not game.agents[pid].choose_yes_no(game, pid, "Select draw potential.",
-			_worth_it(game, source)):
+	if not game.agents[pid].choose_yes_no(game, pid, QUESTION, _worth_it(game, source)):
 		return false
 	game.continuous.add_floating_static(source, StaticAbility.new(
 			_shield.bind(pid), "Until your next turn, you can't be attacked "

@@ -20,9 +20,8 @@ extends CardScript
 ##
 ## The heuristic ALWAYS takes the fast: skipping is the reason the card is
 ## on the battlefield, and it is self-limiting at five turns and ten life. A
-## human seat is asked — but from a turn-based action, outside any
-## resolution, so the pre-flight cannot hold the question open
-## (docs/ROADMAP.md, "draw replacements ask outside a resolution").
+## human seat is asked, from a turn-based action outside any resolution: the
+## draw step is held on it (MtgGame._hold_draw_step).
 
 
 func build() -> CardData:

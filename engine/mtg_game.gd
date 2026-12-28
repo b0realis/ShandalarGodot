@@ -1238,6 +1238,12 @@ var _planned_amount := -1
 ## scopes a cost's, without making it a cost (see [method is_paying_cost]).
 var _turn_source := ""
 
+## The card whose REPLACEMENT is running right now — of a draw or of the
+## draw step — null outside one: who a question asked meanwhile is shown as
+## coming from ([member PlayerChoice.asker], GitHub issue #33). Set and put
+## back around each call, so it is null again whenever a question is held.
+var _asking_card: CardInstance = null
+
 var _next_instance_id := 1
 ## Packet ids are handed out per GAME and never reused: a [TargetRef] that
 ## names damage names it by this id, so recycling one would silently
@@ -8872,7 +8878,8 @@ var _draw_replacements_running: Array[int] = []
 ## [param desc] is what the entry is called when CR 616.1 puts the choice
 ## between two applicable replacements to the drawing seat.
 func replace_next_draw(pid: int, callback: Callable, desc := "") -> void:
-	_one_shot_draws.append({"player": pid, "callback": callback, "desc": desc})
+	_one_shot_draws.append({"player": pid, "callback": callback, "desc": desc,
+		"card": _resolving_item.card if _resolving_item != null else null})
 
 
 ## Would-be draw number [param pid] is on within the current step, plus the
@@ -8909,24 +8916,32 @@ func _replace_draw(pid: int) -> bool:
 	# CR 616.1 again for each survivor: a candidate that declines its own
 	# "you may" (Island Sanctuary) has still been applied and cannot apply
 	# twice (CR 614.5), so the rule is re-applied to the rest.
+	var outer_asking := _asking_card
 	while not candidates.is_empty():
 		var pick := 0
 		if candidates.size() > 1:
 			var labels: Array[String] = []
 			for c in candidates:
 				labels.append(_draw_replacement_label(c))
+			# The rule's own question, inside another card's draw or not.
+			_asking_card = null
 			pick = maxi(0, agents[pid].choose_option(self, pid, labels,
 				"Which replacement applies to your draw first?", 0, false, true))
+			_asking_card = outer_asking
 		var chosen: Dictionary = candidates[pick]
 		candidates.remove_at(pick)
 		if chosen.has("one_shot"):
 			var entry: Dictionary = chosen["one_shot"]
 			_one_shot_draws.erase(entry)
+			_asking_card = entry["card"]
 			entry["callback"].call(self, pid, ctx)
+			_asking_card = outer_asking
 			return true
 		var inst: CardInstance = chosen["static"]
 		_draw_replacements_running.append(inst.id)
+		_asking_card = inst
 		var replaced: bool = inst.data.draw_replacement.call(self, inst, pid, ctx)
+		_asking_card = outer_asking
 		_draw_replacements_running.erase(inst.id)
 		if replaced:
 			return true
@@ -8954,7 +8969,10 @@ func _draw_step_skipped(pid: int) -> bool:
 	for inst in _battlefield_draw_step_replacements:
 		if inst.cur_abilities_silenced:
 			continue   # as for a draw's own replacement
-		if inst.data.draw_step_replacement.call(self, inst, pid):
+		_asking_card = inst
+		var skipped: bool = inst.data.draw_step_replacement.call(self, inst, pid)
+		_asking_card = null
+		if skipped:
 			return true
 	return false
 
@@ -8972,7 +8990,8 @@ func _draw_step_skipped(pid: int) -> bool:
 # pending action, which [method answer_choice] parks and replays by
 # entering the step again. Every question of that action wears
 # [constant DRAW_STEP_SOURCE], in the probe and in the real run alike, so
-# a parked answer matches the question it was given for.
+# a parked answer matches the question it was given for. The CARD that asks
+# rides beside it ([member PlayerChoice.asker]) for the player to see.
 
 ## The name the draw step's questions wear (their [member PlayerChoice.source]).
 const DRAW_STEP_SOURCE := "Draw step"
@@ -9100,8 +9119,8 @@ func _hold_draw_step(pid: int, potential := "") -> bool:
 # seat's own one-shot replacements, which it activates before it clicks.
 #
 # DECLINING ONE is the replacement's own question, asked as it is taken:
-# Island Sanctuary's `Select draw potential.` (the 1997 prompt for spending
-# a potential draw) — Yes and it is gone, its shield up; No and it is drawn.
+# Island Sanctuary's "Skip this draw?" (1997's `Select draw potential.`, a
+# pick) — Yes and it is gone, its shield up; No and it is drawn.
 # A question is HELD for a person like the draw step's own (Pack 10 E11,
 # [method _hold_draw_step] probing the take instead of the step).
 #
@@ -18309,6 +18328,13 @@ func current_resolution_source() -> String:
 	if _resolving_source != "":
 		return _resolving_source
 	return _cost_source if _cost_source != "" else _turn_source
+
+
+## The card whose replacement is asking right now ([member _asking_card]),
+## null when the question is the resolving object's own. The DecisionAgent
+## funnel stamps it beside [method current_resolution_source].
+func asking_card() -> CardInstance:
+	return _asking_card
 
 
 ## Every target the object being resolved right now chose, FLAT and in slot

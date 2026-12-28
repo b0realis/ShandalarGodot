@@ -16884,18 +16884,17 @@ const OFFER_BEATS: Array[int] = [Mtg.Step.UPKEEP, Mtg.Step.DRAW, Mtg.Step.END]
 
 
 ## THE PRICE OF KEEPING A DRAWN CARD (the polish pass, 2026-10-28): is the
-## question in front of us "Pay N life." asked in OUR draw step by a
-## permanent of ours whose draw-step trigger is resolving — Sylvan
-## Library's `@SYLVAN_LIBRARY` entry, "pay 4 life or put the card on top
-## of your library"? Read off the question's own source and step, never a
-## card name.
+## question in front of us a keep-price ([method _keep_price_in]) asked in
+## OUR draw step by a permanent of ours whose draw-step trigger is
+## resolving — Sylvan Library's `@SYLVAN_LIBRARY` entry, "pay 4 life or put
+## the card on top of your library"? Read off the question's own source and
+## step, never a card name.
 func _keep_price_ask(game: MtgGame, prompt: String) -> bool:
 	var asked := current_choice()
 	if asked == null or asked.source == "" or game.active_player != pid \
 			or game.current_step() != Mtg.Step.DRAW:
 		return false
-	if not (prompt.begins_with("Pay ") and prompt.ends_with(" life.") \
-			and prompt.trim_prefix("Pay ").trim_suffix(" life.").is_valid_int()):
+	if _keep_price_in(prompt) < 0:
 		return false
 	for perm in game.players[pid].battlefield:
 		if perm.face_down or perm.data.card_name != asked.source:
@@ -16904,6 +16903,17 @@ func _keep_price_ask(game: MtgGame, prompt: String) -> bool:
 			if trigger.listens(Mtg.EventType.DRAW_STEP):
 				return true
 	return false
+
+
+## The life a keep-price asks — "Pay 4 life to keep Forest? If you don't, it
+## goes on top of your library." — or -1 for any other question. The card it
+## names changes with each ask (GitHub issue #33), the price does not.
+static func _keep_price_in(prompt: String) -> int:
+	if not prompt.begins_with("Pay ") \
+			or not prompt.ends_with("? If you don't, it goes on top of your library."):
+		return -1
+	var life := prompt.trim_prefix("Pay ").get_slice(" life to keep ", 0)
+	return life.to_int() if life.is_valid_int() else -1
 
 
 ## How many cards a KEEP-PRICE ([method _keep_price_ask]) can still put
@@ -16939,7 +16949,7 @@ func _keep_price_moves(game: MtgGame, prompt: String) -> int:
 				break
 			if earlier.kind != PlayerChoice.Kind.YES_NO:
 				continue   # the pick of the card the price is about
-			if earlier.prompt != prompt:
+			if _keep_price_in(earlier.prompt) != _keep_price_in(prompt):
 				break
 			settled += 1
 	return clampi(KEEP_PRICE_CARDS - settled, 0, drawn_held)
