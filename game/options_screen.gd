@@ -359,6 +359,28 @@ func _add_display_section(content: VBoxContainer) -> void:
 	card_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	content.add_child(card_hint)
 
+	# `[QoL]` CARD VIEW (the owner, 2026-12-28, GitHub issue #32) — how
+	# large the card on show is, everywhere ([CardView]). The next screen
+	# or window opened reads it.
+	var view_row := HBoxContainer.new()
+	view_row.add_theme_constant_override("separation", 12)
+	view_row.add_child(UiChrome.body_label("Card view:"))
+	var view := OptionButton.new()
+	view.name = "CardView"
+	view.add_item("One size", 0)
+	view.add_item("Dynamic", 1)
+	view.tooltip_text = "The large card in a duel, the Deck Builder and " \
+		+ "the adventure's shops, trades and card lists. One size: the big " \
+		+ "card, the same on every screen. Dynamic: it grows where the " \
+		+ "screen has room to spare, most on a squarish one such as a " \
+		+ "tablet or a fold phone."
+	view.selected = 1 if CardView.dynamic() else 0
+	view.item_selected.connect(func(index: int) -> void:
+		Settings.set_value(CardView.SETTING, CardView.CHOICES[index]))
+	UiChrome.shadowed_button(view)
+	view_row.add_child(view)
+	content.add_child(view_row)
+
 	# `[QoL]` POWER SAVER (2026-09-27, the Steam Deck release) — the
 	# engine's `low_processor_usage_mode`, see [GameDisplay]. A view of
 	# the stored key like the switches above; the default it opens on is

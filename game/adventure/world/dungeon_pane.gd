@@ -1141,7 +1141,8 @@ func _place_box() -> void:
 ## [QoL, issue #10] The box's card as tall as the page leaves room for:
 ## the page less the box's other parts (its words, its answers, its glass)
 ## and the 8 points [method _place_box] keeps clear above and below — at
-## most [constant BOX_CARD_MOST] of the Showcase's size, never wider than
+## most [constant BOX_CARD_MOST] of the Showcase's size ([CardView]: more
+## where the player chose Dynamic), never wider than
 ## the box's words, never under [constant BOX_CARD_LEAST] points wide.
 func _fit_box_card() -> void:
 	if not is_instance_valid(_box_card) or not is_instance_valid(_box_spot):
@@ -1149,7 +1150,8 @@ func _fit_box_card() -> void:
 	var others := _box.get_combined_minimum_size().y - _box_spot.custom_minimum_size.y
 	var room := view.size.y - 16.0 - others
 	var wide: float = _box.get_meta("card_room", CardPreview.SIZE.x)
-	var fit := minf(minf(room / CardPreview.SIZE.y, wide / CardPreview.SIZE.x), BOX_CARD_MOST)
+	var fit := minf(minf(room / CardPreview.SIZE.y, wide / CardPreview.SIZE.x),
+		CardView.most(BOX_CARD_MOST))
 	_set_box_card(maxf(fit, BOX_CARD_LEAST / CardPreview.SIZE.x))
 
 

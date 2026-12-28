@@ -99,6 +99,9 @@ signal card_shifted(card_name: String)
 signal card_dropped(card_name: String, source: String)
 ## The pointer moved onto a card — the Showcase follows it.
 signal card_hovered(data: CardData)
+## [QoL] A click that only looks at the card ([member only_looks]), told
+## apart from the hover it also is.
+signal card_looked(card_name: String)
 ## [QoL] The page moved. The screen letters which slice of the list is on
 ## screen, which it can only do if it hears about the move.
 signal scrolled
@@ -321,6 +324,10 @@ var more_arrows := false:
 ## deck (1+), so "how many of these have I got?" is answered where the
 ## question is asked instead of by scanning the deck area.
 var badge_min := 2
+## [QoL] Whether this click or tap only SHOWS the card, a drag being what
+## moves it: a Callable taking the event (GitHub issue #32: a finger adds
+## and removes cards by accident). Unset, a click moves the card, as ever.
+var only_looks := Callable()
 ## [QoL] Where a cell's badge number comes from, when it is not the entry's
 ## own count: `func(card_name) -> int`. The Inventory sets this to the
 ## deck's count. It is called PER VISIBLE CELL, never per pool card, so
@@ -352,8 +359,8 @@ var consolidated := true:
 ## [QoL] RARITY MARKS — the owner's ask, 2026-09-06: *"on press each mini
 ## card (center bottom) would have C symbol (common), U (uncommon,
 ## silver), R (rare, gold) and L (legendary, purple)"*. A letter on a
-## plate at the card's bottom centre, the one corner nothing else uses:
-## the count disc is bottom-LEFT, the P/T bottom-RIGHT. Off by default and
+## plate at the card's bottom centre, clear of the P/T at the bottom right
+## (over the cost's place while [member show_cost] is on). Off by default and
 ## a setting rather than a session flag, because a player who wants the
 ## marks wants them every time.
 ##
@@ -374,9 +381,10 @@ var show_rarity := false:
 ## of a button named 'cost'"*. The 1997 mini card is art, name bar and
 ## P/T — the cost lives on the big card at the left, one card at a time.
 ## With the switch down every card on every surface wears its cost on a
-## plate at dead centre, the 1997 mana symbols at the size the Load
-## dialog's pips use, so a curve can be read off a whole page at once. A
-## land wears nothing. Off by default and a setting, like the rarity
+## plate, the 1997 mana symbols at the size the Load dialog's pips use, so
+## a curve can be read off a whole page at once. AT THE BOTTOM LEFT since
+## 0.80.4 (issue #32: the centre hid the art), the copies' number at the
+## top right. A land wears nothing. Off by default and a setting, like the rarity
 ## marks and for the same reason.
 var show_cost := false:
 	set(value):
@@ -384,6 +392,7 @@ var show_cost := false:
 			show_cost = value
 			for cell in _cells:
 				_dress_cost(cell)
+				_dress_rarity(cell)   # it makes room for the cost
 
 ## The four marks, keyed by the word [method rarity_key] answers: the
 ## letter, the plate, and the ink on it. Common is the printed symbol's
@@ -404,6 +413,8 @@ const RARITY_PLATE := Vector2(18, 18)
 ## The cost plate's symbol size and the room around the row of them.
 const COST_ICON := 16
 const COST_PAD := Vector2(8, 6)
+## How far in from the card's edges the plates stand.
+const PLATE_IN := 3.0
 ## [QoL] THE CURSOR'S RING is the duel table's own "you may act on this"
 ## ink — [constant MiniCard.HIGHLIGHT_COLORS] at `OPTIONAL` — so the one
 ## colour means the one thing on both screens: this is the card the next
@@ -1881,6 +1892,19 @@ class Cell extends Control:
 		elif is_instance_valid(proxy):
 			proxy.hovered = on
 
+	## A CARD DROPPED ON A CARD IS DROPPED ON ITS PILE (0.80.4, issue #32).
+	## This widget stops the mouse, and the engine asks nothing under a
+	## widget that does: a drop was taken on bare felt alone, and over a
+	## full page of the deck there is none.
+	var area: CardArea = null
+
+	func _can_drop_data(at: Vector2, dropped: Variant) -> bool:
+		return area != null and area._can_drop_data(at, dropped)
+
+	func _drop_data(at: Vector2, dropped: Variant) -> void:
+		if area != null:
+			area._drop_data(at, dropped)
+
 	## The strip of card the pointer carries while a card is in flight —
 	## the card's own title bar with its name on it.
 	const GHOST := Vector2(120, 20)
@@ -1934,6 +1958,7 @@ func _make_cell(first: CardData) -> Cell:
 	holder.custom_minimum_size = _cell
 	holder.size = _cell
 	holder.mouse_filter = Control.MOUSE_FILTER_STOP
+	holder.area = self
 	holder.set_meta(PAD_TARGET, true)
 	_dress_face(holder, first)
 	var badge := _badge()
@@ -2067,6 +2092,8 @@ func _dress_mark(cell: Cell) -> void:
 		cell.mark.position = Vector2(MiniCard.SIZE.x - cell.mark.size.x + 5.0, -5.0)
 		cell.add_child(cell.mark)
 	if cell.mark != null: cell.mark.visible = on
+	# The number stands under the mark where a card wears both.
+	cell.badge.position.y = maxf(PLATE_IN, cell.mark.position.y + cell.mark.size.y + 2.0) if on else PLATE_IN
 
 
 func _bind_badge(cell: Cell, count: int) -> void:
@@ -2147,9 +2174,9 @@ static func rarity_key(data: CardData) -> String:
 	return tier if RARITY_MARKS.has(tier) else ""
 
 
-## The mark's plate, at the card's BOTTOM CENTRE: the same dark plate as
-## the count disc and the pile marker, coloured per rarity by
-## [method _dress_rarity]. Above the name label's `z_index = 2` for the
+## The mark's plate, at the card's BOTTOM CENTRE (over the cost's place
+## while costs are shown, [method _dress_rarity]): the same dark plate as
+## the count disc and the pile marker, coloured per rarity there. Above the name label's `z_index = 2` for the
 ## reason [method _tag] gives.
 func _rarity_plate() -> Control:
 	var plate := Panel.new()
@@ -2182,6 +2209,11 @@ func _dress_rarity(cell: Cell) -> void:
 	cell.rarity.visible = key != ""
 	if key == "":
 		return
+	# With the costs shown it stands over the cost's place, at the left
+	# edge; alone, at the card's bottom centre.
+	cell.rarity.position = Vector2(PLATE_IN, _plate_foot() - COST_ICON - COST_PAD.y - 2.0 - RARITY_PLATE.y) \
+		if show_cost else Vector2((MiniCard.SIZE.x - RARITY_PLATE.x) * 0.5,
+			MiniCard.SIZE.y - RARITY_PLATE.y - PLATE_IN)
 	var mark: Array = RARITY_MARKS[key]
 	cell.rarity_label.text = String(mark[0])
 	cell.rarity_label.add_theme_color_override("font_color", mark[2])
@@ -2191,7 +2223,8 @@ func _dress_rarity(cell: Cell) -> void:
 		stone.border_color = Color(mark[2], 0.6)
 
 
-## The cost's plate, at the card's CENTRE: the same dark stone as the
+## The cost's plate, at the card's BOTTOM LEFT, off the art (it stood on
+## the art's middle until 0.80.4, issue #32): the same dark stone as the
 ## other three plates, sized to its row of symbols by [method _dress_cost].
 ## Above the name label for the reason [method _tag] gives.
 func _cost_plate() -> Control:
@@ -2208,7 +2241,7 @@ func _cost_plate() -> Control:
 	return plate
 
 
-## The cost the card's centre plate shows, or `""` for nothing: a land, a
+## The cost the card's plate shows, or `""` for nothing: a land, a
 ## proxy, or the switch up. `{0}` is a cost (Ornithopter wears its zero).
 func cost_key(data: CardData) -> String:
 	if not show_cost or data == null or data.cost == null:
@@ -2229,7 +2262,13 @@ func _dress_cost(cell: Cell) -> void:
 	var symbols := row.get_child_count()
 	var inner := Vector2(symbols * (COST_ICON + 1) - 1, COST_ICON)
 	cell.cost.size = inner + COST_PAD
-	cell.cost.position = ((MiniCard.SIZE - cell.cost.size) * 0.5).floor()
+	# A cost too long for the room left of the power and toughness is
+	# lettered smaller rather than over them (Nicol Bolas).
+	var room := MiniCard.SIZE.x - 2.0 * PLATE_IN - _strength_width(cell)
+	var fit := minf(1.0, room / cell.cost.size.x)
+	cell.cost.scale = Vector2(fit, fit)
+	cell.cost.position = Vector2(PLATE_IN,
+		(_plate_foot() - cell.cost.size.y * fit)).floor()
 	row.position = (COST_PAD * 0.5).floor()
 	row.size = inner
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2237,9 +2276,29 @@ func _dress_cost(cell: Cell) -> void:
 	cell.cost.visible = true
 
 
+## The bottom of the cost plate: the card's foot, or the top of the pile
+## marker where a surface letters one there ([member corner_tag]).
+func _plate_foot() -> float:
+	return MiniCard.SIZE.y - (PLATE_IN if corner_tag == "" else 21.0)
+
+
+## The room [MiniCard]'s power and toughness take at the card's bottom
+## right, with a gap; none for a card that has none.
+static func _strength_width(cell: Cell) -> float:
+	var pair: Label = cell.face._pt_label if cell.face != null else null
+	if pair == null or pair.text == "":
+		return 0.0
+	return ceilf(pair.get_theme_font("font").get_string_size(pair.text,
+		HORIZONTAL_ALIGNMENT_LEFT, -1, MiniCard.PT_FONT_SIZE).x) + 4.0
+
+
 ## s30's count overlay (`drawCountOverlay`, edit_deck.go:1075): a dark
 ## disc with the number on it — the manual's *"tiny number on the single
 ## representative card"*.
+##
+## TOP RIGHT since 0.80.4 (GitHub issue #32, the owner's pick of 2026-12-28
+## from a player's idea): the bottom left is the mana cost's, which lay over
+## the art before. The story of the two bottom corners is below.
 ##
 ## BOTTOM LEFT, NOT BOTTOM RIGHT, and that is a deliberate `[QoL]`
 ## departure from s30. The bottom-right corner of a mini card is where
@@ -2247,9 +2306,8 @@ func _dress_cost(cell: Cell) -> void:
 ## landed on each other and neither could be read — reported from a real
 ## deck build, 2026-09-05: *"the multiples number collides with creature
 ## power/defense"*. s30 can put it right because its editor cards carry no
-## P/T there; ours do, so the badge takes the free corner instead. Nothing
-## else occupies bottom-left: the mana stripes run down the LEFT EDGE
-## above it and the badge clears them at this size.
+## P/T there; ours do, so the badge took the free corner, bottom left,
+## until the cost plate moved there.
 func _badge() -> Control:
 	var badge := Panel.new()
 	var disc := StyleBoxFlat.new()
@@ -2259,7 +2317,8 @@ func _badge() -> Control:
 	disc.set_corner_radius_all(11)
 	badge.add_theme_stylebox_override("panel", disc)
 	badge.size = Vector2(22, 22)
-	badge.position = Vector2(3.0, _cell.y - 25.0)
+	badge.position = Vector2(_cell.x - 22.0 - PLATE_IN, PLATE_IN)
+	badge.z_index = 3   # over the card's own name, as the other plates
 	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	badge.visible = false
 	var number := Label.new()
@@ -2302,6 +2361,10 @@ func _on_cell_input(event: InputEvent, cell: Cell) -> void:
 		# in or out of this one — see [signal card_shifted].
 		if event.shift_pressed:
 			card_shifted.emit(cell.card_name)
+		elif only_looks.is_valid() and bool(only_looks.call(event)):
+			if cell.data != null:
+				card_hovered.emit(cell.data)
+				card_looked.emit(cell.card_name)
 		else:
 			card_activated.emit(cell.card_name)
 		accept_event()

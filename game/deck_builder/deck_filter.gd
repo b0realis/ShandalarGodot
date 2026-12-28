@@ -630,6 +630,94 @@ func window_restore(kept: Dictionary) -> void:
 	revision += 1
 
 
+# ------------------------------------------------- [QoL] remembered --
+
+## THE FILTER AS THE PLAYER LEFT IT (GitHub issue #32: leaving the Deck
+## Builder and coming back meant setting every filter again; the owner,
+## 2026-12-28). What each switch is when nothing narrows the list: only
+## what differs is written, so an untouched filter writes nothing and a
+## switch a later version adds opens as it should.
+##
+## NOT here: the typed name (a search, not a filter), the sets (the Extras
+## window has a memory of its own, [constant DeckBuilderScreen.EXTRAS_SETTING])
+## and the ban list, which is the hero's.
+const OPENING := {
+	"gold": true, "gold_mode": Gold.ALL,
+	"cost_mode": Cost.OFF, "cost_value": 0,
+	"power_mode": Rank.OFF, "power_value": 0,
+	"toughness_mode": Rank.OFF, "toughness_value": 0,
+	"land_mode": Land.LAND_ONLY,
+	"artifact_creatures": true, "artifact_noncreatures": true,
+	"search_rules": false,
+	"creature_summon": true, "creature_artifact": true, "creature_list_on": false,
+	"ability_on": false, "ability_native": true, "ability_gives": true,
+	"rarity_on": false, "artist_on": false,
+}
+## The largest word each mode has; a number is 0 to 99.
+const MODE_MOST := {
+	"gold_mode": Gold.MATCH_ANY, "cost_mode": Cost.HAS_X, "power_mode": Rank.EQ,
+	"toughness_mode": Rank.EQ, "land_mode": Land.MANA_ONLY,
+}
+## The lists of ticks, each written as the ones switched off.
+const TICKED: Array[String] = ["colors", "types", "creature_types", "enchantments",
+	"abilities", "rarities", "artists"]
+
+
+## What differs from the opening state; empty when nothing does.
+func remembered() -> Dictionary:
+	var out := {}
+	for key: String in OPENING:
+		if get(key) != OPENING[key]:
+			out[key] = get(key)
+	# A number whose comparison is off narrows nothing.
+	for kind: String in ["cost", "power", "toughness"]:
+		if not out.has(kind + "_mode"):
+			out.erase(kind + "_value")
+	for key in TICKED:
+		var list: Dictionary = get(key)
+		var off: Array = list.keys().filter(func(k: Variant) -> bool: return not list[k])
+		if not off.is_empty():
+			off.sort()
+			out[key] = off
+	return out
+
+
+## [method remembered] put back. A file edited by hand is read switch by
+## switch ([method Settings.coerce]); a word no switch has is left out.
+func take_remembered(saved: Variant) -> void:
+	if not (saved is Dictionary):
+		return
+	for key: String in OPENING:
+		if not saved.has(key):
+			continue
+		var value: Variant = Settings.coerce(saved[key], OPENING[key])
+		if value is int:
+			value = clampi(value, 0, int(MODE_MOST.get(key, 99)))
+		set(key, value)
+	for key in TICKED:
+		var off: Variant = saved.get(key)
+		if not (off is Array):
+			continue
+		var list: Dictionary = get(key)
+		var worded := key == "creature_types" or key == "artists"
+		for k: Variant in off:
+			if worded and k is String:
+				list[k] = false
+			elif not worded and k is int and (list.has(k) or _ticks(key, k)):
+				list[k] = false
+	revision += 1
+
+
+## Is [param k] a tick of the list [param key]? (Colors and types name all
+## of theirs from the start.)
+static func _ticks(key: String, k: int) -> bool:
+	match key:
+		"enchantments": return AURA_LABELS.has(k)
+		"rarities": return RARITY_LABELS.has(k)
+		"abilities": return k >= 0
+	return false
+
+
 func toggle_color(color: int) -> void:
 	colors[color] = not color_on(color)
 	revision += 1

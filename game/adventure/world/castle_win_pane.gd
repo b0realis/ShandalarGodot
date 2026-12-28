@@ -317,7 +317,8 @@ func escape() -> void:
 ## and the list beside it — sized to the window.
 func _make_picks() -> HBoxContainer:
 	var room := get_viewport_rect().size if is_inside_tree() else Vector2(1280, 800)
-	var large := clampf((room.y - 330.0 - 40.0 * (k - 1.0)) / CardPreview.SIZE.y, LARGE_LEAST, LARGE_MOST)
+	var large := clampf((room.y - 330.0 - 40.0 * (k - 1.0)) / CardPreview.SIZE.y,
+		LARGE_LEAST, CardView.most(LARGE_MOST))
 	var across := HBoxContainer.new()
 	across.name = "Picks"
 	across.add_theme_constant_override("separation", 14)

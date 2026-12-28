@@ -24700,7 +24700,41 @@ The first group of five, picked by the owner the same day; no version bump
 - `tests/ui/test_issue_32_phone_world.gd`, `tests/ui/test_issue_32_deck_bar.gd`;
   Help (The world, its places, the Deck Builder). Checked with synthetic
   touches at 1280 × 800 and 1280 × 1160, not yet on a phone.
-- Still open of the twelve: 1, 2, 7, 8, 9, 10 and 12.
+- Still open of the twelve after this group: 1, 2, 7, 8, 9, 10 and 12.
+
+## The Deck Builder under a finger, and Card view (2026-12-28), in 0.80.4
+
+GitHub issue #32's second group, the owner's picks of the same day from
+mock-ups. No version bump.
+
+- **The plates (1).** The mana cost stands at a card's bottom left, off the
+  art; the number of copies at the top right. A cost too long for the room
+  beside the power and toughness is lettered smaller; the rarity mark stands
+  over the cost, and the sideboard's `SB` under it.
+- **A tap looks, a drag moves (2).** For a finger by default, for a mouse
+  only when asked: `Drag to move cards` in the Deck menu is the player's word
+  for every pointer. A finger held on a card of the deck then opens its menu
+  instead of taking the whole stack out. Found on the way: a card dropped on
+  another card was refused, with a mouse too, so over a full page there was
+  nowhere to drop one; it lands in that pile now.
+- **The deck's order (9).** `Sort deck` opens five orders: type and then cost
+  (what the deck opens on), casting cost, color (1997's), name, as added.
+  Lands first except by name. The saved file keeps 1997's order.
+- **Remembered (1).** The filters, the Inventory's sort and the deck's; the
+  adventure's builder has filters of its own, a draft, the Collection and the
+  treasure swap open with every card on show. A builder that opens with
+  filters on says so. The typed name is not kept.
+- **Card view (7, 10).** The owner kept the big card as the default ("The big
+  card should be the default. But in settings lets have … one size (as now
+  big card)/dynamic"): Options › Card view, One size or Dynamic. Dynamic grows
+  the large card into the room a screen has, to 1.35 of its size: the duel's
+  column (at most 30% of the width), the Deck Builder's (its command bar runs
+  under the card where that lets it grow), the adventure's shop, trader, card
+  lists, quest card, castle prize and treasure box, and the upright table.
+- `tests/ui/test_issue_32_deck_builder.gd`, `tests/ui/test_issue_32_card_view.gd`;
+  Help (The Deck Builder). Checked with synthetic taps and drags at
+  1280 × 800 and 1280 × 1160, not yet on a phone.
+- Still open of the twelve: 8 and 12.
 
 ## THE CARD CENSUS (2026-12-15) — `--cards`: which cards the won games had
 

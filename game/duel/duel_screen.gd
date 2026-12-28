@@ -829,6 +829,8 @@ func _ready() -> void:
 	if config == null:
 		config = DuelConfig.hotseat_default()
 	_build_ui()
+	_fit_card_view()
+	resized.connect(_fit_card_view)
 	_new_game()
 	# After the deal, when the seats are known ([method _debug_win_seat]).
 	_build_debug_win_line()
@@ -3060,7 +3062,7 @@ func _bar_drawn_height() -> float:
 func _seat_situation_bar(at := Vector2.INF) -> void:
 	if upright_on():
 		return   # upright, the bar has its own seat ([UprightTable])
-	var left := BAR_SEAT.x
+	var left := bar_seat().x
 	var top := BAR_SEAT.y
 	if at != Vector2.INF:
 		var local := at - global_position
@@ -13764,6 +13766,14 @@ const PROMPT_MIN_WIDTH := 340.0
 ## anchor, the screen's middle row). It leaves it only to stand over a pile
 ## opened for a target ([method _layer_graveyard], issue #20).
 const BAR_SEAT := Vector2(372, -18)
+
+
+## [constant BAR_SEAT] beside the column as wide as it is now (Card view:
+## Dynamic, [method _fit_card_view]).
+func bar_seat() -> Vector2:
+	var wider := (_card_preview.scale.x - 1.0) * CardPreview.SIZE.x \
+		if _card_preview != null and not upright_on() else 0.0
+	return BAR_SEAT + Vector2(wider, 0)
 ## The bar over every window of the duel; under an open pile only while
 ## that pile is being looked at ([constant GraveyardView.Z], issue #20).
 const BAR_Z := 90
@@ -17710,7 +17720,7 @@ func _fan_keeps_clear() -> Rect2:
 	if _situation_bar == null or upright_on() or size.y <= 0.0:
 		return Rect2()
 	var to_canvas := get_global_transform_with_canvas()
-	var at := to_canvas * Vector2(BAR_SEAT.x, size.y * _situation_bar.anchor_top + BAR_SEAT.y)
+	var at := to_canvas * Vector2(bar_seat().x, size.y * _situation_bar.anchor_top + BAR_SEAT.y)
 	var s := _situation_bar.scale
 	var wide := maxf(_situation_bar.size.x, _situation_bar.get_combined_minimum_size().x) * s.x
 	var foot := at.y + _bar_line_height() * s.y + 2.0
@@ -17764,6 +17774,40 @@ func _band_beside_hand(pid: int, right: float) -> float:
 			return right - (box.position.x - HAND_HOME_GAP)
 	return 0.0
 # --- end the hand window's home (2026-12-15) ---
+
+
+## `[QoL]` THE LARGE CARD AND ITS COLUMN ([CardView], issue #32). At one
+## size the column is 300 wide and the card fills it at 1:1, as the
+## reference has it. Dynamic, the card takes the height the column has to
+## spare above your block — the strip of buttons under it keeps its own —
+## and the column widens with it, at most [constant CardView.DUEL_SHARE] of
+## the screen, the table beside it narrower by as much.
+func _fit_card_view() -> void:
+	if _preview_dock == null or upright_on() or not CardView.dynamic():
+		return
+	var column := _preview_dock.get_parent() as Control
+	if column == null:
+		return
+	var others := column.get_combined_minimum_size().y - _preview_dock.custom_minimum_size.y
+	_size_card_view(CardView.grown(1.0, Vector2(size.x * CardView.DUEL_SHARE,
+		size.y - others - ArrangeButton.FACE.y - 8.0)))
+
+
+func _size_card_view(factor: float) -> void:
+	if _preview_dock == null or _card_preview == null \
+			or is_equal_approx(_card_preview.scale.x, factor):
+		return
+	_card_preview.scale = Vector2(factor, factor)
+	_preview_dock.custom_minimum_size = CardPreview.SIZE * factor
+	var column := _preview_dock.get_parent() as Control
+	if column != null:
+		column.custom_minimum_size.x = CardPreview.SIZE.x * factor
+	if _chain_box != null:
+		_chain_box.offset_left = CardPreview.SIZE.x * factor + 62
+		_chain_box.offset_right = _chain_box.offset_left + MiniCard.SIZE.x
+	if _situation_bar != null:
+		_layer_graveyard()   # the bar to its seat, or over an open pile
+	_fan_stands_again()
 
 
 ## One player's sidebar block, per the reference: the huge life numeral
@@ -18914,9 +18958,11 @@ func _set_upright(on: bool) -> void:
 			add_child(_upright)
 			var root := _upright.landscape_root()
 			move_child(_upright, root.get_index() + 1 if root != null else 1)
+		_size_card_view(1.0)   # the upright table sizes the card itself
 		_upright.engage()
 	elif _upright != null:
 		_upright.disengage()
+		_fit_card_view()
 
 
 ## Is the table laid out upright now?

@@ -803,7 +803,7 @@ func _dress_phase_now() -> void:
 ## The far half: the top of the screen (over the opponent's strip and
 ## territory) when [param top], else the bottom (over your territory, hand
 ## and bar). The card is drawn as large as that half lets it, never larger
-## than its own size.
+## than its own size (Dynamic: [constant CardView.MOST] of it).
 func _raise_showcase(top: bool) -> void:
 	var dock := screen._preview_dock
 	if dock == null:
@@ -813,7 +813,8 @@ func _raise_showcase(top: bool) -> void:
 	if seats.has("seam"):
 		seam = (seats["seam"] as Rect2).position.y - global_position.y
 	var region := Rect2(0, 2, c.x, seam - 4.0) if top else Rect2(0, seam + 2.0, c.x, c.y - seam - 4.0)
-	var k := minf(1.0, minf(region.size.y / CardPreview.SIZE.y, (c.x - 8.0) / CardPreview.SIZE.x))
+	var k := minf(CardView.most(1.0),
+		minf(region.size.y / CardPreview.SIZE.y, (c.x - 8.0) / CardPreview.SIZE.x))
 	dock.scale = Vector2(k, k)
 	dock.position = Vector2(roundf((c.x - CardPreview.SIZE.x * k) * 0.5),
 		roundf(region.position.y + (region.size.y - CardPreview.SIZE.y * k) * 0.5))

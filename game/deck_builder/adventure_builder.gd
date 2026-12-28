@@ -84,7 +84,7 @@ signal exit_requested
 
 const ALLOWED: Array[String] = ["Consolidate duplicate cards", "Clear deck", "Restore deck",
 	"Sort deck", "Stats", "Music", "Sound Effects", "Extra Cards", "Move by color into deck",
-	"Move by color out of deck", "Filters", "Undo", "Redo", "Big cards", "Copy deck to", "Deck notes",
+	"Move by color out of deck", "Filters", "Undo", "Redo", "Big cards", DRAG_COMMAND, "Copy deck to", "Deck notes",
 	"Save deck", "Exit deck builder"]
 ## What the builder offers when it only looks: the views, nothing that
 ## changes a deck.
@@ -673,6 +673,15 @@ func _restore_extras() -> void:
 
 func _remember_extras() -> void:
 	pass
+
+
+## [QoL] The hero's builder keeps filters of its own (issue #32): what the
+## free builder last looked for is not asked of the hero's cards.
+const HERO_FILTER_SETTING := "adventure_deck_filter"
+
+
+func _filter_memory() -> String:
+	return HERO_FILTER_SETTING
 
 
 ## The Extras rows of the sets the hero's cards were first printed in (the

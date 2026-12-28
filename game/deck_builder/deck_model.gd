@@ -1111,6 +1111,49 @@ static func _sort_rank(card_name: String) -> int:
 	return DeckFilter.color_rank(d)
 
 
+## [QoL] THE ORDERS THE DECK CAN BE SHOWN IN (GitHub issue #32; the owner,
+## 2026-12-28): by type and then cost, the one it opens on; by cost; by
+## color, which is `S&ort deck`'s own ([method names]); by name; or as the
+## cards were added. A DISPLAY's order: the saved file keeps [method names].
+const ORDER_TYPE := "type"
+const ORDER_COST := "cost"
+const ORDER_COLOR := "color"
+const ORDER_NAME := "name"
+const ORDER_ADDED := "added"
+const ORDERS: Array[String] = [ORDER_TYPE, ORDER_COST, ORDER_COLOR, ORDER_NAME, ORDER_ADDED]
+
+
+## [param pile]'s names in [param order]. *"Lands are always at the
+## beginning"* (manual ch.10) in every order but the name's; a proxy, which
+## has neither type nor cost, is always last. Ranked once a card, as [method
+## _sorted_names] is.
+static func names_in(pile: Dictionary, order: String) -> Array[String]:
+	if order == ORDER_COLOR:
+		return _sorted_names(pile)
+	var out: Array[String] = []
+	if order == ORDER_ADDED or not ORDERS.has(order):
+		out.assign(pile.keys())
+		return out
+	var keyed: Array = []
+	for card_name: String in pile:
+		var rank := 0
+		var d := _card(card_name)
+		if d == null:
+			rank = 1 << 30
+		elif order != ORDER_NAME and not d.is_land():
+			var cost := mini(d.cost.mana_value(), 99)
+			var kind := DeckFilter.type_rank(d)
+			rank = 1 + DeckFilter.color_rank(d)
+			rank += cost * (16 if order == ORDER_TYPE else 256)
+			rank += kind * (4096 if order == ORDER_TYPE else 16)
+		keyed.append([rank, card_name])
+	keyed.sort_custom(func(a: Array, b: Array) -> bool:
+		return a[0] < b[0] if a[0] != b[0] else a[1] < b[1])
+	for row: Array in keyed:
+		out.append(row[1])
+	return out
+
+
 ## The deck as this project's `.deck` text — the format `DeckList.parse`
 ## reads, so the file the builder writes is one the battle-setup screen
 ## loads (tests/ui/test_deck_model.gd pins the round trip).

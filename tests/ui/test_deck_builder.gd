@@ -355,11 +355,15 @@ func test_consolidate_duplicate_cards_toggles_the_display() -> void:
 
 
 func test_sort_deck_puts_lands_first() -> void:
+	screen.set_deck_order(DeckModel.ORDER_ADDED)
 	screen._add_one("Lightning Bolt")
 	screen._add_one("Mountain")
-	screen._run_command("Sort deck")
-	assert_eq(screen.deck.names()[0], "Mountain",
-		"Lands are always at the beginning")
+	assert_eq(screen._deck_area.cell_nodes()[0].card_name, "Lightning Bolt", "as added")
+	for order in [DeckModel.ORDER_TYPE, DeckModel.ORDER_COST, DeckModel.ORDER_COLOR]:
+		screen.set_deck_order(order)
+		assert_eq(screen._deck_area.cell_nodes()[0].card_name, "Mountain",
+			"Lands are always at the beginning (%s)" % order)
+	Settings.clear_value(DeckBuilderScreen.DECK_ORDER_SETTING)
 
 
 func test_stats_opens_the_1997_window() -> void:
@@ -1641,16 +1645,17 @@ func test_a_new_deck_has_nothing_to_restore() -> void:
 	assert_eq(screen._clear_button.text, "Clear deck")
 
 
-## `Undo` is about the CARDS. It also reset `_sorted`, so undoing one card
+## `Undo` is about the CARDS. It once reset the order, so undoing one card
 ## threw the deck area back into insertion order and `Sort deck` had to be
 ## pressed again.
 func test_undo_does_not_undo_the_sort() -> void:
 	for card_name in ["Lightning Bolt", "Mountain", "Giant Growth"]:
 		screen._add_one(card_name)
-	screen._sort_deck()
+	screen.set_deck_order(DeckModel.ORDER_COLOR)
 	screen._add_one("Island")
 	screen._undo_last()
-	assert_true(screen._sorted, "the deck is still sorted")
+	assert_eq(screen.deck_order, DeckModel.ORDER_COLOR, "the deck is still sorted")
+	Settings.clear_value(DeckBuilderScreen.DECK_ORDER_SETTING)
 	assert_eq(screen._deck_area.cell_nodes()[0].card_name,
 		screen.deck.names()[0], "and the area still shows that order")
 
@@ -3315,7 +3320,7 @@ func test_the_cost_switch_sits_beside_rarity() -> void:
 		"inside the bar, not spilling out of it")
 
 
-func test_the_cost_switch_plates_every_card_in_the_middle() -> void:
+func test_the_cost_switch_plates_every_card_at_the_bottom_left() -> void:
 	var kept := _remember_cost_setting()
 	screen._add_one("Grizzly Bears")
 	screen._add_one("Serra Angel")
@@ -3339,9 +3344,9 @@ func test_the_cost_switch_plates_every_card_in_the_middle() -> void:
 		var c: CardArea.Cell = seen[card_name]
 		assert_true(c.cost.visible, "%s wears its cost" % card_name)
 		assert_gt(c.cost.get_child_count(), 0, "a row of the 1997 symbols")
-		var centre := c.cost.position + c.cost.size * 0.5
-		assert_almost_eq(centre.x, MiniCard.SIZE.x * 0.5, 1.0, "%s: centred across" % card_name)
-		assert_almost_eq(centre.y, MiniCard.SIZE.y * 0.5, 1.0, "%s: and down" % card_name)
+		var plate := c.cost.get_rect()
+		assert_almost_eq(plate.position.x, CardArea.PLATE_IN, 1.0, "%s: at the left edge" % card_name)
+		assert_almost_eq(plate.end.y, MiniCard.SIZE.y - CardArea.PLATE_IN, 1.0, "%s: at the foot" % card_name)
 	assert_true(seen["Ornithopter"].cost.visible, "{0} is a cost")
 	if seen.has("Plains"):
 		assert_false(seen["Plains"].cost.visible, "a land has no cost to show")
@@ -3381,7 +3386,7 @@ func test_the_cost_plate_and_the_rarity_mark_share_a_card() -> void:
 		assert_true(c.cost.visible)
 		assert_true(c.rarity.visible)
 		assert_false(c.cost.get_rect().intersects(c.rarity.get_rect()),
-			"the centre plate and the bottom mark do not overlap")
+			"the cost and the rarity mark do not overlap")
 	_restore_cost_setting(kept_cost)
 	_restore_rarity_setting(kept_rarity)
 

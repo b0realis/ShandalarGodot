@@ -444,6 +444,11 @@ func _remember_extras() -> void:
 	pass
 
 
+## ...and the filters start open: the whole collection is on show.
+func _filter_memory() -> String:
+	return ""
+
+
 ## The Extras rows of the sets the collection's cards were first printed in.
 func _offers_source(id: String) -> bool:
 	var set_source := String(FilterBar.SOURCE_KEYS.get(id, ""))

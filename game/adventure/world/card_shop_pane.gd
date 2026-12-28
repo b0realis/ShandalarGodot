@@ -58,20 +58,14 @@ func _ready() -> void:
 	across.add_theme_constant_override("separation", 14)
 	across.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(across)
-	var holder := Control.new()
-	holder.name = "LargeHolder"
-	holder.custom_minimum_size = CardPreview.SIZE * LARGE
-	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_large = CardPreview.new()
 	_large.name = "Large"
 	_large.docked = true
-	_large.scale = Vector2(LARGE, LARGE)
 	_large.mouse_filter = Control.MOUSE_FILTER_STOP
 	_large.gui_input.connect(func(input: InputEvent) -> void:
 		if PaneStyle.right_click(input) and _large._shown != null:
 			card_read.emit(_large._shown.data.card_name))
-	holder.add_child(_large)
-	across.add_child(holder)
+	across.add_child(CardView.new(self, _large, LARGE))
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 8)
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE

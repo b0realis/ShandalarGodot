@@ -217,7 +217,7 @@ const MENU_COMMANDS: Array[String] = [
 ## `@DECKEXISTS` are about file names — and its Inventory was the cards
 ## the game HAS, so it had nothing to stand in for a card it did not.
 const EXTRA_COMMANDS: Array[String] = [
-	"Undo", "Redo", "Big cards", "Filters", "Add basic land", "Add proxy card", "Copy deck to",
+	"Undo", "Redo", "Big cards", DRAG_COMMAND, "Filters", "Add basic land", "Add proxy card", "Copy deck to",
 	"Deck notes", "Sideboard", "Import deck", "Export deck", "Booster Draft",
 ]
 ## [QoL] AUTODECK (2026-09-18), the mini-menu's FIRST line and
@@ -243,6 +243,31 @@ const FORMAT_WARNING := "%d card%s break%s the tournament rules (four copies, th
 const RARITY_SETTING := "deck_rarity_marks"
 ## [QoL] Whether the mini cards wear their mana cost — see [member CardArea.show_cost].
 const COST_SETTING := "deck_cost_marks"
+## [QoL] A TAP ONLY SHOWS A CARD, A DRAG MOVES IT (GitHub issue #32: "too
+## easy to accidentally add or remove cards … all it takes is one tap"; the
+## owner, 2026-12-28). Until the player says otherwise in the Deck menu, so
+## for a finger ([constant TouchControls.SYNTH_DEVICE]) and not for a mouse,
+## on one machine that has both too; the player's word is for every pointer.
+## See [method _only_looks].
+const DRAG_COMMAND := "Drag to move cards"
+const DRAG_SETTING := "deck_drag_moves"
+## [QoL] The order the deck is shown in, one of [constant DeckModel.ORDERS]
+## (issue #32), and the Inventory's, one of [constant FilterBar.SORT_ID].
+const DECK_ORDER_SETTING := "deck_order"
+const LIST_ORDER_SETTING := "deck_builder_sort"
+## [QoL] The filters as they were left ([method DeckFilter.remembered]).
+const FILTER_SETTING := "deck_builder_filter"
+## The deck's orders as its window lists them, and as the menu's line and
+## the message say them.
+const ORDER_WORDS := {
+	DeckModel.ORDER_TYPE: ["Type, then cost", "by type"],
+	DeckModel.ORDER_COST: ["Casting cost", "by cost"],
+	DeckModel.ORDER_COLOR: ["Color", "by color"],
+	DeckModel.ORDER_NAME: ["Name", "by name"],
+	DeckModel.ORDER_ADDED: ["As added", "as added"],
+}
+## Said as a builder opens with filters left on.
+const FILTERS_KEPT := "Your last filters are still on"
 ## [QoL] Duel-sized Showcase, on by default; a saved classic choice still wins.
 const BIG_CARDS_SETTING := "deck_big_cards"
 ## [QoL] The Sealed Deck window's four numbers, remembered between visits
@@ -317,9 +342,9 @@ var _pool: Array[CardData] = []
 ## `Restore deck` — *"brings back the last deck you cleared."* Null until
 ## something has been cleared.
 var _cleared: DeckModel = null
-## `Sort deck` — until it is pressed the Deck area shows cards in the
-## order they went in (GDScript Dictionaries keep insertion order).
-var _sorted := false
+## `Sort deck` — the order the Deck area and the sideboard show their cards
+## in, remembered ([constant DECK_ORDER_SETTING]).
+var deck_order := DeckModel.ORDER_TYPE
 ## Has this deck changed since it was last saved or loaded? `@SAVE` —
 ## "Do you wish to save %s?" — is only asked when it has.
 var _dirty := false
@@ -454,10 +479,14 @@ var _holds_window_close := false
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	_big_cards = bool(Settings.get_value(BIG_CARDS_SETTING, true))
+	deck_order = String(Settings.get_value(DECK_ORDER_SETTING, DeckModel.ORDER_TYPE))
+	if not DeckModel.ORDERS.has(deck_order):
+		deck_order = DeckModel.ORDER_TYPE
 	CardRegistry.ensure_loaded()
 	for card_name in CardRegistry.all_names():
 		_pool.append(CardRegistry.get_card(card_name))
 	_restore_extras()
+	_restore_filter()
 	for _i in SLOTS:
 		_slots.append(DeckModel.new())
 		_slot_dirty.append(false)
@@ -474,12 +503,18 @@ func _ready() -> void:
 	_build_command_bar()
 	_build_filters()
 	_build_inventory()
+	for area: CardArea in [_deck_area, _sideboard_area, _inventory]:
+		area.only_looks = _only_looks
+		area.card_looked.connect(_on_card_looked)
 	_apply_rarity_marks(bool(Settings.get_value(RARITY_SETTING, false)))
 	_apply_cost_marks(bool(Settings.get_value(COST_SETTING, false)))
 	_layout()
 	_before_first_fill()
 	refresh()
 	_refresh_inventory()
+	# (Where the typed name is looked for is no filter of its own.)
+	if _saved_filter.size() > int(_saved_filter.has("search_rules")):
+		_say(FILTERS_KEPT)
 	_start_music()
 	CardPacks.changed.connect(_on_card_packs_changed)
 	CardPacks.rescanned.connect(_on_card_packs_changed.bind("", false))
@@ -671,9 +706,10 @@ func _layout() -> void:
 	# `deck_rect` put the bar straight through the middle of the strip and
 	# hid every `SB` tag behind it; a screenshot caught it and no test
 	# could have, which is why this pass took one.
-	_command_row.position = Vector2(side_rect.position.x,
+	var bar_left := MARGIN if _bar_under_card() else side_rect.position.x
+	_command_row.position = Vector2(bar_left,
 		side_rect.position.y + side_rect.size.y + 3.0)
-	_command_row.size = Vector2(side_rect.size.x, COMMAND_BAR_H)
+	_command_row.size = Vector2(side_rect.end.x - bar_left, COMMAND_BAR_H)
 	# [QoL] The dice medallion: the row's left end, on the row's own centre
 	# line, and the row starts after it — see [method _build_command_bar].
 	# A HIDDEN MEDALLION TAKES NO ROOM (the smoothness campaign of
@@ -720,7 +756,7 @@ func _layout() -> void:
 	_left_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO if _big_cards \
 		else ScrollContainer.SCROLL_MODE_DISABLED
 	_left_scroll.size = Vector2(_left_width(),
-		maxf(0.0, _filter_bar.position.y - 5.0 - _left_scroll.position.y))
+		maxf(0.0, _column_foot() - _left_scroll.position.y))
 	# Reserve the scrollbar's width in big mode even while it is hidden,
 	# so a complaint appearing does not rewrap the whole column.
 	var text_width := _left_width()
@@ -734,8 +770,40 @@ func _layout() -> void:
 	_fit_the_well()
 
 
+## THE LARGE CARD'S SIZE: the duel's own ("Big cards", the default), the
+## classic 0.8 where the player chose it, or — Card view: Dynamic ([CardView],
+## issue #32) — as large as the column can hold with its lines under it and
+## the command bar still whole.
 func _showcase_scale() -> float:
-	return 1.0 if _big_cards else SHOWCASE_SCALE
+	if not _big_cards:
+		return SHOWCASE_SCALE
+	if not CardView.dynamic() or _filter_bar == null or _stats_label == null:
+		return 1.0
+	return maxf(_card_fit(false), _card_fit(true))
+
+
+## Dynamic: does the command bar run under the card, the screen's whole
+## width, instead of beside it? Where that lets the card grow — the
+## adventure's bar in a town, Sell on it, leaves none to spare beside it.
+func _bar_under_card() -> bool:
+	return _big_cards and CardView.dynamic() and _stats_label != null \
+		and _card_fit(true) > _card_fit(false)
+
+
+## The card's size with the command bar beside it, or [param under] it.
+func _card_fit(under: bool) -> float:
+	var foot := _inventory_rect().position.y - _filter_height() - 5.0
+	var wide := size.x - 2.0 * MARGIN - 10.0 - (LEFT_W - CardPreview.SIZE.x * SHOWCASE_SCALE)
+	if under:
+		foot -= COMMAND_BAR_H + 8.0
+		wide -= size.x * 0.5   # the deck keeps half the screen
+	else:
+		wide -= _command_row.get_combined_minimum_size().x
+		for disc: Control in [_dice_button, _pool_button]:
+			if disc != null and disc.visible:
+				wide -= float(FilterBar.DICE_SIZE) + 4.0
+	return CardView.grown(1.0, Vector2(wide, foot - 5.0 - (MARGIN + HEADER_H + 6.0) - 6.0
+		- _column_fullest() - _status_label.get_line_height() * 2))
 
 
 func _left_width() -> float:
@@ -763,16 +831,26 @@ func _toggle_big_cards() -> void:
 func _fit_the_well() -> void:
 	if _status_label == null or _filter_bar == null:
 		return
-	var room := _filter_bar.position.y - 5.0 - _left_scroll.position.y
+	var room := _column_foot() - _left_scroll.position.y
 	var line := _status_label.get_line_height()
-	var complaint: float = _legality_label.get_theme_font("font").get_height(
-		_legality_label.get_theme_font_size("font_size"))
-	var separation := _left_column.get_theme_constant("separation")
-	var fullest := _stats_label.get_line_height() * 3 + complaint * 3 \
-		+ separation * 2 + _count_label.custom_minimum_size.y + 12.0
-	var lines := 2 if fullest + line * 2 <= room else 1
+	var lines := 2 if _column_fullest() + line * 2 <= room else 1
 	_status_label.max_lines_visible = lines
 	_status_label.custom_minimum_size.y = line * lines
+
+
+## Where the left column ends: over the Filter strip, or over the command
+## bar where that runs under the card.
+func _column_foot() -> float:
+	return (_command_row.position.y - 8.0 if _bar_under_card() else _filter_bar.position.y - 5.0)
+
+
+## The lines under the Showcase at their most, the well's message apart.
+func _column_fullest() -> float:
+	var complaint: float = _legality_label.get_theme_font("font").get_height(
+		_legality_label.get_theme_font_size("font_size"))
+	return _stats_label.get_line_height() * 3 + complaint * 3 \
+		+ _left_column.get_theme_constant("separation") * 2 \
+		+ _count_label.custom_minimum_size.y + 12.0
 
 
 func _filter_height() -> float:
@@ -1472,6 +1550,47 @@ func _remember_extras() -> void:
 	Settings.set_value(EXTRAS_SETTING, state)
 
 
+## [QoL] THE FILTERS AND THE SORT AS THE PLAYER LEFT THEM (issue #32),
+## written when a refresh finds them moved, as the Extras are. The
+## Inventory's order is one word for every builder; the filters are kept
+## under [method _filter_memory], where a builder keeps any.
+var _saved_filter := {}
+## Off in the test suite, where a filter one test left would narrow the
+## next one's builder; the memory's own tests switch it on.
+static var remembers_filters := true
+
+
+## The setting this builder's filters are kept under, `""` for none: one
+## that opens on cards just dealt or just won shows them all.
+func _filter_memory() -> String:
+	return FILTER_SETTING
+
+
+func _restore_filter() -> void:
+	if not remembers_filters:
+		return
+	var order := int(Settings.get_value(LIST_ORDER_SETTING, DeckFilter.Sort.NAME))
+	if FilterBar.SORT_ID.has(order):
+		filter.sort_mode = order
+	if _filter_memory() != "":
+		filter.take_remembered(Settings.get_value(_filter_memory(), {}))
+		_saved_filter = filter.remembered()
+
+
+func _remember_filter() -> void:
+	if not remembers_filters:
+		return
+	if filter.sort_mode != int(Settings.get_value(LIST_ORDER_SETTING, DeckFilter.Sort.NAME)):
+		Settings.set_value(LIST_ORDER_SETTING, filter.sort_mode)
+	if _filter_memory() == "":
+		return
+	var now := filter.remembered()
+	if now == _saved_filter:
+		return
+	_saved_filter = now
+	Settings.set_value(_filter_memory(), now)
+
+
 func _on_card_packs_changed(_id: String, _enabled: bool) -> void:
 	var shown_name := ""
 	if _proxy_showcase.visible:
@@ -1713,7 +1832,7 @@ func _build_deck_area() -> void:
 	# bottom edge says the same thing ([CardArea]'s header).
 	_deck_area.more_arrows = true
 	_deck_area.card_activated.connect(_remove_one)
-	_deck_area.card_bulk.connect(_remove_all)
+	_deck_area.card_bulk.connect(_on_deck_card_bulk)
 	_deck_area.card_shifted.connect(_move_to_sideboard)
 	_deck_area.card_hovered.connect(_show_in_showcase)
 	_deck_area.card_dropped.connect(_dropped_on_deck)
@@ -1765,7 +1884,7 @@ func _build_sideboard_area() -> void:
 	_sideboard_area.art_set_for = _preferred_printing
 	_sideboard_area.corner_tag = "SB"
 	_sideboard_area.card_activated.connect(_remove_one_side)
-	_sideboard_area.card_bulk.connect(_remove_all_side)
+	_sideboard_area.card_bulk.connect(_on_side_card_bulk)
 	_sideboard_area.card_shifted.connect(_move_to_deck)
 	_sideboard_area.card_hovered.connect(_show_in_showcase)
 	_sideboard_area.card_dropped.connect(_dropped_on_sideboard)
@@ -2194,8 +2313,7 @@ func refresh() -> void:
 	if sealed != null and _inventory != null:
 		_drawn_revision = -1
 		_refresh_inventory(true)
-	var order: Array = deck.names() if _sorted else deck.counts.keys()
-	_deck_area.set_entries(_entries_for(order, deck.counts))
+	_deck_area.set_entries(_entries_for(DeckModel.names_in(deck.counts, deck_order), deck.counts))
 	_refresh_sideboard_area()
 	if _drawn_printings != deck.printings:
 		_drawn_printings = deck.printings.duplicate()
@@ -2230,13 +2348,13 @@ func _refresh_sideboard_area() -> void:
 	if _sideboard_area == null:
 		return
 	var side_total := deck.side_total()
-	var signature := "%d/%d" % [side_total, deck.sideboard.size()]
+	var signature := "%s %d/%d" % [deck_order, side_total, deck.sideboard.size()]
 	for card_name in deck.sideboard:
 		signature += "|%s%d" % [card_name, int(deck.sideboard[card_name])]
 	if signature == _side_signature:
 		return
 	_side_signature = signature
-	_sideboard_area.set_entries(_entries_for(deck.side_names(), deck.sideboard))
+	_sideboard_area.set_entries(_entries_for(DeckModel.names_in(deck.sideboard, deck_order), deck.sideboard))
 	_sideboard_area.title = "Sideboard (%d)" % side_total
 
 
@@ -2366,6 +2484,7 @@ func _refresh_inventory(keep_scroll := false) -> void:
 		return
 	_drawn_revision = filter.revision
 	_remember_extras()
+	_remember_filter()
 	filter_passes += 1
 	var entries: Array = []
 	if sealed == null:
@@ -2583,7 +2702,7 @@ func _run_command(label: String) -> void:
 		"Consolidate duplicate cards": _toggle_consolidate()
 		"Clear deck": _clear_deck()
 		"Restore deck": _restore_deck()
-		"Sort deck": _sort_deck()
+		"Sort deck": _open_deck_order()
 		"Stats": _open_stats()
 		"Music", "Sound Effects": _toggle_sound_setting(label)
 		"Exit deck builder": _exit()
@@ -2594,6 +2713,7 @@ func _run_command(label: String) -> void:
 		"Undo": _undo_last()
 		"Redo": _redo_last()
 		"Big cards": _toggle_big_cards()
+		DRAG_COMMAND: _toggle_drag_moves()
 		"Add basic land": _open_land_dialog()
 		"Add proxy card": _open_proxy_dialog()
 		"Copy deck to": _open_copy_dialog()
@@ -2631,7 +2751,6 @@ func _switch_slot(index: int) -> void:
 	# surface, not to this one.
 	_cleared = null
 	_undo = null
-	_sorted = false
 	_clear_button.text = "Clear deck"
 	refresh()
 	_say("Deck%d — %s" % [index + 1, deck.deck_name])
@@ -2759,7 +2878,7 @@ func _redo_last() -> void:
 func _put_step(model: DeckModel) -> void:
 	_set_deck(model)
 	_dirty = true
-	# `_sorted` is NOT touched: `Sort deck` is the DISPLAY's order and undo
+	# `deck_order` is NOT touched: `Sort deck` is the DISPLAY's order and undo
 	# is about the deck's contents. Resetting it threw the area back into
 	# insertion order on every undo and made `Sort deck` a click you had to
 	# repeat (third audit pass, 2026-09-01).
@@ -2988,7 +3107,6 @@ func _take_auto_deck(auto: AutoDeck) -> void:
 	_remember_file(_slot, "", "")
 	_remember(before, AI_COMMAND)
 	_cleared = null
-	_sorted = false
 	_dirty = true
 	_clear_button.text = "Clear deck"
 	refresh()
@@ -4069,7 +4187,6 @@ func _take_import(model: DeckModel, report: Array) -> void:
 	_remember_file(_slot, "", "")    # an import saves under its title
 	_cleared = null
 	_undo = null
-	_sorted = false
 	_dirty = true
 	_clear_button.text = "Clear deck"
 	refresh()
@@ -4243,9 +4360,9 @@ func _open_mini_menu() -> void:
 	# Redo and Move by color into deck (2026-10-28) took it to 26 lines,
 	# which a 4px gap put past the window's own margin and behind a scroll
 	# (measured at 1280×800): the gap is what the margin leaves over per
-	# line, between 2 and 8.
+	# line, between 1 (the 27 lines of 0.80.4) and 8.
 	var room := size.y - 2.0 * OriginalDialog.SCREEN_MARGIN - 72.0
-	var gap := clampf(floorf(room / labels.size()) - 24.0, 2.0, 8.0)
+	var gap := clampf(floorf(room / labels.size()) - 24.0, 1.0, 8.0)
 	var dialog := OriginalDialog.create("",
 		Vector2(380, 72.0 + (24.0 + gap) * labels.size()))
 	dialog.body().add_theme_constant_override("separation", int(gap))
@@ -4629,6 +4746,10 @@ func _menu_text(label: String) -> String:
 		else _redo_menu_label() if label == "Redo" else label
 	if label == "Big cards":
 		text = "%s %s" % ["[x]" if _big_cards else "[  ]", label]
+	elif label == DRAG_COMMAND:
+		text = "%s %s" % ["[x]" if drag_moves() else "[  ]", label]
+	elif label == "Sort deck":
+		text = "%s (%s)" % [label, ORDER_WORDS[deck_order][1]]
 	return text
 
 
@@ -4742,7 +4863,6 @@ func _new_deck() -> void:
 	_confirm_discard(func() -> void:
 		_set_deck(DeckModel.new())
 		_remember_file(_slot, "", "")
-		_sorted = false
 		_dirty = false
 		_undo = null
 		# The cleared deck belonged to the deck that was on the surface —
@@ -4805,11 +4925,73 @@ func _restore_deck() -> void:
 
 
 ## `S&ort deck` — *"rearranges the cards in order by color, putting like
-## cards together. Lands are always at the beginning."*
-func _sort_deck() -> void:
-	_sorted = true
+## cards together. Lands are always at the beginning."* That order is one of
+## the five on offer since 0.80.4 (issue #32: "more sort options for our
+## deck"); the deck opens by type and then cost, and the choice is kept.
+func _open_deck_order() -> void:
+	var lines: Array[String] = []
+	for order in DeckModel.ORDERS:
+		lines.append(("• " if order == deck_order else "    ") + String(ORDER_WORDS[order][0]))
+	_open_filter_menu({
+		"title": "Sort deck",
+		"lines": lines,
+		"pick": func(index: int) -> void: set_deck_order(DeckModel.ORDERS[index]),
+	})
+
+
+func set_deck_order(order: String) -> void:
+	deck_order = order
+	Settings.set_value(DECK_ORDER_SETTING, order)
 	refresh()
-	_say("Deck sorted")
+	_say("Deck sorted %s" % ORDER_WORDS[order][1] if order != DeckModel.ORDER_ADDED \
+		else "Deck shown as added")
+
+
+## Is a drag what moves a card here, a click or a tap only showing it?
+## What the menu's line shows: the player's word, or what a finger gets.
+func drag_moves() -> bool:
+	if Settings.has_value(DRAG_SETTING):
+		return bool(Settings.get_value(DRAG_SETTING, false))
+	return TouchControls.is_active()
+
+
+func _toggle_drag_moves() -> void:
+	var on := not drag_moves()
+	Settings.set_value(DRAG_SETTING, on)
+	_say("Drag a card to move it; a click only shows it" if on \
+		else "A click moves a card")
+
+
+## [member CardArea.only_looks] of every surface: whether THIS click or tap
+## only shows the card. A mouse beside a touch screen still moves cards
+## with a click until the player has chosen.
+func _only_looks(event: InputEvent) -> bool:
+	if Settings.has_value(DRAG_SETTING):
+		return bool(Settings.get_value(DRAG_SETTING, false))
+	return event.device == TouchControls.SYNTH_DEVICE
+
+
+## A tap that only looked says how the card moves.
+func _on_card_looked(card_name: String) -> void:
+	_say("%s — drag it to move it" % card_name)
+
+
+## The right-click, or a finger's hold, on a card of the deck: the whole
+## stack out, as ever — but where a drag is what moves cards, the card's
+## own menu, which says what it does ([method _open_card_menu]).
+func _on_deck_card_bulk(card_name: String) -> void:
+	if drag_moves():
+		_open_card_menu(card_name)
+	else:
+		_remove_all(card_name)
+
+
+## The same on the sideboard: there, the card full size.
+func _on_side_card_bulk(card_name: String) -> void:
+	if drag_moves():
+		_view_large(card_name)
+	else:
+		_remove_all_side(card_name)
 
 
 ## `&Consolidate duplicate cards` — *"toggles whether multiple copies of
@@ -5291,7 +5473,6 @@ func _finish_load(loaded: DeckModel, report: Array, path := "") -> void:
 	_remember_file(_slot, path, loaded.deck_name)
 	_cleared = null
 	_undo = null
-	_sorted = false
 	_dirty = false
 	_clear_button.text = "Clear deck"
 	refresh()

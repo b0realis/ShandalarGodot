@@ -9,7 +9,7 @@ signal finish_requested
 
 const ALLOWED: Array[String] = ["Consolidate duplicate cards", "Clear deck", "Restore deck",
 	"Sort deck", "Stats", "Music", "Sound Effects", "Move by color into deck",
-	"Move by color out of deck", "Filters", "Undo", "Redo", "Big cards", "Add basic land",
+	"Move by color out of deck", "Filters", "Undo", "Redo", "Big cards", DRAG_COMMAND, "Add basic land",
 	"Deck notes", "Sideboard", "Save deck", "Exit deck builder"]
 var draft_counts: Dictionary = {}
 var input_guard := Callable()
@@ -62,6 +62,11 @@ func _restore_extras() -> void:
 ## draft: the ordinary builder's remembered switches are not written.
 func _remember_extras() -> void:
 	pass
+
+
+## Nor are the filters: every dealt card is on show.
+func _filter_memory() -> String:
+	return ""
 
 
 ## `Clear deck` empties the piles and KEEPS THE DRAFT'S TITLE: [method

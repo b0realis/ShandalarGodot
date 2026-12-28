@@ -29,3 +29,7 @@ func run() -> void:
 	# tests use a stand-in, and one that reached for the real one by
 	# mistake fails at once instead of asking Scryfall.
 	PackTransport.network_allowed = false
+	# Every Deck Builder of the suite opens with nothing filtered, whatever
+	# the one before it was left at (issue #32's memory; its own tests
+	# switch it on).
+	DeckBuilderScreen.remembers_filters = false

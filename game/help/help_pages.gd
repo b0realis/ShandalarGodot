@@ -1642,7 +1642,16 @@ static func _page_builder() -> Dictionary:
 			+ "dueling table."),
 		_text("With the game's touch controls on, the scroll bars are "
 			+ "wide enough for a finger, and the Inventory's stands above "
-			+ "its cards, away from the edge of the screen."),
+			+ "its cards, away from the edge of the screen. A tap then only "
+			+ "shows a card, and dragging it is what moves it; holding a "
+			+ "finger on a card of the deck opens its menu. Drag to move "
+			+ "cards, in the menu below, switches this on or off, for the "
+			+ "mouse as well."),
+		_text("The builder remembers your filters and both sort orders, the "
+			+ "Inventory's and the deck's, and says so when it opens with "
+			+ "filters still on; the adventure's builder remembers filters of "
+			+ "its own. The typed name is not kept, and a draft or a dealt "
+			+ "pool opens with every card shown."),
 		_heading("The bar under the deck"),
 		_text("STATS opens the statistics window — six pages: Deck, "
 			+ "Draws, Mana, Speed, Matchups and Hand. MANA is the mana "
@@ -1659,16 +1668,19 @@ static func _page_builder() -> Dictionary:
 			+ "face. RARITY letters every card on "
 			+ "the deck surface C, U, R or L for common, uncommon, rare or "
 			+ "legendary; COST lays every card's mana cost on its "
-			+ "face. Both are switches: they stay down while their marks "
+			+ "bottom left corner, off the art. Both are switches: they stay down while their marks "
 			+ "are up, and they remember."),
 		_text("DECK opens the menu, also available by right-clicking "
 			+ "over the deck: AutoDeck at the top, in gold, then New deck, Load deck, Save "
 			+ "deck, Consolidate duplicate cards, Clear deck, Sort deck, "
 			+ "Stats, Music, Sound Effects, Exit deck builder, Extra "
-			+ "Cards, Move by color into deck, Move by color out of deck, Undo, Redo, Big cards, Filters, "
+			+ "Cards, Move by color into deck, Move by color out of deck, Undo, Redo, Big cards, Drag to move cards, Filters, "
 			+ "Add basic land, Add proxy card, "
 			+ "Copy deck to, Deck notes, Sideboard, Import deck and Export "
-			+ "deck, plus Booster Draft. Deck notes keep what you type as "
+			+ "deck, plus Booster Draft. Sort deck offers five orders: by "
+			+ "type and then cost, the one it starts with, by casting cost, "
+			+ "by color as in 1997, by name, or as added; lands come first "
+			+ "except by name. Deck notes keep what you type as "
 			+ "you typed it, blank lines and indents included. A text "
 			+ "pasted here, or in any box of the game, goes in as it is, "
 			+ "unless it would leave more than " + str(TextGuard.EMOJI_MOST)
@@ -1736,6 +1748,12 @@ static func _page_builder() -> Dictionary:
 			+ "Inventory keeps its size. If the window is short, scroll "
 			+ "the information below the card to read it all. This is "
 			+ "separate from the Text switch that expands a card's rules box."),
+		_text("Card view, in Options, is for the large card everywhere: here, "
+			+ "in a duel, and in the adventure's shops, trades and card "
+			+ "lists. One size is the big card, the same on every screen. "
+			+ "Dynamic lets it grow where the screen has room to spare, most "
+			+ "on a squarish one such as a tablet or a fold phone. With Big "
+			+ "cards unticked the Deck Builder keeps the small card."),
 		_text("The Card variant stone medallion just below the large preview's lower-right corner "
 			+ "chooses artwork from your enabled sets. "
 			+ "Select a printing, preview it and press Use variant. Automatic follows the set filter. "

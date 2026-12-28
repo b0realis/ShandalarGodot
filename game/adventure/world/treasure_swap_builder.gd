@@ -50,6 +50,12 @@ var _armed := ""
 var _left := false
 
 
+## Every card the hero owns is on show here, whatever the builder's own
+## filters were left at (issue #32).
+func _filter_memory() -> String:
+	return ""
+
+
 func _ready() -> void:
 	looking = true
 	super._ready()
