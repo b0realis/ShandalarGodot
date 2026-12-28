@@ -119,6 +119,8 @@ signal scrolled
 ## to page to.
 const GAP := Vector2(6, 6)
 const BAR_THICKNESS := 12.0
+## The scroll bar's thickness under a finger ([member bar_thickness]).
+const TOUCH_BAR_THICKNESS := 30.0
 ## How much of a bottom-bar area's own bar row a [member title] takes.
 ## The heading rides ON the scroll-bar row rather than above it, so
 ## naming a surface costs the CARDS nothing — which matters, because the
@@ -428,6 +430,26 @@ var _expanded: Array = []
 var _offset := 0
 var _grid: Control
 var _bar: ScrollBar
+## THE SCROLL BAR FOR A FINGER (GitHub issue #32, a phone player,
+## 2026-12-28: *"the horizontal scroll bar at the bottom of the deckbuilder
+## is difficult and unreliable to scroll with. Often I end up closing out
+## the app because it's too close to … phone home switcher bar"*): how thick
+## it is — [constant BAR_THICKNESS], or [constant TOUCH_BAR_THICKNESS] where
+## the game's touch layer is on ([DeckBuilderScreen] sets it; a side bar
+## with the purple arrows never wider than their column) — and, on a
+## surface scrolled sideways, whether it lies OVER the cards instead of
+## under them ([member bar_on_top]), a card's height away from the screen's
+## edge and the phone's own bar.
+var bar_thickness := BAR_THICKNESS:
+	set(value):
+		if bar_thickness != value:
+			bar_thickness = value
+			_relayout()
+var bar_on_top := false:
+	set(value):
+		if bar_on_top != value:
+			bar_on_top = value
+			_relayout()
 var _vertical_bar := true
 ## One card, and it is [constant MiniCard.SIZE] on both surfaces.
 var _cell := Vector2.ZERO
@@ -555,7 +577,7 @@ func _relayout() -> void:
 	var pad := arrow_pad()
 	var inner := _inner_size()
 	# The cards start INSIDE the left arrow, never under it.
-	_grid.position = Vector2(pad, 0.0)
+	_grid.position = Vector2(pad, _over_bar())
 	_grid.size = inner
 	if _vertical_bar:
 		# The bar runs down the middle of the right-hand column, and with
@@ -563,8 +585,9 @@ func _relayout() -> void:
 		# ends, where a scroll bar's own arrows would.
 		var side := side_width()
 		var reach := _more_h() + 2.0 if more_arrows else 0.0
-		_bar.position = Vector2(size.x - side + (side - BAR_THICKNESS) / 2.0, reach)
-		_bar.size = Vector2(BAR_THICKNESS, maxf(0.0, size.y - 2.0 * reach))
+		var thick := minf(bar_thickness, side)
+		_bar.position = Vector2(size.x - side + (side - thick) / 2.0, reach)
+		_bar.size = Vector2(thick, maxf(0.0, size.y - 2.0 * reach))
 		if _up_arrow != null:
 			var tall := _more_h()
 			_up_arrow.position = Vector2(maxf(0.0, size.x - MORE_W), 0.0)
@@ -580,10 +603,11 @@ func _relayout() -> void:
 		# their own column off each end before any of that.
 		var left := (TITLE_W if title != "" else 0.0) + pad
 		var right := (TALLY_W if tally != "" else 0.0) + pad
-		_bar.position = Vector2(left, size.y - BAR_THICKNESS)
-		_bar.size = Vector2(maxf(0.0, size.x - left - right), BAR_THICKNESS)
+		_bar.position = Vector2(left, 0.0 if bar_on_top else size.y - bar_thickness)
+		_bar.size = Vector2(maxf(0.0, size.x - left - right), bar_thickness)
 	if _title_label != null:
-		_title_label.position = Vector2(2.0 + pad, size.y - 16.0)
+		_title_label.position = Vector2(2.0 + pad, (bar_thickness - 14.0) / 2.0 if bar_on_top
+			else size.y - 16.0 - (bar_thickness - BAR_THICKNESS) / 2.0)
 		_title_label.size = Vector2(TITLE_W - 6.0, 14)
 	if _tally_label != null:
 		# A VERTICAL bar owns the right edge, so the tally steps in off it;
@@ -595,7 +619,7 @@ func _relayout() -> void:
 		# reason the font is sized off the card.
 		var box := tally_font_size() + 6
 		_tally_label.position = Vector2(size.x - TALLY_W - edge + 2.0,
-			size.y - box - 2.0)
+			(bar_thickness - box) / 2.0 if bar_on_top else size.y - box - 2.0)
 		_tally_label.size = Vector2(TALLY_W - 6.0, box)
 	if _left_arrow != null:
 		_left_arrow.position = Vector2.ZERO
@@ -670,7 +694,13 @@ func _inner_size() -> Vector2:
 		return Vector2(maxf(size.x - side_width() - 2.0 - pad - lead.x, 0.0),
 			maxf(size.y - lead.y, 0.0))
 	return Vector2(maxf(size.x - pad - lead.x, 0.0),
-		maxf(size.y - BAR_THICKNESS - 2.0 - lead.y, 0.0))
+		maxf(size.y - bar_thickness - 2.0 - lead.y, 0.0))
+
+
+## What the bar takes off the top of the surface: nothing, unless it lies
+## over the cards ([member bar_on_top]).
+func _over_bar() -> float:
+	return bar_thickness + 2.0 if bar_on_top and not _vertical_bar else 0.0
 
 
 ## What a side-barred surface gives up down its right edge: the bar's own
@@ -678,7 +708,7 @@ func _inner_size() -> Vector2:
 ## MORE_W]) — reserved whether or not they are showing, so the deck's
 ## columns never jump as the deck grows past one screen.
 func side_width() -> float:
-	return MORE_W if more_arrows else BAR_THICKNESS
+	return MORE_W if more_arrows else bar_thickness
 
 
 ## How tall a purple arrow stands: [constant MORE_H], or a third of a very

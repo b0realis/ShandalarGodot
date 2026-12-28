@@ -788,15 +788,44 @@ class PaneShield extends Control:
 ## still rests under the shield. [1997] The town's frame icons opened the
 ## map and the stats over it too (`OpenTownWorldMap`,
 ## `OpenTownAdventureStats`, visitLocation.c 1038–1079).
+## AND THE ROW'S TWO RED ARROWS (issue #32, a fold phone, 2026-12-28: *"When
+## in a town, the panel … becomes unresponsive"*): with Big buttons on a
+## near-square screen the row is wider than the panel, Map and Hero lie past
+## its right end, and the arrows that bring them in were under the shield —
+## nothing on the panel answered. They only scroll the row ([method
+## WorldHud.arrow_at]).
 func _shield_hole(point: Vector2) -> bool:
 	if hud == null or not town_on_top():
 		return false
 	var at := _shield.get_global_transform() * point
+	if hud.arrow_at(at):
+		return true
 	for key in ["Map", "Hero"]:
 		var button := hud.buttons.get(key) as Control
-		if button != null and button.is_visible_in_tree() and button.get_global_rect().has_point(at):
+		if button != null and button.is_visible_in_tree() and button.get_global_rect().has_point(at) \
+				and hud.row_scroll().get_global_rect().has_point(at):
 			return true
 	return false
+
+
+## A TOWN'S PANE BESIDE THE PANEL, NEVER OVER IT, with Big buttons (issue
+## #32): on a 1280 × 800 screen the pane stood 768 high over the panel's
+## middle, and the Map button — scrolled in by the row's arrow — lay under
+## it. Its picture gives way ([member VisitPane.clear]) and the pane stands
+## in the middle of what the panel leaves. At the usual size the panel's
+## buttons are all right of the pane, and it stands as it did.
+func _panel_room(pane: VisitPane) -> float:
+	if not hud.big or not String(pane.place.get("kind", "")) in VisitPane.KINDS:
+		return 0.0
+	return maxf(0.0, hud.bar_height() - VisitPane.ROOM_MARGIN / 2.0)
+
+
+func _stand_clear(pane: VisitPane) -> void:
+	if pane.clear <= 0.0 or size.y <= 0.0:
+		return
+	var middle := 0.5 + (-0.5 if hud.bar_at_bottom else 0.5) * pane.clear / size.y
+	pane.set_anchor(SIDE_TOP, middle, true)
+	pane.set_anchor(SIDE_BOTTOM, middle, true)
 
 
 ## THE PANEL'S MAP BUTTON (the frame's scroll): the map — over a town's own
@@ -1059,6 +1088,9 @@ func _input(event: InputEvent) -> void:
 	if mouse != null:
 		_pointer_seen = (make_input_local(mouse) as InputEventMouse).position
 		_edge_seen(mouse)
+		if _beside_the_hero(mouse):
+			get_viewport().set_input_as_handled()
+			return
 	var key := event as InputEventKey
 	if key != null and key.pressed and not key.echo and _town_key(key):
 		# Inside a town: its keys before the town's pane hears them.
@@ -1067,6 +1099,24 @@ func _input(event: InputEvent) -> void:
 	if key != null and key.pressed and not key.echo and hud != null and hud.hero_shown() \
 			and key.keycode in [KEY_W, KEY_D] and not key.keycode in _pane_letters:
 		_pane_letters.append(key.keycode)
+
+
+## A CLICK BESIDE THE HERO'S PANE OPENED OVER A TOWN closes it, the town
+## back (issue #32: on the world a click beside it closes it too, [method
+## _gui_input]; a finger has no F5 nor Escape). [param mouse] pressed on the
+## town's pane or the world's ground; the panel, the pane itself and
+## whatever else is open take their own. True when it was taken.
+func _beside_the_hero(mouse: InputEventMouse) -> bool:
+	var button := mouse as InputEventMouseButton
+	if button == null or not button.pressed or button.button_index != MOUSE_BUTTON_LEFT \
+			or _town_aside != "hero" or not _alive(_visit):
+		return false
+	var under := get_viewport().gui_get_hovered_control()
+	if under == null or not (under == self or under == view or under == _visit or _visit.is_ancestor_of(under)):
+		return false
+	hud.close_panels()
+	_town_back()
+	return true
 
 
 # ------------------------------------------------------------ the saves --
@@ -1521,13 +1571,16 @@ func visit(tile: Vector2i, write := true) -> VisitPane:
 	if fresh:
 		_entered_tile = tile
 	_visit.k = WorldHud.BIG if hud.big else 1.0
+	_visit.clear = _panel_room(_visit)
 	add_child(_visit)
 	_visit.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_stand_clear(_visit)
 	_visit.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_visit.grow_vertical = Control.GROW_DIRECTION_BOTH
 	_visit.left.connect(_left_place, CLOSING)
 	_visit.card_read.connect(read_card)
 	_visit.deck_wanted.connect(show_creature_deck)
+	_visit.save_wanted.connect(save_in_town)
 	_visit_tile = tile
 	_hold()
 	if write and String(place["kind"]) in SWELLING_PLACES:
@@ -1792,11 +1845,13 @@ func open_place(place: Dictionary) -> VisitPane:
 	_visit.player = player
 	_visit.place = place
 	_visit.k = WorldHud.BIG if hud.big else 1.0
+	_visit.clear = _panel_room(_visit)
 	add_child(_visit)
 	_visit.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	_visit.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_visit.grow_vertical = Control.GROW_DIRECTION_BOTH
 	_visit.left.connect(_left_place, CLOSING)
+	_visit.save_wanted.connect(save_in_town)
 	_hold()
 	return _visit
 
@@ -1931,7 +1986,8 @@ func hero_in_town() -> void:
 	_hold()
 
 
-## MANUAL SAVE FROM INSIDE A TOWN: the slots over the town's pane,
+## MANUAL SAVE FROM INSIDE A TOWN (the pane's Save, [signal
+## VisitPane.save_wanted]): the slots over the town's pane,
 ## the town still and deaf under them; their Done or Escape, the town
 ## again ([method _close_pane]). The slots, or null.
 func save_in_town() -> SaveSlotsPane:
@@ -3741,8 +3797,10 @@ func _gui_input(event: InputEvent) -> void:
 			else:
 				_dragging = false
 				# A press let go where it was made is a click: walk there —
-				# unless it closes the options, as a click outside a menu does.
-				if not _dragged and not _press_spent and not hud.close_options():
+				# unless it closes the options, the hero's pane or the keys,
+				# as a click outside a menu does (issue #32: a tap beside the
+				# hero's pane set the hero walking under it, out of sight).
+				if not _dragged and not _press_spent and not hud.close_panels():
 					var creature := view.creature_under(button.position)
 					if creature.is_empty() or not engage(int(creature["slot"])):
 						walk_to_tile(tile_at(button.position))

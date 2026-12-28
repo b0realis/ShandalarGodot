@@ -55,6 +55,17 @@ extends PanelContainer
 ## saved. The card chosen stays chosen, and in sight; with none chosen a new
 ## order opens at its top. The button is no taller than the name box, so
 ## nothing else on the pane moves.
+## [QoL] THE AMULETS TO BE SEEN, AND "AFFORDABLE" (GitHub issue #32, a phone
+## player, 2026-12-28: *"Make amulet for card trading screen larger. Also a
+## switch to show only those cards that are affordable with current amulets I
+## hold"*): the five amulets stand under the pane's title as the panel draws
+## them, larger, each with its count — they were one faint line of words
+## under the buttons — the colours this trader does not take dimmed; and
+## where amulets are what is paid (a town's trade, the Diamond Mine) the
+## chip "Affordable" beside the sort lists only the cards the amulets held
+## pay for ([member only_affordable], kept for the session as the sort is).
+## No such chip for the quest's free reward, nor at the Nomad's Bazaar,
+## whose price is thrown for each card as it is chosen.
 
 ## Done: back to the town or the lair.
 signal done
@@ -63,6 +74,12 @@ signal done
 signal card_read(card_name: String)
 
 const LARGE := 0.78
+## The amulets' height and their counts' letters ([method _amulets_row]), and
+## how faint a colour this trader does not take is.
+const AMULET_TALL := 28.0
+const AMULET_POINTS := 20.0
+const AMULET_FAINT := 0.4
+const NONE_AFFORDABLE := "No card listed for the amulets you hold."
 ## The colour chips (1997 colour bits) and the type chips (1997 type bits).
 const COLOR_CHIPS: Array[Array] = [["Colorless", 1], ["Black", 2], ["Blue", 4], ["Green", 8],
 	["Red", 16], ["White", 32]]
@@ -95,6 +112,9 @@ const ORDERS_KEPT := 8
 
 ## The order chosen, for the session: every trader opens in it. Not saved.
 static var sort_by: int = Sort.NAME
+## Only the cards the amulets held pay for listed ("Affordable"), for the
+## session. Not saved.
+static var only_affordable := false
 ## The orders made ([method in_order]): `[rows, order, registry revision,
 ## rows in order]` — the trade's rows (names and facts, never a CardData).
 static var _orders: Array = []
@@ -135,7 +155,9 @@ var taken := false
 var _list: ItemList
 var _large: CardPreview
 var _gold: Label
-var _purse: Label
+## The five amulets' counts, by colour ([method _amulets_row]).
+var _purse := {}
+var _afford: Button
 var _ask: Label
 var _yes: Button
 var _no: Button
@@ -221,6 +243,7 @@ func _ready() -> void:
 	var under := PaneStyle.label(who, 15, PaneStyle.DIM)
 	under.name = "TradeWho"
 	column.add_child(under)
+	column.add_child(_amulets_row())
 	column.add_child(_chip_row("Colors", COLOR_CHIPS, true))
 	column.add_child(_chip_row("Types", TYPE_CHIPS, false))
 	_search = LineEdit.new()
@@ -260,6 +283,17 @@ func _ready() -> void:
 		if _sort_clicked:
 			_sort_clicked = false
 			_list.grab_focus())
+	if priced_in_amulets():
+		_afford = _trade_button("Affordable", "TradeAffordable")
+		_afford.toggle_mode = true
+		_afford.button_pressed = only_affordable
+		_afford.tooltip_text = "only the cards the amulets you hold pay for"
+		_afford.toggled.connect(func(pressed: bool) -> void:
+			only_affordable = pressed
+			if chosen == "":
+				_list.get_v_scroll_bar().value = 0
+			refresh())
+		search_row.add_child(_afford)
 	search_row.add_child(_sort)
 	column.add_child(search_row)
 	_list = ItemList.new()
@@ -317,10 +351,6 @@ func _ready() -> void:
 	leave.visible = not must_take()
 	buttons.add_child(leave)
 	column.add_child(buttons)
-	_purse = PaneStyle.label("", 14, PaneStyle.DIM)
-	_purse.name = "TradePurse"
-	_purse.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	column.add_child(_purse)
 	_note = PaneStyle.label("", 14, PaneStyle.DIM)
 	_note.name = "TradeNote"
 	_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -339,6 +369,51 @@ func _take_first() -> void:
 	if not _shown.is_empty() and not chosen in _shown:
 		choose(_shown[0])
 	_list.grab_focus()
+
+
+## The five amulets held, a picture and a count each, the colours this
+## trader does not take dimmed ([method _show_amulets] writes the counts).
+func _amulets_row() -> Control:
+	var row := HBoxContainer.new()
+	row.name = "TradePurse"
+	row.add_theme_constant_override("separation", int(18 * k))
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var art := WorldArt.new()
+	for gem in WorldHud.AMULETS:
+		var hue := String(gem[0])
+		var slot := HBoxContainer.new()
+		slot.name = "Held_" + hue
+		slot.add_theme_constant_override("separation", int(5 * k))
+		slot.mouse_filter = Control.MOUSE_FILTER_PASS
+		slot.tooltip_text = "%s amulets" % hue
+		slot.add_child(WorldHud.amulet_icon(art, hue, int(gem[1]), AMULET_TALL * k))
+		var count := PaneStyle.label("0", int(AMULET_POINTS * k), PaneStyle.INK)
+		count.name = "Count"
+		slot.add_child(count)
+		if way == CardTrade.TOWN and hue != color:
+			slot.modulate.a = AMULET_FAINT
+		_purse[hue] = count
+		row.add_child(slot)
+	return row
+
+
+func _show_amulets() -> void:
+	for hue: String in _purse:
+		(_purse[hue] as Label).text = str(int(player.amulets.get(hue, 0)))
+
+
+## The amulets held, as the pane shows them: "black 0 · blue 2 · …".
+func purse_text() -> String:
+	var held: Array[String] = []
+	for hue: String in _purse:
+		held.append("%s %s" % [hue, (_purse[hue] as Label).text])
+	return " · ".join(held)
+
+
+## Whether this trader is paid in amulets, a card's price known before it is
+## chosen: a town's trade and the Diamond Mine.
+func priced_in_amulets() -> bool:
+	return way != CardTrade.BAZAAR and way != CardTrade.REWARD
 
 
 ## A row of chips: the colours or the types; a town's fixed kind is fixed.
@@ -385,6 +460,8 @@ func cards() -> Array[String]:
 	# Under the Classic MTG rules no card the hero holds every copy of the
 	# rules allow is offered ([method CardShop.classic_rule]).
 	var rule: Dictionary = _bag_now()["classic"]
+	# The dearest card listed: what the amulets held pay for, or no bound.
+	var most := CardTrade.amulets_ready(player, way, color) if only_affordable and priced_in_amulets() else -1
 	for row in in_order(CardTrade.for_trader(player, way), sort_by):
 		var f: Dictionary = row["facts"]
 		if not CardShop.classic_allows(rule, String(row["name"])):
@@ -396,6 +473,11 @@ func cards() -> Array[String]:
 		if type_filter != 0 and int(f.get("type", 0)) & type_filter == 0:
 			continue
 		if not name_holds(String(row["name"]), look):
+			continue
+		# As [method CardTrade.offer] prices it: the row's facts, a Fifth
+		# Edition printing's at Fifth Edition's rarity.
+		if most >= 0 and CardTrade.amulets_for(AdventurePacks.fifth_facts(String(row["name"]))
+				if AdventurePacks.fifth_printing(player, String(row["name"])) else f) > most:
 			continue
 		out.append(String(row["name"]))
 		_facts[String(row["name"])] = f
@@ -646,25 +728,33 @@ func _sort_input(input: InputEvent) -> void:
 ## and as wide as its longest words, so the name box never jumps as the
 ## order changes.
 func _fit_sort() -> void:
-	var room := _search.get_combined_minimum_size().y
-	var points := int(15 * k)
-	_sort.add_theme_font_size_override("font_size", points)
-	while _sort.get_combined_minimum_size().y > room and points > 10:
-		points -= 1
-		_sort.add_theme_font_size_override("font_size", points)
-	if _sort.get_combined_minimum_size().y > room:
-		# Still too tall: the rim's margins thinner, top and bottom.
-		for state in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
-			var box := _sort.get_theme_stylebox(state) as StyleBoxFlat
-			if box != null:
-				box.content_margin_top = 1
-				box.content_margin_bottom = 1
+	_fit_to_box(_sort)
+	if _afford != null:
+		_fit_to_box(_afford)
+		_afford.custom_minimum_size = Vector2.ZERO
 	var widest := 110.0 * k
 	for words in SORT_WORDS:
 		_sort.text = SORT_LINE % words
 		widest = maxf(widest, _sort.get_combined_minimum_size().x)
 	_sort.text = SORT_LINE % SORT_WORDS[sort_by]
 	_sort.custom_minimum_size = Vector2(ceilf(widest), 0)
+
+
+## [param button] no taller than the name box beside it.
+func _fit_to_box(button: Button) -> void:
+	var room := _search.get_combined_minimum_size().y
+	var points := int(15 * k)
+	button.add_theme_font_size_override("font_size", points)
+	while button.get_combined_minimum_size().y > room and points > 10:
+		points -= 1
+		button.add_theme_font_size_override("font_size", points)
+	if button.get_combined_minimum_size().y > room:
+		# Still too tall: the rim's margins thinner, top and bottom.
+		for state in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+			var box := button.get_theme_stylebox(state) as StyleBoxFlat
+			if box != null:
+				box.content_margin_top = 1
+				box.content_margin_bottom = 1
 
 
 ## The list, the purse, the question, as they now stand: the names at
@@ -699,10 +789,7 @@ func refresh() -> void:
 		_fill_sight()
 		_fill_rows(ROWS_PER_FRAME)
 	_gold.text = AdventureBuilder.GOLD_TITLE % player.gold
-	var held: Array[String] = []
-	for hue in AdventurePlayer.COLORS:
-		held.append("%s %d" % [hue, int(player.amulets.get(hue, 0))])
-	_purse.text = "Amulets: " + " · ".join(held)
+	_show_amulets()
 	_show_ask()
 
 
@@ -820,6 +907,8 @@ func fill_now() -> void:
 func _show_ask() -> void:
 	if chosen == "":
 		_ask.text = "%d cards. Choose one." % _shown.size()
+		if _shown.is_empty() and only_affordable and priced_in_amulets():
+			_ask.text = NONE_AFFORDABLE
 		_yes.disabled = true
 		_no.disabled = true
 		return

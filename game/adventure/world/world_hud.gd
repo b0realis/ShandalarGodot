@@ -1012,6 +1012,22 @@ func row_scroll() -> ScrollContainer:
 	return _row_scroll
 
 
+## How far the panel reaches in from its edge of the screen, and a little
+## air ([method WorldScreen._panel_room]).
+func bar_height() -> float:
+	return _bar.get_combined_minimum_size().y + 8.0 + 4.0
+
+
+## Whether the screen's point [param at] is on one of the row's red arrows
+## while they show ([method WorldScreen._shield_hole]).
+func arrow_at(at: Vector2) -> bool:
+	for side in _arrows:
+		var arrow: Control = _arrows[side]
+		if arrow.is_visible_in_tree() and arrow.get_global_rect().has_point(at):
+			return true
+	return false
+
+
 ## How many times the 1997 pace the world's clock runs (the options).
 static func pace() -> float:
 	return float(PACES[pace_index()][0])
@@ -1755,16 +1771,26 @@ func _frame_icon(key: String, tall: float) -> TextureRect:
 
 
 func _amulet_icon(color: String, frame: int) -> Control:
+	return amulet_icon(art, color, frame, _tall() - 4.0)
+
+
+## Amulet [param color]'s picture (frame [param frame] of the sheet,
+## [constant AMULETS]) [param tall] high, out of [param art]: the panel's,
+## and the card trader's ([CardTradePane]).
+static func amulet_icon(art: WorldArt, color: String, frame: int, tall: float) -> Control:
 	var sheet := art.texture("world_amulets")
 	if sheet == null:
 		# Without the sheet, the stone's colour on a small disc ([method
 		# WorldArt.amulet_disc], as the map and the city list draw it).
-		var disc := WorldArt.amulet_disc(AdventurePlayer.COLORS.find(color), 12.0 * _k())
+		var disc := WorldArt.amulet_disc(AdventurePlayer.COLORS.find(color), tall * 12.0 / (HEIGHT - 4.0))
 		disc.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		return disc
 	var icon := TextureRect.new()
-	icon.texture = _cell("world_amulets", frame)
-	icon.custom_minimum_size = Vector2(12, 17) * (_tall() - 4.0) / 17.0
+	var cut := AtlasTexture.new()
+	cut.atlas = sheet
+	cut.region = art.frame_rect("world_amulets", frame)
+	icon.texture = cut
+	icon.custom_minimum_size = Vector2(12, 17) * tall / 17.0
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST

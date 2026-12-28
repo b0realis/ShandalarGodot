@@ -349,11 +349,15 @@ static func affords(player: AdventurePlayer, asked: Dictionary, way: String, col
 	match way:
 		BAZAAR:
 			return player.gold >= int(asked.get("gold", 0))
-		TOWN:
-			return int(player.amulets.get(color, 0)) >= int(asked.get("amulets", 0))
 		REWARD:
 			return true
-	return _amulets_held(player) >= int(asked.get("amulets", 0))
+	return amulets_ready(player, way, color) >= int(asked.get("amulets", 0))
+
+
+## How many amulets [param player] can lay down in a trade of [param way]: a
+## town's, of its [param color]; else of any colours.
+static func amulets_ready(player: AdventurePlayer, way: String, color := "") -> int:
+	return int(player.amulets.get(color, 0)) if way == TOWN else _amulets_held(player)
 
 
 ## The amulets the hero holds, of the five colours.

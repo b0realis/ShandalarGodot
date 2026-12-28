@@ -1091,7 +1091,8 @@ slip is marked `[ours: 1997 slip — …]` where it is built; our additions are
   moving away never lands on another; a large dungeon's clue says "large";
   "No black cards" bars gold black cards too.
 - A dungeon card found with a full bag offers a swap in the deck builder.
-- The board: a rounded pane over the world, at most 1.25× the 1997 page.
+- The board: a rounded pane over the world, at most twice the 1997 page
+  (1.25× until 0.80.4).
   Moving: 1997's Home/PgUp/PgDn/End plus the arrows and W A S D turned to the
   diagonals, the keypad 7/9/3/1, a click on a neighbouring room, a click
   along a seen straight corridor [QoL]. Helpers [ours]: a creature's name on
@@ -1479,7 +1480,7 @@ from the shots where a choice was his.
   the odd-row offset), the rock tops, the dice, scrolls and chests, a
   castle's wizard, the creatures facing the way in, the hero's walk of
   eight frames (ending on the cell, where 1997 stopped 4 pixels short) —
-  in a rounded pane at most 1.25× the 1997 page that never changes size.
+  in a rounded pane at most twice the 1997 page (1.25× until 0.80.4) that never changes size.
   The name in the middle of the plaque's green field (with the next-duel
   line, the two as one block there), the pane's header saying only what
   the place is — "Dungeon", "Red Castle" (the owner, 2026-10-30: "Bottom

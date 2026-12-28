@@ -103,8 +103,10 @@ signal finished(result: Dictionary)
 signal card_read(card_name: String)
 
 ## The page's size against 1997's, at most and at least; the room kept free
-## above and below the pane.
-const MOST := 1.25
+## above and below the pane. As large as the screen allows up to twice
+## (issue #32, a fold phone's 1280 × 1160: *"this seems unnecessarily
+## small"* — the cap was 1.25, 800 × 600 on any screen, until 2026-12-28).
+const MOST := 2.0
 const LEAST := 0.55
 const ROOM_MARGIN := 32.0
 ## [Ours] The choices' words.

@@ -24673,6 +24673,35 @@ and a No, under the name "Draw step", with no card shown and none in reach.
   released yet. LAN protocol 41 and the rules revision unchanged; both players
   need the same version.
 
+## The adventure under a finger (2026-12-28), in 0.80.4
+
+GitHub issue #32, twelve wishes and reports from a player on a fold phone.
+The first group of five, picked by the owner the same day; no version bump
+(0.80.4 is not released yet).
+
+- **The panel inside a town (3).** With Big buttons, the default under touch,
+  the panel's row is wider than a 1280-wide screen: Map and Hero lay past its
+  end, and the arrows that scroll to them were under the panes' shield. The
+  arrows answer inside a town now; the town's pane stands beside the panel
+  instead of over it, its picture giving way; and every village, town and city
+  has a Save in its corner, opening the ten slots. At the usual button size
+  nothing moved.
+- **A click beside the hero's journal or the keys (6)** closes them and walks
+  no one; over a town it brings the town back. A drag still looks around.
+- **The card trader (4).** The five amulets as the panel draws them, larger,
+  the colors the trader does not take dimmed; "Affordable" beside the sort
+  lists only what the amulets held pay for, kept for the session. Not at the
+  Nomad's Bazaar (its price is thrown card by card) nor for a quest's reward.
+- **The dungeon's page (11)** grows to twice the 1997 size where the screen
+  has the room; the cap was 1.25.
+- **The Deck Builder's scroll bars (5)** are 30 pixels thick where the touch
+  layer is on, and the Inventory's lies over its cards, a card's height from
+  the screen's edge. Under a mouse the screen is as it was.
+- `tests/ui/test_issue_32_phone_world.gd`, `tests/ui/test_issue_32_deck_bar.gd`;
+  Help (The world, its places, the Deck Builder). Checked with synthetic
+  touches at 1280 × 800 and 1280 × 1160, not yet on a phone.
+- Still open of the twelve: 1, 2, 7, 8, 9, 10 and 12.
+
 ## THE CARD CENSUS (2026-12-15) — `--cards`: which cards the won games had
 
 The Lab said a deck won 54.5% and could not say with which cards. `--cards`

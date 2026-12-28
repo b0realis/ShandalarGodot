@@ -215,10 +215,15 @@ func test_f5_opens_the_hero_over_the_town_and_comes_back() -> void:
 	assert_eq(screen.player.position, at, "2: no cast")
 	assert_true(hud.minimap_shown(), "N: the small map untouched")
 	assert_true(hud.hero_shown(), "the hero's pane still up")
-	# A click on the town's own Leave does nothing while the pane is over it.
+	# A click on the town's own Leave leaves nothing while the pane is over
+	# it: it only closes the pane, as any click beside it (issue #32).
 	var leave := pane.find_child("Choice_leave", true, false) as Control
 	await _click(leave.get_global_rect().get_center())
 	assert_true(is_instance_valid(pane) and not pane.is_queued_for_deletion(), "the town is not left under it")
+	assert_false(hud.hero_shown(), "the hero's pane closed by it")
+	_town_back(pane, note, "after the click")
+	await _key(KEY_F5)
+	assert_true(hud.hero_shown(), "F5: open again")
 	await _key(KEY_F5)
 	assert_false(hud.hero_shown(), "F5 again: closed")
 	_town_back(pane, note, "after the hero")

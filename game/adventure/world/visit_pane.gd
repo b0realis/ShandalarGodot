@@ -83,6 +83,8 @@ extends PanelContainer
 signal left(then: String)
 ## A creature's deck is to be seen ([CreatureBook] row [param index]).
 signal deck_wanted(index: int)
+## The town's Save pressed ([method _save_corner]).
+signal save_wanted
 ## The card shown over the picture right-clicked, to be read full screen
 ## ([method WorldScreen.read_card]).
 signal card_read(card_name: String)
@@ -122,6 +124,9 @@ var player: AdventurePlayer
 var place := {}
 ## The size factor of the choices: 1, or [constant WorldHud.BIG].
 var k := 1.0
+## The height kept free above the pane for the panel — or under it, with the
+## panel at the bottom ([method WorldScreen._stand_clear]); 0: none.
+var clear := 0.0
 var _note: Label
 var _choices: HFlowContainer
 var _said: Label
@@ -323,6 +328,8 @@ func _ready() -> void:
 	_note.custom_minimum_size = Vector2(_width, 0)
 	column.add_child(_note)
 	_fill_choices()
+	if String(place.get("kind", "")) in KINDS:
+		add_child(_save_corner())
 	# Each time the pane's parts are laid out anew, the picture is fitted.
 	minimum_size_changed.connect(_fit)
 	# AND AS THE PANE IS LAID OUT (the bug pass of part B): the choices wrap
@@ -334,6 +341,25 @@ func _ready() -> void:
 	if String(place.get("kind", "")) == "ruled" and player != null:
 		_enter_ruled()
 	_transition_in()
+
+
+## SAVE, in the corner of a village's, a town's or a city's pane [QoL]
+## (issue #32, 2026-12-28: *"we have to leave the town just to … save"*):
+## the ten slots over the town ([method WorldScreen.save_in_town]). Inside a
+## town the panel's options rest and Ctrl+S needs a keyboard. Beside the
+## name, over the pane's own corner: no choice of the town's (its letters
+## and the controller walk the choices alone) and no height of the pane's.
+func _save_corner() -> Control:
+	var corner := Control.new()
+	corner.name = "SaveCorner"
+	corner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var save := PaneStyle.button("Save", "TownSave", k, 14)
+	save.tooltip_text = "save the adventure here"
+	corner.add_child(save)
+	save.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	save.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	save.pressed.connect(func() -> void: save_wanted.emit())
+	return corner
 
 
 ## THE PICTURE COMES IN as 1997 brought it (see the class doc): nothing
@@ -518,7 +544,7 @@ func _set_grow(grow: float) -> void:
 func _fit() -> void:
 	if not is_inside_tree() or _art == null:
 		return
-	var room := get_viewport_rect().size.y - ROOM_MARGIN
+	var room := get_viewport_rect().size.y - ROOM_MARGIN - clear
 	# THE WORDS SCROLL WHEN THE PICTURE CAN GIVE NO MORE (0.70.11 campaign,
 	# bugs2 #4: at its least size the picture narrowed the words, which
 	# wrapped into more lines, and a long place's pane passed the screen,

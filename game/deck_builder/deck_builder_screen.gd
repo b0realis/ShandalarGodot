@@ -638,6 +638,7 @@ func _end_process() -> void:
 ## closes the deck area, then the deck area itself — with the Deck Header,
 ## the Showcase and the status bar stacked down the left.
 func _layout() -> void:
+	_set_bars()
 	var inv := _inventory_rect()
 	_inventory.position = inv.position
 	_inventory.size = inv.size
@@ -809,13 +810,33 @@ func _deck_rect() -> Rect2:
 func _sideboard_rect() -> Rect2:
 	var left := MARGIN + _left_width() + 10.0
 	var bottom := _filter_bar.position.y - COMMAND_BAR_H - 8.0
-	return Rect2(left, maxf(MARGIN, bottom - SIDEBOARD_H),
-		maxf(0.0, size.x - left - MARGIN), SIDEBOARD_H)
+	# The adventure's strip of words in its place has no bar to grow for.
+	var tall := SIDEBOARD_H + (_bar_growth() if _sideboard_area.visible else 0.0)
+	return Rect2(left, maxf(MARGIN, bottom - tall),
+		maxf(0.0, size.x - left - MARGIN), tall)
 
 
 func _inventory_rect() -> Rect2:
-	return Rect2(MARGIN, size.y - INVENTORY_H - MARGIN,
-		maxf(0.0, size.x - 2 * MARGIN), INVENTORY_H)
+	var tall := INVENTORY_H + _bar_growth()
+	return Rect2(MARGIN, size.y - tall - MARGIN,
+		maxf(0.0, size.x - 2 * MARGIN), tall)
+
+
+## THE SCROLL BARS FOR A FINGER ([member CardArea.bar_thickness], issue
+## #32): where the game's touch layer is on, every surface's bar is thick
+## enough for a fingertip and the Inventory's lies over its cards, away from
+## the screen's bottom edge and the phone's own bar there. Under a mouse the
+## screen is as it was. Read as the screen is laid out.
+func _set_bars() -> void:
+	var touch := TouchControls.is_active()
+	for area: CardArea in [_deck_area, _sideboard_area, _inventory]:
+		area.bar_thickness = CardArea.TOUCH_BAR_THICKNESS if touch else CardArea.BAR_THICKNESS
+	_inventory.bar_on_top = touch
+
+
+## What a finger's scroll bar adds to a strip's height.
+func _bar_growth() -> float:
+	return CardArea.TOUCH_BAR_THICKNESS - CardArea.BAR_THICKNESS if TouchControls.is_active() else 0.0
 
 
 # ------------------------------------------------------------ the grounds --
