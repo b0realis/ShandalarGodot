@@ -393,7 +393,8 @@ func test_the_sort_sits_on_the_name_box_s_row_and_moves_nothing() -> void:
 		assert_eq(row.get_combined_minimum_size().y, search.get_combined_minimum_size().y,
 			"the row no taller than the name box (k %s): nothing under it moves" % k)
 		var list := trader.find_child("TradeCards", true, false) as ItemList
-		assert_almost_eq(list.size.x, 600.0, 1.0, "the list as wide as before (k %s)" % k)
+		assert_almost_eq(list.size.x, (CardTradePane.LAYOUTS[trader.layout][0] as Vector2).x * trader.grown, 2.0,
+			"the list as wide as the pane made it (k %s)" % k)
 		assert_true(search.size.x >= search.custom_minimum_size.x, "the name box keeps its room")
 		var view := Rect2(Vector2.ZERO, Vector2(viewport.size))
 		for control: Control in [button, search, list, trader]:

@@ -66,6 +66,19 @@ extends PanelContainer
 ## pay for ([member only_affordable], kept for the session as the sort is).
 ## No such chip for the quest's free reward, nor at the Nomad's Bazaar,
 ## whose price is thrown for each card as it is chosen.
+## [QoL] AS LARGE AS THE SCREEN ALLOWS (the same player, later that day: *"I
+## meant to make the whole trading screen window larger overall, thus making
+## everything in that screen larger and therefore easier for readability.
+## (The filters, the cards, and the selected card view window all within
+## that trading screen)"*): the pane was 876 points wide on any screen. Now
+## everything in it grows by one factor ([method fit]) until the room the
+## world's panel leaves it ([member room]) is full one way, at most
+## [constant MOST] times, and what height is left over is the list's. It
+## is worked out as the pane opens and when the window changes, never as
+## the words in it do: the pane keeps its size while cards are looked at.
+## A phone held sideways is wide and low: there the filters stand on fewer
+## lines, or the cards in three columns, wherever that lets everything be
+## larger ([constant LAYOUTS]).
 
 ## Done: back to the town or the lair.
 signal done
@@ -74,6 +87,28 @@ signal done
 signal card_read(card_name: String)
 
 const LARGE := 0.78
+## The most everything in the pane grows ([method fit]).
+const MOST := 2.0
+## A little more than the room between two lines of the question.
+const ASK_APART := 6.0
+## The list before it grows and its columns, in each way the pane may stand
+## ([method fit] takes the one everything grows largest in): as it always
+## did; wider, the filters on fewer lines; three columns on fewer rows.
+const LIST_SIZE := Vector2(600, 260)
+const WORTH_IT := 0.05
+const LAYOUTS: Array[Array] = [[LIST_SIZE, 2], [Vector2(740, 260), 2], [Vector2(890, 176), 3]]
+## What the list's rim and scroll bar take of its width; the least of its
+## height, on a screen too low for the pane at its own size.
+const LIST_RIM := 20.0
+const LIST_LEAST := 120.0
+## The list's letters: with Big buttons a little larger and the rows further
+## apart, for a finger.
+const LIST_POINTS := 15
+const LIST_POINTS_BIG := 17
+const LIST_APART_BIG := 5
+## The name box's letters with Big buttons, of their usual size: Affordable
+## and the sort are held to the box's height ([method _fit_sort]).
+const SEARCH_BIG := 1.4
 ## The amulets' height and their counts' letters ([method _amulets_row]), and
 ## how faint a colour this trader does not take is.
 const AMULET_TALL := 28.0
@@ -144,6 +179,13 @@ var color := ""
 ## Who trades, under the title.
 var who := ""
 var k := 1.0
+## The room the pane may fill ([method WorldScreen._seat_trade]); ZERO, and
+## the pane stands at its own size.
+var room := Vector2.ZERO
+## How much everything in the pane has grown, and the way it stands (an
+## index of [constant LAYOUTS]): [method fit].
+var grown := 1.0
+var layout := 0
 ## The card chosen, and what is asked for it ([method CardTrade.offer]).
 var chosen := ""
 var asked := {}
@@ -154,6 +196,8 @@ var type_filter := 0
 var taken := false
 var _list: ItemList
 var _large: CardPreview
+var _seat: CardView
+var _column: VBoxContainer
 var _gold: Label
 ## The five amulets' counts, by colour ([method _amulets_row]).
 var _purse := {}
@@ -215,10 +259,12 @@ func _ready() -> void:
 		if PaneStyle.right_click(input) and _large._shown != null:
 			card_read.emit(_large._shown.data.card_name))
 	_large.visible = false
-	across.add_child(CardView.new(self, _large, LARGE))
+	_seat = CardView.new(self, _large, LARGE)
+	across.add_child(_seat)
 	var column := VBoxContainer.new()
+	_column = column
 	column.add_theme_constant_override("separation", 6)
-	column.custom_minimum_size = Vector2(600, 0)
+	column.custom_minimum_size = Vector2(LIST_SIZE.x, 0)
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	across.add_child(column)
 	var head := HBoxContainer.new()
@@ -226,10 +272,10 @@ func _ready() -> void:
 	var title := PaneStyle.title("Which card do you seek?", 24)
 	title.name = "TradeTitle"
 	head.add_child(title)
-	var room := Control.new()
-	room.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	room.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	head.add_child(room)
+	var gap := Control.new()
+	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	head.add_child(gap)
 	_gold = PaneStyle.label("", 18, PaneStyle.GOLD)
 	_gold.name = "TradeGold"
 	head.add_child(_gold)
@@ -244,6 +290,8 @@ func _ready() -> void:
 	_search.name = "TradeSearch"
 	_search.placeholder_text = "type a name"
 	_search.custom_minimum_size = Vector2(220, 0)
+	_search.add_theme_font_size_override("font_size",
+		int(_search.get_theme_font_size("font_size") * (SEARCH_BIG if k > 1.0 else 1.0)))
 	_typing = Timer.new()
 	_typing.name = "TypingPause"
 	_typing.one_shot = true
@@ -294,13 +342,16 @@ func _ready() -> void:
 	_list.name = "TradeCards"
 	_list.max_columns = 2
 	_list.same_column_width = true
-	_list.fixed_column_width = 290
-	_list.custom_minimum_size = Vector2(600, 260)
+	_list.fixed_column_width = int((LIST_SIZE.x - LIST_RIM) / 2.0)
+	_list.custom_minimum_size = LIST_SIZE
 	_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var face_font := GameSkin.font("font_title")
 	if face_font != null:
 		_list.add_theme_font_override("font", face_font)
-	_list.add_theme_font_size_override("font_size", 15)
+	_list.add_theme_font_size_override("font_size", LIST_POINTS if k <= 1.0 else LIST_POINTS_BIG)
+	if k > 1.0:
+		_list.add_theme_constant_override("v_separation",
+			_list.get_theme_constant("v_separation") + LIST_APART_BIG)
 	_list.add_theme_color_override("font_color", PaneStyle.INK)
 	_list.add_theme_color_override("font_hovered_color", PaneStyle.LIT)
 	_list.add_theme_color_override("font_selected_color", PaneStyle.LIT)
@@ -325,7 +376,7 @@ func _ready() -> void:
 	_ask.name = "TradeAsk"
 	_ask.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_ask.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_ask.custom_minimum_size = Vector2(600, 0)
+	_ask.custom_minimum_size = Vector2(LIST_SIZE.x, 0)
 	column.add_child(_ask)
 	var buttons := HBoxContainer.new()
 	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -349,10 +400,119 @@ func _ready() -> void:
 	_note.name = "TradeNote"
 	_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(_note)
-	_fit_sort()
+	fit()
 	refresh()
 	# The keys are the list's as the trader opens.
 	PaneStyle.take_keys(_list)
+
+
+## EVERYTHING IN THE PANE GROWN TO [member room] by one factor — its letters,
+## chips, amulets, list and large card —, the height left over the list's.
+## Card view: Dynamic keeps the large card its full growth ([constant
+## CardView.MOST]) and the rest grows beside it.
+func fit() -> void:
+	layout = 0
+	_grow(1.0)
+	if room == Vector2.ZERO:
+		return
+	var by := 0.0
+	for way_it_stands in LAYOUTS.size():
+		var most := _room_for(way_it_stands)
+		if most > by + WORTH_IT:
+			by = most
+			layout = way_it_stands
+	by = clampf(by, 1.0, MOST)
+	_grow(by)
+	# Letters come in whole points and lines in whole pixels: a hair less
+	# where they add up to more than the room.
+	while by > 1.0 and (_height(layout) > room.y or _width(layout) > room.x):
+		by = maxf(by - 0.01, 1.0)
+		_grow(by)
+	var list_tall := _list.custom_minimum_size.y
+	var short := maxf(_height(layout) - room.y, 0.0)
+	custom_minimum_size.y = room.y
+	# The question may take a second line without moving the pane.
+	_list.custom_minimum_size.y = maxf(list_tall - maxf(short, _ask_line() + ASK_APART), LIST_LEAST)
+
+
+## How much everything could grow in [param way_it_stands] ([constant
+## LAYOUTS]), measured at the pane's own size.
+func _room_for(way_it_stands: int) -> float:
+	var wide := room.x / _width(way_it_stands)
+	if CardView.dynamic():
+		var column := (LAYOUTS[way_it_stands][0] as Vector2).x
+		wide = minf(wide, (room.x - _beside() - CardPreview.SIZE.x * CardView.MOST) / column)
+	return minf(wide, room.y / _height(way_it_stands))
+
+
+func _grow(by: float) -> void:
+	grown = by
+	custom_minimum_size.y = 0.0
+	PaneStyle.grow(_column, by)
+	var list: Vector2 = LAYOUTS[layout][0]
+	var columns := int(LAYOUTS[layout][1])
+	_list.max_columns = columns
+	_list.fixed_column_width = int((list.x - LIST_RIM) / columns * by)
+	_list.custom_minimum_size = list * by
+	_column.custom_minimum_size.x = list.x * by
+	_ask.custom_minimum_size.x = list.x * by
+	_seat.set_least(LARGE * by)
+	_fit_sort()
+
+
+## The pane's rim and the gap between the large card and the rest.
+func _beside() -> float:
+	return get_theme_stylebox("panel").get_minimum_size().x \
+		+ (get_child(0) as HBoxContainer).get_theme_constant("separation")
+
+
+## The pane's width and height standing [param way_it_stands], as grown now,
+## with the question on one line: worked out before it is laid out, as a row
+## of chips knows its own height only after ([HFlowContainer]).
+func _width(way_it_stands: int) -> float:
+	return _beside() + (LAYOUTS[way_it_stands][0].x + CardPreview.SIZE.x * LARGE) * grown
+
+
+func _height(way_it_stands: int) -> float:
+	var list: Vector2 = LAYOUTS[way_it_stands][0]
+	var tall := get_theme_stylebox("panel").get_minimum_size().y
+	var shown := 0
+	for part: Control in _column.get_children():
+		if not part.visible:
+			continue
+		shown += 1
+		if part is HFlowContainer:
+			tall += _chips_height(part, list.x * grown)
+		elif part == _ask:
+			tall += _ask_line()
+		elif part == _list:
+			tall += list.y * grown
+		else:
+			tall += part.get_combined_minimum_size().y
+	return tall + maxi(shown - 1, 0) * _column.get_theme_constant("separation")
+
+
+## A line of the question, from its face: the label itself answers with the
+## letters it last drew.
+func _ask_line() -> float:
+	return _ask.get_theme_font("font").get_height(_ask.get_theme_font_size("font_size"))
+
+
+func _chips_height(row: HFlowContainer, wide: float) -> float:
+	var apart := row.get_theme_constant("h_separation")
+	var between := row.get_theme_constant("v_separation")
+	var tall := 0.0
+	var line := 0.0
+	var at := 0.0
+	for chip: Control in row.get_children():
+		var need := chip.get_combined_minimum_size()
+		if at > 0.0 and at + need.x > wide:
+			tall += line + between
+			line = 0.0
+			at = 0.0
+		at += need.x + apart
+		line = maxf(line, need.y)
+	return tall + line
 
 
 ## ENTER IN THE NAME BOX: the list follows it at once, the first name left
@@ -726,7 +886,7 @@ func _fit_sort() -> void:
 	if _afford != null:
 		_fit_to_box(_afford)
 		_afford.custom_minimum_size = Vector2.ZERO
-	var widest := 110.0 * k
+	var widest := 110.0 * k * grown
 	for words in SORT_WORDS:
 		_sort.text = SORT_LINE % words
 		widest = maxf(widest, _sort.get_combined_minimum_size().x)
@@ -736,13 +896,13 @@ func _fit_sort() -> void:
 
 ## [param button] no taller than the name box beside it.
 func _fit_to_box(button: Button) -> void:
-	var room := _search.get_combined_minimum_size().y
-	var points := int(15 * k)
+	var tall := _search.get_combined_minimum_size().y
+	var points := int(15 * k * grown)
 	button.add_theme_font_size_override("font_size", points)
-	while button.get_combined_minimum_size().y > room and points > 10:
+	while button.get_combined_minimum_size().y > tall and points > 10:
 		points -= 1
 		button.add_theme_font_size_override("font_size", points)
-	if button.get_combined_minimum_size().y > room:
+	if button.get_combined_minimum_size().y > tall:
 		# Still too tall: the rim's margins thinner, top and bottom.
 		for state in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
 			var box := button.get_theme_stylebox(state) as StyleBoxFlat

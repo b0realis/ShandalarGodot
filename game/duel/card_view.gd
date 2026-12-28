@@ -68,6 +68,15 @@ func _exit_tree() -> void:
 		window.size_changed.disconnect(refit)
 
 
+## The card's one size changed to [param least]: its pane has grown
+## ([method CardTradePane.fit]).
+func set_least(least: float) -> void:
+	_least = least
+	_grow_to(least)
+	if is_node_ready() and dynamic():
+		refit.call_deferred()
+
+
 ## The card as large as the pane can stand in the window.
 func refit() -> void:
 	if not is_inside_tree() or not is_instance_valid(_pane) or not is_instance_valid(_card):

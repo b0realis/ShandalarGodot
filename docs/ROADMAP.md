@@ -24766,6 +24766,30 @@ version bump, no protocol change.
   plugins, the world). Pictured at 1280 × 800, 1280 × 1160 and 800 × 1280, not
   yet tried on a phone. All twelve points are answered.
 
+## The card trader fills the screen (2026-12-28), in 0.80.4
+
+The same player on point 4, once 0.80.4 was out: *"I meant to make the whole
+trading screen window larger overall, thus making everything in that screen
+larger … (The filters, the cards, and the selected card view window all within
+that trading screen)"*. The pane was 876 points wide on any screen.
+
+- **One factor for everything in it** (`CardTradePane.fit`,
+  `PaneStyle.grow`): letters, filters, amulets, list, large card and answers,
+  at most twice their size, set at their new size and never stretched. The
+  height left over is the list's.
+- **Three ways to stand** (`LAYOUTS`): as it did; wider, the filters on fewer
+  lines; three columns of cards. The one everything grows largest in is
+  taken. On a fold phone everything is 1.4 times as large, on a phone held
+  sideways 1.3 with Big buttons, at 1280 x 800 with a mouse 1.3.
+- **Beside the world's panel**, never over it, wherever the panel stands. The
+  pane keeps its size while cards are looked at and is fitted again when the
+  window changes.
+- With Big buttons the list's rows stand further apart, for a finger.
+- Card view: Dynamic gives the large card its full growth first.
+- All four traders: a town's, the Nomad's Bazaar, the Diamond Mine and a
+  quest's reward. `tests/ui/test_issue_32_trader_size.gd`, with and without
+  the 1997 art. Not yet tried on a phone.
+
 ## THE CARD CENSUS (2026-12-15) — `--cards`: which cards the won games had
 
 The Lab said a deck won 54.5% and could not say with which cards. `--cards`

@@ -195,6 +195,50 @@ static func show_card(preview: CardPreview, card_name: String) -> bool:
 	return true
 
 
+## EVERY PART OF [param root] GROWN [param by] times the size it was made at
+## (kept on each part, so growing again starts from there): its letters, its
+## least size, the room between and inside, a list's columns. Letters are
+## set at their new size, never stretched: they stay sharp.
+const _MADE := "made_at"
+const _GAPS: Array[String] = ["separation", "h_separation", "v_separation"]
+const _MARGINS: Array[int] = [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]
+
+
+static func grow(root: Control, by: float) -> void:
+	if not root.has_meta(_MADE):
+		var gaps := {}
+		for gap in _GAPS:
+			if root.has_theme_constant_override(gap):
+				gaps[gap] = root.get_theme_constant(gap)
+		var boxes := {}
+		if root is Button:
+			for state in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+				var box := root.get_theme_stylebox(state)
+				if root.has_theme_stylebox_override(state) and not boxes.has(box):
+					boxes[box] = _MARGINS.map(func(side: int) -> float: return box.get_content_margin(side))
+		root.set_meta(_MADE, {
+			"least": root.custom_minimum_size,
+			"points": root.get_theme_font_size("font_size") if root.has_theme_font_size_override("font_size") else 0,
+			"gaps": gaps, "boxes": boxes,
+			"column": (root as ItemList).fixed_column_width if root is ItemList else 0})
+	var made: Dictionary = root.get_meta(_MADE)
+	root.custom_minimum_size = (made["least"] as Vector2) * by
+	if int(made["points"]) > 0:
+		root.add_theme_font_size_override("font_size", int(int(made["points"]) * by))
+		# A label keeps its old measure until it is next drawn: asked for now.
+		root.update_minimum_size()
+	for gap: String in made["gaps"]:
+		root.add_theme_constant_override(gap, int(int(made["gaps"][gap]) * by))
+	for box: StyleBox in made["boxes"]:
+		for side in _MARGINS:
+			box.set_content_margin(side, float(made["boxes"][box][side]) * by)
+	if root is ItemList:
+		(root as ItemList).fixed_column_width = int(int(made["column"]) * by)
+	for part in root.get_children():
+		if part is Control:
+			grow(part, by)
+
+
 ## A pane centred on its parent, growing both ways from the middle.
 static func centre(pane: Control) -> void:
 	pane.set_anchors_and_offsets_preset(Control.PRESET_CENTER)

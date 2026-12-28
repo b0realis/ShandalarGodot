@@ -527,6 +527,7 @@ class QuitAsk extends PanelContainer:
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	resized.connect(_refit_trade)
 	if world == null and not record.is_empty():
 		world = AdventureSetup.make_world(record)
 	view = WorldView.new()
@@ -2454,14 +2455,43 @@ func open_trade(way: String, slot := -1, offer := {}) -> CardTradePane:
 			_trade.who = "The Diamond Mine: any card, for amulets of any color."
 	if _alive(_visit):
 		_visit.visible = false
+	_trade.room = _trade_room()
 	add_child(_trade)
-	_trade.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	_trade.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_trade.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_seat_trade()
+	# Its parts settle over a frame or two as it is laid out: seated again,
+	# or a pane made smaller would keep the larger size.
+	_trade.minimum_size_changed.connect(_seat_trade)
 	_trade.done.connect(_left_trade, CLOSING)
 	_trade.card_read.connect(read_card)
 	_hold()
 	return _trade
+
+
+## THE TRADER FILLS WHAT THE PANEL LEAVES OF THE SCREEN ([method
+## CardTradePane.fit]; issue #32) and stands in its middle, the panel in
+## sight; the window changed, it is fitted again.
+const TRADE_EDGE := 14.0
+
+
+func _trade_room() -> Vector2:
+	return size - Vector2(2.0 * TRADE_EDGE, 2.0 * TRADE_EDGE + hud.bar_height())
+
+
+func _seat_trade() -> void:
+	if not trading():
+		return
+	PaneStyle.centre(_trade)
+	var middle := 0.5 + (-0.5 if hud.bar_at_bottom else 0.5) * hud.bar_height() / maxf(size.y, 1.0)
+	_trade.set_anchor(SIDE_TOP, middle, true)
+	_trade.set_anchor(SIDE_BOTTOM, middle, true)
+
+
+func _refit_trade() -> void:
+	if not trading():
+		return
+	_trade.room = _trade_room()
+	_trade.fit()
+	_seat_trade()
 
 
 ## A CARD READ FULL SCREEN (a right click on it in a pane; the options
