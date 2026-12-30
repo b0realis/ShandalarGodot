@@ -24790,7 +24790,7 @@ that trading screen)"*. The pane was 876 points wide on any screen.
   quest's reward. `tests/ui/test_issue_32_trader_size.gd`, with and without
   the 1997 art. Not yet tried on a phone.
 
-## What you paid for is spent before what you would lose (2026-12-30), GitHub issue #34
+## What you paid for is spent before what you would lose (2026-12-30), GitHub issue #34, in 0.80.5
 
 A player: *"activated the 'prevent next 1 damage' from the hydra with red
 mana … When the damage phase occured, both creatures died."* Reproduced under
@@ -24824,10 +24824,10 @@ Known since 2026-12-11, when the owner kept the order and asked for a switch.
   even its plain healer reading buys the one that saves the creature, because
   the engine's forecast now spends them first.
 - `SgCompatibility.RULES_REVISION` "shields-first-2026-12-30": both players of
-  a LAN table need this build. Protocol and saves are unchanged.
+  a LAN table need 0.80.5. Protocol and saves are unchanged.
 - `tests/unit/test_issue_34_paid_effects_last.gd`.
 
-## The controller goes to the choice (2026-12-30)
+## The controller goes to the choice (2026-12-30), in 0.80.5
 
 Two players' reports: the D-pad walked through every card, land, pile and
 phase on the way to a target; a window that opened left the pointer where it
@@ -24858,8 +24858,9 @@ was; and lists were hard to scroll.
   beside it (`PadScroll`); left and right change a slider or a number.
 - **One switch**, `Options → Display → Pad pointer goes to the choice`, on;
   off is the pad as it was before.
-- Not yet tried with a real controller. The public guide (`pages/`) describes
-  released versions and waits for the next one.
+- Not yet tried with a real controller. The public guide (`pages/`) follows
+  once 0.80.5 is out.
+- Version 0.80.5 (Android version code 80005), `docs/releases/0.80.5.md`.
 
 ## THE CARD CENSUS (2026-12-15) — `--cards`: which cards the won games had
 

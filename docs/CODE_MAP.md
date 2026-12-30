@@ -1,21 +1,5 @@
 # Code Map
 
-- **The pointer goes to the choice** (2026-12-30; ROADMAP "The controller goes
-  to the choice"). `game/input/pad_controls.gd` `PadControls`: `asked` /
-  `answered` (a screen in the group `pad_askers`), `opened` (a window),
-  `_go_to_answer`, `_go_into`, `_go_home`, `_hop_scrolled`, `_adjust`,
-  `_turned_area`; `Settings.pad_jumps()`, key `pad_jumps`.
-  `game/input/pad_focus.gd` `PadFocus.opened`: every window calls it once it
-  stands. `game/input/pad_scroll.gd` `PadScroll`: which area the right stick
-  turns (`OWN`, the mark of what turns by the wheel itself).
-  `game/duel/pad_table.gd` `PadTable`: what on the duel's table is an answer,
-  which comes first, when to tell the pad; `DuelScreen.pad_question`,
-  `pad_only`, `pad_ask`, `pad_order` are its door. `AiPlayer.harms`: static,
-  the computer's reading of what harms its target. Tests:
-  `tests/ui/test_pad_choice_2026_12_30.gd` (the layer's rules),
-  `test_pad_duel_2026_12_30.gd` (a duel by pad alone),
-  `test_pad_lan_2026_12_30.gd` (an SGManalink seat).
-
 - `game/duel/mini_card.gd` / `tests/ui/test_land_art.gd`: issue #4, current
   land types label changed mini-cards; tooltips retain the printed card name
   and distinguish current types from printed rules. Shared by piles and
@@ -526,6 +510,33 @@ Version 0.70.11, Android version code 70011; `docs/releases/0.70.11.md`,
   `SgDuelView._toggle_choose_mana`; `HumanAgent.asks_for_mana`;
   `DuelScreen._drop_departed_mana_marks`. Tests:
   `tests/**/test_c1127k_lanmark_*.gd`.
+
+## 0.80.5 (2026-12-30) — the controller goes to the choice, shields first
+
+Version 0.80.5, Android version code 80005; `docs/releases/0.80.5.md`. LAN protocol 41 unchanged, `SgCompatibility.RULES_REVISION` "shields-first-2026-12-30" (both players of a LAN table need 0.80.5); saves v9; settings: rules revision 7 (`Settings._migrate_shield_order`).
+
+- **The pointer goes to the choice** (2026-12-30; ROADMAP "The controller goes
+  to the choice"). `game/input/pad_controls.gd` `PadControls`: `asked` /
+  `answered` (a screen in the group `pad_askers`), `opened` (a window),
+  `_go_to_answer`, `_go_into`, `_go_home`, `_hop_scrolled`, `_adjust`,
+  `_turned_area`; `Settings.pad_jumps()`, key `pad_jumps`.
+  `game/input/pad_focus.gd` `PadFocus.opened`: every window calls it once it
+  stands. `game/input/pad_scroll.gd` `PadScroll`: which area the right stick
+  turns (`OWN`, the mark of what turns by the wheel itself).
+  `game/duel/pad_table.gd` `PadTable`: what on the duel's table is an answer,
+  which comes first, when to tell the pad; `DuelScreen.pad_question`,
+  `pad_only`, `pad_ask`, `pad_order` are its door. `AiPlayer.harms`: static,
+  the computer's reading of what harms its target. Tests:
+  `tests/ui/test_pad_choice_2026_12_30.gd` (the layer's rules),
+  `test_pad_duel_2026_12_30.gd` (a duel by pad alone),
+  `test_pad_lan_2026_12_30.gd` (an SGManalink seat).
+- **What you paid for is spent before what you would lose** (GitHub issue #34;
+  ROADMAP, the section of that name). `engine/mtg_game.gd`
+  `MtgGame._cheapest_first`, `_gate_cost`, `GateCost`: damage effects apply by
+  what they cost the one the damage would hit; `"pays": true` on a damage entry
+  whose own code makes its player pay (Soul Echo, Martyrdom). The switch is
+  `RulesOptions.shields_before_damage_effects`, on under every preset. Test:
+  `tests/unit/test_issue_34_paid_effects_last.gd`.
 
 ## 0.80.4 (2026-12-28) — a question says which card asks
 
