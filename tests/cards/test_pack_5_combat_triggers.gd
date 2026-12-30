@@ -159,7 +159,7 @@ func test_martyrdom_interacts_with_protection_on_new_recipient() -> void:
 class PreventFirst extends DecisionAgent:
 	func answer_option(_g: MtgGame, _pid: int, _prompt: String, options: Array[String], hint: int) -> int:
 		for index in options.size():
-			if options[index].contains("prevented damage"): return index
+			if options[index].contains("Shield"): return index
 		return hint
 
 func test_player_can_choose_prevention_before_martyrdom_redirect() -> void:

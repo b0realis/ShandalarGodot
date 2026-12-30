@@ -471,12 +471,19 @@ meets only the suite's entries. Otherwise the gates, in the order
 15. tracked shields whose prevention has a later consequence (`CardInstance.tracked_prevention`) — Sacred Boon;
 16. the suite's entries that hurt the victim, last — Blind Fury, Lichenthrope, Furnace of Rath;
 
-under the fixed order with the Custom switch "Shields before other damage
-effects" on (2026-12-11, `RulesOptions.shields_before_damage_effects`, off
-under every preset), 14 and 15 move to just before the first of 3, 5, 8, 9
-and 10 the event meets (`MtgGame._shields_first`, `_PAID_GATES`), so Rock
-Hydra's own shields are spent before its heads; an event with none of
-those keeps the order above;
+that is the order the candidates are BUILT in. They are then sorted by what
+each costs the creature's controller (GitHub issue #34, 2026-12-29;
+`MtgGame._cheapest_first`, `_gate_cost`), the built order kept among equals:
+FREE (protections, 1, damage sent to the other side), SHIELD (14, 15, one-shot
+and metered entries of the suite), PAID (5; 2, 3, 8, 9 and 10 when the damage
+goes to the controller or a creature of theirs; an entry with `"pays"`), WORSE
+(16). So Rock Hydra's own shields are spent before its heads, and no shield is
+spent on damage a protection stops. The player branch is sorted by the same
+rule (a Circle before Veteran Bodyguard). Under the modern rules it is the
+order the question lists, its first line suggested; under the fixed order it
+is the order taken, unless "Shields before other damage effects"
+(`RulesOptions.shields_before_damage_effects`, on under every preset) is
+switched off;
 
 then `MtgGame._mark_creature_damage`: damage is marked, life-on-damage watchers pay out, `DAMAGE_DEALT` fires.
 

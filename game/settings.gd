@@ -408,7 +408,7 @@ static func _keep_aside(err: Error) -> void:
 
 ## The marker a file carries once [method _migrate_rules] has looked at it.
 const RULES_REVISION_KEY := "rules_revision"
-const RULES_REVISION := 6
+const RULES_REVISION := 7
 
 ## REVISION 2 — ONE fork changed its modern answer (2026-09-18): free combat damage
 ## division is now what modern Magic does too (Foundations, 2024), so a
@@ -469,8 +469,14 @@ const RULES_REVISION := 6
 ## `damage_effects_fixed_order`. Nor does the tenth (2026-11-30,
 ## `modern_legend_rule`): every preset answers it OFF too. Nor does
 ## `no_window_after_combat_damage` (2026-12-10): every preset, the 1997 one
-## included, answers it OFF, so it joins no migration list. Nor does
+## included, answers it OFF, so it joins no migration list. Nor did
 ## `shields_before_damage_effects` (2026-12-11), for the same reason.
+##
+## REVISION 7 — THAT ONE TURNED ON EVERYWHERE (GitHub issue #34, 2026-12-29).
+## Every preset had answered it OFF, and choosing a preset writes every fork,
+## so a stored OFF is the old default and nobody's choice: it moves to ON, in
+## the file and in the host's remembered LAN table. First of all, because the
+## other moves match the file against the presets of today.
 ##
 ## A file with no fork stored at all is not looked at: the built-in
 ## defaults apply and nothing is written now. But the marker goes into
@@ -483,7 +489,8 @@ static func _migrate_rules() -> void:
 	var revision := int(coerce(_config.get_value("options", RULES_REVISION_KEY, 1), 1))
 	if revision >= RULES_REVISION:
 		return
-	var table_moved := revision < 4 and _migrate_burn_table()
+	var table_moved := revision < 7 and _migrate_shield_order()
+	table_moved = (revision < 4 and _migrate_burn_table()) or table_moved
 	var stored_any := false
 	for fork in RulesOptions.FORKS:
 		if _config.has_section_key("options", "rule_" + String(fork["key"])):
@@ -534,6 +541,26 @@ const FORKS_SINCE_REVISION_3 := ["delayed_effects_at_once", "earthbind_always_gr
 ## file of revision 4 or older is read so already; a revision-5 file once
 ## [constant RULES_REVISION] is 6.
 const FORKS_SINCE_REVISION_5 := ["potential_draws"]
+
+
+## Revision 7 (see [method _migrate_rules]): the shields' switch, on for the
+## settings and for the host's remembered LAN table. True when either was
+## stored off and has moved.
+const _SHIELDS_FORK := "shields_before_damage_effects"
+static func _migrate_shield_order() -> bool:
+	var moved := false
+	var stored: Variant = _yes_or_no(_config.get_value("options", "rule_" + _SHIELDS_FORK, true))
+	if stored is bool and not stored:   # unstored: the default, which is on
+		_put("rule_" + _SHIELDS_FORK, true)
+		moved = true
+	var table: Variant = _config.get_value("options", _HOST_TABLE_KEY, {})
+	if table is Dictionary and (table as Dictionary).get("forks") is Dictionary \
+			and table.forks.get(_SHIELDS_FORK) is bool and not table.forks[_SHIELDS_FORK]:
+		var newer: Dictionary = (table as Dictionary).duplicate(true)
+		newer.forks[_SHIELDS_FORK] = true
+		_put(_HOST_TABLE_KEY, newer)
+		moved = true
+	return moved
 
 
 ## The fork revision 4 moved ([method _migrate_rules]).

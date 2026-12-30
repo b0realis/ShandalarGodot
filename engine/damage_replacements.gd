@@ -99,6 +99,11 @@ extends RefCounted
 ##                or a counters entry's runs right after the gate (no card
 ##                of the pool gives those a rider)
 ##
+##   "pays"       bool  applying it makes the damaged player (or the creature's
+##                       controller) give something up: MtgGame suggests the
+##                       shields before it ([method MtgGame._cheapest_first];
+##                       a redirect to their own side is seen without it)
+##
 ##   HOW LONG
 ##   "one_shot"   bool  used up by the first damage EVENT it applies to — the
 ##                       "the next time ..." family (CR 615.8). A metered entry
@@ -170,6 +175,7 @@ static func normalize(g: MtgGame, spec: Dictionary) -> Dictionary:
 		"counter": String(spec.get("counter", "-1/-1")),
 		"to_source_controller": bool(spec.get("to_source_controller", false)),
 		"one_shot": bool(spec.get("one_shot", false)),
+		"pays": bool(spec.get("pays", false)),
 		"lasts": StringName(spec.get("lasts", &"turn")),
 		"lasts_pid": int(spec.get("lasts_pid", -1)),
 		"spent_event": -1,
@@ -257,13 +263,15 @@ static func collect(g: MtgGame, packet: DamagePacket, front: Array[Dictionary],
 			if not applies(g, packet, e):
 				continue
 			var gate := {"kind": &"fx", "entry": e}
-			if _hurts_victim(packet, e):
+			if hurts_victim(packet, e):
 				late.append(gate)
 			else:
 				front.append(gate)
 
 
-static func _hurts_victim(packet: DamagePacket, e: Dictionary) -> bool:
+## Does entry [param e] leave the victim worse off than the damage itself (an
+## increase, counters in the damage's place)?
+static func hurts_victim(packet: DamagePacket, e: Dictionary) -> bool:
 	match StringName(e["kind"]):
 		KIND_MODIFY:
 			return _modified(packet.remaining(), e) > packet.remaining()

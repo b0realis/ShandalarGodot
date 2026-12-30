@@ -136,10 +136,13 @@ func test_the_shields_go_before_the_heads_when_both_keep_it_alive() -> void:
 		assert_eq(_heads(r["at"]["hydra"]), 3, "%s: %s" % [p.profile_name, r["did"]])
 
 
-func test_off_the_hydra_sheds_its_heads_as_before() -> void:
+## The switch off leaves the healer reading alone: since the engine's own
+## forecast spends the shields first (GitHub issue #34) it buys the one that
+## keeps the Hydra alive, and none for a head.
+func test_off_only_the_shield_that_saves_its_life_is_bought() -> void:
 	var r := _their_turn(_null(), 3, 3, {"attack": ["Hill Giant"], "block": "Hill Giant"})
-	assert_eq(_heads(r["at"]["hydra"]), -1, str(r["did"]))
-	assert_eq(_shields(r), 0, str(r["did"]))
+	assert_eq(_heads(r["at"]["hydra"]), 1, str(r["did"]))
+	assert_eq(_shields(r), 1, str(r["did"]))
 	r = _their_turn(_null(), 3, 2, {"attack": ["Grizzly Bears"], "block": "Grizzly Bears"})
 	assert_eq(_heads(r["at"]["hydra"]), 1, str(r["did"]))
 
@@ -167,23 +170,23 @@ func test_the_shields_answer_a_bolt() -> void:
 		assert_eq(_heads(r["at"]["hydra"]), 3, "%s: %s" % [p.profile_name, r["did"]])
 
 
-func test_off_the_bolt_takes_every_head() -> void:
+func test_off_one_shield_outlives_the_bolt() -> void:
 	var r := _their_turn(_null(), 3, 3, {"bolt": true})
-	assert_eq(_heads(r["at"]["hydra"]), -1, str(r["did"]))
+	assert_eq(_heads(r["at"]["hydra"]), 1, str(r["did"]))
 
 
 # ------------------------------------------------------- the 1997 order --
 
-## Under the fixed order the heads always soak first: no shield is bought.
+## Where the fixed order keeps the heads first, no shield is bought.
 func test_the_fixed_order_buys_no_shield() -> void:
 	for p in _rungs():
 		var r := _their_turn(p, 3, 3, {"attack": ["Hill Giant"], "block": "Hill Giant", "fixed": true})
 		assert_eq(_shields(r), 0, "%s: %s" % [p.profile_name, r["did"]])
 
 
-## ...unless the table plays RulesOptions.shields_before_damage_effects (a
-## Custom switch): then the shields come first under the fixed order too,
-## and the pilot buys them as it does under the modern rules.
+## ...and with RulesOptions.shields_before_damage_effects on (every preset)
+## the shields come first under the fixed order too, and the pilot buys them
+## as it does under the modern rules.
 func test_the_fixed_order_with_shields_first_buys_them() -> void:
 	for p in _rungs():
 		var r := _their_turn(p, 3, 3, {"attack": ["Hill Giant"], "block": "Hill Giant",
@@ -203,8 +206,8 @@ func test_the_fixed_order_with_shields_first_buys_them() -> void:
 # ------------------------------------------------------- the order pick --
 
 ## The order question itself: three heads, two shields already in the
-## pool, two damage. The pilot puts the pool first (a 3/3); with the switch
-## off it keeps the hint (a 1/1 with its shields).
+## pool, two damage. The pilot puts the pool first (a 3/3), by its own
+## reading or, with the switch off, by the suggestion.
 func test_the_order_question_keeps_the_bigger_body() -> void:
 	for on in [true, false]:
 		before_each()
@@ -223,7 +226,7 @@ func test_the_order_question_keeps_the_bigger_body() -> void:
 		assert_eq(hydra.prevention, 2)
 		var bear := put_battlefield(1, "Grizzly Bears")
 		g.deal_damage(bear, TargetRef.card(hydra), 2)
-		assert_eq(_heads(hydra), 3 if on else 1, "switch %s" % on)
+		assert_eq(_heads(hydra), 3, "switch %s" % on)
 
 
 func test_the_ladder() -> void:

@@ -433,9 +433,9 @@ DUEL SETTINGS (everything the battle-setup screen can choose)
                       earthbind_always_grounds, potential_draws (a
                       person's seat only: the Lab's computer seats
                       draw at once under either answer),
-                      no_window_after_combat_damage and
-                      shields_before_damage_effects (both off under
-                      every preset).
+                      no_window_after_combat_damage (off under every
+                      preset) and shields_before_damage_effects (on
+                      under every preset).
 
 THE SWEEP (measuring one AI knob the way this project measures every one)
   --sweep KNOB=V1,V2,.. Play the three-pair measurement for one AI profile

@@ -188,7 +188,7 @@ func test_the_computer_s_attack_holds_on_the_damage_order() -> void:
 	assert_eq(held.pid, 0)
 	assert_eq(DuelScreen.choice_question(held), "Which applies first to the 2 damage from Grizzly Bears?")
 	var lines := DuelScreen.choice_options(held)
-	assert_eq(lines, ["3 prevented damage", "Furnace of Rath: the damage is doubled"])
+	assert_eq(lines, ["Shield: prevent up to 3", "Furnace of Rath: the damage is doubled"])
 	assert_eq(g.players[0].life, 20)
 	screen._on_choice_option(1)
 	assert_null(g.awaiting_choice)

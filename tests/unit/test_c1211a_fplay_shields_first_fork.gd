@@ -13,14 +13,14 @@ extends GameTest
 ## dealt (`Duel.hlp`, Damage Dealing; `@ROCK_HYDRA`, "Select a damage card on
 ## Rock Hydra.").
 ##
-## OFF — the engine default and EVERY preset, the 1997 one included — the
-## order is exactly as it was. ON (a Custom table), under the fixed order,
-## the creature's shields come before the effects that make it or its side
-## pay for the damage: its counters (Rock Hydra), and the damage its owner
-## or controller takes in its place (Personal Incarnation, Jade Monolith,
-## Blood of the Martyr) or another creature takes. Under the modern order
-## the creature's controller chooses (CR 616.1) and the switch changes
-## nothing.
+## ON — the engine default and EVERY preset since GitHub issue #34
+## (2026-12-29; test_issue_34_paid_effects_last.gd) — the shields come before
+## the effects that make the creature or its side pay for the damage: its
+## counters (Rock Hydra), and the damage its owner or controller takes in its
+## place (Personal Incarnation, Jade Monolith, Blood of the Martyr) or
+## another creature takes. OFF (a Custom table), a fixed order is exactly the
+## old one. Under the modern order the creature's controller chooses (CR
+## 616.1), the shields offered first, and the switch changes nothing.
 
 const KEY := "shields_before_damage_effects"
 const LABEL := "Shields before other damage effects"
@@ -63,26 +63,26 @@ func _heads(inst: CardInstance) -> int:
 
 # ------------------------------------------------------------- the fork --
 
-func test_the_fork_is_registered_and_off_under_every_preset() -> void:
+func test_the_fork_is_registered_and_on_under_every_preset() -> void:
 	var fork := _fork()
 	assert_false(fork.is_empty(), "the fork is in RulesOptions.FORKS")
 	if fork.is_empty():
 		return
 	assert_true(RulesOptions.IMPLEMENTED.has(KEY), "and it is live")
 	assert_eq(fork["label"], LABEL)
-	assert_false(RulesOptions.new().get_fork(KEY), "the engine default keeps the order")
+	assert_true(RulesOptions.new().get_fork(KEY), "the engine default")
 	for preset in PRESETS:
 		var options := RulesOptions.new()
 		options.set_preset(preset)
-		assert_false(options.get_fork(KEY), "%s keeps the order" % preset)
-		options.set_fork(KEY, true)
-		assert_eq(options.preset(), "custom", "only a Custom table changes it")
+		assert_true(options.get_fork(KEY), "%s: the shields first" % preset)
+		options.set_fork(KEY, false)
+		assert_eq(options.preset(), "custom", "only a Custom table keeps the old order")
 	for edition in ["fifth", "modern"]:
 		var options := RulesOptions.new()
 		options.set_edition(edition)
-		assert_false(options.get_fork(KEY), edition)
-	assert_false(bool(fork["fifth_value"]))
-	assert_false(RulesOptions.modern_answer(fork))
+		assert_true(options.get_fork(KEY), edition)
+	assert_true(bool(fork["fifth_value"]))
+	assert_true(RulesOptions.modern_answer(fork))
 	for text in [String(fork["fifth"]), String(fork["modern"])]:
 		assert_false(text.contains("docs/"))
 
@@ -90,11 +90,9 @@ func test_the_fork_is_registered_and_off_under_every_preset() -> void:
 # ------------------------------------------- OFF: the order as it was --
 
 ## Three heads, two shields, two damage: the heads go first, a 1/1 keeps
-## its two shields for the cleanup (the fixed order), or whatever the
-## controller's default answer is (the modern question takes its hint,
-## the same line).
-func test_off_the_heads_go_first(preset = use_parameters(PRESETS)) -> void:
-	_rules(preset, false)
+## its two shields for the cleanup.
+func test_off_the_heads_go_first() -> void:
+	_rules("fifth", false)
 	var hydra := _hydra(3, 2, 2)
 	assert_eq(_heads(hydra), 1)
 	assert_eq(hydra.prevention, 2)
@@ -130,13 +128,15 @@ func test_on_more_damage_than_shields_the_heads_pay_the_rest() -> void:
 
 
 ## The modern rules put the order to the creature's controller (CR 616.1):
-## the switch changes nothing there — the question and its hint are the
-## same as with it off.
-func test_on_the_modern_order_is_unchanged(preset = use_parameters(["modern", "modern_mana_burn"])) -> void:
-	_rules(preset, true)
-	var hydra := _hydra(3, 2, 2)
-	assert_eq(_heads(hydra), 1)
-	assert_eq(hydra.prevention, 2)
+## the switch changes nothing there — the shields are what is suggested,
+## on or off.
+func test_the_modern_order_does_not_read_the_switch(on = use_parameters([false, true])) -> void:
+	for preset in ["modern", "modern_mana_burn"]:
+		before_each()
+		_rules(preset, on)
+		var hydra := _hydra(3, 2, 2)
+		assert_eq(_heads(hydra), 3, preset)
+		assert_eq(hydra.prevention, 0, preset)
 
 
 ## The fixed order without the 1997 preset's other answers: the switch

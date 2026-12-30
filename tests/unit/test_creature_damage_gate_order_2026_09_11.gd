@@ -29,7 +29,8 @@ extends GameTest
 ##    the opponent activated on your blocker is still your blocker's event
 ##    to order, and the opponent is never asked (below).
 ##
-## The hint is index 0 — the head of the old order — and
+## The hint is index 0 — what costs the controller least, since GitHub
+## issue #34 (tests/unit/test_issue_34_paid_effects_last.gd) — and
 ## DecisionAgent.answer_option returns its hint, so every heuristic seat
 ## plays the board this engine always played and the whole suite is
 ## unmoved. A human seat gets a prompt it never got.
@@ -85,16 +86,16 @@ func _hydra_under_two_meters(take: int, heads := 3, shields := 2,
 func test_the_creatures_controller_is_asked_which_gate_applies_first() -> void:
 	var chooser := _hydra_under_two_meters(0)
 	assert_eq(chooser.asked.size(), 1, "asked once, for the one packet")
-	assert_true(chooser.asked[0].contains("Rock Hydra sheds +1/+1 counters"),
+	assert_true(chooser.asked[0].contains("Rock Hydra loses 2 +1/+1 counters"),
 		"the replacement is on the list: %s" % chooser.asked[0])
-	assert_true(chooser.asked[0].contains("prevented damage"),
+	assert_true(chooser.asked[0].contains("Shield (Rock Hydra): prevent up to 2"),
 		"and so is the prevention pool: %s" % chooser.asked[0])
 
 
-## Taking the counters is what the engine always did: two heads come off
+## Taking the counters is what the engine did until issue #34: two heads come off
 ## and the {R} shields are still waiting.
 func test_taking_the_counters_leaves_the_pool_and_a_smaller_hydra() -> void:
-	_hydra_under_two_meters(0)
+	_hydra_under_two_meters(1)
 	var hydra := g.players[0].battlefield[0]
 	assert_eq(hydra.damage, 0, "prevented either way")
 	assert_eq(int(hydra.counters.get("+1/+1", 0)), 1, "two heads paid for it")
@@ -105,7 +106,7 @@ func test_taking_the_counters_leaves_the_pool_and_a_smaller_hydra() -> void:
 ## Taking the pool spends the two {R} shields instead, and the Hydra is
 ## still the 3/3 it was. Neither line is the engine's to pick.
 func test_taking_the_pool_leaves_the_counters_and_a_3_3() -> void:
-	_hydra_under_two_meters(1)
+	_hydra_under_two_meters(0)
 	var hydra := g.players[0].battlefield[0]
 	assert_eq(hydra.damage, 0, "prevented either way")
 	assert_eq(int(hydra.counters.get("+1/+1", 0)), 3, "every head is still on")
@@ -202,7 +203,7 @@ func _incarnation_under_two_meters(take: int) -> Chooser:
 
 
 func test_taking_the_points_costs_the_owner_two_life() -> void:
-	var chooser := _incarnation_under_two_meters(0)
+	var chooser := _incarnation_under_two_meters(1)
 	var avatar := g.players[0].battlefield[0]
 	assert_eq(chooser.asked.size(), 1, "asked once")
 	assert_eq(g.players[0].life, 18, "the owner took the two points")
@@ -212,7 +213,7 @@ func test_taking_the_points_costs_the_owner_two_life() -> void:
 
 
 func test_taking_the_pool_costs_the_owner_nothing() -> void:
-	_incarnation_under_two_meters(1)
+	_incarnation_under_two_meters(0)
 	var avatar := g.players[0].battlefield[0]
 	assert_eq(g.players[0].life, 20,
 		"prevented, so there was never a point to move")

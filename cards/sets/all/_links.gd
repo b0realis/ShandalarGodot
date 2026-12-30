@@ -58,7 +58,7 @@ class AnyRedirect extends CreatureRedirectEffect:
 			return
 		var p := g.players[t.player_id]
 		g._rec(p, &"damage_replacements")
-		p.damage_replacements.append({"desc": "Martyrdom: redirect the next 1 damage", "filter": _exists.bind(s.id, s.layer_timestamp), "apply": _redirect.bind(s.id, s.layer_timestamp)})
+		p.damage_replacements.append({"desc": "Martyrdom: redirect the next 1 damage", "pays": s.controller_id == t.player_id, "filter": _exists.bind(s.id, s.layer_timestamp), "apply": _redirect.bind(s.id, s.layer_timestamp)})
 	static func _exists(g: MtgGame, packet: DamagePacket, id: int, stamp: int) -> bool: return packet.remaining() > 0 and O._live(g, id, stamp) != null
 	static func _redirect(g: MtgGame, packet: DamagePacket, id: int, stamp: int) -> int:
 		var recipient := O._live(g, id, stamp)

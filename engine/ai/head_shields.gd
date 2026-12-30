@@ -15,9 +15,9 @@ extends RefCounted
 ## ([method AiPlayer._damage_order_pick]) and, with this switch, keeps the
 ## bigger body on a tie: the shields go first and each one keeps a head.
 ## Under the 1997 fixed order (`RulesOptions.damage_effects_fixed_order`)
-## the heads go first, and none is bought — unless the table plays
-## `RulesOptions.shields_before_damage_effects` (a Custom switch, off under
-## every preset), which puts the shields first under that order too.
+## the shields go first too (GitHub issue #34, 2026-12-29), and none is
+## bought where the table keeps the old order
+## (`RulesOptions.shields_before_damage_effects` off, a Custom mix).
 ##
 ## So the damage about to land on such a body — the declared combat once
 ## the blocks are known, or their damage spell on top of the stack — is read
@@ -89,11 +89,10 @@ static func wanted(g: MtgGame, pilot, body: CardInstance, reach: int, on_stack: 
 	var coming := raw_damage(g, body, on_stack)
 	if coming <= 0:
 		return 0
-	# The order the damage will take: the fixed one, shields first only with
-	# the switch; the pilot's own answer otherwise ([method
-	# AiPlayer._damage_order_pick]).
+	# The order the damage will take ([method MtgGame._cheapest_first]): the
+	# shields first, unless a fixed order keeps the old one.
 	var pool_first: bool = g.rules.shields_before_damage_effects \
-		if g.rules.damage_effects_fixed_order else pilot.profile.forecasts_tactics
+		or not g.rules.damage_effects_fixed_order
 	var heads := int(body.counters.get(body.damage_eats_counters, 0))
 	var best := outcome(heads, body.cur_toughness, body.damage, coming, body.prevention, pool_first)
 	var take := 0

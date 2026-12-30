@@ -310,28 +310,23 @@ const FORKS := [
 	{
 		"key": "shields_before_damage_effects",
 		"label": "Shields before other damage effects",
-		# OFF under every preset, the 1997 one included (the owner's ruling
-		# of 2026-12-11), so both editions answer OFF here — see the var.
-		"fifth_value": false,
-		"modern_value": false,
-		"fifth": "With a fixed order for damage effects, a creature's "
-			+ "\"prevent the next damage\" shields are used last: Rock Hydra "
-			+ "loses its heads first, and the damage Personal Incarnation, "
-			+ "Jade Monolith or Blood of the Martyr sends to a player goes "
-			+ "there first. The 1997 preset keeps this order.",
-		"modern": "The creature's controller chooses the order, so this "
-			+ "changes nothing. With Fixed order for damage effects on, "
-			+ "switch it on for the 1997 game's own order: the shields come "
-			+ "first, as they did in its damage prevention step, before the "
-			+ "damage was dealt.",
-		"source": "Duel.hlp, topic Damage Dealing (prevention, healing and "
-			+ "redirection effects are used in the damage prevention step, "
-			+ "before the damage is dealt) and Program/promptsX1.txt "
-			+ "@ROCK_HYDRA (\"Select a damage card on Rock Hydra.\"); CR "
-			+ "616.1 lets the "
-			+ "creature's controller choose. The owner's ruling of 2026-12-11 "
-			+ "(AI campaign): \"Leave it but lets have a switch in option "
-			+ "rules for this!\" — off under every preset",
+		# ON under every preset (GitHub issue #34, 2026-12-29), so both
+		# editions answer ON here — see the var.
+		"fifth_value": true,
+		"modern_value": true,
+		"fifth": "With a fixed order for damage effects, protection that "
+			+ "costs you nothing comes first, then the shields you have paid "
+			+ "for, then what makes you pay: Rock Hydra's heads, the damage "
+			+ "Personal Incarnation or Jade Monolith sends to you, Veteran "
+			+ "Bodyguard. Switched off, the shields come last, and Rock Hydra "
+			+ "loses its heads first.",
+		"modern": "You choose which effect applies first, and they are listed "
+			+ "in this order, so the switch changes nothing.",
+		"source": "GitHub issue #34; Duel.hlp, topic Damage Dealing "
+			+ "(prevention, healing and redirection effects are used in the "
+			+ "damage prevention step, before the damage is dealt) and "
+			+ "Program/promptsX1.txt @ROCK_HYDRA (\"Select a damage card on "
+			+ "Rock Hydra.\"); CR 616.1 lets the damaged side choose",
 	},
 ]
 
@@ -576,33 +571,26 @@ var potential_draws := false
 ## boundaries. LIVE.
 var no_window_after_combat_damage := false
 
-## A CREATURE'S SHIELDS BEFORE ITS OTHER DAMAGE EFFECTS (the AI campaign of
-## 2026-12-11, fplay). Under [member damage_effects_fixed_order] every walk
-## takes the engine's fixed order, and that order puts a creature's
-## prevention pools — "prevent the next N damage that would be dealt to this
-## creature" ([member CardInstance.prevention], its tracked pools) — after
-## every other effect: Rock Hydra sheds its heads before its own {R} shield
-## is touched, and a 0/0 dies with the shield unused; Personal Incarnation's
-## point, a Jade Monolith or Blood of the Martyr sends the damage to a
-## player while a shield on the creature waits. The 1997 game spent its
-## shields first, in the damage prevention step, before the damage was dealt
-## (`Duel.hlp`, Damage Dealing; `@ROCK_HYDRA`: "Select a damage card on
-## Rock Hydra.").
+## SHIELDS BEFORE WHAT MAKES YOU PAY (GitHub issue #34, 2026-12-29; the
+## switch came with the AI campaign of 2026-12-11). The fixed order used to
+## put prevention shields after every other effect: Rock Hydra shed its heads
+## before the {R} shield it had paid for was touched, and a 0/0 died with the
+## shield unused; Personal Incarnation's point went to its owner and an
+## unblocked attacker's damage to Veteran Bodyguard while a shield waited.
+## The 1997 game spent its shields first, in the damage prevention step,
+## before the damage was dealt (`Duel.hlp`, Damage Dealing; `@ROCK_HYDRA`:
+## "Select a damage card on Rock Hydra.").
 ##
-## OFF — the engine default and EVERY PRESET, the 1997 one included (the
-## owner's ruling of 2026-12-11: *"Leave it but lets have a switch in option
-## rules for this!"*) — the fixed order is exactly as it was; like
-## [member no_window_after_combat_damage], `fifth_value` is the 1997
-## PRESET's answer. ON (a Custom table), under the fixed order, a creature's
-## pools come before the first of the effects that make it or its side pay
-## for the damage — its counters (Rock Hydra), the damage its owner or
-## controller takes instead (Personal Incarnation, Jade Monolith, Blood of
-## the Martyr) or another creature takes instead
-## ([method MtgGame._shields_first]); an event with none of those keeps the
-## order (protection still stops it before a shield is spent). Under the
-## modern order the creature's controller chooses (CR 616.1) and this
-## changes nothing. LIVE.
-var shields_before_damage_effects := false
+## ON — the engine default and EVERY PRESET since the issue — effects apply
+## by what they cost the one the damage would hit
+## ([method MtgGame._cheapest_first]): what costs nothing, the shields, what
+## makes them pay, what makes the damage worse. OFF (a Custom table), a fixed
+## order is the old one. The owner had kept that as the default on 2026-12-11
+## (*"Leave it but lets have a switch in option rules for this!"*) and had it
+## fixed when a player lost a Hydra to it. With the modern order the damaged
+## side chooses (CR 616.1): it is shown the effects in this order either way.
+## LIVE.
+var shields_before_damage_effects := true
 
 
 ## CR 704.5q — "if a permanent has both a +1/+1 counter and a -1/-1

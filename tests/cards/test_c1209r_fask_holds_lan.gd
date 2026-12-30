@@ -97,7 +97,7 @@ func _order_played(part: String) -> Dictionary:
 	if g.awaiting_choice == null: return {}
 	assert_eq(g.current_step(), Mtg.Step.COMBAT_DAMAGE)
 	var view := _check_routing(duel, 1, "Which applies first to the 2 damage from Grizzly Bears?")
-	assert_eq(view.options, ["3 prevented damage", DOUBLED])
+	assert_eq(view.options, ["Shield: prevent up to 3", DOUBLED])
 	assert_eq(String(view.source), "Grizzly Bears")
 	assert_eq(g.players[1].life, 20, "nothing has landed")
 	assert_ok(duel.act(1, {"op": "choice", "picks": [_line(view, part)]}))
@@ -117,7 +117,7 @@ func test_the_order_is_asked_of_the_damaged_guest() -> void:
 	var again := _order_played("Furnace")
 	assert_eq(again.log, own.log, "the same ops replay the same duel")
 	assert_eq(again.rng, own.rng)
-	var kept := _order_played("prevented")
+	var kept := _order_played("Shield")
 	assert_eq(kept.life, 20)
 	assert_eq(kept.pool, 1)
 

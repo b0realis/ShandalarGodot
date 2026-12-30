@@ -6739,7 +6739,7 @@ func _damage_gates(packet: DamagePacket, p: MtgPlayer,
 			"label": String(entry["desc"])})
 	if p.damage_prevention > 0:
 		candidates.append({"kind": &"pool",
-			"label": "%d prevented damage" % p.damage_prevention})
+			"label": "Shield: prevent up to %d" % p.damage_prevention})
 	# No life floor here (Ali from Cairo, Worship): it replaces the LIFE the
 	# damage costs, not the damage, so it changes no line of this question
 	# and lands with the damage instead ([method damage_life_loss]).
@@ -6748,7 +6748,7 @@ func _damage_gates(packet: DamagePacket, p: MtgPlayer,
 	for gate in candidates:
 		if _damage_gate_applies(packet, p, gate):
 			out.append(gate)
-	return out
+	return _cheapest_first(packet, p.id, out)
 
 
 ## Does [param gate] still apply to [param packet]? Asked when the list is
@@ -7073,54 +7073,110 @@ func _creature_damage_gates(packet: DamagePacket, inst: CardInstance,
 	for gate in candidates:
 		if _creature_damage_gate_applies(packet, inst, gate):
 			out.append(gate)
-	if rules.damage_effects_fixed_order and rules.shields_before_damage_effects:
-		return _shields_first(out)
-	return out
+	return _cheapest_first(packet, inst.controller_id, out)
 
 
-## The gates that make a creature or its side PAY for damage a shield could
-## stop: its counters (Rock Hydra), the life its owner or controller gives in
-## its place (Personal Incarnation, Jade Monolith, Blood of the Martyr), the
-## creature that takes it instead.
-const _PAID_GATES := [&"martyr", &"counters", &"monolith", &"incarnation", &"creature_redirect"]
+## WHAT A DAMAGE EFFECT COSTS THE ONE THE DAMAGE WOULD HIT, cheapest first
+## ([method _gate_cost]).
+enum GateCost {
+	FREE,    ## a standing protection, or the damage goes to the other side
+	SHIELD,  ## already paid for and gone with the turn: a pool, a Circle
+	PAID,    ## counters, their own life, a creature of theirs
+	WORSE,   ## a doubling, damage that becomes -1/-1 counters
+}
 
-## [member RulesOptions.shields_before_damage_effects] (AI campaign
-## 2026-12-11, fplay): under the fixed order, [param gates] with the
-## creature's prevention pools moved to just before the first gate that
-## makes it pay ([constant _PAID_GATES]) — the 1997 damage prevention step,
-## where a shield was spent before the damage was dealt. A list with no such
-## gate, or no pool, is handed back as it is.
-static func _shields_first(gates: Array[Dictionary]) -> Array[Dictionary]:
-	var at := -1
-	for i in gates.size():
-		if _PAID_GATES.has(StringName(gates[i]["kind"])):
-			at = i
-			break
-	if at < 0:
-		return gates
-	var shields: Array[Dictionary] = []
-	var rest: Array[Dictionary] = []
-	for i in range(at, gates.size()):
-		var kind := StringName(gates[i]["kind"])
-		if kind == &"pool" or kind == &"tracked_pool":
-			shields.append(gates[i])
-		else:
-			rest.append(gates[i])
-	if shields.is_empty():
+## THE ORDER DAMAGE EFFECTS APPLY IN (GitHub issue #34, 2026-12-29: a Rock
+## Hydra shed its last head and died while the {R} shield it had bought
+## waited): [param gates] by what each costs seat [param seat], the damaged
+## player or the damaged creature's controller, and as they were among those
+## that cost the same. What costs nothing comes first, so no shield is spent
+## on damage a protection stops; a shield comes before what the seat would
+## have to give, so nothing is given for damage already paid for; what makes
+## the damage worse comes last.
+##
+## CR 616.1 gives the order to that seat, so this is the SUGGESTION: the
+## list a person is shown and its first line, and what every seat that asks
+## nobody takes. Under the 1997 fixed order it is the order itself, unless
+## the table keeps the old one
+## ([member RulesOptions.shields_before_damage_effects] off).
+func _cheapest_first(packet: DamagePacket, seat: int,
+		gates: Array[Dictionary]) -> Array[Dictionary]:
+	if gates.size() < 2 or (rules.damage_effects_fixed_order
+			and not rules.shields_before_damage_effects):
 		return gates
 	var out: Array[Dictionary] = []
-	for i in at:
-		out.append(gates[i])
-	out.append_array(shields)
-	out.append_array(rest)
+	var by_cost: Array = [[], [], [], []]
+	for gate in gates:
+		by_cost[_gate_cost(packet, seat, gate)].append(gate)
+	for same: Array in by_cost:
+		for gate: Dictionary in same:
+			out.append(gate)
 	return out
+
+
+## What [param gate] costs [param seat] (see [method _cheapest_first]). Reads
+## the two branches' gates alike: a kind only one of them builds is simply
+## never met by the other. An entry whose own code makes the seat pay
+## (Martyrdom's Martyr, Soul Echo's counters) says so with `"pays": true`.
+func _gate_cost(packet: DamagePacket, seat: int, gate: Dictionary) -> GateCost:
+	if gate.has("entry") and bool(gate["entry"].get("pays", false)):
+		return GateCost.PAID
+	match StringName(gate["kind"]):
+		&"counters", &"bodyguard", &"bodyguard_all", &"artifact":
+			return GateCost.PAID
+		&"martyr":
+			return GateCost.PAID if int(gate["pid"]) == seat else GateCost.FREE
+		&"source_redirect":
+			return GateCost.PAID if packet.source.damage_all_redirect_to == seat \
+				else GateCost.FREE
+		&"monolith":
+			var body := find_instance(packet.target.instance_id)
+			return GateCost.PAID if body.damage_redirect_to_for(packet.source.id) == seat \
+				else GateCost.FREE
+		&"incarnation":
+			var body := find_instance(packet.target.instance_id)
+			for share in body.damage_point_redirect_rows:
+				if int(share["to"]) == seat:
+					return GateCost.PAID
+			return GateCost.PAID if body.damage_point_redirect_to == seat else GateCost.FREE
+		&"creature_redirect":
+			var body := find_instance(packet.target.instance_id)
+			var row: Dictionary = body.creature_damage_redirects[int(gate["index"])]
+			return _cost_of_landing_on(TargetRef.card(find_instance(int(row.destination))), seat)
+		&"pool", &"tracked_pool", &"reverse", &"colour_shield":
+			return GateCost.SHIELD
+		&"replacement", &"filter_shield":
+			return GateCost.FREE if bool(gate["entry"].get("all_turn", false)) \
+				else GateCost.SHIELD
+		&"fx":
+			var entry: Dictionary = gate["entry"]
+			if DAMAGE_FX.hurts_victim(packet, entry):
+				return GateCost.WORSE
+			if StringName(entry["kind"]) == DAMAGE_FX.KIND_REDIRECT:
+				return _cost_of_landing_on(DAMAGE_FX.destination(self, packet, entry), seat)
+			return GateCost.SHIELD if not entry.has("static_key") \
+				and (bool(entry["one_shot"]) or int(entry["points"]) > 0) else GateCost.FREE
+	return GateCost.FREE
+
+
+## Damage sent to [param where] instead: [param seat] pays when that is the
+## seat itself or a creature it controls.
+func _cost_of_landing_on(where: TargetRef, seat: int) -> GateCost:
+	if where == null:
+		return GateCost.FREE
+	var taker := where.player_id
+	if not where.is_player:
+		var body := find_instance(where.instance_id)
+		taker = body.controller_id if body != null else -1
+	return GateCost.PAID if taker == seat else GateCost.FREE
 
 
 ## The prompt line for [param gate], built ONLY when two or more of them
 ## apply and the controller really is being asked (see
-## [method _creature_damage_gates] for why that matters).
+## [method _creature_damage_gates] for why that matters). [param amount] is
+## the damage as it stands.
 func _creature_damage_gate_label(inst: CardInstance, source: CardInstance,
-		gate: Dictionary) -> String:
+		gate: Dictionary, amount: int) -> String:
 	match StringName(gate["kind"]):
 		&"local_prevention": return "Prevention paid for this damage"
 		&"fx": return String(gate["entry"]["desc"])
@@ -7130,8 +7186,11 @@ func _creature_damage_gate_label(inst: CardInstance, source: CardInstance,
 		&"martyr":
 			return "%s takes it instead" % players[int(gate["pid"])].player_name
 		&"counters":
-			return "%s sheds %s counters" % [
-				inst.data.card_name, inst.damage_eats_counters]
+			var sheds := mini(int(inst.counters.get(inst.damage_eats_counters, 0)), amount)
+			return "%s loses %d %s counter%s%s" % [inst.data.card_name, sheds,
+				inst.damage_eats_counters, "" if sheds == 1 else "s",
+				" and dies" if inst.damage_eats_counters == "+1/+1" \
+					and inst.cur_toughness <= sheds else ""]
 		&"protection":
 			return "%s's protection" % inst.data.card_name
 		&"istvan":
@@ -7161,7 +7220,8 @@ func _creature_damage_gate_label(inst: CardInstance, source: CardInstance,
 		&"immunity":
 			return String(gate["entry"]["desc"])
 		&"pool":
-			return "%d prevented damage" % inst.prevention
+			return "Shield%s: prevent up to %d" % ["" if inst.prevention_source == null \
+				else " (%s)" % inst.prevention_source.card_name, inst.prevention]
 		&"tracked_pool":
 			var row := prevention_receipt(inst, int(gate.receipt))
 			return "%s: prevent up to %d" % [String(row.get("desc", "Shield")), int(row.get("remaining", 0))]
@@ -24038,7 +24098,7 @@ func _c2o_ask_creature(packet: DamagePacket, inst: CardInstance,
 		source: CardInstance, gates: Array[Dictionary], applied: Array) -> int:
 	var labels: Array[String] = []
 	for gate in gates:
-		labels.append(_creature_damage_gate_label(inst, source, gate))
+		labels.append(_creature_damage_gate_label(inst, source, gate, packet.remaining()))
 	var seat := inst.controller_id
 	var outer := _c2o_question
 	_c2o_question = {"branch": &"creature", "seat": seat,

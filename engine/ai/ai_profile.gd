@@ -2585,8 +2585,8 @@ var minds_the_next_swing := false
 ## time, when the declared combat or their damage spell would take a head or
 ## the body, and the CR 616.1 order question keeps the bigger body on a tie
 ## (the shields before the heads; [method AiPlayer._damage_order_pick]).
-## Under the 1997 fixed order the heads go first and it buys none, unless
-## the table plays `RulesOptions.shields_before_damage_effects`. Off, the
+## Where a fixed order keeps the heads first
+## (`RulesOptions.shields_before_damage_effects` off) it buys none. Off, the
 ## {R} is never used, as before.
 var shields_heads := false
 

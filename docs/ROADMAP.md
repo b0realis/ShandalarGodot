@@ -63,7 +63,7 @@ numbers:
 | Test suite | **13,379 tests, 0 failing, 861 scripts** (580,913 asserts, the 0.50.21 gate); tools self-tests **676 OK** (15 skipped), `./run_tests.sh` exit 0 — and exit 0 MEANS something, see the review bullet below. (2026-10-27: those are the 0.50.21 gate's numbers; `tests/` now holds 1,049 `test_*.gd` scripts — take the counts from the latest gate's log, not from here.) |
 | Fidelity ledger | **12 live rows over 25 marked files** (19 card files and 6 shared helper files; 53 rows over 84 files on the morning of 2026-09-02, 88 over 128 the day before), pinned to the `SIMPLIFIED` markers by `tests/test_simplified_ledger.gd` |
 | Duel to-do | **cleared** (`docs/duel-todo.md`) (2026-10-27: no longer — open items again, among them the draw-step and combat-damage questions that fall to the heuristic; see the list's own note) |
-| Rules forks | **15** in `engine/rules_options.gd` (2026-12-11), all defaulting modern; `sacrifice_clauses_wait` (the owner's ruling of 2026-10-13), `modern_legend_rule`, `no_window_after_combat_damage` (the owner's ruling of 2026-12-10) and `shields_before_damage_effects` (the owner's ruling of 2026-12-11) are off under every preset (2026-10-27: and mana burn — a fresh install plays "Modern rules, mana burn on", `RulesOptions.DEFAULT_PRESET`, the owner's ruling of 2026-09-13) — and the fifth-edition side is now audited AS A SET, which is how its one HIGH defect was found. Plus one DERIVED rule, not a fork: CR 704.5q counter annihilation under the modern presets, following `damage_prevention_window` (`RulesOptions.counters_annihilate`, 0.50.11) (2026-12-10: and a second, the 1997 mana sources — a Dark Ritual pays a cost a resolution asks for under the 1997 preset, `RulesOptions.mana_sources_while_paying`, GitHub issue #29) |
+| Rules forks | **15** in `engine/rules_options.gd` (2026-12-11), all defaulting modern; `sacrifice_clauses_wait` (the owner's ruling of 2026-10-13), `modern_legend_rule`, and `no_window_after_combat_damage` (the owner's ruling of 2026-12-10) are off under every preset, `shields_before_damage_effects` on under every one (GitHub issue #34, 2026-12-29) (2026-10-27: and mana burn — a fresh install plays "Modern rules, mana burn on", `RulesOptions.DEFAULT_PRESET`, the owner's ruling of 2026-09-13) — and the fifth-edition side is now audited AS A SET, which is how its one HIGH defect was found. Plus one DERIVED rule, not a fork: CR 704.5q counter annihilation under the modern presets, following `damage_prevention_window` (`RulesOptions.counters_annihilate`, 0.50.11) (2026-12-10: and a second, the 1997 mana sources — a Dark Ritual pays a cost a resolution asks for under the 1997 preset, `RulesOptions.mana_sources_while_paying`, GitHub issue #29) |
 | Modes | Magic Battle, Deck Builder, **Gauntlet** (the fourth 1997 mode, built 2026-09-02) (2026-10-27: and Shandalar, the adventure, in development; Booster Draft; SGManalink LAN duels and tournaments behind the globe) |
 
 **What moved on 2026-09-02.** A second day of concurrent passes; each has
@@ -24789,6 +24789,43 @@ that trading screen)"*. The pane was 876 points wide on any screen.
 - All four traders: a town's, the Nomad's Bazaar, the Diamond Mine and a
   quest's reward. `tests/ui/test_issue_32_trader_size.gd`, with and without
   the 1997 art. Not yet tried on a phone.
+
+## What you paid for is spent before what you would lose (2026-12-30), GitHub issue #34
+
+A player: *"activated the 'prevent next 1 damage' from the hydra with red
+mana … When the damage phase occured, both creatures died."* Reproduced under
+all three rule presets. The fixed order put prevention shields after every
+other effect, so a Rock Hydra shed its last head and died with its shield
+unused; under the modern rules the player was asked, and the losing answer
+was the one suggested, in words that did not say so ("1 prevented damage").
+Known since 2026-12-11, when the owner kept the order and asked for a switch.
+
+- **One rule instead of a list of exceptions** (`MtgGame._cheapest_first`,
+  `_gate_cost`, `GateCost`): effects apply by what they cost the one the
+  damage would hit. What costs nothing (a protection, damage that goes to the
+  other side), the shields already paid for, what makes them pay (counters,
+  their life, a creature of theirs), what makes the damage worse. Within one
+  cost the order is the old one. The creature and the player branch share it.
+- **The same mistake elsewhere, found on the way:** Veteran Bodyguard,
+  Kjeldoran Royal Guard, Martyrs of Korlis and a Pariah on your own creature
+  took the damage while a Circle of Protection waited; a Circle was used up
+  under a Glacial Chasm that would have stopped everything; Soul Echo lost
+  counters and Martyrdom's creature took a point before a shield. Who pays is
+  read from where the damage goes, so the opponent's Blood of the Martyr or
+  Pariah still comes first.
+- **A card whose own code makes its player pay says so:** `"pays": true` on
+  its damage entry (Soul Echo, Martyrdom).
+- **The question says what happens:** "Shield (Rock Hydra): prevent up to 1"
+  and "Rock Hydra loses 1 +1/+1 counter and dies".
+- **The switch stays**, on under every preset; off keeps the old fixed order.
+  Older settings and the host's remembered LAN table move with their preset
+  (`Settings` rules revision 7).
+- **The computer** buys Rock Hydra's shields under the 1997 rules too, and
+  even its plain healer reading buys the one that saves the creature, because
+  the engine's forecast now spends them first.
+- `SgCompatibility.RULES_REVISION` "shields-first-2026-12-30": both players of
+  a LAN table need this build. Protocol and saves are unchanged.
+- `tests/unit/test_issue_34_paid_effects_last.gd`.
 
 ## THE CARD CENSUS (2026-12-15) — `--cards`: which cards the won games had
 

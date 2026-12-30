@@ -277,7 +277,7 @@ static func _echo_upkeep(g: MtgGame, s: CardInstance, _e: GameEvent) -> void:
 		g.log_line("%s lets damage to %s be dealt as usual" % [g.players[opp].player_name, g.players[pid].player_name])
 		return
 	g.add_damage_effect({"kind": &"replace", "controller": pid, "card": "Soul Echo",
-		"victims": [TargetRef.player(pid)], "lasts": &"upkeep", "lasts_pid": pid,
+		"victims": [TargetRef.player(pid)], "lasts": &"upkeep", "lasts_pid": pid, "pays": true,
 		"desc": "Soul Echo: each 1 damage removes an echo counter instead",
 		"filter": _echo_alive.bind(s.id, s.layer_timestamp),
 		"apply": _echo_instead.bind(s.id, s.layer_timestamp)})

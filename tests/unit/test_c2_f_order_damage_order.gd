@@ -195,12 +195,12 @@ func test_modern_the_creature_s_controller_is_asked() -> void:
 		assert_eq(orderer.prompts[0],
 			"Which applies first to the 3 damage from Lightning Bolt to Craw Wurm?",
 			"%s: the prompt names the damage, its source and the creature" % preset)
-		assert_eq(orderer.asked[0], ["2 prevented damage", DOUBLED], preset)
+		assert_eq(orderer.asked[0], ["Shield: prevent up to 2", DOUBLED], preset)
 		assert_eq(wurm.zone, Mtg.Zone.GRAVEYARD,
 			"%s: doubled to 6, two prevented: 4 is lethal" % preset)
 
 		orderer = _fresh(preset)
-		orderer.want = "prevented"
+		orderer.want = "Shield"
 		wurm = _shielded_wurm()
 		_bolt(TargetRef.card(wurm))
 		assert_eq(wurm.zone, Mtg.Zone.BATTLEFIELD, preset)
@@ -336,7 +336,7 @@ func test_a_redirection_is_counted_where_it_lands_and_rewound() -> void:
 func test_a_lasting_effect_once_applied_is_not_offered_again_after_a_look_ahead() -> void:
 	var orderer := _fresh("modern_mana_burn")
 	orderer.look_ahead = true
-	orderer.picks = ["Test: one less", "prevented"]
+	orderer.picks = ["Test: one less", "Shield"]
 	g.players[0].damage_replacements.append({
 		"desc": "Test: one less", "all_turn": true,
 		"filter": func(_game: MtgGame, _packet: DamagePacket) -> bool: return true,
@@ -347,8 +347,8 @@ func test_a_lasting_effect_once_applied_is_not_offered_again_after_a_look_ahead(
 	g.players[0].damage_prevention = 1
 	_bolt(TargetRef.player(0))
 	assert_eq(orderer.asked.size(), 2, "two questions: %s" % [orderer.asked])
-	assert_eq(orderer.asked[0], ["Test: one less", "1 prevented damage", DOUBLED])
-	assert_eq(orderer.asked[1], ["1 prevented damage", DOUBLED],
+	assert_eq(orderer.asked[0], ["Test: one less", "Shield: prevent up to 1", DOUBLED])
+	assert_eq(orderer.asked[1], ["Shield: prevent up to 1", DOUBLED],
 		"the lasting effect is not offered a second time")
 	assert_eq((orderer.forecasts[1] as Array).size(), 2, "nor in the look-ahead")
 	assert_eq(g.players[0].life, 18, "3, one less: 2, one prevented: 1, doubled: 2")
