@@ -198,6 +198,10 @@ static func option(g: MtgGame, pilot, s: CardInstance, index: int, window: Strin
 					# pass, h6-8): Hibernation Sliver's grant paid 2 life and
 					# bounced its own lord from a Twiddle, and from a Capsize
 					# that returned it anyway.
+					# ...and answered ONCE (GitHub issue #35): with the shroud
+					# up their spell is still on the stack and can no longer
+					# touch it — a Morphling paid for it with every Island.
+					if g.target_is_lost(item, ref): continue
 					if takes_self(g, item, s, e, ref): return result(pilot._own_value(g, s) + 2.0, [TargetRef.player(1 - pid)] if e.target_spec != null else [])
 		&"self_keyword_gift", &"self_keyword":
 			var keyword: int = e.ai_parameters.keyword

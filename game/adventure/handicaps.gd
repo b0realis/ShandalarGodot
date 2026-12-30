@@ -51,10 +51,9 @@ extends RefCounted
 ##
 ## Where they are kept: the first deck is dealt within them ([method
 ## StarterDeck.deal]); the adventure's deck builder refuses a card they bar
-## and asks before it is left with one ([AdventureBuilder]); a card won
-## into the deck in use that they bar stays in the bag ([method
-## may_join]); before every duel the deck in use is settled ([method
-## settle], from [method DeckRescue.rescue]); a short deck is filled with
+## and asks before it is left with one ([AdventureBuilder]); before every
+## duel the deck in use is settled ([method settle], from [method
+## DeckRescue.rescue]); a short deck is filled with
 ## basic lands they allow ([method basics]); the trader dims a card they
 ## bar; the Nomad's Bazaar trades once ([method bazaar_once]).
 
@@ -132,8 +131,6 @@ const NOT_UNCOMMON := "Peasant: %s was never printed as a common or an uncommon.
 const PLAYS_FOR_ANTE := "No ante cards: %s plays for ante."
 const HELD_ONCE := "One copy of each card: your deck holds %s already."
 const FULL := "At most 60 cards: your deck holds 60."
-## Said as a card won into the deck in use waits in the bag instead.
-const KEPT_OUT := "Your handicaps keep %s out of your deck: it waits in your bag."
 const BAZAAR_DONE := "Your handicap: the nomads trade you one card only."
 ## Said in the opening hand's window under [constant NO_MULLIGANS].
 const NO_MULLIGAN_LINE := "Your handicap: no mulligans. You keep the hand you were dealt."
@@ -607,18 +604,6 @@ static func settle(player: AdventurePlayer) -> Array[String]:
 			continue
 		counts[card_name] = int(counts.get(card_name, 0)) + 1
 	return gone
-
-
-## Whether [param card_name], won into the deck in use, may join it there
-## (a ruled town's prize: [method RuledTowns._into_deck]) — else it waits in
-## the bag.
-static func may_join(player: AdventurePlayer, card_name: String) -> bool:
-	if player == null or player.handicaps.is_empty():
-		return true
-	var counts := {}
-	for name in player.deck_cards():
-		counts[name] = int(counts.get(name, 0)) + 1
-	return add_refusal(player.handicaps, card_name, counts) == ""
 
 
 ## The basic lands a short deck may be filled with ([method

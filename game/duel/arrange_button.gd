@@ -26,6 +26,11 @@ extends Button
 ## both ways, exactly as the Stops' `Mark this phase to always stop` does
 ## (`docs/duel-todo.md` §6.1).
 ##
+## IT IS REMEMBERED (GitHub issue #37, 2026-12-30): each half's choice is
+## kept in the settings ([method keep]) and every later duel begins with it
+## ([method kept], [method DuelScreen._restore_arranged]) — until then a
+## player who likes a tidy table had to ask for it at every duel.
+##
 ## THE ICON is drawn here rather than imported: `Program/DuelArt/` has no
 ## arrange icon, because in 1997 the command lived in a text menu and had
 ## no icon to import. Three cards, askew when the toggle is off and
@@ -44,8 +49,25 @@ const CARD_GAP := 3
 ## arranged, left to right. Fixed offsets — nothing on this icon is random.
 const ASKEW: Array[int] = [3, -2, 4]
 
+## The two halves' choices, kept between duels: yours and your opponent's.
+## Off until the player arranges one, as before.
+const KEPT_MINE := "duel_arrange_mine"
+const KEPT_THEIRS := "duel_arrange_theirs"
+
 ## Cache: `_glyphs[arranged]`.
 static var _glyphs: Dictionary = {}
+
+
+## Does a duel begin with your half ([param mine]) arranged — or your
+## opponent's?
+static func kept(mine: bool) -> bool:
+	return bool(Settings.get_value(KEPT_MINE if mine else KEPT_THEIRS, false))
+
+
+## Keep the choice for the duels to come.
+static func keep(mine: bool, on: bool) -> void:
+	if kept(mine) != on:
+		Settings.set_value(KEPT_MINE if mine else KEPT_THEIRS, on)
 
 
 ## The control, ready to add to the reserve strip. [param on_toggled] takes

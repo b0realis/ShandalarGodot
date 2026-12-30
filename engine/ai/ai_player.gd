@@ -8315,6 +8315,8 @@ func _save_from_the_stack(game: MtgGame, own_doom := false) -> String:
 			continue
 		if not doom.is_empty() and _doom_answered(game, victim, intent):
 			continue   # a shield is up, or on its way, for this one
+		if doom.is_empty() and game.target_is_lost(top, t):
+			continue   # shroud or protection has it out of reach already
 		# A DIVIDED spell lands its announced share here (bug hunt
 		# 2026-10-21, [method EffectIntent.damage_on]), not its total —
 		# and Fireball its even share (gap review 2026-11-10, r1b-2).
@@ -8326,6 +8328,13 @@ func _save_from_the_stack(game: MtgGame, own_doom := false) -> String:
 			continue
 		if intent.bounces:
 			continue   # a shield does nothing against Unsummon
+		# ONE SHIELD IS ENOUGH (GitHub issue #35, 2026-12-30): the shield
+		# bought for this very spell has resolved and the spell is still on
+		# top. Unasked, a Will-o'-the-Wisp shielded itself once a priority
+		# until its Swamps were gone. A shield still on the stack BELOW the
+		# spell does not count: it would come too late.
+		if _shield_saves(victim, intent):
+			continue
 		# A doom's shield is raised under the 1997 damage window fork too:
 		# that window opens for lethal damage, never for a doom.
 		if not intent.removal_ignores_regeneration \
@@ -8377,9 +8386,15 @@ func _save_from_the_stack(game: MtgGame, own_doom := false) -> String:
 ## A doom's victim of ours that needs no answer: a shield already up or
 ## on its way, against a destruction a shield answers.
 func _doom_answered(game: MtgGame, victim: CardInstance, intent: EffectIntent) -> bool:
-	return not intent.removal_ignores_regeneration \
-		and not victim.regeneration_banned_this_turn \
-		and (victim.regeneration_shields > 0 or _shield_pending(game, victim))
+	return _shield_saves(victim, intent) or (not intent.removal_ignores_regeneration \
+		and not victim.regeneration_banned_this_turn and _shield_pending(game, victim))
+
+
+## Does a regeneration shield [param victim] already has answer [param
+## intent]?
+func _shield_saves(victim: CardInstance, intent: EffectIntent) -> bool:
+	return victim.regeneration_shields > 0 and not intent.removal_ignores_regeneration \
+		and not victim.regeneration_banned_this_turn
 
 
 ## THE SHADE THAT DIED WITH FOUR SWAMPS UP (2026-09-09, [member

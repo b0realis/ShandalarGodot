@@ -187,8 +187,8 @@ func _pile(report: DuelReport, hero: Array, creature: Array) -> DuelReport:
 
 
 ## A ruled town: the hero's whole pile lost on a loss; on a win the
-## creature's whole pile won, each card into the deck in use (the town's
-## prize rule).
+## creature's whole pile won, each card in the bag and in no deck, as every
+## prize (issue #38).
 func test_a_ruled_towns_pile() -> void:
 	var town := _first_town()
 	TownStatus.take(player.world, town, 4)
@@ -210,7 +210,8 @@ func test_a_ruled_towns_pile() -> void:
 		[[900, prize], [910, "Mox Jet"]]))
 	assert_eq(String(out["card"]), prize)
 	assert_eq(out.get("more", []), ["Mox Jet"])
-	assert_eq(player.cards[_last("Mox Jet")], {"card": "Mox Jet", "decks": [0]}, "into the deck in use")
+	for card_name in [prize, "Mox Jet"]:
+		assert_eq(player.cards[_last(card_name)], {"card": card_name, "decks": []}, "%s in no deck" % card_name)
 
 
 func _last(card_name: String) -> int:

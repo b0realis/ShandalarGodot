@@ -155,16 +155,6 @@ func test_the_deck_in_use_is_settled_into_the_bag() -> void:
 	assert_true(Handicaps.settle(_hero(["Black Lotus"], {})).is_empty(), "no handicaps, no change")
 
 
-func test_a_won_card_they_bar_waits_in_the_bag() -> void:
-	var player := _hero(["Lightning Bolt"], {Handicaps.COLORS: "red", Handicaps.ONE_COPY: true})
-	assert_true(Handicaps.may_join(player, "Fireball"))
-	assert_false(Handicaps.may_join(player, "Serra Angel"), "not red")
-	assert_false(Handicaps.may_join(player, "Lightning Bolt"), "a second copy")
-	player.cards.append({"card": "Serra Angel", "decks": []})
-	RuledTowns._into_deck(player, "Serra Angel")
-	assert_eq((player.cards[-1] as Dictionary)["decks"], [], "kept in the bag")
-
-
 func test_a_short_deck_is_filled_with_the_basic_lands_they_allow() -> void:
 	assert_eq(Handicaps.basics({}), CreatureDeck.BASICS)
 	assert_eq(Handicaps.basics({Handicaps.COLORS: "red"}), ["Mountain"] as Array[String])

@@ -14468,6 +14468,41 @@ func _all_targets_illegal(item: StackItem) -> bool:
 	return targeting
 
 
+## Has [param ref], a target of [param item] on the stack, gone out of its
+## reach since it was chosen — shroud or protection gained in response, a
+## phase-out, another zone (CR 608.2b)? The same question the resolution
+## asks of each target, asked ahead of it: the computer needs no second
+## answer to a spell that can no longer touch the creature.
+func target_is_lost(item: StackItem, ref: TargetRef) -> bool:
+	if item == null or ref == null:
+		return false
+	if item.trigger != null:
+		var at := item.targets.find(ref)
+		return at >= 0 and item.trigger.target_spec != null and not _trigger_ref_legal(item, at)
+	var specs: Array[TargetSpec] = []
+	if item.kind == Mtg.StackKind.SPELL and item.card != null:
+		specs = OpponentModeCast.item_specs(item, _spell_target_specs(item.card.data, item.mode))
+	else:
+		for effect in item.effects:
+			if effect.target_spec != null:
+				specs.append(effect.target_spec)
+	var named := false
+	var earlier: Array = []   # the slots before this one, for sibling specs
+	for i in specs.size():
+		var group: Array = []
+		if i < item.target_groups.size():
+			group = item.target_groups[i]
+		elif i < item.targets.size():
+			group = [item.targets[i]]
+		if ref in group:
+			named = true
+			if specs[i].is_legal(self, ref, item.card, earlier, item.controller) \
+					and _target_still_chosen(item, ref):
+				return false
+		earlier.append_array(group)
+	return named
+
+
 func _resolve_spell(item: StackItem) -> void:
 	var inst := item.card
 	# Fizzle check: a spell with targets, all of which are now illegal, is

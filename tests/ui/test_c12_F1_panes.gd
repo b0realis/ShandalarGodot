@@ -132,7 +132,7 @@ func test_a_freed_town_shows_the_card_won() -> void:
 	assert_not_null(caption)
 	assert_eq(caption.text, RuledTowns.WON_CARD)
 	assert_eq(duel.words(), "%s is freed! The people rejoice." % name)
-	assert_eq(screen.player.cards[-1], {"card": won, "decks": [0]}, "kept, in the deck in use")
+	assert_eq(screen.player.cards[-1], {"card": won, "decks": []}, "kept, in the bag (issue #38)")
 	await _click(duel, "go")
 	assert_eq(results, [RuledTowns.WON])
 

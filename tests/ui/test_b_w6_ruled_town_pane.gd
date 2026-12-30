@@ -235,7 +235,7 @@ func test_a_won_duel_frees_the_town() -> void:
 	assert_false(screen.modal(), "back on the map")
 	assert_true(screen.view.visible)
 	assert_eq(screen.player.cards.size(), owned + 1)
-	assert_eq(screen.player.cards[-1], {"card": won, "decks": [0]}, "into the deck in use")
+	assert_eq(screen.player.cards[-1], {"card": won, "decks": []}, "in the bag, in no deck (issue #38)")
 	assert_eq(String(screen.player.journal[-1]["text"]), "Freed %s" % name)
 	assert_eq(screen.saves, saved + 2, "and saved again as the town is left")
 	var reloaded := AdventurePlayer.load_from(screen.player.save_path())

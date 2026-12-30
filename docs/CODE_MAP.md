@@ -537,6 +537,20 @@ Version 0.80.5, Android version code 80005; `docs/releases/0.80.5.md`. LAN proto
   whose own code makes its player pay (Soul Echo, Martyrdom). The switch is
   `RulesOptions.shields_before_damage_effects`, on under every preset. Test:
   `tests/unit/test_issue_34_paid_effects_last.gd`.
+- **The computer answers one threat once** (GitHub issue #35):
+  `AiPlayer._shield_saves` in `_save_from_the_stack`; `MtgGame.target_is_lost`
+  (has a target of a stack object gone out of its reach: the resolution's own
+  question, asked ahead of it), also asked by the self-bounce and shroud arm of
+  `engine/ai/alliances_tactics.gd`. Test: `tests/ai/test_issue_35_one_shield.gd`.
+- **The arrangement is remembered** (GitHub issue #37): `ArrangeButton.kept` /
+  `keep` (`duel_arrange_mine`, `duel_arrange_theirs`, off until used),
+  `DuelScreen._restore_arranged` (by half, not by seat; a local duel, a LAN
+  table and a sub-battle). Test:
+  `tests/ui/test_issue_37_arranged_between_duels.gd`.
+- **A freed town's card goes to the bag** (GitHub issue #38):
+  `RuledTowns.settle`; `_into_deck`, `_kept_out` and `Handicaps.may_join` are
+  gone with the old rule. Tests: `tests/unit/test_b_w6_ruled_towns.gd`,
+  `test_c1127f_spoils_places.gd`.
 
 ## 0.80.4 (2026-12-28) — a question says which card asks
 
@@ -1242,7 +1256,7 @@ Record: `docs/campaign-2026-12-07.md`.
   `tests/ui/test_c1207_duel_opening.gd`, `tests/ui/test_c1207_duel_door.gd`.
 - Handicaps: `Handicaps.count` / `counted` take the Classic ban list
   (`classic_of`) and judge each handicap against those still kept;
-  `RuledTowns._kept_out` (`CLASSIC_KEPT_OUT`); `AdventureBuilder
+  `AdventureBuilder
   ._group_move_candidates` (spells first) and `DeckBuilderScreen
   ._move_in_note` (`MOVE_KEPT_OUT`); `HandicapWindow` asks before Use
   replaces a list (`USE_ASK`, `USE_SWAP_ASK`); `ChallengeCode
@@ -1321,7 +1335,7 @@ Version 0.70.23, Android version code 70023; `docs/releases/0.70.23.md`.
     `BARRED_BY`, `NAMES` / `SHORT`, `PLAYER_SIDE`; `cleaned` (every read),
     `refusal` (`barred_why`, `color_refusal` with `land_colors`,
     `is_common`), `add_refusal`, `trimmed`, `deck_problems`, `settle`
-    (the deck in use into the bag), `may_join`, `basics`, `bazaar_once`,
+    (the deck in use into the bag), `basics`, `bazaar_once`,
     `pickable` (the cards a player may bar: base cards and the installed
     packs' catalogues, no land), `summary` / `words` / `color_words`.
   - `game/adventure/handicap_window.gd` (`HandicapWindow`): the Embark's
@@ -1334,7 +1348,6 @@ Version 0.70.23, Android version code 70023; `docs/releases/0.70.23.md`.
     `StarterDeck.deal(…, handicaps)` (a deck color deals every share in
     it; `_of` / `_share` take `Handicaps.COLORLESS`); `DeckRescue.rescue`
     (`_settled`, `SETTLED`; stakes and the fill within them);
-    `RuledTowns._into_deck` and the prize (`may_join`);
     `CreatureMeeting.padded_deck` and `DungeonDuels.hero_deck`
     (`basics`); `AdventureBuilder._sealed_refusal`, `_ask_handicaps`,
     `remove_barred`, `HANDICAPS_*`, `keeps_text` (" · Handicaps");
@@ -1359,7 +1372,7 @@ Version 0.70.23, Android version code 70023; `docs/releases/0.70.23.md`.
   `land_colors` (a chosen color), `is_common` (no community set),
   `settle` (unknown cards); `LairDuels.duel_config` (settle);
   `DungeonDuels.hero_deck` (the room's basic lands as fall-back);
-  `RuledTowns._into_deck` (bool; `KEPT_OUT` said); `HandicapWindow`
+  `HandicapWindow`
   (`closed`, `_fence`, `_input`, `_to_list`, `_ask_first`, `TYPING_PAUSE`,
   `NOT_INSTALLED`, `LIST_FULL`); `EmbarkScreen` (`SettingsButtons` row,
   `IRONMAN_FAINT`, `DECK_COLOR_NOTE`, `IRONMAN_SUMMARY`);

@@ -24862,6 +24862,32 @@ was; and lists were hard to scroll.
   once 0.80.5 is out.
 - Version 0.80.5 (Android version code 80005), `docs/releases/0.80.5.md`.
 
+## One answer to one threat, the arrangement kept, a town's card in the bag (2026-12-30), in 0.80.5
+
+Three reports by one player, GitHub issues #35, #37 and #38.
+
+- **#35: a Will-o'-the-Wisp regenerated three times for one Heat Ray.** Under
+  the modern rules, at every level that answers at all. The shield resolves
+  while the spell is still on the stack, and the computer asked "does it kill
+  my creature?" again without looking at the shield; one priority, one Swamp.
+  In a block it happened only when a spell was cast as well, so it looked
+  random. A shield that is up now ends the matter; one still waiting under a
+  second spell does not count, it would come too late.
+- **The same mistake elsewhere:** every permanent of the pool and the packs
+  with an activated ability (1,105) was put under a burn spell, a
+  destruction, a bounce, a theft, Swords to Plowshares and a lost block, both
+  rule sets, two levels, and asked what the computer repeats. Giant Crab and
+  Morphling paid for shroud with every Island (`MtgGame.target_is_lost`
+  answers it). What is left are repeats that each do something: pumps, a
+  Spike's counters.
+- **#37: "Arrange your cards" and "Arrange opponent's cards" are kept between
+  duels**, each half by itself, off until used as before. No new switch: the
+  button and the menu entries are the switch.
+- **#38: the card won with a freed town goes to the bag, in no deck.** 1997
+  put this one prize into the deck in use; the port kept that "as played",
+  and it put a black card into a red-green deck. The words that said why a
+  handicap or the Classic rules kept a card out of the deck went with it.
+
 ## THE CARD CENSUS (2026-12-15) — `--cards`: which cards the won games had
 
 The Lab said a deck won 54.5% and could not say with which cards. `--cards`

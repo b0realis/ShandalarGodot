@@ -226,7 +226,7 @@ func test_the_duel_the_engine_is_given() -> void:
 
 # --------------------------------------------------------------- the end --
 
-func test_a_win_frees_the_town_and_the_stake_joins_the_deck() -> void:
+func test_a_win_frees_the_town_and_the_stake_waits_in_the_bag() -> void:
 	player.next_duel_card = "Black Lotus"
 	var entry := RuledTowns.enter(player, town)
 	var met := RuledTowns.meeting(player, entry)
@@ -237,7 +237,7 @@ func test_a_win_frees_the_town_and_the_stake_joins_the_deck() -> void:
 	assert_false(TownStatus.ruled(player.world, town), "freed")
 	assert_false(TownStatus.linked(player.world, town), "its link stays lost")
 	assert_eq(player.cards.size(), owned + 1)
-	assert_eq(player.cards[-1], {"card": won, "decks": [0]}, "into the deck in use (as played)")
+	assert_eq(player.cards[-1], {"card": won, "decks": []}, "in the bag, in no deck, as every prize (issue #38)")
 	assert_eq(out["words"], ["%s is freed! The people rejoice." % name] as Array[String])
 	assert_eq(String(player.journal[-1]["event"]), "freed")
 	assert_eq(String(player.journal[-1]["text"]), "Freed %s" % name)

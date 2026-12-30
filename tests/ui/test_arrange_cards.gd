@@ -12,9 +12,16 @@ var screen: DuelScreen
 
 
 func before_each() -> void:
+	Settings.clear_value(ArrangeButton.KEPT_MINE)   # kept between duels (issue #37)
+	Settings.clear_value(ArrangeButton.KEPT_THEIRS)
 	screen = load("res://game/duel/duel_screen.tscn").instantiate()
 	add_child_autofree(screen)
 	await get_tree().process_frame
+
+
+func after_each() -> void:
+	Settings.clear_value(ArrangeButton.KEPT_MINE)   # kept between duels (issue #37)
+	Settings.clear_value(ArrangeButton.KEPT_THEIRS)
 
 
 ## Every LIVE MiniCard under [param node], in tree order.

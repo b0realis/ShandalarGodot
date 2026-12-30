@@ -74,9 +74,12 @@ extends RefCounted
 ##    restored." after the town's words, "Mana link restored at %s" in the
 ##    journal), the win music and `Celeb.pic` (`town_freed`),
 ##    "%s is freed! The people rejoice." (`@VISIT` 8); THE CREATURE'S STAKE
-##    WON INTO THE DECK IN USE (`AddCardToDeckSorted` with no "no deck" mark
-##    after it — every other prize goes in no deck; as played), "Acquired
-##    spell" for a rare as that adder wrote; the journal "Freed %s"
+##    WON INTO THE BAG, in no deck, as every other prize ([ours], a player's
+##    report, GitHub issue #38, 2026-12-30: a black card turned up in a
+##    red-green deck unasked. 1997 put this one card into the deck in use —
+##    `AddCardToDeckSorted` with no "no deck" mark after it, the only prize
+##    without one), "Acquired spell" for a rare as that adder wrote; the
+##    journal "Freed %s"
 ##    (`JOURNAL_ENTRY_CITY_SAVED`, `@LOGSTRINGS` 2, event `freed`). No
 ##    victory logged, no "Defeated" line.
 ##  - A LOSS: the lose music; for each staked card `Losedul2.pic`
@@ -88,8 +91,8 @@ extends RefCounted
 ##    report of 2026-11-29), said on a page before the rest; the creature's
 ##    stake the hero took is the prize once. THE ANTE AS ON PAPER (the
 ##    owner's ruling of the same day): the stakes are the piles at the end —
-##    a win takes every card in the creature's (each into the deck in use, a
-##    page each after the first), a loss loses every card in the hero's.
+##    a win takes every card in the creature's (a page each after the
+##    first), a loss loses every card in the hero's.
 ## Then 1997 goes back to the map: no services, no "Visited", no visited
 ## mark; the creatures near the hero pushed back, the adventure saved, the
 ## clock on to the next 32 (the world screen's).
@@ -157,9 +160,6 @@ const LOST_CARD := "Lost this card"
 const WON_CARD := "Won this card"
 ## `@LOGSTRINGS` 2.
 const FREED_LOG := "Freed %s"
-## [Ours] Said as a prize the Classic MTG rules ban waits in the bag
-## ([method _kept_out]).
-const CLASSIC_KEPT_OUT := "%s is banned by the Classic MTG rules: it waits in your bag."
 
 ## THE LAST ENTRY into a ruled town, for the duel chosen from its pane
 ## ([method open] is handed only the town): `{player, slot, entry}` — the
@@ -410,7 +410,7 @@ static func duel_config(player: AdventurePlayer, met: Dictionary) -> DuelConfig:
 ## for good ([method DuelSpoils.settle_exchanges]: the creature's stake the
 ## hero took is the town's prize once). THE ANTE AS ON PAPER (the owner's
 ## ruling of 2026-11-29; a report by hand, the record's stakes): a win takes
-## the creature's whole pile at the end, every card into the deck in use; a
+## the creature's whole pile at the end; a
 ## loss loses the hero's whole pile. `{result, town, name, card, kept, lost,
 ## words, exchange, more, more_lost}`: `card` the creature's stake won (""
 ## none), `kept` whether the bag held it, `more` the other cards won from the
@@ -437,13 +437,10 @@ static func settle(player: AdventurePlayer, met: Dictionary, report: DuelReport,
 			if pile:
 				# THE CREATURE'S WHOLE ANTE PILE, as on paper (the owner's ruling
 				# of 2026-11-29): its stake if still there, every card the duel
-				# put in it — each into the deck in use, as the prize goes.
+				# put in it — in the bag already, as every prize.
 				var won: Array[String] = []
 				won.append_array(exchange["stakes_gained"])
 				won.append_array(exchange["ante_extra"])
-				for card_name in won:
-					if not _into_deck(player, card_name):
-						(out["words"] as Array[String]).append(_kept_out(player, card_name))
 				var bagged: Array[String] = []
 				bagged.append_array(exchange["stakes_bag_lost"])
 				bagged.append_array(exchange["ante_extra_bag_lost"])
@@ -458,21 +455,9 @@ static func settle(player: AdventurePlayer, met: Dictionary, report: DuelReport,
 			elif not stakes.is_empty():
 				var prize := String(stakes[0])
 				out["card"] = prize
-				if prize in exchange.get("stakes_gained", []):
-					# The hero's already (a Darkpact): the prize once — into the deck.
-					out["kept"] = true
-					if not _into_deck(player, prize):
-						(out["words"] as Array[String]).append(_kept_out(player, prize))
-				else:
-					out["kept"] = player.add_card(prize)
-					# Into the deck in use, as 1997's adder put it — unless the
-					# hero's handicaps or the Classic MTG rules keep it out: then
-					# in the bag.
-					var why := _kept_out(player, prize) if bool(out["kept"]) else ""
-					if bool(out["kept"]) and why == "":
-						(player.cards[-1] as Dictionary)["decks"] = [player.current_deck]
-					elif bool(out["kept"]):
-						(out["words"] as Array[String]).append(why)
+				# Into the bag, in no deck — or the hero's already (a Darkpact):
+				# the prize once.
+				out["kept"] = prize in exchange.get("stakes_gained", []) or player.add_card(prize)
 			player.log_event("freed", FREED_LOG % town, {"town": slot})
 			(out["words"] as Array[String]).append(FREED % town)
 			# The link a siege took comes back under Steady, Rare and None
@@ -491,36 +476,6 @@ static func settle(player: AdventurePlayer, met: Dictionary, report: DuelReport,
 				out["lost"] = CreatureMeeting.lose_stake(player, met)
 				out["exchange"] = DuelSpoils.settle_exchanges(player, report, met, result, foe, out["lost"], conceded)
 	return out
-
-
-## The last copy of [param card_name] in no deck put into the deck in use
-## — unless the hero's handicaps or card rule keep it out ([method
-## _kept_out]): then it waits in the bag.
-static func _into_deck(player: AdventurePlayer, card_name: String) -> bool:
-	if _kept_out(player, card_name) != "":
-		return false
-	for i in range(player.cards.size() - 1, -1, -1):
-		var entry := player.cards[i] as Dictionary
-		if String(entry.get("card", "")) == card_name and (entry.get("decks", []) as Array).is_empty():
-			entry["decks"] = [player.current_deck]
-			return true
-	return true
-
-
-## WHY [param card_name], won, may not go into the deck in use, in words —
-## "" when it may: the hero's handicaps ([method Handicaps.may_join],
-## [constant Handicaps.KEPT_OUT]), then under the Classic MTG card rule a
-## card its ban list bans ([method DeckModel.classic_allowance] none) — the
-## one way such a card reached a Classic deck (the bug campaign of
-## 2026-12-07; the deck builder's Extra Cards box asks of the copies past
-## the rule's allowance as before).
-static func _kept_out(player: AdventurePlayer, card_name: String) -> String:
-	if not Handicaps.may_join(player, card_name):
-		return Handicaps.KEPT_OUT % card_name
-	var bans := Handicaps.classic_of(player)
-	if bans != "" and DeckModel.classic_allowance(card_name, false, bans) == 0:
-		return CLASSIC_KEPT_OUT % card_name
-	return ""
 
 
 # ----------------------------------------------------------- the world --

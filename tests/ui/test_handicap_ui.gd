@@ -253,14 +253,6 @@ func test_a_barred_card_not_installed_is_listed_to_allow_again() -> void:
 	assert_eq(screen.get_viewport().gui_get_focus_owner(), screen.handicap_button, "the keys back on the button")
 
 
-func test_a_won_town_prize_they_bar_is_said() -> void:
-	var player := _hero()
-	player.handicaps = {Handicaps.COLORS: "green"}
-	player.cards.append({"card": "Serra Angel", "decks": []})
-	assert_false(RuledTowns._into_deck(player, "Serra Angel"))
-	assert_true(RuledTowns._into_deck(player, "Grizzly Bears"), "a card they allow")
-
-
 # --------------------------------------------- the second list (2026-12-06) --
 
 func test_the_new_rows_stand_in_two_columns_on_the_screen() -> void:

@@ -27,6 +27,8 @@ func _persisted_keys() -> Array[String]:
 
 
 func before_each() -> void:
+	Settings.clear_value(ArrangeButton.KEPT_MINE)   # kept between duels (issue #37)
+	Settings.clear_value(ArrangeButton.KEPT_THEIRS)
 	# Remember-and-restore, never write-the-default-back: these are
 	# persisted settings, and writing a default into user://settings.cfg
 	# MATERIALISES it there for a player whose file never had the key
@@ -44,6 +46,8 @@ func before_each() -> void:
 
 
 func after_each() -> void:
+	Settings.clear_value(ArrangeButton.KEPT_MINE)   # kept between duels (issue #37)
+	Settings.clear_value(ArrangeButton.KEPT_THEIRS)
 	for key in _persisted_keys():
 		if _saved[key] == null:
 			Settings.clear_value(key)

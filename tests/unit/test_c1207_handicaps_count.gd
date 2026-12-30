@@ -135,26 +135,7 @@ func _town_hero(rule: String) -> AdventurePlayer:
 	return player
 
 
-func test_a_town_prize_the_classic_rule_bans_waits_in_the_bag() -> void:
-	var player := _town_hero(AdventurePlayer.RULE_CLASSIC)
-	player.cards.append({"card": "Darkpact", "decks": []})
-	assert_false(RuledTowns._into_deck(player, "Darkpact"), "banned: not into the deck")
-	assert_eq((player.cards[-1] as Dictionary)["decks"], [], "kept in the bag")
-	assert_eq(RuledTowns._kept_out(player, "Darkpact"), RuledTowns.CLASSIC_KEPT_OUT % "Darkpact")
-	player.cards.append({"card": "Sengir Vampire", "decks": []})
-	assert_true(RuledTowns._into_deck(player, "Sengir Vampire"), "a card the rule allows")
-	assert_eq((player.cards[-1] as Dictionary)["decks"], [player.current_deck])
-	# Under the 1997 copy rule the prize goes in as 1997's adder put it.
-	var plain := _town_hero(AdventurePlayer.RULE_MEANT)
-	plain.cards.append({"card": "Darkpact", "decks": []})
-	assert_true(RuledTowns._into_deck(plain, "Darkpact"))
-	assert_eq(RuledTowns._kept_out(plain, "Darkpact"), "")
-	# A barred card says the handicaps' words, as before.
-	plain.handicaps = {Handicaps.NO_ANTE_CARDS: true}
-	assert_eq(RuledTowns._kept_out(plain, "Contract from Below"), Handicaps.KEPT_OUT % "Contract from Below")
-
-
-func test_a_freed_towns_prize_the_classic_rule_bans_is_bagged_and_said() -> void:
+func test_a_freed_towns_prize_the_classic_rule_bans_is_bagged() -> void:
 	var player := _town_hero(AdventurePlayer.RULE_CLASSIC)
 	var slot := -1
 	for i in player.world.sites.size():
@@ -170,7 +151,6 @@ func test_a_freed_towns_prize_the_classic_rule_bans_is_bagged_and_said() -> void
 	var out := RuledTowns.settle(player, met, report)
 	assert_true(bool(out["kept"]), "the hero's")
 	assert_eq(player.cards[-1], {"card": "Darkpact", "decks": []}, "in the bag, not the deck")
-	assert_true((out["words"] as Array).has(RuledTowns.CLASSIC_KEPT_OUT % "Darkpact"), "and said")
 
 
 # ------------------------------------------- a code pasted from a chat --

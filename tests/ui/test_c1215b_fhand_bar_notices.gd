@@ -19,7 +19,8 @@ var screen: DuelScreen
 var referee: SgPracticeMatch
 var revision := 1
 var _saved := {}
-const KEYS := [PhaseStops.SETTING_KEY, NoAutoTapMark.SHOW_KEY]
+const KEYS := [PhaseStops.SETTING_KEY, NoAutoTapMark.SHOW_KEY,
+	ArrangeButton.KEPT_MINE, ArrangeButton.KEPT_THEIRS]
 
 
 func before_all() -> void:
@@ -30,6 +31,8 @@ func before_each() -> void:
 	for key: String in KEYS:
 		_saved[key] = Settings.get_value(key, null) if Settings.has_value(key) else null
 	Settings.set_value(NoAutoTapMark.SHOW_KEY, false)
+	Settings.clear_value(ArrangeButton.KEPT_MINE)   # kept between duels (issue #37)
+	Settings.clear_value(ArrangeButton.KEPT_THEIRS)
 	super.before_each()
 
 

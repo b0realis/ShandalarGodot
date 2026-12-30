@@ -980,6 +980,7 @@ func _new_game() -> void:
 			var human := HumanAgent.new()
 			_humans[pid] = human
 			game.set_agent(pid, human)
+	_restore_arranged()   # whose half is whose is known now (issue #37)
 	_arm_payments_by_hand()
 	# THE PRE-FLIGHT (§1.3): with a human at the table the engine stops a
 	# resolution to ASK rather than answering on their behalf. Off without
@@ -15353,9 +15354,21 @@ func _shows_choose_mana(inst: CardInstance) -> bool:
 		and inst.zone == Mtg.Zone.BATTLEFIELD and not inst.face_down
 
 
+## THE ARRANGEMENT IS THE PLAYER'S, NOT THE DUEL'S (GitHub issue #37): a
+## duel begins with each half as the player last left it. By half, not by
+## seat — "yours" is [method _human_seat]'s, so it is asked once the seats
+## are known: a local duel's after its computer players are seated, a LAN
+## table's as it is built.
+func _restore_arranged() -> void:
+	var mine := _human_seat()
+	_arranged[mine] = ArrangeButton.kept(true)
+	_arranged[1 - mine] = ArrangeButton.kept(false)
+
+
 func _on_arrange_toggled(pressed: bool) -> void:
 	for pid in 2:
 		_arranged[pid] = pressed
+		ArrangeButton.keep(pid == _human_seat(), pressed)
 		if pressed:
 			_clear_placements(pid)
 	# The 1997 table ships no confirmation string for it — its own feedback
@@ -15370,6 +15383,7 @@ func _on_arrange_toggled(pressed: bool) -> void:
 ## which is the only honest thing a table-wide control can say.
 func _arrange_seat(pid: int, on: bool) -> void:
 	_arranged[pid] = on
+	ArrangeButton.keep(pid == _human_seat(), on)
 	if on:
 		_clear_placements(pid)
 	_note("%s: %s" % [
@@ -16981,6 +16995,7 @@ func _build_ui() -> void:
 	# right"*. Right-aligned against the column's inner edge and hard up
 	# under the card, so the rest of the strip stays free for the controls
 	# that follow it.
+	_restore_arranged()
 	_arrange_button = ArrangeButton.create(_on_arrange_toggled)
 	_place_on_strip(_arrange_button, 1)
 	# EXPAND, GIVEN THE SAME DOOR. The toggle is the original's own

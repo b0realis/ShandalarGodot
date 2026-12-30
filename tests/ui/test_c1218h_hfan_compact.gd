@@ -30,6 +30,8 @@ func before_all() -> void:
 
 
 func before_each() -> void:
+	Settings.clear_value(ArrangeButton.KEPT_MINE)   # kept between duels (issue #37)
+	Settings.clear_value(ArrangeButton.KEPT_THEIRS)
 	fx = Fixture.new(self)
 	fx.save()
 	for key in [FanHand.BIG_HAND_KEY, FanHand.POS_KEY, FanHand.POS_KEY_UPRIGHT]:
@@ -39,6 +41,8 @@ func before_each() -> void:
 
 
 func after_each() -> void:
+	Settings.clear_value(ArrangeButton.KEPT_MINE)   # kept between duels (issue #37)
+	Settings.clear_value(ArrangeButton.KEPT_THEIRS)
 	for key in _kept:
 		if _kept[key] == null:
 			Settings.clear_value(key)
