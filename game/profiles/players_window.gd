@@ -177,6 +177,7 @@ func _ready() -> void:
 	_fit()
 	resized.connect(_turned)
 	_done.grab_focus()
+	PadFocus.opened(self)
 	# The ring comes home when what stands over the window closes (bui-2).
 	_veil = dim
 	child_entered_tree.connect(_note_ring)
@@ -715,6 +716,7 @@ func _name_question(title: String, text: String, emblem: String, verb: String, a
 	view.name = "GlyphView"
 	ProfileLook.dress_row(view)
 	view.tooltip_text = "Left and Right choose the glyph."
+	view.set_meta(&"pad_wheel", true)    # the pad's right stick is its wheel ([PadScroll])
 	glyph.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	view.add_child(glyph)
 	view.gui_input.connect(func(event: InputEvent) -> void:

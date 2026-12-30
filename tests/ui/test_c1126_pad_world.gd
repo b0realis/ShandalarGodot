@@ -499,6 +499,25 @@ func test_x_points_at_a_pane_s_first_choice_then_takes_it() -> void:
 	assert_false(screen._leaving, "No.: the hero stays")
 
 
+## 2026-12-30 ([PadFocus]): a pane that opens has the pointer on its first
+## choice without X, and gives it back.
+func test_a_pane_that_opens_takes_the_pointer_and_gives_it_back() -> void:
+	_press(JOY_BUTTON_LEFT_SHOULDER)     # the pad has the pointer
+	screen.hud.close_panels()
+	var there := Vector2(300, 300)
+	layer._hover(there)
+	layer._last_click_ms = -1000000
+	assert_true(layer.is_awake(), "control")
+	var asked := screen.ask_quit()
+	await wait_process_frames(8)
+	var no := asked.find_child("QuitNo", true, false) as Button
+	assert_true(no.get_global_rect().has_point(layer.pointer()), "on No., as X would")
+	asked.answered.emit(false)
+	await wait_process_frames(8)
+	assert_false(screen.quit_asked(), "control")
+	assert_eq(layer.pointer(), there, "back over the land, not on the nearest button")
+
+
 func test_x_in_a_text_field_is_its_enter() -> void:
 	var asked := screen.ask_quit()
 	var field := LineEdit.new()

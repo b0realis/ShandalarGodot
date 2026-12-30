@@ -103,6 +103,7 @@ static func towns(world: ShandalarWorld) -> Array[int]:
 
 
 func _ready() -> void:
+	set_meta(&"pad_wheel", true)    # the pad's right stick is its wheel ([PadScroll])
 	name = "CityList"
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	add_theme_stylebox_override("panel", PaneStyle.glass(10.0))

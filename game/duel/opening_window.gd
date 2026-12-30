@@ -417,10 +417,12 @@ func focus_answer(prefer := -1) -> bool:
 	for btn in _buttons:
 		if int(btn.get_meta("answer", -1)) == prefer and not btn.disabled:
 			btn.grab_focus()
+			PadFocus.opened(self)
 			return true
 	for i in range(_buttons.size() - 1, -1, -1):
 		if not _buttons[i].disabled:
 			_buttons[i].grab_focus()
+			PadFocus.opened(self)
 			return true
 	return false
 

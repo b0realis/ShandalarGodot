@@ -118,6 +118,7 @@ func _appearance_changed() -> void:
 
 
 func _ready() -> void:
+	set_meta(&"pad_wheel", true)    # the pad's right stick is its wheel ([PadScroll])
 	_font = GameSkin.font("font_title")
 	if _font == null:
 		_font = ThemeDB.fallback_font

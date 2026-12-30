@@ -539,6 +539,7 @@ var _pointer_known := false
 
 
 func _init(vertical_bar := true) -> void:
+	set_meta(&"pad_wheel", true)    # the pad's right stick is its wheel ([PadScroll])
 	add_to_group(PAD_GUIDE_GROUP)
 	_vertical_bar = vertical_bar
 	clip_contents = true

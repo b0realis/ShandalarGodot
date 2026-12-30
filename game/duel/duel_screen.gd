@@ -824,6 +824,35 @@ func _report_closed() -> void:
 enum Row { LANDS, OTHER, CREATURES }
 
 
+## THE CONTROLLER'S QUESTIONS ([PadTable], by [PadControls]' own words): the
+## last one it was told, and the kind it is in the middle of.
+var pad_asked_last := ""
+var pad_family := ""
+
+
+func pad_question() -> String:
+	return PadTable.question(self)
+
+
+func pad_only() -> bool:
+	return PadTable.only(self)
+
+
+func pad_ask(control: Control) -> int:
+	return PadTable.ask(self, control)
+
+
+func pad_order(answers: Array, from: Vector2) -> Array:
+	return PadTable.order(self, answers, from)
+
+
+## A local duel, a networked seat's table ([SgDuelView], which starts its own
+## way) and a recorded one: each answers the controller ([PadTable]).
+func _init() -> void:
+	add_to_group(&"pad_askers")
+	set_meta(&"pad_wheel", true)    # no one list to turn from anywhere ([PadScroll])
+
+
 func _ready() -> void:
 	set_process_input(false)   # only while the dying total counts ([method _input])
 	if config == null:
@@ -2995,6 +3024,7 @@ func _open_graveyard(pid: int) -> void:
 	# Return would press it under the pile — its Done passes (issue #20:
 	# the pile takes every action until its own Done).
 	_free_keys_from_table(_grave_view)
+	PadFocus.opened(_grave_view)
 	# The docked big card rests under every window (2026-09-28) — under
 	# the view's dim too, which would darken the very card the pile
 	# fills. Over the dim while the view is up, back when it goes.
@@ -6384,7 +6414,13 @@ func _on_cancel() -> void:
 func _modal_open() -> bool:
 	for badge in _protection_badges:
 		if badge != null and badge.details_open(): return true
-	return graveyard_is_open() or _mode_overlay != null \
+	return graveyard_is_open() or _window_over_table()
+
+
+## ...a centre popup alone: a pile opened to aim at one of its cards is part
+## of the table for the controller ([PadTable]).
+func _window_over_table() -> bool:
+	return _mode_overlay != null \
 		or _search_dialog != null or _x_dialog != null \
 		or _choice_overlay != null or is_paused() or _fullscreen_card_open() \
 		or mini_help_open() \
@@ -7518,6 +7554,7 @@ func _build_choice_overlay(choice: PlayerChoice) -> void:
 	# clicks. The player saw the question and clicked its lines; the hidden
 	# Pause window's buttons under them answered (Exit game among them).
 	dialog.z_index = 0
+	dialog.set_meta(PadFocus.SAME, choice.get_instance_id())   # redrawn at each tick
 	if upright_on():
 		# Upright, scaled to the canvas BEFORE it enters: entering, a window
 		# wider than the screen is cut to it ([method OriginalDialog.keep_on_screen])
@@ -10725,6 +10762,7 @@ func _refresh() -> void:
 	# on an AI seat resumes the moment its pacing timer moves the game.
 	_drive_advance()
 	_end_verdicts()
+	PadTable.tell(self)
 
 
 ## Where a spell that left the chain WITHOUT becoming a permanent went:

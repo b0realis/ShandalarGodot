@@ -3998,6 +3998,26 @@ const BOARD_WALK_STEPS: Array[String] = ["idle", "walking"]
 
 func _enter_tree() -> void:
 	add_to_group(PAD_WALK_GROUP)
+	set_meta(&"pad_wheel", true)    # the pad's right stick is its wheel ([PadScroll])
+	if not child_entered_tree.is_connected(_pad_pane_opened):
+		child_entered_tree.connect(_pad_pane_opened)
+
+
+## A pane opened over the world: a controller's pointer goes to its first
+## choice ([PadFocus]), once the pane has its place.
+func _pad_pane_opened(node: Node) -> void:
+	if node is Control and (node as Control).mouse_filter == Control.MOUSE_FILTER_STOP:
+		_pad_pane_ready.call_deferred(weakref(node))
+
+
+func _pad_pane_ready(pane: WeakRef) -> void:
+	var top := pane.get_ref() as Control
+	if top == null or not is_inside_tree() or _top_pane() != top:
+		return
+	var first := _first_choice()    # as X's, where its choices are there already
+	if first != null:
+		top.set_meta(PadFocus.FIRST, first)
+	PadFocus.opened(top)
 
 
 ## The pad layer (the `PadControls` autoload), or null.

@@ -131,6 +131,7 @@ func open_on(host: Control, what: String, words: Dictionary, at: Vector2) -> voi
 	_open = true
 	_opened_ms = Time.get_ticks_msec()
 	_close.grab_focus()
+	PadFocus.opened(self)
 	# A resized window (a Deck docked, a desktop window dragged) re-fits
 	# the panel once the duel under it has taken the new size.
 	resized.connect(_fit)

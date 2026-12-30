@@ -1,5 +1,21 @@
 # Code Map
 
+- **The pointer goes to the choice** (2026-12-30; ROADMAP "The controller goes
+  to the choice"). `game/input/pad_controls.gd` `PadControls`: `asked` /
+  `answered` (a screen in the group `pad_askers`), `opened` (a window),
+  `_go_to_answer`, `_go_into`, `_go_home`, `_hop_scrolled`, `_adjust`,
+  `_turned_area`; `Settings.pad_jumps()`, key `pad_jumps`.
+  `game/input/pad_focus.gd` `PadFocus.opened`: every window calls it once it
+  stands. `game/input/pad_scroll.gd` `PadScroll`: which area the right stick
+  turns (`OWN`, the mark of what turns by the wheel itself).
+  `game/duel/pad_table.gd` `PadTable`: what on the duel's table is an answer,
+  which comes first, when to tell the pad; `DuelScreen.pad_question`,
+  `pad_only`, `pad_ask`, `pad_order` are its door. `AiPlayer.harms`: static,
+  the computer's reading of what harms its target. Tests:
+  `tests/ui/test_pad_choice_2026_12_30.gd` (the layer's rules),
+  `test_pad_duel_2026_12_30.gd` (a duel by pad alone),
+  `test_pad_lan_2026_12_30.gd` (an SGManalink seat).
+
 - `game/duel/mini_card.gd` / `tests/ui/test_land_art.gd`: issue #4, current
   land types label changed mini-cards; tooltips retain the printed card name
   and distinguish current types from printed rules. Shared by piles and
@@ -15051,6 +15067,10 @@ shandalar/
 │   │                            inside one control (an ItemList's, a
 │   │                            Tree's, a TabBar's tabs), scrolled into
 │   │                            sight; asked by `PadControls` (2026-12-26)
+│   │   ├── pad_focus.gd       class PadFocus — a window tells the pad
+│   │                            layer that it opened (2026-12-30)
+│   │   ├── pad_scroll.gd      class PadScroll — which area the right
+│   │                            stick turns, and by how much (2026-12-30)
 │   │   ├── pad_controls.gd    AUTOLOAD `PadControls` — THE PAD LAYER
 │   │                            (2026-09-27, the Steam Deck release): the
 │   │                            one place a controller becomes the mouse,
@@ -15219,6 +15239,8 @@ shandalar/
 │   │                          on Reconfigure duel (back to the setup
 │   │                          screen) or after 5 s, which is what keeps an
 │   │                          AI demo moving
+│   ├── duel/pad_table.gd    class PadTable — what on the duel's table is
+│   │                          an answer for the controller (2026-12-30)
 │   ├── duel/duel_pause.gd   class DuelPause — THE PAUSE WINDOW (Q / Esc),
 │   │                          [QoL] 2026-09-03: the same VersusPanel
 │   │                          marble titled "Pause", with three entries

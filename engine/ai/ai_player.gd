@@ -15963,9 +15963,15 @@ func _landwalk_finds_land(game: MtgGame, effects: Array) -> bool:
 
 
 func _is_harmful(source: CardInstance, effect: EffectBase) -> bool:
+	return harms(source.data, effect, profile.forecasts_tactics)
+
+
+## The same reading for any seat (2026-12-30: a controller's pointer starts on
+## the opponent's side for a spell that harms, [PadTable]).
+static func harms(data: CardData, effect: EffectBase, forecasts := true) -> bool:
 	if effect != null and effect.ai_helpful:
 		return false   # the card said so (EffectBase.helpful)
-	if source.data.is_aura():
+	if data.is_aura():
 		# AN AURA HAS NO SPELL EFFECTS. Everything it does lives in
 		# Callables this code cannot look inside, so which side of the
 		# table it belongs on is stated as DATA, in one place, for the
@@ -15973,7 +15979,7 @@ func _is_harmful(source: CardInstance, effect: EffectBase) -> bool:
 		# four-name list inlined right here, which made the other 73 auras
 		# in the pool "helpful" and aimed every one of them at our own
 		# board — Psychic Venom on our own Island included (2026-09-04).
-		return EffectIntent.aura_aim(source.data) == EffectIntent.Aim.HOSTILE
+		return EffectIntent.aura_aim(data) == EffectIntent.Aim.HOSTILE
 	if effect is DamageEffect or effect is DestroyEffect or effect is TapEffect \
 			or effect is MillEffect:
 		return true
@@ -15985,7 +15991,7 @@ func _is_harmful(source: CardInstance, effect: EffectBase) -> bool:
 	# A LIFE LOSS AIMED AT A PLAYER is harm (Pack 8, 2026-10-03,
 	# forecasts_tactics): Kaervek's Spite's GainLifeEffect(-5) was aimed
 	# at its own caster. See [member EffectIntent.life_loss].
-	if effect is GainLifeEffect and profile.forecasts_tactics \
+	if effect is GainLifeEffect and forecasts \
 			and effect.amount < 0 and not effect.use_x and effect.target_spec != null:
 		return true
 	if effect is DrawEffect or effect is GainLifeEffect or effect is UntapEffect:
@@ -15998,13 +16004,13 @@ func _is_harmful(source: CardInstance, effect: EffectBase) -> bool:
 		return false
 	# A PRINTED GIFT the reader has no model for ("Target creature gets
 	# +0/+X …"; spell_timing.gd `trick_of`, forecasts_tactics).
-	if profile.forecasts_tactics and effect != null and SPELL_TIMING.aims_home(source.data):
+	if forecasts and effect != null and SPELL_TIMING.aims_home(data):
 		return false
 	# Card-local custom effects: ask the READER, which knows the ones the
 	# CARD_LOCAL table names (a Twiddle taps, so it points across the
 	# table) and falls back to removal-shaped for the rest — the common
 	# case in this pool (Swords, Psionic Blast, Drain Life...).
-	return EffectIntent.read([effect], source.data.card_name).is_harmful()
+	return EffectIntent.read([effect], data.card_name).is_harmful()
 
 
 # ================================================ the 1997 damage windows --

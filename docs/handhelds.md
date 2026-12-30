@@ -72,12 +72,12 @@ used in turn without a switch.
 | Control | Action |
 | --- | --- |
 | Left stick | Pointer (fine near the centre, fast at full tilt) |
-| D-pad | Hop to the nearest card, button, pile, text field or row of a list in that direction; held, it keeps hopping |
+| D-pad | Hop to the nearest card, button, pile, text field or row of a list in that direction; held, it keeps hopping. A list scrolls along with it; on a slider or a number, left and right change it. While the duel asks for a target, a discard or a division of damage it stops only at what may be chosen and at the Situation Bar's buttons |
 | A | Left click; hold and move for a drag; two quick presses to auto-cast |
 | LB | Right click: the card, territory and life-box mini-menus |
 | RT | Left click too, pulled past half way — for a trackpad under the same hand |
 | LT | Right click too, the same way |
-| Right stick | Scroll wheel |
+| Right stick | Scrolls the list under the pointer, or the window's own when the pointer is beside it; elsewhere the scroll wheel |
 | RB | The one button: advances the duel (Space) |
 | X | Done (Enter), wherever the pointer is: passes priority, confirms the attack or the block, ends a damage prevention window |
 | B | Cancel (Escape); closes a mini-menu |
@@ -86,6 +86,16 @@ used in turn without a switch.
 | Start | Pause menu |
 | Back | Duel log |
 | Right stick press (R3) | Read the card: the sidebar's card full-size; the same press closes it |
+
+**The pointer goes to the choice.** When something is asked, the pointer goes
+to the answer by itself, and back where it was afterwards: to the opponent or
+their creatures for a spell that harms, to you or yours for one that helps;
+to the first creature that can attack or block, and then to the next; to a
+land that pays; to the first button of a window that opens. It never moves
+within a double-click, nor while a button is held or a stick is tilted, and
+never while the mouse has the pointer. **Options → Display → Pad pointer goes
+to the choice** turns it off; the D-pad then goes to the nearest card or
+button, whatever is asked.
 
 On the adventure's world map the same pointer plays the whole adventure,
 and the D-pad walks:

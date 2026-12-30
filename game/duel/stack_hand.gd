@@ -161,6 +161,7 @@ var _highlight_cb: Callable
 
 
 func _init() -> void:
+	set_meta(&"pad_wheel", true)    # the pad's right stick is its wheel ([PadScroll])
 	custom_minimum_size = Vector2(WIDTH, TITLE_HEIGHT + FOOT)
 	z_index = 60   # floats above the board rows
 

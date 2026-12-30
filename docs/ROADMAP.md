@@ -24827,6 +24827,40 @@ Known since 2026-12-11, when the owner kept the order and asked for a switch.
   a LAN table need this build. Protocol and saves are unchanged.
 - `tests/unit/test_issue_34_paid_effects_last.gd`.
 
+## The controller goes to the choice (2026-12-30)
+
+Two players' reports: the D-pad walked through every card, land, pile and
+phase on the way to a target; a window that opened left the pointer where it
+was; and lists were hard to scroll.
+
+- **The table says what is an answer** (`PadTable`): what it would light for
+  this very question, a player whose register takes the click, a pile that
+  holds a legal card. Nothing is guessed, so it is right at a LAN table too.
+  While a target, a discard or a division of damage is asked, the D-pad stops
+  at the answers and the Situation Bar's buttons only; in an attack, a block
+  or a payment the answers come first and the rest stays in reach. With no
+  answer in sight the D-pad is the plain one.
+- **The pointer goes to the first answer**: the opponent and theirs for what
+  harms, you and yours for what helps (`AiPlayer.harms`, the computer's own
+  reading); the source the bill needs, a land before a creature; then the
+  nearest. All given, it goes to Done. It goes back where it was when the
+  question ends, or to what is nearest there (a hand closes up).
+- **Never by surprise**: not within a double-click, a held button or a tilted
+  stick; not while the mouse has the pointer; and an answer that only lay
+  under a closing window is not taken for the player's choice.
+- **Windows tell the pad they opened** (`PadFocus.opened`): all of
+  `OriginalDialog`, the popups, the graveyard view, the opening hand, Pause,
+  the Versus splash, the adventure's panes, the Embark's windows, the
+  builders. The keyboard's focus stays as it was: Space is the Situation
+  Bar's.
+- **Lists**: the D-pad walks on to the lines out of sight, the right stick
+  turns the area under the pointer pixel by pixel, or the window's own from
+  beside it (`PadScroll`); left and right change a slider or a number.
+- **One switch**, `Options → Display → Pad pointer goes to the choice`, on;
+  off is the pad as it was before.
+- Not yet tried with a real controller. The public guide (`pages/`) describes
+  released versions and waits for the next one.
+
 ## THE CARD CENSUS (2026-12-15) — `--cards`: which cards the won games had
 
 The Lab said a deck won 54.5% and could not say with which cards. `--cards`

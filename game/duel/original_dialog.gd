@@ -1332,6 +1332,18 @@ static func create(title_text: String, size: Vector2,
 
 func _ready() -> void:
 	keep_on_screen()
+	PadFocus.opened(self)
+
+
+## The answer a controller's pointer starts on ([PadFocus]): the first line
+## the arrows walk that is no text to type; null for a window without a walk.
+func pad_first(_layer: Node) -> Control:
+	for line: Variant in get_meta(WALK_META, []):
+		if is_instance_valid(line) and line is Control and (line as Control).is_visible_in_tree() \
+				and not (line is LineEdit or line is TextEdit) \
+				and not (line is BaseButton and (line as BaseButton).disabled):
+			return line as Control
+	return null
 
 
 ## Where callers put the dialog's content.

@@ -114,6 +114,7 @@ static func play(host: Node, opened: Array, ink_mix: Dictionary) -> InkBooster:
 
 
 func _ready() -> void:
+	set_meta(&"pad_wheel", true)    # the pad's right stick is its wheel ([PadScroll])
 	name = "InkBooster"
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP

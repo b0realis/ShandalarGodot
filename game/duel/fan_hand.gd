@@ -81,6 +81,7 @@ const ROW_MOST := 7
 
 
 func _init() -> void:
+	set_meta(&"pad_wheel", true)    # the pad's right stick is its wheel ([PadScroll])
 	custom_minimum_size = Vector2(0, ONE_ROW_HEIGHT)
 	clip_contents = false
 	# A moved fan is drawn at a place on the canvas, so it follows its home

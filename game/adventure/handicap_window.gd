@@ -740,6 +740,7 @@ func open() -> void:
 	_dialog.fit_height()
 	_dialog.keep_on_screen()
 	_choice(ROWS[0]).grab_focus()
+	PadFocus.opened(_dialog)
 	# The cards' rows made, and the rarities read, a few each frame from the
 	# next ([method _process]).
 	_rows_cache = _card_rows()

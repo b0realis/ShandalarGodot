@@ -1369,6 +1369,14 @@ static func pad_pointer() -> String:
 	return value if value is String and value in ["auto", "on", "off"] else "auto"
 
 
+## [QoL] `Pad pointer goes to the choice` on the Options screen (campaign
+## 2026-12-30, two players' reports): the pad's pointer goes to what a spell,
+## an attack or a window asks for, and the D-pad stops at the answers (the
+## `PadControls` autoload). On; off is the free pointer as it was.
+static func pad_jumps() -> bool:
+	return get_value("pad_jumps", true) == true
+
+
 ## [QoL] `On-screen keyboard` on the Options screen — `auto`, `on` or
 ## `off`; see the `ScreenKeyboard` autoload for what each means. `auto`
 ## by default: a handheld without a keyboard of its own sees the board

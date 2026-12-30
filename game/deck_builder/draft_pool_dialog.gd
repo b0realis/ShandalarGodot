@@ -51,6 +51,7 @@ func _ready() -> void:
 	# would otherwise keep focus and answer the next Enter. The finder is
 	# where a hand goes first here, and Enter in it does nothing.
 	search.grab_focus()
+	PadFocus.opened(self)
 
 
 # --- campaign 2026-10-12 f-deck: whole sets, reprints included ---

@@ -342,6 +342,7 @@ static func action_popup(host: Control, title: String, body: String,
 		live.append(veil)
 	_fence(live)
 	(first if first != null else veil).grab_focus()
+	PadFocus.opened(veil)
 	veil.tree_exited.connect(_give_focus_back.bind(viewport,
 		weakref(before) if before != null else null, hidden))
 	return veil

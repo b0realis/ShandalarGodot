@@ -168,6 +168,7 @@ func build(config: DuelConfig, leave: int = Action.EXIT_DUEL) -> void:
 	# [DuelIntro]'s `Go!` needs.
 	if first != null and is_inside_tree():
 		first.grab_focus()
+	PadFocus.opened(self)
 
 
 ## The three actions of a duel whose one way out is [param leave] — anything

@@ -780,6 +780,7 @@ func open() -> void:
 	_fit(true)
 	_fit.call_deferred(true)
 	focus_first()
+	PadFocus.opened(self)
 
 
 ## OK, Escape, a pad's B: the window closes.

@@ -89,6 +89,7 @@ func build(config: DuelConfig, back_label := "Reconfigure duel") -> void:
 	# so a caller that forgets gets a splash rather than a red line.
 	if is_inside_tree():
 		go.grab_focus()
+		PadFocus.opened(self)
 	set_process(true)
 
 

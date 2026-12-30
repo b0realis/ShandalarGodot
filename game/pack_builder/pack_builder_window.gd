@@ -296,6 +296,7 @@ func _ready() -> void:
 	var before := get_viewport().gui_get_focus_owner()
 	_focus_before = weakref(before) if before != null and not is_ancestor_of(before) else null
 	_first_focus().grab_focus()
+	PadFocus.opened(self)
 	set_process(false)
 	_sweep_caches()
 

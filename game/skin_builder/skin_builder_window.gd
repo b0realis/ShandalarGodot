@@ -202,6 +202,7 @@ func _ready() -> void:
 	_fence([choose_button, image_button, clear_button, build_button, stop_button, close_button])
 	_refresh()
 	choose_button.grab_focus()
+	PadFocus.opened(self)
 	# The folders chosen earlier this session, looked at afresh.
 	if not _last_sources.is_empty():
 		sources = _last_sources.duplicate()

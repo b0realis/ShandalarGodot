@@ -503,6 +503,22 @@ func _add_display_section(content: VBoxContainer) -> void:
 	pad_row.add_child(pad)
 	content.add_child(pad_row)
 
+	# `[QoL]` THE POINTER GOES TO THE CHOICE (2026-12-30, two players'
+	# reports): the same layer's other half, a switch of its own.
+	var jumps := CheckButton.new()
+	jumps.name = "PadJumps"
+	jumps.text = "Pad pointer goes to the choice"
+	jumps.tooltip_text = "With a controller: when a spell asks for a target, " \
+		+ "an attack or a block is chosen, or a window opens, the pointer " \
+		+ "goes to the first answer, the D-pad stops at the answers only, " \
+		+ "and afterwards the pointer is back where it was. Off, the " \
+		+ "D-pad always goes to the nearest card or button."
+	jumps.button_pressed = Settings.pad_jumps()
+	jumps.toggled.connect(func(on: bool) -> void:
+		Settings.set_value(PadControls.JUMP_KEY, on))
+	UiChrome.shadowed_button(jumps)
+	content.add_child(jumps)
+
 	# `[QoL]` ON-SCREEN KEYBOARD (2026-10-02, the ArkOS tester with no
 	# USB keyboard) — the board of keys (`ScreenKeyboard`,
 	# `game/input/screen_keyboard.gd`) a text field brings up on a

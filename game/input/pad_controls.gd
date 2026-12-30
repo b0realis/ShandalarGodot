@@ -132,6 +132,34 @@ extends Node
 ## focus, when the pointer rests on nothing ([method _follow]); a direction
 ## HELD hops on ([constant REPEAT_AFTER]).
 ##
+## THE POINTER GOES WHERE THE QUESTION IS (campaign 2026-12-30; players: *"having
+## the controller automatically jump to 'target players only' or 'target
+## creatures only' … so that you don't have to cycle through a ton of
+## targets"*, *"improve auto-focus tied to pop-up events so that you
+## automatically are focused on answering the current option"*). Three parts,
+## one switch ([constant JUMP_KEY], Options' `Pad pointer goes to the choice`,
+## on):
+##   - A SCREEN THAT ASKS stands in [constant ASK_GROUP] and says of every
+##     control whether it answers ([enum Ask]). The D-pad then stops at the
+##     answers alone — a Lightning Bolt's creatures and players, a Terror's
+##     creatures — and at the buttons beside the question; where the screen
+##     lets the table be looked at meanwhile (`pad_only()` false: the attack,
+##     the block, the payment) the answers come first and the rest after;
+##   - a new question puts the pointer on its first answer ([method asked]);
+##   - a window that opens puts it on its own ([method opened], told by
+##     [PadFocus]);
+## and once the question is answered or the window gone it is back where it
+## was, on the hand as a rule ([method _leave]). Never inside a double-click,
+## under a held button or a moving stick, and never where the player has
+## taken it since.
+##
+## WHAT SCROLLS SCROLLS (same campaign; *"improve the behavior of scrolling
+## bars with a controller"*). A hop inside a scrolling list goes on to the
+## lines out of sight, the list following ([method _hop_scrolled]); the right
+## stick turns the list under the pointer, or the window's own from anywhere
+## in it, smoothly ([method _wheel_stick], [PadScroll]); left and right on a
+## slider or a number change it ([method _adjust]).
+##
 ## Every other button passes through untouched to the duel's own
 ## actions: B cancels, X is Done, Y the bar's second button (Skip or
 ## Cancel), L3 the hand, Start the pause menu, Back the log, and RB — [Controls] `duel_space`, "the one button" — presses
@@ -279,6 +307,25 @@ const GUIDE_GROUP := "pad_hop_guides"
 const GUIDE_METHOD := "pad_guide"
 const STOPS_METHOD := "pad_stops"
 
+## The [Settings] key of the pointer that goes to what is asked.
+const JUMP_KEY := "pad_jumps"
+## THE SCREENS THAT ASK (the class doc). One of the group answers:
+## `pad_question() -> String`, "" while nothing is asked;
+## `pad_only() -> bool`, whether the D-pad stops at the answers alone;
+## `pad_ask(control) -> int`, an [enum Ask] for a control a hop could land
+## on; and `pad_order(answers, from) -> Array`, the best first.
+const ASK_GROUP := "pad_askers"
+## What a control is to the question: nothing; a button beside it (Done,
+## Cancel); an answer already given, which a click takes back; an answer.
+enum Ask {NO, BESIDE, TAKEN, ANSWER}
+
+## The right stick at full tilt turns this many pages a second.
+const SCROLL_PAGES := 1.6
+## ...and a page counts as this many pixels at least.
+const SCROLL_LEAST := 260.0
+## A slider goes from end to end in this many presses at most.
+const SLIDER_STEPS := 20.0
+
 ## Every event this layer pushes, in order — for tests and for anyone
 ## curious. Ours only.
 signal synthesized(event: InputEvent)
@@ -324,6 +371,16 @@ var _last_click_ms := -1000000
 var _last_click_pos := Vector2.ZERO
 ## Fraction of a wheel notch the right stick has earned.
 var _wheel_accum := 0.0
+## What the right stick turns while it is held over: the area ([WeakRef]),
+## the control it was found from, and the pixels not yet turned, across and
+## down.
+var _turning: Array[WeakRef] = [null, null]
+var _turning_from: Array[int] = [0, 0]
+var _turn_rest := [0.0, 0.0]
+## The slider the D-pad changed and has not let go of ([method _adjust]).
+var _adjusted: WeakRef = null
+## How often the held direction has hopped by itself.
+var _hop_held := 0
 ## The arrow keys this layer holds down for the D-pad, by pad button
 ## ([method dpad_walks]): each is let go when its button is, whatever is on
 ## the screen by then.
@@ -335,6 +392,30 @@ var _hop_wait := 0.0
 ## The control the focus went to while the pad had the pointer, not looked at
 ## yet ([method _follow]).
 var _focused: WeakRef = null
+
+## A question waits for the pointer ([method asked]).
+var _asking := false
+## The window that waits for it ([method opened]), where the pointer was as
+## it opened, and whether a line it stands on is kept.
+var _window_goal: WeakRef = null
+var _window_from := Vector2.ZERO
+var _window_keep := false
+## The place to go back to ([method _leave]), and where the pointer was then.
+var _home_goal := Vector2.INF
+var _home_from := Vector2.ZERO
+## ...and whether something to press was there.
+var _home_place := false
+## What the window that has just gone said it was ([constant PadFocus.SAME]).
+var _home_same: Variant = null
+## The left stick is tilted, and was so a frame ago.
+var _steering := false
+## Frames to wait first: a window lays itself out.
+var _goal_frames := 0
+## The button now down went down on a place to press.
+var _pressed_place := false
+## Who took the pointer from where, oldest first: `{who, at, window}`, `who`
+## the window's or the screen's instance id.
+var _origins: Array[Dictionary] = []
 ## The windows' watch ([method _watch_windows]) and whether the last frame
 ## read the pad itself ([method _poll]).
 var _watch: Timer = null
@@ -448,6 +529,7 @@ func set_active(on: bool) -> void:
 		_pad_down.clear()
 		_hop_button = -1
 		_focused = null
+		_drop_goals()
 	for button in _eat_release:
 		_eat_release[button] = false
 		_arrow_release[button] = false
@@ -567,6 +649,7 @@ func _input(event: InputEvent) -> void:
 			_queue.append({"kind": "hop", "dir": HOPS[jb.button_index]})
 			_hop_button = jb.button_index
 			_hop_wait = REPEAT_AFTER
+			_hop_held = 0
 		if not jb.pressed and jb.button_index == _hop_button:
 			_hop_button = -1
 		_take()
@@ -706,7 +789,10 @@ func flush(delta := 1.0 / 60.0) -> void:
 		_stick(delta)
 		_wheel_stick(delta)
 		_follow()
-	if _queue.is_empty() and _sticks_rest() and window == null and _hop_button < 0 and _focused == null:
+	if _hop_button < 0:
+		_let_slider_go()
+	if _queue.is_empty() and _sticks_rest() and window == null and _hop_button < 0 \
+			and _focused == null and not _has_goal():
 		set_process(false)
 
 
@@ -724,6 +810,7 @@ func _repeat(delta: float) -> void:
 	_hop_wait -= delta
 	if _hop_wait <= 0.0:
 		_hop_wait = REPEAT_EVERY
+		_hop_held += 1
 		_hop(HOPS[_hop_button])
 
 
@@ -774,6 +861,7 @@ func _spend(intent: Dictionary) -> void:
 					_last_click_ms = -1000000 if double else now
 					_last_click_pos = _pointer
 					_left_held = true
+					_pressed_place = _listener(_hovered()) != null
 				else:
 					_right_held = true
 				var open := _open_windows()
@@ -786,6 +874,7 @@ func _spend(intent: Dictionary) -> void:
 			elif button == MOUSE_BUTTON_LEFT and _left_held:
 				_left_held = false
 				_button(button, false, _pointer, false)
+				_look_again()
 			elif button == MOUSE_BUTTON_RIGHT and _right_held:
 				_right_held = false
 				_button(button, false, _pointer, false)
@@ -797,8 +886,12 @@ func _stick(delta: float) -> void:
 	var tilt := Vector2(_axes[JOY_AXIS_LEFT_X], _axes[JOY_AXIS_LEFT_Y])
 	var amount := tilt.length()
 	if amount < DEADZONE:
+		_steering = false
 		return
 	_wake()
+	if not _steering:
+		_steering = true
+		_steered()
 	var eased := (amount - DEADZONE) / (1.0 - DEADZONE)
 	var step := tilt.normalized() * eased * eased * SPEED * delta
 	var view := get_viewport().get_visible_rect()
@@ -807,19 +900,49 @@ func _stick(delta: float) -> void:
 		_motion(next, next - _pointer)
 
 
-## The right stick, up and down: the wheel, at the pointer.
+## THE RIGHT STICK TURNS WHAT SCROLLS ([PadScroll]), pixel by pixel, as fast
+## as it is tilted: the area under the pointer, else the window's own. What
+## turns by the wheel alone gets notches of it, at the pointer, as ever.
 func _wheel_stick(delta: float) -> void:
-	var tilt: float = _axes[JOY_AXIS_RIGHT_Y]
-	if absf(tilt) < DEADZONE:
-		_wheel_accum = 0.0
-		return
-	_wake()
-	var eased := (absf(tilt) - DEADZONE) / (1.0 - DEADZONE)
-	_wheel_accum += eased * WHEEL_RATE * delta
-	var notch := MOUSE_BUTTON_WHEEL_DOWN if tilt > 0.0 else MOUSE_BUTTON_WHEEL_UP
-	while _wheel_accum >= 1.0:
-		_wheel_accum -= 1.0
-		_wheel(notch, _pointer)
+	for axis in 2:
+		var tilt: float = _axes[JOY_AXIS_RIGHT_Y if axis == 1 else JOY_AXIS_RIGHT_X]
+		var other: float = _axes[JOY_AXIS_RIGHT_X if axis == 1 else JOY_AXIS_RIGHT_Y]
+		if absf(tilt) < DEADZONE or axis == 0 and absf(other) > absf(tilt):
+			_turning[axis] = null
+			_turn_rest[axis] = 0.0
+			if axis == 1:
+				_wheel_accum = 0.0
+			continue
+		_wake()
+		var eased := (absf(tilt) - DEADZONE) / (1.0 - DEADZONE)
+		var area := _turned_area(axis, signf(tilt))
+		if area != null:
+			var page := PadScroll.bar(area, axis).page
+			_turn_rest[axis] = PadScroll.by(area, axis, _turn_rest[axis]
+				+ signf(tilt) * eased * SCROLL_PAGES * maxf(page, SCROLL_LEAST) * delta)
+			continue
+		if axis == 0:
+			continue
+		_wheel_accum += eased * WHEEL_RATE * delta
+		var notch := MOUSE_BUTTON_WHEEL_DOWN if tilt > 0.0 else MOUSE_BUTTON_WHEEL_UP
+		while _wheel_accum >= 1.0:
+			_wheel_accum -= 1.0
+			_wheel(notch, _pointer)
+
+
+## What the right stick turns along [param axis]: looked for once, and again
+## when the pointer comes to be on something else.
+func _turned_area(axis: int, way: float) -> Control:
+	var here := _hovered()
+	var id := here.get_instance_id() if here != null else 0
+	var held := _turning[axis].get_ref() as Control if _turning[axis] != null else null
+	if held != null and held.is_visible_in_tree() and PadScroll.bar(held, axis) != null \
+			and (id == _turning_from[axis] or here != null and held.is_ancestor_of(here)):
+		return held
+	var found := PadScroll.area(here, axis, way)
+	_turning[axis] = weakref(found) if found != null else null
+	_turning_from[axis] = id
+	return found
 
 
 func _sticks_rest() -> bool:
@@ -863,6 +986,7 @@ func _sleep() -> void:
 	if not _awake:
 		return
 	_awake = false
+	_drop_goals()
 	_arrow.visible = false
 	if DisplayServer.get_name() != "headless":
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -904,6 +1028,7 @@ func _let_go() -> void:
 ## rule. With nothing reachable that way the pointer stays where it was;
 ## a pointer on no target at all goes to the nearest there is.
 func _hop(dir: Vector2) -> void:
+	_steered()
 	_clear_tips()
 	_hover(_pointer)            # what is under it as the screen stands now
 	var from := _pointer
@@ -926,7 +1051,17 @@ func _hop(dir: Vector2) -> void:
 	# cards; [constant GUIDE_GROUP]) — kept, as a plain hop's is, only when
 	# it is what is really drawn there. Answered with the guide itself, the
 	# hop leaves it: the plain hop, none of its pieces a target.
-	var guided := _guided(here, dir)
+	var asker := _asker()
+	var stage := _stage()
+	var places := _targets(stage, _frame_of(stage))
+	var only: bool = asker != null and asker.call(&"pad_only") == true
+	if only:
+		# Nothing of it in sight (a graveyard's page, a window's edge): the
+		# hop is the plain one, never a dead end.
+		only = places.any(func(place: Control) -> bool: return _ask_of(asker, place) >= Ask.TAKEN)
+	elif _adjust(here, dir) or _hop_scrolled(here, dir, from):
+		return
+	var guided := _guided(here, dir) if not only or _ask_of(asker, here) >= Ask.TAKEN else null
 	var past: Control = null
 	if guided != null and guided.is_ancestor_of(here):
 		past = guided
@@ -934,40 +1069,145 @@ func _hop(dir: Vector2) -> void:
 		if _land(guided, from):
 			return
 		_hover(from)
+	var answers: Array = []         # near, wide, and all the rest that way
+	var answers_wide: Array = []
+	var answers_far: Array = []
+	var answers_any: Array = []
 	var in_cone: Array = []
 	var ahead: Array = []
 	var edges: Array = []
 	var others: Array = []
 	var standing := false
 	var on_edge := here != null and _is_edge(here)
-	var stage := _stage()
-	for target in _targets(stage, _frame_of(stage)):
+	for target in places:
+		var says := _ask_of(asker, target)
 		if target == here or (here != null and target.is_ancestor_of(here)):
-			standing = true
+			standing = standing or not only or says > Ask.NO
+			continue
+		if only and says == Ask.NO:
 			continue
 		if past != null and (target == past or past.is_ancestor_of(target)):
 			continue
 		var offset := _spot(target, from) - from
-		others.append([offset.length(), target])
+		(answers_any if says >= Ask.TAKEN else others).append([offset.length(), target])
 		var along := offset.dot(dir)
 		if along < 1.0:
 			continue
 		var across := absf(offset.cross(dir))
+		var entry := [along + 2.0 * across, target]
+		if says >= Ask.TAKEN:
+			if across <= along + SNAP_CONE:
+				answers.append(entry)
+			elif across <= 2.0 * along + SNAP_CONE:
+				answers_wide.append(entry)
+			else:
+				answers_far.append(entry)
+			continue
 		if across > 2.0 * along + SNAP_CONE:
 			continue
-		var entry := [along + 2.0 * across, target]
 		if not on_edge and _is_edge(target) and not _inward(target, dir):
 			edges.append(entry)
 		elif across <= along + SNAP_CONE:
 			in_cone.append(entry)
 		else:
 			ahead.append(entry)
-	for ranked: Array in [in_cone, ahead, edges, [] if standing else others]:
+	var ways := [answers, answers_wide, in_cone, ahead, edges, answers_far] if only \
+		else [answers, in_cone, answers_wide, ahead, edges]
+	if not standing:
+		ways.append_array([answers_any, others])
+	for ranked: Array in ways:
 		ranked.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 		for entry: Array in ranked:
 			if _land(entry[1], from):
 				return
 	_hover(from)
+
+
+## THE LINES OUT OF SIGHT (campaign 2026-12-30). A scrolling list's hidden
+## lines are no targets, so the hop stopped at the last one in sight and went
+## on to the buttons below: the rest of the list was the right stick's. Now a
+## hop inside such a list goes to the next line of it, seen or not, and the
+## list follows; a long stretch without one (words between two buttons, the
+## end of the page) turns by part of a page, so that nothing is passed
+## unread. At its end the hop goes on. True when it did either.
+func _hop_scrolled(here: Control, dir: Vector2, from: Vector2) -> bool:
+	var axis := 1 if dir.y != 0.0 else 0
+	var way := dir.y + dir.x
+	var node: Node = here
+	while node != null and not (node is Window):
+		if node is ScrollContainer and PadScroll.bar(node as Control, axis) != null:
+			break
+		node = node.get_parent()
+	var box := node as ScrollContainer
+	if box == null:
+		return false
+	var page := box.size.y if axis == 1 else box.size.x
+	var best: Control = null
+	var best_off := INF
+	for child in box.get_children():
+		for line in _targets(child, Rect2(-1e6, -1e6, 2e6, 2e6)):
+			if line == here or line.is_ancestor_of(here) or line is ScrollBar:
+				continue
+			var offset := (_on_screen(line).get_center() if not PadRows.has_rows(line) else _spot(line, from)) - from
+			var along := offset.dot(dir)
+			var across := absf(offset.cross(dir))
+			if along < 1.0 or across > along + SNAP_CONE:
+				continue
+			if along + 2.0 * across < best_off:
+				best_off = along + 2.0 * across
+				best = line
+	var room := PadScroll.room(PadScroll.bar(box, axis), way)
+	if best == null or (_on_screen(best).get_center() - from).dot(dir) > page:
+		if room < 1.0:
+			return false
+		PadScroll.by(box, axis, way * minf(room, page * 0.6))
+		PadScroll.settle(box)
+		_hover(from)
+		return true
+	if not _on_screen(box).encloses(_on_screen(best)):
+		PadScroll.show_line(box, best)
+		if box.get_window() != null and not _on_screen(box).intersects(_on_screen(best)):
+			return false
+	return _land(best, from)
+
+
+## LEFT AND RIGHT CHANGE A SLIDER OR A NUMBER under the pointer (campaign
+## 2026-12-30): clicked at, a slider jumped to wherever the pointer lay, and
+## a number's arrows are a few pixels each. A slider steps by a twentieth of
+## its way; a number by its own step, faster while the direction is held. At
+## its end the hop goes on. The slider hears `drag_ended` when the D-pad is
+## let go, as from the mouse ([method _let_slider_go]).
+func _adjust(here: Control, dir: Vector2) -> bool:
+	if dir.x == 0.0 or here == null:
+		return false
+	var number := here as SpinBox if here is SpinBox else here.get_parent() as SpinBox
+	var slider := here as HSlider
+	var range_: Range = number if number != null else slider
+	if range_ == null or number != null and not number.editable or slider != null and not slider.editable:
+		return false
+	var step := maxf(range_.step, 0.001)
+	if slider != null:
+		step = maxf(step, snappedf((range_.max_value - range_.min_value) / SLIDER_STEPS, step))
+	else:
+		step *= 10.0 if _hop_held > 30 else (5.0 if _hop_held > 12 else 1.0)
+	var was := range_.value
+	range_.value = was + step * dir.x
+	if is_equal_approx(range_.value, was):
+		return false
+	if slider != null:
+		_adjusted = weakref(slider)
+		_hover(_spot(slider, _pointer))
+	return true
+
+
+## The D-pad is up: the slider it changed is let go, as a mouse lets go.
+func _let_slider_go() -> void:
+	if _adjusted == null:
+		return
+	var slider := _adjusted.get_ref() as Slider
+	_adjusted = null
+	if slider != null:
+		slider.drag_ended.emit(true)
 
 
 static func _is_edge(control: Control) -> bool:
@@ -995,6 +1235,11 @@ func _spot(target: Control, from: Vector2) -> Vector2:
 		var row := PadRows.nearest(target, placed.affine_inverse() * from)
 		if row.has_area():
 			return placed * row.get_center()
+	if target is HSlider:
+		# On its handle: A there moves nothing, left and right do.
+		var slider := target as HSlider
+		var handle := minf(16.0, slider.size.x)
+		return _placed(slider) * Vector2(handle / 2.0 + slider.ratio * (slider.size.x - handle), slider.size.y / 2.0)
 	return _aim(target)
 
 
@@ -1293,26 +1538,332 @@ func _on_focus_changed(control: Control) -> void:
 ## quick A is for what the first one pressed, not for the answer that came
 ## up under it.
 func _follow() -> void:
-	if _focused == null:
+	if _focused == null and not _has_goal():
 		return
-	var target := _focused.get_ref() as Control
-	if not _awake or target == null or not target.is_visible_in_tree() \
-			or not (target.has_focus() or target.get_window().is_embedded()) or not _listens(target) \
-			or not _sticks_rest() or _menu_has_pad() or target.get_window() != _stage():
+	if not _awake:
 		_focused = null
+		_drop_goals()
 		return
-	if _left_held or _right_held or Time.get_ticks_msec() - _last_click_ms <= DOUBLE_CLICK_MS:
+	var calm := _sticks_rest() and not _menu_has_pad()
+	var target := _focused.get_ref() as Control if _focused != null else null
+	if target == null or not calm or not target.is_visible_in_tree() \
+			or not (target.has_focus() or target.get_window().is_embedded()) or not _listens(target) \
+			or target.get_window() != _stage():
+		_focused = null
+	if not calm or _left_held or _right_held or Time.get_ticks_msec() - _last_click_ms <= DOUBLE_CLICK_MS:
 		return                  # not yet
-	_focused = null
-	var from := _pointer
-	_hover(from)
-	var node: Node = _hovered()
+	if _goal_frames > 0:
+		_goal_frames -= 1
+		return
+	if _asking:
+		_asking = false
+		if _go_to_answer():
+			_drop_goals(false)
+			_focused = null
+			return
+	if _window_goal != null:
+		var window := _window_goal.get_ref() as Control
+		if window != null and not window.is_queued_for_deletion() and window.is_visible_in_tree() \
+				and not dpad_walks() and _doors(window).is_empty():
+			_goal_frames = 12       # its words first, its buttons to come
+			return
+		_window_goal = null
+		if _go_into(window):
+			_drop_goals(false)
+			_focused = null
+			return
+	if _focused != null:
+		_focused = null
+		_home_goal = Vector2.INF
+		var from := _pointer
+		_hover(from)
+		if _listener(_hovered()) == null and not _land(target, from):
+			_hover(from)
+		return
+	if _home_goal.is_finite():
+		_go_home()
+
+
+# ---------------------------------------- the pointer goes to the question --
+
+## Whether the pointer goes to what is asked ([constant JUMP_KEY]).
+static func jumps() -> bool:
+	return Settings.pad_jumps()
+
+
+func _has_goal() -> bool:
+	return _asking or _window_goal != null or _home_goal.is_finite()
+
+
+## THE PLAYER STEERS while a question or a window still waits for the pointer
+## (a double-click's time, or longer): it is theirs, and is not taken away
+## when the stick rests. Where it was is remembered all the same, to go back
+## to when the question ends. A stick already tilted as the question came
+## was steered at something else: the jump waits for it ([method _follow]).
+func _steered() -> void:
+	if not _has_goal():
+		return
+	var asker := _asker() if _asking else null
+	if asker != null and not _origins.any(func(entry: Dictionary) -> bool: return entry["who"] == asker.get_instance_id()):
+		_took_from(asker, _home_goal if _home_goal.is_finite() else _pointer, false)
+	_drop_goals(false)
+
+
+## Nothing waits for the pointer any more; [param all], and nobody has it to
+## give back either.
+func _drop_goals(all := true) -> void:
+	_asking = false
+	_window_goal = null
+	_home_goal = Vector2.INF
+	_home_same = null
+	if all:
+		_origins.clear()
+
+
+## The screen that asks something now ([constant ASK_GROUP]), or null.
+func _asker() -> Node:
+	if not is_inside_tree() or not jumps() or _focused_window() != null:
+		return null
+	for node in get_tree().get_nodes_in_group(ASK_GROUP):
+		if node.has_method(&"pad_question") and node.call(&"pad_question") != "":
+			return node
+	return null
+
+
+## What [param control] (or what it is a part of) is to [param asker]'s
+## question: an [enum Ask].
+func _ask_of(asker: Node, control: Control) -> int:
+	if asker == null:
+		return Ask.NO
+	var place := _listener(control)
+	return int(asker.call(&"pad_ask", place)) if place != null else Ask.NO
+
+
+## The place a hop could land on that [param control] is, or is a part of.
+static func _listener(control: Control) -> Control:
+	var node: Node = control
 	while node != null and not (node is Window):
 		if node is Control and _listens(node as Control):
-			return
+			return node as Control
 		node = node.get_parent()
-	if not _land(target, from):
-		_hover(from)
+	return null
+
+
+## A SCREEN ASKS SOMETHING NEW ([constant ASK_GROUP]): the pointer goes to
+## its first answer, as soon as it may ([method _follow]) — unless it is on
+## one.
+func asked(_screen: Node) -> void:
+	if not _active or not _awake or not jumps():
+		return
+	_asking = true
+	_goal_frames = maxi(_goal_frames, 1)
+	set_process(true)
+
+
+## [param screen] asks nothing any more: the pointer goes back where its
+## first question took it from.
+func answered(screen: Node) -> void:
+	_asking = false
+	_leave(screen.get_instance_id())
+
+
+## A WINDOW OPENED ([PadFocus]): the pointer goes to its first answer, and
+## back when the window is gone. [param renewed]: it was open, and holds
+## something else now; a pointer on one of its places stays there.
+func opened(window: Control, renewed := false) -> void:
+	if not _active or not _awake or not jumps() or window == null or not window.is_inside_tree() \
+			or not window.is_visible_in_tree():
+		return
+	var who := window.get_instance_id()
+	var keep := renewed
+	if not _origins.any(func(origin: Dictionary) -> bool: return origin["who"] == who):
+		# In place of one that has just gone: from where that one took it.
+		var at := _home_goal if _home_goal.is_finite() else _pointer
+		if _home_goal.is_finite() and window.has_meta(PadFocus.SAME):
+			keep = keep or is_same(window.get_meta(PadFocus.SAME), _home_same)
+		_took_from(window, at, true)
+		if not window.has_meta(&"pad_told"):
+			window.set_meta(&"pad_told", true)
+			window.visibility_changed.connect(_window_hid.bind(who))
+			window.tree_exiting.connect(_window_went.bind(who))
+	_home_goal = Vector2.INF
+	_window_goal = weakref(window)
+	_window_from = _pointer
+	_window_keep = keep
+	_goal_frames = 2
+	set_process(true)
+
+
+## A WINDOW THAT ASKS ON (a town's next choices, an encounter's next step)
+## puts other buttons where the pressed one was, or none: the pointer is
+## looked after once more, and stays if it is on one of them.
+func _look_again() -> void:
+	if not _pressed_place or _origins.is_empty() or _window_goal != null or not _origins.back()["window"]:
+		return
+	var window := instance_from_id(_origins.back()["who"]) as Control
+	if window == null or window.is_queued_for_deletion() or not window.is_visible_in_tree():
+		return
+	_window_goal = weakref(window)
+	_window_from = _pointer
+	_window_keep = true
+	_goal_frames = 2
+	set_process(true)
+
+
+func _window_hid(who: int) -> void:
+	var window := instance_from_id(who) as Control
+	if window != null and not window.is_visible_in_tree():
+		_window_went(who)
+
+
+func _window_went(who: int) -> void:
+	var window := instance_from_id(who) as Control
+	_home_same = window.get_meta(PadFocus.SAME) if window != null and window.has_meta(PadFocus.SAME) else null
+	_leave(who)
+
+
+## [param who] has the pointer from [param at]; [param on_place], whether
+## something to press was there.
+func _took_from(who: Node, at: Vector2, window: bool, on_place := _was_on_place()) -> void:
+	_origins.append({"who": who.get_instance_id(), "at": at, "window": window, "place": on_place})
+
+
+func _was_on_place() -> bool:
+	return _home_place if _home_goal.is_finite() else _listener(_hovered()) != null
+
+
+## [param who] is done with the pointer: back to where it took it from, and
+## whoever took it after is done too.
+func _leave(who: int) -> void:
+	for i in _origins.size():
+		if _origins[i]["who"] == who:
+			_home_goal = _origins[i]["at"]
+			_home_place = _origins[i]["place"]
+			_home_from = _pointer
+			_origins.resize(i)
+			_goal_frames = maxi(_goal_frames, 1)
+			if _awake and _active:
+				set_process(true)
+			else:
+				_home_goal = Vector2.INF
+			return
+
+
+## The pointer on the first answer to what is asked; when all are given, on
+## the first button beside them. False when nothing is asked, or neither is
+## in sight.
+func _go_to_answer() -> bool:
+	var asker := _asker()
+	if asker == null:
+		return false
+	var from := _pointer
+	_hover(from)
+	var on := _ask_of(asker, _hovered())
+	# Left on an answer the player had it on; but not on one that only lay
+	# under a window, or was the answer to the question before.
+	if on == Ask.ANSWER and not _home_goal.is_finite() \
+			and not _origins.any(func(entry: Dictionary) -> bool: return entry["who"] == asker.get_instance_id()):
+		return true
+	var fresh: Array[Control] = []
+	var beside: Array[Control] = []
+	var stage := _stage()
+	for target in _targets(stage, _frame_of(stage)):
+		match int(asker.call(&"pad_ask", target)):
+			Ask.ANSWER: fresh.append(target)
+			Ask.BESIDE: beside.append(target)
+	# All answered: on to the bar's Done, unless what was picked last is
+	# still under the pointer.
+	var places: Array = asker.call(&"pad_order", fresh, from) if not fresh.is_empty() \
+		else beside if on == Ask.NO else []
+	var origin := _home_goal if _home_goal.is_finite() else from
+	var on_place := _was_on_place()
+	for target: Control in places:
+		if _land(target, from):
+			var who := asker.get_instance_id()
+			if not _origins.any(func(entry: Dictionary) -> bool: return entry["who"] == who):
+				_took_from(asker, origin, false, on_place)
+			return true
+	_hover(from)
+	return false
+
+
+## The pointer on [param window]'s first answer. False when the window has
+## gone or something else lies over it.
+func _go_into(window: Control) -> bool:
+	if window == null or window.is_queued_for_deletion() or not window.is_visible_in_tree() or dpad_walks():
+		return false
+	var from := _pointer
+	_hover(from)
+	var on := _listener(_hovered())
+	if on != null and window.is_ancestor_of(on) and (_window_keep or from != _window_from):
+		return true
+	var asker := _asker()     # a pile opened to aim into: what it holds to aim at
+	if asker != null and asker.is_ancestor_of(window) and _go_to_answer():
+		return true
+	for door in _doors(window):
+		var top_left := _on_screen(door).position
+		_hover(_spot(door, top_left))
+		var under := _hovered()
+		if under != null and (under == window or window.is_ancestor_of(under)) \
+				and (_is_under(door) or door.mouse_filter == Control.MOUSE_FILTER_IGNORE):
+			return true
+	_hover(from)
+	return false
+
+
+## The places [param window] would have the pointer on, best first: the one it
+## names ([constant PadFocus.FIRST], or its `pad_first(layer)`), the one with
+## the keyboard's focus, then its own in order — a text to type and a page to
+## read last.
+func _doors(window: Control) -> Array[Control]:
+	var out: Array[Control] = []
+	var named: Variant = window.get_meta(PadFocus.FIRST) if window.has_meta(PadFocus.FIRST) else null
+	if not is_instance_valid(named) and window.has_method(&"pad_first"):
+		named = window.call(&"pad_first", self)
+	if is_instance_valid(named) and named is Control and (named as Control).is_visible_in_tree():
+		out.append(named)
+	var held := window.get_viewport().gui_get_focus_owner()
+	if held != null and window.is_ancestor_of(held) and _listens(held) and not _types(held):
+		out.append(held)
+	var last: Array[Control] = []
+	for place in _targets(window, _clip_of(window)):
+		(last if _types(place) or _is_reading(place) else out).append(place)
+	out.append_array(last)
+	return out
+
+
+static func _types(control: Control) -> bool:
+	return control is LineEdit or control is TextEdit
+
+
+## How far from the old place [method _go_home] looks for the next one, px.
+const HOME_REACH := 260.0
+
+## Back where the pointer was, if the player has left it alone. Where a card
+## or a button was and is no more, on what is nearest to it: a hand closes up
+## when a card leaves it.
+func _go_home() -> void:
+	var at := _home_goal
+	_home_goal = Vector2.INF
+	_home_same = null
+	if _pointer != _home_from:
+		return
+	_hover(at)
+	if not _home_place or _listener(_hovered()) != null:
+		return
+	var stage := _stage()
+	var near := {}
+	for target in _targets(stage, _frame_of(stage)):
+		var box := _on_screen(target)
+		var away := at.distance_to(at.clamp(box.position, box.end))
+		if away <= HOME_REACH and str(target.get_meta(TARGET_META, "")) != EDGE and not _types(target):
+			near[target] = away
+	var places := near.keys()
+	places.sort_custom(func(a: Control, b: Control) -> bool: return near[a] < near[b])
+	for place: Control in places:
+		if _land(place, at):
+			return
+	_hover(at)
 
 
 # ------------------------------------------------- the D-pad that walks --

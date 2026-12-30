@@ -410,7 +410,19 @@ func test_the_right_stick_is_the_wheel_at_the_pointer() -> void:
 	tall.custom_minimum_size = Vector2(180, 2000)
 	scroll.add_child(tall)
 	_table.add_child(scroll)
+	# On a list it turns the list itself, by pixels (2026-12-30, [PadScroll]).
 	_table.grab_focus()
+	await _settle()
+	_tilt(JOY_AXIS_RIGHT_Y, 1.0)
+	await get_tree().create_timer(0.4).timeout
+	_tilt(JOY_AXIS_RIGHT_Y, 0.0)
+	await _settle()
+	assert_eq(_made_buttons(), [], "no notches")
+	assert_gt(scroll.scroll_vertical, 0, "the scroller under the pointer scrolled")
+	# What turns by the wheel itself gets its notches. (Marked so, or the
+	# stick would look for a list beside it: the runner's own log is one.)
+	scroll.free()
+	_table.set_meta(PadScroll.OWN, true)
 	await _settle()
 	_tilt(JOY_AXIS_RIGHT_Y, 1.0)
 	await get_tree().create_timer(0.4).timeout
@@ -421,9 +433,8 @@ func test_the_right_stick_is_the_wheel_at_the_pointer() -> void:
 	for i in buttons.size():
 		assert_eq(buttons[i], [MOUSE_BUTTON_WHEEL_DOWN, i % 2 == 0],
 			"a press and a release a notch, down for a stick pushed forward")
-	assert_gt(scroll.scroll_vertical, 0, "and the scroller under the pointer scrolled")
 	_tilt(JOY_AXIS_RIGHT_Y, -1.0)
-	await get_tree().create_timer(0.2).timeout
+	await get_tree().create_timer(0.4).timeout
 	_tilt(JOY_AXIS_RIGHT_Y, 0.0)
 	await _settle()
 	var last: InputEventMouseButton = _made[_made.size() - 1]

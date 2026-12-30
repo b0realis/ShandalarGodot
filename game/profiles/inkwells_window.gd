@@ -198,6 +198,7 @@ func _ready() -> void:
 	if not InkDrawing.light() and not InkDrawing.FloodWarm.done: add_child(InkDrawing.FloodWarm.new())
 	resized.connect(_turned)
 	_done.grab_focus()
+	PadFocus.opened(self)
 
 
 func _is_upright() -> bool:
