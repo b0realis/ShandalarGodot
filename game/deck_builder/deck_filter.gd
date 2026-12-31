@@ -66,7 +66,7 @@ extends RefCounted
 
 ## Sort orders the builder offers. `Sort deck` itself is the DECK's order
 ## and lives on [DeckModel]; this is the INVENTORY's.
-enum Sort { NAME, COST, TYPE, COLOR, SET }
+enum Sort { NAME, COST, TYPE, COLOR, SET, RARITY }
 
 ## `@GOLD` (`s30/assets/text/Menus.txt:314`) — the Gold button's right-click
 ## mini-menu, in its own words: "All &gold cards" / "&Matching all selected
@@ -1645,9 +1645,15 @@ func _sorted_indices(pool: Array) -> PackedInt32Array:
 	keyed.resize(pool.size())
 	for i in pool.size():
 		var facts := _facts_for(pool[i])
-		# Sort.NAME has no rank of its own; the name below decides it.
-		keyed[i] = [0 if column == FACT_NAME else int(facts[column]),
-			facts[FACT_NAME], i]
+		# Sort.NAME has no rank of its own; the name below decides it. A
+		# rarity is no fact of the card's ([DeckStats]), and asked here alone:
+		# the order is kept, so once a pool.
+		var rank := 0
+		if sort_mode == Sort.RARITY:
+			rank = DeckStats.rarity_rank(pool[i])
+		elif column != FACT_NAME:
+			rank = int(facts[column])
+		keyed[i] = [rank, facts[FACT_NAME], i]
 	keyed.sort_custom(func(a: Array, b: Array) -> bool:
 		if a[0] != b[0]:
 			return a[0] < b[0]

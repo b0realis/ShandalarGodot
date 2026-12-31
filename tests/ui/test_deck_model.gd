@@ -316,6 +316,23 @@ func test_the_decklist_export_round_trips() -> void:
 	assert_eq(back.cards.size(), 24)
 
 
+## GitHub issue #45: the plain list, as a deck site's paste box takes it —
+## cards and nothing else — and Import deck's door reads it back whole.
+func test_the_plain_text_export_round_trips() -> void:
+	deck.deck_name = "Burn"
+	_add("Lightning Bolt", 4)
+	_add("Mountain", 20)
+	assert_eq(deck.to_plain_text().split("\n", false).size(), 2, "no comment, no header, no empty sideboard")
+	deck.sideboard["Red Elemental Blast"] = 2
+	assert_string_contains(deck.to_plain_text(), "\n\nSideboard\n2 Red Elemental Blast\n")
+	var report: Array = []
+	var back := DeckStore.import_text(deck.to_plain_text(), "Burn", report)
+	assert_eq(int(back.counts["Lightning Bolt"]), 4)
+	assert_eq(int(back.counts["Mountain"]), 20)
+	assert_eq(int(back.sideboard["Red Elemental Blast"]), 2)
+	assert_eq(back.total(), 24)
+
+
 func test_the_1997_export_round_trips_through_the_microprose_parser() -> void:
 	deck.deck_name = "Old School"
 	_add("Mountain", 3)

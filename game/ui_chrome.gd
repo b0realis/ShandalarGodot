@@ -593,9 +593,45 @@ static func shape_tooltip(label: Label, viewport_size: Vector2, font: Font,
 		label.max_lines_visible = maxi(1, floori(room.y / line_height))
 		label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		height = label.max_lines_visible * line_height
+	else:
+		height = _draw_symbols(label, font, font_size, spacing, width, height)
 	label.custom_minimum_size = Vector2(width, ceilf(height))
 	# A label outside the tree wraps at the width it has, and reads it
 	# back as its minimum height the moment it is mounted: give it the
 	# column. One inside is sized by its popup (see [method fit_tooltip]).
 	if not label.is_inside_tree():
 		label.size.x = width
+
+
+## THE SYMBOLS IN A HINT (GitHub issue #48, 2026-12-31): a card's hint read
+## "{T}: Add {U}." where the large card beside it draws the tap and the
+## drop. The hint's words are set again over the label by [ManaText], the
+## large card's own setter — its letters made clear, its text kept as it is
+## for whoever reads it back — and the hint stands as tall as they do.
+## Words with no symbol in them, and a player with no 1997 pictures, keep
+## the plain label ([ManaText], "UNSKINNED IT IS THE BRACES"). Returns the
+## height, [param height] when nothing is drawn.
+static func _draw_symbols(label: Label, font: Font, font_size: int, spacing: int,
+		width: float, height: float) -> float:
+	if not label.text.contains("{") or label.has_node(^"Symbols"):
+		return height
+	var drawn := ManaText.build(label.text, font, font_size, width, spacing)
+	if (drawn["icons"] as Dictionary).is_empty():
+		return height
+	var words := ManaText.new()
+	words.name = &"Symbols"
+	words.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	words.add_theme_font_override("font", font)
+	words.add_theme_font_size_override("font_size", font_size)
+	words.add_theme_constant_override("line_spacing", spacing)
+	words.add_theme_color_override("font_color", label.get_theme_color("font_color")
+		if label.is_inside_tree() else label.get_theme_color("font_color", "TooltipLabel"))
+	words.text = label.text
+	label.add_child(words)
+	for ink in ["font_color", "font_shadow_color", "font_outline_color"]:
+		label.add_theme_color_override(ink, Color.TRANSPARENT)
+	# A symbol is narrower than its braces, so the words may wrap to fewer
+	# lines than the label would: the height is theirs, and a clipped label
+	# asks for none of its own.
+	label.clip_text = true
+	return (drawn["para"] as TextParagraph).get_line_count() * (font.get_height(font_size) + spacing)

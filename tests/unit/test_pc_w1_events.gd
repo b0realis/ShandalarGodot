@@ -79,13 +79,13 @@ func test_the_dice_give_lives() -> void:
 	var lives := int(got["lives"])
 	assert_between(lives, 1, 3, "1–3 lives")
 	assert_eq(board.life_pool, lives, "into the pool")
-	assert_eq(board.dice_card, "", "one slot: the lives replace the dice's card")
+	assert_eq(board.dice_card, "Sol Ring", "the dice's card still waits (issue #46)")
 	assert_eq(got["words"], "You get +%d (%d) Lives\nin the next duel!" % [lives, board.next_duel_life(player)])
 	assert_eq(board.next_duel_life(player), player.mana_links() + lives, "links + the pool")
 	assert_eq(board.hero, DICE_CELL, "the hero moves in")
 	assert_eq(board.value(DICE_CELL), DungeonBoard.PASSED, "the dice gone")
 	assert_eq(board.pending, DungeonBoard.NOWHERE)
-	assert_eq(board.next_duel_line(player), "+%d (%d) Lives" % [lives, board.next_duel_life(player)])
+	assert_eq(board.next_duel_line(player), "+%d (%d) Lives, Sol Ring" % [lives, board.next_duel_life(player)])
 
 
 func test_the_dice_give_a_creature_or_artifact_of_the_deck_by_its_copies() -> void:
@@ -153,7 +153,9 @@ func test_with_no_creature_or_artifact_allowed_the_dice_give_lives() -> void:
 	assert_between(int(got["lives"]), 1, 3, "none allowed (k2): the lives too")
 
 
-func test_a_later_dice_replaces_the_dice_s_card() -> void:
+## GitHub issue #46: whatever the order the dice came in, no prize of
+## theirs takes another one away but a card the card before it.
+func test_a_later_dice_replaces_the_dice_s_card_and_nothing_else() -> void:
 	_deck(["Grizzly Bears", "Sol Ring"])
 	var board := _board(DungeonBoard.DICE)
 	board.dice = _coin(false)
@@ -161,9 +163,20 @@ func test_a_later_dice_replaces_the_dice_s_card() -> void:
 	assert_ne(first, "")
 	_arm(board, DungeonBoard.DICE)
 	board.dice = _coin(true)
-	board.roll_dice(player)
-	assert_eq(board.dice_card, "", "the card gone, as 1997's one slot")
-	assert_gt(board.life_pool, 0, "the lives won stay in the pool")
+	var won := int(board.roll_dice(player)["lives"])
+	assert_eq(board.dice_card, first, "lives after a card: the card waits")
+	assert_eq(board.life_pool, won, "and the lives are in the pool")
+	_arm(board, DungeonBoard.DICE)
+	board.dice = _coin(false)
+	var second := String(board.roll_dice(player)["card"])
+	assert_eq(board.dice_card, second, "a card after a card: the later one")
+	assert_eq(board.life_pool, won, "the lives untouched")
+	_arm(board, DungeonBoard.DICE)
+	board.dice = _coin(true)
+	won += int(board.roll_dice(player)["lives"])
+	assert_eq(board.life_pool, won, "lives after lives: both")
+	assert_eq(board.next_duel_line(player), "+%d (%d) Lives, %s" % [won, board.next_duel_life(player), second],
+		"the line says all that waits")
 
 
 func test_no_dice_no_roll() -> void:

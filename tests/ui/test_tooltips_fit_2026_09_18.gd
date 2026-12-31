@@ -163,3 +163,38 @@ func test_campaign_card_rule_help_fits_whole_on_small_and_large_windows() -> voi
 				assert_lte(required.y, float(room.y) - MARGIN, rule)
 				assert_eq(_label(popup).max_lines_visible, -1, rule + ": every rule is readable, no ellipsis")
 				popup.free()
+
+
+# ------------------------------------------- the symbols (issue #48) --
+
+func test_a_card_s_hint_draws_the_symbols() -> void:
+	var holder := _room(Vector2i(1280, 800))
+	for words in ["Mox Sapphire\n{T}: Add {U}.",
+			"Basalt Monolith\n" + CardRegistry.get_card("Basalt Monolith").oracle_text,
+			"Fireball\n{X}{R}: " + "{B}{B}{B} and more words after them, ".repeat(9)]:
+		var popup := _popup(holder, words)
+		var label := _label(popup)
+		assert_eq(label.text, words, "the text is kept whole")
+		if GameSkin.texture("mana_symbols") == null:
+			assert_false(label.has_node(^"Symbols"), "no pictures: the braces")
+			popup.free()
+			continue
+		var drawn := label.get_node(^"Symbols") as ManaText
+		assert_eq(drawn.text, words)
+		assert_eq(label.get_theme_color("font_color").a, 0.0, "the words once, not twice")
+		assert_gt(drawn.get_theme_color("font_color").a, 0.5)
+		popup.size = Vector2i(popup.get_contents_minimum_size())
+		await get_tree().process_frame
+		assert_eq(drawn.get_visible_line_count(), drawn.get_line_count(), "no line cut off")
+		assert_almost_eq(label.size.y, drawn.get_line_count() * float(label.get_line_height()
+			+ label.get_theme_constant("line_spacing")), 4.0, "and no empty one under it")
+		popup.free()
+
+
+func test_a_hint_without_symbols_is_the_plain_label() -> void:
+	var holder := _room(Vector2i(1280, 800))
+	for words in ["Grizzly Bears\n", "Take {this} out"]:
+		var popup := _popup(holder, words)
+		assert_false(_label(popup).has_node(^"Symbols"), words)
+		assert_gt(_label(popup).get_theme_color("font_color").a, 0.5)
+		popup.free()

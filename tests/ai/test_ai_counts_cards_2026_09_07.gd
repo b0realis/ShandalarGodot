@@ -86,13 +86,25 @@ func test_mind_twist_for_one_waits_when_they_hold_more() -> void:
 
 
 func test_a_pilot_that_does_not_count_casts_the_twist_at_full_x() -> void:
-	# The null: the behaviour the measurement was taken against.
+	# The null: the behaviour the measurement was taken against. At a hand of
+	# ONE since 2026-12-31: at an empty one no pilot casts it any more, since
+	# everybody sees that it does nothing (issue #42, the test below).
 	var ai := _ai(_not_counting())
 	give_hand(0, "Mind Twist")
+	give_hand(1, "Forest")
 	_lands(0, "Swamp", 6)
 	advance_to_step(Mtg.Step.MAIN1)
 	assert_eq(ai.act(g), "cast Mind Twist")
-	assert_eq(g.stack.back().x_value, 5, "every land, at an empty hand")
+	assert_eq(g.stack.back().x_value, 5, "every land, at a hand of one")
+
+
+func test_not_even_a_pilot_that_does_not_count_twists_an_empty_hand() -> void:
+	var ai := _ai(_not_counting())
+	var twist := give_hand(0, "Mind Twist")
+	_lands(0, "Swamp", 6)
+	advance_to_step(Mtg.Step.MAIN1)
+	assert_eq(ai.act(g), "pass")
+	assert_eq(twist.zone, Mtg.Zone.HAND)
 
 
 # --------------------------------------------------- the X draw's ceiling --

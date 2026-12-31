@@ -903,7 +903,7 @@ static func curse_action(g: MtgGame, pilot) -> String:
 		if after > 0.0:
 			var candidates: Array[CardInstance] = pilot._attack_candidates(g, defender)
 			lethal = pilot._damage_through_blocks(g, candidates,
-				pilot._untapped_creatures(g, defender), defender) >= g.players[defender].life
+				pilot._untapped_creatures(g, defender), defender) >= pilot._life_to_deal(g, defender)
 		g.unmake_to(mark)
 		if not nested:
 			g.end_search()
@@ -2412,7 +2412,7 @@ static func guerrilla_redirect(g: MtgGame, pilot) -> String:
 			continue
 		var spec: TargetSpec = attacker.cur_activated_abilities[index].effects[0].target_spec
 		var face: float = pilot._face_damage_value(g, attacker.cur_power, foe)
-		if attacker.cur_power >= g.players[foe].life:
+		if attacker.cur_power >= pilot._life_to_deal(g, foe):
 			continue   # the face is the game
 		if not lethal_checked:
 			lethal_checked = true

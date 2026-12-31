@@ -236,7 +236,7 @@ static func option(g: MtgGame, pilot, s: CardInstance, index: int, window: Strin
 			return result(pilot._own_value(g, host) + 3.0)
 		if kills: return result(4.0)
 		if g.combat.attackers.has(host.id) and not g.combat.was_blocked(g.combat.band_of(host.id)) and pump.power > 0:
-			return result(1000.0 if host.cur_power + pump.power >= g.players[1 - pid].life else float(pump.power) + 2.0)
+			return result(1000.0 if host.cur_power + pump.power >= pilot._life_to_deal(g, 1 - pid) else float(pump.power) + 2.0)
 		return {}
 	if name == "Mistfolk":
 		if not reacting or g.stack.is_empty(): return {}
@@ -609,7 +609,7 @@ static func melee_forfeit(g: MtgGame, pilot) -> float:
 	var attackers: Array[CardInstance] = pilot._declared_attackers(g)
 	var blockers: Array[CardInstance] = pilot._untapped_creatures(g, foe)
 	var through: int = pilot._damage_through_blocks(g, attackers, blockers, foe)
-	if through >= g.players[foe].life: return -1.0
+	if through >= pilot._life_to_deal(g, foe): return -1.0
 	return pilot._face_damage_value(g, through, foe)
 
 ## Have this combat's blockers been declared (the Alliances module's
@@ -750,7 +750,7 @@ static func spell_choice(g: MtgGame, pilot, s: CardInstance, max_x: int, mode: i
 			var offensive := g.active_player == pid and g.current_step() in [Mtg.Step.MAIN1, Mtg.Step.COMBAT_BEGIN]
 			if not attacking and not offensive: continue
 			var worth: float = float(maxi(0, i.cur_power)) * 2.0 + 3.0
-			if offensive and i.cur_power >= g.players[1 - pid].life: worth += 20.0
+			if offensive and i.cur_power >= pilot._life_to_deal(g, 1 - pid): worth += 20.0
 			if best.is_empty() or worth > float(best.value): best = {"x": 0, "targets": [ref], "value": worth}
 		return best
 	if name in ["Hydroblast", "Pyroblast"]:

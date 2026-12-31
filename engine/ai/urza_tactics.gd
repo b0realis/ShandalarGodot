@@ -420,8 +420,8 @@ static func dance_cash(g: MtgGame, pilot, s: CardInstance, e: EffectBase, x: int
 		var value := 0.0
 		if ours != null:
 			if blockers.is_empty():
-				if g.active_player == pid and maxi(ours.cur_power, 0) + x >= g.players[foe].life \
-						and maxi(ours.cur_power, 0) < g.players[foe].life:
+				if g.active_player == pid and maxi(ours.cur_power, 0) + x >= pilot._life_to_deal(g, foe) \
+						and maxi(ours.cur_power, 0) < pilot._life_to_deal(g, foe):
 					value = AiPlayer.LETHAL_WORTH
 			for b in blockers:
 				value += _fight_gain(g, pilot, ours, b, boost)

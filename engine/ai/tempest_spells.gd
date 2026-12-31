@@ -848,7 +848,7 @@ static func land_tax(g: MtgGame, pilot) -> Dictionary:
 	var theirs := 2 * _nonbasics(g, foe)
 	if mine >= g.players[pid].life:
 		return {}
-	if theirs >= g.players[foe].life:
+	if theirs >= pilot._life_to_deal(g, foe):
 		return {"x": 0, "targets": [], "value": LETHAL_WORTH}
 	var value: float = pilot._face_damage_value(g, theirs, foe) \
 		- float(mine) * pilot._life_price(g.players[pid].life)
@@ -1171,7 +1171,7 @@ static func corpse_dance(g: MtgGame, pilot) -> Dictionary:
 	var needs := top.data.attack_needs_defender_land
 	if needs != "" and not CombatState._controls_land_of_type(g, foe, needs):
 		return {}
-	if power >= g.players[foe].life and pilot._untapped_creatures(g, foe).is_empty():
+	if power >= pilot._life_to_deal(g, foe) and pilot._untapped_creatures(g, foe).is_empty():
 		return {"x": 0, "targets": [], "value": LETHAL_WORTH}
 	return {"x": 0, "targets": [], "value": float(power)}
 
@@ -1373,7 +1373,7 @@ static func doomed_pump(g: MtgGame, pilot, inst: CardInstance, e: EffectBase) ->
 				continue
 			if not g.target_legal_at(e.target_spec, TargetRef.card(body), inst, 0):
 				continue
-			if through + bonus >= g.players[foe].life:
+			if through + bonus >= pilot._life_to_deal(g, foe):
 				best = {"value": LETHAL_WORTH, "targets": [TargetRef.card(body)]}
 				break
 	else:

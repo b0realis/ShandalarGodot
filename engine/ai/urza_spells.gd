@@ -452,7 +452,7 @@ static func color_burn(g: MtgGame, pilot, inst: CardInstance, e: EffectBase) -> 
 	if bool(hit[pid]) and amount >= g.players[pid].life:
 		return {}
 	if bool(hit[foe]):
-		if amount >= g.players[foe].life:
+		if amount >= pilot._life_to_deal(g, foe):
 			return {"x": 0, "targets": [], "value": LETHAL_WORTH}
 		swing += pilot._face_damage_value(g, amount, foe)
 	if bool(hit[pid]):
@@ -552,7 +552,7 @@ static func falter(g: MtgGame, pilot) -> Dictionary:
 		return {}   # nothing of theirs is grounded
 	var before: int = pilot._damage_through_blocks(g, attackers, blockers, foe)
 	var after: int = pilot._damage_through_blocks(g, attackers, fliers, foe)
-	if after >= g.players[foe].life:
+	if after >= pilot._life_to_deal(g, foe):
 		return {"x": 0, "targets": [], "value": LETHAL_WORTH}
 	var gain := after - before
 	if gain < 3:

@@ -509,7 +509,7 @@ func _fumble_spares_attack(game: MtgGame, attackers: Array, dropped: CardInstanc
 		if inst.is_creature() and not inst.tapped:
 			blockers.append(inst)
 	return _damage_through_blocks(game, bodies, blockers, defender) \
-		>= game.players[defender].life
+		>= _life_to_deal(game, defender)
 
 
 ## A creature this turn and not the next: animated until end of turn
@@ -631,7 +631,8 @@ func _first_strike_saves(game: MtgGame, inst: CardInstance, opposite: Array[int]
 ## power to begin with is the pump planner's and the cohort's (they
 ## already drop it unpumped). Never a conscript. forecasts_tactics.
 func _attacks_for_nothing(game: MtgGame, inst: CardInstance) -> bool:
-	if not profile.forecasts_tactics or inst.cur_power <= 0 or _conscripted(game, inst):
+	if not profile.forecasts_tactics or inst.cur_power <= 0 or _conscripted(game, inst) \
+			or not _attack_sizes.is_empty():   # the shift already hangs on the board
 		return false
 	var shift := _attacking_power_shift(game, inst)
 	return shift < 0 and inst.cur_power + shift <= 0
@@ -1357,6 +1358,7 @@ func _try_cast_best(game: MtgGame) -> String:
 				and not _lethal_burn(game, intent, max_x) \
 				and not volley.has(inst.id) \
 				and not _finishes_damaged(game, inst, intent) \
+				and not _opens_the_win(game, inst, intent, max_x) \
 				and not (_pool_pass and _plan_spends_pool(plan)) \
 				and not TURN_SEARCH.releases(self, inst):   # the turn search's pre-combat removal (turn_search.gd)
 			continue
@@ -3100,6 +3102,8 @@ const OUTLET_PICKS := preload("res://engine/ai/outlet_picks.gd")   # campaign 20
 const FORMATION_READS := preload("res://engine/ai/formation_reads.gd")   # campaign 2026-12-18 (reads_formations, reads_their_formations)
 const GAZE_READS := preload("res://engine/ai/gaze_reads.gd")   # campaign 2026-12-19, hgaze (counts_the_gaze)
 const TAPPED_BLOCKS := preload("res://engine/ai/tapped_blocks.gd")   # 1997: a tapped blocker deals nothing
+const FIGHT_SIZES := preload("res://engine/ai/fight_sizes.gd")   # issues #40, #43: the size a creature fights at
+const LIFE_FLOORS := preload("res://engine/ai/life_floors.gd")   # issue #44: an Ali from Cairo of theirs
 
 
 ## Activate the best-scoring ability that clears the bar for [param moment],
@@ -3602,8 +3606,10 @@ func _ability_option(game: MtgGame, inst: CardInstance, index: int, moment: int)
 			targets = [TargetRef.card(victim)]
 		elif _spec_allows_player(intent.target_spec, game, inst, opponent):
 			targets = [TargetRef.player(opponent)]
-			if intent.damage >= them.life:
+			if intent.damage >= _life_to_deal(game, opponent):
 				value = LETHAL_WORTH
+			elif profile.forecasts_tactics and game.damage_life_loss(opponent, intent.damage) <= 0:
+				return {}   # not a point of it costs them life (issue #44)
 			else:
 				# A recoil that costs more than it deals (Orcish Artillery:
 				# 2 to them, 3 to us) is a race we lose — a creature is
@@ -4377,7 +4383,7 @@ func _victim_value(game: MtgGame, inst: CardInstance) -> float:
 		return AiContextValue.of(game, inst, profile) + loop_threat
 	if inst.is_land():
 		return Evaluator.land_value(game, inst) + loop_threat
-	var value := Evaluator.permanent_value(inst, profile)
+	var value := Evaluator.permanent_value(inst, profile) + LIFE_FLOORS.worth(game, inst, profile)
 	if not inst.cur_activated_abilities.is_empty():
 		value += 1.0
 	return value + _prison_relief(game, inst) + _mill_relief(game, inst) + loop_threat
@@ -5122,7 +5128,7 @@ func _sweep_value(game: MtgGame, effect: EffectBase, x_value: int,
 	if effect is DamageAllEffect and effect.hit_players:
 		if n >= me.life:
 			return -LETHAL_WORTH   # never
-		if n >= them.life:
+		if n >= _life_to_deal(game, them.id):
 			return LETHAL_WORTH
 		swing += n * Evaluator.W_LIFE           # their life
 		# Our life is dearer the lower we are.
@@ -5732,6 +5738,9 @@ func _cast_value(game: MtgGame, inst: CardInstance, targets: Array, x_value: int
 		var recall := _player_artifact_bounce_worth(game, inst, targets)
 		if not is_nan(recall):
 			return recall
+		var roll := _random_reanimation_worth(game, inst)
+		if not is_nan(roll):
+			return roll
 	var value := _card_value(inst.data)
 	if inst.data.cost.has_x:
 		value = maxf(value, float(x_value) * 1.5)
@@ -5752,7 +5761,8 @@ func _cast_value(game: MtgGame, inst: CardInstance, targets: Array, x_value: int
 				continue
 			if victim.controller_id != pid:
 				value += (AiContextValue.of(game, victim, profile) if victim.is_creature() \
-					else Evaluator.permanent_value(victim, profile)) * 0.5
+					else Evaluator.permanent_value(victim, profile)
+						+ LIFE_FLOORS.worth(game, victim, profile)) * 0.5
 				# ONE OF THEIRS, and the sting it carries (2026-09-10).
 				if not profile.prices_liabilities:
 					continue
@@ -5761,7 +5771,7 @@ func _cast_value(game: MtgGame, inst: CardInstance, targets: Array, x_value: int
 				var theirs := _controller_sting(intent, x_value)
 				if theirs <= 0:
 					continue
-				if theirs >= game.players[victim.controller_id].life:
+				if theirs >= _life_to_deal(game, victim.controller_id):
 					return LETHAL_WORTH
 				value += _face_damage_value(game, theirs, victim.controller_id)
 				continue
@@ -5823,6 +5833,37 @@ func _player_artifact_bounce_worth(game: MtgGame, inst: CardInstance,
 				continue
 			var lost := Evaluator.permanent_value(body, profile) * 0.5
 			worth += lost if body.controller_id != pid else -lost
+	return worth
+
+
+## "PUT A RANDOM CREATURE FROM A RANDOM GRAVEYARD INTO PLAY UNDER YOUR
+## CONTROL" (Call from the Grave, `random_reanimation`; GitHub issue #42,
+## 2026-12-31, forecasts_tactics): the average of what the roll brings, each
+## graveyard half of it and every creature card in one as likely as the
+## next. A creature is worth itself less the damage it deals us at the price
+## of our life; an empty graveyard is worth nothing; and a roll that would
+## kill us is no price at all. Until this the card was priced at its printed
+## worth, and cast on turn three with nothing in either graveyard. Public
+## zones only. NAN when [param inst] is no such card.
+func _random_reanimation_worth(game: MtgGame, inst: CardInstance) -> float:
+	if inst.data.spell_effects.is_empty() \
+			or inst.data.spell_effects[0].ai_role != &"random_reanimation":
+		return NAN
+	var life := game.players[pid].life
+	var worth := 0.0
+	for p in game.players:
+		var bodies := 0
+		var total := 0.0
+		for card in p.graveyard:
+			if not card.is_creature():
+				continue
+			var toll := card.data.cost.mana_value()
+			if toll >= life:
+				return -LETHAL_WORTH
+			bodies += 1
+			total += Evaluator.card_value(card.data) - float(toll) * _life_price(life - toll)
+		if bodies > 0:
+			worth += total / float(bodies) / float(game.players.size())
 	return worth
 
 
@@ -6448,14 +6489,18 @@ func _size_x_burn(game: MtgGame, inst: CardInstance, intent: EffectIntent,
 		max_x: int) -> Dictionary:
 	var opponent := game.opponent_of(pid)
 	var them := game.players[opponent]
-	var face_ok := game.target_legal_at(intent.target_spec,
+	# (No damage at their face finishes them under an Ali from Cairo of
+	# theirs, issue #44: the burn is for Ali, life_floors.gd.)
+	var floored: bool = profile.forecasts_tactics and LIFE_FLOORS.holds(game, opponent)
+	var face_ok := not floored and game.target_legal_at(intent.target_spec,
 		TargetRef.player(opponent), inst, max_x)
 	if face_ok and intent.damage_at(max_x) >= them.life:
 		return {"x": maxi(them.life - intent.damage, 1),
 			"targets": [TargetRef.player(opponent)], "value": LETHAL_WORTH}
 	var victim := _best_victim(game, inst, intent, max_x)
 	if victim != null:
-		var worth := Evaluator.permanent_value(victim, profile)
+		var held: float = LIFE_FLOORS.worth(game, victim, profile)
+		var worth := Evaluator.permanent_value(victim, profile) + held
 		if worth >= 3.0:
 			var need: int = victim.cur_toughness - victim.damage - intent.damage
 			# THE HOLD (2026-09-10, [member AiProfile.holds_x_burn]): a
@@ -6464,7 +6509,7 @@ func _size_x_burn(game: MtgGame, inst: CardInstance, intent: EffectIntent,
 			# _holds_x_burn]. The face arm below still gets its say, so a
 			# burn worth throwing at a player within range of it is still
 			# thrown.
-			if not _holds_x_burn(game, max_x):
+			if held > 0.0 or not _holds_x_burn(game, max_x):
 				return {"x": clampi(need, 1, max_x),
 					"targets": [TargetRef.card(victim)], "value": worth + 1.0}
 	# THE CHAIN (2026-09-10, [member AiProfile.holds_x_burn]): nothing on
@@ -7102,7 +7147,32 @@ func _lethal_burn(game: MtgGame, intent: EffectIntent, max_x: int) -> bool:
 	if profile.forecasts_tactics and intent.life_loss > 0 \
 			and intent.damage_at(max_x) + intent.life_loss >= life:
 		return true
-	return intent.damage_at(max_x) >= life
+	return intent.damage_at(max_x) >= _life_to_deal(game, game.opponent_of(pid))
+
+
+## Is this held removal the turn's win (issue #44)? Their life is held up
+## by a creature this card takes off the table — an Ali from Cairo — and
+## with it gone the attack at hand is lethal: our first main phase then, not
+## their end step.
+func _opens_the_win(game: MtgGame, inst: CardInstance, intent: EffectIntent,
+		max_x: int) -> bool:
+	var foe := game.opponent_of(pid)
+	if not profile.forecasts_tactics or game.active_player != pid \
+			or game.current_step() != Mtg.Step.MAIN1 or not LIFE_FLOORS.holds(game, foe) \
+			or not intent.answers_creatures() or intent.target_spec == null:
+		return false
+	var victim := _best_victim(game, inst, intent, max_x)
+	if victim == null or victim.controller_id != foe:
+		return false
+	var them := game.players[foe]
+	if game.value_without_permanent(victim,
+			func() -> float: return float(them.min_life_from_damage)) > 0.0:
+		return false   # another one still holds it
+	var blockers: Array[CardInstance] = []
+	for body in _untapped_creatures(game, foe):
+		if body != victim:
+			blockers.append(body)
+	return _damage_through_blocks(game, _attack_candidates(game, foe), blockers, foe) >= them.life
 
 
 ## An instant this seat keeps in hand for a better moment — mage-go's
@@ -7222,7 +7292,9 @@ func _lethal_x_off_life(game: MtgGame, spending: CardInstance,
 			+ game.spell_surcharge(pid, spending.data)
 	var me := game.players[pid]
 	var opponent := game.opponent_of(pid)
-	var their_life := game.players[opponent].life
+	var their_life := _life_to_deal(game, opponent)
+	if their_life == LIFE_FLOORS.NEVER:
+		return {}   # no X reaches it (issue #44)
 	for inst in me.hand:
 		if inst == spending or inst.is_land() or _choice_modal(inst.data):
 			continue
@@ -7417,7 +7489,8 @@ func _fire_held_instant(game: MtgGame) -> String:
 		elif intent.answers_creatures():
 			var victim := _best_victim(game, inst, intent, 0)
 			if victim != null:
-				var worth := Evaluator.permanent_value(victim, profile)
+				var worth := Evaluator.permanent_value(victim, profile) \
+					+ LIFE_FLOORS.worth(game, victim, profile)
 				var bar := 3.0
 				if intent.bounces and not intent.removes and intent.damage == 0 \
 						and victim.attachments.is_empty():
@@ -7427,10 +7500,11 @@ func _fire_held_instant(game: MtgGame) -> String:
 					value = worth + 1.0
 			if targets.is_empty() and intent.damage > 0 \
 					and intent.target_spec.is_legal(game, TargetRef.player(opponent), inst):
-				if intent.damage >= them.life:
+				var to_win := _life_to_deal(game, opponent)
+				if intent.damage >= to_win:
 					targets = [TargetRef.player(opponent)]
 					value = LETHAL_WORTH
-				elif them.life <= intent.damage * 2:
+				elif to_win <= intent.damage * 2:
 					targets = [TargetRef.player(opponent)]
 					value = intent.damage * 0.75 + 2.0
 		if targets.is_empty() and value <= 0.0:
@@ -8220,8 +8294,9 @@ func _worth_pulling_a_blocker(game: MtgGame) -> Dictionary:
 			value -= Evaluator.permanent_value(landing, profile)
 		if _dies_to(game, blocker, landing):
 			value += Evaluator.permanent_value(blocker, profile)
-		if landing_total + attacker.cur_power - landing.cur_power >= them.life \
-				and landing_total < them.life:
+		var to_win := _life_to_deal(game, opponent)
+		if landing_total + attacker.cur_power - landing.cur_power >= to_win \
+				and landing_total < to_win:
 			value += LETHAL_WORTH
 		if value > best_value:
 			best = blocker
@@ -8257,7 +8332,8 @@ func _worth_unblockable(game: MtgGame, _inst: CardInstance) -> Dictionary:
 		var through_with := _damage_through_blocks(game, rest, blockers, opponent) \
 			+ attacker.cur_power
 		var value := _face_damage_value(game, through_with - through_now, opponent) + risk
-		if through_with >= them.life and through_now < them.life:
+		var to_win := _life_to_deal(game, opponent)
+		if through_with >= to_win and through_now < to_win:
 			value += LETHAL_WORTH
 		if value > best_value:
 			best = attacker
@@ -9071,6 +9147,16 @@ func _dies_to(game: MtgGame, victim: CardInstance, hitter: CardInstance,
 		hitter_bonus -= Vector2i(flank.y, flank.y)
 		if victim.cur_toughness + victim_bonus.y <= 0:
 			return true
+	# THE SIZE IT FIGHTS AT (issue #43, 2026-12-31; fight_sizes.gd): a Giant
+	# Badger blocks as a 4/4, a Goblin Elite Infantry fights as a 1/1.
+	var fight: Array = FIGHT_SIZES.of_fight(game, self, victim, hitter)
+	var grown_firsts := 0
+	if not fight.is_empty():
+		victim_bonus += fight[0]
+		hitter_bonus += fight[1]
+		grown_firsts = fight[2]
+		if victim.cur_toughness + victim_bonus.y <= 0:
+			return true
 	if victim.cur_indestructible:
 		return false
 	# THE GAZE (2026-09-10, [member AiProfile.reads_gaze]): a Cockatrice
@@ -9140,8 +9226,13 @@ func _dies_to(game: MtgGame, victim: CardInstance, hitter: CardInstance,
 	# THEIR FIRST STRIKE IS PUBLIC TOO (campaign 2026-10-12 f-aiA, b5-5):
 	# Burning Shield Askari's {R}{R} with two Mountains open is a first
 	# striker to this predicate ([method _first_strike_bits]).
-	var hit := _damage_from(hitter, victim, hitter_bonus, victim_bonus,
-		_first_strike_bits(game, hitter, victim))
+	var firsts := _first_strike_bits(game, hitter, victim)
+	if grown_firsts != 0:
+		if firsts < 0:
+			firsts = (1 if hitter.has_keyword(Mtg.Keyword.FIRST_STRIKE) else 0) \
+				| (2 if victim.has_keyword(Mtg.Keyword.FIRST_STRIKE) else 0)
+		firsts |= grown_firsts
+	var hit := _damage_from(hitter, victim, hitter_bonus, victim_bonus, firsts)
 	# THE DAMAGE SUITE (Pack 8, 2026-10-03, forecasts_tactics): where the
 	# table changes combat damage — Blind Fury's double, a damage-to-
 	# counters creature, Ogre Enforcer's single source — the engine's own
@@ -9652,6 +9743,7 @@ func _band_kills(game: MtgGame, victim: CardInstance,
 			continue
 		bodies += 1
 		var bonus: Vector2i = extra.get(body.id, Vector2i.ZERO)
+		bonus += FIGHT_SIZES.on_blocker(game, self, victim, body)
 		total += _damage_from(body, victim, bonus, grows)
 	# RAMPAGE (CR 702.23, 2026-09-10, [member AiProfile.reads_gaze]): the
 	# body a gang meets is not the body it was declared against — a Craw
@@ -9660,7 +9752,8 @@ func _band_kills(game: MtgGame, victim: CardInstance,
 	# there, which is what `tests/ai/test_ai_gang_blocks_2026_09_05.gd`
 	# pins.
 	return total > 0 and total >= victim.cur_toughness - victim.damage \
-		+ _rampage_bonus(victim, bodies, game) + grows.y
+		+ _rampage_bonus(victim, bodies, game) + grows.y \
+		+ FIGHT_SIZES.on_attacker(game, self, victim, band).y
 
 
 ## Every body of ours blocking [param victim], as the band [method
@@ -10956,6 +11049,7 @@ func _offensive_combat_response(game: MtgGame) -> String:
 	if pump != null:
 		bonus = Vector2i(pump.data.spell_effects[0].power, pump.data.spell_effects[0].toughness)
 	# The pump on an unblocked attacker when that is the game.
+	var to_win := _life_to_deal(game, game.opponent_of(pid))
 	var unblocked_total := 0
 	var unblocked: Array[CardInstance] = []
 	for attacker_id in game.combat.attackers:
@@ -10967,7 +11061,7 @@ func _offensive_combat_response(game: MtgGame) -> String:
 			unblocked_total += attacker.cur_power
 			unblocked.append(attacker)
 	if pump != null and not unblocked.is_empty() and not game.combat_damage_prevented \
-			and unblocked_total < them.life and unblocked_total + bonus.x >= them.life:
+			and unblocked_total < to_win and unblocked_total + bonus.x >= to_win:
 		return _cast_response(game, pump, [TargetRef.card(unblocked[0])])
 	# THE +X/+0 FINISHER (Howl from Beyond, 12 deck files, never fired in a
 	# logged game — class 6 of the 2026-09-04 sweep). It is offered HERE
@@ -10977,11 +11071,11 @@ func _offensive_combat_response(game: MtgGame) -> String:
 	# the game ends on this attack. X is the shortfall exactly, never the
 	# maximum.
 	if not unblocked.is_empty() and not game.combat_damage_prevented \
-			and unblocked_total < them.life:
+			and unblocked_total < to_win:
 		var finisher := _find_x_power_pump(game)
 		if not finisher.is_empty() \
-				and unblocked_total + int(finisher["x"]) >= them.life:
-			var need: int = them.life - unblocked_total
+				and unblocked_total + int(finisher["x"]) >= to_win:
+			var need: int = to_win - unblocked_total
 			return _cast_response(game, finisher["inst"],
 				[TargetRef.card(unblocked[0])], 0, "", need)
 	# THE DOUBLING FINISHER (2026-09-27, Berserk — ten deck files, three
@@ -11007,7 +11101,7 @@ func _offensive_combat_response(game: MtgGame) -> String:
 	if not unblocked.is_empty() or not game.combat.blocks.is_empty():
 		var doubling := _find_doubling_pump(game)
 		if doubling != null and not game.combat_damage_prevented \
-				and unblocked_total < them.life:
+				and unblocked_total < to_win:
 			for attacker_id in game.combat.attackers:
 				var attacker := game.find_instance(attacker_id)
 				if attacker == null or attacker.zone != Mtg.Zone.BATTLEFIELD \
@@ -11021,7 +11115,7 @@ func _offensive_combat_response(game: MtgGame) -> String:
 						var blocker := game.find_instance(blocker_id)
 						if blocker != null and blocker.zone == Mtg.Zone.BATTLEFIELD:
 							through -= maxi(0, blocker.cur_toughness - blocker.damage)
-				if through > 0 and unblocked_total + through >= them.life:
+				if through > 0 and unblocked_total + through >= to_win:
 					return _cast_response(game, doubling, [TargetRef.card(attacker)])
 	# Removal on the blocker that would kill our attacker and live: the
 	# blocker dies, the attacker lives, and its damage lands (CR 509.1h —
@@ -11135,7 +11229,7 @@ func _offensive_combat_response(game: MtgGame) -> String:
 			# three stops there and keeps itself. Buying past lethal is
 			# free for every other firebreather and costs a dragon here.
 			if _activations_left(game, source, index) == 0 \
-					and not (unblocked_total < them.life
+					and not (unblocked_total < to_win
 						and _pumps_are_lethal(game, source, ability, sources,
 							unblocked_total, per_pump)):
 				continue
@@ -11212,7 +11306,7 @@ func _pumps_are_lethal(game: MtgGame, attacker: CardInstance,
 	var index := attacker.cur_activated_abilities.find(ability)
 	var pumps := _pumps_in_reach(game, attacker, ability, sources, null,
 		_activations_left(game, attacker, index, true) if index >= 0 else -1)
-	return unblocked_total + pumps * power >= them.life
+	return unblocked_total + pumps * power >= _life_to_deal(game, game.opponent_of(pid))
 
 
 ## Visible-board tactical effects (playtest 2026-09-13). Resolve just the
@@ -11276,7 +11370,7 @@ func _tactical_score(game: MtgGame, in_combat: bool, values: Dictionary,
 						and not attacker.cur_prevent_combat_damage_dealt:
 					damage += maxi(attacker.cur_power, 0)
 		var defender := game.opponent_of(game.active_player)
-		var value := LETHAL_WORTH if damage >= game.players[defender].life \
+		var value := LETHAL_WORTH if damage >= _life_to_deal(game, defender) \
 			else _face_damage_value(game, damage, defender)
 		score += value if defender != pid else -value
 	return score
@@ -11738,7 +11832,7 @@ func _attack_choice_read(game: MtgGame, candidates: Array[CardInstance],
 	# "sum of power >= life" sent the whole board into a wall of blockers
 	# and lost it (mage-go combat.go, "lethal through blockers").
 	var lethal_push := _damage_through_blocks(game, candidates, blockers, defender) \
-		>= game.players[defender].life
+		>= _life_to_deal(game, defender)
 	var attackers: Array = []
 	# ONE DECLARATION, ONE PAIR TABLE (smoothness campaign 2026-12-01): the
 	# cohort and the crack-back model below ask [method _dies_to] of the
@@ -11807,6 +11901,48 @@ func _attack_choice_read(game: MtgGame, candidates: Array[CardInstance],
 ## [method _attack_choice_read] as one scan of the board: each creature's
 ## pump reach is read once in it (sai-2, [member reads_once]).
 func _attack_choice(game: MtgGame, candidates: Array[CardInstance],
+		defender: int) -> Array:
+	# AT THE SIZE THE ATTACK LEAVES THEM (issue #40, 2026-12-31;
+	# fight_sizes.gd): a Giant Tortoise taps into a 1/1. Nothing to hang on
+	# nearly every board, and never twice.
+	var shifts: Dictionary = {} if not _attack_sizes.is_empty() \
+		else FIGHT_SIZES.attack_shifts(game, self, candidates)
+	if shifts.is_empty():
+		return _attack_choice_scoped(game, candidates, defender)
+	var owned := game.undo_log == null
+	var mark := game.make_mark()
+	FIGHT_SIZES.hang(game, shifts)
+	_attack_sizes = shifts
+	# (A body attacking would leave with no toughness is not sent.)
+	var fit: Array[CardInstance] = []
+	for inst in candidates:
+		if inst.cur_toughness > inst.damage or _conscripted(game, inst):
+			fit.append(inst)
+	var out := _attack_choice_scoped(game, fit, defender)
+	_attack_sizes = {}
+	game.unmake_to(mark)
+	if owned:
+		game.end_search()
+	return out
+
+
+## The damage that ends the game for [param seat]: its life, or no damage at
+## all while an Ali from Cairo of the opponent's stands (life_floors.gd).
+func _life_to_deal(game: MtgGame, seat: int) -> int:
+	return LIFE_FLOORS.damage_to_win(game, self, seat)
+
+
+## What attacking does to each candidate of the declaration being weighed,
+## while it hangs on the board ([method FIGHT_SIZES.attack_shifts]).
+var _attack_sizes: Dictionary = {}
+## The fights of the step already asked ([method FIGHT_SIZES.pair]): the
+## step, its answers, and the triggers on the table that change a size.
+var _fight_when := 0
+var _fight_memo: Dictionary = {}
+var _fight_rows: Array = []
+
+
+func _attack_choice_scoped(game: MtgGame, candidates: Array[CardInstance],
 		defender: int) -> Array:
 	var scope := _open_scope(_reach_scopes, game)
 	var out := _attack_choice_read(game, candidates, defender)
@@ -13265,6 +13401,9 @@ func _build_combat_model_with(game: MtgGame, mine: Array[CardInstance],
 				search.a_kills[cell] = GAZE_READS.read(game, self, mine[i], theirs[j])
 				search.d_kills[cell] = GAZE_READS.read(game, self, theirs[j], mine[i])
 	search.dress(game, pid, defender, profile, mine, theirs)   # gang width, the 1997 board terms (combat_search.gd)
+	FIGHT_SIZES.dress(game, self, search, mine, theirs)   # the sizes they fight at (fight_sizes.gd)
+	if profile.forecasts_tactics and LIFE_FLOORS.holds(game, defender):
+		search.their_floor = game.players[defender].min_life_from_damage   # life_floors.gd
 	# Who divides a blocked attacker's damage: a Defensive Formation's side
 	# (campaign 2026-12-18, formation_reads.gd, reads_formations / reads_their_formations).
 	search.set_divides(FORMATION_READS.divides(game, self, pid),
@@ -13477,6 +13616,8 @@ const CLOCK_WEIGHT := 1.0
 
 
 func _face_damage_value(game: MtgGame, dmg: int, defender: int) -> float:
+	if defender != pid and profile.forecasts_tactics:
+		dmg = game.damage_life_loss(defender, dmg)   # an Ali from Cairo of theirs (issue #44)
 	if dmg <= 0:
 		return 0.0
 	var life := maxi(game.players[defender].life, 1)
@@ -14710,6 +14851,15 @@ func _best_block_for(game: MtgGame, attacker: CardInstance,
 		var doomed: Array[int] = DOOMED_BLOCKS.doomed_block(game, self, attacker, legal)
 		if not doomed.is_empty():
 			return doomed
+	# 1.97) STRUCK DOWN FIRST (issue #50, 2026-12-31): first strikers that
+	#      kill it between them before it strikes back lose nobody, and a
+	#      regeneration shield does not change that — it leaves the combat
+	#      (CR 701.15a). A White Knight blocked a Krakilin alone and died
+	#      while the bigger one stood by.
+	if profile.forecasts_tactics:
+		var first: Array[int] = _first_strike_gang(game, attacker, legal)
+		if not first.is_empty():
+			return first
 	# 2) Value trade: we both die, their creature was worth at least ours.
 	var trade_margin := _trade_margin(game)
 	for blocker in legal:
@@ -14730,10 +14880,14 @@ func _best_block_for(game: MtgGame, attacker: CardInstance,
 				# N less, or nothing once it is gone.
 				var shrink_i := -_flank_pair(game, attacker, legal[i]).y
 				var shrink_j := -_flank_pair(game, attacker, legal[j]).y
-				if _damage_from(legal[i], attacker, Vector2i(shrink_i, shrink_i), grows) \
-						+ _damage_from(legal[j], attacker, Vector2i(shrink_j, shrink_j), grows) \
+				# ...and a body that grows as it blocks lands more (fight_sizes.gd).
+				if _damage_from(legal[i], attacker, Vector2i(shrink_i, shrink_i)
+							+ FIGHT_SIZES.on_blocker(game, self, attacker, legal[i]), grows) \
+						+ _damage_from(legal[j], attacker, Vector2i(shrink_j, shrink_j)
+							+ FIGHT_SIZES.on_blocker(game, self, attacker, legal[j]), grows) \
 						>= attacker.cur_toughness - attacker.damage \
-							+ _rampage_bonus(attacker, 2, game) + grows.y:
+							+ _rampage_bonus(attacker, 2, game) + grows.y \
+							+ FIGHT_SIZES.on_attacker(game, self, attacker, [legal[i], legal[j]]).y:
 					var price := Evaluator.permanent_value(legal[i], profile) \
 						+ Evaluator.permanent_value(legal[j], profile)
 					if formation:   # what our division gives up (formation_reads.gd)
@@ -14780,6 +14934,68 @@ func _best_block_for(game: MtgGame, attacker: CardInstance,
 				return []
 		return [cheapest.id]
 	return []
+
+
+## The fewest of [param legal], up to [member AiProfile.gang_limit] and at
+## least two, whose FIRST-STRIKE damage alone finishes [param attacker]
+## (issue #50): the rung above asks it once no one body lives through the
+## block. Empty when it strikes first too, cannot be destroyed, or would
+## take a body with it whatever the damage (a gaze). The hardest blows
+## first, so the rest stay free for the next attacker.
+func _first_strike_gang(game: MtgGame, attacker: CardInstance,
+		legal: Array[CardInstance]) -> Array[int]:
+	var none: Array[int] = []
+	if attacker.cur_indestructible or _strikes_first(game, attacker):
+		return none
+	var bodies: Array[CardInstance] = []
+	var blows := {}
+	for body in legal:
+		var fight: Array = FIGHT_SIZES.pair(game, self, attacker, body)
+		if not body.has_keyword(Mtg.Keyword.FIRST_STRIKE) \
+				and (fight.is_empty() or fight[2].z <= 0):
+			continue
+		if not fight.is_empty() and fight[0].z > 0:
+			return none   # blocked, it strikes first as well
+		if game.blocker_sits_out(body) or _gaze_kills(game, attacker, body) \
+				or (profile.counts_the_gaze and GAZE_READS.read(game, self, attacker, body) != 0):
+			continue
+		var shrink := -_flank_pair(game, attacker, body).y
+		var bonus: Vector2i = Vector2i(shrink, shrink) \
+			+ FIGHT_SIZES.on_blocker(game, self, attacker, body)
+		if body.cur_toughness + bonus.y <= body.damage:
+			continue
+		var blow := _damage_after_prevention(body, attacker, bonus)
+		if blow > 0:
+			bodies.append(body)
+			blows[body.id] = blow
+	if bodies.size() < 2:
+		return none
+	bodies.sort_custom(func(a: CardInstance, b: CardInstance) -> bool:
+		if int(blows[a.id]) != int(blows[b.id]):
+			return int(blows[a.id]) > int(blows[b.id])
+		return a.id < b.id)
+	var most := maxi(profile.gang_limit, 2)
+	var cap := _blocker_cap(game, attacker)
+	if cap > 0:
+		most = mini(most, cap)
+	var band: Array[CardInstance] = []
+	var total := 0
+	for body in bodies:
+		if band.size() >= most:
+			break
+		band.append(body)
+		total += int(blows[body.id])
+		if band.size() < 2:
+			continue
+		var need: int = attacker.cur_toughness - attacker.damage + _pump_reach(game, attacker).y \
+			+ _rampage_bonus(attacker, band.size(), game) \
+			+ FIGHT_SIZES.on_attacker(game, self, attacker, band).y
+		if total >= need:
+			var ids: Array[int] = []
+			for one in band:
+				ids.append(one.id)
+			return ids
+	return none
 
 
 # ============================================================ mana planning --
@@ -15365,7 +15581,7 @@ func _plan_spell_choice(game: MtgGame, inst: CardInstance, max_x: int) -> Dictio
 			if intent.damage > 0 or intent.damage_uses_x:
 				for target in choice["targets"]:
 					if target.is_player and target.player_id != pid \
-							and intent.damage_at(x) >= game.players[target.player_id].life:
+							and intent.damage_at(x) >= _life_to_deal(game, target.player_id):
 						choice["value"] = LETHAL_WORTH
 		choice["mode"] = int(mode)
 		choice["value"] = _information_cast_value(game, inst, choice, intent)
@@ -17158,7 +17374,7 @@ func assign_special_combat_damage(game: MtgGame, request: Dictionary) -> Diction
 	var face := forecast.damage_through(game, source, TargetRef.player(defender), amount)
 	var best := {MtgGame.DAMAGE_TO_PLAYER: amount}
 	var value := _face_damage_value(game, face, defender)
-	if face >= game.players[defender].life: return best
+	if face >= _life_to_deal(game, defender): return best
 	if request.special == "redirect":
 		for id in request.targets:
 			var body := game.find_instance(int(id))

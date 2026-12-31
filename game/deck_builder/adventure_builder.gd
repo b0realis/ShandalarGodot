@@ -85,11 +85,11 @@ signal exit_requested
 const ALLOWED: Array[String] = ["Consolidate duplicate cards", "Clear deck", "Restore deck",
 	"Sort deck", "Stats", "Music", "Sound Effects", "Extra Cards", "Move by color into deck",
 	"Move by color out of deck", "Filters", "Undo", "Redo", "Big cards", DRAG_COMMAND, "Copy deck to", "Deck notes",
-	"Save deck", "Exit deck builder"]
+	"Save deck", "Export deck", "Exit deck builder"]
 ## What the builder offers when it only looks: the views, nothing that
 ## changes a deck.
 const LOOK_ALLOWED: Array[String] = ["Consolidate duplicate cards", "Sort deck", "Stats", "Music",
-	"Sound Effects", "Filters", "Big cards", "Exit deck builder"]
+	"Sound Effects", "Filters", "Big cards", "Export deck", "Exit deck builder"]
 ## Said when a change is asked of a builder that only looks, and kept in
 ## the well while it does ([method _resting_line]). One line at the shipping
 ## 1280 × 800: 283 of the well's 292 px, measured in the running game — the

@@ -24915,6 +24915,48 @@ counts only when it is played. `DeckLab/card_census.gd`,
 follows a linked worktree's `.git` file, so a run from a worktree names its
 commit in `run.json` (`tests/tools/test_c1215_plab_git_sha.gd`).
 
+## Twelve reports, read as twelve kinds of mistake (2026-12-31), after 0.80.5
+
+GitHub issues #39 to #50. Each was reproduced first, and answered for every
+card it could happen to, not for the card in the report.
+
+- **#40 and #43: a Giant Tortoise attacked as if it were 1/4, and a Giant
+  Badger's block was read as 2/2.** The computer read a creature as it stood at
+  home. It now asks the table what the creature will be once it attacks, or
+  once that one block is made, so Castle, Orcish Oriflamme, Town Sentry, Chub
+  Toad and every other card of the kind answer for themselves.
+- **#44: attacks and spells against a player whom Ali from Cairo keeps at 1.**
+  No damage is lethal while such a floor holds, a hit there is worth nothing,
+  and the card that holds it is the first thing to remove. Worship too; the
+  last creature under it as well.
+- **#42: a Call from the Grave that brought nothing.** A random reanimation is
+  worth the average of what may come. All 3,680 cards were then cast on an
+  empty table: fourteen spells, Recall, Inquisition, Winds of Change and Storm
+  Seeker among them, are no longer thrown away for nothing.
+- **#50: two first strikers did not block together** a creature that neither
+  could kill alone and that would never have struck back.
+- **#41: a card returned to the hand still showed the size it had on the
+  table**, once the computer had looked ahead. The rules were never wrong; the
+  number was.
+- **#46: lives thrown in a dungeon took away the card thrown before them**, as
+  in 1997, where both used one slot. They are kept side by side now: a
+  departure from 1997 that no player would have asked for the other way.
+- **#47: the life of Spirit Link on the last blow.** Not a mistake under
+  today's rules (the duel ends before the trigger resolves), and gained under
+  Negative life is survivable, as in 1997. Both are held by a test.
+- **#39, #45, #48, #49:** the lists sort by rarity; a deck is copied as text
+  or saved as a plain list, in the adventure too; every hint draws the mana
+  symbols; the change of the ante card says that it is free, once a meeting.
+- **Measured** in the Deck Lab, Wizard with the new readings against Wizard
+  without, each deck against itself and every pairing played from both seats:
+  Crusader 57.5% of 400 games, Kiska-Ra 52.2% of 320, White Knights 50.0% of
+  320, Goblin Warlord 49.5% of 400; together 755 of 1,440 (52.4%). One clear
+  gain, no measurable loss; 100 games took 24.9 s against 25.4 s. One seating
+  alone had said 54.5% for Goblin Warlord: the seat, not the reading.
+- Left as they are: Magical Hack, Mind Bend, Political Trickery, Taunt, False
+  Peace, Drain Power and Exhaustion, which the computer still casts to little
+  use on an empty table.
+
 ## Standing quality gates
 
 - `./run_tests.sh` green on every commit; new code ships with tests.

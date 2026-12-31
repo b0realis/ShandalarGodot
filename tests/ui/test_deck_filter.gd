@@ -598,7 +598,8 @@ func test_the_per_card_facts_do_not_change_what_matches() -> void:
 func test_every_sort_order_is_total_and_stable() -> void:
 	# The keys became integers read from the cache; the orders must not.
 	for mode in [DeckFilter.Sort.NAME, DeckFilter.Sort.COST,
-			DeckFilter.Sort.TYPE, DeckFilter.Sort.COLOR, DeckFilter.Sort.SET]:
+			DeckFilter.Sort.TYPE, DeckFilter.Sort.COLOR, DeckFilter.Sort.SET,
+			DeckFilter.Sort.RARITY]:
 		filter.sort_mode = mode
 		var once := filter.apply(_pool())
 		var twice := filter.apply(_pool())
@@ -646,7 +647,8 @@ func test_the_order_cache_never_leaks_one_pool_into_another() -> void:
 func test_switching_sort_orders_serves_the_right_one_each_time() -> void:
 	var by_mode := {}
 	for mode in [DeckFilter.Sort.NAME, DeckFilter.Sort.COST,
-			DeckFilter.Sort.TYPE, DeckFilter.Sort.COLOR, DeckFilter.Sort.SET]:
+			DeckFilter.Sort.TYPE, DeckFilter.Sort.COLOR, DeckFilter.Sort.SET,
+			DeckFilter.Sort.RARITY]:
 		var fresh := DeckFilter.new()
 		fresh.sort_mode = mode
 		by_mode[mode] = fresh.apply(_pool())

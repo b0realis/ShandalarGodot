@@ -965,6 +965,26 @@ func test_export_writes_a_decklist_other_programs_can_read() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
 
+## GitHub issue #45: a player looked for a deck's list as text and did not
+## find it. Export deck begins with the clipboard, and says in which folder
+## the files land.
+func test_export_offers_the_list_as_text_first() -> void:
+	screen.deck.deck_name = "Text Test"
+	screen._add_one("Lightning Bolt")
+	screen._run_command("Export deck")
+	var said: Array[String] = []
+	for node in screen.find_children("*", "", true, false):
+		if (node is Button or node is Label) and node.is_visible_in_tree():
+			said.append(node.text)
+	assert_has(said, DeckBuilderScreen.COPY_AS_TEXT)
+	assert_true(said.any(func(line: String) -> bool:
+		return line.contains(ProjectSettings.globalize_path(DeckStore.EXPORT_DIR))), "the folder's real path")
+	screen._export_deck(".txt")
+	var path := "%s/%s.txt" % [DeckStore.EXPORT_DIR, DeckStore.file_stem("Text Test")]
+	assert_eq(FileAccess.get_file_as_string(path), "1 Lightning Bolt\n")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+
 func test_export_writes_the_1997_file_the_original_game_opens() -> void:
 	screen.deck.deck_name = "Dck Test"
 	for _i in 2:

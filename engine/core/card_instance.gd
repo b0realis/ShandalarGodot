@@ -59,6 +59,14 @@ var zone: int = Mtg.Zone.LIBRARY:
 		if zone == Mtg.Zone.HAND and value != Mtg.Zone.HAND:
 			hand_lock_turn = -1
 			revealed_in_hand = false
+		# A SPELL IS A NEW OBJECT (CR 400.7; issue #41): what the card was
+		# when it was last on the table — an aura's +2/+1, an animation, a
+		# painted colour — is not what it is on the stack. Not reset on
+		# leaving the table: `cur_*` is then what it last was there.
+		if value == Mtg.Zone.STACK and zone != Mtg.Zone.STACK:
+			zone = value
+			reset_characteristics()
+			return
 		zone = value
 
 # ------------------------------------------------------ hand-only state --

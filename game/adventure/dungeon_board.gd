@@ -118,9 +118,12 @@ extends RefCounted
 ##    card's name. [ours: 1997 slip k — and never a card the dungeon's rules
 ##    bar ([method bars]; the owner's ruling k2).] [ours: 1997 slip N2 — a
 ##    deck in use with no creature and no artifact (none allowed) drew
-##    forever: the dice gives the lives then (the owner's D9).] One slot, as
-##    1997's: a later dice replaces the dice's waiting card, lives already
-##    won stay in the pool.
+##    forever: the dice gives the lives then (the owner's D9).] A later
+##    card replaces the dice's waiting card, lives already won stay in the
+##    pool — [ours: 1997 slip, GitHub issue #46 — 1997 noted the last dice's
+##    prize in the one variable that held the waiting card, so lives won
+##    after a card took the card away, while a card won after lives left the
+##    lives: the card waits through them.]
 ##  - THE SCROLL ([method riddle], [method riddle_answered], dE:538–553):
 ##    the lairs' riddle ([CardRiddle], on the board's dice). Right: passed.
 ##    Wrong: the cell becomes a room of slot 3 — the strongest creature —
@@ -393,8 +396,8 @@ var facing := START_FACING
 ## The event cell the hero stands before, its page open ([constant NOWHERE]
 ## for none).
 var pending := NOWHERE
-## The dice's lives waiting for the next room duel (the gift line's "+n";
-## they are in the pool already), 0 for none.
+## The dice's lives waiting for the next room duel, every dice since the
+## last one (the gift line's "+n"; they are in the pool already), 0 for none.
 var dice_lives := 0
 ## Thrown out after a lost room, the castle's wizard beaten, the board
 ## ended (no more steps), the game over.
@@ -972,11 +975,9 @@ func roll_dice(player: AdventurePlayer) -> Dictionary:
 			card = String(player.cards[dice.place_among(bag, usable)]["card"])
 	if lives > 0:
 		life_pool += lives
-		dice_lives = lives
-		dice_card = ""
+		dice_lives += lives   # a card the dice gave before still waits (issue #46)
 	else:
 		dice_card = card
-		dice_lives = 0
 	var words := YOU_GET % (LIVES % [lives, next_duel_life(player)] if lives > 0 else card)
 	_pass()
 	return {"lives": lives, "card": card, "words": words}

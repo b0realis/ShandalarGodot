@@ -423,7 +423,7 @@ static func counter_blast_option(g: MtgGame, pilot, s: CardInstance, a: Activate
 	var spec: TargetSpec = a.effects[0].target_spec
 	var foe: int = g.opponent_of(pilot.pid)
 	var face := TargetRef.player(foe)
-	if spec != null and spec.is_legal(g, face, s) and n >= g.players[foe].life:
+	if spec != null and spec.is_legal(g, face, s) and n >= pilot._life_to_deal(g, foe):
 		return {"value": pilot.LETHAL_WORTH, "targets": [face]}
 	var best := {}
 	for i in g.players[foe].battlefield:
@@ -855,7 +855,7 @@ static func phase_their_blocker(g: MtgGame, pilot) -> String:
 	var blockers: Array[CardInstance] = pilot._untapped_creatures(g, foe)
 	if attackers.is_empty() or blockers.is_empty():
 		return ""
-	var their_life := g.players[foe].life
+	var their_life: int = pilot._life_to_deal(g, foe)
 	var before: int = pilot._damage_through_blocks(g, attackers, blockers, foe)
 	var best := {}
 	var best_value := 0.0
@@ -957,7 +957,7 @@ static func spell_choice(g: MtgGame, pilot, inst: CardInstance, mode: int) -> Va
 		if after <= before:
 			continue
 		var value: float = pilot._face_damage_value(g, after - before, foe)
-		if before < g.players[foe].life and after >= g.players[foe].life:
+		if before < pilot._life_to_deal(g, foe) and after >= pilot._life_to_deal(g, foe):
 			value = pilot.LETHAL_WORTH
 		if value > Evaluator.card_value(inst.data) and (best.is_empty() or value > float(best["value"])):
 			best = {"x": 0, "targets": [ref], "value": value}
@@ -1096,7 +1096,7 @@ static func _swap_combat_now(g: MtgGame, pilot, outs: Array[CardInstance],
 	if not nested:
 		g.end_search()
 	if ours:
-		var their_life := g.players[foe].life
+		var their_life: int = pilot._life_to_deal(g, foe)
 		if before < their_life and after >= their_life:
 			return pilot.LETHAL_WORTH
 		if before >= their_life and after < their_life:
@@ -2075,7 +2075,7 @@ static func shield_response(g: MtgGame, pilot) -> String:
 		# A REFLECTED hit lands on its source's controller: their face.
 		if bool(tool.get("reflects", false)) and threat != null and threat.controller_id == foe \
 				and int(row[3]) > 0:
-			if int(row[3]) >= g.players[foe].life:
+			if int(row[3]) >= pilot._life_to_deal(g, foe):
 				worth = pilot.LETHAL_WORTH
 			else:
 				worth += pilot._face_damage_value(g, int(row[3]), foe)
@@ -2174,7 +2174,7 @@ static func turn_skip_option(g: MtgGame, pilot, s: CardInstance, a: ActivatedAbi
 		if attacker != null and g.is_present(attacker) \
 				and not g.combat.was_blocked(g.combat.band_of(id)):
 			through += maxi(attacker.cur_power, 0)
-	if through < g.players[foe].life and through + bonus >= g.players[foe].life:
+	if through < pilot._life_to_deal(g, foe) and through + bonus >= pilot._life_to_deal(g, foe):
 		return {"value": pilot.LETHAL_WORTH, "targets": []}
 	return {}
 

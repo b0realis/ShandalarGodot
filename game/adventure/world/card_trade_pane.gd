@@ -139,8 +139,9 @@ const ROWS_AT_ONCE := 1000
 const ROWS_PER_FRAME := 120
 const ROWS_DROPPED_PER_FRAME := 800
 ## The orders of the list ([method in_order]) and their words on the button.
-enum Sort { NAME, MANA_VALUE, COLOR, TYPE, POWER, TOUGHNESS, SET }
-const SORT_WORDS: Array[String] = ["Name", "Mana value", "Color", "Type", "Power", "Toughness", "Set"]
+enum Sort { NAME, MANA_VALUE, COLOR, TYPE, POWER, TOUGHNESS, SET, RARITY }
+const SORT_WORDS: Array[String] = ["Name", "Mana value", "Color", "Type", "Power", "Toughness", "Set",
+	"Rarity"]
 const SORT_LINE := "Sort: %s"
 ## The orders kept ([member _orders]), the oldest let go first.
 const ORDERS_KEPT := 8
@@ -158,7 +159,7 @@ static var _orders: Array = []
 ## each card looked up in the card registry and each name folded again for
 ## every order (8–20 ms for the Bazaar's 3,630 cards, Mana value the
 ## dearest). Now a list's names are folded once, and its cards' mana value,
-## power, toughness and set read once, at the first order that sorts by
+## power, toughness, set and rarity read once, at the first order that sorts by
 ## them — as [method _rank] reads them —, and each order is made from those:
 ## the same keys, so the same order. `{rows, revision, sets, folds,
 ## numbers}` (numbers: an order -> each row's rank as a number) for the
@@ -728,10 +729,10 @@ static func _sort_table(rows: Array[Dictionary]) -> Dictionary:
 
 
 ## Each row's rank under [param order] as a number — Mana value, Power,
-## Toughness and Set; empty for the other orders —, [method _rank]'s own
+## Toughness, Set and Rarity; empty for the other orders —, [method _rank]'s own
 ## reading, read for [param table]'s list once, every such order at once.
 static func _sort_numbers(table: Dictionary, order: int) -> PackedInt32Array:
-	if not order in [Sort.MANA_VALUE, Sort.POWER, Sort.TOUGHNESS, Sort.SET]:
+	if not order in [Sort.MANA_VALUE, Sort.POWER, Sort.TOUGHNESS, Sort.SET, Sort.RARITY]:
 		return PackedInt32Array()
 	var numbers: Dictionary = table["numbers"]
 	if numbers.is_empty():
@@ -745,6 +746,8 @@ static func _sort_numbers(table: Dictionary, order: int) -> PackedInt32Array:
 		power.resize(rows.size())
 		toughness.resize(rows.size())
 		set_at.resize(rows.size())
+		var rarity := PackedInt32Array()
+		rarity.resize(rows.size())
 		for i in rows.size():
 			var card_name := String(rows[i].get("name", ""))
 			var data := CardRegistry.get_card(card_name) if CardRegistry.has_card(card_name) else null
@@ -753,6 +756,7 @@ static func _sort_numbers(table: Dictionary, order: int) -> PackedInt32Array:
 				power[i] = 9999
 				toughness[i] = 9999
 				set_at[i] = 9999
+				rarity[i] = 9999
 				continue
 			var creature := data.types & Mtg.CardType.CREATURE != 0
 			mana[i] = clampi(data.cost.mana_value() if data.cost != null else 0, 0, 9998)
@@ -760,10 +764,12 @@ static func _sort_numbers(table: Dictionary, order: int) -> PackedInt32Array:
 			toughness[i] = clampi(data.toughness, 0, 9998) if creature else 9999
 			var at := sets.find(data.set_code)
 			set_at[i] = at if at >= 0 else 9998
+			rarity[i] = DeckStats.rarity_rank(data)
 		numbers[Sort.MANA_VALUE] = mana
 		numbers[Sort.POWER] = power
 		numbers[Sort.TOUGHNESS] = toughness
 		numbers[Sort.SET] = set_at
+		numbers[Sort.RARITY] = rarity
 	return numbers[order]
 
 
@@ -811,6 +817,8 @@ static func _rank(order: int, row: Dictionary, sets: Array[String]) -> String:
 		Sort.SET:
 			var at := sets.find(data.set_code)
 			return "%04d" % (at if at >= 0 else 9998)
+		Sort.RARITY:
+			return "%04d" % DeckStats.rarity_rank(data)
 	return ""
 
 

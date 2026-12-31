@@ -471,9 +471,11 @@ func test_hymn_to_tourach_hits_their_hand() -> void:
 		assert_eq(g.players[1].hand.size(), 1, who + ": aimed at the opponent")
 
 
-func test_hymn_to_tourach_off_arm_casts_into_nothing() -> void:
+## With this reading off, the general one (issue #42, 2026-12-31:
+## spell_timing.gd `_surely_nothing`) keeps the card all the same.
+func test_hymn_to_tourach_off_arm_is_held_by_the_general_rule() -> void:
 	var hymn := _discard_turn(AiProfile.magician(), 0, false)
-	assert_eq(hymn.zone, Mtg.Zone.GRAVEYARD, "the Magician as before: a card thrown away")
+	assert_eq(hymn.zone, Mtg.Zone.HAND, "nobody casts it at an empty hand")
 
 
 # ----------------------------------------------------------------- Donate --

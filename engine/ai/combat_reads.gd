@@ -968,7 +968,7 @@ static func _activation_forecast(g: MtgGame, pilot, inst: CardInstance, index: i
 						blocked = true
 						break
 				out["attack"] = float(out["attack"]) + (-LOST_GAME if not blocked \
-					and body.cur_power >= g.players[foe].life else float(body.cur_power))
+					and body.cur_power >= pilot._life_to_deal(g, foe) else float(body.cur_power))
 			if bool(out["made"]):
 				var costs := 0.0
 				for card in hand:
@@ -1181,7 +1181,7 @@ static func under_locks(g: MtgGame, pilot, attackers: Array, defender: int) -> A
 		if body != null:
 			bodies.append(body)
 	var blockers: Array[CardInstance] = pilot._untapped_creatures(g, defender)
-	if pilot._damage_through_blocks(g, bodies, blockers, defender) >= g.players[defender].life:
+	if pilot._damage_through_blocks(g, bodies, blockers, defender) >= pilot._life_to_deal(g, defender):
 		return attackers
 	var out := attackers.duplicate()
 	for body in held:
@@ -1346,7 +1346,7 @@ static func _evasion_forecast(g: MtgGame, pilot, inst: CardInstance, index: int,
 			var blockers: Array[CardInstance] = pilot._untapped_creatures(g, foe)
 			if not _blocked_by_any(g, body, blockers, foe, pid):
 				if pilot._damage_through_blocks(g, pilot._attack_candidates(g, foe), blockers, foe) \
-						>= g.players[foe].life:
+						>= pilot._life_to_deal(g, foe):
 					value = pilot.LETHAL_WORTH
 				else:
 					value = URZA_TACTICS._hit_value(g, pilot, body.cur_power)
@@ -2507,7 +2507,7 @@ static func reflect_attacks(g: MtgGame, pilot, attackers: Array, defender: int) 
 	var total := _reflect_total(g, pilot, back, taken, blockers, defender)
 	if total < life:
 		return attackers
-	if pilot._damage_through_blocks(g, bodies, blockers, defender) >= g.players[defender].life:
+	if pilot._damage_through_blocks(g, bodies, blockers, defender) >= pilot._life_to_deal(g, defender):
 		return attackers   # they are gone before anything comes back
 	var out := attackers.duplicate()
 	while total >= life and not back.is_empty():

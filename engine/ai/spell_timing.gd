@@ -172,6 +172,9 @@ const HEAL_CREATURE := 2
 const HEAL_PLAYER := 3
 const HEAL_YOU := 4
 const HEAL_SELF := 5
+## The rolls [method _surely_nothing] makes of a spell of chance: one
+## creature in one of two graveyards is missed by all of them once in 4096.
+const ROLLS := 12
 ## The most healers tried on one need together.
 const HEAL_GANG := 3
 ## [method reflect_of]'s kinds: what the shield does to the named source's
@@ -181,6 +184,8 @@ const REFLECT_MIRROR := 2
 const REFLECT_REDIRECT := 3
 ## The pilot in command of another seat (Word of Command).
 const COMMAND := preload("res://engine/ai/command_reads.gd")
+## What holds a player's life up is worth taking away (issue #44).
+const LIFE_FLOORS := preload("res://engine/ai/life_floors.gd")
 ## Set on the pilot while this module asks its gate about a card it casts
 ## itself ([method cast_refusal] lets the guard shapes through for it alone).
 const _OPEN := &"spell_timing_open"
@@ -684,7 +689,9 @@ static func sized_refusal(g: MtgGame, pilot, inst: CardInstance, sized: Dictiona
 		return "there is nothing to prevent"
 	var shape := shape_of(data)
 	if shape["hidden"]:
-		return ""   # its outcome is not ours to know: no forecast
+		# Its outcome is not ours to know: no forecast — but one that is
+		# nothing on what everybody sees is no secret (issue #42).
+		return "it would change nothing" if _surely_nothing(g, pilot, inst, sized) else ""
 	# A shape another knob of the profile prices stays that knob's while it
 	# is off (the blast, the mass pump): its null arm is the pilot as it was.
 	var effects: Array = data.spell_effects
@@ -721,6 +728,66 @@ static func sized_refusal(g: MtgGame, pilot, inst: CardInstance, sized: Dictiona
 			and float(seen["swing"]) < CARD_BAR:
 		return "it is not worth the card"
 	return ""
+
+
+## WHATEVER THE ROLL AND WHATEVER THE HAND (GitHub issue #42, 2026-12-31:
+## Call from the Grave on turn three, both graveyards empty). A spell of
+## chance or of a hidden zone gets no forecast, since its outcome is not the
+## pilot's to know — and so nobody noticed when there was nothing for it to
+## do: a Storm Seeker at an empty hand, a Nature's Resurgence with no
+## creature in a graveyard, a Stunted Growth, a Recall for no card. That much
+## is public. True when the cast changes nothing on the board everybody sees:
+##  * chance is rolled on OUR seeds ([constant ROLLS] of them, never the
+##    game's own stream), and every roll has to come to nothing;
+##  * where cards the pilot has not seen decide it — a hand across the
+##    table that is not empty, the top of a library — nothing is concluded,
+##    not even that it would do nothing;
+##  * nor where someone "may" and the answer is not ours to give here;
+##  * a look at a hand with no card in it, and a reshuffle and nothing else,
+##    are nothing.
+static func _surely_nothing(g: MtgGame, pilot, inst: CardInstance, sized: Dictionary) -> bool:
+	var pid: int = pilot.pid
+	var mode := int(sized.get("mode", 0))
+	var text := plain(_mode_text(pilot, inst.data, mode))
+	if _regex("opaque", "\\b(add|ante|subgame|cop(y|ies)|name|fast effect)\\b").search(text) != null:
+		return false
+	if _regex("unseen", "(?<!on )(?<!on the )\\b(top|bottom) ([a-z]+ )?(cards? )?of\\b").search(text) != null:
+		return false
+	var hands := text.contains("hand") or text.contains("discard") or text.contains("draws that many")
+	if hands and not g.players[g.opponent_of(pid)].hand.is_empty():
+		return false
+	if _regex("may", "\\bmay\\b").search(text) != null \
+			and not (text.contains("from your hand") or text.contains("from their hand")):
+		return false
+	if text.contains("from your hand") or text.contains("from their hand"):
+		for card in g.players[pid].hand:
+			if card != inst:
+				return false
+	var search := text.contains("search")
+	var nested := g.undo_log != null
+	var mark := g.make_mark()
+	var nothing := true
+	for i in (ROLLS if text.contains("random") or text.contains("flip") else 1):
+		g.rng.state = hash([&"surely_nothing", i])
+		var moved: Array = []
+		var seen := forecast(g, pilot, inst, sized.get("targets", []), int(sized.get("x", 0)),
+			mode, false, moved)
+		if seen.is_empty() or int(seen["end"]) != 0 or float(seen["swing"]) != 0.0:
+			nothing = false
+		elif bool(seen["changed"]):
+			nothing = not moved.is_empty()
+			for what in moved:
+				if String(what) == "mtg_game.gd._probe_reveals" and hands:
+					continue   # a look at an empty hand
+				if String(what).begins_with("mtg_player.gd.library") and not search:
+					continue   # a reshuffle
+				nothing = false
+		if not nothing:
+			break
+	g.unmake_to(mark)
+	if not nested:
+		g.end_search()
+	return nothing
 
 
 ## A switch in our own main phase: worth its card only at a creature across
@@ -2484,7 +2551,8 @@ static func _census(g: MtgGame, pilot) -> Dictionary:
 	var worth := {}
 	var side := {}
 	for body in g.all_battlefield():
-		worth[body.id] = _worth(body, pilot)
+		worth[body.id] = _worth(body, pilot) \
+			+ LIFE_FLOORS.worth(g, body, pilot.profile)   # an Ali from Cairo (issue #44)
 		side[body.id] = body.controller_id
 	return {"worth": worth, "side": side,
 		"life": [g.players[0].life, g.players[1].life],

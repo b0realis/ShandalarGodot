@@ -1281,8 +1281,13 @@ func refresh() -> void:
 	# and toughness.)"* (`Duel.hlp`, **Dueling Options**), which is why the
 	# switch lives here and not on [CardPreview].
 	# Live type includes animated lands/artifacts (Kormus Bell, Living Lands).
-	if instance.is_creature() and DuelOptions.toggle("ShowPowerToughnessOnCards"):
-		_pt_label.text = "%d/%d" % [instance.cur_power, instance.cur_toughness]
+	# LIVE ON THE BATTLEFIELD ONLY (issue #41): a card anywhere else is what
+	# is printed on it, whatever it was when it was last on the table.
+	var live := instance.zone == Mtg.Zone.BATTLEFIELD
+	if (instance.is_creature() if live else d.is_creature()) \
+			and DuelOptions.toggle("ShowPowerToughnessOnCards"):
+		_pt_label.text = "%d/%d" % ([instance.cur_power, instance.cur_toughness] if live \
+			else [d.power, d.toughness])
 		_pt_label.add_theme_color_override("font_color", pt_color())
 	else:
 		_pt_label.text = ""

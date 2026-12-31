@@ -793,14 +793,17 @@ static var reads := 0
 # --------------------------------------------------------- [QoL] export --
 # Save writes `user://decks/<name>.deck`, which is the format this project
 # reads. EXPORT writes the same deck somewhere a DIFFERENT program can
-# read it, and there are exactly two of those worth having (the reasoning
-# is at DeckModel.to_dec_text): the community decklist every modern tool
-# imports, and the 1997 file the original game itself opens. Both land in
-# `user://decks/export/` so an export never shadows a save.
+# read it (the reasoning is at DeckModel.to_dec_text): the community
+# decklist every modern tool imports, the 1997 file the original game itself
+# opens, and since issue #45 (2026-12-31) the plain list a website's paste
+# box takes — which Export deck also puts on the clipboard, with no file in
+# the story. They land in `user://decks/export/` so an export never shadows
+# a save.
 
 const EXPORT_DIR := "user://decks/export"
 ## Menu label -> extension. The order is the order the mini-menu lists them.
 const EXPORT_FORMATS: Array = [
+	["Plain text (.txt) — for deck sites and chats", ".txt"],
 	["Decklist (.dec) — for other Magic programs", ".dec"],
 	["MicroProse 1997 (.dck) — for the original game", ".dck"],
 ]
@@ -808,7 +811,7 @@ const ID_TABLE_PATH := "res://cards/data/dck_ids.txt"
 const EXPORTED := "%s has been exported."
 
 
-## Write [param deck] out in [param extension] (".dec" or ".dck").
+## Write [param deck] out in [param extension] (".txt", ".dec" or ".dck").
 ## Returns "" on success or the refusal to show, and appends the path
 ## written to [param out_path] so the caller can name it.
 static func export_deck(deck: DeckModel, extension: String,
@@ -824,7 +827,7 @@ static func export_deck(deck: DeckModel, extension: String,
 	var path := "%s/%s%s" % [EXPORT_DIR, stem, extension]
 	# Whole or not at all, as [method save] writes.
 	var text := deck.to_dck_text(dck_ids()) if extension == ".dck" \
-		else deck.to_dec_text()
+		else (deck.to_plain_text() if extension == ".txt" else deck.to_dec_text())
 	var refusal := _write_refusal(path, Settings.write_atomically(path, text.to_utf8_buffer()))
 	if refusal != "":
 		return refusal

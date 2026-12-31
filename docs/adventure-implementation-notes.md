@@ -1463,8 +1463,9 @@ marks what is ours.
   is found. None is read until stage C2. The white castle's floor will show
   **all its marks** (the owner) — 1997 painted two of them over.
 
-Lead's defaults (listed to the owner): the dice's lives replace a waiting
-dice card (1997's one slot); a room draw spends the next-duel gifts, the
+Lead's defaults (listed to the owner): the dice's lives replaced a waiting
+dice card (1997's one slot) until 2026-12-31 (GitHub issue #46: lives add up
+and stand beside a card; only a second card takes the first one's place); a room draw spends the next-duel gifts, the
 pool kept; a world card gift a dungeon bans still goes into play (1997).
 
 ## Built: part C, stage C2 — the screens (2026-10-28)

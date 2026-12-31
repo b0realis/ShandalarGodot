@@ -291,6 +291,18 @@ var d_rampage: PackedInt32Array = PackedInt32Array()
 ## read as zero, so the null arm's model is unmoved.
 var a_growth: PackedInt32Array = PackedInt32Array()
 var d_growth: PackedInt32Array = PackedInt32Array()
+## THE SIZE A CREATURE FIGHTS AT (issues #40 and #43, 2026-12-31;
+## engine/ai/fight_sizes.gd `dress`), by cell (row a, column d): what the
+## block itself does to the two bodies before any damage, as
+## `[on the attacker, once per blocker?, on the blocker]` of
+## `Vector3i(power, toughness, 1: gains first strike)` — our attack in
+## [member grow_ours], theirs in [member grow_theirs]: a direction the pair
+## matrices cannot hold. [member a_home], by our index, is what our body has
+## MORE at home than in the attack this model was read for (a Giant
+## Tortoise). All three empty for nearly every board, and then unread.
+var grow_ours: Dictionary = {}
+var grow_theirs: Dictionary = {}
+var a_home: Dictionary = {}
 ## FLANKING (CR 702.25, 2026-10-03, [member AiProfile.reads_gaze]): how many
 ## instances this creature has. As an ATTACKER it shrinks every blocker
 ## whose own count is zero by that many, before any damage
@@ -376,6 +388,9 @@ var d_blocks: PackedInt32Array = PackedInt32Array()
 
 var my_life := 20
 var their_life := 20
+## The life damage cannot take them below — an Ali from Cairo or a Worship
+## of theirs (issue #44, engine/ai/life_floors.gd); 0 for none.
+var their_floor := 0
 
 ## Leaf evaluations spent on the CURRENT candidate attack, the ceiling for
 ## the whole decision, and what the last decision actually cost (for the
@@ -404,6 +419,14 @@ func gang_bounds(attacker: int, ours_attacks: bool) -> Vector2i:
 
 func size_theirs() -> int:
 	return _m
+
+
+## The life [param damage] costs the defending side: all of it, or what
+## stands above [member their_floor] when they defend.
+func lost(damage: int, ours_attacks: bool) -> int:
+	if not ours_attacks or their_floor <= 0:
+		return damage
+	return mini(damage, maxi(their_life - their_floor, 0))
 
 
 ## Called by [method AiPlayer._build_combat_model] once the arrays are
@@ -471,10 +494,87 @@ func board_terms() -> bool:
 ## same routine serves our combat and their crack-back.
 func resolve_block(attacker: int, blockers: Array, ours_attacks: bool,
 		their_swing := false) -> Array:
+	var sized: Array = []
+	if not blockers.is_empty() and (not a_home.is_empty() \
+			or not (grow_ours if ours_attacks else grow_theirs).is_empty()):
+		sized = _put_on_sizes(attacker, blockers, ours_attacks)
 	var outcome := _resolve_damage(attacker, blockers, ours_attacks)
-	if not _reads_kills or blockers.is_empty():
-		return outcome
-	return _with_kills(attacker, blockers, ours_attacks, outcome, their_swing)
+	if _reads_kills and not blockers.is_empty():
+		outcome = _with_kills(attacker, blockers, ours_attacks, outcome, their_swing)
+	if not sized.is_empty():
+		_take_off_sizes(sized)
+	return outcome
+
+
+## The bodies of ONE block at the size they fight at ([member grow_ours],
+## [member a_home]), written into the arrays for as long as
+## [method resolve_block] reads them; returns what they held.
+func _put_on_sizes(attacker: int, blockers: Array, ours_attacks: bool) -> Array:
+	var kept: Array = []
+	var table := grow_ours if ours_attacks else grow_theirs
+	var on_attacker := Vector3i.ZERO
+	var once := Vector3i.ZERO
+	for b in blockers:
+		var cell := attacker * _m + int(b) if ours_attacks else int(b) * _m + attacker
+		var on_blocker: Vector3i = Vector3i.ZERO if ours_attacks else a_home.get(int(b), Vector3i.ZERO)
+		var fight: Variant = table.get(cell)
+		if fight != null:
+			on_blocker += fight[2]
+			if bool(fight[1]):
+				on_attacker += fight[0]
+			elif once == Vector3i.ZERO:
+				once = fight[0]
+		if on_blocker == Vector3i.ZERO:
+			continue
+		var hits := hit_ours if ours_attacks else hit_theirs
+		var bare := d_pow[b] if ours_attacks else a_pow[b]
+		kept.append([ours_attacks, int(b), cell, hits[cell]])
+		# (A blow that is prevented stays prevented, however big.)
+		if hits[cell] > 0 or bare <= 0:
+			_set_hit(ours_attacks, cell, maxi(hits[cell] + on_blocker.x, 0))
+		_resize(not ours_attacks, int(b), on_blocker, 1)
+		kept.back().append(on_blocker)
+	on_attacker += once
+	if on_attacker != Vector3i.ZERO:
+		_resize(ours_attacks, attacker, on_attacker, 1)
+		kept.append([ours_attacks, attacker, -1, 0, on_attacker])
+	return kept
+
+
+func _take_off_sizes(kept: Array) -> void:
+	for row in kept:
+		if int(row[2]) < 0:
+			_resize(bool(row[0]), int(row[1]), row[4], -1)
+		else:
+			_set_hit(bool(row[0]), int(row[2]), int(row[3]))
+			_resize(not bool(row[0]), int(row[1]), row[4], -1)
+
+
+func _set_hit(ours_attacks: bool, cell: int, value: int) -> void:
+	if ours_attacks:
+		hit_ours[cell] = value
+	else:
+		hit_theirs[cell] = value
+
+
+## [param change] added to ([param by] 1) or taken from (-1) body [param
+## index] of our side when [param ours]. First strike is counted up and
+## down, so a body that has its own keeps it.
+func _resize(ours: bool, index: int, change: Vector3i, by: int) -> void:
+	if ours:
+		a_pow[index] += change.x * by
+		a_soak[index] += change.y * by
+		if index < a_tough.size():
+			a_tough[index] += change.y * by
+		if change.z > 0:
+			a_first[index] += by
+	else:
+		d_pow[index] += change.x * by
+		d_soak[index] += change.y * by
+		if index < d_tough.size():
+			d_tough[index] += change.y * by
+		if change.z > 0:
+			d_first[index] += by
 
 
 ## [method resolve_block]'s damage, as it always was; it also leaves which
@@ -482,7 +582,7 @@ func resolve_block(attacker: int, blockers: Array, ours_attacks: bool,
 func _resolve_damage(attacker: int, blockers: Array, ours_attacks: bool) -> Array:
 	_given = 0
 	_struck = 0
-	var atk_pow := a_pow[attacker] if ours_attacks else d_pow[attacker]
+	var atk_pow := maxi(a_pow[attacker] if ours_attacks else d_pow[attacker], 0)
 	var atk_soak := a_soak[attacker] if ours_attacks else d_soak[attacker]
 	var atk_first := a_first[attacker] if ours_attacks else d_first[attacker]
 	var atk_immune := a_immune[attacker] if ours_attacks else d_immune[attacker]
@@ -599,7 +699,8 @@ func _resolve_damage(attacker: int, blockers: Array, ours_attacks: bool) -> Arra
 		for b in blockers:
 			if dead & (1 << b): killed_value += _value_of(b, ours_attacks)
 		var life := their_life if ours_attacks else my_life
-		if atk_pow >= life or float(atk_pow) > killed_value + through:
+		var landed := lost(atk_pow, ours_attacks)
+		if landed >= life or float(landed) > killed_value + through:
 			_given = 0
 			_struck = 0
 			for b in blockers:
@@ -1167,6 +1268,7 @@ func _several_score(body: int, targets: int, work: PackedInt64Array, attack_mask
 			continue
 		if (int(work[a]) & ~(1 << body)) == 0:
 			through += pows[a]
+	through = lost(through, ours_attacks)
 	if bool(fight[1]):
 		value -= d_val[body] if ours_attacks else a_val[body]
 	var life := their_life if ours_attacks else my_life
@@ -1298,7 +1400,7 @@ func _after_our_attack(attack_mask: int, slice: int) -> float:
 			if a_trample[a] != 0:
 				# (A flanked blocker soaks N less — CR 702.25.)
 				soaked = mini(soaked, maxi(d_soak[d] - _flank_on_their_blocker(a, d), 0))
-			var gain := _fdv(soaked, their_life)
+			var gain := _fdv(lost(soaked, true), their_life)
 			if they_kill[a * _m + d] != 0:
 				gain += a_val[a]
 			if we_kill[a * _m + d] != 0:
@@ -1362,6 +1464,7 @@ func _after_our_attack(attack_mask: int, slice: int) -> float:
 				value += d_val[d]
 				their_dead |= 1 << d
 		through += int(outcome[2])
+	through = lost(through, true)
 	value += _fdv(through, their_life)
 	if through >= their_life:
 		return LOSS     # they are dead before the crack-back happens
@@ -1397,6 +1500,7 @@ func _unblocked_line(attack_mask: int, slice: int) -> float:
 		if (attack_mask & (1 << a)) == 0:
 			continue
 		through += a_pow[a]
+	through = lost(through, true)
 	if through >= their_life:
 		return INF
 	var my_free := 0

@@ -490,8 +490,8 @@ static func stock_wanted(g: MtgGame, pilot, land: CardInstance, index: int) -> b
 		var value := card.data.cost.mana_value()
 		if card.data.cost.has_x:
 			var intent := EffectIntent.read(card.data.spell_effects, card.data.card_name)
-			if intent.damage_uses_x and reach - value < g.players[foe].life \
-					and reach + stock - value >= g.players[foe].life:
+			if intent.damage_uses_x and reach - value < pilot._life_to_deal(g, foe) \
+					and reach + stock - value >= pilot._life_to_deal(g, foe):
 				return true   # the stock makes the X lethal
 			x_base = value if x_base < 0 else mini(x_base, value)
 			continue

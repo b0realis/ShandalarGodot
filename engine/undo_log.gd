@@ -172,11 +172,22 @@ func mark(game: MtgGame) -> int:
 ## Derived state is NOT restored here — see the class doc. Callers that
 ## need `cur_*` back call [method MtgGame.recalculate]; [method
 ## MtgGame.unmake_to] is the one that does both.
+##
+## THE CARDS THAT WENT BACK TO A HAND OR A LIBRARY are reset to their
+## printed characteristics (issue #41, 2026-12-31): `recalculate` rebuilds
+## the battlefield alone, and a creature the search had cast and enchanted
+## lay in the hand with the aura's +2/+1 still on it.
 func undo_to(mark_index: int) -> void:
 	var i := _obj.size() - 1
+	var moved: Array[CardInstance] = []
 	while i >= mark_index:
 		_obj[i].set(_prop[i], _val[i])
+		if _prop[i] == &"zone" and _obj[i] is CardInstance:
+			moved.append(_obj[i])
 		i -= 1
+	for inst in moved:
+		if inst.zone == Mtg.Zone.HAND or inst.zone == Mtg.Zone.LIBRARY:
+			inst.reset_characteristics()
 	if mark_index < 0:
 		mark_index = 0
 	_obj.resize(mark_index)

@@ -180,7 +180,10 @@ const PAY := "Pay %d gold."
 ## DESIGNED, NEVER USED: 14, a bribe of one jewel (see the class doc).
 const PAY_AMULET := "Pay 1 %s."
 const ANSWER := "Answer a riddle."
-const CHANGE_ANTE := "Change ante card."
+## [Ours: GitHub issue #49 — 1997's "Change ante card." did not say what it
+## costs, and the World Magics cast on the map cost an amulet: this one is
+## free, and once a meeting.]
+const CHANGE_ANTE := "Change ante card (free, once a meeting)."
 ## The tribute: 17 the thanks; 18–20 the offers; 21–23 the payments;
 ## 24–28 and 29–33 the jewels, one and many; 34 Duel Anyway; 35 the spell's
 ## pick; 36–39 the World Magic and the castle's answers.

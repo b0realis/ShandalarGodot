@@ -220,6 +220,8 @@ func _key_of(words: String, card_name: String, f: Dictionary) -> Array:
 		"Set":
 			var at := CardRegistry.active_set_order().find(data.set_code)
 			rank = at if at >= 0 else 100000
+		"Rarity":   # the letters the cards wear, the scarcest first (issue #39)
+			rank = ["legendary", "rare", "uncommon", "common", ""].find(DeckStats.rarity_tier(data))
 	return [rank, DeckFilter.fold(card_name)]
 
 
@@ -293,8 +295,8 @@ func test_every_sort_orders_its_way_and_ties_by_name() -> void:
 	var player := _hero([])
 	var pane := _pane(player)
 	var facts := _facts_of(player, CardTrade.BAZAAR)
-	assert_eq(_words(), ["Name", "Mana value", "Color", "Type", "Power", "Toughness", "Set"],
-		"the sorts, Name first")
+	assert_eq(_words(), ["Name", "Mana value", "Color", "Type", "Power", "Toughness", "Set",
+		"Rarity"], "the sorts, Name first")
 	var whole := pane.cards().size()
 	for words in _words():
 		_set_sort(pane, String(words))

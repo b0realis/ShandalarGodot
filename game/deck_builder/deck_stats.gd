@@ -457,6 +457,16 @@ static func rarity_tier(data: CardData) -> String:
 	return word if RARITY_TIERS.has(word) else ""
 
 
+## Where [param data] stands in a list sorted by rarity (GitHub issue #39):
+## the letters on the cards, the scarcest first — legendary, rare, uncommon,
+## common, then a card without one. One order for the Inventory
+## ([constant DeckFilter.Sort.RARITY]) and the traders' lists
+## ([constant CardTradePane.Sort.RARITY]).
+static func rarity_rank(data: CardData) -> int:
+	var at := RARITY_TIERS.find(rarity_tier(data))
+	return RARITY_TIERS.size() - 1 - at if at >= 0 else RARITY_TIERS.size()
+
+
 ## How many cards of each TIER the deck holds, keyed by
 ## [constant RARITY_TIERS] plus `"unknown"` — the same count the marks on
 ## the cards make, so the Stats bars and the letters on the cards agree

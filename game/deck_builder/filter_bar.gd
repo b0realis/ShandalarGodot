@@ -245,9 +245,10 @@ const RULES_LINE := "Search card text too"
 ## [QoL] The Inventory's own order, offered through the same mini-menu
 ## idiom rather than a dropdown, so the row stays 1997 furniture.
 const SORT_MENU: Array[String] = ["Name", "Casting cost", "Card Type",
-	"Color", "Set"]
+	"Color", "Set", "Rarity"]
 const SORT_ID: Array[int] = [DeckFilter.Sort.NAME, DeckFilter.Sort.COST,
-	DeckFilter.Sort.TYPE, DeckFilter.Sort.COLOR, DeckFilter.Sort.SET]
+	DeckFilter.Sort.TYPE, DeckFilter.Sort.COLOR, DeckFilter.Sort.SET,
+	DeckFilter.Sort.RARITY]
 
 ## [QoL] THE SCREEN'S SOUND, so a medallion can grind when it goes down —
 ## the owner's playtest, 2026-09-04: *"A quick stone grinding sound when

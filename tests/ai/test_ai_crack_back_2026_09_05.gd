@@ -337,12 +337,18 @@ func test_the_model_carries_no_field_that_could_hold_a_hidden_card() -> void:
 		"empty_board_penalty": true, "mana_by_color": true,
 		"my_creatures": true, "their_creatures": true,
 		# Campaign 2026-12-11 (fplay P4): a switch, read off the profile.
-		"no_block_line": true}
+		"no_block_line": true,
+		# Issue #44: the life damage cannot take them below, public.
+		"their_floor": true}
+	# Issues #40, #43 (2026-12-31): the few bodies and pairs whose size
+	# changes in the fight, by number; checked on a board that has some.
+	var sparse := ["grow_ours", "grow_theirs", "a_home"]
 	for p in model.get_property_list():
 		if (int(p["usage"]) & PROPERTY_USAGE_SCRIPT_VARIABLE) == 0:
 			continue
 		var name: StringName = p["name"]
-		if String(name).begins_with("_") or scalars.has(String(name)):
+		if String(name).begins_with("_") or scalars.has(String(name)) \
+				or String(name) in sparse:
 			continue
 		var value: Variant = model.get(name)
 		var t := typeof(value)
@@ -353,3 +359,25 @@ func test_the_model_carries_no_field_that_could_hold_a_hidden_card() -> void:
 			or size == mine.size() * theirs.size(),
 			"CombatSearch.%s is sized %d — not one entry per creature or pair"
 				% [name, size])
+
+
+## The same promise for the three sparse tables: an index of a creature or a
+## pair on the table, and nothing but numbers behind it.
+func test_the_model_s_fight_sizes_are_numbers_by_creature_and_pair() -> void:
+	var ai := _wizard()
+	put_battlefield(0, "Giant Tortoise")
+	put_battlefield(0, "Giant Badger")
+	put_battlefield(1, "Giant Badger")
+	give_hand(1, "Giant Growth")
+	var mine: Array[CardInstance] = _creatures(0)
+	var theirs: Array[CardInstance] = _creatures(1)
+	advance_to_step(Mtg.Step.MAIN1)
+	var model := ai._build_combat_model(g, mine, theirs, mine, 1)
+	assert_gt(model.grow_ours.size() + model.grow_theirs.size(), 0, "control: a Badger's block is in it")
+	for table: Dictionary in [model.grow_ours, model.grow_theirs, model.a_home]:
+		for key: Variant in table:
+			assert_eq(typeof(key), TYPE_INT)
+			assert_between(int(key), 0, mine.size() * theirs.size() - 1)
+			var held: Array = table[key] if table[key] is Array else [table[key]]
+			for value: Variant in held:
+				assert_true(typeof(value) in [TYPE_VECTOR3I, TYPE_BOOL, TYPE_INT], "a number: %s" % [value])

@@ -234,7 +234,7 @@ func _exchange(attacker: int, gang: Array) -> float:
 	for defender in gang:
 		if int(outcome[1]) & (1 << int(defender)):
 			value += _defender_value(int(defender))
-	return value + CombatSearch._fdv(int(outcome[2]), _defender_life())
+	return value + CombatSearch._fdv(model.lost(int(outcome[2]), ours_attacks), _defender_life())
 
 
 func _evaluate(mask: int, assignments: Dictionary, count_node: bool) -> Dictionary:
@@ -336,6 +336,9 @@ func _exchange_result(mask: int, assignments: Dictionary) -> Dictionary:
 			for d in gang: chump_value += defender_values[d]
 	for defender in (model.size_theirs() if ours_attacks else model.size_ours()):
 		if defender_dead & (1 << defender): value += defender_values[defender]
+	if ours_attacks and model.their_floor > 0 and not damage_only:   # an Ali from Cairo of theirs (issue #44)
+		chump_damage = model.lost(damage + chump_damage, true) - model.lost(damage, true)
+		damage = model.lost(damage, true)
 	value += CombatSearch._fdv(damage, life)
 	# THE NEXT SWING (campaign 2026-12-08): see [member threat_rest].
 	var threat := _threat_after(attacker_dead)

@@ -420,7 +420,7 @@ static func forecast_score(g: MtgGame, pilot, defender: int, body: CardInstance,
 		var on := int(taken.get(a.id, -1))
 		if on == -1 or on == body.id:
 			through += maxi(a.cur_power, 0)
-	if through >= g.players[defender].life:
+	if through >= pilot._life_to_deal(g, defender):
 		return value - LOSS
 	return value - pilot._face_damage_value(g, through, defender)
 

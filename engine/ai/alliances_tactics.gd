@@ -439,7 +439,7 @@ static func evades_every_blocker(g: MtgGame, pilot, s: CardInstance, keyword: in
 ## before it lands.
 static func pushed_value(g: MtgGame, pilot, damage: int, life_first := 0) -> float:
 	var foe := g.opponent_of(pilot.pid)
-	if damage >= g.players[foe].life + life_first:
+	if damage >= pilot._life_to_deal(g, foe) + life_first:
 		return AiPlayer.LETHAL_WORTH
 	return pilot._face_damage_value(g, damage, foe)
 

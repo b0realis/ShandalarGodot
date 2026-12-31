@@ -71,8 +71,10 @@ func _sorted_walk(f: DeckFilter, pool: Array) -> Array[CardData]:
 	var keyed: Array = []
 	for d in pool:
 		var facts := DeckFilter._facts_for(d)
-		keyed.append([0 if column == DeckFilter.FACT_NAME else int(facts[column]),
-			facts[DeckFilter.FACT_NAME], d])
+		var rank := 0 if column == DeckFilter.FACT_NAME else int(facts[column])
+		if f.sort_mode == DeckFilter.Sort.RARITY:   # the letters the cards wear, the scarcest first (issue #39)
+			rank = ["legendary", "rare", "uncommon", "common", ""].find(DeckStats.rarity_tier(d))
+		keyed.append([rank, facts[DeckFilter.FACT_NAME], d])
 	keyed.sort_custom(func(a: Array, b: Array) -> bool:
 		if a[0] != b[0]:
 			return a[0] < b[0]

@@ -16,7 +16,7 @@ static func _is_creature_card(inst: CardInstance) -> bool:
 
 func build() -> CardData:
 	return CardData.new("Call from the Grave", "{2}{B}", Mtg.CardType.SORCERY) \
-		.spell(CallEffect.new(_is_creature_card)) \
+		.spell(CallEffect.new(_is_creature_card).with_ai_role(&"random_reanimation")) \
 		.oracle("Put a random creature from a random graveyard into play under your control. Call from the Grave deals to you an amount of damage equal to that creature's casting cost.")
 
 

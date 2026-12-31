@@ -1332,6 +1332,23 @@ func to_dec_text() -> String:
 	return "\n".join(lines) + "\n"
 
 
+## The deck as the plain list a deck site or a chat takes (GitHub issue
+## #45): `4 Lightning Bolt` a line, and the sideboard under its own word —
+## no comment lines, which some sites' paste boxes refuse. Import deck reads
+## it back ([method DeckList.parse_foreign]).
+func to_plain_text() -> String:
+	var lines := PackedStringArray()
+	for card_name in names():
+		lines.append("%d %s" % [int(counts[card_name]), card_name])
+	var side := side_names()
+	if not side.is_empty():
+		lines.append("")
+		lines.append("Sideboard")
+		for card_name in side:
+			lines.append("%d %s" % [int(sideboard[card_name]), card_name])
+	return "\n".join(lines) + "\n"
+
+
 ## The deck in the 1997 file format, AS THE 1997 DECK BUILDER WRITES IT.
 ## [param ids] is card name -> the original's numeric id
 ## (`cards/data/dck_ids.txt`). Our own reader takes the NAME column; the

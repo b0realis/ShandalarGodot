@@ -50,6 +50,22 @@ func test_the_doors_to_other_cards_are_gone() -> void:
 		as Array[String], "Escape's menu: back to the world")
 
 
+## GitHub issue #45: a player wanted the adventure's deck as text and found
+## Save deck alone. Export deck is here, and outdoors too: it changes nothing.
+func test_the_adventure_s_deck_goes_out_as_text() -> void:
+	assert_has(builder._command_labels(), "Export deck")
+	assert_has(AdventureBuilder.LOOK_ALLOWED, "Export deck")
+	builder._run_command("Export deck")
+	var copy: Button = null
+	for node in builder.find_children("*", "Button", true, false):
+		if (node as Button).text == DeckBuilderScreen.COPY_AS_TEXT: copy = node
+	assert_not_null(copy, "the list as text, first")
+	var lines := builder.deck.to_plain_text().split("\n", false)
+	assert_has(lines, "2 Grizzly Bears")
+	assert_has(lines, "3 Forest")
+	assert_does_not_have(lines, "1 Shivan Dragon", "a card of the bag is not in the deck")
+
+
 func test_extras_shows_the_hero_s_cards_one_set_alone() -> void:
 	# A player's report, 2026-11-19: *"show like ONLY homelands or only
 	# Fallen Empires"* — the set strip holds the eight 1997 sets alone.

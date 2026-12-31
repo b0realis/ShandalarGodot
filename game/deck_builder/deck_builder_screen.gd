@@ -3974,15 +3974,25 @@ func _sideboard_bulk(into_deck: bool) -> void:
 		_say(refusal, true)
 
 
-## `Export deck` — the two formats a deck is worth sending somewhere else
-## in (DeckStore.EXPORT_FORMATS says which and why), offered through the
-## same mini-menu shape every other list on this screen uses.
+## `Export deck` — the formats a deck is worth sending somewhere else in
+## (DeckStore.EXPORT_FORMATS says which and why), offered through the same
+## mini-menu shape every other list on this screen uses; and first, the list
+## on the clipboard, as Import deck takes one pasted (GitHub issue #45). The
+## adventure's builder has it too ([AdventureBuilder]).
 func _open_export_dialog() -> void:
 	if _dialog_busy():
 		return
-	var dialog := OriginalDialog.create("Export deck", Vector2(520, 240))
-	dialog.body().add_child(OriginalDialog.label(
-		"Write %s to user://decks/export as:" % deck.deck_name, 14))
+	var dialog := OriginalDialog.create("Export deck", Vector2(560, 320))
+	var copy := _menu_line(COPY_AS_TEXT)
+	copy.pressed.connect(func() -> void:
+		dialog.dismiss()
+		_copy_deck_text())
+	dialog.body().add_child(copy)
+	var where := OriginalDialog.label("Or save %s as a file in %s:" % [deck.deck_name,
+		ProjectSettings.globalize_path(DeckStore.EXPORT_DIR)], 14)
+	where.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	where.custom_minimum_size.x = 500
+	dialog.body().add_child(where)
 	for entry in DeckStore.EXPORT_FORMATS:
 		var line := _menu_line(String(entry[0]))
 		var extension := String(entry[1])
@@ -3992,6 +4002,20 @@ func _open_export_dialog() -> void:
 		dialog.body().add_child(line)
 	dialog.add_button("Cancel").pressed.connect(dialog.dismiss)
 	_show_dialog(dialog)
+
+
+const COPY_AS_TEXT := "Copy as text — to paste on a deck site or in a chat"
+const COPIED := "%s is on the clipboard: %d cards as text."
+
+
+## The deck's list on the clipboard.
+func _copy_deck_text() -> void:
+	var cards := deck.total() + deck.side_total()
+	if cards == 0:
+		_say("There is nothing to export.", true)
+		return
+	DisplayServer.clipboard_set(deck.to_plain_text())
+	_say(COPIED % [deck.deck_name, cards])
 
 
 func _export_deck(extension: String) -> void:

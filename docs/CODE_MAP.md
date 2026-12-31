@@ -511,6 +511,51 @@ Version 0.70.11, Android version code 70011; `docs/releases/0.70.11.md`,
   `DuelScreen._drop_departed_mana_marks`. Tests:
   `tests/**/test_c1127k_lanmark_*.gd`.
 
+## GitHub issues #39–#50 (2026-12-31) — the size a creature fights at, the life damage cannot take
+
+After 0.80.5, no version bump. ROADMAP, "Twelve reports, read as twelve kinds of mistake". No LAN protocol, rules revision or save format change. The computer's readings are all behind `AiProfile.forecasts_tactics` (every preset).
+
+- **The size a creature fights at** (#40, #43): `engine/ai/fight_sizes.gd` —
+  `attack_shifts`, `hang` (what attacking does to a body), `pair`, `of_fight`,
+  `on_blocker`, `on_attacker` (what one block's own triggers do), `dress`; the
+  table is asked under the search journal, no card is listed. Read by
+  `AiPlayer._attack_choice`, `_dies_to`, `_band_kills` and
+  `CombatSearch` (`grow_ours`, `grow_theirs`, `a_home`).
+- **The life damage cannot take** (#44): `engine/ai/life_floors.gd` — `holds`,
+  `damage_to_win` (`NEVER` under the opponent's Ali from Cairo or Worship),
+  `worth` (what the permanent holding the floor is worth off the table).
+  `AiPlayer._life_to_deal` is the life every "is it lethal?" asks;
+  `_opens_the_win` releases a removal held for later when it clears the way;
+  `CombatSearch.their_floor`.
+- **A random card is not a plan** (#42): the AI role `random_reanimation`
+  (`AiPlayer._random_reanimation_worth`, the average of what may come), and
+  `SpellTiming._surely_nothing`: a hidden or random spell tried `ROLLS` times
+  on dice of its own that never changes the public table is kept.
+- **First strikers together** (#50): `AiPlayer._first_strike_gang`, a rung of
+  `_best_block_for`.
+- **A card that left the table is its printed self** (#41): the setter of
+  `CardInstance.zone` (entering the stack), `UndoLog.undo_to` (a card put back
+  in a hand or library), `MiniCard` (only the battlefield wears the live size).
+- **Rarity in the lists** (#39): `DeckStats.rarity_rank`,
+  `DeckFilter.Sort.RARITY`, `CardTradePane.Sort.RARITY`.
+- **A deck as text** (#45): `DeckModel.to_plain_text`, `.txt` in
+  `DeckStore.EXPORT_FORMATS`, `DeckBuilderScreen._copy_deck_text`; "Export
+  deck" in `AdventureBuilder.ALLOWED` and `LOOK_ALLOWED`.
+- **Dice add up** (#46): `DungeonBoard.roll_dice` keeps lives and a card side
+  by side. **Symbols in every hint** (#48): `UiChrome._draw_symbols`, called by
+  `shape_tooltip`. **The free ante change** (#49):
+  `CreatureMeeting.CHANGE_ANTE`.
+- Tests: `tests/ai/test_issues_39_50_ai.gd`,
+  `tests/unit/test_issue_41_card_off_the_table.gd`,
+  `tests/unit/test_issue_47_killing_hit.gd`; `test_c1208i_ftrade_sort.gd`,
+  `test_deck_filter.gd`, `test_deck_model.gd`, `test_deck_builder.gd`,
+  `test_pc_w1_events.gd`, `test_tooltips_fit_2026_09_18.gd`,
+  `test_adventure_builder.gd`, `test_c3_f7_deck_filter_tables.gd`,
+  `test_ai_crack_back_2026_09_05.gd` (the model's new tables hold numbers
+  only) extended; `test_ai_counts_cards_2026_09_07.gd` and
+  `test_c1210_fcards2_urza_cards.gd`: no level casts a discard at an empty
+  hand any more.
+
 ## 0.80.5 (2026-12-30) — the controller goes to the choice, shields first
 
 Version 0.80.5, Android version code 80005; `docs/releases/0.80.5.md`. LAN protocol 41 unchanged, `SgCompatibility.RULES_REVISION` "shields-first-2026-12-30" (both players of a LAN table need 0.80.5); saves v9; settings: rules revision 7 (`Settings._migrate_shield_order`).
@@ -8928,6 +8973,8 @@ and Elo. `docs/manalink-planning.md` records scope, references and validation.
 | `engine/ai/observation.gd` (`AiObservation`) | Value-only permitted-information views and action-cache keys; no hidden hands, library order or RNG state. |
 | `engine/ai/action_planner.gd` (`AiActionPlanner`) | Bounded useful-action sequencing with shared resource feasibility and uncertainty boundaries. |
 | `engine/ai/combat_study.gd` (`AiCombatStudy`) | Coordinated forward gangs, whole block assignments, own-hand pump alternatives and bounded survivor counterattack. Uses the existing `CombatSearch` resolver. |
+| `engine/ai/fight_sizes.gd` | The size a creature fights at: what attacking, and what one block's own triggers, make of it; asked of the table under the search journal. |
+| `engine/ai/life_floors.gd` | The life damage cannot take (Ali from Cairo, Worship): the damage that wins, and what the floor's holder is worth. |
 | `tests/ai/test_ai_deck_study.gd` | Own-deck roles, curves, colours, synergies and profile gating. |
 | `tests/ai/test_ai_fair_planning.gd` | Hidden-information invariance, targets/X/evaluation, bounded sequencing and safe cache reuse/invalidation. |
 | `tests/ai/test_ai_fair_hand_mana_2026_09_16.gd` | Rule 8 for mana in the hand: the AI's read of the other seat's blocking taxes, open mana and payable costs (`ManaPlanner.sources`/`plan`, `MtgGame.can_afford_cost`, `CombatState.block_illegality`, all with a `viewer` seat) ignores a hidden Elvish Spirit Guide and counts a revealed one; the engine's own check stays rules-exact. |
