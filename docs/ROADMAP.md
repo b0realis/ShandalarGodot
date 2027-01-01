@@ -25056,6 +25056,17 @@ Five GitHub issues by one reporter, fixed one after the other on `main`.
   has the traders' color and type chips and their sort now (`CardListPane`),
   and where the cards are the hero's own `In a deck` and a chip for each deck.
 
+## Player report #66 (2027-01-01)
+
+- **How long is a day?** Three quests done and never reported in time: "1 day
+  left" said neither how long that is nor how far the town was. The quest pane
+  says the way in the same days, "3 days left (about 1 day's walk west)": a
+  step of the quest clock is a tile of plain land, a day sixteen of them, about
+  half a minute. A creature's quest says at once where to return. A notice says
+  when the time left is about the way there, and when the last day begins; and
+  a failed quest says what it costs. The 1997 rule stands: that town's wise man
+  turns the hero away for good; its shop and its trade stay open.
+
 ## Player reports #69 and #70 (2027-01-01)
 
 - **#69: one way to choose a color.** A Taiga offered its colors on the menu a

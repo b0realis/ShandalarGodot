@@ -92,6 +92,75 @@ static func days_left(player: AdventurePlayer) -> int:
 	return maxi(left / DAY + 1, 0) if left > 0 else 0
 
 
+## THE WAY IN DAYS (GitHub issue #66, 2027-01-01: "1 day … I don't know how
+## much time it represents", and three quests done and never reported). A
+## step of the quest clock is 32 ticks of walking, and a tile of plain land
+## takes as many, so a day is sixteen tiles: more on a road, fewer over slow
+## land. The tiles from the hero to where the quest ends — the giver for a
+## creature's, beaten or not — as the crow flies; 0 with no such place.
+static func tiles_to_go(player: AdventurePlayer) -> int:
+	var slot := quest_end(player)
+	if slot < 0:
+		return 0
+	var way := Quests.site_tile(player.world, slot) - player.tile()
+	return maxi(absi(way.x), absi(way.y))
+
+
+## Where the quest under way ends: [method quest_target], and the giver of a
+## creature's quest while the creature is still out there; -1 for none.
+static func quest_end(player: AdventurePlayer) -> int:
+	if not has_quest(player) or player.world == null:
+		return -1
+	var slot := quest_target(player)
+	if int(player.quest.get("type", 0)) < 0:
+		slot = int(player.quest.get("giver", player.quest.get("destination", -1)))
+	return slot if Quests.is_site(player.world, slot) else -1
+
+
+## "about 2 days' walk west", "less than a day's walk north"; "" there.
+static func way_to_go(player: AdventurePlayer) -> String:
+	var tiles := tiles_to_go(player)
+	if tiles <= 0:
+		return ""
+	var way := WorldNames.direction(player.tile(), Quests.site_tile(player.world, quest_end(player))).to_lower()
+	if tiles < DAY:
+		return "less than a day's walk " + way
+	var days := roundi(float(tiles) / DAY)
+	return "about %d %s walk %s" % [days, "day's" if days == 1 else "days'", way]
+
+
+## HOW PRESSING THE QUEST IS: 2 on its last day, 1 once the days left are
+## hardly more than the way ([method tiles_to_go] and a quarter, for what
+## stands in between), else 0.
+static func quest_haste(player: AdventurePlayer) -> int:
+	if not has_quest(player):
+		return 0
+	var left := int(player.quest.get("deadline", 0)) - player.quest_timer
+	if left <= DAY:
+		return 2
+	return 1 if left <= tiles_to_go(player) * 5 / 4 + 4 else 0
+
+
+## What is said when the quest grows pressing ([method quest_haste]).
+static func haste_words(player: AdventurePlayer) -> String:
+	var haste := quest_haste(player)
+	var slot := quest_end(player)
+	if haste == 0 or slot < 0:
+		return ""
+	var town := WorldNames.site_name(player.world, slot)
+	var way := way_to_go(player)
+	var far := " (%s)" % way if way != "" else ""
+	var kind := int(player.quest.get("type", 0))
+	var do := "go to %s" % town
+	if kind < Quests.DEFEATED:
+		do = "return to %s" % town
+	elif kind < 0:
+		do = "defeat %s and return to %s" % [CreatureBook.called(-kind), town]
+	if haste == 2:
+		return "The last day of your quest: %s%s." % [do, far]
+	return "Time to %s: %d days left%s." % [do, days_left(player), far]
+
+
 ## The site the quest sends the hero to, or -1: the giver when its
 ## creature is beaten; none while a creature's quest waits for its
 ## creature (the lead's default, as 1997: no way to it is shown — it comes
@@ -121,6 +190,7 @@ static func quest_lines(player: AdventurePlayer) -> Array[String]:
 		lines.append("Return to %s" % town)
 	elif kind < 0:
 		lines.append("Defeat %s" % CreatureBook.called(-kind))
+		lines.append("Then return to %s" % WorldNames.site_name(player.world, quest_end(player)))
 	elif kind == Quests.CARD and Quests.card_for_quest(player) < 0:
 		lines.append("Find a %s" % Quests.spell_name(color, int(quest["destination"])))
 	elif int(quest.get("data", -1)) >= 0:
@@ -140,7 +210,8 @@ static func quest_lines(player: AdventurePlayer) -> Array[String]:
 			if kind < 0:
 				lines.append(Quests.reward_line(player))
 	var days := days_left(player)
-	lines.append("%d %s left" % [days, "day" if days == 1 else "days"])
+	var way := way_to_go(player)
+	lines.append("%d %s left%s" % [days, "day" if days == 1 else "days", " (%s)" % way if way != "" else ""])
 	return lines
 
 
@@ -262,7 +333,7 @@ static func _lines_read(player: AdventurePlayer) -> Array:
 		# Its sites and castles, by the count of their writes ([member
 		# ShandalarWorld.revision]) rather than hashed at every tick.
 		world.revision if world != null else 0,
-		player.quest.hash(), days_left(player), card_held,
+		player.quest.hash(), days_left(player), way_to_go(player), card_held,
 		besieger.is_empty(), besieger.get("creature", 0), besieger.get("town", -1),
 		player.portal.hash(), player.ended, player.expansions.hash(), AdventureExpansions.revision,
 		player.next_duel_life_carried, player.next_duel_life, player.next_duel_first_move, player.next_duel_card,

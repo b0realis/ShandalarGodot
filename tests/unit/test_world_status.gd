@@ -43,7 +43,7 @@ func test_the_quest_s_days_and_words() -> void:
 	var called := WorldNames.site_name(player.world, 0)
 	player.cards.clear()
 	assert_eq(WorldStatus.quest_lines(player), ["Find a red Land spell",
-		"Reward: Mana Link and an amulet", "5 days left"] as Array[String],
+		"Reward: Mana Link and an amulet", "5 days left (less than a day's walk east)"] as Array[String],
 		"slot 0 asks a land (slot & 3); not held yet: what to find, as 1997 said it")
 	player.cards.append({"card": "Mountain", "decks": []})
 	assert_eq(WorldStatus.quest_lines(player)[0], "Go South to " + called, "held: the way")

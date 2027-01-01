@@ -209,12 +209,14 @@ func test_accepted_it_runs_three_days_and_guides_nowhere_until_beaten() -> void:
 	assert_eq(WorldStatus.quest_target(player), -1, "no way shown to the creature (as 1997)")
 	for target in WorldStatus.targets(player):
 		assert_ne(String(target["kind"]), "quest", "no guide arrow, no mark on the small map")
-	assert_eq(WorldStatus.quest_lines(player), ["Defeat a Witch", "Reward: Blue Amulet", "3 days left"] as Array[String],
+	var named := WorldNames.site_name(player.world, village)
+	var way := WorldStatus.way_to_go(player)
+	assert_eq(WorldStatus.quest_lines(player), ["Defeat a Witch", "Then return to %s" % named, "Reward: Blue Amulet",
+		"3 days left" + (" (%s)" % way if way != "" else "")] as Array[String],
 		"the creature with its article, ours: the reward")
 	assert_eq(WorldCreatures.quest_row(player), WITCH, "slot 0 held for it while it runs")
 	assert_false(Quests.creature_beaten(player, WARLOCK), "another creature beaten: nothing")
 	assert_true(Quests.creature_beaten(player, WITCH))
-	var named := WorldNames.site_name(player.world, village)
 	assert_eq(WorldStatus.quest_lines(player)[0], "Return to %s" % named)
 	assert_eq(WorldStatus.quest_target(player), village, "beaten: the giver")
 	assert_eq(String(WorldStatus.targets(player)[-1]["kind"]), "quest")

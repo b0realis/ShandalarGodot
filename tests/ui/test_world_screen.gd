@@ -810,7 +810,8 @@ func test_the_quest_pane_and_the_guides() -> void:
 	screen.advance(HeroWalk.TICK)
 	assert_true(hud.quest_pane_shown(), "a quest: the pane")
 	var lines := func() -> String: return (hud.find_child("QuestLines", true, false) as Label).text
-	assert_eq(lines.call(), "Go %s to %s\nReward: Mana Link\n3 days left" % [WorldNames.DIRECTIONS[way], called])
+	assert_eq(lines.call(), "Go %s to %s\nReward: Mana Link\n3 days left (%s)" % [WorldNames.DIRECTIONS[way], called,
+		WorldStatus.way_to_go(player)])
 	player.quest["data"] = -1
 	hud.refresh()
 	assert_string_contains(lines.call(), "Take letter to " + called)
@@ -869,8 +870,8 @@ func test_the_quest_pane_and_the_guides() -> void:
 	player.monsters = []
 	player.quest_timer = int(player.quest["deadline"])
 	screen.advance(HeroWalk.TICK)
-	assert_eq(hud.notice(), "The people of %s are sorry their quest was not completed."
-		% WorldNames.site_name(player.world, giver))
+	assert_eq(hud.notice(), "The people of %s are sorry their quest was not completed.\n"
+		% WorldNames.site_name(player.world, giver) + WorldScreen.QUEST_LOST)
 	assert_true(player.quest.is_empty(), "the quest is lost")
 	assert_true(TownStatus.refuses_quests(player.world, giver), "the town gives no other (0x04)")
 

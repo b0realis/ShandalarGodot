@@ -3334,10 +3334,32 @@ func _after_news() -> void:
 
 ## The quest's deadline looked at ([method WorldStatus.check_quest]): a
 ## quest run out of time failed, and said beside the panel.
+##
+## AND SAID IN TIME (GitHub issue #66): once when the way back is about as
+## long as the time left, once as the last day begins ([method
+## WorldStatus.quest_haste]) — and what a failed quest costs, said as it
+## fails, for it is for good (1997's rule).
 func _check_quest() -> void:
 	var lost := WorldStatus.check_quest(player)
 	if lost != "":
-		hud.say(lost)
+		hud.say(lost + "\n" + QUEST_LOST)
+		return
+	var haste := WorldStatus.quest_haste(player)
+	if haste == 0:
+		return
+	var which := [player.quest.get("giver", -1), player.quest.get("deadline", 0)]
+	if which != _hastened:
+		_hastened = which
+		_haste_said = 0
+	if haste > _haste_said:
+		_haste_said = haste
+		hud.say_after(WorldStatus.haste_words(player))
+
+
+const QUEST_LOST := "Their wise man turns you away from now on. You can still buy and sell cards there."
+## The quest last hurried about (its giver and deadline), and how far.
+var _hastened: Array = []
+var _haste_said := 0
 
 
 ## THE ADVENTURE'S END ([AdventureEndScreen]) with [param lines], the

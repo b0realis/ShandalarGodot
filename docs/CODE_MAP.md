@@ -614,6 +614,10 @@ In 0.80.6. ROADMAP, "Twelve reports, read as twelve kinds of mistake". No LAN pr
   `ANSWER_WORD`; `TargetArrows` skips a held target.
   `tests/ui/test_issue_67_which_target.gd`, `test_c1208i_flan_table.gd`,
   `test_pad_duel_2026_12_30.gd`.
+- **The quest's way in days** (#66): `WorldStatus.tiles_to_go`, `quest_end`,
+  `way_to_go` (in `quest_lines`), `quest_haste` and `haste_words`, said once
+  each by `WorldScreen._check_quest` (`_hastened`, `_haste_said`; `QUEST_LOST`).
+  `tests/unit/test_issue_66_quest_days.gd`.
 - **What a plain yes taps** (#70): `PlayerCommand.payment_note` into
   `PlayerChoice.note`, set where `by_hand` is (`DecisionAgent.choose_to_pay`,
   `MtgGame._ask_combat_tax`). `tests/unit/test_issue_70_what_yes_taps.gd`.
