@@ -25013,7 +25013,7 @@ for every card of its kind.
   or settings change, so both builds of 0.80.6 share a LAN table. All 26
   packages of the release were replaced the same day, under their own names.
 
-## Player reports #57 to #61 (2027-01-01)
+## Player reports #57 to #61 (2027-01-01), added to 0.80.6
 
 Five GitHub issues by one reporter, fixed one after the other on `main`.
 
@@ -25056,7 +25056,14 @@ Five GitHub issues by one reporter, fixed one after the other on `main`.
   has the traders' color and type chips and their sort now (`CardListPane`),
   and where the cards are the hero's own `In a deck` and a chip for each deck.
 
-## Player report #66 (2027-01-01)
+## 0.80.6 published again with #57 to #70 (2027-01-01)
+
+- The owner: *"hotfix, mac handoff and move tag"*. All 26 packages replaced
+  under their own names, the tag `v0.80.6` with them. No LAN protocol, rules
+  stamp or save format change: every build of 0.80.6 shares a LAN table and
+  reads the others' saves. The notes are in `docs/releases/0.80.6.md`.
+
+## Player report #66 (2027-01-01), added to 0.80.6
 
 - **How long is a day?** Three quests done and never reported in time: "1 day
   left" said neither how long that is nor how far the town was. The quest pane
@@ -25067,7 +25074,7 @@ Five GitHub issues by one reporter, fixed one after the other on `main`.
   a failed quest says what it costs. The 1997 rule stands: that town's wise man
   turns the hero away for good; its shop and its trade stay open.
 
-## Player reports #69 and #70 (2027-01-01)
+## Player reports #69 and #70 (2027-01-01), added to 0.80.6
 
 - **#69: one way to choose a color.** A Taiga offered its colors on the menu a
   click opens, a Reflecting Pool or a Fellwar Stone in a question window. They
@@ -25082,7 +25089,7 @@ Five GitHub issues by one reporter, fixed one after the other on `main`.
   says it now: "Paying taps Forest and Taiga, unless you choose the mana." The
   attack and block taxes too, and at a LAN table.
 
-## Player report #68 (2027-01-01)
+## Player report #68 (2027-01-01), added to 0.80.6
 
 - **The computer attacks in a band.** It sent Savannah Lions, Timber Wolves and
   a Colossus of Sardia apart, and three blockers traded with the Colossus. It
@@ -25097,7 +25104,7 @@ Five GitHub issues by one reporter, fixed one after the other on `main`.
   and up; `engine/ai/band_attacks.gd`. Who attacks is still decided before the
   band is.
 
-## Player report #67 (2027-01-01)
+## Player report #67 (2027-01-01), added to 0.80.6
 
 - **Which one, and how hard?** Fire Dragon's question for its target listed
   bare names under a window that lay over the table. Each permanent a question
@@ -25114,7 +25121,7 @@ Five GitHub issues by one reporter, fixed one after the other on `main`.
   Bar, Space, Return or Esc. The same at a LAN table, upright and with the
   controller. And no arrow points at a target nobody has chosen yet.
 
-## Player reports #62 to #65 (2027-01-01)
+## Player reports #62 to #65 (2027-01-01), added to 0.80.6
 
 - **#62: Take back mana and the depletion lands.** A Timberline Ridge tapped by
   mistake stayed tapped: its tap puts a depletion counter on it, and only a tap
