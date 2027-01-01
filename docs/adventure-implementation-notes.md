@@ -2327,6 +2327,23 @@ on the tooltip). Every pick has them: any card of one's choice, a creature's
 spell, the wise man's copy, a places plugin's. A creature's deck, only looked
 at, is as it was. Pinned by `tests/ui/test_issue_61_pick_filters.gd`.
 
+### Follow-up: GitHub issue #63 — deck templates (2027-01-01)
+
+A player with more ideas than three decks could export one and not load it
+again [ours: `@MAINMENU_ADVENTURE` has neither Load nor Save]. `Save as
+template` writes the list of the deck on the surface to `user://decks`, where
+Free play finds it too; the hero's save holds nothing of it. `Load template`
+opens the Deck Builder's own list, with From disk… and Paste…, and
+`AdventureBuilder.build_template` fills the deck on the surface from
+`AdventurePlayer.cards`: never more copies than owned, the spells before the
+basic lands so that At most 60 cards leaves room for them, the handicaps asked
+card by card. What is short is named in a window, by cause; a sideboard is
+left out; a list with no card of the hero's leaves the deck alone. One Undo
+step, so nothing is asked first. The cards lost from the deck that stood there
+(#60) are forgotten, but for those the new list asks for. Loading is a change,
+refused where the spellbook only looks; keeping is not. Pinned by
+`tests/ui/test_issue_63_deck_templates.gd`.
+
 ### Follow-up: GitHub issue #21 — the other player may redraw too (2026-12-04)
 
 The report: *"if one player draws all land or no land, the opposing player

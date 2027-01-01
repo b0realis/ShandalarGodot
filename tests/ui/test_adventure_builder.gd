@@ -45,8 +45,8 @@ func test_the_doors_to_other_cards_are_gone() -> void:
 	for label in ["Load deck", "New deck", "AutoDeck", "Add proxy card", "Import deck", "Booster Draft",
 			"Sideboard"]:
 		assert_false(label in builder._command_labels(), label + " not offered")
-	builder._run_command("Load deck")
-	assert_eq(builder._menu_entries(), [DeckBuilderScreen.MENU_BACK, "Return to the world", "Exit game"]
+	assert_eq(builder._menu_entries(), [DeckBuilderScreen.MENU_BACK, "Save as template", "Load template",
+		"Return to the world", "Exit game"]
 		as Array[String], "Escape's menu: back to the world")
 
 

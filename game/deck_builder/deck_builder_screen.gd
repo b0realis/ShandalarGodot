@@ -5169,7 +5169,7 @@ func _open_load_dialog() -> void:
 func _show_load_dialog() -> void:
 	if _dialog_busy():
 		return
-	var dialog := OriginalDialog.create("Load Deck", Vector2(560, 470))
+	var dialog := OriginalDialog.create(_load_title(), Vector2(560, 470))
 	# [QoL] A FINDER ABOVE THE LIST. Three hundred and eighteen decks and
 	# eight rows in view is forty pages of the wheel; the Inventory's
 	# type-ahead is the answer there and it is the answer here. Type, and
@@ -5231,10 +5231,21 @@ func _show_load_dialog() -> void:
 	# and did not find their deck is exactly the player who wants it.
 	dialog.add_button("From disk…").pressed.connect(func() -> void:
 		dialog.dismiss()
-		_open_deck_file_browser("Load Deck", _load_from_disk))
+		_open_deck_file_browser(_load_title(), _load_from_disk))
+	_add_load_doors(dialog)
 	dialog.add_button("Cancel").pressed.connect(dialog.dismiss)
 	_show_dialog(dialog)
 	finder.grab_focus()
+
+
+## The list's title, and its doors beside From disk…: none more here; the
+## adventure's builder loads a template ([AdventureBuilder]).
+func _load_title() -> String:
+	return "Load Deck"
+
+
+func _add_load_doors(_dialog: OriginalDialog) -> void:
+	pass
 
 
 ## Keep only the Load Deck rows whose title or file name contains
@@ -5289,7 +5300,7 @@ func _refuse_file(path: String, report: Array) -> void:
 		return
 	var lines: Array = report if not report.is_empty() \
 		else [DeckStore.LOAD_ERROR % path.get_file()]
-	var dialog := OriginalDialog.create("Load Deck",
+	var dialog := OriginalDialog.create(_load_title(),
 		Vector2(520, 130.0 + 26.0 * mini(lines.size() + 1, 8)))
 	for line in lines:
 		var item := OriginalDialog.label(String(line), 13)

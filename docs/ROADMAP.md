@@ -25068,6 +25068,12 @@ Five GitHub issues by one reporter, fixed one after the other on `main`.
   else still stands (City of Brass, a pain land's color), and so does what acts
   later (Undiscovered Paradise, Rainbow Vale). A Forest wearing Wild Growth
   stands as before. No save, LAN or rules change: a local table's only.
+- **#63: More decks than three.** A player could export a deck of the
+  adventure and not bring it back. Save as template keeps the deck's list with
+  the saved decks; Load template builds a saved deck, a shipped one, a file or
+  a pasted list on the surface from the hero's own cards, in a town or with
+  Conjurer's Will. What the bag lacks and what a handicap bars is named, no
+  card is ever added to the bag, and Undo brings the old deck back.
 
 ## Standing quality gates
 

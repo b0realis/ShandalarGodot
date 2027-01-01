@@ -15,8 +15,10 @@ extends DeckBuilderScreen
 ##  - the three slots are the hero's three decks (1997 marks each owned
 ##    copy with the decks it is in, so a copy may be in more than one); the
 ##    deck in use is the one on the surface when the builder closes;
-##  - no door to a card the hero does not own: no Load, sealed dice,
-##    AutoDeck pool, proxies, import, new decks, drafts or sideboard;
+##  - no door to a card the hero does not own: no sealed dice, AutoDeck
+##    pool, proxies, import, new decks, drafts or sideboard; a deck loads
+##    only as a TEMPLATE, built from the hero's own cards ([constant
+##    LOAD_TEMPLATE]);
 ##  - EXTRAS AS A FILTER OF THE HERO'S OWN CARDS (a player's report and the
 ##    owner, 2026-11-19: *"show like ONLY homelands or only Fallen
 ##    Empires"* — the set strip holds the eight 1997 sets alone): it only
@@ -85,11 +87,11 @@ signal exit_requested
 const ALLOWED: Array[String] = ["Consolidate duplicate cards", "Clear deck", "Restore deck",
 	"Sort deck", "Stats", "Music", "Sound Effects", "Extra Cards", "Move by color into deck",
 	"Move by color out of deck", "Filters", "Undo", "Redo", "Big cards", DRAG_COMMAND, "Copy deck to", "Deck notes",
-	"Save deck", "Export deck", "Exit deck builder"]
+	"Save deck", SAVE_TEMPLATE, LOAD_TEMPLATE, "Export deck", "Exit deck builder"]
 ## What the builder offers when it only looks: the views, nothing that
 ## changes a deck.
 const LOOK_ALLOWED: Array[String] = ["Consolidate duplicate cards", "Sort deck", "Stats", "Music",
-	"Sound Effects", "Filters", "Big cards", "Export deck", "Exit deck builder"]
+	"Sound Effects", "Filters", "Big cards", SAVE_TEMPLATE, "Export deck", "Exit deck builder"]
 ## Said when a change is asked of a builder that only looks, and kept in
 ## the well while it does ([method _resting_line]). One line at the shipping
 ## 1280 × 800: 283 of the well's 292 px, measured in the running game — the
@@ -458,6 +460,8 @@ func _build_lost(room: Control) -> void:
 	_forget.tooltip_text = FORGET_TIP
 	_forget.pressed.connect(func() -> void:
 		player.forget_lost(_slot)
+		for step in _undo_steps + _redo_steps:
+			step.erase(LOST_STEP)
 		_show_lost())
 	_lost_row.add_child(_forget)
 	room.add_child(_lost_row)
@@ -885,13 +889,255 @@ func _command_labels() -> Array[String]:
 
 
 func _run_command(label: String) -> void:
+	if label == "Load deck":
+		label = LOAD_TEMPLATE   # Ctrl+O
 	if looking and not LOOK_ALLOWED.has(label) and ALLOWED.has(label):
 		_say(LOOK_ONLY, true)
 		return
 	if not ALLOWED.has(label):
 		_say(NOT_HERE, true)
 		return
-	super._run_command(label)
+	match label:
+		SAVE_TEMPLATE:
+			_audio.play(DeckAudio.CUE_BUTTON)
+			_open_save_template()
+		LOAD_TEMPLATE:
+			_audio.play(DeckAudio.CUE_BUTTON)
+			_show_load_dialog()
+		_:
+			super._run_command(label)
+
+
+# ------------------------------------------------------- the templates --
+
+## A DECK KEPT AND BUILT AGAIN (GitHub issue #63, 2027-01-01: a player with
+## more ideas than the three decks could write a deck out and had no way to
+## bring it back). [constant SAVE_TEMPLATE] keeps the deck on the surface's
+## list among the player's saved decks (`user://decks`), under a name of its
+## own: for any adventure, and for Free play too. [constant LOAD_TEMPLATE]
+## opens the Deck Builder's own list — the saved decks first, then every
+## deck the game ships —, From disk… and Paste… beside it, and builds the
+## deck chosen on the surface FROM THE HERO'S OWN CARDS: a template is a
+## list of names and never brings a card. What the bag lacks, and what the
+## handicaps keep out, is named ([method short_lines]); nothing of the list
+## in the bag leaves the deck as it was. Undo puts the old deck back, so
+## nothing is asked first.
+const SAVE_TEMPLATE := "Save as template"
+const LOAD_TEMPLATE := "Load template"
+const TEMPLATE_KEPT := "%s is kept as a template: %d cards."
+const TEMPLATE_WHY := "The list of this deck is kept with your saved decks. Load template builds it again from the cards you own, in any adventure."
+const TEMPLATE_BUILT := "%s is built: %d cards."
+const TEMPLATE_PART := "%s: %d of its %d cards are in the deck."
+const TEMPLATE_NONE := "You own no card of %s."
+const TEMPLATE_LACKS := "Not in your bag: %s"
+const TEMPLATE_BARRED := "Kept out by your handicaps: %s"
+const TEMPLATE_NO_SIDE := "Its sideboard is left out: the adventure's decks have none."
+
+
+func _load_title() -> String:
+	return LOAD_TEMPLATE
+
+
+func _add_load_doors(dialog: OriginalDialog) -> void:
+	dialog.add_button("Paste…").pressed.connect(func() -> void:
+		dialog.dismiss()
+		_open_paste_dialog())
+
+
+## No @SAVE question first: Undo puts the deck back.
+func _open_load_dialog() -> void:
+	_show_load_dialog()
+
+
+func _load_deck(path: String) -> void:
+	_load_from_disk(path)
+
+
+## Every door of Load template ends here ([method _load_from_disk], the
+## paste box).
+func _take_import(model: DeckModel, _report: Array) -> void:
+	build_template(model)
+
+
+## [param wanted] built on the surface from the hero's cards, its name the
+## deck's. Returns what is short, `{lacks: {card: count}, barred: {card:
+## count}}`.
+func build_template(wanted: DeckModel) -> Dictionary:
+	var short := {"lacks": {}, "barred": {}}
+	if _refuse_change():
+		return short
+	var before := deck.duplicate_model()
+	var built := DeckModel.new()
+	built.deck_name = wanted.deck_name if wanted.deck_name.strip_edges() != "" \
+		and wanted.deck_name != DeckModel.DEFAULT_NAME else before.deck_name
+	built.notes = wanted.notes
+	_set_deck(built)
+	# The spells first: under At most 60 cards the lands fill what is left,
+	# as Move by color does ([method _group_move_candidates]).
+	var names := wanted.counts.keys()
+	var spells := names.filter(func(card_name: String) -> bool: return not DeckFormat.is_basic(card_name))
+	for card_name: String in spells + names.filter(func(card_name: String) -> bool: return DeckFormat.is_basic(card_name)):
+		var want := wanted.count_of(card_name)
+		var own := mini(want, sealed.copies_of(card_name))
+		var got := 0
+		while got < own and _sealed_refusal(card_name) == "" and deck.add(card_name) == "":
+			got += 1
+		if own < want:
+			short["lacks"][card_name] = want - own
+		if got < own:
+			short["barred"][card_name] = own - got
+	if deck.total() == 0:
+		_set_deck(before)
+		refresh()
+		_tell_template(TEMPLATE_NONE % built.deck_name, [])
+		return short
+	_remember(before, "Load %s" % built.deck_name)
+	_undo_steps[-1][LOST_STEP] = player.lost_cards.duplicate(true)
+	_forget_unwanted(wanted)
+	_cleared = null
+	_clear_button.text = "Clear deck"
+	_dirty = true
+	_audio.play(DeckAudio.CUE_ADD)
+	refresh()
+	var lines := short_lines(short)
+	if wanted.side_total() > 0:
+		lines.append(TEMPLATE_NO_SIDE)
+	if lines.is_empty():
+		_say(TEMPLATE_BUILT % [deck.deck_name, deck.total()])
+	else:
+		_tell_template(TEMPLATE_PART % [deck.deck_name, deck.total(), wanted.total()], lines)
+	return short
+
+
+## The lines of [param short] ([method build_template]): the cards the bag
+## lacks, and those the handicaps keep out, by name.
+static func short_lines(short: Dictionary) -> Array[String]:
+	var out: Array[String] = []
+	for part: Array in [["lacks", TEMPLATE_LACKS], ["barred", TEMPLATE_BARRED]]:
+		var cards: Dictionary = short[part[0]]
+		var named := PackedStringArray()
+		for card_name in CardTradePane.by_name(cards.keys()):
+			named.append("%d %s" % [cards[card_name], card_name])
+		if not named.is_empty():
+			out.append(String(part[1]) % ", ".join(named))
+	return out
+
+
+## The surface holds another deck now: the cards the one before it lost
+## ([member AdventurePlayer.lost_cards]) are its own no longer, but for
+## those the template asks for, as many as it does.
+func _forget_unwanted(wanted: DeckModel) -> void:
+	for row: Dictionary in player.lost_cards:
+		if int(row["deck"]) == _slot:
+			row["had"] = mini(int(row["had"]), wanted.count_of(String(row["card"])))
+	player.lost_cards = player.lost_cards.filter(func(row: Dictionary) -> bool: return int(row["had"]) > 0)
+
+
+## A template's step of the history carries the lost cards as they stood on
+## its other side, so the old deck comes back with its names.
+const LOST_STEP := "lost"
+
+
+func _undo_last() -> void:
+	var now := player.lost_cards
+	var kept := _take_lost(_undo_steps)
+	super._undo_last()
+	if kept:
+		_redo_steps[-1][LOST_STEP] = now
+
+
+func _redo_last() -> void:
+	var now := player.lost_cards
+	var kept := _take_lost(_redo_steps)
+	super._redo_last()
+	if kept:
+		_undo_steps[-1][LOST_STEP] = now
+
+
+func _take_lost(steps: Array[Dictionary]) -> bool:
+	if steps.is_empty() or not steps[-1].has(LOST_STEP):
+		return false
+	player.lost_cards = steps[-1][LOST_STEP]
+	return true
+
+
+## The template's word in a window, and its first line in the well.
+func _tell_template(head: String, lines: Array[String]) -> void:
+	_say(head, not lines.is_empty())
+	if _dialog_busy():
+		return
+	var dialog := OriginalDialog.create(LOAD_TEMPLATE, Vector2(560, 170.0 if lines.is_empty() else 320.0))
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.focus_mode = Control.FOCUS_ALL
+	dialog.body().add_child(scroll)
+	var column := VBoxContainer.new()
+	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	column.add_theme_constant_override("separation", 10)
+	scroll.add_child(column)
+	for text in [head] + lines:
+		var line := OriginalDialog.label(text, 15)
+		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		column.add_child(line)
+	dialog.add_button("OK").pressed.connect(dialog.dismiss)
+	_show_dialog(dialog)
+
+
+## The name the template is kept under, asked: the deck's own to begin with.
+func _open_save_template(suggested := "", why := TEMPLATE_WHY) -> void:
+	if deck.total() == 0:
+		_say("There is nothing to save.", true)
+		return
+	if _dialog_busy():
+		return
+	var dialog := OriginalDialog.create(SAVE_TEMPLATE, Vector2(460, 250))
+	var line := OriginalDialog.label(why, 13)
+	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	line.custom_minimum_size.x = 400
+	dialog.body().add_child(line)
+	dialog.body().add_child(OriginalDialog.label("Title", 14))
+	var edit := OriginalDialog.text_field()
+	edit.name = "TemplateTitle"
+	edit.max_length = DeckModel.TITLE_MAX
+	edit.text = TextGuard.clean(suggested if suggested != "" else deck.deck_name)
+	dialog.body().add_child(edit)
+	var keep := func() -> void:
+		dialog.dismiss()
+		keep_template(edit.text.strip_edges())
+	dialog.add_button("OK").pressed.connect(keep)
+	edit.text_submitted.connect(func(_text: String) -> void: keep.call())
+	dialog.add_button("Cancel").pressed.connect(dialog.dismiss)
+	_show_dialog(dialog)
+	edit.grab_focus()
+	edit.select_all()
+
+
+## The deck on the surface's list kept as [param title] among the saved
+## decks. A shipped deck's name asks for another ([method
+## DeckStore.is_shipped_name]); a saved deck's asks before it is written
+## over, but for [param sure].
+func keep_template(title: String, sure := false) -> void:
+	if title == "":
+		_say(DeckModel.NAME_YOUR_DECK, true)
+		return
+	if DeckStore.is_shipped_name(title):
+		_open_save_template(DeckStore.suggest_name(title), DeckStore.shipped_name_refusal(title))
+		return
+	var path := DeckStore.path_for(title)
+	if not sure and FileAccess.file_exists(path):
+		var question := _deck_save_question(DeckStore.DECK_EXISTS % path.get_file(), 170.0)
+		question.add_button("OK").pressed.connect(func() -> void:
+			question.dismiss()
+			keep_template(title, true))
+		question.add_button("Cancel").pressed.connect(question.dismiss)
+		_show_dialog(question)
+		return
+	var kept := deck.duplicate_model()
+	kept.deck_name = title
+	var refusal := DeckStore.save(kept, path)
+	_say(refusal if refusal != "" else TEMPLATE_KEPT % [title, kept.total()], refusal != "")
 
 
 # ------------------------------------------------------- the worth strip --
@@ -1209,10 +1455,16 @@ func _open_notes_dialog() -> void:
 
 
 func _menu_entries() -> Array[String]:
-	return [MENU_BACK, BACK_TO_WORLD, "Exit game"]
+	if looking:
+		return [MENU_BACK, SAVE_TEMPLATE, BACK_TO_WORLD, "Exit game"]
+	return [MENU_BACK, SAVE_TEMPLATE, LOAD_TEMPLATE, BACK_TO_WORLD, "Exit game"]
 
 
 func _run_menu_entry(label: String) -> void:
+	if label in [SAVE_TEMPLATE, LOAD_TEMPLATE]:
+		_close_deck_menu()
+		_run_command(label)
+		return
 	if label == BACK_TO_WORLD:
 		_close_deck_menu()
 		_exit()
