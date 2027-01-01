@@ -203,7 +203,8 @@ func _ready() -> void:
 	by_hand.tooltip_text = "As in 1997, a single click on a spell or " \
 		+ "ability waits while you choose the mana that pays for it: tap " \
 		+ "lands, or click colors in your mana pool. A double-click pays " \
-		+ "automatically. Off: mana already in your pool pays first. " \
+		+ "automatically. Off: mana already in your pool pays first, and " \
+		+ "you are asked only where its colors leave you a choice. " \
 		+ "Shift+click a spell or ability to choose its mana once, whatever " \
 		+ "this switch says. It also chooses the mana that pays for an " \
 		+ "attacker or a blocker (Propaganda) and for every payment a card " \

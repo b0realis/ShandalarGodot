@@ -57,6 +57,10 @@ static func question(s: DuelScreen) -> String:
 			var tapped := 0
 			for inst in s.game.players[s._pending_pid].battlefield:
 				tapped += int(inst.tapped)
+			# A color given from the pool is spent like a tapped land.
+			tapped += s.game.players[s._pending_pid].mana_pool.total()
+			for color in DuelScreen.POOL_ROWS:
+				tapped += 1000 * s.game.players[s._pending_pid].mana_pool.aside_of(color)
 			return "pay:%d:%d" % [s._pending_card.id if s._pending_card != null else -1, tapped]
 	return ""
 
@@ -91,6 +95,8 @@ static func ask(s: DuelScreen, control: Control) -> int:
 	if s.graveyard_is_open() and s._grave_view != null and s._grave_view.is_ancestor_of(control) \
 			and _face(control) == null:
 		return BESIDE       # its Done, its shelves' arrows
+	if control.has_meta(&"pool"):
+		return ANSWER    # lit only while a click on it gives mana
 	var pid := _at(s._life_buttons, control)
 	if pid >= 0:
 		return _player(s, pid)
@@ -223,6 +229,8 @@ static func order(s: DuelScreen, answers: Array, from: Vector2) -> Array:
 
 
 static func _rank(s: DuelScreen, control: Control, wanted: int) -> int:
+	if control.has_meta(&"pool"):
+		return -1    # mana that is there already, before a card to tap
 	var face := _face(control)
 	if s.mode == DuelScreen.Mode.PAYING and face != null:
 		# What the bill needs first, and a land before a creature that taps.

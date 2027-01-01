@@ -4014,6 +4014,7 @@ func _submit_pending() -> void:
 		_auto_tap_for_pending()
 		return
 	_submitting = true
+	_ask_the_pool()
 	# CHOSEN BY HAND (issue #24): the engine sees only the mana given to
 	# the cast — the rest of the pool waits set aside ([method
 	# _set_mana_aside]).
@@ -4115,6 +4116,8 @@ func _paying_prompt(targets: Array) -> String:
 		notes.append(SHARE_NOTE % [share, color_list(share_mask)])
 	if fee > 0:
 		notes.append(TARGET_FEE_NOTE % fee)
+	if _pool_asked:
+		notes.append(POOL_ASKS_NOTE)
 	if not notes.is_empty():
 		ask += " (%s)" % ", ".join(notes)
 	return ask
@@ -4502,6 +4505,84 @@ const POOL_ROW_STEP := 30.5 * 0.85
 const POOL_ROW_TOP := 2.0
 ## `@MENU_MANAPOOL`'s seventh spend: the artifact mana.
 const POOL_MENU_ARTIFACT := 6
+## THE POOL ASKS BY ITSELF when it leaves a choice (GitHub issue #64,
+## 2027-01-01: a Forest and a Mountain tapped, the green meant for a
+## Candelabra's {1}, and the red spent): more mana than the bill, and two
+## colors or more that could pay its generic part ([method
+## ManaPool.choice_left]). Then a single click waits as 1997's did, the switch
+## off too: what there is no choice about is given at once, as `charge_mana`
+## gave it, and the player gives the rest. A pool spent whole, one color, a
+## double-click: paid by itself as ever.
+var _pool_asked := false
+## The pending cast pays by itself: the double-click's word.
+var _pays_by_itself := false
+## The bar's note while the pool asks ([method _paying_prompt]).
+const POOL_ASKS_NOTE := "click a color in your mana pool"
+
+
+## The choice the pool leaves the pending cast ([method
+## ManaPool.choice_left]), {} when it is not asked. Not under a substitution
+## or a North Star charge, which decide what pays.
+func _pool_choice() -> Dictionary:
+	if _by_hand or _pays_by_itself or _pending_card == null:
+		return {}
+	var player: MtgPlayer = game.players[_pending_pid]
+	if not player.mana_substitutions.is_empty() or player.any_color_spells > 0:
+		return {}
+	var payment := _pending_payment()
+	return {} if payment.is_empty() else player.mana_pool.choice_left(payment["cost"],
+		int(payment["extra"]), payment["usage"])
+
+
+## Begin paying by hand where the pool leaves a choice, its own part given.
+func _ask_the_pool() -> void:
+	var choice := _pool_choice()
+	if choice.is_empty():
+		return
+	_by_hand = true
+	_pool_asked = true
+	_set_mana_aside()
+	var pool: ManaPool = game.players[_pending_pid].mana_pool
+	var usage: Array = _pending_payment()["usage"]
+	for color: int in choice["own"]:
+		for unit in int(choice["own"][color]):
+			pool.take_back(color, usage)
+
+
+## The frames around the mana panel's rows, lit yellow on the colors a click
+## gives while a cast waits for them ([method _picks_from_pool]): what a card
+## that can pay wears, and a stop for the controller ([PadTable]).
+var _pool_frames: Array[Panel] = []
+
+
+func _pool_frame(pid: int, color: int, at: Rect2) -> Panel:
+	var frame := Panel.new()
+	frame.name = "PoolFrame"
+	var line := StyleBoxFlat.new()
+	line.draw_center = false
+	line.set_border_width_all(MiniCard.HIGHLIGHT_WIDTH[MiniCard.Highlight.OPTIONAL])
+	line.border_color = MiniCard.HIGHLIGHT_COLORS[MiniCard.Highlight.OPTIONAL]
+	frame.add_theme_stylebox_override("panel", line)
+	frame.position = at.position
+	frame.size = at.size
+	frame.mouse_filter = Control.MOUSE_FILTER_PASS   # the click is the panel's
+	frame.set_meta(&"pad_target", true)   # PadControls.TARGET_META
+	frame.set_meta(&"pool", [pid, color])
+	frame.hide()
+	_pool_frames.append(frame)
+	return frame
+
+
+func _light_pool_frames() -> void:
+	for i in range(_pool_frames.size() - 1, -1, -1):
+		if not is_instance_valid(_pool_frames[i]):
+			_pool_frames.remove_at(i)
+			continue
+		var row: Array = _pool_frames[i].get_meta(&"pool")
+		_pool_frames[i].visible = _picks_from_pool(row[0]) \
+			and game.players[row[0]].mana_pool.aside_of(row[1]) > 0
+
+
 ## The mana panel's hover line while a cast waits for mana chosen by hand.
 const POOL_PICK_TOOLTIP := "Click a color to pay with one of its mana; double-click to pay with all of it."
 
@@ -4667,6 +4748,8 @@ func _auto_cast(inst: CardInstance) -> void:
 			return
 	# THE GESTURE PAYS AUTOMATICALLY, under `Choose mana by hand` too (issue
 	# #24): what was set aside comes back, and the pool pays first as ever.
+	_pays_by_itself = true
+	_pool_asked = false
 	if _by_hand:
 		_by_hand = false
 		_return_mana_aside()
@@ -5183,6 +5266,8 @@ func _clear_pending(cast := false) -> void:
 	# Mana set aside for a cast paid by hand comes back (issue #24) — once
 	# its cost question is answered, if the cast is held on one.
 	_by_hand = false
+	_pool_asked = false
+	_pays_by_itself = false
 	if _mana_aside_pid >= 0:
 		if cast and game.awaiting_choice != null:
 			_aside_waits_question = true
@@ -10968,6 +11053,7 @@ func _refresh() -> void:
 			if not rows.is_empty():
 				((rows.values()[0] as Label).get_parent() as Control).tooltip_text = \
 					POOL_PICK_TOOLTIP if picking else ""
+		_light_pool_frames()
 	if _phase_bar != null:
 		# "First and foremost, the current phase is always highlighted"
 		# (manual p.116) — the highlight is the ONLY current-phase cue; the
@@ -18829,6 +18915,8 @@ func _mana_column(pid: int) -> Control:
 			letter.position = Vector2(8, count.position.y)
 			holder.add_child(letter)
 		_mana_labels[pid][order[i]] = count
+		holder.add_child(_pool_frame(pid, order[i], Rect2(1, POOL_ROW_TOP + i * POOL_ROW_STEP - 1,
+			128 * pool_scale - 2, POOL_ROW_STEP)))
 	return holder
 
 

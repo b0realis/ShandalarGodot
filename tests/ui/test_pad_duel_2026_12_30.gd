@@ -283,6 +283,30 @@ func test_a_fireball_from_its_number_to_its_last_land() -> void:
 	assert_eq(at(), "Kird Ape", "and back to the hand")
 
 
+## GitHub issue #64: the pool's colors are answers like the lands beside them,
+## and come first.
+func test_the_colors_of_the_pool_are_stops_while_it_asks() -> void:
+	await open(["Grizzly Bears", "Kird Ape"])
+	g.players[0].mana_pool.add(Mtg.ManaColor.G, 2)
+	g.players[0].mana_pool.add(Mtg.ManaColor.R, 1)
+	fx.screen._refresh()
+	await on_card("Grizzly Bears")
+	await a_and_wait()
+	assert_eq(fx.screen.mode, DuelScreen.Mode.PAYING, "control: it asks")
+	assert_eq(_pool_row(), [0, Mtg.ManaColor.G])
+	await press(JOY_BUTTON_DPAD_DOWN)
+	assert_eq(_pool_row(), [0, Mtg.ManaColor.R], "one row down")
+	await a_and_wait()
+	assert_eq(fx.screen.mode, DuelScreen.Mode.NORMAL, "paid with the red")
+	assert_eq(g.players[0].mana_pool.amount_of(Mtg.ManaColor.G), 1)
+	assert_eq(g.players[0].mana_pool.amount_of(Mtg.ManaColor.R), 0)
+
+
+func _pool_row() -> Array:
+	var here: Control = layer._listener(layer._hovered())
+	return here.get_meta(&"pool", []) if here != null else []
+
+
 func test_damage_among_blockers() -> void:
 	await open(["Kird Ape"], ["Mountain", "Hill Giant"], ["Island", "Grizzly Bears", "Scathe Zombies", "Air Elemental"])
 	await on_card("Kird Ape")

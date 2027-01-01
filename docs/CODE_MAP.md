@@ -600,6 +600,14 @@ In 0.80.6. ROADMAP, "Twelve reports, read as twelve kinds of mistake". No LAN pr
   `_add_load_doors`; every door ends in `build_template`, which fills the
   surface from the hero's cards and returns what is short, worded by
   `short_lines`). `tests/ui/test_issue_63_deck_templates.gd`.
+- **The pool asks by itself** (#64): `ManaPool.choice_left` (what pays with
+  nothing to ask, and the generic two colors could pay), `DuelScreen._pool_choice`
+  and `_ask_the_pool` (issue #24's hand payment, begun with the pool's own part
+  given), `_pool_asked`, `_pays_by_itself`, `_pool_frame` and
+  `_light_pool_frames` (the yellow rows, `PadTable`'s answers);
+  `SgDuelView._ask_the_pool` and `_own_part` at a LAN table.
+  `tests/ui/test_issue_64_pool_asks.gd`, `test_c1208i_flan_table.gd`,
+  `test_pad_duel_2026_12_30.gd`.
 - **Which one is asked about** (#65): `MtgGame._untap_question`, with
   `_sustained` (what `_is_sustaining` found).
   `tests/unit/test_issue_65_untap_which.gd`.

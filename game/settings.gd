@@ -1246,8 +1246,9 @@ static func cursor_color() -> Color:
 ## 2026-12-08): a single click on a spell or ability waits for the player to
 ## choose the mana that pays it, as the 1997 click did (the duel screen's
 ## PAYING mode); a double-click pays automatically. Off by default: off,
-## floating mana pays first, as it always has here. Shift+click chooses the
-## mana once whatever this says.
+## floating mana pays first, as it always has here, and the click waits only
+## where the pool leaves a choice of color (GitHub issue #64, [method
+## ManaPool.choice_left]). Shift+click chooses the mana once whatever this says.
 const CHOOSE_MANA := "choose_mana_by_hand"
 
 ## Whether a single click chooses the mana ([constant CHOOSE_MANA]).

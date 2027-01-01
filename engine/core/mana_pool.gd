@@ -451,6 +451,48 @@ func _bucket(key: String) -> Dictionary:
 	return _restricted[key]
 
 
+## WHAT THE PLAYER HAS TO SAY (GitHub issue #64, 2027-01-01: a Forest and a
+## Mountain tapped, {1} to pay for a Candelabra, and the pool chose the red).
+## This pool pays [param cost] and something is left, and which colors are
+## left is open: `{"own": {color: count}, "due": count}`, the mana that pays
+## with nothing to ask — 1997's `charge_mana` took each colored pip from its
+## own color and the generic from colorless by itself, and then waited — and
+## the generic still due, which two colors or more could pay. {} when there is
+## nothing to ask: the pool is short, or spent whole, or one color is left to
+## pay with; or a spending rule or a share of certain colors only decides
+## ([method pay]'s own order).
+func choice_left(cost: ManaCost, x_value: int, usage_keys: Array) -> Dictionary:
+	if spend_as_any != 0 or colorless_only != 0 or cost.restricted_x_due(x_value) > 0 \
+			or not can_pay(cost, x_value, usage_keys):
+		return {}
+	var rest := ManaPool.new()
+	rest._mana = _mana.duplicate()
+	rest._restricted = _restricted.duplicate(true)
+	var own := {}
+	for color in cost.colored:
+		own[int(color)] = int(cost.colored[color])
+		rest._take(int(color), int(cost.colored[color]), usage_keys)
+	var due := maxi(0, cost.generic + x_value)
+	# Mana restricted to this use pays first (it pays nothing else), then
+	# colorless, as [method pay] spends them.
+	for key in _with_not_spell(usage_keys):
+		for color in rest._restricted.get(key, {}):
+			var spent := mini(due, int(rest._restricted[key][color]))
+			rest._restricted[key][color] = int(rest._restricted[key][color]) - spent
+			own[int(color)] = int(own.get(int(color), 0)) + spent
+			due -= spent
+	var plain := due - rest._take(Mtg.ManaColor.C, due, usage_keys)
+	own[Mtg.ManaColor.C] = int(own.get(Mtg.ManaColor.C, 0)) + plain
+	due -= plain
+	var left := 0
+	var colors := 0
+	var avail := rest._spendable(usage_keys)
+	for color in avail:
+		left += int(avail[color])
+		colors += 1 if int(avail[color]) > 0 else 0
+	return {"own": own, "due": due} if due > 0 and colors > 1 and left > due else {}
+
+
 ## Move [param amount] mana of [param color] from bucket [param from_key]
 ## to bucket [param to_key].
 func _shift(from_key: String, to_key: String, color: int, amount: int) -> void:

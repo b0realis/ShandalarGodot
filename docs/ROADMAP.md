@@ -25074,6 +25074,17 @@ Five GitHub issues by one reporter, fixed one after the other on `main`.
   a pasted list on the surface from the hero's own cards, in a town or with
   Conjurer's Will. What the bag lacks and what a handicap bars is named, no
   card is ever added to the bag, and Undo brings the old deck back.
+- **#64: Which floating mana pays.** A Candelabra's {1} took the red of a pool
+  of green and red; the green was meant. 1997's payment took each colored pip
+  from its color and the generic from colorless by itself, then waited. Now a
+  click on a spell or an ability waits where the pool holds more than the bill
+  and two colors or more could pay its generic part: what is no choice is given
+  at once, the colors on offer are framed in yellow and the bar says to click
+  one. Nothing is asked of a pool spent whole or with one color left, nor after
+  a double-click, and Options' Choose mana by hand still waits for every mana.
+  At a LAN table too (the same commands, no new protocol), and the controller
+  stops at the framed colors. Not asked: a payment while a card resolves, an
+  attack tax and a mana ability's own cost, which spend the pool as before.
 - **#65: Untap which Hollow Trees?** Two of them were asked about in the same
   words. The question now names the counters on the permanent (none, too, for
   a land that stores them) and the card it affects while tapped, for every

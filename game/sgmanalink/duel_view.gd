@@ -330,6 +330,27 @@ func _send_payments_by_hand() -> void:
 var _spend_all := 0
 
 
+## The mana the pool gives with nothing to ask ([method
+## ManaPool.choice_left]'s own part), still to be asked back from the referee,
+## which sets the whole pool aside: `[color, count]` each.
+var _own_part: Array = []
+
+
+## THE POOL ASKS BY ITSELF HERE TOO (issue #64): the submit says `hand`, and
+## once the referee has parked the cast its own part is asked back with
+## `spend`, a color at a time ([method _retry_payment]).
+func _ask_the_pool() -> void:
+	var choice := _pool_choice()
+	if choice.is_empty():
+		return
+	_by_hand = true
+	_pool_asked = true
+	_own_part.clear()
+	for color: int in choice["own"]:
+		if int(choice["own"][color]) > 0:
+			_own_part.append([color, int(choice["own"][color])])
+
+
 ## The local reading, without its network refusal: the Options switch, or
 ## Shift held on the click ([param shift]: one a menu recorded).
 func _wants_mana_by_hand(shift := false) -> bool:
@@ -365,6 +386,7 @@ func _give_floating(color: int, every := false) -> void:
 
 func _clear_pending(cast := false) -> void:
 	_spend_all = 0
+	_own_part.clear()
 	super._clear_pending(cast)
 
 
@@ -741,7 +763,9 @@ func _sync_announcement() -> void:
 	if starting:
 		var target_count := _pending_target_count
 		var by_hand := _by_hand   # the click's choice outlives the reset (issue #24)
+		var by_itself := _pays_by_itself
 		_clear_pending()
+		_pays_by_itself = by_itself
 		_pending_target_count = target_count
 		_by_hand = by_hand
 		_pending_card = game.find_instance(projection.local_id(draft.card))
@@ -802,6 +826,7 @@ func _submit_pending() -> void:
 	var action := {"op": "submit", "targets": targets}
 	# A cast paid by hand says so (protocol 34): the referee sets the pool
 	# aside for it. Without it the submit is exactly as before.
+	_ask_the_pool()
 	if _paying_by_hand(): action["hand"] = true
 	_send(action)
 
@@ -864,6 +889,12 @@ func show_notice(message: String) -> void:
 
 func _retry_payment() -> void:
 	if projection.locked: return
+	while not _own_part.is_empty() and _picks_from_pool(0):
+		var own: Array = _own_part.pop_front()
+		var waits := mini(int(own[1]), game.players[0].mana_pool.aside_of(int(own[0])))
+		if waits > 0:
+			_send({"op": "spend", "color": int(own[0]), "count": waits})
+			return
 	# A double-click on a pool colour that came while the table waited for
 	# the host (issue #24): all of that colour, once it answers.
 	if _spend_all != 0:
@@ -888,6 +919,9 @@ func _auto_cast(inst: CardInstance) -> void:
 	# #24): the referee gives back what it set aside ([method
 	# SgDuelActions.autopay]) and the pool pays first, as ever.
 	_by_hand = false
+	_pool_asked = false
+	_pays_by_itself = true
+	_own_part.clear()
 	_spend_all = 0
 	if _x_dialog != null:
 		if _pending_ability_index < 0 and _pending_card.data.additional_life_is_x: return
@@ -910,6 +944,8 @@ func _auto_cast(inst: CardInstance) -> void:
 
 func _auto_tap_for_pending() -> void:
 	_by_hand = false   # paid automatically: no `hand` on the submit after it (issue #24)
+	_pool_asked = false
+	_pays_by_itself = true
 	if projection.locked or _prepared_key.is_empty():
 		_auto_pay_requested = true
 		return

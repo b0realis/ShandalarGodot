@@ -189,3 +189,36 @@ func test_a_question_window_is_drawn_to_the_canvas_not_cut_to_it() -> void:
 	assert_eq(dialog.size.x, 552.0, "the window keeps its own width: its lines are set for it")
 	_on_canvas(dialog, "the question window")
 	assert_lt(dialog.scale.x, 1.0, "drawn smaller to the 480-unit canvas")
+
+
+## GitHub issue #64: the pool asks for a color, its cell framed, and a finger
+## on the cell gives the mana.
+func test_a_finger_gives_a_color_of_the_pool() -> void:
+	await fx.turn(Vector2i(800, 1280))
+	var s := await fx.open(_position())
+	s.game.players[0].mana_pool.add(Mtg.ManaColor.G, 2)
+	s.game.players[0].mana_pool.add(Mtg.ManaColor.R, 2)
+	var bears := CardInstance.new(CardRegistry.get_card("Grizzly Bears"), s.game._next_instance_id, 0)
+	s.game._next_instance_id += 1
+	s.game._instances[bears.id] = bears
+	bears.zone = Mtg.Zone.HAND
+	s.game.players[0].hand.append(bears)
+	s._refresh()
+	s._on_card_clicked(bears)
+	assert_eq(s.mode, DuelScreen.Mode.PAYING, "control: it asks")
+	await wait_process_frames(2)
+	var lit := s._pool_frames.filter(func(f: Panel) -> bool: return f.is_visible_in_tree())
+	assert_eq(lit.map(func(f: Panel) -> Array: return f.get_meta(&"pool")),
+		[[0, Mtg.ManaColor.G], [0, Mtg.ManaColor.R]], "the two cells of the flat pool, once each")
+	_on_canvas(lit[1], "the red cell")
+	for pressed: bool in [true, false]:
+		var mb := InputEventMouseButton.new()
+		mb.button_index = MOUSE_BUTTON_LEFT
+		mb.pressed = pressed
+		mb.position = Fixture.drawn(lit[1]).get_center()
+		mb.global_position = mb.position
+		s.get_viewport().push_input(mb, true)
+	await wait_process_frames(2)
+	assert_eq(bears.zone, Mtg.Zone.STACK, "the red paid")
+	assert_eq(s.game.players[0].mana_pool.amount_of(Mtg.ManaColor.G), 1)
+	assert_eq(s.game.players[0].mana_pool.amount_of(Mtg.ManaColor.R), 1)

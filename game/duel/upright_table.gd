@@ -444,6 +444,7 @@ func _flat_pool(pid: int) -> Control:
 			count.get_parent().remove_child(count)
 			cell.add_child(count)
 			count.position = Vector2(44, 1)
+		cell.add_child(screen._pool_frame(pid, color, Rect2(Vector2.ZERO, POOL_CELL)))
 		box.add_child(cell)
 	box.size = Vector2(3 * POOL_CELL.x, 2 * POOL_CELL.y + 1.0)
 	box.custom_minimum_size = box.size

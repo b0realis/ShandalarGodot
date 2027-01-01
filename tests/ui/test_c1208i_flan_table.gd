@@ -553,3 +553,49 @@ func test_an_x_spell_is_paid_by_hand() -> void:
 	if g.stack.size() == 1:
 		assert_eq(g.stack[0].x_value, 2)
 	assert_eq(_pool().total_of(R), 1, "the third red still floats")
+
+
+# ------------------------------------- issue #64: the pool asks by itself --
+
+## The switch off, no Shift: a pool that leaves a choice waits for the seat's
+## color here too, its own part asked back from the referee first.
+func _pool_asks(at: int) -> void:
+	var board := await _issue_board(at)
+	_pool().add(B, 3)
+	_pool().add(R, 1)
+	_publish()
+	await _settle()
+	var specter: CardInstance = board["specters"][0]
+	await _click(specter)
+	assert_eq(screen.mode, DuelScreen.Mode.PAYING, "seat %d is asked" % at)
+	assert_eq(_sent("submit")[0].get("hand"), true)
+	assert_eq(_sent("spend"), [{"op": "spend", "color": B, "count": 2}], "the {B}{B} given at once")
+	assert_eq(_prompt(), "CASTING: Hypnotic Specter, Tap {1} (click a color in your mana pool)")
+	assert_eq([_shown(B), _shown(R)], ["1", "1"])
+	await _click_pool(R)
+	assert_eq(specter.zone, Mtg.Zone.STACK)
+	assert_eq([_pool().amount_of(B), _pool().amount_of(R), _pool().has_aside()], [1, 0, false])
+	assert_eq(unsent, [])
+
+
+func test_the_pool_asks_the_host_where_it_leaves_a_choice() -> void:
+	await _pool_asks(0)
+
+
+func test_the_pool_asks_a_guest_where_it_leaves_a_choice() -> void:
+	await _pool_asks(1)
+
+
+func test_a_double_click_still_pays_by_itself_with_a_choice_left() -> void:
+	var board := await _issue_board(1)
+	_pool().add(B, 3)
+	_pool().add(R, 1)
+	_publish()
+	await _settle()
+	var specter: CardInstance = board["specters"][0]
+	screen._auto_cast(_local(specter))
+	await _settle()
+	assert_eq(specter.zone, Mtg.Zone.STACK)
+	assert_eq(_pool().total(), 1)
+	assert_false(_pool().has_aside())
+	assert_eq(_sent("spend"), [])
