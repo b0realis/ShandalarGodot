@@ -274,6 +274,7 @@ override any knob on any preset for a measurement
 | `reads_their_formations` | off | off | off | off | THEIR DEFENSIVE FORMATION (2026-12-18): the same reading for our attack forecasts. A wash (−1.5 and 0.0 over 200 games), kept off with its tests. |
 | `picks_outlet_fodder` | off | off | off | off | ONE PICKER FOR EVERY SACRIFICE OUTLET (2026-12-18, `OutletPicks`): a doomed body first, never the outlet's own reason, never the activation's target, never a needed blocker or the body a combat needs. A wash (−2.0 to +2.0), kept off with its tests. |
 | `counts_the_gaze` | on | on | on | on | THE GAZE IN EVERY FIGHT (2026-12-19, duel-121, `engine/ai/gaze_reads.gd`): a creature that kills whatever it meets in combat (Thicket Basilisk, Cockatrice, Abomination, Infernal Medusa, Rock Basilisk, Dread Specter; Venom, Infinite Authority, Venomous Breath on a creature), whatever it deals damage to (Lowland Basilisk, Venomous Fangs) or everything in a fight it survives (Kjeldoran Frostbeast) is read in the block ladder (the two-blocker step prices a gang the gaze touches at what it certainly loses and takes it only as a trade), in `CombatSearch` for every block size, in `_dies_to` and the band reading; the crack-back forecast of their swing leaves our gazer's kills out (measured: counting them lost 27 games to 7). Apprentice −4 to +12 and Magician −4 to +13 points (better); Sorcerer −2 to +4, Wizard −4 to +5, 1997 rules −2 to +4 (washes, on as the fix of a visible malfunction). At the two bottom rungs it also brings the single-blocker gaze reading `reads_gaze` keeps for the Sorcerer and the Wizard. |
+| `bands_to_shield` | off | on | on | on | A BAND FOR THE BODY A BLOCK COULD KILL (2027-01-01, issue #68, `engine/ai/band_attacks.gd`): one creature with banding is enough — the dearest declared attacker the defender's blocks could kill walks with the cheapest body it may band with, which takes the damage. Never into a new blocker's reach, against a gaze, or where the attack wins apart. Measured: §4, "A band for the body a block could kill" |
 | `counts_hits` | on | on | on | on | WHAT A HIT TAKES BESIDES LIFE (2027-01-01, issue #58, `engine/ai/hit_reads.gd`): a creature that does something when its damage reaches a player, or when it is not blocked — a card discarded (Hypnotic Specter) or drawn (Thieving Magpie, Ophidian, Curiosity), a land sacrificed (Destructive Urge), a poison counter, a permanent destroyed, taken, bounced or held tapped — is priced by that as well as by its power, on both sides of the table. Read in `CombatSearch` and the combat study (`a_hit`, `d_hit`), which now look at the swing coming back whenever such a creature could make it, at any life: a 2/2 stays home to meet a 1/1 that takes a land a turn. Also in the cohort, in the block ladder (one power is worth a safe block when the hit takes something) and in what removing the creature, or the Aura that arms it, is worth. The Apprentice and the Magician search no crack-back, so they read it in blocks, cohort and removal only. Big Green against Black-Red Raiders (two Hypnotic Specters), Wizards, seed 5758, 60 games an arm: 60.0% → 61.7%, a wash at that size; control pair identical game for game. On as the fix of a visible malfunction. |
 | `counts_land_auras` | on | on | on | on | THE AURAS A LAND WEARS (2027-01-01, issue #57, `Evaluator.land_dressing`): a land given up, destroyed or swept counts what hangs on it. Its controller's own Aura (Wild Growth, Fertile Ground) adds its worth, an opponent's (Psychic Venom, Evil Presence) takes its worth off; between equals a tapped land goes before an untapped one. Mind Stealer against Big Green, Wizards, seed 5758, 60 games an arm: 40.0% both ways; control pair identical. On as the fix of a visible malfunction. |
 | `counts_cards` | off | off | on | on | sizes X draws and discards to the hands and libraries in front of it; aims a draw at an empty library |
@@ -3466,6 +3467,16 @@ added up (seeds 31 and 77): Crusader 230 of 400 (57.5%), Kiska-Ra 167 of 320
 Together 755 of 1,440, 52.4%. The same games took the same time. **Mirror decks
 are not a fair coin on a fixed seed**: Wizard against the very same Wizard won
 60 of 100 from seat A on seed 31, so one seating alone proves nothing.
+
+### A BAND FOR THE BODY A BLOCK COULD KILL (2027-01-01, `bands_to_shield`)
+
+GitHub issue #68. Wizard against Wizard, seed 68, 400 games an arm, base set,
+a scratch deck of twelve creatures with banding (Timber Wolves, Benalish Hero,
+Mesa Pegasus) beside War Mammoth, Craw Wurm, Serra Angel and Force of Nature:
+against Big Green 41.8% → 44.0% (143 games changed, 12 flipped to a win and 3
+away), against the 1997 Beast Master 66.2% → 67.2% (124 changed, 8 and 4). Both
+deltas are inside their interval; of the 27 games that flipped, 20 were won.
+Control Big Green against Mountain Artillery, byte-identical in all 400 games.
 
 ## 5. Where the ladder still ends short
 

@@ -250,6 +250,23 @@ var reads_formations := false
 ## 0.0, none flipped).
 var reads_their_formations := false
 
+## A BAND FOR THE BODY A BLOCK COULD KILL (issue #68, 2027-01-01; CR
+## 702.22c, 702.22j; engine/ai/band_attacks.gd): one creature with banding
+## is enough. The dearest declared attacker the defender's blocks could kill
+## takes the cheapest body it may band with, and the damage goes on that one:
+## Timber Wolves beside a Colossus of Sardia, where the computer wanted two
+## creatures with banding before it drew any band and lost the Colossus to
+## three blockers. Our own band's losses are read the way we will divide
+## them too ([method AiPlayer._combat_damage_to]), so no Giant Growth goes on
+## a Colossus the Wolves already cover. Off keeps the old pilot exactly.
+##
+## ON FROM THE MAGICIAN UP, where bands were drawn before. Measured (Deck
+## Lab, seed 68, Wizard, 400 games an arm, twelve creatures with banding
+## beside large ones): Big Green +2.3 points, Beast Master +1.0; of the 800
+## games 267 changed, 20 flipped to a win and 7 away; the control replayed
+## game for game.
+var bands_to_shield := false
+
 ## Probability in [0, 1] that an intended action degrades — a cast skipped,
 ## an attacker left home, a block dropped. Rolled on MtgGame.rng, so a
 ## seeded duel replays the same mistakes.
@@ -2781,6 +2798,7 @@ static func magician() -> AiProfile:
 	profile.reads_negators = true
 	profile.wakes_urza_engines = true
 	profile.reads_formations = true   # measured: see [member reads_formations]
+	profile.bands_to_shield = true
 	profile.counts_the_gaze = true    # measured: see [member counts_the_gaze]
 	profile.counts_land_auras = true
 	profile.counts_hits = true
@@ -2851,6 +2869,7 @@ static func sorcerer() -> AiProfile:
 	profile.wakes_urza_engines = true
 	profile.feeds_extruders = true    # measured: see [member feeds_extruders]
 	profile.reads_formations = true   # measured: see [member reads_formations]
+	profile.bands_to_shield = true
 	profile.counts_the_gaze = true    # measured: see [member counts_the_gaze]
 	profile.counts_land_auras = true
 	profile.counts_hits = true
@@ -2920,6 +2939,7 @@ static func wizard() -> AiProfile:
 	profile.wakes_urza_engines = true
 	profile.feeds_extruders = true    # measured: see [member feeds_extruders]
 	profile.reads_formations = true   # measured: see [member reads_formations]
+	profile.bands_to_shield = true
 	profile.counts_the_gaze = true    # measured: see [member counts_the_gaze]
 	profile.counts_land_auras = true
 	profile.counts_hits = true

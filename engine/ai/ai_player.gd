@@ -3103,6 +3103,7 @@ const FORMATION_READS := preload("res://engine/ai/formation_reads.gd")   # campa
 const GAZE_READS := preload("res://engine/ai/gaze_reads.gd")   # campaign 2026-12-19, hgaze (counts_the_gaze)
 const TAPPED_BLOCKS := preload("res://engine/ai/tapped_blocks.gd")   # 1997: a tapped blocker deals nothing
 const FIGHT_SIZES := preload("res://engine/ai/fight_sizes.gd")   # issues #40, #43: the size a creature fights at
+const BAND_ATTACKS := preload("res://engine/ai/band_attacks.gd")   # issue #68 (bands_to_shield)
 const LIFE_FLOORS := preload("res://engine/ai/life_floors.gd")   # issue #44: an Ali from Cairo of theirs
 const HIT_READS := preload("res://engine/ai/hit_reads.gd")   # issue #58: what a hit takes besides life (counts_hits)
 
@@ -9039,6 +9040,9 @@ func _buy_prevention(game: MtgGame, victim: TargetRef, points: int) -> String:
 ## Combat damage the declared blocks would deal to [param inst] — the
 ## sum [method _dies_in_combat] compares against its toughness.
 func _combat_damage_to(game: MtgGame, inst: CardInstance) -> int:
+	var shared: int = BAND_ATTACKS.share_of(game, self, inst)   # our own band: as we will divide it (issue #68)
+	if shared >= 0:
+		return shared
 	var incoming := 0
 	if game.combat.attackers.has(inst.id):
 		for blocker_id in game.combat.blockers_of(inst.id):
@@ -12550,7 +12554,11 @@ func _declare_attacks(game: MtgGame) -> String:
 	# non-bander riding along (banding's whole point: the group is blocked
 	# as one and WE spread the blocker's damage).
 	var band_list: Array = []
-	if profile.holds_instants:
+	# One creature with banding is enough to walk beside the body a block
+	# could kill (issue #68, band_attacks.gd); else the rule below.
+	if profile.bands_to_shield:
+		band_list = BAND_ATTACKS.bands(game, self, attackers, defender)
+	if profile.holds_instants and band_list.is_empty():
 		# A BAND IS BLOCKED AS ONE (CR 702.22h), so a body nothing over
 		# there can block LOSES by joining a band that can be blocked
 		# (2026-10-03): a Serra Angel banded with two Benalish Heroes was
@@ -17580,7 +17588,10 @@ func assign_combat_damage(game: MtgGame, source: CardInstance,
 	var room := 0
 	for body in bodies:
 		room += maxi(game.lethal_remaining(body, already) - 1, 0)
-	if room >= amount:
+	# One blocker's damage at a time is asked about: where the whole gang's
+	# will not fit below lethal, the first of it goes on the lost body too
+	# (issue #68: eight points on a Colossus, and its Wolves dead as well).
+	if room >= maxi(amount, BAND_ATTACKS.still_coming(game, self, source, bodies, already)):
 		var out: Dictionary = {}
 		var left := amount
 		for body in bodies:

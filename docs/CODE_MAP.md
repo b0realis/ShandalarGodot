@@ -569,6 +569,11 @@ In 0.80.6. ROADMAP, "Twelve reports, read as twelve kinds of mistake". No LAN pr
   table is asked under the search journal, no card is listed. Read by
   `AiPlayer._attack_choice`, `_dies_to`, `_band_kills` and
   `CombatSearch` (`grow_ours`, `grow_theirs`, `a_home`).
+- **A band for the body a block could kill** (#68): `engine/ai/band_attacks.gd`
+  — `bands`, asked by `AiPlayer._declare_attacks` before its two-banders rule;
+  `share_of` under `_combat_damage_to` and `still_coming` under
+  `assign_combat_damage` read and divide our own band's damage as one, all
+  under `AiProfile.bands_to_shield`. `tests/ai/test_issue_68_bands.gd`.
 - **What a hit takes besides life** (#58): `engine/ai/hit_reads.gd` —
   `worth`, `armed_by` and `effect_of`, asked by `_build_combat_model_with`
   (`CombatSearch.a_hit`, `d_hit`), the cohort, the block ladder and
@@ -9072,6 +9077,7 @@ and Elo. `docs/manalink-planning.md` records scope, references and validation.
 | `engine/ai/observation.gd` (`AiObservation`) | Value-only permitted-information views and action-cache keys; no hidden hands, library order or RNG state. |
 | `engine/ai/action_planner.gd` (`AiActionPlanner`) | Bounded useful-action sequencing with shared resource feasibility and uncertainty boundaries. |
 | `engine/ai/combat_study.gd` (`AiCombatStudy`) | Coordinated forward gangs, whole block assignments, own-hand pump alternatives and bounded survivor counterattack. Uses the existing `CombatSearch` resolver. |
+| `engine/ai/band_attacks.gd` | The computer's attacking band (issue #68): the dearest attacker a block could kill walks with the cheapest body it may band with, and the damage goes on that one. |
 | `engine/ai/fight_sizes.gd` | The size a creature fights at: what attacking, and what one block's own triggers, make of it; asked of the table under the search journal. |
 | `engine/ai/hit_reads.gd` | What a hit takes besides life (issue #58): the "deals damage to a player" and "attacks and isn't blocked" lines of a creature and of the Auras on it, priced for the computer's combat and removal. |
 | `engine/ai/life_floors.gd` | The life damage cannot take (Ali from Cairo, Worship): the damage that wins, and what the floor's holder is worth. |

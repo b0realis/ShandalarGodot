@@ -25056,6 +25056,21 @@ Five GitHub issues by one reporter, fixed one after the other on `main`.
   has the traders' color and type chips and their sort now (`CardListPane`),
   and where the cards are the hero's own `In a deck` and a chip for each deck.
 
+## Player report #68 (2027-01-01)
+
+- **The computer attacks in a band.** It sent Savannah Lions, Timber Wolves and
+  a Colossus of Sardia apart, and three blockers traded with the Colossus. It
+  drew a band only with two creatures that have banding; now one is enough.
+  The dearest attacker a block could kill walks with the cheapest body it may
+  band with, and the damage goes on that one. Not where the band would let a
+  new blocker at it (a Serra Angel keeps off the ground), not against a gaze,
+  not where the attack wins apart, and only where the body saved is worth more
+  than the one given up. The damage of several blockers is divided as one sum,
+  and its own forecasts read its band the same way, so no Giant Growth goes on
+  a Colossus the Wolves already cover. `AiProfile.bands_to_shield`, Magician
+  and up; `engine/ai/band_attacks.gd`. Who attacks is still decided before the
+  band is.
+
 ## Player report #67 (2027-01-01)
 
 - **Which one, and how hard?** Fire Dragon's question for its target listed
