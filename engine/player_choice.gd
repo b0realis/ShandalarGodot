@@ -101,6 +101,19 @@ var hand_candidates: Array[int] = []
 ## so nothing here needs to know what an option MEANS.
 var options: Array[String] = []
 
+## OPTION only, and only to SHOW: the card each of [member options] stands
+## for when they are a target's candidates ("target creature or player"), null
+## for a player; empty for any other options. The labels are bare names, so two
+## Grizzly Bears read the same (GitHub issue #67): a front end names each by its
+## card ([method DuelScreen.choice_options]).
+var option_cards: Array[CardInstance] = []
+
+## To SHOW after the prompt: what the chosen target is in for, when the card
+## only says how to count it ("Fire Dragon deals 3 damage.", issue #67; [member
+## TriggeredAbility.damage_now]). Never part of [member prompt], which is
+## matched by its words.
+var note := ""
+
 ## CARD only: may the seat decline? A library search may "fail to find"
 ## (CR 701.19b); a cost's sacrifice pick may not.
 var optional := false

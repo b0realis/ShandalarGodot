@@ -12,7 +12,9 @@ static func configure(c: CardData) -> bool:
 		"Dread Reaper": enter(c, GainLifeEffect.new(-5))
 		"Man-o'-War": enter(c, ReturnToHandEffect.new())
 		"Fire Imp": enter(c, DamageEffect.new(2).target_creature())
-		"Fire Dragon": enter(c, MountainDamage.new())
+		"Fire Dragon":
+			enter(c, MountainDamage.new())
+			c.triggered_abilities.back().dealing(MountainDamage.mountains)
 		"Gravedigger": enter(c, ReturnFromGraveyardEffect.new(), true)
 		"Serpent Assassin": enter(c, DestroyEffect.new(TargetSpec.creature("target nonblack creature", S._nonblack)), true)
 		"Ingenious Thief": enter(c, F.Action.new(_look, "look at target player's hand", TargetSpec.player()))
@@ -135,9 +137,11 @@ class MountainDamage extends DamageEffect:
 	func _init() -> void:
 		super(0)
 		target_creature()
-	func resolve(g: MtgGame, s: CardInstance, pid: int, t: TargetRef, _x := 0) -> void:
+	static func mountains(g: MtgGame, _s: CardInstance, pid: int) -> int:
 		var count := 0
 		for i in g.players[pid].battlefield:
 			if i.has_subtype("mountain"): count += 1
-		g.deal_damage(s, t, count)
+		return count
+	func resolve(g: MtgGame, s: CardInstance, pid: int, t: TargetRef, _x := 0) -> void:
+		g.deal_damage(s, t, mountains(g, s, pid))
 	func describe() -> String: return "deal damage equal to the number of Mountains you control"

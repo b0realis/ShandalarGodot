@@ -600,6 +600,15 @@ In 0.80.6. ROADMAP, "Twelve reports, read as twelve kinds of mistake". No LAN pr
   `_add_load_doors`; every door ends in `build_template`, which fills the
   surface from the hero's cards and returns what is short, worded by
   `short_lines`). `tests/ui/test_issue_63_deck_templates.gd`.
+- **What a question's line says of a permanent** (#67):
+  `DuelScreen.permanent_note`, `_permanent_line`, `_target_lines`;
+  `PlayerChoice.option_cards` (`MtgGame.cards_of`) and `note`
+  (`TriggeredAbility.dealing` / `damage_now`, `MtgGame._damage_note`);
+  `SgDuelProjection.choice_lines` at a LAN table. **The question folded away**:
+  `DuelScreen._fold_question`, `question_folded`, `_add_fold_gadget`,
+  `ANSWER_WORD`; `TargetArrows` skips a held target.
+  `tests/ui/test_issue_67_which_target.gd`, `test_c1208i_flan_table.gd`,
+  `test_pad_duel_2026_12_30.gd`.
 - **The pool asks by itself** (#64): `ManaPool.choice_left` (what pays with
   nothing to ask, and the generic two colors could pay), `DuelScreen._pool_choice`
   and `_ask_the_pool` (issue #24's hand payment, begun with the pool's own part

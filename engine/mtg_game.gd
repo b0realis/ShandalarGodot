@@ -11493,7 +11493,8 @@ func _ask_new_target(copy: CardInstance, pid: int, spec: TargetSpec,
 	var labels: Array[String] = []
 	for ref in ordered:
 		labels.append(target_label(ref))
-	var index := agents[pid].choose_option(self, pid, labels, prompt, 0, false, true)
+	var index := agents[pid].choose_option(self, pid, labels, prompt, 0, false, true,
+		cards_of(ordered))
 	if index < 0 or index >= ordered.size():
 		return lead
 	return ordered[index]
@@ -14261,6 +14262,7 @@ func _fill_adverse_targets(plan: TargetPlan, pid: int, source: CardInstance,
 		var option_q := _cost_question(chooser, source, PlayerChoice.Kind.OPTION,
 			prompt)
 		option_q.options = labels
+		option_q.option_cards = cards_of(refs)
 		option_q.adverse = true
 		option_q.hint = 0
 		if _hold_cost_choice(option_q, action):
@@ -14371,6 +14373,16 @@ func _ask_adverse_option(pid: int, source: CardInstance,
 		0, true)
 	_cost_source = outer
 	return clampi(picked, 0, labels.size() - 1)
+
+
+## The card each of [param refs] names, null for a player, damage or an ability
+## ([member PlayerChoice.option_cards]).
+func cards_of(refs: Array) -> Array[CardInstance]:
+	var out: Array[CardInstance] = []
+	for ref: TargetRef in refs:
+		out.append(null if ref.is_player or ref.is_damage or ref.is_ability \
+			else find_instance(ref.instance_id))
+	return out
 
 
 ## The name a target wears in a list: the card's, or the player's.
@@ -17808,6 +17820,7 @@ func _trigger_question(item: StackItem, refs: Array[TargetRef], slot := 0) -> Pl
 		card_q.candidates = cards
 		card_q.ordered = true
 		card_q.hint = cards[0]
+		card_q.note = _damage_note(item)
 		return card_q
 	var labels: Array[String] = []
 	for ref in refs:
@@ -17815,9 +17828,21 @@ func _trigger_question(item: StackItem, refs: Array[TargetRef], slot := 0) -> Pl
 	var option_q := _turn_question(chooser, name,
 		PlayerChoice.Kind.OPTION, prompt)
 	option_q.options = labels
+	option_q.option_cards = cards_of(refs)
 	option_q.ordered = true
 	option_q.hint = 0
+	option_q.note = _damage_note(item)
 	return option_q
+
+
+## "Fire Dragon deals 3 damage." for a trigger that counts its damage ([member
+## TriggeredAbility.damage_now]), as the count stands while its target is
+## chosen; it is counted again as the trigger resolves (CR 608.2h).
+func _damage_note(item: StackItem) -> String:
+	if not item.trigger.damage_now.is_valid():
+		return ""
+	return "%s deals %d damage." % [item.card.data.card_name,
+		maxi(0, int(item.trigger.damage_now.call(self, item.card, item.controller)))]
 
 
 ## Will [param question] be HELD for its seat rather than answered on the

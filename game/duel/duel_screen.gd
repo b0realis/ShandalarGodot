@@ -657,6 +657,9 @@ func _on_done() -> void:
 		return   # the table is not in play yet (see _run_coin_toss)
 	if _question_holds_duel():
 		return   # the duel stands still while it asks (smoothness 2026-12-07, duel 3)
+	if question_folded():
+		_fold_question(false)   # the bar's button is `Answer` (issue #67)
+		return
 	if mode == Mode.TARGETING:
 		_finish_target_slot()   # "that's all the targets I want"
 	elif mode == Mode.ATTACKERS or mode == Mode.BLOCKERS:
@@ -2391,6 +2394,8 @@ func _on_card_clicked(inst: CardInstance) -> void:
 	_click_shows(inst)   # the bug campaign of 2026-12-16, hduel-4
 	if game.game_over or _toss_active or _question_holds_duel():   # smoothness 2026-12-07, duel 3
 		return
+	if question_folded():
+		return   # shown, and that is all (issue #67)
 	# A 1997 potential draw is no card of the game: its click draws one.
 	if PotentialDrawCards.is_potential_draw(inst):
 		_on_potential_draw_clicked(inst)
@@ -2553,6 +2558,8 @@ func _ability_highlight(item: StackItem) -> int:
 
 
 func _on_life_clicked(pid: int) -> void:
+	if question_folded():
+		return
 	if mode == Mode.TARGETING:
 		_try_take_target(TargetRef.player(pid))
 	elif mode == Mode.DAMAGE and pid == _damage_player_seat():
@@ -2763,6 +2770,8 @@ func _on_life_input(event: InputEvent, pid: int) -> void:
 ## the same condition and route through the same handler; `Help...` opens
 ## the life register's mini help (2026-10-13, [DuelMiniHelp]).
 func _open_life_menu(pid: int, at: Vector2) -> void:
+	if question_folded():
+		return
 	if _life_menu == null:
 		return
 	_life_menu_pid = pid
@@ -6781,7 +6790,7 @@ func _done_applies() -> bool:
 	if game == null or game.game_over:
 		return false
 	if _modal_open():
-		return false
+		return question_folded()
 	match mode:
 		Mode.TARGETING:
 			if _pending_slot >= _pending_slots.size():
@@ -7551,9 +7560,63 @@ static func choice_options(choice: PlayerChoice, decline := "Cancel.") -> Array:
 			return hand
 		PlayerChoice.Kind.OPTION:
 			# The caller already wrote the labels and reads the INDEX back,
-			# so nothing here needs to know what an option means.
-			return Array(choice.options)
+			# so nothing here needs to know what an option means — but for
+			# a target's candidates, whose bare names are told apart here.
+			return _target_lines(choice)
 	return []
+
+
+## An OPTION question's lines. Where they stand for cards ([member
+## PlayerChoice.option_cards]: "target creature or player") each bare name is
+## given the card's words, [method choice_card_lines]' own; any other label is
+## the caller's, as it is.
+static func _target_lines(choice: PlayerChoice) -> Array:
+	var lines: Array = Array(choice.options)
+	if choice.option_cards.size() != lines.size():
+		return lines
+	var namesakes := {}
+	var seats := {}
+	for card: CardInstance in choice.option_cards:
+		if card != null and card.zone == Mtg.Zone.BATTLEFIELD:
+			var shown := _candidate_name(card, choice.pid)
+			namesakes[shown] = int(namesakes.get(shown, 0)) + 1
+			seats[card.controller_id] = true
+	for i in lines.size():
+		var card := choice.option_cards[i]
+		if card != null and card.zone == Mtg.Zone.BATTLEFIELD \
+				and String(lines[i]) == (MtgGame.FACE_DOWN_NAME if card.face_down else card.data.card_name):
+			lines[i] = _permanent_line(card, choice.pid, namesakes, seats.size() > 1)
+	return lines
+
+
+## A PERMANENT'S LINE in a question ([member PlayerChoice.pid]'s eyes): its
+## name, its ID tag among namesakes, and what tells it from the rest ([method
+## permanent_note]).
+static func _permanent_line(card: CardInstance, pid: int, namesakes: Dictionary, both_sides: bool) -> String:
+	var shown := _candidate_name(card, pid)
+	var among := int(namesakes.get(shown, 0)) > 1
+	return shown + (" #%d" % card.id if card.face_down or among else "") \
+		+ permanent_note(card, ("yours" if card.controller_id == pid else "theirs") if both_sides else "",
+			among and card.tapped)
+
+
+## " (2/2, 1 damage, yours, tapped)" — WHAT IS SEEN OF A PERMANENT ON THE
+## TABLE, which the question's window lies over (GitHub issue #67: two
+## creatures of one name, and how much would kill which): a creature's power
+## and toughness as they stand and the damage on it, [param whose] where both
+## sides are listed, and that it is tapped. "" for nothing to say. Of a
+## face-down creature no numbers: nothing here may hint at the card.
+static func permanent_note(card: CardInstance, whose := "", tapped := false) -> String:
+	var parts: PackedStringArray = []
+	if card.zone == Mtg.Zone.BATTLEFIELD and card.is_creature() and not card.face_down:
+		parts.append("%d/%d" % [card.cur_power, card.cur_toughness])
+		if card.damage > 0:
+			parts.append("%d damage" % card.damage)
+	if whose != "":
+		parts.append(whose)
+	if tapped:
+		parts.append("tapped")
+	return " (%s)" % ", ".join(parts) if not parts.is_empty() else ""
 
 
 ## THE ONE-CLICK END OF AN "IN ANY ORDER" SEQUENCE (Pack 8 — Teferi's
@@ -7608,7 +7671,9 @@ static func offers_keep_order(choice: PlayerChoice) -> bool:
 ##
 ## AND A TAPPED NAMESAKE SAYS SO ([constant TAPPED_NOTE], GitHub issue #53):
 ## the Islands a Leviathan eats are best the ones already used, and the tag
-## alone told them apart without saying which those were.
+## alone told them apart without saying which those were. A creature says its
+## power and toughness too, and whose it is where both sides are listed
+## ([method permanent_note], issue #67).
 const TAPPED_NOTE := " (tapped)"
 
 static func choice_card_lines(choice: PlayerChoice) -> Array:
@@ -7624,17 +7689,16 @@ static func choice_card_lines(choice: PlayerChoice) -> Array:
 	# of one name: each line says tapped or untapped, its counters and
 	# what is attached to it ([method LegendRule.state_note]).
 	var legend_question := LegendRule.is_question(choice)
+	var seats := {}
+	for card: CardInstance in choice.candidates:
+		if card.zone == Mtg.Zone.BATTLEFIELD:
+			seats[card.controller_id] = true
 	for inst in choice.candidates:
 		var card: CardInstance = inst
 		var card_name := _candidate_name(card, choice.pid)
 		if card.zone == Mtg.Zone.BATTLEFIELD:
-			var label := card_name
-			if card.face_down or int(namesakes[card_name]) > 1:
-				label += " #%d" % card.id
-			if legend_question:
-				label += LegendRule.state_note(card)
-			elif card.tapped and int(namesakes[card_name]) > 1:
-				label += TAPPED_NOTE   # which Islands to sacrifice (issue #53)
+			var label := card_name + " #%d" % card.id + LegendRule.state_note(card) if legend_question \
+				else _permanent_line(card, choice.pid, namesakes, seats.size() > 1)
 			lines.append({"label": label, "answer": card.id})
 			continue
 		if choice.is_hand_candidate(card):
@@ -7721,7 +7785,7 @@ static func choice_question(choice: PlayerChoice) -> String:
 	# (prompts.txt:372-374) as `Fellwar Stone: What kind of mana?`. The
 	# engine writes it (PlayerChoice.mana_color_prompt), so it arrives here
 	# as the choice's own prompt.
-	return choice.prompt
+	return choice.prompt + (" " + choice.note if choice.note != "" else "")
 
 
 ## Is the overlay showing a question that is not answered by ONE click?
@@ -7796,6 +7860,7 @@ func _open_choice_overlay() -> void:
 
 
 func _build_choice_overlay(choice: PlayerChoice) -> void:
+	_choice_folded = false
 	# repository check 2026-10-13 fx-code (c1-1): a question for this seat
 	# closes the mini help ([method _settle_question]).
 	var help_gave_way := mini_help_open()
@@ -7915,6 +7980,7 @@ func _build_choice_overlay(choice: PlayerChoice) -> void:
 		lines.add_child(back)
 		walk.append(back)
 	dialog.add_child(lines)
+	_add_fold_gadget(dialog)
 	if searchable:
 		OriginalDialog.relink_lines(dialog, walk)   # sduel-1: later, only what moved
 	else:
@@ -8328,7 +8394,7 @@ func _walk_selection(event: InputEvent) -> bool:
 		return false
 	# NOT UNDER A WINDOW ABOVE IT (review 2026-11-21): the arrows are that
 	# window's, and Down then Enter answered the question lying under it.
-	if _window_above_selection():
+	if _window_above_selection() or question_folded():
 		return false
 	var window := _selection_window()
 	if window == null or not OriginalDialog.start_walk(window, down):
@@ -8408,6 +8474,8 @@ static func choice_line_card(choice: PlayerChoice, index: int) -> CardInstance:
 			if index < choice.candidates.size():
 				return choice.candidates[index]
 		PlayerChoice.Kind.OPTION:
+			if index < choice.option_cards.size() and choice.option_cards[index] != null:
+				return choice.option_cards[index]
 			if index < choice.options.size() and CardRegistry.has_card(choice.options[index]):
 				return CardInstance.new(CardRegistry.get_card(choice.options[index]), -1, choice.pid)
 	return null
@@ -8435,6 +8503,74 @@ func _settle_question(scrim: Control) -> void:
 	scrim.add_child(cover)
 	get_tree().create_timer(QUESTION_SETTLE_MS / 1000.0).timeout.connect(cover.queue_free)
 # --- end repo check 2026-10-13 fx-code ---
+
+
+# --- GitHub issue #67: the question put aside to look at the table ---
+## THE QUESTION FOLDED AWAY. Its window lies over the cards it asks about, and
+## the table under it was dimmed and dead: no hand to read, no pile to open, no
+## card to look at (issues #65 and #67: *"a bit like we can temporarly hide the
+## battle window"*). The arrow in the window's corner — the Combat window's and
+## the Spell Chain's own ▼ — puts window and dim away. THE TABLE IS THEN THERE
+## TO BE READ, NOT PLAYED: the question is still owed ([member _choice_overlay]
+## stands, so [method _modal_open] holds every door it held), a click on a card
+## only shows it, no menu opens, and the Situation Bar says what is asked
+## beside one button, [constant ANSWER_WORD], that brings the window back as it
+## was. Space, Return and Esc are that button. A new question comes unfolded.
+var _choice_folded := false
+## What the bar said before, in a mode that wrote it (attackers being chosen).
+var _bar_before_fold := ""
+const ANSWER_WORD := "Answer"
+
+
+## Is a question of this seat's put aside to look at the table?
+func question_folded() -> bool:
+	return _choice_folded and _choice_overlay != null
+
+
+func _add_fold_gadget(dialog: OriginalDialog) -> void:
+	var gadget := OriginalDialog.bar_button(CombatWindow.MINIMIZE_GLYPH, Vector2(28.0, 22.0))
+	gadget.name = "FoldQuestion"
+	gadget.tooltip_text = "Minimize: look at the table before you answer"
+	gadget.focus_mode = Control.FOCUS_NONE
+	gadget.position = Vector2(dialog.size.x - 28.0 - 10.0, 10.0)
+	gadget.pressed.connect(_fold_question.bind(true))
+	dialog.add_child(gadget)
+
+
+func _fold_question(on: bool) -> void:
+	if _choice_overlay == null or _choice_folded == on:
+		return
+	_play_sfx("sfx_button")
+	_choice_folded = on
+	var scrim := _choice_overlay as ColorRect
+	scrim.color.a8 = 0 if on else 160
+	scrim.mouse_filter = Control.MOUSE_FILTER_IGNORE if on else Control.MOUSE_FILTER_STOP
+	for child in scrim.get_children():
+		if child is Control:
+			(child as Control).visible = not on
+	if on:
+		_bar_before_fold = _prompt_label.text if mode != Mode.NORMAL or _pending_card != null else ""
+	else:
+		_unfold_bar(true)
+	_refresh()
+	if not on:
+		PadFocus.opened(_selection_window())
+
+
+## The bar's own words again, once the question is back or answered.
+func _unfold_bar(was_folded := _choice_folded) -> void:
+	_choice_folded = false
+	if was_folded and _bar_before_fold != "":
+		_write_prompt(_bar_before_fold, true)
+	_bar_before_fold = ""
+
+
+func _folded_words() -> String:
+	var choice: PlayerChoice = game.awaiting_choice
+	var who := choice.asker_name()
+	var asked := choice_question(choice)
+	return asked if who == "" or asked.contains(who) else "%s: %s" % [who, asked]
+# --- end issue #67 ---
 
 
 ## Keep Hide reachable without letting mouse input through a modal scrim.
@@ -8508,6 +8644,7 @@ func _decline_label(choice: PlayerChoice) -> String:
 
 
 func _close_choice_overlay() -> void:
+	_unfold_bar()
 	if _choice_overlay != null:
 		_choice_overlay.hide()
 		if not _take_down_later(_choice_overlay):   # sduel-1: a long list over frames
@@ -11068,6 +11205,8 @@ func _refresh() -> void:
 			and Time.get_ticks_msec() >= _flash_until_ms:
 		_write_prompt(_status_message())
 		_clear_warning_ink()
+	if question_folded() and game.awaiting_choice != null:
+		_write_prompt(_folded_words(), true)
 	# Done doubles as the declaration Confirm (the original has no
 	# separate buttons); light it up when it's the thing to click (§3.7).
 	_pass_button.modulate = DONE_LIT if _done_applies() else Color.WHITE
@@ -11081,8 +11220,10 @@ func _refresh() -> void:
 	# ...and at the beginning of your own combat Done says `Begin` and
 	# Skip stands beside it (2026-09-08, [constant SKIP_OFFER]).
 	var offer := _skip_offer_applies()
-	_pass_button.text = "Begin" if offer else "Done"
-	_pass_button.tooltip_text = ("Begin combat" if offer else "Pass priority") \
+	var folded := question_folded()   # issue #67
+	_pass_button.text = ANSWER_WORD if folded else ("Begin" if offer else "Done")
+	_pass_button.tooltip_text = ("Back to the question" if folded \
+		else ("Begin combat" if offer else "Pass priority")) \
 		+ Controls.hint("duel_space") + Controls.pad_hint("duel_done")
 	if _skip_button != null:
 		_skip_button.visible = offer
@@ -11565,6 +11706,8 @@ enum PhaseMenu { RUN_TO, MARK, HELP_PHASE, HELP }
 ##     ([method _on_phase_menu_chosen]). The full Help screen is the main
 ##     menu's and closes to the title, so a duel cannot open it.
 func _open_phase_menu(half: int, bar: int, slot: int, at: Vector2) -> void:
+	if question_folded():
+		return
 	if _phase_menu == null:
 		return
 	_phase_menu_target = [half, bar, slot]
@@ -13287,6 +13430,8 @@ func _dress_menu(handler: Callable, menu_font: Font) -> PopupMenu:
 
 
 func _popup_menu_at(menu: PopupMenu, at: Vector2) -> void:
+	if question_folded():
+		return   # read, not played (issue #67)
 	menu.reset_size()
 	menu.position = Vector2i(at) + Vector2i(6, 0)
 	menu.set_meta(MINI_HELP_AT, at)   # f-minihelp: where its Help... opens
@@ -19102,6 +19247,15 @@ func _on_control(event: InputEvent) -> void:
 	# "whatever else is going on" (its Controls row; campaign 2026-10-12,
 	# b6-2): Q, ArkOS Select and the pad's Start reached nothing under a
 	# held question, so Exit and Concede waited on the answer.
+	if question_folded():
+		# Put aside to look at the table (issue #67): every key that would
+		# answer, or take the action back, brings the question back instead.
+		if Controls.pressed(event, "duel_pause"):
+			_toggle_pause()
+		elif Controls.pressed(event, "duel_space") or Controls.pressed(event, "duel_done") \
+				or Controls.pressed(event, "duel_cancel") or Controls.pressed(event, "duel_second"):
+			_fold_question(false)
+		return
 	if _choice_overlay != null:
 		var choice := Controls.choice_index(event)
 		# A digit under a window above the question is not its answer

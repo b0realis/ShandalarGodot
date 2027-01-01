@@ -599,3 +599,46 @@ func test_a_double_click_still_pays_by_itself_with_a_choice_left() -> void:
 	assert_eq(_pool().total(), 1)
 	assert_false(_pool().has_aside())
 	assert_eq(_sent("spend"), [])
+
+
+# ------------------------------- issue #67: which target, and the table seen --
+
+## Man-o'-War's question at a LAN seat: each line says what is seen of its
+## creature, and the window folds away and comes back with the same question.
+func test_a_questions_lines_and_its_fold_at_a_lan_seat() -> void:
+	CardPacks.set_enabled(PortalPack.ID, true)
+	await _issue_board(1)
+	var small := put_battlefield(0, "Grizzly Bears")
+	var big := put_battlefield(0, "Grizzly Bears")
+	big.counters["+1/+1"] = 2
+	g.recalculate()
+	var dragon := give_hand(1, "Fire Dragon")
+	add_mana(1, R, 9)
+	assert_ok(g.cast_spell(1, dragon, []))
+	assert_ok(g.pass_priority(1))
+	assert_ok(g.pass_priority(0))
+	assert_not_null(g.awaiting_choice, "control: it asks")
+	_publish()
+	await _settle()
+	var lines: Array = Array(screen.game.awaiting_choice.options)
+	assert_true(lines.has("Grizzly Bears — opponent's #%d (2/2)" % _local(small).id), str(lines))
+	assert_true(lines.has("Grizzly Bears — opponent's #%d (4/4)" % _local(big).id), str(lines))
+	assert_eq(DuelScreen.choice_question(screen.game.awaiting_choice), "Select target creature. Fire Dragon deals 0 damage.")
+	var at := lines.find("Grizzly Bears — opponent's #%d (4/4)" % _local(big).id)
+	assert_eq(DuelScreen.choice_line_card(screen.game.awaiting_choice, at), _local(big), "the board's own card beside the list")
+	if screen._choice_overlay == null:
+		screen._build_choice_overlay(screen.game.awaiting_choice)
+	screen._fold_question(true)
+	_publish()
+	await _settle()
+	assert_true(screen.question_folded(), "the same question again leaves it aside")
+	assert_eq(screen._pass_button.text, "Answer")
+	commands.clear()
+	await _click(small)
+	screen._on_done()
+	assert_false(screen.question_folded())
+	assert_eq(commands, [], "nothing was sent")
+	screen._on_choice_option(at)
+	await _settle()
+	assert_eq(g.stack.back().targets[0].instance_id, big.id)
+	CardPacks.set_enabled(PortalPack.ID, false)

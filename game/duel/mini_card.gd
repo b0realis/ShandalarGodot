@@ -1725,6 +1725,8 @@ func _is_on_the_stacks_targets() -> bool:
 	if game == null:
 		return false
 	for item in game.stack:
+		if item.target_held:
+			continue   # still being asked for: a stand-in (issue #67)
 		for ref in item.targets:
 			if not ref.is_player and ref.instance_id == instance.id:
 				return true

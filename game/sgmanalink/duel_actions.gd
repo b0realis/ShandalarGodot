@@ -800,7 +800,15 @@ func _choice_entries() -> Array:
 			# screen's last line, which only closes the ticking.
 			if several_colors(question): entries.append({"label": DuelScreen.COLORS_DONE, "answer": 0})
 		PlayerChoice.Kind.OPTION:
-			for i in question.options.size(): entries.append({"label": question.options[i], "answer": i})
+			for i in question.options.size():
+				# A target's candidate is named as a card question names it:
+				# two of a name were one line twice (issue #67).
+				var card: CardInstance = question.option_cards[i] if i < question.option_cards.size() else null
+				var bare := card != null and card.zone == Mtg.Zone.BATTLEFIELD \
+					and question.options[i] == game.target_label(TargetRef.card(card))
+				entries.append({"label": target_label(TargetRef.card(card), question.pid) if bare
+					else question.options[i], "answer": i})
+				if bare: entries[-1]["card"] = card
 		PlayerChoice.Kind.CARD, PlayerChoice.Kind.DISCARD:
 			var seen := {}
 			var public_ids := {}
@@ -929,7 +937,7 @@ func choice_view(pid: int, handle: Callable = Callable()) -> Dictionary:
 	var cards: Array = []
 	for entry in _choice_entries():
 		var card: CardInstance = game.find_instance(int(entry.answer)) if entry.answer is int \
-			and question.kind in [PlayerChoice.Kind.CARD, PlayerChoice.Kind.DISCARD] else null
+			and question.kind in [PlayerChoice.Kind.CARD, PlayerChoice.Kind.DISCARD] else entry.get("card")
 		# Hand-copy answers are referee-side ids too, but must not acquire
 		# persistent wire handles (including cards preflight rewound into
 		# the library). Only battlefield choices name a public board card.
@@ -948,7 +956,7 @@ func choice_view(pid: int, handle: Callable = Callable()) -> Dictionary:
 	var count := 1
 	if question.kind == PlayerChoice.Kind.DISCARD: count = mini(question.count, labels.size())
 	elif several_colors(question): count = labels.size() - 1
-	return {"prompt": question.prompt, "source": question.asker_name(), "options": labels, "information": shown,
+	return {"prompt": DuelScreen.choice_question(question) if question.note != "" else question.prompt, "source": question.asker_name(), "options": labels, "information": shown,
 		"count": count, "cancel": question.is_cost and not question.adverse, "cards": cards}
 
 

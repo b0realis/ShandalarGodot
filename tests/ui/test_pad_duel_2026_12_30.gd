@@ -307,6 +307,34 @@ func _pool_row() -> Array:
 	return here.get_meta(&"pool", []) if here != null else []
 
 
+## GitHub issue #67: the question put aside with the pad, the table walked, and
+## the question back with B.
+func test_a_question_put_aside_gives_the_table_to_the_pad() -> void:
+	await open(["Kird Ape"])
+	await on_card("Kird Ape")
+	var asked := PlayerChoice.new(PlayerChoice.Kind.CARD, 0, "Select target creature.")
+	asked.candidates.assign(g.players[1].battlefield.filter(func(i: CardInstance) -> bool: return i.is_creature()))
+	g.awaiting_choice = asked
+	fx.screen._build_choice_overlay(asked)
+	await wait_seconds(LONG)
+	assert_true(at().begins_with("1. "), "control: on the first line, %s" % at())
+	var gadget := fx.screen._choice_overlay.find_child("FoldQuestion", true, false) as Button
+	assert_true(layer.point_at(gadget), "the pointer reaches the arrow")
+	layer.flush()
+	await wait_process_frames(1)
+	await a_and_wait()
+	assert_true(fx.screen.question_folded())
+	await on_card("Kird Ape")
+	await a_and_wait()
+	assert_true(fx.screen.question_folded(), "A on a card only shows it")
+	assert_eq(g.awaiting_choice, asked)
+	await press(JOY_BUTTON_B)
+	assert_false(fx.screen.question_folded(), "B is back to the question")
+	await wait_seconds(LONG)
+	assert_true(at().begins_with("1. "), "on a line again: %s" % at())
+	g.awaiting_choice = null
+
+
 func test_damage_among_blockers() -> void:
 	await open(["Kird Ape"], ["Mountain", "Hill Giant"], ["Island", "Grizzly Bears", "Scathe Zombies", "Air Elemental"])
 	await on_card("Kird Ape")

@@ -112,8 +112,8 @@ func handle(id: int) -> String:
 ## told apart as the local screen tells them (DuelScreen
 ## .choice_card_lines). Display only: a pick is still the line's index.
 ##
-## A tapped card among namesakes says so, as it does there
-## (DuelScreen.TAPPED_NOTE).
+## A tapped card among namesakes says so, and a creature its power and
+## toughness, as they do there (DuelScreen.permanent_note, issue #67).
 func choice_lines(choice: Dictionary) -> Array:
 	var lines: Array = []
 	var cards: Array = choice.get("cards", [])
@@ -129,10 +129,13 @@ func choice_lines(choice: Dictionary) -> Array:
 		if key != "":
 			var tail := " [%s]" % key
 			if line.ends_with(tail): line = line.left(line.length() - tail.length())
-			line += " #%d" % local_id(key)
+			# The host's own " (tapped)" goes into the one note behind the tag.
+			var tapped := line.ends_with(DuelScreen.TAPPED_NOTE)
+			line = line.trim_suffix(DuelScreen.TAPPED_NOTE) + " #%d" % local_id(key)
 			var card := find_instance(local_id(key))
-			if card != null and card.tapped and int(namesakes.get(card.data.card_name, 0)) > 1:
-				line += DuelScreen.TAPPED_NOTE
+			if card != null:
+				line += DuelScreen.permanent_note(card, "", tapped or card.tapped \
+					and int(namesakes.get(card.data.card_name, 0)) > 1)
 		lines.append(line)
 	return lines
 
@@ -325,6 +328,8 @@ func ingest(room: Dictionary) -> void:
 			awaiting_choice.prompt = view.choice.prompt
 			awaiting_choice.source = view.choice.source
 			awaiting_choice.options.assign(choice_lines(view.choice))
+			for key in view.choice.get("cards", []):
+				awaiting_choice.option_cards.append(find_instance(local_id(String(key))) if String(key) != "" else null)
 			awaiting_choice.count = int(view.choice.count)
 			awaiting_choice.is_cost = view.choice.cancel
 			for info in view.choice.information:

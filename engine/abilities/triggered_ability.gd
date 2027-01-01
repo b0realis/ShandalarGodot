@@ -128,6 +128,18 @@ func capturing(callback: Callable) -> TriggeredAbility:
 	return self
 
 
+## HOW MUCH DAMAGE its target is in for as things stand, for a trigger that has
+## to be counted ("damage equal to the number of Mountains you control"): the
+## question for its target says it (GitHub issue #67, [member PlayerChoice.note]).
+## func(game: MtgGame, source: CardInstance, controller: int) -> int. Only ever
+## shown; the ability counts for itself as it resolves.
+var damage_now: Callable = Callable()
+
+func dealing(counter: Callable) -> TriggeredAbility:
+	damage_now = counter
+	return self
+
+
 func public_aftermath() -> TriggeredAbility:
 	forecast_safe = true
 	return self

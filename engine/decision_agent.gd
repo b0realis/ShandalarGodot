@@ -559,17 +559,20 @@ func choose_color(game: MtgGame, pid: int, prompt: String, hint: int,
 ## index too, and is clamped into range — a card that computes its own
 ## sensible default cannot make the funnel return something out of bounds.
 ## The labels are the card's business: this funnel never interprets them.
+## [param cards]: what they stand for, to show ([member PlayerChoice.option_cards]).
 func choose_option(game: MtgGame, pid: int, options: Array[String],
-		prompt: String, hint := 0, adverse := false, ordered := false) -> int:
+		prompt: String, hint := 0, adverse := false, ordered := false,
+		cards: Array[CardInstance] = []) -> int:
 	var commander := PlayerCommand.boss(game, pid, self)
 	if commander != null:
-		return commander.choose_option(game, pid, options, prompt, hint, adverse, ordered)
+		return commander.choose_option(game, pid, options, prompt, hint, adverse, ordered, cards)
 	if options.is_empty():
 		return -1
 	var safe_hint: int = clampi(hint, 0, options.size() - 1)
 	var choice := PlayerChoice.new(PlayerChoice.Kind.OPTION, pid, prompt,
 		safe_hint)
 	choice.options = options.duplicate()
+	choice.option_cards = cards.duplicate()
 	choice.adverse = adverse
 	choice.ordered = ordered
 	choice.source = game.current_resolution_source()

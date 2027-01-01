@@ -25056,6 +25056,23 @@ Five GitHub issues by one reporter, fixed one after the other on `main`.
   has the traders' color and type chips and their sort now (`CardListPane`),
   and where the cards are the hero's own `In a deck` and a chip for each deck.
 
+## Player report #67 (2027-01-01)
+
+- **Which one, and how hard?** Fire Dragon's question for its target listed
+  bare names under a window that lay over the table. Each permanent a question
+  lists now carries what is seen of it: a creature's power and toughness, the
+  damage on it, its ID tag among namesakes, yours or theirs where both sides
+  are listed, and that it is tapped. Lists with a player in them ("any
+  target") do too: two creatures of one name were the same line twice there.
+  A trigger that counts its damage says the number (Fire Dragon, Incendiary,
+  Dwarven Vigilantes: "Fire Dragon deals 3 damage."). A face-down creature
+  gives no numbers.
+- **The question put aside.** The arrow in the window's corner, the Combat
+  window's own, folds any question away to look at the table, the hands and
+  the piles. Nothing can be played until it is back: Answer on the Situation
+  Bar, Space, Return or Esc. The same at a LAN table, upright and with the
+  controller. And no arrow points at a target nobody has chosen yet.
+
 ## Player reports #62 to #65 (2027-01-01)
 
 - **#62: Take back mana and the depletion lands.** A Timberline Ridge tapped by

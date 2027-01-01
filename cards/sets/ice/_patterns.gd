@@ -61,7 +61,8 @@ static func _deflection(g: MtgGame, _s: CardInstance, pid: int, t: TargetRef, _x
 		if score > value:
 			value = score
 			best = n
-	var at := g.agents[pid].choose_option(g, pid, labels, "Deflection: choose the spell's new target", best)
+	var at := g.agents[pid].choose_option(g, pid, labels, "Deflection: choose the spell's new target", best,
+		false, false, g.cards_of(candidates))
 	if at >= 0 and at < candidates.size(): g.retarget_spell(spell, 0, candidates[at])
 static func retarget_value(g: MtgGame, pid: int, spell: CardInstance, ref: TargetRef) -> float:
 	var item := g.find_stack_item(spell)

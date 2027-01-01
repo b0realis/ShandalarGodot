@@ -172,9 +172,12 @@ func _add_block_links(p_game: MtgGame, p_block_map: Dictionary) -> void:
 
 
 ## s30 drawStackArrows: one amber arrow per (spell on the stack × target).
+## None for a trigger whose target is still being asked for ([member
+## StackItem.target_held]): the one it holds stands in until the answer, and
+## its arrow named the first creature of the list as chosen (issue #67).
 func _add_stack_links(p_game: MtgGame) -> void:
 	for item in p_game.stack:
-		if item.targets.is_empty():
+		if item.targets.is_empty() or item.target_held:
 			continue
 		var origin: Variant = _cast_origin(item.controller, item.card)
 		if (item.card == null or not _cards.has(item.card.id)) \

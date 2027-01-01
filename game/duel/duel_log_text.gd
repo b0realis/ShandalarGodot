@@ -140,7 +140,7 @@ static func details(game: MtgGame, item: StackItem) -> String:
 	if _names_x(item):
 		parts.append("X=%d" % item.x_value)
 	var labels := PackedStringArray()
-	for ref in item.targets:
+	for ref in item.targets if not item.target_held else []:   # a stand-in until it is chosen (issue #67)
 		labels.append(game.target_label(ref))
 	if not labels.is_empty():
 		parts.append("targeting " + ", ".join(labels))

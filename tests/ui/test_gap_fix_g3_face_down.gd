@@ -127,7 +127,7 @@ func test_the_lines_are_the_same_whatever_the_face_down_card_is() -> void:
 		choice.candidates.assign([open, masked])
 		seen.append(DuelScreen.choice_options(choice))
 	assert_eq(seen[0], seen[1], "the lines do not depend on the hidden card")
-	assert_eq(seen[0], ["Serra Angel", "Face-down creature #502"])
+	assert_eq(seen[0], ["Serra Angel (4/4)", "Face-down creature #502"])
 
 
 # ======================================== CR 708.5: the controller's own ---
@@ -140,9 +140,9 @@ func test_the_controller_reads_its_own_face_down_creature_in_its_question() -> v
 	if asked == null:
 		return
 	var labels := DuelScreen.choice_options(asked)
-	assert_true(labels.has("Grizzly Bears (face down) #%d" % bears.id),
+	assert_true(labels.has("Grizzly Bears (face down) #%d (yours)" % bears.id),
 		"its controller reads its name, and that it is face down: %s" % [labels])
-	assert_true(labels.has("Serra Angel"), "control: the face-up creature as ever")
+	assert_true(labels.has("Serra Angel (4/4, theirs)"), "control: the face-up creature as ever")
 
 
 func test_the_controller_sees_its_own_face_down_creature_in_the_showcase() -> void:

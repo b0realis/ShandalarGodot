@@ -113,7 +113,7 @@ static func configure(c: CardData) -> bool:
 			c.triggered(TriggeredAbility.new(Mtg.EventType.DIES, _incendiary,
 				"When enchanted creature dies, this Aura deals X damage to any target, where X is the number of fuse counters on this Aura.",
 				A.host_died).targeting(TargetSpec.any_target(), F._enemy_first,
-				"Incendiary: choose any target."))
+				"Incendiary: choose any target.").dealing(_incendiary_damage))
 		"Mark of Fury":
 			c.enchants(TargetSpec.creature())
 			c.static_ability(StaticAbility.new(A.host_keywords.bind([Mtg.Keyword.HASTE]),
@@ -244,6 +244,10 @@ static func _festering_wound(g: MtgGame, s: CardInstance, e: GameEvent) -> void:
 
 
 # ------------------------------------------------------------------ Incendiary --
+
+static func _incendiary_damage(_g: MtgGame, s: CardInstance, _pid: int) -> int:
+	var counters: Dictionary = s.counters if s.zone == Mtg.Zone.BATTLEFIELD else s.last_counters
+	return int(counters.get("fuse", 0))
 
 static func _incendiary(g: MtgGame, s: CardInstance, _e: GameEvent) -> void:
 	var targets := g.current_targets()

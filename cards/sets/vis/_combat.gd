@@ -42,7 +42,7 @@ static func configure(c: CardData) -> bool:
 			c.triggered(TriggeredAbility.new(Mtg.EventType.UNBLOCKED_ATTACKER, _vigilantes,
 				"Whenever this creature attacks and isn't blocked, you may have it deal damage equal to its power to target creature. If you do, this creature assigns no combat damage this turn.",
 				F._self_enter).targeting(TargetSpec.creature(), F._enemy_first,
-				"Select a creature for Dwarven Vigilantes to damage."))
+				"Select a creature for Dwarven Vigilantes to damage.").dealing(_own_power))
 		"Goblin Swine-Rider":
 			c.triggered(TriggeredAbility.new(Mtg.EventType.BECOMES_BLOCKED, _swine_rider,
 				"Whenever this creature becomes blocked, it deals 2 damage to each attacking creature and each blocking creature.",
@@ -161,6 +161,9 @@ static func _anything(_i: CardInstance) -> bool:
 ## a creature that has left still deals the damage with its last known
 ## power (CR 608.2h), but only the object still here assigns no combat
 ## damage.
+static func _own_power(_g: MtgGame, s: CardInstance, _pid: int) -> int:
+	return s.cur_power
+
 static func _vigilantes(g: MtgGame, s: CardInstance, _e: GameEvent) -> void:
 	var targets := g.current_targets()
 	if targets.is_empty(): return

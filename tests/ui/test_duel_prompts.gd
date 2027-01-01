@@ -433,7 +433,7 @@ func test_a_casts_additional_cost_reaches_the_overlay() -> void:
 	assert_eq(DuelScreen.choice_question(choice),
 		"Select creature to sacrifice.")
 	assert_eq(DuelScreen.choice_options(choice),
-		["Grizzly Bears", "Wall of Stone"])
+		["Grizzly Bears (2/2)", "Wall of Stone (0/8)"])
 	screen._refresh()   # headless builds no overlay node, but must not crash
 	assert_eq(screen._choice_source_card(choice), meta,
 		"showing the spell's own face, found in HAND — it is not cast yet")
@@ -534,7 +534,7 @@ func test_two_namesakes_on_the_battlefield_are_told_apart() -> void:
 	var choice: PlayerChoice = game.awaiting_choice
 	assert_not_null(choice, "held on the sacrifice")
 	assert_eq(DuelScreen.choice_options(choice),
-		["Grizzly Bears #%d" % first.id, "Grizzly Bears #%d" % second.id])
+		["Grizzly Bears #%d (2/2)" % first.id, "Grizzly Bears #%d (2/2)" % second.id])
 	screen._on_choice_option(1)
 	assert_null(game.awaiting_choice, "answered")
 	assert_eq(second.zone, Mtg.Zone.GRAVEYARD, "the Bears the player pointed at")
