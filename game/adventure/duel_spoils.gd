@@ -375,6 +375,7 @@ static func settle_exchanges(player: AdventurePlayer, report: DuelReport, stake:
 		else:
 			(out["lost"] as Array[String]).append(card_name)
 			said[i] = LOST_TO_FOE % [card_name, foe]
+	player.note_lost(take, foe)
 	take.sort()
 	for i in range(take.size() - 1, -1, -1):
 		player.cards.remove_at(take[i])

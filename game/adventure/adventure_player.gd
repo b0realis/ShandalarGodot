@@ -72,7 +72,8 @@ extends RefCounted
 ## food_off]); absent, false: the hero eats — the version unchanged. And See a
 ## borrowed deck (2027-01-01), `hero.borrowed_deck_hidden` ([member
 ## borrowed_deck_hidden]); absent, false: it may be seen — the version
-## unchanged.
+## unchanged. And the cards lost from a deck (2027-01-01), `carried.lost_cards`
+## ([member lost_cards]); absent, none — the version unchanged.
 const FORMAT := "shandalar-adventure"
 const FORMAT_VERSION := 9
 ## Where the adventures are saved (tests point it elsewhere): this folder
@@ -1064,6 +1065,106 @@ func add_card(card_name: String) -> bool:
 	return true
 
 
+# --- the cards lost from a deck (GitHub issue #60, 2027-01-01) ---
+## THE CARDS A DUEL TOOK OUT OF THE HERO'S DECKS [ours; a player: *"is there
+## any way that the game saves the previous lost ante in the deck, in case we
+## go to town and try to replace it"*]: a record for each card and deck,
+## `{card, deck, had, foe, day}` — `had` the copies deck `deck` held with it —
+## oldest first, at most [constant LOST_MOST]. Written where a card is taken
+## for good: a stake ([method CreatureMeeting.lose_stake]), an ante or an
+## owner change settled ([method DuelSpoils.settle_exchanges]). The Deck
+## Builder says them ([method AdventureBuilder.lost_line]) until the deck
+## holds as many copies again ([method settle_lost]) or the player lets them
+## go ([method forget_lost]).
+var lost_cards: Array = []
+const LOST_MOST := 60
+## "Lost to a Witch: Shapeshifter" ([method _log_lost]).
+const LOST_LINE := "%s: %s"
+
+
+## The cards at [param places] of [member cards] are about to be lost to
+## [param foe] ("the Witch"): noted for every deck each was in.
+func note_lost(places: Array[int], foe: String) -> void:
+	var holds := {}
+	for at in places:
+		if at < 0 or at >= cards.size():
+			continue
+		var card_name := String((cards[at] as Dictionary).get("card", ""))
+		for deck: Variant in (cards[at] as Dictionary).get("decks", []):
+			var key := [card_name, int(deck)]
+			if not holds.has(key):
+				holds[key] = copies_in(card_name, int(deck))
+			lost_cards.append({"card": card_name, "deck": int(deck), "had": int(holds[key]), "foe": foe,
+				"day": journey_steps() / WorldStatus.DAY})
+			holds[key] = int(holds[key]) - 1
+	while lost_cards.size() > LOST_MOST:
+		lost_cards.pop_front()
+	_log_lost(places, foe)
+
+
+## THE JOURNAL NAMES THE CARDS: in the line the lost duel has just written
+## ("Lost to a Witch: Shapeshifter"), else in one of its own — a riddle
+## missed, a ruled town's duel, an owner change in a duel won.
+func _log_lost(places: Array[int], foe: String) -> void:
+	var names := PackedStringArray()
+	for at in places:
+		if at >= 0 and at < cards.size():
+			names.append(String((cards[at] as Dictionary).get("card", "")))
+	if names.is_empty():
+		return
+	var last: Dictionary = journal.back() if not journal.is_empty() and journal.back() is Dictionary else {}
+	if last.get("event", "") == "duel" and last.get("won") == false and not last.has("ironman") \
+			and not last.has("lost") and int(last.get("time", -1)) == monster_timer:
+		last["text"] = LOST_LINE % [last["text"], ", ".join(names)]
+		last["lost"] = Array(names)
+	else:
+		log_event("card", LOST_LINE % ["Lost to %s" % foe if foe != "" else "Lost", ", ".join(names)],
+			{"lost": Array(names)})
+
+
+## The copies of [param card_name] in deck [param deck].
+func copies_in(card_name: String, deck: int) -> int:
+	var count := 0
+	for entry in cards:
+		if String((entry as Dictionary).get("card", "")) == card_name \
+				and ((entry as Dictionary).get("decks", []) as Array).has(deck):
+			count += 1
+	return count
+
+
+## The decks changed: a card lost that its deck holds again is no longer
+## said, whatever becomes of it later.
+func settle_lost() -> void:
+	lost_cards = lost_cards.filter(func(row: Dictionary) -> bool:
+		return copies_in(String(row["card"]), int(row["deck"])) < int(row["had"]))
+
+
+## The cards deck [param deck] lost are let go.
+func forget_lost(deck: int) -> void:
+	lost_cards = lost_cards.filter(func(row: Dictionary) -> bool: return int(row["deck"]) != deck)
+
+
+## [param value] of a save as [member lost_cards]: only whole records.
+static func _lost_of(value: Variant) -> Array:
+	var out: Array = []
+	for row: Variant in (value if value is Array else []):
+		if not row is Dictionary or not row.get("card") is String or not row.get("foe", "") is String:
+			continue
+		var numbers := {}
+		for key in ["deck", "had", "day"]:
+			var number: Variant = row.get(key)
+			if (number is int or number is float) and absf(float(number)) < 1000000.0:
+				numbers[key] = int(number)
+		if numbers.size() < 3 or int(numbers["deck"]) < 0 or int(numbers["had"]) < 1:
+			continue
+		out.append({"card": row["card"], "deck": numbers["deck"], "had": numbers["had"],
+			"foe": row.get("foe", ""), "day": numbers["day"]})
+		if out.size() >= LOST_MOST:
+			break
+	return out
+# --- end the cards lost ---
+
+
 ## A card's 1997 rarity (`GetCardRarity`: special 4 for the Astral cards and
 ## those made for ante, else the program's own; [method
 ## CardShop.shop_rarity]), 0 for a card the game does not know.
@@ -1176,7 +1277,8 @@ func to_dict(include_regions := true) -> Dictionary:
 			"facing": facing, "entered": [entered_tile.x, entered_tile.y]},
 		"carried": {"gold": gold, "food": food, "meal_half": meal_half, "amulets": amulets,
 			"world_magics": world_magics, "cards": cards, "current_deck": current_deck,
-			"deck_names": deck_names, "deck_notes": deck_notes, "deck_colors": deck_colors},
+			"deck_names": deck_names, "deck_notes": deck_notes, "deck_colors": deck_colors,
+			"lost_cards": lost_cards},
 		"duels": {"next_duel_life": next_duel_life, "next_duel_life_carried": next_duel_life_carried,
 			"next_duel_card": next_duel_card,
 			"next_duel_first_move": next_duel_first_move,
@@ -1484,6 +1586,7 @@ static func _read_carried(player: AdventurePlayer, carried: Dictionary) -> void:
 	_read_three(player.deck_names, carried.get("deck_names"))
 	_read_three(player.deck_notes, carried.get("deck_notes"))
 	player.deck_colors = _texts(carried.get("deck_colors"))
+	player.lost_cards = _lost_of(carried.get("lost_cards"))
 
 
 static func _read_duels(player: AdventurePlayer, duels: Dictionary) -> void:

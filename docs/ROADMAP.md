@@ -25043,6 +25043,14 @@ Five GitHub issues by one reporter, fixed one after the other on `main`.
   The opponent's deck is not shown. Campaign Settings, beside Mulligan any
   hand: **See a borrowed deck**, on for a new adventure and an old save, off
   under As 1997; the hero's own decks can always be read.
+- **#60: which card did the ante take?** The loss was told once and then
+  nowhere: the journal said "Lost to a Witch" and the deck was one card short.
+  The journal's line now names the cards ("Lost to a Witch: Shapeshifter"),
+  for every way a duel takes one, and the Deck Builder's strip says "Lost from
+  this deck: Shapeshifter" until the deck holds as many copies again or
+  `Forget` is pressed, with the creature and the day on its tooltip. Saved as
+  `carried.lost_cards`, no save format change; losses from before this are not
+  known.
 
 ## Standing quality gates
 

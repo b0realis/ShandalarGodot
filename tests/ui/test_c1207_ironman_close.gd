@@ -330,8 +330,11 @@ func test_a_riddle_left_unanswered_counts_as_answered_wrong() -> void:
 	assert_eq(taken.player.cards.size(), owned - staked.size(), "the stake lost")
 	assert_false(taken.meeting(), "nothing asked again")
 	assert_false(WorldCreatures.is_creature(WorldLairs.held_in(taken.player, slot)), "the creature gone")
-	var last: Dictionary = taken.player.journal[-1] if not taken.player.journal.is_empty() else {}
-	assert_eq(String(last.get("text", "")), Ironman.RIDDLE_LOST)
+	var said: Array = taken.player.journal.slice(-2).map(func(row: Dictionary) -> String: return String(row["text"]))
+	assert_eq(said.size(), 2)
+	assert_eq(said.front(), Ironman.RIDDLE_LOST)
+	assert_string_starts_with(String(said.back()), "Lost to the ", "and the card (issue #60)")
+	assert_string_ends_with(String(said.back()), ", ".join(PackedStringArray(staked)))
 	await _put_away(taken)
 
 

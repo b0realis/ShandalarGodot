@@ -582,6 +582,12 @@ In 0.80.6. ROADMAP, "Twelve reports, read as twelve kinds of mistake". No LAN pr
   `DuelScreen.YOUR_DECK` on your own library's menu. `DuelConfig.decks_unseen`
   from `AdventurePlayer.borrowed_deck_hidden`, the Embark's box beside
   Mulligan any hand. `tests/ui/test_issue_59_your_deck.gd`.
+- **The cards an ante took** (#60): `AdventurePlayer.note_lost`, called where
+  a card is lost for good (`CreatureMeeting.lose_stake`,
+  `DuelSpoils.settle_exchanges`), names them in the journal (`_log_lost`) and
+  keeps them for their decks (`lost_cards`, `settle_lost`, `forget_lost`);
+  `AdventureBuilder.lost_line` says them in the worth strip.
+  `tests/ui/test_issue_60_lost_cards.gd`.
 - **The life damage cannot take** (#44): `engine/ai/life_floors.gd` — `holds`,
   `damage_to_win` (`NEVER` under the opponent's Ali from Cairo or Worship),
   `worth` (what the permanent holding the floor is worth off the table).

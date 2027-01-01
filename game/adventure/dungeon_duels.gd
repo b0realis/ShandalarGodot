@@ -639,12 +639,15 @@ static func settle(player: AdventurePlayer, run: Variant, duel: Dictionary, repo
 				# 2026-11-29): the stake if still there, every card the duel put
 				# in it — settled below with the owner changes.
 				out["pile_lost"] = true
-			else:
-				out["lost"] = CreatureMeeting.lose_stake(player, duel)
 			if not final:
+				# Before the stake goes: the line then names it ([method
+				# AdventurePlayer.note_lost]).
 				out["journal"] = LOST_TO % CreatureBook.called(row)
 				player.log_event("duel", out["journal"], {"won": false, "creature": CreatureBook.name_of(row),
 					"row": row, "color": int(duel.get("color", 0)), "dungeon": int(duel.get("index", -1))})
+			if not bool(out.get("pile_lost", false)):
+				out["lost"] = CreatureMeeting.lose_stake(player, duel)
+			if not final:
 				if castle:
 					out["booted"] = booted_words(int(duel.get("color", 1)))
 		_:

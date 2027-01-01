@@ -119,7 +119,8 @@ static func settle(screen: Node, player: AdventurePlayer) -> bool:
 	# CreatureMeeting.riddle_answered]) — no duel, none lost in the journal.
 	if kind == MEETING and record.get("riddle", false) == true:
 		player.log_event("ironman", Ironman.RIDDLE_LOST, {"won": false, "ironman": true})
-		var asked := {"hero_ante": record.get("hero_ante", []), "hero_ante_at": record.get("hero_ante_at", [])}
+		var asked := {"hero_ante": record.get("hero_ante", []), "hero_ante_at": record.get("hero_ante_at", []),
+			"row": int(record.get("row", -1))}
 		if not asked["hero_ante"] is Array or not asked["hero_ante_at"] is Array:
 			asked = {}
 		_say(screen, CreatureMeeting.riddle_answered(player, asked, false), Ironman.RIDDLE_LOST)

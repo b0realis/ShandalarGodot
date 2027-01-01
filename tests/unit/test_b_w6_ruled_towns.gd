@@ -264,7 +264,10 @@ func test_a_loss_loses_each_staked_card() -> void:
 		left.append(String(card["card"]))
 	assert_eq(left, kept, "the copies staked, gone")
 	assert_true(TownStatus.ruled(player.world, town), "still ruled")
-	assert_eq(player.journal.size(), journal, "no journal line")
+	assert_eq(player.journal.size(), journal + 1, "the cards' line alone (issue #60)")
+	assert_eq(String(player.journal[-1]["text"]), "Lost to the %s: %s" % [CreatureBook.name_of(int(met["row"])),
+		", ".join(PackedStringArray(out["lost"]))])
+	assert_eq(player.duel_record()["lost"], 0, "no duel lost in the record")
 
 
 ## [Ours: 1997 slip — a draw lost the stake.]

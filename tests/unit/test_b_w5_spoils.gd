@@ -442,7 +442,7 @@ func test_a_loss_loses_the_stake() -> void:
 	var spoils := DuelSpoils.settle(player, meeting, _report(DuelSpoils.LOST))
 	assert_eq(spoils["lost"], [staked] as Array[String])
 	assert_eq(player.cards.size(), owned - 1)
-	assert_eq(String(player.journal[-1]["text"]), "Lost to a Witch")
+	assert_eq(String(player.journal[-1]["text"]), "Lost to a Witch: %s" % staked, "the card named (issue #60)")
 	assert_eq(player.total_wins(), 0)
 	assert_eq(HeroStats.record(player)["lost"], 1)
 

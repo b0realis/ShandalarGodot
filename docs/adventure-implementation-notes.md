@@ -460,7 +460,7 @@ during play! (Extras button absent, and any other conflicting buttons)
   is since 2026-12-04, whole, as `hero_stat_plaques`, and nothing draws it
   yet).
   Our journal events: `duel` (won, creature), `saved`, `freed`, `quest`
-  (done), `treasure`, `magic`.
+  (done), `treasure`, `magic`, `card` (a card lost where no duel line says so).
 
 ## Built: visiting the places (2026-10-23)
 
@@ -2293,6 +2293,27 @@ adventure, off under As 1997. Off, `CreatureMeeting.duel_config` sets
 a save from before it reads false, the deck may be seen. Pinned by
 `tests/ui/test_issue_59_your_deck.gd` and
 `tests/ui/test_c19_A1_campaign_settings.gd`.
+
+### Follow-up: GitHub issue #60 — the cards a duel took (2027-01-01)
+
+A player who lost a duel could not find which card the ante had taken, to put
+another in its deck [ours: 1997's journal names the creature alone]. Every way
+a card is lost for good goes through `AdventurePlayer.note_lost`, called
+before the card leaves `cards`: the stake (`CreatureMeeting.lose_stake`, a
+missed riddle's too) and the ante pile or an owner change
+(`DuelSpoils.settle_exchanges`: meetings, lairs, rooms, ruled towns, the
+final battle and plugins' duels). The line the lost duel has just written gets
+the names ("Lost to a Witch: Shapeshifter", the entry's `lost`); with no such
+line (a riddle, a ruled town, an owner change in a duel won) a line of its own
+is written, event `card`. `DungeonDuels.settle` writes its line before the
+stake goes for that reason.
+
+`lost_cards` keeps a record for each card and deck, with the copies the deck
+held then, so the second of two lost Bears is made good by the second put back.
+The Deck Builder's worth strip reads it (`AdventureBuilder.lost_line`) against
+the deck on the surface, also in the wilds; `write_back` drops what is made
+good for ever. The handicaps' stake warning stands in the same place and goes
+first. Pinned by `tests/ui/test_issue_60_lost_cards.gd`.
 
 ### Follow-up: GitHub issue #21 — the other player may redraw too (2026-12-04)
 

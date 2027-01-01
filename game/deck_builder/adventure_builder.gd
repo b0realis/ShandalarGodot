@@ -403,7 +403,103 @@ func write_back() -> void:
 		var title := (_slots[slot] as DeckModel).deck_name
 		player.deck_names[slot] = "" if title == "Deck %d" % (slot + 1) else title
 		player.deck_notes[slot] = (_slots[slot] as DeckModel).notes
+	player.settle_lost()
 	_written = true
+
+
+# ------------------------------- the cards lost from this deck --
+
+## WHAT THIS DECK LOST (GitHub issue #60, 2027-01-01: a player could not find
+## which card the ante had taken, to put another in): "Lost from this deck:
+## Shapeshifter" in the worth strip's free room, where the handicaps' warning
+## stands — that one first, when both have something to say —, its tooltip
+## who took each and when ([member AdventurePlayer.lost_cards]). A name goes
+## as the deck holds as many copies again; Forget, beside it, lets them all
+## go. Looking only, the line is there to read and Forget is not.
+const LOST_LINE := "Lost from this deck: %s"
+const LOST_TIP := "%s, day %d: lost to %s"
+const LOST_TIP_PLAIN := "%s, day %d"
+const FORGET := "Forget"
+const FORGET_TIP := "Take this line away: you will not put these cards back"
+var _lost_row: HBoxContainer
+var _lost_line: Label
+var _forget: LinkButton
+
+
+func _build_lost(room: Control) -> void:
+	_lost_row = HBoxContainer.new()
+	_lost_row.name = "LostRow"
+	_lost_row.add_theme_constant_override("separation", 14)
+	_lost_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_lost_row.anchor_right = 1.0
+	_lost_row.anchor_top = 0.5
+	_lost_row.anchor_bottom = 0.5
+	_lost_row.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_lost_row.hide()
+	_lost_line = _well_label(15, false)
+	_lost_line.name = "LostLine"
+	_lost_line.add_theme_color_override("font_color", WELL_WARNING)
+	_lost_line.remove_theme_color_override("font_shadow_color")
+	_lost_line.add_theme_constant_override("shadow_offset_x", 0)
+	_lost_line.add_theme_constant_override("shadow_offset_y", 0)
+	_lost_line.clip_text = true
+	_lost_line.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_lost_line.mouse_filter = Control.MOUSE_FILTER_PASS
+	_lost_row.add_child(_lost_line)
+	# A link, as high as the words: a button's frame would cover the lines
+	# above and under it.
+	_forget = LinkButton.new()
+	_forget.text = FORGET
+	_forget.focus_mode = Control.FOCUS_ALL
+	_forget.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_forget.add_theme_font_override("font", _lost_line.get_theme_font("font"))
+	_forget.add_theme_font_size_override("font_size", _lost_line.get_theme_font_size("font_size"))
+	_forget.name = "ForgetLost"
+	_forget.tooltip_text = FORGET_TIP
+	_forget.pressed.connect(func() -> void:
+		player.forget_lost(_slot)
+		_show_lost())
+	_lost_row.add_child(_forget)
+	room.add_child(_lost_row)
+
+
+## The cards deck [param slot] lost and, as it stands on the surface, has not
+## back: a record's own `had` against the copies the deck holds now.
+func lost_here(slot: int) -> Array:
+	if player == null or slot >= _slots.size() or not _slots[slot] is DeckModel:
+		return []
+	var model: DeckModel = deck if slot == _slot and deck != null else _slots[slot]
+	return player.lost_cards.filter(func(row: Dictionary) -> bool: return int(row["deck"]) == slot \
+		and model.count_of(String(row["card"])) + beyond_of(slot, String(row["card"])) < int(row["had"]))
+
+
+## The line's words for the deck on the surface, "" when it lost none.
+func lost_line() -> String:
+	var names := PackedStringArray()
+	for row: Dictionary in lost_here(_slot):
+		names.append(String(row["card"]))
+	return LOST_LINE % ", ".join(names) if not names.is_empty() else ""
+
+
+func _show_lost() -> void:
+	if _lost_row == null:
+		return
+	var line := lost_line()
+	_lost_row.visible = line != "" and _stakes_said == ""
+	if not _lost_row.visible:
+		return
+	_lost_line.text = line
+	var who := PackedStringArray()
+	for row: Dictionary in lost_here(_slot):
+		who.append(LOST_TIP % [row["card"], row["day"], row["foe"]] if String(row["foe"]) != ""
+			else LOST_TIP_PLAIN % [row["card"], row["day"]])
+	_lost_line.tooltip_text = "\n".join(who)
+	_forget.visible = not looking
+	# The words as wide as they are, Forget right after them, both in the strip.
+	var wide := _lost_line.get_theme_font("font").get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1,
+		_lost_line.get_theme_font_size("font_size")).x + 4.0
+	var most := _worth.size.x - (_forget.get_combined_minimum_size().x + 14.0 if _forget.visible else 0.0)
+	_lost_line.custom_minimum_size.x = maxf(0.0, minf(ceilf(wide), most))
 
 
 # ------------------------------------------------------- the gold --
@@ -446,6 +542,7 @@ func refresh() -> void:
 		# Warm from the 450 the spoils warn at ([constant
 		# AdventurePlayer.BAG_WARN]): the bag is nearly full.
 		_keeps.add_theme_color_override("font_color", WELL_WARNING if bag_nearly_full() else WELL_INK)
+	_show_lost()
 	# After every change to the decks the worth strip's counts, and the Sell
 	# button beside them, are read again (a card taken out may be sold now).
 	if _worth_card != "":
@@ -857,6 +954,7 @@ func _build_sideboard_area() -> void:
 	_stakes_line.grow_vertical = Control.GROW_DIRECTION_BOTH
 	_stakes_line.hide()
 	room.add_child(_stakes_line)
+	_build_lost(room)
 	_keeps = _well_label(15, false)
 	_keeps.name = "KeepsLine"
 	_keeps.clip_text = true
@@ -961,6 +1059,7 @@ func _show_stakes(warn: String) -> void:
 	_stakes_line.text = warn
 	_stakes_line.tooltip_text = warn
 	_stakes_line.visible = warn != ""
+	_show_lost()
 
 
 ## The well's line, and its tooltip: the whole line while it carries the

@@ -506,11 +506,20 @@ static func lose_stake(player: AdventurePlayer, meeting: Dictionary) -> Array[St
 		if at >= 0:
 			take.append(at)
 			lost.append(card_name)
+	player.note_lost(take, _foe_of(meeting))
 	take.sort()
 	for i in range(take.size() - 1, -1, -1):
 		player.cards.remove_at(take[i])
 	meeting["hero_ante_at"] = [] as Array[int]
 	return lost
+
+
+## "the Witch", who took a card of the hero's ([method
+## AdventurePlayer.note_lost]); "" for a record without its creature.
+static func _foe_of(meeting: Dictionary) -> String:
+	var row: Variant = meeting.get("row", -1)
+	var called := CreatureBook.name_of(int(row)) if row is int or row is float else ""
+	return "the %s" % called if called != "" else ""
 
 
 ## A copy of [param card_name] not in [param taken]: one in the deck in use

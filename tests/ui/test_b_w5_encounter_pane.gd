@@ -246,7 +246,7 @@ func test_a_conceded_duel_loses_the_stake() -> void:
 	await _frames(3)
 	assert_eq(results, [EncounterPane.LOST])
 	assert_eq(screen.player.cards.size(), owned - 1)
-	assert_eq(String(screen.player.journal[-1]["text"]), "Lost to a Witch")
+	assert_string_starts_with(String(screen.player.journal[-1]["text"]), "Lost to a Witch: ", "the card named (issue #60)")
 	assert_true(_slot_spent())
 	assert_true(screen.view.visible, "the world again")
 	assert_false(screen.modal())
