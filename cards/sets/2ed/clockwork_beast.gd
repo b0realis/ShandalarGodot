@@ -29,7 +29,8 @@ func build() -> CardData:
 			"{X}", true, [RewindEffect.new()],
 			"{X}, {T}: Put up to X +1/+0 counters on Clockwork Beast (maximum seven "
 			+ "total). Activate only during your upkeep.") \
-			.during_step(Mtg.Step.UPKEEP).your_turn_only()) \
+			.during_step(Mtg.Step.UPKEEP).your_turn_only() \
+			.does_nothing_when(ActivatedAbility.wound_up.bind("+1/+0", 7))) \
 		.oracle("This creature enters with seven +1/+0 counters on it.\nAt end of "
 			+ "combat, if this creature attacked or blocked this combat, remove a "
 			+ "+1/+0 counter from it.\n{X}, {T}: Put up to X +1/+0 counters on this "

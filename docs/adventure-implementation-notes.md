@@ -2254,6 +2254,13 @@ decide, as before. Saved in the hero's record; a save from before it reads
 off. Campaign settings are chosen at the Embark, so an adventure begun
 before it keeps Options → Rules as its way to the 1997 rule.
 
+2027-01-01, after GitHub issue #47 (a player who met the same loss without
+having read the tooltip), the owner's word: the setting itself points to the
+dungeons. The line under the box names them ticked and unticked
+(`EmbarkScreen.NEGATIVE_LIFE_ON_LINE`, `NEGATIVE_LIFE_OFF_LINE`), and so do
+the arrival's summary, the tooltip and the same rule's explanation in
+Options → Rules (`RulesOptions.FORKS`). The rule itself stays.
+
 ### Follow-up: GitHub issue #18 — Mulligan any hand (2026-12-02)
 
 The request: *"I miss being able to voluntarily mulligan unworkable hands

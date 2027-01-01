@@ -17,7 +17,7 @@ static func configure(c: CardData) -> bool:
 			if c.card_name == "Clockwork Swarm": c.with_cant_be_blocked_by(["wall"])
 			else: c.static_ability(StaticAbility.new(_no_artifact_blockers, "Can't be blocked by artifact creatures."))
 			c.triggered(TriggeredAbility.new(Mtg.EventType.END_OF_COMBAT, _wind_down, "Remove a +1/+0 counter if this creature fought this combat.", _participated))
-			c.activated(F._ability("{X}", true, F.Action.new(_wind_up, "put up to X +1/+0 counters on this creature, to a maximum of four", null, true)).during_step(Mtg.Step.UPKEEP).your_turn_only())
+			c.activated(F._ability("{X}", true, F.Action.new(_wind_up, "put up to X +1/+0 counters on this creature, to a maximum of four", null, true)).during_step(Mtg.Step.UPKEEP).your_turn_only().does_nothing_when(ActivatedAbility.wound_up.bind("+1/+0", 4)))
 		"Greater Werewolf": c.triggered(TriggeredAbility.new(Mtg.EventType.END_OF_COMBAT, _werewolf, "Put a -0/-2 counter on each creature blocking or blocked by this creature.", K._in_combat).capturing(K._combat_context))
 		"Joven's Ferrets":
 			c.triggered(TriggeredAbility.new(Mtg.EventType.DECLARED_ATTACKERS, _ferret_bonus, "Gets +0/+2 until end of turn.", F._self_attack))

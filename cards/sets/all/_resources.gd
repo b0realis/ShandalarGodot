@@ -33,7 +33,7 @@ static func configure(c: CardData) -> bool:
 			c.mana(ManaAbility.new(Mtg.ManaColor.C).with_dynamic_color(_grail_color))
 		"Astrolabe":
 			for color in Mtg.WUBRG:
-				c.mana(ManaAbility.new(color, 2).with_mana_cost("{1}").with_sacrifice().with_side_effect(_astrolabe))
+				c.mana(ManaAbility.new(color, 2).with_mana_cost("{1}").with_sacrifice().with_side_effect(_astrolabe).with_plannable_conversion())
 		"Browse": c.activated(F._ability("{2}{U}{U}", false, F.Action.new(_browse, "look at the top five; put one into your hand and exile the rest", null, true)))
 		"Ashnod's Cylix": c.activated(F._ability("{3}", true, F.Action.new(_cylix, "target player looks at their top three, puts one back and exiles the rest", TargetSpec.player())))
 		"Soldevi Digger": c.activated(F._ability("{2}", false, F.Action.new(_digger, "put the top card of your graveyard on the bottom of your library", null, true)))

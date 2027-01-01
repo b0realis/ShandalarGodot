@@ -30,7 +30,7 @@ static func configure(c: CardData) -> bool:
 			# (checked at once by default, a state trigger when switched on —
 			# RulesOptions.sacrifice_clauses_wait, 2026-10-13).
 			c.with_sacrifice_if_no_land("island")
-			c.activated(F._ability("{U}{U}", false, F.Action.new(R._untap_self, "untap this creature", null, true)).with_sacrifice_of("creature", R._creature).may_sacrifice_itself().during_step(Mtg.Step.UPKEEP).your_turn_only())
+			c.activated(F._ability("{U}{U}", false, F.Action.new(R._untap_self, "untap this creature", null, true)).with_sacrifice_of("creature", R._creature).may_sacrifice_itself().during_step(Mtg.Step.UPKEEP).your_turn_only().does_nothing_when(ActivatedAbility.source_untapped))
 			c.activated(F._ability("{U}{U}", false, MarjhanDamage.new()))
 		"Joven's Tools":
 			c.activated(F._ability("{4}", true, F.Action.new(_tools, "target creature can't be blocked except by Walls this turn", TargetSpec.creature(), true)))

@@ -118,8 +118,8 @@ const FORKS := [
 		"key": "life_checked_at_phase_end",
 		"fifth_value": true,
 		"label": "Negative life is survivable",
-		"fifth": "Life is checked at phase boundaries: go below 0 and live, if you gain it back before the phase ends.",
-		"modern": "0 or less loses immediately, as a state-based action.",
+		"fifth": "Life is checked at phase boundaries: go below 0 and live, if you gain it back before the phase ends. In an adventure's dungeon this also keeps life gained from a duel's last blow, such as Spirit Link's, for the next room.",
+		"modern": "0 or less loses immediately, as a state-based action: a duel is over before life from its last blow, such as Spirit Link's, is gained, and a dungeon's next room starts without it.",
 		"source": "manual p.174 (Glossary)",
 	},
 	{

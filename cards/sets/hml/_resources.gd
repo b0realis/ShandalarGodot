@@ -38,7 +38,7 @@ static func configure(c: CardData) -> bool:
 			c.activated(F._ability("", false, UntapEffect.new(TargetSpec.new(TargetSpec.Kind.PERMANENT, "target basic land", _basic))).with_counter_cost("currency", 2).during_step(Mtg.Step.UPKEEP).opponents_turn_only())
 		"Black Carriage":
 			c.static_ability(StaticAbility.new(_no_untap, "Doesn't untap during your untap step."))
-			c.activated(F._ability("", false, F.Action.new(_untap_self, "untap this creature", null, true)).with_sacrifice_of("creature", _creature).may_sacrifice_itself().during_step(Mtg.Step.UPKEEP).your_turn_only())
+			c.activated(F._ability("", false, F.Action.new(_untap_self, "untap this creature", null, true)).with_sacrifice_of("creature", _creature).may_sacrifice_itself().during_step(Mtg.Step.UPKEEP).your_turn_only().does_nothing_when(ActivatedAbility.source_untapped))
 		"Reveka, Wizard Savant": c.activated(F._ability("", true, Reveka.new()))
 		"Samite Alchemist": c.activated(F._ability("{W}{W}", true, Alchemist.new()))
 		"Serra Paladin":

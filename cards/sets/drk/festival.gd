@@ -19,6 +19,7 @@ static func _their_upkeep(game: MtgGame, pid: int) -> String:
 func build() -> CardData:
 	return CardData.new("Festival", "{W}", Mtg.CardType.INSTANT) \
 		.castable_only_when(_their_upkeep) \
+		.held_for(Mtg.Step.UPKEEP) \
 		.spell(FestivalEffect.new()) \
 		.oracle("Cast this spell only during an opponent's upkeep.\nCreatures can't attack this turn.")
 

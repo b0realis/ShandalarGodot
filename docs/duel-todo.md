@@ -5110,13 +5110,14 @@ before the tap. Wild Growth and Mana Flare: the tap stands — their bonus
 is said in the duel log, and a log line cannot be unwritten; the Forest
 beside a Wild Growth one still goes back. A tap that first asks a
 question (Fellwar Stone's color among several) is not noted and stands. A
-card with an activated ability of its own (Mishra's Factory) keeps its
-menu on a click; its tap still goes back with a canceled spell or on a
-click while a spell waits for mana. Never the opponent's lands, never a
+card with an activated ability it could use now (Mishra's Factory) keeps
+its menu on a click, with `Take back its mana` as the last line; one whose
+own ability cannot be used (a tapped Yavimaya Hollow) goes back by the
+click (2027-01-01, GitHub issue #55). Never the opponent's lands, never a
 land the game tapped to pay for a spell that was cast, never after Done.
 
 Local tables only: the computer (which never uses it and learns nothing
-from it — no tap can be taken back once priority has passed) and a
+from it) and a
 hotseat, each seat its own taps. Never at an SGManalink table: a seat's
 second click on a tapped land is refused at its own screen exactly as
 with the switch off, and nothing new goes over the wire. The record
@@ -5132,6 +5133,17 @@ then leaves anything behind. `ManaTakeback`,
 `tests/ui/test_c1215_pundo_takeback_screen.gd`,
 `tests/ui/test_c1215_pundo_takeback_seats.gd`,
 `tests/ui/test_c1215_pundo_takeback_record.gd`.
+
+**The one thing that may happen in between: the other seat passes**
+(2027-01-01, GitHub issue #55). The computer attacks, the player taps
+Llanowar Elves while it still holds priority, it passes — and the click on
+the Elves said `Too late: the game has moved on.` A pass shows nobody
+anything and moves nothing but the priority, so the tap still goes back
+(`ManaTakeback._only_passed`). The other seat passed on a table that showed
+that mana, so its pass is withdrawn with the tap and it is asked again
+(`MtgGame.take_back_mana_tap`'s `ask_again`). While a tap can go back the
+duel does not pass by itself, and mana drawn by hand ends a standing order.
+`tests/ui/test_issues_51_56.gd`.
 
 Counted targeting composes from a `@TARGET_COUNT` section that survives
 only in the compiled `Text.res` (`src/functions/targets.c:1382-1451`):

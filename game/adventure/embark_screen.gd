@@ -256,11 +256,15 @@ const START_SUMMARY := {
 ## Options → Rules ([RulesOptions], `life_checked_at_phase_end`) for every
 ## duel of the adventure.
 var _negative_life: CheckBox
+## THE LINES NAME THE DUNGEONS (the owner, 2027-01-01, after GitHub issue
+## #47): a player whose Spirit Link creature ends a duel finds the life
+## missing in the next room, and the setting that decides it says so where
+## it is read, not only when it is hovered.
 const NEGATIVE_LIFE_BOX := "Negative life is survivable"
-const NEGATIVE_LIFE_TIP := "The 1997 rule, in every duel of this adventure: a duelist at 0 life or less loses only when the phase ends, and lives on if they gain life back before then. Life gained from the blow that ends a duel, such as Spirit Link's, still counts, and in a dungeon it is carried to the next room. Unticked, the Rules in Options decide, as for every other duel; by default 0 life loses at once, before any such gain. Poison counters are not affected."
-const NEGATIVE_LIFE_ON_LINE := "Life at 0 or less loses only as the phase ends, as in 1997."
-const NEGATIVE_LIFE_OFF_LINE := "The Rules in Options decide when life at 0 loses."
-const NEGATIVE_LIFE_SUMMARY := "Negative life is survivable: life at 0 or less loses only as the phase ends, as in 1997."
+const NEGATIVE_LIFE_TIP := "The 1997 rule, in every duel of this adventure: a duelist at 0 life or less loses only when the phase ends, and lives on if they gain life back before then. It matters most in dungeons, where your life goes on from room to room: life gained from the blow that ends a duel, such as Spirit Link's, is kept for the next room only with this rule. Unticked, the Rules in Options decide, as for every other duel; by default 0 life loses at once, and the duel is over before such a gain. Poison counters are not affected."
+const NEGATIVE_LIFE_ON_LINE := "Life is checked as a phase ends. In dungeons a last blow's Spirit Link counts."
+const NEGATIVE_LIFE_OFF_LINE := "Rules in Options decide. In dungeons a last blow's Spirit Link may not count."
+const NEGATIVE_LIFE_SUMMARY := "Negative life is survivable: life at 0 or less loses only as the phase ends, as in 1997, and life gained from a duel's last blow is kept for the next dungeon room."
 const NEGATIVE_LIFE_SHORT := "Negative life survivable"
 ## MULLIGAN ANY HAND [ours, the owner's ruling of 2026-12-02 on issue #18]: a
 ## box ([member AdventurePlayer.mulligan_any_hand]), Magic Battle's opening

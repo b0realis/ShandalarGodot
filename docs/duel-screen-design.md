@@ -4024,6 +4024,16 @@ know:
 - **A second click on a land just tapped may untap it** (`Take back
   mana`, Options, off by default; `DuelScreen._takeback_click`), and
   Cancel then gives back a canceled spell's lands. Never at a LAN table.
+  The opponent's pass in between does not count, and a card with an
+  ability it could use now offers it as its menu's last line (2027-01-01).
+- **A mana source is lit while a spell waits for mana exactly when a click
+  on it would be taken** (2027-01-01, GitHub issues #51, #52;
+  `DuelScreen._mana_ready`): the engine is asked, so haste, a Null Rod and
+  a mana ability that costs mana are its answer. Such an ability's click
+  taps the cheapest source for its own cost; with `Choose mana by hand` the
+  bar names what it needs first.
+- **What is drawn over a question takes the clicks over it too**
+  (2027-01-01, GitHub issue #54; `DuelScreen._keep_windows_over`).
 - **The Territory menu is headed by `Done` and `Cancel`** while the bar
   offers them, and a double-click on a territory's empty ground arranges
   it (`DuelScreen._add_bar_entries`, `_territory_left_press`).

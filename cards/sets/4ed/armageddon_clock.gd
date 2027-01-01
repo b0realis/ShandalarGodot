@@ -35,11 +35,13 @@ func build() -> CardData:
 		.activated(ActivatedAbility.new(
 			"{4}", false, [RemoveDoomEffect.new()],
 			"{4}: Remove a doom counter from Armageddon Clock. Only during any upkeep step.") \
-			.during_step(Mtg.Step.UPKEEP)) \
+			.during_step(Mtg.Step.UPKEEP) \
+			.does_nothing_when(ActivatedAbility.none_left.bind("doom"))) \
 		.activated(ActivatedAbility.new(
 			"{4}", false, [RemoveDoomEffect.new()],
 			"{4}: Remove a doom counter (opponent's copy of the ability).") \
-			.during_step(Mtg.Step.UPKEEP).opponent_activated()) \
+			.during_step(Mtg.Step.UPKEEP).opponent_activated() \
+			.does_nothing_when(ActivatedAbility.none_left.bind("doom"))) \
 		.oracle("At the beginning of your upkeep, put a doom counter on this "
 			+ "artifact.\nAt the beginning of your draw step, this artifact deals "
 			+ "damage equal to the number of doom counters on it to each player.\n"

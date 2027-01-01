@@ -19,8 +19,11 @@ extends CardScript
 ## Four Islands per swing is the printed price, and the parenthetical says
 ## when it is paid — which is exactly what the attack-cost hook models.
 ##
-## The Islands that go are the player's choice, asked through the agent, and
-## the least useful one is offered first.
+## The Islands that go are the player's choice — at the upkeep asked as the
+## trigger resolves, for the attack asked by the declaration before anything
+## is paid (GitHub issue #53: the engine picked them by itself) — and the
+## least useful one is offered first. Two Leviathans owe four Islands
+## ([method MtgGame.attack_sacrifices_fit]).
 
 
 func build() -> CardData:
@@ -99,13 +102,12 @@ static func _attack_toll(_game: MtgGame, source: CardInstance) -> void:
 	source.cur_attack_costs.append({
 		"desc": "you sacrifice two Islands",
 		"can_pay": _has_two_islands,
-		"pay": _sacrifice_two,
+		"sacrifices": 2,
+		"candidates": islands,
+		"prompt": "Sacrifice an Island",
 	})
 
 
 static func _has_two_islands(game: MtgGame, pid: int) -> bool:
 	return islands(game, pid).size() >= 2
 
-
-static func _sacrifice_two(game: MtgGame, pid: int) -> void:
-	pay_two_islands(game, pid)

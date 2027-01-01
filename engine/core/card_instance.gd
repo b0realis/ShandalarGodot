@@ -250,8 +250,12 @@ var regeneration_banned_this_turn: bool = false
 ## (Brainwash), "can't attack unless you sacrifice two Islands"
 ## (Leviathan). Each entry is a Dictionary
 ## {"desc": String, "can_pay": Callable(game, pid) -> bool,
-##  "pay": Callable(game, pid) -> void}; MtgGame.declare_attackers checks
-## every declared attacker's costs BEFORE paying any of them, so a
+##  "pay": Callable(game, pid) -> void} — or, where the cost sacrifices
+## permanents the player names, {"sacrifices": int, "candidates":
+## Callable(game, pid) -> Array[CardInstance], "prompt": String} in place of
+## "pay" (GitHub issue #53, MtgGame.attack_sacrifice_slots).
+## MtgGame.declare_attackers checks every declared attacker's costs BEFORE
+## paying any of them, so a
 ## declaration it has to refuse leaves nothing spent. Set by statics each
 ## recalculation, exactly like cur_cant_attack.
 var cur_attack_costs: Array[Dictionary] = []

@@ -111,9 +111,18 @@ func handle(id: int) -> String:
 ## name for the card, nothing a person sees), so two Grizzly Bears are
 ## told apart as the local screen tells them (DuelScreen
 ## .choice_card_lines). Display only: a pick is still the line's index.
+##
+## A tapped card among namesakes says so, as it does there
+## (DuelScreen.TAPPED_NOTE).
 func choice_lines(choice: Dictionary) -> Array:
 	var lines: Array = []
 	var cards: Array = choice.get("cards", [])
+	var namesakes := {}
+	for key in cards:
+		var known := find_instance(local_id(String(key))) if String(key) != "" else null
+		if known != null:
+			var shown := known.data.card_name
+			namesakes[shown] = int(namesakes.get(shown, 0)) + 1
 	for i in choice.options.size():
 		var line := String(choice.options[i])
 		var key := String(cards[i]) if i < cards.size() else ""
@@ -121,6 +130,9 @@ func choice_lines(choice: Dictionary) -> Array:
 			var tail := " [%s]" % key
 			if line.ends_with(tail): line = line.left(line.length() - tail.length())
 			line += " #%d" % local_id(key)
+			var card := find_instance(local_id(key))
+			if card != null and card.tapped and int(namesakes.get(card.data.card_name, 0)) > 1:
+				line += DuelScreen.TAPPED_NOTE
 		lines.append(line)
 	return lines
 

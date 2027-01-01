@@ -26,7 +26,8 @@ func build() -> CardData:
 			_fought)) \
 		.activated(ActivatedAbility.new("{X}", true, [RewindEffect.new()],
 			"{X}, {T}: Put up to X +1/+0 counters on this creature, to a maximum of four. Activate only during your upkeep.") \
-			.during_step(Mtg.Step.UPKEEP).your_turn_only()) \
+			.during_step(Mtg.Step.UPKEEP).your_turn_only() \
+			.does_nothing_when(ActivatedAbility.wound_up.bind("+1/+0", 4))) \
 		.oracle("Flying\nThis creature enters with four +1/+0 counters on it.\nAt end of combat, if this creature attacked or blocked this combat, remove a +1/+0 counter from it.\n{X}, {T}: Put up to X +1/+0 counters on this creature. This ability can't cause the total number of +1/+0 counters on this creature to be greater than four. Activate only during your upkeep.")
 
 

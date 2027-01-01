@@ -341,6 +341,21 @@ func castable_only_when(cb: Callable) -> CardData:
 	return self
 
 
+## THE STEP THIS CARD IS WAITED FOR IN (a [enum Mtg.Step]; -1 = none), for
+## an instant whose clause above leaves it a moment no window of the duel
+## screen covers — Festival's "only during an opponent's upkeep", the last
+## step before an attack for Siren's Call, your own end step for
+## Necrologia. Read by a front end that passes priority for the player
+## (GitHub issue #56): the step holds while the card could be cast. No
+## rule reads it.
+var hold_step: int = -1
+
+## Fluent: see [member hold_step].
+func held_for(step: int) -> CardData:
+	hold_step = step
+	return self
+
+
 ## The general form of the clause above: "When <condition>, sacrifice
 ## this permanent" (Jihad's "when the chosen player controls no nontoken
 ## permanents of the chosen color", Floodgate's "when this creature has

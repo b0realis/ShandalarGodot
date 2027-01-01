@@ -642,7 +642,9 @@ func test_attackers_can_be_taken_back_by_default() -> void:
 	inst.summoning_sick = false
 	# In the declare-attackers step, or _refresh drops the declaration as
 	# stale the moment _toggle_attacker calls it (§3.5).
+	# ...and the engine waiting for it (issue #53).
 	screen.game._step_index = Mtg.STEP_ORDER.find(Mtg.Step.DECLARE_ATTACKERS)
+	screen.game.awaiting_attackers = true
 	screen.mode = DuelScreen.Mode.ATTACKERS
 
 	screen._toggle_attacker(inst)

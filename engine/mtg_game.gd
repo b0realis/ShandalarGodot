@@ -3259,7 +3259,9 @@ func _after_mana_tap() -> void:
 ## the pool and nothing has happened since). This is the mutation alone:
 ## [param inst] untaps, [param rows] (`[home, color, amount]`, what the tap
 ## added) leave [param pid]'s pool, and the seat's "tapped a land for mana
-## this turn" mark goes back to [param land_mark]. "" or a refusal, with
+## this turn" mark goes back to [param land_mark]. [param ask_again]: the
+## other seat has passed since the tap, so its pass is withdrawn with it —
+## the round of passes starts over (GitHub issue #55). "" or a refusal, with
 ## nothing changed.
 ##
 ## NOT AN UNTAP IN THE RULES' SENSE: no trigger hears it ([method
@@ -3272,7 +3274,8 @@ func _after_mana_tap() -> void:
 ## tap back; a computer seat plans its taps and has no use for it. With the
 ## journal open or the game probing it is refused, so the search journal
 ## never sees it and has nothing of it to undo.
-func take_back_mana_tap(pid: int, inst: CardInstance, rows: Array, land_mark: bool) -> String:
+func take_back_mana_tap(pid: int, inst: CardInstance, rows: Array, land_mark: bool,
+		ask_again := false) -> String:
 	if game_over:
 		return "the game is over"
 	if undo_log != null or _probing:
@@ -3286,6 +3289,8 @@ func take_back_mana_tap(pid: int, inst: CardInstance, rows: Array, land_mark: bo
 	pool.withdraw_rows(rows)
 	inst.tapped = false
 	players[pid].tapped_land_for_mana_this_turn = land_mark
+	if ask_again and priority_player == pid:
+		_passes = 0
 	event_occurred.emit(GameEvent.new(Mtg.EventType.BECAME_UNTAPPED,
 		{"instance": inst, "controller": inst.controller_id, "taken_back": true}))
 	_recalculate_for_tap_change()
@@ -5266,11 +5271,38 @@ func declare_attackers(pid: int, attacker_ids: Array, band_list: Array = []) -> 
 	if attack_mana > 0 and not can_afford_cost(pid, ManaCost.parse("{%d}" % attack_mana),
 			[], -1, attack_payers_barred):
 		return "not enough mana to pay the combined attack cost {%d}" % attack_mana
+	# WHAT THE ATTACK SACRIFICES BY NAME (GitHub issue #53: Leviathan's "two
+	# Islands"): named by the seat, one question each, before anything is
+	# paid — and counted over the WHOLE declaration, so two Leviathans owe
+	# four Islands (with two, the second one attacked for nothing).
+	if not attack_sacrifices_fit(pid, declared):
+		return "not enough permanents to sacrifice for all attackers"
+	var named_picks: Array[CardInstance] = []
+	var owed := attack_sacrifice_slots(pid, declared)
+	for k in owed.size():
+		var pool: Array[CardInstance] = []
+		for card: CardInstance in owed[k]["pool"]:
+			if not named_picks.has(card) and _sacrifice_slots_fill(owed.slice(k + 1),
+					named_picks + [card]):
+				pool.append(card)
+		if pool.is_empty():
+			return "not enough permanents to sacrifice for all attackers"
+		var who: String = owed[k]["who"]
+		var picked: CardInstance = pool[0]
+		if pool.size() > int(owed[k]["left"]):   # else every one of them goes
+			var named := _turn_question(pid, who, PlayerChoice.Kind.CARD, String(owed[k]["prompt"]))
+			named.candidates = pool
+			if _hold_cost_choice(named, {"kind": "attackers", "pid": pid, "ids": attacker_ids, "bands": band_list}):
+				return ""
+			picked = _ask_turn_card(pid, who, pool, named.prompt)
+			if picked == null or not pool.has(picked):
+				picked = pool[0]
+		named_picks.append(picked)
 	var land_count := 0
 	for inst in declared: land_count += inst.cur_attack_land_sacrifices
 	var land_candidates: Array[CardInstance] = []
 	for i in players[pid].battlefield:
-		if i.is_land(): land_candidates.append(i)
+		if i.is_land() and not named_picks.has(i): land_candidates.append(i)
 	if land_candidates.size() < land_count: return "not enough lands to sacrifice for all attackers"
 	var land_picks: Array[CardInstance] = []
 	while land_picks.size() < land_count:
@@ -5307,8 +5339,9 @@ func declare_attackers(pid: int, attacker_ids: Array, band_list: Array = []) -> 
 		return "not enough mana to pay the combined attack cost {%d}" % attack_mana
 	for inst in declared:
 		for cost in inst.cur_attack_costs:
-			if not cost.has("generic_mana"): cost["pay"].call(self, pid)
+			if not cost.has("generic_mana") and not cost.has("sacrifices"): cost["pay"].call(self, pid)
 	begin_simultaneous()
+	for card in named_picks: sacrifice_permanent(card)
 	for land in land_picks: sacrifice_permanent(land)
 	end_simultaneous()
 	# Animated lands may themselves pay; a departed object never enters
@@ -5391,6 +5424,66 @@ func declare_attackers(pid: int, attacker_ids: Array, band_list: Array = []) -> 
 		dispatch_event(Mtg.EventType.DECLARED_ATTACKERS, {"attackers": declared})
 	_open_priority()
 	return ""
+
+
+## THE SACRIFICES AN ATTACK COST NAMES (GitHub issue #53 — Leviathan's "two
+## Islands"): an entry of [member CardInstance.cur_attack_costs] with
+## `sacrifices` (how many), `candidates` (`func(game, pid) ->
+## Array[CardInstance]`, least useful first) and `prompt`. One row per
+## permanent [param attackers] owe together: `{who: the attacker's name,
+## pool, prompt, left: how many of the same cost are still owed, this one
+## included}`. Pure.
+func attack_sacrifice_slots(pid: int, attackers: Array) -> Array:
+	var out: Array = []
+	for inst: CardInstance in attackers:
+		for cost in inst.cur_attack_costs:
+			var count := int(cost.get("sacrifices", 0))
+			if count <= 0:
+				continue
+			var pool: Array = cost["candidates"].call(self, pid)
+			for n in count:
+				out.append({"who": inst.data.card_name, "pool": pool, "left": count - n,
+					"prompt": "%s (%d/%d)" % [cost["prompt"], n + 1, count]})
+	return out
+
+
+## Can [param pid] sacrifice everything [param attackers] cost together —
+## the named permanents and, from what is left, the lands ([member
+## CardInstance.cur_attack_land_sacrifices])? Each attacker's own
+## `can_pay` counts only its own. Pure; the computer trims its attack by it.
+func attack_sacrifices_fit(pid: int, attackers: Array) -> bool:
+	var owed := attack_sacrifice_slots(pid, attackers)
+	if owed.is_empty():
+		return true   # lands alone are counted where they always were
+	var lands: Array = players[pid].battlefield.filter(
+		func(i: CardInstance) -> bool: return i.is_land())
+	for inst: CardInstance in attackers:
+		for _n in inst.cur_attack_land_sacrifices:
+			owed.append({"pool": lands})
+	return _sacrifice_slots_fill(owed, [])
+
+
+## Is there a different permanent for each of [param slots], none of them in
+## [param taken] (a bipartite matching — a handful of slots)?
+func _sacrifice_slots_fill(slots: Array, taken: Array) -> bool:
+	var holder := {}   # instance id -> slot index
+	for k in slots.size():
+		if not _seat_sacrifice_slot(k, slots, taken, holder, {}):
+			return false
+	return true
+
+
+func _seat_sacrifice_slot(k: int, slots: Array, taken: Array, holder: Dictionary,
+		tried: Dictionary) -> bool:
+	for card: CardInstance in slots[k]["pool"]:
+		if taken.has(card) or tried.has(card.id):
+			continue
+		tried[card.id] = true
+		if not holder.has(card.id) \
+				or _seat_sacrifice_slot(int(holder[card.id]), slots, taken, holder, tried):
+			holder[card.id] = k
+			return true
+	return false
 
 
 ## Declare blockers (defending player, during the declare-blockers step).
@@ -5539,6 +5632,7 @@ func _ask_pay_for_attackers(pid: int, declared: Array[CardInstance],
 				inst.data.card_name, " and ".join(_attack_tax_clauses(inst))]}
 	var mana := 0    # promised by the Yeses so far
 	var lands := 0
+	var promised: Array[CardInstance] = []   # ...and by whom (issue #53)
 	# Said once the declaration stands: a held one is replayed from the top.
 	var notes := PackedStringArray()
 	for inst in declared:
@@ -5552,7 +5646,8 @@ func _ask_pay_for_attackers(pid: int, declared: Array[CardInstance],
 			own_mana += part
 			asks = asks or (part > 0 and not _tax_by_hand(pid, inst, cost))
 		var own_lands := inst.cur_attack_land_sacrifices
-		if not _attack_tax_payable(pid, inst, mana, lands, land_total, kept):
+		if not _attack_tax_payable(pid, inst, mana, lands, land_total, kept) \
+				or not attack_sacrifices_fit(pid, promised + [inst]):
 			kept.erase(inst)
 			notes.append("%s does not attack: its cost can't be paid now" % inst.data.card_name)
 			continue
@@ -5567,6 +5662,7 @@ func _ask_pay_for_attackers(pid: int, declared: Array[CardInstance],
 			continue
 		mana += own_mana
 		lands += own_lands
+		promised.append(inst)
 	if kept.size() < declared.size():
 		var kept_ids: Array = []
 		for inst in kept:
@@ -23111,6 +23207,31 @@ func activation_refusal(pid: int, inst: CardInstance, index: int,
 	if ManaPlanner.plan(self, pid, cost, extra, payment["usage"], skip).is_empty():
 		return unpaid
 	return ""
+
+
+## Would an activation [method activation_refusal] lets through change
+## nothing — by the ability's own text ([member ActivatedAbility.idle_when]),
+## or because all it costs is {X} and [param pid] could not pay X = 1
+## (Crimson Hellkite's "{X}, {T}: X damage" with every Mountain tapped)? A
+## front end that stops the duel for what a player COULD do asks it, so an
+## empty gesture holds nothing (GitHub issue #56). An X that is what the
+## ability may aim at ("mana value X") is a real X at nothing. With [param
+## floating_only] the X must come from the pool alone, as in [method
+## activation_refusal]. Pure.
+func activation_idle(pid: int, inst: CardInstance, index: int, floating_only := false) -> bool:
+	var ability: ActivatedAbility = inst.cur_activated_abilities[index]
+	if ability.idle_when.is_valid() and bool(ability.idle_when.call(self, inst)):
+		return true
+	if not ability.cost.has_x or ability.min_x > 0:
+		return false
+	var least := ability_payment(pid, inst, index, 0)
+	if (least["cost"] as ManaCost).mana_value() > 0 or int(least["extra"]) > 0:
+		return false   # it costs something at X = 0 too
+	for effect in ability.effects:
+		if effect.target_spec != null and effect.target_spec.source_filter.is_valid():
+			return false
+	return max_x(pid, inst, index, 0, {inst.id: true} if ability.tap_cost else {},
+		[] if floating_only else null) < 1
 
 
 ## [param spec]'s refusal of [param ref] if [param source] were cast or

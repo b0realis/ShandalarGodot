@@ -511,6 +511,44 @@ Version 0.70.11, Android version code 70011; `docs/releases/0.70.11.md`,
   `DuelScreen._drop_departed_mana_marks`. Tests:
   `tests/**/test_c1127k_lanmark_*.gd`.
 
+## GitHub issues #51–#56 (2027-01-01) — the declaration held on a question, the window on top, the frame that asks the engine, a step held for its only ability
+
+After 0.80.5, no version bump. ROADMAP, "Six reports after the twelve". `SgCompatibility.RULES_REVISION` "attack-sacrifices-2027-01-01"; no LAN protocol or save format change.
+
+- **A declaration held on its price** (#53): `DuelScreen._declaration_held`
+  (the lineup and the blocks stay under the question), `_refresh` leaves
+  ATTACKERS and BLOCKERS when the engine stops waiting, `_answer_choice` words
+  a refusal the answer brought. `MtgGame.attack_sacrifice_slots`,
+  `attack_sacrifices_fit`, `_sacrifice_slots_fill` (a matching, one permanent a
+  slot) and the questions in `declare_attackers`;
+  `CardInstance.cur_attack_costs`' `sacrifices` / `candidates` / `prompt`
+  (`cards/sets/4ed/leviathan.gd`); `AiPlayer._trim_attackers_to_sacrifices`.
+  `DuelScreen.TAPPED_NOTE` on a tapped namesake's line, at a LAN table too
+  (`SgDuelProjection.choice_lines`).
+- **The window on top** (#54): `DuelScreen._keep_windows_over`,
+  `_note_looks_read` / `_looks_read`, the focus and `PadFocus.opened` back to
+  the revealed cards and on to the question when they close.
+- **The frame asks the engine** (#51, #52): `DuelScreen._has_payment_mana`,
+  `_mana_ready`, `_mana_cost_floats`, `_mana_cost_plan`, `_float_mana_cost`
+  (a mana ability's own cost paid by the click), `MANA_COSTS_MANA`;
+  `with_plannable_conversion` on Apprentice Wizard, Fire Sprites, Astrolabe.
+- **A tap taken back over a pass** (#55): `ManaTakeback._only_passed`,
+  `_unmoved`, a note's `passed`; `MtgGame.take_back_mana_tap(…, ask_again)`;
+  `DuelScreen._taps_to_take_back` (the automatic pass waits),
+  `_ability_usable_now`, `_offer_takeback_line`, `TAKEBACK_LINE`.
+- **A step held for its only ability** (#56):
+  `DuelScreen._has_one_step_effect`, `_would_do_nothing`;
+  `ActivatedAbility.does_nothing_when` / `idle_when` with `source_untapped`,
+  `none_left`, `wound_up`; `CardData.held_for` / `hold_step`;
+  `MtgGame.activation_idle` (with `floating_only` for a quiet step);
+  `SgDuelPresentation` for a LAN seat.
+- **The dungeons in "Negative life is survivable"** (#47, the owner):
+  `EmbarkScreen.NEGATIVE_LIFE_*`, `RulesOptions.FORKS`, the Help.
+- Tests: `tests/ui/test_issues_51_56.gd`,
+  `tests/unit/test_issue_53_attack_sacrifices.gd`;
+  `test_c19_A1_campaign_settings.gd`, `test_cancel_contract.gd`,
+  `test_sgmanalink_pack_10_table.gd` extended.
+
 ## GitHub issues #39–#50 (2026-12-31) — the size a creature fights at, the life damage cannot take
 
 After 0.80.5, no version bump. ROADMAP, "Twelve reports, read as twelve kinds of mistake". No LAN protocol, rules revision or save format change. The computer's readings are all behind `AiProfile.forecasts_tactics` (every preset).

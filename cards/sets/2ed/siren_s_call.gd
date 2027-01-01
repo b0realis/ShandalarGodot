@@ -37,6 +37,7 @@ extends CardScript
 func build() -> CardData:
 	return CardData.new("Siren's Call", "{U}", Mtg.CardType.INSTANT) \
 		.castable_only_when(_opponents_turn_before_attackers) \
+		.held_for(Mtg.Step.COMBAT_BEGIN) \
 		.spell(CallEffect.new()) \
 		.oracle("Cast this spell only during an opponent's turn, before attackers are declared.\n"
 			+ "Creatures the active player controls attack this turn if able.\n"

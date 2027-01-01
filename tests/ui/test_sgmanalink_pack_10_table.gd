@@ -158,8 +158,11 @@ func test_protocol_31_and_the_urza_block_rules_revision() -> void:
 	# Delusion ending with its last counter). And with the AI campaign of
 	# 2026-12-11 (the computer's new play and the shields-first fork). And
 	# with the duel-screen campaign of 2026-12-15 (Power Artifact on an X
-	# ability, the X window's bound at the referee, Take back mana).
-	assert_eq(SgCompatibility.RULES_REVISION, "shields-first-2026-12-30")
+	# ability, the X window's bound at the referee, Take back mana). And
+	# with GitHub issues #51 to #56 (an attack's sacrifices named by the
+	# attacker and counted over the whole attack; Apprentice Wizard, Fire
+	# Sprites and Astrolabe in the payment plan).
+	assert_eq(SgCompatibility.RULES_REVISION, "attack-sacrifices-2027-01-01")
 	assert_true(SgCompatibility.valid_stamp(SgCompatibility.stamp()), "the stamp's rules text fits the wire")
 	assert_true(SgProtocol.subprotocols().has("sgmanalink-local-v30"),
 		"the last protocol is still named, so a 30 build is told, not hung up on")

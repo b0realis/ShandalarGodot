@@ -381,6 +381,12 @@ static func build(m: SgPracticeMatch, pid: int, view: Dictionary) -> Dictionary:
 					result.floating = result.floating or (SgPayment.affordable(g, pid, card, false, false)
 						and (row.castable or not window_open))
 					result.respond = result.respond or row.castable
+					# A spell waited for in this step (Festival in the other
+					# seat's upkeep, [member CardData.hold_step]) holds the
+					# standing orders too, as it does at the local table
+					# (DuelScreen._has_one_step_effect, issue #56).
+					result.floating = result.floating or (row.castable and g.stack.is_empty()
+						and card.data.hold_step == g.current_step())
 			# A face-down card this seat may LOOK at (Three Wishes) offers its
 			# actions to that seat; every other face-down card offers none.
 			var hidden := card.face_down and not (card.zone == Mtg.Zone.EXILE and card.exile_visible_to == pid)
@@ -415,7 +421,11 @@ static func build(m: SgPracticeMatch, pid: int, view: Dictionary) -> Dictionary:
 				# asked `_ability_usable`, the timing and the mana here, and
 				# a Knight of Valor's used once-a-turn ability held every
 				# window of the opponent's turn open for an MCP program.
-				if option.kind == "ability":
+				#
+				# ...AND NO RESPONSE WHERE IT WOULD DO NOTHING (issue #56,
+				# MtgGame.activation_idle): a Crimson Hellkite with no mana
+				# for X = 1 held every window. It stays on offer.
+				if option.kind == "ability" and not g.activation_idle(pid, card, int(option.index)):
 					result.respond = true
 					# AN ABILITY THAT WORKS FROM THE HAND (Pack 10 — cycling)
 					# holds the standing orders only with its cost FLOATING,

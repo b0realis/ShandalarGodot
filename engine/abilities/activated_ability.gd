@@ -212,6 +212,33 @@ func during_step(step: int) -> ActivatedAbility:
 	return self
 
 
+## WOULD THIS ABILITY DO NOTHING NOW: `func(game, source) -> bool`, for an
+## ability whose text leaves it no effect in a state the rules still let it
+## be activated in — Colossus of Sardia's "Untap this creature" while it is
+## untapped, a Clockwork Beast wound to its seven counters. Nothing is
+## refused by it (the click still activates): a front end reads it to know
+## that an open moment is no reason to stop the duel (GitHub issue #56).
+var idle_when: Callable = Callable()
+
+## Fluent: see [member idle_when].
+func does_nothing_when(cb: Callable) -> ActivatedAbility:
+	idle_when = cb
+	return self
+
+## [member idle_when] of "Untap this permanent".
+static func source_untapped(_game: MtgGame, source: CardInstance) -> bool:
+	return not source.tapped
+
+## [member idle_when] of "remove a [param kind] counter".
+static func none_left(_game: MtgGame, source: CardInstance, kind: String) -> bool:
+	return int(source.counters.get(kind, 0)) <= 0
+
+## [member idle_when] of "put up to X [param kind] counters … to a maximum
+## of [param most]".
+static func wound_up(_game: MtgGame, source: CardInstance, kind: String, most: int) -> bool:
+	return int(source.counters.get(kind, 0)) >= most
+
+
 ## "Activate only before [step]" (Angus Mackenzie's "only before the
 ## combat damage step"). -1 = no restriction; open while such a step
 ## still lies ahead this turn (MtgGame.step_is_ahead — so a turn with an

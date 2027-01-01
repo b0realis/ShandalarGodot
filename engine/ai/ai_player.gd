@@ -13768,6 +13768,7 @@ func _land_prices(game: MtgGame) -> Array[float]:
 ## most valuable — while the lands last; untaxed ones always stay.
 ## Unchanged when nothing is taxed or the lands suffice.
 func _trim_attackers_to_lands(game: MtgGame, ids: Array) -> Array:
+	ids = _trim_attackers_to_sacrifices(game, ids)
 	var lands := 0
 	for perm in game.players[pid].battlefield:
 		if perm.is_land():
@@ -13797,6 +13798,27 @@ func _trim_attackers_to_lands(game: MtgGame, ids: Array) -> Array:
 			left -= inst.cur_attack_land_sacrifices
 			keep.append(inst.id)
 	return keep
+
+
+## [param ids] without the attackers whose named sacrifices can't all be
+## made together (GitHub issue #53: two Leviathans, three Islands), for the
+## same reason: the most valuable stay. Unchanged where they can.
+func _trim_attackers_to_sacrifices(game: MtgGame, ids: Array) -> Array:
+	var bodies: Array = ids.map(func(id: Variant) -> CardInstance: return game.find_instance(int(id))) \
+		.filter(func(inst: CardInstance) -> bool: return inst != null)
+	if game.attack_sacrifices_fit(pid, bodies):
+		return ids
+	bodies.sort_custom(func(a: CardInstance, b: CardInstance) -> bool:
+		var ca := _conscripted(game, a)
+		if ca != _conscripted(game, b):
+			return ca
+		return Evaluator.permanent_value(a, profile) > Evaluator.permanent_value(b, profile))
+	var sent: Array = []
+	for inst: CardInstance in bodies:
+		if game.attack_sacrifices_fit(pid, sent + [inst]):
+			sent.append(inst)
+	return ids.filter(func(id: Variant) -> bool:
+		return sent.any(func(inst: CardInstance) -> bool: return inst.id == int(id)))
 
 
 ## WHICH of [param candidates] to send, judged as a GROUP.

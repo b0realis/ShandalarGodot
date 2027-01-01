@@ -32,7 +32,7 @@ static func configure(c: CardData) -> bool:
 			c.with_additional_life(0, true)
 			c.spell(PumpEffect.new(0, 0).x_power())
 		"Necrologia":
-			c.castable_only_when(_your_end_step)
+			c.castable_only_when(_your_end_step).held_for(Mtg.Step.END)
 			c.with_additional_life(0, true)
 			c.spell(DrawEffect.new(0).x_cards())
 		# -------------------------------------------------------------- red

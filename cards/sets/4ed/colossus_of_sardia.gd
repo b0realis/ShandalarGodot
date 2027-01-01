@@ -21,7 +21,8 @@ func build() -> CardData:
 		.activated(ActivatedAbility.new(
 			"{9}", false, [UntapSelfEffect.new()],
 			"{9}: Untap Colossus of Sardia. Activate only during your upkeep.") \
-			.during_step(Mtg.Step.UPKEEP).your_turn_only()) \
+			.during_step(Mtg.Step.UPKEEP).your_turn_only() \
+			.does_nothing_when(ActivatedAbility.source_untapped)) \
 		.oracle("Trample (This creature can deal excess combat damage to the player "
 			+ "or planeswalker it's attacking.)\nThis creature doesn't untap during "
 			+ "your untap step.\n{9}: Untap this creature. Activate only during your upkeep.")

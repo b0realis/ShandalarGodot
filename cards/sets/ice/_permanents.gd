@@ -29,7 +29,7 @@ static func configure(c: CardData) -> bool:
 		"Infinite Hourglass":
 			c.triggered(TriggeredAbility.new(Mtg.EventType.UPKEEP_START, F._counter_upkeep.bind("time"), "Put a time counter on this artifact.", F._your_upkeep))
 			c.static_ability(StaticAbility.new(_hourglass, "All creatures get +1/+0 for each time counter."))
-			c.activated(F._ability("{3}", false, F.Action.new(_remove_time, "remove a time counter from this artifact")).anyone_activated().during_step(Mtg.Step.UPKEEP))
+			c.activated(F._ability("{3}", false, F.Action.new(_remove_time, "remove a time counter from this artifact")).anyone_activated().during_step(Mtg.Step.UPKEEP).does_nothing_when(ActivatedAbility.none_left.bind("time")))
 		"Vibrating Sphere": c.static_ability(StaticAbility.new(_sphere, "Your creatures get +2/+0 during your turn or -0/-2 otherwise."))
 		"Illusions of Grandeur":
 			c.triggered(TriggeredAbility.new(Mtg.EventType.ENTERS_BATTLEFIELD, _grandeur.bind(20), "Gain 20 life.", F._self_enter))

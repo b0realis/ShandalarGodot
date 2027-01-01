@@ -253,6 +253,7 @@ func _declare_two_attackers() -> Array:
 	two.summoning_sick = false
 	g.recalculate()
 	g._step_index = Mtg.STEP_ORDER.find(Mtg.Step.DECLARE_ATTACKERS)
+	g.awaiting_attackers = true   # ...and one the engine no longer waits for (issue #53)
 	screen.mode = DuelScreen.Mode.ATTACKERS
 	screen._toggle_attacker(one)
 	screen._toggle_attacker(two)

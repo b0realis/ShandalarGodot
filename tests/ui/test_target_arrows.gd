@@ -172,6 +172,7 @@ func test_arrows_clear_when_the_declaration_is_cancelled() -> void:
 	# In the declare-blockers step, or _refresh drops the assignment as
 	# stale (§3.5 — s30 duel.go:1629-1656).
 	g._step_index = Mtg.STEP_ORDER.find(Mtg.Step.DECLARE_BLOCKERS)
+	screen.game.awaiting_blockers = true   # a lineup the engine waits for (issue #53)
 	screen.mode = DuelScreen.Mode.BLOCKERS
 	screen._block_map = {blocker.id: attacker.id}
 	screen._refresh()

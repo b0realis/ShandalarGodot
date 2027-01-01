@@ -3718,9 +3718,21 @@ func _takeback_on() -> bool:
 	return game != null and not _network_opponent() and Settings.take_back_mana()
 
 
+## Has [param pid] taps it could still take back (GitHub issue #55)?
+func _taps_to_take_back(pid: int) -> bool:
+	return _takeback_on() and not _takeback.offers(game, pid).is_empty()
+
+
 ## [method MtgGame.tap_for_mana] for a click of this screen — noted by
 ## [ManaTakeback] when the take-back is on, the engine's own call when not.
 func _tap_noted(pid: int, inst: CardInstance, index := 0, chosen := -1) -> String:
+	var owed := _float_mana_cost(pid, inst, index)   # issue #52
+	if owed != "" or game.awaiting_choice != null:
+		return owed
+	# MANA DRAWN BY HAND ENDS A STANDING ORDER (issue #55): the order was to
+	# walk on while nothing was wanted, and it walked on over the mana.
+	if _pending_card == null and _advance_mode != Advance.NONE and not _advancing:
+		_cancel_advance()
 	if not _takeback_on():
 		return game.tap_for_mana(pid, inst, index, chosen)
 	return _note_tap(pid, inst, index, game.tap_for_mana.bind(pid, inst, index, chosen))
@@ -3743,12 +3755,44 @@ func _note_tap(pid: int, inst: CardInstance, index: int, tap_call: Callable) -> 
 ## the bar says why it stays. False when the click is not a take-back's —
 ## the switch is off, the card is untapped, its tap was never this seat's
 ## to take back, or (outside a cast's payment, [param paying]) the card has
-## an ability of its own to offer, whose menu the click opens as always
-## (Mishra's Factory) — and the click goes on as it always did.
+## an ability of its own it could use now, whose menu the click opens as
+## always — with the take-back as its last line (Mishra's Factory, [method
+## _offer_takeback_line]) — and the click goes on as it always did.
+##
+## COULD USE NOW, not "has one" (GitHub issue #55): a tapped Yavimaya
+## Hollow, whose other ability wants {T} as well, opened a menu of two dead
+## lines and could not be taken back at all.
 func _takeback_click(pid: int, inst: CardInstance, paying := false) -> bool:
 	if not _takeback_on() or not inst.tapped or inst.zone != Mtg.Zone.BATTLEFIELD \
-			or (not paying and not inst.cur_activated_abilities.is_empty()):
+			or (not paying and _ability_usable_now(pid, inst)):
 		return false
+	return _take_tap_back(pid, inst)
+
+
+## Could [param pid] use one of [param inst]'s own abilities right now?
+func _ability_usable_now(pid: int, inst: CardInstance) -> bool:
+	for index in inst.cur_activated_abilities.size():
+		var ability: ActivatedAbility = inst.cur_activated_abilities[index]
+		if _may_activate(pid, inst, ability) and _ability_open(pid, inst, ability) \
+				and _activation_refusal_now(pid, inst, index) == "":
+			return true
+	return false
+
+
+## The ability menu's own line for a tap that can go back, and its id —
+## past any card's abilities.
+const TAKEBACK_LINE := "Take back its mana"
+const TAKEBACK_LINE_ID := 1000
+
+
+func _offer_takeback_line(pid: int, inst: CardInstance) -> void:
+	if _takeback_on() and inst.tapped and _takeback.offers(game, pid).has(inst.id):
+		_ability_menu.add_item(TAKEBACK_LINE, TAKEBACK_LINE_ID)
+
+
+## [param inst]'s noted tap goes back, or the bar says why not. False when
+## it has none.
+func _take_tap_back(pid: int, inst: CardInstance) -> bool:
 	if _takeback.stands(game, pid, inst):
 		_report(ManaTakeback.NOT_PLAIN % inst.data.card_name)
 		return true
@@ -4248,10 +4292,89 @@ func _pending_has_x() -> bool:
 	return _pending_wants_x()
 
 
+## CAN [param inst] GIVE MANA RIGHT NOW to the payment under way — what its
+## yellow frame in [constant Mode.PAYING] promises? One of its mana
+## abilities, free of the pending action ([method _pending_mana_conflicts]),
+## that the ENGINE would take ([method _mana_ready]).
+##
+## THE FRAME USED TO KEEP RULES OF ITS OWN (GitHub issues #51, #52): every
+## creature that came in this turn was dark, so the Birds of Paradise under
+## a Fervor — the card the player was looking for — did not light, though a
+## click tapped it; and an Apprentice Wizard with no {U} anywhere was lit,
+## though a click was refused. Asked of the engine the frame and the click
+## cannot disagree: haste, a tapped card, a Null Rod, "once each turn" and a
+## mana ability that costs mana are all its answer. A networked seat reads
+## the referee's options instead (SgDuelView).
 func _has_payment_mana(inst: CardInstance) -> bool:
 	for index in inst.cur_mana_abilities.size():
-		if not _pending_mana_conflicts(inst, index): return true
+		if not _pending_mana_conflicts(inst, index) and _mana_ready(_pending_pid, inst, index):
+			return true
 	return false
+
+
+## Would the engine take a tap of [param inst]'s mana ability [param index]
+## by [param pid] now — and could its own mana cost, if it has one, be paid
+## (floating, or from what a plan could still tap: [method
+## _mana_cost_plan])? Kept for the redraw.
+func _mana_ready(pid: int, inst: CardInstance, index: int) -> bool:
+	var key := [&"mana", pid, inst, index]
+	if _verdicts_live and _verdicts.has(key):
+		verdict_hits += 1
+		return _verdicts[key]
+	var ready := game.mana_ability_refusal(pid, inst, index) == "" \
+		and (_mana_cost_floats(pid, inst, index) or not _mana_cost_plan(pid, inst, index).is_empty())
+	if _verdicts_live:
+		_verdicts[key] = ready
+	return ready
+
+
+## Is the mana [param inst]'s mana ability [param index] costs ({U} for an
+## Apprentice Wizard) in [param pid]'s pool already — or is there none to
+## pay?
+func _mana_cost_floats(pid: int, inst: CardInstance, index: int) -> bool:
+	var ability := game.mana_ability_for(pid, inst, index)
+	return ability.cost == null or game.players[pid].mana_pool.can_pay(ability.cost, 0,
+		game.ability_mana_usage_keys(inst))
+
+
+## The taps that would float the mana [param inst]'s mana ability [param
+## index] costs, cheapest first, or `[]` when nothing can — never the card
+## itself, never one marked `Don't auto tap this card`.
+func _mana_cost_plan(pid: int, inst: CardInstance, index: int) -> Array:
+	var ability := game.mana_ability_for(pid, inst, index)
+	if ability.cost == null:
+		return []
+	var spared := _no_auto_tap.duplicate()
+	spared[inst.id] = true
+	return ManaPlanner.plan(game, pid, ability.cost, 0, game.ability_mana_usage_keys(inst), spared)
+
+
+## What the bar says to a click on a mana ability whose own mana the player
+## pays by hand (Options' `Choose mana by hand`).
+const MANA_COSTS_MANA := "%s needs %s first: tap a source for it."
+
+
+## A MANA ABILITY'S OWN COST IS PAID BY THE CLICK (GitHub issue #52). An
+## Apprentice Wizard ("{U}, {T}: Add {C}{C}{C}") clicked beside two open
+## Islands said `Not enough floating mana ({U})`: the engine takes such a
+## cost from the pool alone, and the player had to know to tap an Island
+## first. The click now does — the cheapest source that pays, as the
+## auto-tap does for everything else. "" when the mana floats (or none is
+## owed), else why the card cannot be used: with `Choose mana by hand` on
+## the Island is the player's to pick, and the bar says so.
+func _float_mana_cost(pid: int, inst: CardInstance, index: int) -> String:
+	if index < 0 or index >= inst.cur_mana_abilities.size() \
+			or game.mana_ability_refusal(pid, inst, index) != "" \
+			or _mana_cost_floats(pid, inst, index):
+		return ""   # nothing owed, or the engine's own refusal to say
+	var ability := game.mana_ability_for(pid, inst, index)
+	var tap_plan := _mana_cost_plan(pid, inst, index)
+	if tap_plan.is_empty():
+		return ""   # the engine's own words
+	if _wants_mana_by_hand(_by_hand_click):
+		return MANA_COSTS_MANA % [inst.data.card_name, ability.cost.text]
+	_run_plan_noted(pid, tap_plan, ability.cost, 0, game.ability_mana_usage_keys(inst), Callable())
+	return ""
 
 
 ## The floating composition the held-open cast was last priced against.
@@ -6200,6 +6323,19 @@ func _declaration_awaits_answer() -> bool:
 	return false
 
 
+## IS THE DECLARATION JUST MADE HELD ON A QUESTION (GitHub issue #53)? "Pay
+## for attacker?" and its kin stop the engine inside the declaration, which
+## then answers "" with nothing declared yet. That was taken for a finished
+## one: the lineup was cleared under the question, the next redraw opened a
+## fresh one — the engine still waited for attackers — and once the answer
+## had declared the attack the table stood in that empty lineup for good:
+## Done said "Not the time to declare attackers". So the lineup stays as
+## the player made it while the question is up, and [method _refresh] puts
+## it away when the engine has the declaration.
+func _declaration_held() -> bool:
+	return game.awaiting_choice != null
+
+
 ## The count plates over the attackers that need more than one blocker
 ## ([BlockNeedMarks]); the layer is built the first time one is needed.
 func _update_block_need_marks() -> void:
@@ -6275,7 +6411,8 @@ func _on_confirm() -> void:
 			_arm_tax_payment(game.active_player)
 			var err := game.declare_attackers(game.active_player,
 				_selected_attackers, _selected_bands)
-			if err == "" and not _declaration_awaits_answer():   # flan L1
+			if err == "" and not _declaration_awaits_answer() \
+					and not _declaration_held():   # flan L1, issue #53
 				_clear_attack_lineup()
 				mode = Mode.NORMAL
 			elif err != "":
@@ -6306,7 +6443,8 @@ func _on_confirm() -> void:
 			_arm_tax_payment(game.block_chooser())
 			var err := game.declare_blockers(
 				game.block_chooser(), _block_map)
-			if err == "" and not _declaration_awaits_answer():   # pblock B1
+			if err == "" and not _declaration_awaits_answer() \
+					and not _declaration_held():   # pblock B1, issue #53
 				_block_map = {}
 				_selected_blocker = -1
 				mode = Mode.NORMAL
@@ -7349,6 +7487,12 @@ static func offers_keep_order(choice: PlayerChoice) -> bool:
 ## whichever came first. Each is its own line, answered by instance id, and
 ## namesakes are told apart by [DuelScreen.GraveyardLines] — the same
 ## words at an SGManalink table (SgDuelActions).
+##
+## AND A TAPPED NAMESAKE SAYS SO ([constant TAPPED_NOTE], GitHub issue #53):
+## the Islands a Leviathan eats are best the ones already used, and the tag
+## alone told them apart without saying which those were.
+const TAPPED_NOTE := " (tapped)"
+
 static func choice_card_lines(choice: PlayerChoice) -> Array:
 	var lines: Array = []
 	var seen := {}
@@ -7371,6 +7515,8 @@ static func choice_card_lines(choice: PlayerChoice) -> Array:
 				label += " #%d" % card.id
 			if legend_question:
 				label += LegendRule.state_note(card)
+			elif card.tapped and int(namesakes[card_name]) > 1:
+				label += TAPPED_NOTE   # which Islands to sacrifice (issue #53)
 			lines.append({"label": label, "answer": card.id})
 			continue
 		if choice.is_hand_candidate(card):
@@ -7546,6 +7692,7 @@ func _build_choice_overlay(choice: PlayerChoice) -> void:
 	scrim.z_index = 190
 	add_child(scrim)
 	_choice_overlay = scrim
+	_keep_windows_over(scrim)   # issue #54
 
 	var dialog := OriginalDialog.create("", Vector2(552, 402), "big_card_panel")
 	# THE SCRIM CARRIES THE QUESTION'S Z (hunt of 2026-10-21). A z is
@@ -7674,6 +7821,11 @@ func _build_choice_overlay(choice: PlayerChoice) -> void:
 			and walk[_choice_focus] is Control and (walk[_choice_focus] as Control).is_visible_in_tree():
 		(walk[_choice_focus] as Control).grab_focus()
 	_add_private_hide_action(scrim)
+	# THE KEYS AND THE CONTROLLER ARE THE TOP WINDOW'S TOO (issue #54): the
+	# question just took both from the revealed cards still lying over it.
+	if reveal_window_open():
+		_reveal_window.focus_first_button.call_deferred()
+		PadFocus.opened(_reveal_window, true)
 	if help_gave_way:   # repository check 2026-10-13 fx-code (c1-1)
 		_settle_question(scrim)
 
@@ -8309,9 +8461,16 @@ func _on_choice_option(index: int) -> void:
 
 
 func _answer_choice(value: Variant) -> void:
+	var choice := game.awaiting_choice
 	_close_choice_overlay()
 	_choice_picks = PackedInt32Array()
-	_report(game.answer_choice(value))
+	_note_looks_read(choice)
+	var err := game.answer_choice(value)
+	if game.awaiting_choice == null:
+		_looks_read.clear()
+	if err != "" and mode == Mode.ATTACKERS and game.awaiting_attackers:
+		err = _attack_refused_words(err)   # issue #53: refused by its answer, mendable
+	_report(err)
 	_refresh()
 
 
@@ -8746,7 +8905,11 @@ func _has_affordable_fast_effect(pid: int) -> bool:
 		if _ability_costs_no_mana(pid, inst, index) \
 				and not _has_timing_rider(inst.cur_activated_abilities[index]):
 			continue
-		if game.activation_refusal(pid, inst, index, {}, true) == "":
+		# ...nor one that is free only because its {X} is 0 (issue #56): a
+		# Crimson Hellkite stopped every step of both turns, mana or none. Its
+		# X = 1 must float like any other cost here.
+		if game.activation_refusal(pid, inst, index, {}, true) == "" \
+				and not game.activation_idle(pid, inst, index, true):
 			return true
 	# Pack 10 E2 — AN ABILITY THAT WORKS FROM THE HAND (cycling) is a fast
 	# effect too, held for on the same terms: its cost floated, never a
@@ -8809,6 +8972,60 @@ static func _has_timing_rider(ability: ActivatedAbility) -> bool:
 	return ability.only_during_combat or ability.only_during_step >= 0 \
 		or ability.only_before_step >= 0 or ability.turn_restriction != 0 \
 		or ability.activation_condition.is_valid()
+
+
+# --- GitHub issue #56: the one step a card can be used in ---
+## HAS [param pid] SOMETHING ONLY THIS STEP ADMITS — an ability whose
+## printed rider confines it to the step the duel stands in (Rock Hydra's
+## "{R}{R}{R}: … Activate only during your upkeep", Well of Knowledge in the
+## draw step, a Hammer of Bogardan in the graveyard), or a spell waited for
+## in it ([member CardData.hold_step]: Festival) — that they could pay for
+## and that would do something?
+##
+## WEIGHED BY POTENTIAL MANA, unlike [method _has_affordable_fast_effect]:
+## the floating-pool rule there is for effects that can wait for a better
+## moment, and these have none. A Rock Hydra beside three Mountains was
+## walked past its upkeep every turn: the player had to know to put a Stop
+## there. The free ones (Nettling Imp, 2026-09-25) were held already. The
+## step alone counts, never "only during your turn": that would hold every
+## step of it.
+##
+## AND ONLY FOR SOMETHING: a Colossus of Sardia already untapped, a
+## Clockwork Beast still wound, an X with no mana for X = 1 hold nothing
+## ([method _would_do_nothing]).
+func _has_one_step_effect(pid: int) -> bool:
+	if not _is_human(pid) or not game.stack.is_empty():
+		return false
+	var step := game.current_step()
+	for inst in _fast_spells(pid):
+		if inst.data.hold_step == step and _payable_by_hand(pid, inst) \
+				and _printed_row_announceable(pid, inst) and _has_something_to_aim_at(inst):
+			return true
+	var open := _abilities_open_to(pid)
+	for inst in game.players[pid].graveyard:
+		for index in inst.cur_activated_abilities.size():
+			if inst.cur_activated_abilities[index].activation_zone == Mtg.Zone.GRAVEYARD:
+				open.append([inst, index])
+	for pair in open:
+		if pair[0].cur_activated_abilities[pair[1]].only_during_step == step \
+				and _activation_refusal_now(pid, pair[0], pair[1]) == "" \
+				and not _would_do_nothing(pid, pair[0], pair[1]):
+			return true
+	return false
+
+
+## Would activating [param inst]'s ability [param index] change nothing
+## ([method MtgGame.activation_idle])? Kept for the redraw.
+func _would_do_nothing(pid: int, inst: CardInstance, index: int) -> bool:
+	var key := [&"idle", pid, inst, index]
+	if _verdicts_live and _verdicts.has(key):
+		verdict_hits += 1
+		return _verdicts[key]
+	var idle := game.activation_idle(pid, inst, index)
+	if _verdicts_live:
+		_verdicts[key] = idle
+	return idle
+# --- end GitHub issue #56 ---
 
 
 ## Does [param inst]'s ability [param index] cost [param pid] no mana at
@@ -9063,7 +9280,8 @@ func _could_respond(pid: int) -> bool:
 	# activate it: an "any player may" ability on the opponent's permanent
 	# is a response of this seat's, an opponents-only one on its own is not.
 	for pair in _abilities_open_to(pid):
-		if _activation_refusal_now(pid, pair[0], pair[1]) == "":
+		if _activation_refusal_now(pid, pair[0], pair[1]) == "" \
+				and not _would_do_nothing(pid, pair[0], pair[1]):   # issue #56
 			return true
 	# Pack 10 E2 — AN ABILITY THAT WORKS FROM THE HAND (cycling, CR 702.29a)
 	# is a response like any other, priced the same way: the opponent's end
@@ -9289,6 +9507,11 @@ func _advance_stop_reason() -> String:
 	if _advance_mode == Advance.DONE and _advance_moved \
 			and _has_affordable_fast_effect(viewer):
 		return "a fast effect is available"
+	# ...nor what this step alone admits (issue #56): Done ended the
+	# computer's turn by walking into, and out of, the player's own upkeep.
+	# A Run to and a Go to were told where to go and keep going.
+	if _advance_mode == Advance.DONE and _advance_moved and _has_one_step_effect(viewer):
+		return "an ability can be used only now"
 	return ""
 
 
@@ -9677,6 +9900,13 @@ func _auto_pass_applies() -> bool:
 		return false
 	# manual p.112's third condition, the owner's "something castable".
 	if _has_affordable_fast_effect(_human_seat()):
+		return false
+	# ...and what can be used in this step alone (issue #56).
+	if _has_one_step_effect(_human_seat()):
+		return false
+	# A tap the player may still take back (issue #55): mana floats, and
+	# passing would end the step and burn it before they could.
+	if _taps_to_take_back(_human_seat()):
 		return false
 	return true
 
@@ -10266,6 +10496,8 @@ func _open_ability_menu(inst: CardInstance, mana_only := false) -> void:
 						"Activate before lethal damage or destruction. In combat, use the fast-effects window after blockers are declared.")
 					break
 			id += 1
+	if not foreign and not borrowed:
+		_offer_takeback_line(inst.controller_id, inst)   # issue #55
 	_ability_menu.set_meta("mana_only", mana_only)
 	_ability_menu.set_meta("foreign", foreign)
 	_ability_menu.set_meta("actor", actor if borrowed or mode == Mode.PAYING else inst.controller_id)
@@ -10286,6 +10518,9 @@ func _pointer() -> Vector2:
 func _on_ability_chosen(id: int) -> void:
 	var inst := game.find_instance(_ability_menu.get_meta("instance_id"))
 	if inst == null:
+		return
+	if id == TAKEBACK_LINE_ID:
+		_take_tap_back(inst.controller_id, inst)   # issue #55
 		return
 	var mana_count := inst.cur_mana_abilities.size()
 	if id < mana_count:
@@ -10555,12 +10790,17 @@ func _refresh() -> void:
 	# so a step advanced by anything else left stale selections on screen —
 	# and now they would put phantom creatures in the Combat window as well
 	# as phantom arrows on the board.
-	elif mode == Mode.ATTACKERS \
-			and game.current_step() != Mtg.Step.DECLARE_ATTACKERS:
+	#
+	# THE ENGINE'S WAIT DECIDES, NOT THE STEP (issue #53): a declaration its
+	# own question completed leaves the duel in the same step, waiting for
+	# nothing — and a lineup still up there could be neither declared nor
+	# left. A mode that asks for what the engine no longer waits for goes.
+	elif mode == Mode.ATTACKERS and (not game.awaiting_attackers \
+			or game.current_step() != Mtg.Step.DECLARE_ATTACKERS):
 		_clear_attack_lineup()
 		mode = Mode.NORMAL
-	elif mode == Mode.BLOCKERS \
-			and game.current_step() != Mtg.Step.DECLARE_BLOCKERS:
+	elif mode == Mode.BLOCKERS and (not game.awaiting_blockers \
+			or game.current_step() != Mtg.Step.DECLARE_BLOCKERS):
 		_block_map = {}
 		_selected_blocker = -1
 		mode = Mode.NORMAL
@@ -12108,7 +12348,57 @@ func reveal_window_open() -> bool:
 		and not _reveal_window.is_queued_for_deletion()
 
 
+# --- GitHub issue #54: a look and a question at once ---
+## THE WINDOWS DRAWN OVER A NEW QUESTION STAY OVER IT FOR THE POINTER TOO. A
+## click is found by tree order, whatever the z ([method _keep_pause_on_top]
+## is the same lesson): `Revealed information` (z 200) was up when the next
+## card's question (190) arrived, so it was drawn over the question while
+## the question's dim took every click — its OK could not be pressed, and
+## the keys, which go by what is on top, answered neither. So every window
+## of this screen drawn over [param scrim] goes over it in the tree, in the
+## order they are drawn.
+func _keep_windows_over(scrim: Control) -> void:
+	var over: Array = []
+	for child in get_children():
+		var window := child as Control
+		if window != null and window != scrim and window.z_index > scrim.z_index \
+				and window.get_index() < scrim.get_index() and not window.is_queued_for_deletion():
+			over.append(window)
+	# A stable sort by hand: two windows of one z keep their order.
+	for i in range(1, over.size()):
+		var k := i
+		while k > 0 and over[k - 1].z_index > over[k].z_index:
+			var lower: Control = over[k]
+			over[k] = over[k - 1]
+			over[k - 1] = lower
+			k -= 1
+	for window: Control in over:
+		move_child(window, -1)
+
+
+## A LOOK THE QUESTION ALREADY SHOWED IS NOT SHOWN AGAIN. A card that looks
+## and then asks (Mirri's Guile, Visions) puts the cards it saw into the
+## question's own window ([member PlayerChoice.information]), and the engine
+## announces the look when the answered card resolves — after the answer. So
+## the player arranged three cards and was then shown the three cards as
+## they had lain before. The looks the seat read in the questions of the
+## resolution under way: [title, names], dropped when it is over.
+var _looks_read: Array = []
+
+
+func _note_looks_read(choice: PlayerChoice) -> void:
+	if choice == null:
+		return
+	for info: Dictionary in choice.information:
+		var look := [String(info.get("title", "")), Array(info.get("cards", []))]
+		if int(info.get("viewer", -2)) in [-1, choice.pid] and not _looks_read.has(look):
+			_looks_read.append(look)
+# --- end GitHub issue #54 ---
+
+
 func _show_reveal(viewer: int, title: String, names: Array) -> void:
+	if _looks_read.has([title, Array(names)]):
+		return   # read in the question just answered (issue #54)
 	if not reveal_window_open():
 		_reveal_window = OriginalDialog.create("Revealed information",
 			Vector2(440, 200))
@@ -12135,6 +12425,11 @@ func _close_reveal_window() -> void:
 		_reveal_window.dismiss()
 	_reveal_window = null
 	_reveal_private = false
+	# ...and on to the question it lay over (issue #54).
+	if _choice_overlay != null and is_instance_valid(_choice_overlay):
+		var question := _selection_window()
+		if question != null:
+			PadFocus.opened(question)
 
 
 # ------------------------------------------------ THE PAUSE WINDOW (Q/Esc) --
@@ -16716,9 +17011,7 @@ func _highlight_for(inst: CardInstance) -> int:
 			# IS clicking on it.
 			if inst.zone == Mtg.Zone.BATTLEFIELD \
 					and inst.controller_id == _pending_pid \
-					and not inst.tapped \
-					and _has_payment_mana(inst) \
-					and not (inst.is_creature() and inst.summoning_sick):
+					and _has_payment_mana(inst):
 				return MiniCard.Highlight.OPTIONAL
 		Mode.NORMAL:
 			# Hand hint: yellow = the pool could pay for it right now.
@@ -16819,8 +17112,10 @@ func _must_block_now(inst: CardInstance) -> bool:
 ##
 ## Deliberately narrower than s30's, which counts anything actionable:
 ## MANA abilities are excluded, because every untapped land has one and
-## lighting the whole mana base up turns the cue into wallpaper. Ask the
-## engine what a cost costs; never re-derive it here.
+## lighting the whole mana base up turns the cue into wallpaper — but for
+## one that COSTS mana on a card that is no land (Apprentice Wizard, a
+## Celestial Prism; issue #52). Ask the engine what a cost costs; never
+## re-derive it here.
 ##
 ## THE ENGINE'S WHOLE VERDICT since the campaign (w5-10, w5-7):
 ## [method MtgGame.activation_refusal] — the mana from what is floating or
@@ -16841,6 +17136,14 @@ func _can_act_on(inst: CardInstance) -> bool:
 			continue
 		if _activation_refusal_now(seat, inst, index) == "":
 			return true
+	# ...AND A MANA ABILITY THAT COSTS MANA (GitHub issue #52: an Apprentice
+	# Wizard beside two open Islands stayed dark): what it asks is a
+	# decision like any other ability's, and one only now and then. A LAND's
+	# is left out with the rest of the mana base.
+	if inst.controller_id == seat and not inst.is_land():
+		for index in inst.cur_mana_abilities.size():
+			if inst.cur_mana_abilities[index].cost != null and _mana_ready(seat, inst, index):
+				return true
 	return false
 
 

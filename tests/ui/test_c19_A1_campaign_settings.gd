@@ -260,8 +260,12 @@ func test_the_negative_life_box() -> void:
 	assert_eq(box.text, "Negative life is survivable", "the Options' own name for the rule")
 	assert_false(box.button_pressed, "off by default")
 	assert_eq((_find("NegativeLifeLine") as Label).text, EmbarkScreen.NEGATIVE_LIFE_OFF_LINE)
-	for words in ["phase ends", "Spirit Link", "carried to the next room", "Rules in Options", "Poison"]:
+	for words in ["phase ends", "Spirit Link", "dungeons", "kept for the next room", "Rules in Options", "Poison"]:
 		assert_string_contains(box.tooltip_text, words)
+	# The dungeons are named in the line read without hovering, ticked or not
+	# (the owner, 2027-01-01, after issue #47).
+	for line in [EmbarkScreen.NEGATIVE_LIFE_ON_LINE, EmbarkScreen.NEGATIVE_LIFE_OFF_LINE, EmbarkScreen.NEGATIVE_LIFE_SUMMARY]:
+		assert_string_contains(line, "dungeon")
 	box.button_pressed = true
 	assert_true(screen.setup.life_checked_at_phase_end)
 	assert_eq((_find("NegativeLifeLine") as Label).text, EmbarkScreen.NEGATIVE_LIFE_ON_LINE)

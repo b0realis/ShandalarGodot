@@ -83,6 +83,10 @@ caller supplies one `TargetRef` per slot, in the same order.
 | "Becomes a creature" | `AnimateSelfEffect` (+`.until_end_of_combat()`) | mishra_s_factory.gd, jade_statue.gd |
 | Exile a permanent | `ExileEffect` | ashes_to_ashes.gd |
 | Fetch a land to play | `SearchLibraryEffect...to_battlefield()` | untamed_wilds.gd |
+| "Can't attack unless you sacrifice N <permanents>" | append to `CardInstance.cur_attack_costs` with `sacrifices`, `candidates` and `prompt`: the declaration asks the attacker for each one before anything is paid and counts them over the whole attack | leviathan.gd |
+| "Activate only during [step]" | `ActivatedAbility...during_step(step)` — the duel stops there by itself for a player who can pay; `.does_nothing_when(cb)` where activating would change nothing (an untap while untapped), so it does not | colossus_of_sardia.gd, rock_hydra.gd |
+| "Cast this spell only ..." | `.castable_only_when(cb)`, and `.held_for(step)` when no combat window covers its moment | festival.gd, berserk.gd |
+| A mana ability that costs mana | `ManaAbility...with_mana_cost(cost)`, and `.with_plannable_conversion()` when it makes a fixed amount of one color and costs nothing else the planner can't see | apprentice_wizard.gd |
 | "Can't attack" statics | set `cur_cant_attack` in a `StaticAbility` | moat.gd |
 | Regenerate (self/target) | `RegenerateEffect` (+`.target_creature()`) | uthden_troll.gd, death_ward.gd |
 | "Lands are Mountains" etc. | `StaticAbility(...).changing_types()` + `CardInstance.become_basic_land_type` (CR 305.7 strips the land's other abilities) | blood_moon.gd, evil_presence.gd |

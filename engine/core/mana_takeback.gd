@@ -44,6 +44,17 @@ extends RefCounted
 ## question (Fellwar Stone's color) is not noted either: the engine
 ## finishes it when the answer comes, outside [method tap].
 ##
+## ONE THING MAY HAPPEN IN BETWEEN: the other seat PASSING (GitHub issue
+## #55). A player may draw mana while the computer still holds priority —
+## it has just attacked and is about to pass — and its pass moved the
+## priority to the player, which the stamp reads as anything else: `Too
+## late`, for a Llanowar Elves tapped a moment ago. A pass shows nobody
+## anything and leaves everything where it was, so the tap still goes back
+## ([method _only_passed]). But the seat passed on a table that showed that
+## mana, so it is ASKED AGAIN: the round of passes starts over ([method
+## MtgGame.take_back_mana_tap]'s `ask_again`), and nobody is bluffed out of
+## a window by a tap that was never meant.
+##
 ## WHAT IS KEPT, per seat, in [member notes]: the stamp after the last
 ## plain tap, the pool as it stood then, the seat's "tapped a land for mana
 ## this turn" mark from before the first of them (Desolation reads it), and
@@ -61,7 +72,8 @@ extends RefCounted
 ## rule 2); this class only decides whether it may be asked.
 
 ## Per seat: `{"stamp": Array, "pool": Dictionary, "when": [turn, step],
-## "mark": bool, "records": Array}`, each record `{"id": instance id, "added": [[home,
+## "mark": bool, "passed": has the other seat passed since the first of them,
+## "records": Array}`, each record `{"id": instance id, "added": [[home,
 ## color, amount]...], "land": bool}`.
 var notes: Dictionary = {}
 ## Per seat, the sources whose tap was NOT plain: instance id -> [turn,
@@ -144,7 +156,9 @@ func tap(game: MtgGame, pid: int, inst: CardInstance, index: int, tap_call: Call
 		return refusal
 	if not still_good:
 		notes.erase(pid)
-	var note: Dictionary = notes.get(pid, {"records": [], "mark": mark_before})
+	var note: Dictionary = notes.get(pid, {"records": [], "mark": mark_before, "passed": false})
+	note["passed"] = bool(note["passed"]) \
+		or (note.has("stamp") and _only_passed(game, pid, note["stamp"], before))
 	(note["records"] as Array).append({"id": inst.id, "added": added,
 		"land": game.players[pid].tapped_land_for_mana_this_turn and inst.is_land()})
 	note["stamp"] = after
@@ -184,8 +198,30 @@ func _still_good(game: MtgGame, pid: int) -> bool:
 	if not notes.has(pid):
 		return true
 	var note: Dictionary = notes[pid]
-	return stamp(game, pid, sources(pid)) == note["stamp"] \
+	return _unmoved(game, pid, note["stamp"], stamp(game, pid, sources(pid))) \
 		and game.players[pid].mana_pool.by_home() == note["pool"]
+
+
+## Where [method stamp] keeps the seat holding priority.
+const STAMP_PRIORITY := 3
+
+
+## Is [param now] the stamp [param was], or that with the other seat's pass
+## in between?
+static func _unmoved(game: MtgGame, pid: int, was: Array, now: Array) -> bool:
+	return now == was or _only_passed(game, pid, was, now)
+
+
+## Did nothing happen between two stamps but the other seat passing its
+## priority to [param pid]? The step, the chain and every count are the
+## same; a pass that ended the step or resolved something moved those.
+static func _only_passed(game: MtgGame, pid: int, was: Array, now: Array) -> bool:
+	if was.size() != now.size() or int(now[STAMP_PRIORITY]) != pid \
+			or int(was[STAMP_PRIORITY]) != game.opponent_of(pid):
+		return false
+	var moved := was.duplicate()
+	moved[STAMP_PRIORITY] = pid
+	return moved == now
 
 
 ## The sources [param pid] may take back right now (instance ids, oldest
@@ -210,7 +246,7 @@ func refusal(game: MtgGame, pid: int, inst: CardInstance) -> String:
 		return TOO_LATE
 	if game.players[pid].mana_pool.by_home() != note["pool"]:
 		return SPENT
-	if stamp(game, pid, sources(pid)) != note["stamp"]:
+	if not _unmoved(game, pid, note["stamp"], stamp(game, pid, sources(pid))):
 		return TOO_LATE
 	return ""
 
@@ -244,7 +280,9 @@ func take_back(game: MtgGame, pid: int, inst: CardInstance) -> String:
 	for i in records.size():
 		if i != at and bool(records[i]["land"]):
 			mark = true
-	why = game.take_back_mana_tap(pid, inst, record["added"], mark)
+	note["passed"] = bool(note["passed"]) \
+		or _only_passed(game, pid, note["stamp"], stamp(game, pid, sources(pid)))
+	why = game.take_back_mana_tap(pid, inst, record["added"], mark, bool(note["passed"]))
 	if why != "":
 		notes.erase(pid)
 		return why

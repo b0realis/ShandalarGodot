@@ -25,6 +25,7 @@ func before_each() -> void:
 	# The opponent is attacking; we are the defender picking blocks.
 	screen.game.active_player = 1
 	screen.game._step_index = Mtg.STEP_ORDER.find(Mtg.Step.DECLARE_BLOCKERS)
+	screen.game.awaiting_blockers = true   # a lineup the engine waits for (issue #53)
 	screen.mode = DuelScreen.Mode.BLOCKERS
 
 

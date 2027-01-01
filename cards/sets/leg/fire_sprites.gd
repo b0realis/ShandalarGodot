@@ -13,5 +13,6 @@ func build() -> CardData:
 		.pt(1, 1) \
 		.with_subtypes(["faerie"]) \
 		.with_keywords([Mtg.Keyword.FLYING]) \
-		.mana(ManaAbility.new(Mtg.ManaColor.R).with_mana_cost("{G}")) \
+		.mana(ManaAbility.new(Mtg.ManaColor.R).with_mana_cost("{G}") \
+			.with_plannable_conversion()) \
 		.oracle("Flying\n{G}, {T}: Add {R}.")

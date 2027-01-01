@@ -24957,6 +24957,50 @@ card it could happen to, not for the card in the report.
   Peace, Drain Power and Exhaustion, which the computer still casts to little
   use on an empty table.
 
+## Six reports after the twelve (2027-01-01), after 0.80.5
+
+GitHub issues #51 to #56, one reporter. Each was reproduced first and fixed
+for every card of its kind.
+
+- **#53: a duel stuck in Declare Attackers.** An attack with a price asks
+  "Pay for attacker?", and the screen took the question for a finished
+  declaration: it put the lineup away, opened an empty one, and nothing could
+  leave it once the answer had declared the attack. Propaganda, Koskun Falls,
+  Brainwash and every other price on an attack or a block did it. The lineup
+  now waits for the answer, and the screen leaves it when the engine no longer
+  waits, whatever the step. Leviathan's two Islands are the player's choice,
+  asked before anything is paid, a tapped one marked as such; two Leviathans
+  owe four Islands (the second one used to attack for nothing), and the
+  computer sends only what it can pay for.
+- **#54: "Revealed information" that could not be closed.** The window was
+  drawn over the next card's question and lay under it for the pointer. What is
+  drawn on top now takes the click, the keys and the controller; and cards a
+  question has just shown (Mirri's Guile, Visions) are not shown again.
+- **#51, #52: the yellow frame had rules of its own.** While a spell waits for
+  mana a source is lit exactly when a click on it would be taken, so Birds of
+  Paradise under a Fervor are, and an Apprentice Wizard with no blue mana is
+  not. One click on the Wizard taps an Island for it; he, Fire Sprites and
+  Astrolabe are part of every payment plan, the computer's too.
+- **#55: a tap that could not be taken back.** The computer's pass in between
+  does not count any more, and it is asked again when the mana goes back. A
+  card with a dead ability of its own goes back by the click, one with a live
+  ability by its menu's last line, and the duel waits while a tap can go back.
+- **#56: an upkeep ability the duel walked past.** An ability (or an instant:
+  Festival, Siren's Call, Necrologia) that can be used in one step only holds
+  that step for a player who can pay for it: Rock Hydra, Colossus of Sardia,
+  the Clockwork creatures, Hammer of Bogardan in the graveyard, some thirty
+  cards. Not where it would do nothing. The other way round, an ability that
+  costs only {X} (Crimson Hellkite) stopped every step of both turns, because
+  X = 0 is free; it holds the windows a response is for when X = 1 can be paid,
+  and a quiet step only with that mana floating, like any other ability.
+- **Negative life is survivable points to the dungeons** (the owner, on #47):
+  the line under the setting, its hint, the arrival's summary and Options ›
+  Rules say that life gained from a duel's last blow is kept for the next room
+  only with it.
+- `SgCompatibility.RULES_REVISION` "attack-sacrifices-2027-01-01": two builds
+  from before and after are told apart at a LAN table. No protocol, save or
+  settings change.
+
 ## Standing quality gates
 
 - `./run_tests.sh` green on every commit; new code ships with tests.
