@@ -6,9 +6,10 @@ extends GutTest
 ## auto select"* — asked which, the owner chose the cards WITHOUT the mark:
 ## a Stone or Pool the player has not marked `Don't auto tap this card`
 ## makes the colour the cost still needs, under the double-click and on a
-## click while a cast waits for its mana; one they marked keeps the 1997
-## question, *"Fellwar Stone: What kind of mana?"*, every time it is tapped
-## (and the double-click never touches a marked card at all).
+## click while a cast waits for its mana; one they marked asks its colour
+## every time it is tapped (and the double-click never touches a marked card
+## at all). Since GitHub issue #69 (2027-01-01) a click asks on the menu a
+## dual land opens, a line for each colour, and not in a window.
 ##
 ## 2026-09-17's playtest still stands behind the model: [method
 ## ManaPlanner.sources] lists the Stone once per colour on offer and a
@@ -78,6 +79,18 @@ func _tapped() -> Array:
 func _double_click(inst: CardInstance) -> void:
 	screen._on_card_clicked(inst)      # the first click of the pair
 	screen._auto_cast(inst)            # the second
+
+
+## The menu stands open with a line for [param color], and it is chosen; no
+## question window (issue #69).
+func _pick(color: int) -> void:
+	assert_null(screen.game.awaiting_choice, "the menu asks, not a window")
+	assert_true(screen._ability_menu.visible)
+	var id := DuelScreen.COLOR_LINE_ID + color
+	assert_gte(screen._ability_menu.get_item_index(id), 0, "a line for that color")
+	screen._ability_menu.hide()
+	screen._on_ability_chosen(id)
+	assert_null(screen.game.awaiting_choice)
 
 
 func _mark(inst: CardInstance) -> void:
@@ -162,9 +175,8 @@ func test_a_click_outside_a_payment_still_asks() -> void:
 	_stage("Grizzly Bears", ["Fellwar Stone"], ["Island", "Mountain"])
 	assert_eq(screen.mode, DuelScreen.Mode.NORMAL)
 	screen._on_card_clicked(_stone())
-	assert_not_null(g.awaiting_choice)
-	assert_eq((g.awaiting_choice as PlayerChoice).prompt, "Fellwar Stone: What kind of mana?")
-	assert_eq(g.answer_choice(Mtg.ManaColor.U), "")
+	assert_false(_stone().tapped)
+	_pick(Mtg.ManaColor.U)
 	assert_eq(g.players[0].mana_pool.amount_of(Mtg.ManaColor.U), 1)
 
 
@@ -198,14 +210,12 @@ func test_a_marked_stone_asks_its_colour_on_a_payment_click() -> void:
 	screen._on_card_clicked(raiders)
 	assert_eq(screen.mode, DuelScreen.Mode.PAYING)
 	screen._on_card_clicked(_stone())
-	assert_not_null(g.awaiting_choice, "the mark keeps What kind of mana?")
-	assert_eq((g.awaiting_choice as PlayerChoice).prompt, "Fellwar Stone: What kind of mana?")
-	assert_eq(g.answer_choice(Mtg.ManaColor.R), "")
+	_pick(Mtg.ManaColor.R)
 	screen._refresh()
 	assert_eq(g.stack.size(), 1, "the answer paid, and the retry cast it")
 
 
-func test_cancelling_a_marked_stones_question_keeps_the_cast_waiting() -> void:
+func test_leaving_a_marked_stones_menu_keeps_the_cast_waiting() -> void:
 	var g: MtgGame = screen.game
 	var bears := _stage("Grizzly Bears", ["Forest", "Fellwar Stone"], ["Island", "Mountain"])
 	_mark(_stone())
@@ -216,14 +226,14 @@ func test_cancelling_a_marked_stones_question_keeps_the_cast_waiting() -> void:
 	screen._refresh()
 	assert_eq(_tapped(), ["Forest"])
 	screen._on_card_clicked(_stone())
-	assert_not_null(g.awaiting_choice)
-	assert_eq(g.cancel_choice(), "")
+	assert_true(screen._ability_menu.visible)
+	screen._ability_menu.hide()
 	screen._refresh()
 	assert_eq(g.stack.size(), 0)
 	assert_eq(screen._pending_card, bears, "the cast is kept")
 	assert_false(_stone().tapped)
 	screen._on_card_clicked(_stone())
-	assert_eq(g.answer_choice(Mtg.ManaColor.U), "")
+	_pick(Mtg.ManaColor.U)
 	screen._refresh()
 	assert_eq(g.stack.size(), 1)
 
@@ -286,8 +296,9 @@ func test_a_marked_reflecting_pool_asks() -> void:
 	_mark(staged[1])
 	screen._on_card_clicked(staged[0])
 	screen._on_card_clicked(staged[1])
-	assert_not_null(g.awaiting_choice, "marked: the player names the type")
-	assert_eq(g.cancel_choice(), "")
+	assert_false(staged[1].tapped, "marked: the player names the type")
+	_pick(Mtg.ManaColor.U)
+	assert_true(staged[1].tapped)
 
 
 # ------------------------------------------------- the model behind it --

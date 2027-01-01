@@ -333,5 +333,6 @@ func test_a_marked_fellwar_stone_still_asks_its_colour() -> void:
 	screen._no_auto_tap[_on_table("Fellwar Stone").id] = true
 	screen._on_card_clicked(lions)
 	screen._on_card_clicked(_on_table("Fellwar Stone"))
-	assert_not_null(g.awaiting_choice, "Don't auto tap this card keeps What kind of mana?")
-	assert_eq(g.cancel_choice(), "")
+	assert_null(g.awaiting_choice)
+	assert_true(_menu_open(), "Don't auto tap this card: a line for each color (issue #69)")
+	assert_false(_on_table("Fellwar Stone").tapped)

@@ -3662,7 +3662,7 @@ func _click_permanent(inst: CardInstance) -> void:
 		return
 	var mana_count := inst.cur_mana_abilities.size()
 	var ability_count := inst.cur_activated_abilities.size()
-	if mana_count == 1 and ability_count == 0:
+	if mana_count == 1 and ability_count == 0 and _colors_to_ask(inst.controller_id, inst, 0).is_empty():
 		_report(_tap_noted(inst.controller_id, inst))
 		_flush_refresh()   # r1-1
 	elif mana_count + ability_count > 0:
@@ -3710,6 +3710,9 @@ func _tap_for_payment(inst: CardInstance) -> void:
 			var color_pick := _payment_pick(inst)
 			if not color_pick.is_empty():
 				chosen = int(color_pick[2])
+			elif not _colors_to_ask(_pending_pid, inst, 0).is_empty():
+				_open_ability_menu(inst, true)   # a line for each color (issue #69)
+				return
 		_open_payment_bracket()
 		_report(_tap_noted(_pending_pid, inst, 0, chosen))
 		_flush_refresh()   # r1-1: the waiting cast retried before the click returns
@@ -10723,11 +10726,16 @@ func _open_ability_menu(inst: CardInstance, mana_only := false) -> void:
 	var who := _foreign_actor() if foreign else inst.controller_id
 	var id := 0
 	for ability in inst.cur_mana_abilities:
-		_ability_menu.add_item(str(game.mana_ability_for(actor, inst, id)), id)
-		_ability_menu.set_item_disabled(id, inst.zone != ability.activation_zone or foreign
-			or (borrowed and not game.may_tap_foreign_land(actor, inst, id))
-			or (mode == Mode.PAYING and _pending_mana_conflicts(inst, id)))
+		var made := game.mana_ability_for(actor, inst, id)
+		var colors := _colors_to_ask(actor, inst, id)
+		for color in (colors if not colors.is_empty() else [0]):
+			_ability_menu.add_item(str(made) if color == 0 else str(made.forcing_color(color)),
+				id if color == 0 else COLOR_LINE_ID + id * COLOR_LINE_STEP + color)
+			_ability_menu.set_item_disabled(-1, inst.zone != ability.activation_zone or foreign
+				or (borrowed and not game.may_tap_foreign_land(actor, inst, id))
+				or (mode == Mode.PAYING and _pending_mana_conflicts(inst, id)))
 		id += 1
+	var above := _ability_menu.item_count - id   # the lines the colors added
 	if not mana_only:
 		for ability in inst.cur_activated_abilities:
 			_ability_menu.add_item(ability.text, id)
@@ -10736,16 +10744,16 @@ func _open_ability_menu(inst: CardInstance, mana_only := false) -> void:
 			# aim at cannot be activated (CR 602.2b, 601.2c) — greyed, as a
 			# spell with no target is not lit.
 			var aimable := _effects_aimable(ability.effects, inst, ability.cost.has_x)
-			_ability_menu.set_item_disabled(id, inst.zone != ability.activation_zone or not may
+			_ability_menu.set_item_disabled(above + id, inst.zone != ability.activation_zone or not may
 				or not aimable)
 			if not may:
-				_ability_menu.set_item_tooltip(id, "Only your opponents may activate this ability."
+				_ability_menu.set_item_tooltip(above + id, "Only your opponents may activate this ability."
 					if ability.only_opponents_may_activate else "That ability is not yours to activate.")
 			elif not aimable:
-				_ability_menu.set_item_tooltip(id, NO_TARGET_TOOLTIP)
+				_ability_menu.set_item_tooltip(above + id, NO_TARGET_TOOLTIP)
 			for effect in ability.effects:
 				if effect.is_regeneration:
-					_ability_menu.set_item_tooltip(id,
+					_ability_menu.set_item_tooltip(above + id,
 						"Use during the regeneration window, when this creature is dying."
 						if game.rules.damage_prevention_window else
 						"Activate before lethal damage or destruction. In combat, use the fast-effects window after blockers are declared.")
@@ -10760,6 +10768,30 @@ func _open_ability_menu(inst: CardInstance, mana_only := false) -> void:
 	_ability_menu.set_meta("by_hand", _by_hand_click)   # issue #24: the click's Shift
 	_ability_menu.position = Vector2i(_pointer())
 	_ability_menu.popup()
+
+
+## ONE LINE A COLOR (GitHub issue #69): a source whose color is chosen as it
+## is tapped (Fellwar Stone, Reflecting Pool) opened a question window, where a
+## Taiga or Birds of Paradise offers its colors on this menu. It is the same
+## choice, so it is offered the same way. The ids of those lines are past any
+## card's abilities and [constant TAKEBACK_LINE_ID]: the ability's index and
+## the color in one number.
+const COLOR_LINE_ID := 10000
+const COLOR_LINE_STEP := 1000
+
+
+## The colors [param inst]'s mana ability [param index] would ask [param pid]
+## to choose from right now; [] when it makes what it makes (one color on
+## offer, or an ability with no such choice) or is tapped already.
+func _colors_to_ask(pid: int, inst: CardInstance, index: int) -> Array[int]:
+	var out: Array[int] = []
+	var ability := game.mana_ability_for(pid, inst, index)
+	if ability.color_options.is_valid() and not (inst.tapped and ability.taps_source):
+		for color in ability.color_options.call(game, inst):
+			out.append(int(color))
+	if out.size() < 2:
+		out.clear()
+	return out
 
 
 ## Where the pointer is, for a handler that has no event of its own: the
@@ -10778,6 +10810,12 @@ func _on_ability_chosen(id: int) -> void:
 		_take_tap_back(inst.controller_id, inst)   # issue #55
 		return
 	var mana_count := inst.cur_mana_abilities.size()
+	var chosen := -1
+	if id >= COLOR_LINE_ID:   # a color of a source that asks for one (issue #69)
+		chosen = (id - COLOR_LINE_ID) % COLOR_LINE_STEP
+		id = (id - COLOR_LINE_ID) / COLOR_LINE_STEP
+		if id >= mana_count:
+			return   # the board changed under the open menu
 	if id < mana_count:
 		if mode == Mode.PAYING and _pending_mana_conflicts(inst, id):
 			return
@@ -10785,7 +10823,7 @@ func _on_ability_chosen(id: int) -> void:
 			return   # the other seat's mana is its controller's (campaign w5-7)
 		if mode == Mode.PAYING:
 			_open_payment_bracket()   # campaign w7-5
-		_report(_tap_noted(int(_ability_menu.get_meta("actor", inst.controller_id)), inst, id))
+		_report(_tap_noted(int(_ability_menu.get_meta("actor", inst.controller_id)), inst, id, chosen))
 		_flush_refresh()   # r1-1: the mana drawn (and a waiting cast retried) now
 		return
 	if bool(_ability_menu.get_meta("mana_only", false)):

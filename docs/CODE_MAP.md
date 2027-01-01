@@ -614,6 +614,11 @@ In 0.80.6. ROADMAP, "Twelve reports, read as twelve kinds of mistake". No LAN pr
   `ANSWER_WORD`; `TargetArrows` skips a held target.
   `tests/ui/test_issue_67_which_target.gd`, `test_c1208i_flan_table.gd`,
   `test_pad_duel_2026_12_30.gd`.
+- **A line for each color** (#69): `DuelScreen._colors_to_ask`,
+  `COLOR_LINE_ID` in `_open_ability_menu` and `_on_ability_chosen`; at a LAN
+  table `SgDuelView._shown_colors` and the menu option's `color`. The engine's
+  own question (`MtgGame.tap_for_mana` with no color named) still stands for
+  any other caller. `tests/ui/test_issue_69_color_menu.gd`.
 - **The pool asks by itself** (#64): `ManaPool.choice_left` (what pays with
   nothing to ask, and the generic two colors could pay), `DuelScreen._pool_choice`
   and `_ask_the_pool` (issue #24's hand payment, begun with the pool's own part

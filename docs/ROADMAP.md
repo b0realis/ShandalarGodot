@@ -25056,6 +25056,15 @@ Five GitHub issues by one reporter, fixed one after the other on `main`.
   has the traders' color and type chips and their sort now (`CardListPane`),
   and where the cards are the hero's own `In a deck` and a chip for each deck.
 
+## Player reports #69 and #70 (2027-01-01)
+
+- **#69: one way to choose a color.** A Taiga offered its colors on the menu a
+  click opens, a Reflecting Pool or a Fellwar Stone in a question window. They
+  open the menu too now, a line for each color on offer, also while a spell
+  waits for its mana and at a LAN table. One color on offer is tapped at once,
+  as before. A color picked there can be taken back (Take back mana), which a
+  tap that asked in a window could not.
+
 ## Player report #68 (2027-01-01)
 
 - **The computer attacks in a band.** It sent Savannah Lions, Timber Wolves and

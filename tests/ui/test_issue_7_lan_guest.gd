@@ -148,14 +148,25 @@ func test_a_guests_fellwar_stone_names_the_colour_owed() -> void:
 	screen._ability_menu.hide()
 
 
-func test_a_guests_marked_fellwar_stone_is_asked_by_the_referee() -> void:
+func test_a_guests_marked_fellwar_stone_asks_on_the_menu() -> void:
+	# A line for each color, as at a local table (issue #69); the command
+	# names the one picked, and the referee asks nothing.
 	var screen: SgDuelView = await _stone_payment(true)
-	assert_eq(_mana_sent().size(), 1)
-	if _mana_sent().size() == 1:
-		assert_false(_mana_sent()[0].has("color"), "no colour: the mark keeps the question")
-	assert_not_null(g.awaiting_choice, "What kind of mana? is the guest's")
-	assert_eq(g.cancel_choice(), "")
+	assert_eq(_mana_sent().size(), 0)
+	assert_true(screen._ability_menu.visible)
+	assert_eq(screen._ability_menu.item_count, 2)
+	var options: Array = screen._ability_menu.get_meta("network_options")
+	var white := -1
+	for i in options.size():
+		if int(options[i].get("color", -1)) == Mtg.ManaColor.W: white = i
+	assert_gte(white, 0)
 	screen._ability_menu.hide()
+	screen._on_ability_chosen(white)
+	await _pump()
+	assert_eq(_mana_sent().size(), 1)
+	assert_eq(int(_mana_sent()[0].get("color", -1)), Mtg.ManaColor.W)
+	assert_null(g.awaiting_choice)
+	assert_eq(g.stack.size(), 1, "the referee cast the Lions")
 
 
 func test_the_wire_takes_a_mana_command_with_or_without_a_colour() -> void:

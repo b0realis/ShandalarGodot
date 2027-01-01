@@ -190,13 +190,14 @@ func test_a_card_with_an_ability_of_its_own_keeps_its_menu() -> void:
 
 
 func test_a_tap_that_first_asked_a_question_stands_in_todays_words() -> void:
-	# Fellwar Stone with two colors on offer asks which; the engine finishes
-	# the tap when the answer comes, and that tap is not noted.
+	# Fellwar Stone with two colors on offer, tapped with no color named, asks
+	# which; the engine finishes the tap when the answer comes, and that tap
+	# is not noted. (A click names it on the menu: the test after this one.)
 	var stone := _put(0, "Fellwar Stone")
 	_put(1, "Swamp")
 	_put(1, "Mountain")
 	g.recalculate()
-	screen._on_card_clicked(stone)
+	screen._report(screen._tap_noted(0, stone))
 	assert_not_null(g.awaiting_choice, "control: it asks the color")
 	if g.awaiting_choice == null:
 		return
@@ -208,6 +209,23 @@ func test_a_tap_that_first_asked_a_question_stands_in_todays_words() -> void:
 	assert_true(stone.tapped)
 	assert_eq(_pool().total(), 1)
 	assert_eq(_bar(), "Fellwar Stone is already tapped")
+
+
+func test_a_color_picked_on_the_menu_can_be_taken_back() -> void:
+	# Issue #69: the color is a line of the menu, so the tap asks nothing.
+	var stone := _put(0, "Fellwar Stone")
+	_put(1, "Swamp")
+	_put(1, "Mountain")
+	g.recalculate()
+	screen._on_card_clicked(stone)
+	assert_true(screen._ability_menu.visible)
+	screen._on_ability_chosen(DuelScreen.COLOR_LINE_ID + Mtg.ManaColor.R)
+	screen._ability_menu.hide()
+	assert_true(stone.tapped)
+	assert_eq(_pool().amount_of(Mtg.ManaColor.R), 1)
+	screen._on_card_clicked(stone)
+	assert_false(stone.tapped, "and back")
+	assert_eq(_pool().total(), 0)
 
 
 # -------------------------------------- C: Cancel gives a cast's taps back --

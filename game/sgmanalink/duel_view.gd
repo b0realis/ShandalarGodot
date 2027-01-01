@@ -1109,7 +1109,9 @@ func _block_life_fee(blocks: Dictionary) -> int:
 func _click_permanent(inst: CardInstance) -> void:
 	if inst.phased_out: return
 	var options: Array = projection.faces.get(projection.handle(inst.id), {}).get("actions", [])
-	if options.size() == 1 and options[0].kind == "mana": _report(game.tap_for_mana(0, inst, int(options[0].index)))
+	if options.size() == 1 and options[0].kind == "mana" \
+			and _shown_colors(inst, int(options[0].index)).is_empty():
+		_report(game.tap_for_mana(0, inst, int(options[0].index)))
 	elif not options.is_empty(): _open_ability_menu(inst)
 
 
@@ -1235,11 +1237,33 @@ func _on_graveyard_card(inst: CardInstance) -> void:
 		_open_ability_menu(inst)
 
 
+## The colors the referee's mana option [param index] on [param inst] would
+## ask for, as this seat's own board shows them ([method _colors_to_ask]); []
+## where the option is not the printed ability's.
+func _shown_colors(inst: CardInstance, index: int) -> Array[int]:
+	var none: Array[int] = []
+	if index < 0 or index >= inst.cur_mana_abilities.size(): return none
+	for option in _guest_mana_options(inst):
+		if int(option.index) == index and String(option.label) == str(inst.cur_mana_abilities[index]):
+			return _colors_to_ask(0, inst, index)
+	return none
+
+
 func _open_ability_menu(inst: CardInstance, mana_only := false) -> void:
 	_ability_menu.clear()
 	var options: Array = []
 	for option in projection.faces.get(projection.handle(inst.id), {}).get("actions", []):
-		if not mana_only or option.kind == "mana": options.append(option)
+		if mana_only and option.kind != "mana": continue
+		# A line for each color of a source that asks for one (issue #69, as
+		# at a local table): the `mana` command names it.
+		var colors: Array[int] = []
+		if option.kind == "mana": colors = _shown_colors(inst, int(option.index))
+		for color in colors:
+			var line: Dictionary = option.duplicate()
+			line["label"] = str(inst.cur_mana_abilities[int(option.index)].forcing_color(color))
+			line["color"] = color
+			options.append(line)
+		if colors.is_empty(): options.append(option)
 	if mana_only and options.size() == 1:
 		_report(game.tap_for_mana(0, inst, int(options[0].index)))
 		return
@@ -1259,7 +1283,7 @@ func _on_ability_chosen(index: int) -> void:
 	if inst == null or index < 0 or index >= options.size(): return
 	var option: Dictionary = options[index]
 	if option.kind == "mana":
-		_report(game.tap_for_mana(0, inst, int(option.index)))
+		_report(game.tap_for_mana(0, inst, int(option.index), int(option.get("color", -1))))
 		return
 	_pending_card = inst
 	_pending_pid = 0
