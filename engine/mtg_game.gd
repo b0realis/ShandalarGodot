@@ -3261,8 +3261,11 @@ func _after_mana_tap() -> void:
 ## added) leave [param pid]'s pool, and the seat's "tapped a land for mana
 ## this turn" mark goes back to [param land_mark]. [param ask_again]: the
 ## other seat has passed since the tap, so its pass is withdrawn with it —
-## the round of passes starts over (GitHub issue #55). "" or a refusal, with
-## nothing changed.
+## the round of passes starts over (GitHub issue #55). [param own]: what the
+## tap changed of the source itself, as it was (a [ManaTakeback] record's
+## `own`: its counters, the untap steps to miss; GitHub issue #62) — set
+## back with it, and said in the duel log when the tap was. "" or a refusal,
+## with nothing changed.
 ##
 ## NOT AN UNTAP IN THE RULES' SENSE: no trigger hears it ([method
 ## dispatch_event] is not called) — the tap is withdrawn, not answered. The
@@ -3275,7 +3278,7 @@ func _after_mana_tap() -> void:
 ## journal open or the game probing it is refused, so the search journal
 ## never sees it and has nothing of it to undo.
 func take_back_mana_tap(pid: int, inst: CardInstance, rows: Array, land_mark: bool,
-		ask_again := false) -> String:
+		ask_again := false, own := {}) -> String:
 	if game_over:
 		return "the game is over"
 	if undo_log != null or _probing:
@@ -3291,11 +3294,44 @@ func take_back_mana_tap(pid: int, inst: CardInstance, rows: Array, land_mark: bo
 	players[pid].tapped_land_for_mana_this_turn = land_mark
 	if ask_again and priority_player == pid:
 		_passes = 0
+	if not own.is_empty():
+		_take_back_own_change(inst, own)
 	event_occurred.emit(GameEvent.new(Mtg.EventType.BECAME_UNTAPPED,
 		{"instance": inst, "controller": inst.controller_id, "taken_back": true}))
-	_recalculate_for_tap_change()
+	if own.is_empty():
+		_recalculate_for_tap_change()
+	else:
+		recalculate()   # a counter may have been a static's (Timberline Ridge's lock)
 	_emit_state()
 	return ""
+
+
+## What a tap taken back had changed of [param inst] itself is set back to
+## [param own] ([method take_back_mana_tap]): no trigger hears the counters
+## come or go, the record and the screen are told, as of the untap.
+func _take_back_own_change(inst: CardInstance, own: Dictionary) -> void:
+	var was: Dictionary = own["counters"]
+	var told: Array[GameEvent] = []
+	var now_said := PackedStringArray()
+	for kind: String in inst.counters.keys() + was.keys():
+		var has := int(inst.counters.get(kind, 0))
+		var had := int(was.get(kind, 0))
+		if has > had:
+			now_said.append("%s counters: now %d" % [kind, had])
+			told.append(GameEvent.new(Mtg.EventType.COUNTERS_REMOVED, {"instance": inst, "kind": kind,
+				"removed": has - had, "remaining": had, "taken_back": true}))
+		elif has < had:
+			told.append(GameEvent.new(Mtg.EventType.COUNTERS_ADDED, {"instance": inst, "kind": kind,
+				"added": had - has, "total": had, "taken_back": true}))
+		if had > 0:
+			inst.counters[kind] = had
+		else:
+			inst.counters.erase(kind)
+	inst.skip_untap_for.assign(own["skips"])
+	if int(own.get("lines", 0)) > 0:
+		log_line("%s's tap is taken back (%s)" % [log_name(inst), ", ".join(now_said)])
+	for event in told:
+		event_occurred.emit(event)
 
 
 ## Is [param pid] forbidden to cast or play [param data] right now? ""

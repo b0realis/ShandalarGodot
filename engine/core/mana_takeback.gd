@@ -33,14 +33,29 @@ extends RefCounted
 ## says whether anything has happened since. So City of Brass (its trigger
 ## is on the stack), a pain land (life), Manabarbs (damage), a creature
 ## turned face up by its tap, and any card nobody thought of are refused
-## without being named. An ability that pays or does anything but {T} is
-## refused before the tap ([method pays_more_than_a_tap]), and a land lent
-## by another seat is never noted.
+## without being named. An ability that gives up a card, mana or life, or
+## hurts, is refused before the tap ([method pays_more_than_a_tap]), and a
+## land lent by another seat is never noted.
+##
+## WHAT THE TAP DID TO THE SOURCE ITSELF GOES BACK WITH IT (GitHub issue
+## #62: a Timberline Ridge tapped by mistake stayed tapped). Ice Age's
+## depletion lands put a counter on themselves, Tempest's Mogg Hollows and
+## its kind stay tapped through the next untap step, Gemstone Mine takes a
+## mining counter off: a change of the tapped card alone, seen by all,
+## which shows nobody anything and is undone whole. So the source's own
+## counters and its untap steps to miss are read apart from the stamp
+## ([method _own]) and kept with the record. Anything else beside them —
+## the Mine's last counter sacrifices it, a Mana Flare's bonus — stands as
+## ever, and so does a land that acts LATER: Undiscovered Paradise and
+## Rainbow Vale leave an order with the game ([constant
+## MtgGame.RESOLUTION_TABLES], which the stamp reads).
 ##
 ## A TAP THAT WROTE TO THE DUEL LOG STANDS, because a log line cannot be
 ## unwritten: that is why a Forest wearing Wild Growth, and every land
 ## under a Mana Flare, stay tapped (their bonus says so in the log) — the
-## owner's campaign of 2026-12-15 pinned it. A tap that first asked a
+## owner's campaign of 2026-12-15 pinned it. The one exception is the line
+## of a counter put on the source itself: the take-back writes its own line
+## after it, so the log tells both. A tap that first asked a
 ## question (Fellwar Stone's color) is not noted either: the engine
 ## finishes it when the answer comes, outside [method tap].
 ##
@@ -59,7 +74,7 @@ extends RefCounted
 ## plain tap, the pool as it stood then, the seat's "tapped a land for mana
 ## this turn" mark from before the first of them (Desolation reads it), and
 ## a record per tap — the source, the mana it added, whether it was a
-## land's. Records are undone in any order; the others stay good. [member stood] remembers, for the
+## land's, what it did to the source itself. Records are undone in any order; the others stay good. [member stood] remembers, for the
 ## step, the sources whose tap was not plain, so a click can say why.
 ##
 ## WHO USES IT. The duel screen, for a person's own taps at a local table
@@ -74,7 +89,8 @@ extends RefCounted
 ## Per seat: `{"stamp": Array, "pool": Dictionary, "when": [turn, step],
 ## "mark": bool, "passed": has the other seat passed since the first of them,
 ## "records": Array}`, each record `{"id": instance id, "added": [[home,
-## color, amount]...], "land": bool}`.
+## color, amount]...], "land": bool, "own": what [method _own] read before
+## a tap that changed it, with the "lines" that told it; else {}}`.
 var notes: Dictionary = {}
 ## Per seat, the sources whose tap was NOT plain: instance id -> [turn,
 ## step] of the tap.
@@ -88,42 +104,79 @@ const NOT_PLAIN := "%s stays tapped: tapping it did more than add mana."
 
 
 ## Can [param ability] never be taken back, whatever the table: does it pay
-## or do anything but {T} — something a take-back cannot give back unseen?
+## or do something a take-back cannot give back unseen? Its own counters
+## and a side effect are looked at instead ([method _own], [method stamp]).
 static func pays_more_than_a_tap(ability: ManaAbility) -> bool:
 	return not ability.taps_source or ability.cost != null \
 		or ability.sacrifice_source or ability.exile_source \
 		or ability.sacrifice_filter.is_valid() or ability.life_cost > 0 \
-		or ability.counter_cost_kind != "" or ability.any_number_counter_kind != "" \
+		or ability.any_number_counter_kind != "" \
 		or ability.reveal_filter.is_valid() or ability.put_counter_kind != "" \
-		or ability.max_per_turn > 0 or ability.side_effect.is_valid() \
+		or ability.max_per_turn > 0 or ability.pain > 0 \
 		or not ability.object_costs.is_empty() or ability.borrow_paid_land_type
 
 
 ## Everything a rule can move, but [param pid]'s pool and the tapped flags
 ## of [param sources] (instance ids) — what a plain tap is allowed to move.
-static func stamp(game: MtgGame, pid: int, sources: Array) -> Array:
+## With [param own] (a record's) the source it names is read as it was
+## before its tap, and the log without the lines that told the change.
+static func stamp(game: MtgGame, pid: int, sources: Array, own := {}) -> Array:
 	var s: Array = [game.turn_number, game._step_index, game.active_player,
 		game.priority_player, game.stack.size(), game._next_stack_id,
 		game._next_instance_id, game._next_packet_id, game.rng.state,
-		game.log_lines.size(), game._waiting_triggers.size(),
+		game.log_lines.size() - int(own.get("lines", 0)), game._waiting_triggers.size(),
 		game.delayed_triggers.size(), game._damage_event_serial,
 		game.choice_log.size(), game.damage_pending.size(), game.game_over,
 		game.awaiting_attackers, game.awaiting_blockers, game.awaiting_discard,
 		game.awaiting_damage_assignment, game.awaiting_choice != null,
 		game._target_announcements.size(), game.loop_stopped_by]
+	for field in MtgGame.RESOLUTION_TABLES:
+		s.append(_size_of(game.get(field)))
 	for p in game.players:
+		for field in MtgGame.PLAYER_RESOLUTION_FIELDS:
+			s.append(_size_of(p.get(field)))
 		s.append_array([p.life, p.poison, p.hand.size(), p.library.size(),
 			p.graveyard.size(), p.exile.size(), p.ante.size(), p.phased_out.size(),
 			p.battlefield.size()])
 		if p.id != pid:
 			s.append(p.mana_pool.total())
 		for card in p.battlefield:
-			s.append_array([card.id, card.damage, card.counters.hash(),
+			var theirs: Dictionary = own if int(own.get("id", -1)) == card.id else _own(card)
+			s.append_array([card.id, card.damage, (theirs["counters"] as Dictionary).hash(),
+				(theirs["skips"] as Array).hash(), card.memory.hash(),
 				card.face_down, card.controller_id, card.summoning_sick,
 				card.attached_to])
 			if not sources.has(card.id):
 				s.append(card.tapped)
 	return s
+
+
+## A table's size, for the stamp (an order left with the game makes one
+## longer); anything else as it is.
+static func _size_of(value: Variant) -> Variant:
+	return value.size() if value is Array or value is Dictionary else value
+
+
+## What a tap may change of [param card] itself and still go back: its
+## counters, and the untap steps it is to miss.
+static func _own(card: CardInstance) -> Dictionary:
+	return {"id": card.id, "counters": card.counters, "skips": card.skip_untap_for}
+
+
+## [method _own] of [param card] as it was ([param was], copies), with the
+## `lines` the duel log told its change in: one for each kind of counter
+## put on it ([method MtgGame.add_counters]); a counter a cost took, and an
+## untap step to miss, are not said. {} when the tap changed none of it.
+static func _own_change(card: CardInstance, was: Dictionary) -> Dictionary:
+	var counters: Dictionary = was["counters"]
+	if card.counters == counters and card.skip_untap_for == was["skips"]:
+		return {}
+	var lines := 0
+	for kind in card.counters:
+		if int(card.counters[kind]) > int(counters.get(kind, 0)):
+			lines += 1
+	was["lines"] = lines
+	return was
 
 
 ## Tap [param inst]'s mana ability [param index] for [param pid] through
@@ -139,15 +192,16 @@ func tap(game: MtgGame, pid: int, inst: CardInstance, index: int, tap_call: Call
 	var judged := sources(pid)
 	judged.append(inst.id)
 	var before := stamp(game, pid, judged)
+	var own := _own(inst).duplicate(true)
 	var pool_before: Dictionary = game.players[pid].mana_pool.by_home()
 	var mark_before := game.players[pid].tapped_land_for_mana_this_turn
 	var still_good := could and _still_good(game, pid)
 	var refusal := String(tap_call.call())
 	if refusal != "" or not inst.tapped:
 		return refusal
-	var after := stamp(game, pid, judged)
+	own = _own_change(inst, own)
 	var added := _added(pool_before, game.players[pid].mana_pool.by_home())
-	if not could or before != after or added.is_empty():
+	if not could or before != stamp(game, pid, judged, own) or added.is_empty():
 		# Not a plain tap: it stands, and so does everything tapped before it.
 		notes.erase(pid)
 		if not stood.has(pid):
@@ -160,8 +214,8 @@ func tap(game: MtgGame, pid: int, inst: CardInstance, index: int, tap_call: Call
 	note["passed"] = bool(note["passed"]) \
 		or (note.has("stamp") and _only_passed(game, pid, note["stamp"], before))
 	(note["records"] as Array).append({"id": inst.id, "added": added,
-		"land": game.players[pid].tapped_land_for_mana_this_turn and inst.is_land()})
-	note["stamp"] = after
+		"land": game.players[pid].tapped_land_for_mana_this_turn and inst.is_land(), "own": own})
+	note["stamp"] = stamp(game, pid, judged)
 	note["pool"] = game.players[pid].mana_pool.by_home()
 	note["when"] = [game.turn_number, game._step_index]
 	notes[pid] = note
@@ -282,7 +336,7 @@ func take_back(game: MtgGame, pid: int, inst: CardInstance) -> String:
 			mark = true
 	note["passed"] = bool(note["passed"]) \
 		or _only_passed(game, pid, note["stamp"], stamp(game, pid, sources(pid)))
-	why = game.take_back_mana_tap(pid, inst, record["added"], mark, bool(note["passed"]))
+	why = game.take_back_mana_tap(pid, inst, record["added"], mark, bool(note["passed"]), record["own"])
 	if why != "":
 		notes.erase(pid)
 		return why

@@ -25056,6 +25056,19 @@ Five GitHub issues by one reporter, fixed one after the other on `main`.
   has the traders' color and type chips and their sort now (`CardListPane`),
   and where the cards are the hero's own `In a deck` and a chip for each deck.
 
+## Player reports #62 and #63 (2027-01-01)
+
+- **#62: Take back mana and the depletion lands.** A Timberline Ridge tapped by
+  mistake stayed tapped: its tap puts a depletion counter on it, and only a tap
+  that did nothing but add mana went back. Read as a kind: what a tap does to
+  the tapped card ITSELF shows nobody anything and is undone whole. So the five
+  Ice Age depletion lands, Tempest's five slow lands and Gemstone Mine (until
+  its last counter) go back with their counter or their lost untap step; the
+  duel log, which had told the counter, tells that too. What acts on anything
+  else still stands (City of Brass, a pain land's color), and so does what acts
+  later (Undiscovered Paradise, Rainbow Vale). A Forest wearing Wild Growth
+  stands as before. No save, LAN or rules change: a local table's only.
+
 ## Standing quality gates
 
 - `./run_tests.sh` green on every commit; new code ships with tests.
