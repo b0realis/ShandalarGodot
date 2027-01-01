@@ -85,7 +85,7 @@ static func _service(sites: DataSites, screen: Node, site_key: String, action: S
 			# The number beside each card is its price: the list's own count.
 			var list: Node = screen.open_card_list(sites.say(String(entry.get("pick_title", "site.%s_title" % word)), words),
 				sites.say(String(entry.get("pick_line", "site.%s_line" % word)), words),
-				sites.buyable(player, site_key, entry) if buying else sites.sellable(player, site_key, entry), true)
+				sites.buyable(player, site_key, entry) if buying else sites.sellable(player, site_key, entry), true, not buying)
 			list.picked.connect(func(card_name: String) -> void:
 				screen._close_card_list()
 				if screen._alive(screen._visit):
@@ -104,7 +104,7 @@ static func _service(sites: DataSites, screen: Node, site_key: String, action: S
 			screen.open_place(sites.describe(player, site_key))
 			var words := sites.values(player, site_key, entry)
 			var list: Node = screen.open_card_list(sites.say(String(entry.get("pick_title", "site.pick_title")), words),
-				sites.say(String(entry.get("pick_line", "site.pick_line")), words), DataSites.copyable(player), true)
+				sites.say(String(entry.get("pick_line", "site.pick_line")), words), DataSites.copyable(player), true, true)
 			list.picked.connect(func(card_name: String) -> void:
 				screen._close_card_list()
 				if screen._alive(screen._visit):

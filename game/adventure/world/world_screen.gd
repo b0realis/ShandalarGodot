@@ -2297,7 +2297,7 @@ func open_wise_man(slot: int, mode: String) -> WiseManPane:
 	pane.copying.connect(func(color: int) -> void:
 		var list := open_card_list("Pick a spell",
 			"A copy of it for three %s amulets." % WiseMan.COLOR_WORDS[clampi(color, 1, 5) - 1],
-			_copyable(CardListPane.counted(player.cards.map(func(c: Dictionary) -> String: return String(c["card"])))), true)
+			_copyable(CardListPane.counted(player.cards.map(func(c: Dictionary) -> String: return String(c["card"])))), true, true)
 		list.picked.connect(func(card_name: String) -> void:
 			_close_card_list()
 			pane.copied(card_name)))
@@ -2360,8 +2360,9 @@ func show_creature_deck(index: int) -> CardListPane:
 
 ## A LIST OF CARDS over the pane under it ([CardListPane]): [param cards]
 ## by name with their counts; [param picking] for a pick. Closed, the pane
-## under it is shown again.
-func open_card_list(title: String, subtitle: String, cards: Dictionary, picking: bool) -> CardListPane:
+## under it is shown again. [param own]: the cards are the hero's own, the
+## decks' chips with them.
+func open_card_list(title: String, subtitle: String, cards: Dictionary, picking: bool, own := false) -> CardListPane:
 	_close_card_list()
 	_card_list = CardListPane.new()
 	_card_list.title = title
@@ -2369,6 +2370,8 @@ func open_card_list(title: String, subtitle: String, cards: Dictionary, picking:
 	_card_list.cards = cards
 	_card_list.picking = picking
 	_card_list.k = WorldHud.BIG if hud.big else 1.0
+	if own:
+		_card_list.own_cards(player)
 	if _alive(_visit):
 		_visit.visible = false
 	add_child(_card_list)

@@ -902,7 +902,7 @@ func _pick_duplicate() -> void:
 		func() -> void:
 			spoils["pick_duplicate"] = false
 			_keep_ironman()
-			_next_result())
+			_next_result(), true)
 
 
 # --------------------------------------------------------------- the end --
@@ -1078,8 +1078,9 @@ func note() -> String:
 ## only puts the card chosen back ([member CardListPane.escape_gives_up]; the
 ## smoothness campaign of 2026-12-01, sa-2: Escape, or a pad's B pressed
 ## twice, gave up the duplicate card and the creature's spell unasked).
+## [param own]: the cards are the hero's own, the decks' chips with them.
 func _open_list(title: String, subtitle: String, cards: Dictionary, on_pick: Callable,
-		on_done: Callable) -> void:
+		on_done: Callable, own := false) -> void:
 	_close_list()
 	var list := CardListPane.new()
 	list.title = title
@@ -1088,6 +1089,8 @@ func _open_list(title: String, subtitle: String, cards: Dictionary, on_pick: Cal
 	list.picking = true
 	list.escape_gives_up = false
 	list.k = k
+	if own:
+		list.own_cards(player)
 	_list = list
 	visible = false
 	var parent := get_parent()

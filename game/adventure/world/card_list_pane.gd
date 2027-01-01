@@ -35,6 +35,17 @@ extends PanelContainer
 ## and a row the pointer, a key or the pad reaches is set that moment, so
 ## a key pressed before the fill is done reaches a row of this list, with
 ## its own name. A list of the base game's size fills at once, as before.
+##
+## THE TRADERS' FILTERS AND ORDERS (GitHub issue #61, 2027-01-01: a player
+## with a full bag had the Mindstealer's duplicate to choose out of hundreds
+## of names, by name alone): a pick from more cards than the list shows at
+## once ([constant TOOLS_FROM]) has the traders' color and type chips
+## ([constant CardTradePane.COLOR_CHIPS], [constant CardTradePane.TYPE_CHIPS])
+## and their sort, in the order kept for the session ([member
+## CardTradePane.sort_by]: one order for the traders and this list). Where
+## the cards are the hero's own ([member decks]) a row more: In a deck, and
+## one chip for each deck when cards of more than one are listed. One chip
+## of a row at a time, pressed again none.
 
 ## A card picked (pick mode).
 signal picked(card_name: String)
@@ -60,6 +71,32 @@ var chosen := ""
 var escape_gives_up := true
 ## A list of more names than this has the name box.
 const NAME_BOX_FROM := 60
+## A pick of more names than this — about what the list shows without
+## scrolling — has the chips and the sort.
+const TOOLS_FROM := 24
+const SORT_TIP := "the order the cards are listed in; a right-click goes one back"
+const IN_A_DECK := "In a deck"
+const IN_A_DECK_TIP := "only cards at least one of your decks holds"
+const ONE_DECK := "Deck%d"
+const ONE_DECK_TIP := "only the cards of %s"
+## Every deck's bit ([member deck_filter]).
+const ANY_DECK := 7
+## The hero's decks each card listed is in, `name -> [0, 2]` ([method
+## decks_of]); empty where the cards are not the hero's own. And the decks'
+## names, for the chips' tooltips.
+var decks := {}
+var deck_names: Array = []
+## The chips pressed: the 1997 color and type bits, the decks' bits; 0 all.
+var color_filter := 0
+var type_filter := 0
+var deck_filter := 0
+## `{name, facts}` of every card listed ([method CardTradePane.in_order]),
+## made once for the [member cards] they were made of; empty without the tools.
+var _facts_rows: Array[Dictionary] = []
+var _sort: Button
+## Whether the mouse pressed the sort: the keys then go back to the list.
+var _sort_clicked := false
+var _chips: Array[Array] = []
 var _names: Array[String] = []
 var _list: ItemList
 var _large: CardPreview
@@ -86,6 +123,24 @@ static func counted(names: Array) -> Dictionary:
 	for card_name in names:
 		out[String(card_name)] = int(out.get(String(card_name), 0)) + 1
 	return out
+
+
+## The decks each of [param player]'s cards is in, `name -> [0, 2]`.
+static func decks_of(player: AdventurePlayer) -> Dictionary:
+	var out := {}
+	for entry: Dictionary in player.cards:
+		var card_name := String(entry.get("card", ""))
+		for deck: Variant in entry.get("decks", []):
+			var held: Array = out.get_or_add(card_name, [])
+			if not int(deck) in held:
+				held.append(int(deck))
+	return out
+
+
+## The cards listed are [param player]'s own: the decks' chips with them.
+func own_cards(player: AdventurePlayer) -> void:
+	decks = decks_of(player)
+	deck_names = player.deck_names
 
 
 func _ready() -> void:
@@ -115,6 +170,17 @@ func _ready() -> void:
 	column.add_child(heading)
 	if subtitle != "":
 		column.add_child(PaneStyle.wrapped(subtitle, 15, 560, PaneStyle.DIM))
+	var tools := picking and cards.size() > TOOLS_FROM
+	if tools:
+		column.add_child(_chip_row("Colors", CardTradePane.COLOR_CHIPS, &"color_filter"))
+		column.add_child(_chip_row("Types", CardTradePane.TYPE_CHIPS, &"type_filter"))
+		var in_decks := _deck_chips()
+		if not in_decks.is_empty():
+			column.add_child(_chip_row("Decks", in_decks, &"deck_filter"))
+	var search_row := HBoxContainer.new()
+	search_row.name = "SearchRow"
+	search_row.add_theme_constant_override("separation", 6)
+	search_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if cards.size() > NAME_BOX_FROM:
 		_search = LineEdit.new()
 		_search.name = "ListSearch"
@@ -128,7 +194,15 @@ func _ready() -> void:
 		add_child(_typing)
 		_search.text_changed.connect(func(_text: String) -> void: _typing.start())
 		_search.text_submitted.connect(func(_text: String) -> void: _take_first())
-		column.add_child(_search)
+		_search.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		search_row.add_child(_search)
+	if tools:
+		_build_sort()
+		search_row.add_child(_sort)
+	if search_row.get_child_count() > 0:
+		column.add_child(search_row)
+	else:
+		search_row.free()
 	_list = ItemList.new()
 	_list.name = "ListCards"
 	_list.max_columns = 2
@@ -185,14 +259,146 @@ func _ready() -> void:
 	PaneStyle.take_keys(_list)
 
 
-## The list as the name box stands: every card, or those whose name holds
-## what is typed; the card chosen kept chosen while it is listed. The names
+# ------------------------------------------------- the chips and the sort --
+
+## The decks' chips: In a deck, and each deck with a card listed when more
+## than one has; none when no card listed is in a deck.
+func _deck_chips() -> Array[Array]:
+	var bits := 0
+	for card_name: Variant in cards:
+		bits |= _deck_bits(String(card_name))
+	var out: Array[Array] = []
+	if bits == 0:
+		return out
+	out.append([IN_A_DECK, ANY_DECK, IN_A_DECK_TIP])
+	var each: Array[Array] = []
+	for i in 3:
+		if bits & (1 << i) != 0:
+			var called := String(deck_names[i]) if i < deck_names.size() else ""
+			each.append([ONE_DECK % (i + 1), 1 << i, ONE_DECK_TIP % (called if called != "" else ONE_DECK % (i + 1))])
+	if each.size() > 1:
+		out.append_array(each)
+	return out
+
+
+func _deck_bits(card_name: String) -> int:
+	var bits := 0
+	for deck: Variant in decks.get(card_name, []):
+		bits |= 1 << clampi(int(deck), 0, 2)
+	return bits
+
+
+## A row of chips, `[words, bits, tooltip]` each, that set the filter
+## [param filter] of this pane: one at a time, pressed again none.
+func _chip_row(row_name: String, chips: Array[Array], filter: StringName) -> Control:
+	var row := HFlowContainer.new()
+	row.name = row_name
+	row.add_theme_constant_override("h_separation", 6)
+	row.add_theme_constant_override("v_separation", 4)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for chip in chips:
+		var button := PaneStyle.button(String(chip[0]), "Chip_" + String(chip[0]).replace(" ", ""), k, 15)
+		button.toggle_mode = true
+		button.tooltip_text = String(chip[2]) if chip.size() > 2 else ""
+		button.toggled.connect(func(pressed: bool) -> void:
+			set(filter, int(chip[1]) if pressed else 0)
+			_sync_chips()
+			_from_the_top())
+		_chips.append([button, filter, int(chip[1])])
+		row.add_child(button)
+	return row
+
+
+func _sync_chips() -> void:
+	for entry in _chips:
+		(entry[0] as Button).set_pressed_no_signal(int(get(entry[1])) == int(entry[2]))
+
+
+## The traders' sort: a click the next order, a right click the one before.
+func _build_sort() -> void:
+	_sort = PaneStyle.button("", "ListSort", k, 15)
+	_sort.focus_mode = Control.FOCUS_ALL
+	_sort.tooltip_text = SORT_TIP
+	var ring := StyleBoxFlat.new()
+	ring.draw_center = false
+	ring.border_color = PaneStyle.GOLD
+	ring.set_border_width_all(1)
+	ring.set_corner_radius_all(6)
+	_sort.add_theme_stylebox_override("focus", ring)
+	# As wide as its longest words: nothing beside it moves.
+	var widest := 0.0
+	for words in CardTradePane.SORT_WORDS:
+		_sort.text = CardTradePane.SORT_LINE % words
+		widest = maxf(widest, _sort.get_combined_minimum_size().x)
+	_sort.custom_minimum_size.x = ceilf(widest)
+	_sort.text = CardTradePane.SORT_LINE % CardTradePane.SORT_WORDS[CardTradePane.sort_by]
+	_sort.pressed.connect(func() -> void:
+		step_sort(1)
+		if _sort_clicked:
+			_sort_clicked = false
+			_list.grab_focus())
+	_sort.gui_input.connect(func(input: InputEvent) -> void:
+		var click := input as InputEventMouseButton
+		if input is InputEventKey:
+			_sort_clicked = false
+		elif click != null and click.pressed and click.button_index == MOUSE_BUTTON_RIGHT:
+			_sort.accept_event()
+			step_sort(-1)
+			_list.grab_focus()
+		elif click != null and click.pressed and click.button_index == MOUSE_BUTTON_LEFT:
+			_sort_clicked = true)
+
+
+## The order [param step] on from the one chosen, kept for the session.
+func step_sort(step: int) -> void:
+	CardTradePane.remember_sort(posmod(CardTradePane.sort_by + step, CardTradePane.SORT_WORDS.size()))
+	_sort.text = CardTradePane.SORT_LINE % CardTradePane.SORT_WORDS[CardTradePane.sort_by]
+	_from_the_top()
+
+
+## The list filled again; with no card chosen, seen from its top.
+func _from_the_top() -> void:
+	if chosen == "":
+		_list.get_v_scroll_bar().value = 0
+	_fill()
+
+
+## Every card listed in the order chosen, by the chips: names, before the
+## name box.
+func _by_the_tools() -> Array[String]:
+	if not is_same(_sorted_of, cards) or _facts_rows.size() != cards.size():
+		var kept := CardValue.kept_facts()
+		# A new array: the orders are kept by it ([method CardTradePane.in_order]).
+		_facts_rows = []
+		_sorted_of = cards
+		for card_name: Variant in cards:
+			var facts: Dictionary = kept.get(card_name, {})
+			if facts.is_empty() and CardRegistry.has_card(String(card_name)):
+				facts = CardValue.facts(CardRegistry.get_card(String(card_name)))
+			_facts_rows.append({"name": String(card_name), "facts": facts})
+	var out: Array[String] = []
+	for row in CardTradePane.in_order(_facts_rows, CardTradePane.sort_by):
+		var facts: Dictionary = row["facts"]
+		if color_filter != 0 and int(facts.get("color", CardValue.COLORLESS)) & color_filter == 0:
+			continue
+		if type_filter != 0 and int(facts.get("type", 0)) & type_filter == 0:
+			continue
+		if deck_filter != 0 and _deck_bits(String(row["name"])) & deck_filter == 0:
+			continue
+		out.append(String(row["name"]))
+	return out
+
+
+## The list as the name box (and the chips and the sort) stand: every card,
+## or those whose name holds what is typed; the card chosen kept chosen while it is listed. The names
 ## at once, the rows of a long list a slice a frame ([method _fill_rows]).
 func _fill() -> void:
 	if _typing != null:
 		_typing.stop()
 	var look := CardTradePane.look_key(_search.text) if _search != null else ""
-	if not is_same(_sorted_of, cards) or _sorted.size() != cards.size():
+	if _sort != null:
+		_sorted.assign(_by_the_tools())
+	elif not is_same(_sorted_of, cards) or _sorted.size() != cards.size():
 		_sorted.clear()
 		for card_name in cards:
 			_sorted.append(String(card_name))
@@ -423,7 +629,7 @@ func _input(input: InputEvent) -> void:
 				_unhandled_input(input)
 		return
 	var held := get_viewport().gui_get_focus_owner()
-	if PaneStyle.types_a_name(input) and (held == null or held == _list):
+	if PaneStyle.types_a_name(input) and (held == null or held == _list or held == _sort):
 		# The box takes this very key ([method Viewport.gui_get_focus_owner]
 		# is asked again for the event's way on).
 		_search.grab_focus()

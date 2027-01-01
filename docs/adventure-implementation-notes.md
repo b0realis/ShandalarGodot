@@ -2315,6 +2315,18 @@ the deck on the surface, also in the wilds; `write_back` drops what is made
 good for ever. The handicaps' stake warning stands in the same place and goes
 first. Pinned by `tests/ui/test_issue_60_lost_cards.gd`.
 
+### Follow-up: GitHub issue #61 — a long pick's filters (2027-01-01)
+
+The duplicate a beaten creature leaves ("You get a duplicate card of your
+choice!") was picked from every name in the bag, in name order. A pick of more
+names than the list shows without scrolling (`CardListPane.TOOLS_FROM`) now
+has the traders' color and type chips and their sort, one order for both for
+the session [ours]. For the hero's own cards a third row says `In a deck` and,
+when more than one deck has a card listed, `Deck1` to `Deck3` (the deck's name
+on the tooltip). Every pick has them: any card of one's choice, a creature's
+spell, the wise man's copy, a places plugin's. A creature's deck, only looked
+at, is as it was. Pinned by `tests/ui/test_issue_61_pick_filters.gd`.
+
 ### Follow-up: GitHub issue #21 — the other player may redraw too (2026-12-04)
 
 The report: *"if one player draws all land or no land, the opposing player

@@ -25051,6 +25051,10 @@ Five GitHub issues by one reporter, fixed one after the other on `main`.
   `Forget` is pressed, with the creature and the day on its tooltip. Saved as
   `carried.lost_cards`, no save format change; losses from before this are not
   known.
+- **#61: a duplicate to choose out of a full bag.** The Mindstealer's reward
+  listed every card owned with a name box alone. Every pick from a long list
+  has the traders' color and type chips and their sort now (`CardListPane`),
+  and where the cards are the hero's own `In a deck` and a chip for each deck.
 
 ## Standing quality gates
 
