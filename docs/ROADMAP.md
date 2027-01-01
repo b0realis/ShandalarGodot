@@ -24915,7 +24915,7 @@ counts only when it is played. `DeckLab/card_census.gd`,
 follows a linked worktree's `.git` file, so a run from a worktree names its
 commit in `run.json` (`tests/tools/test_c1215_plab_git_sha.gd`).
 
-## Twelve reports, read as twelve kinds of mistake (2026-12-31), after 0.80.5
+## Twelve reports, read as twelve kinds of mistake (2026-12-31), in 0.80.6
 
 GitHub issues #39 to #50. Each was reproduced first, and answered for every
 card it could happen to, not for the card in the report.
@@ -24957,7 +24957,7 @@ card it could happen to, not for the card in the report.
   Peace, Drain Power and Exhaustion, which the computer still casts to little
   use on an empty table.
 
-## Six reports after the twelve (2027-01-01), after 0.80.5
+## Six reports after the twelve (2027-01-01), in 0.80.6
 
 GitHub issues #51 to #56, one reporter. Each was reproduced first and fixed
 for every card of its kind.
@@ -25000,6 +25000,7 @@ for every card of its kind.
 - `SgCompatibility.RULES_REVISION` "attack-sacrifices-2027-01-01": two builds
   from before and after are told apart at a LAN table. No protocol, save or
   settings change.
+- Version 0.80.6 (Android version code 80006), `docs/releases/0.80.6.md`.
 
 ## Standing quality gates
 

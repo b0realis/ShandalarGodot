@@ -513,7 +513,7 @@ Version 0.70.11, Android version code 70011; `docs/releases/0.70.11.md`,
 
 ## GitHub issues #51–#56 (2027-01-01) — the declaration held on a question, the window on top, the frame that asks the engine, a step held for its only ability
 
-After 0.80.5, no version bump. ROADMAP, "Six reports after the twelve". `SgCompatibility.RULES_REVISION` "attack-sacrifices-2027-01-01"; no LAN protocol or save format change.
+In 0.80.6 (Android version code 80006; `docs/releases/0.80.6.md`). ROADMAP, "Six reports after the twelve". `SgCompatibility.RULES_REVISION` "attack-sacrifices-2027-01-01"; no LAN protocol or save format change.
 
 - **A declaration held on its price** (#53): `DuelScreen._declaration_held`
   (the lineup and the blocks stay under the question), `_refresh` leaves
@@ -551,7 +551,7 @@ After 0.80.5, no version bump. ROADMAP, "Six reports after the twelve". `SgCompa
 
 ## GitHub issues #39–#50 (2026-12-31) — the size a creature fights at, the life damage cannot take
 
-After 0.80.5, no version bump. ROADMAP, "Twelve reports, read as twelve kinds of mistake". No LAN protocol, rules revision or save format change. The computer's readings are all behind `AiProfile.forecasts_tactics` (every preset).
+In 0.80.6. ROADMAP, "Twelve reports, read as twelve kinds of mistake". No LAN protocol, rules revision or save format change. The computer's readings are all behind `AiProfile.forecasts_tactics` (every preset).
 
 - **The size a creature fights at** (#40, #43): `engine/ai/fight_sizes.gd` —
   `attack_shifts`, `hang` (what attacking does to a body), `pair`, `of_fight`,
