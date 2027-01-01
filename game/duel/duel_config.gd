@@ -103,6 +103,11 @@ var mulligan_rule := ""
 ## Handicaps.NO_MULLIGANS]) keeps the hand dealt, whatever [member
 ## mulligan_rule] offers. [ours]
 var mulligans_barred: Array[bool] = [false, false]
+## A SEAT THAT PLAYS ITS DECK UNSEEN, per seat: an adventurer playing a
+## creature's deck ("Why don't you try this deck!") with "See a borrowed
+## deck" off ([member AdventurePlayer.borrowed_deck_hidden]) gets no `Your
+## deck` ([DuelDeckList]; GitHub issue #59). [ours]
+var decks_unseen: Array[bool] = [false, false]
 ## 1997'S TOSS WINNER AT THE COMPUTER'S SEAT chooses play or draw at random,
 ## 50/50 (`dlgproc_duel_coin_flip`, `internal_rand(2)`): "and will play
 ## first." / "and has chosen to draw first." False keeps ours — the

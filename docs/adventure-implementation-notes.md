@@ -2281,6 +2281,19 @@ London mulligan (draw seven, put cards on the bottom) was offered as option
 B and not chosen. Pinned by `tests/unit/test_issue18_mulligan_any_hand.gd`
 and `tests/ui/test_c19_A1_campaign_settings.gd`.
 
+### Follow-up: GitHub issue #59 — See a borrowed deck (2027-01-01)
+
+"Why don't you try this deck!" (`CreatureMeeting.TRY_DECK`, a meeting's
+`swap_row`) has the hero play a creature's deck, and nothing said what was in
+it. Every duel's opening window now has `Your deck`, and so has the hero's own
+library (`DuelDeckList`). The Campaign Settings' box **See a borrowed deck**
+(in the row `Mulligan`) decides it for a borrowed deck alone: on for a new
+adventure, off under As 1997. Off, `CreatureMeeting.duel_config` sets
+`DuelConfig.decks_unseen[0]`. Saved as `hero.borrowed_deck_hidden` (true: off);
+a save from before it reads false, the deck may be seen. Pinned by
+`tests/ui/test_issue_59_your_deck.gd` and
+`tests/ui/test_c19_A1_campaign_settings.gd`.
+
 ### Follow-up: GitHub issue #21 — the other player may redraw too (2026-12-04)
 
 The report: *"if one player draws all land or no land, the opposing player

@@ -159,7 +159,7 @@ func test_as_1997_sets_it_to_1997_with_hunt() -> void:
 	assert_eq(screen.setup.notice_distance, AdventurePlayer.NOTICE_1997, "and 1997's, should Notice come back")
 	assert_false((_find("NoticeDistance") as Control).is_visible_in_tree(), "hidden under Hunt")
 	assert_eq((_find("CampaignSummary") as Label).text,
-		"Sieges as 1997 · Creatures hunt · Reload allowed · Copies not counted · Negative life survivable · Random quest spell",
+		"Sieges as 1997 · Creatures hunt · Reload allowed · Copies not counted · Negative life survivable · Borrowed decks unseen · Random quest spell",
 		"the line as before")
 	screen.choose_creatures(AdventurePlayer.CREATURES_NOTICE)
 	var distance := _find("NoticeDistance") as OptionButton

@@ -575,6 +575,13 @@ In 0.80.6. ROADMAP, "Twelve reports, read as twelve kinds of mistake". No LAN pr
   `_victim_value` under `AiProfile.counts_hits`. The Auras a land wears
   (#57): `Evaluator.land_dressing`, through `AiPlayer._land_worth`, under
   `counts_land_auras`. `tests/ai/test_issues_57_58_lands_and_hits.gd`.
+- **Your deck** (#59): `game/duel/duel_deck_list.gd` (`DuelDeckList`, a
+  `DuelMiniHelp` with a list and the card large), opened by
+  `OpeningWindow.offer_deck` (through `OpeningHand.deck_readable` and
+  `deck_asked`, at a LAN table by `SgDuelView`) and by
+  `DuelScreen.YOUR_DECK` on your own library's menu. `DuelConfig.decks_unseen`
+  from `AdventurePlayer.borrowed_deck_hidden`, the Embark's box beside
+  Mulligan any hand. `tests/ui/test_issue_59_your_deck.gd`.
 - **The life damage cannot take** (#44): `engine/ai/life_floors.gd` — `holds`,
   `damage_to_win` (`NEVER` under the opponent's Ali from Cairo or Worship),
   `worth` (what the permanent holding the floor is worth off the table).

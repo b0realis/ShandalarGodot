@@ -1384,6 +1384,8 @@ func _run_opening_hand(_winner: int) -> void:
 	add_child(_network_opening)
 	_network_opening.build_match(config, game.rules, _room.get("tournament", {}))
 	_network_opening.answered.connect(_opening_answer)
+	_network_opening.offer_deck(_deck_readable(0))   # issue #59
+	_network_opening.deck_asked.connect(_open_deck.bind(0))
 	_update_opening()
 	_toss_active = false
 

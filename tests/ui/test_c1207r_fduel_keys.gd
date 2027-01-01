@@ -184,11 +184,13 @@ func test_the_keys_stay_in_the_opening_window_s_row() -> void:
 	for step in WALK:
 		window._buttons[-1].grab_focus()
 		await _key(step[1], step[2])
-		assert_true(window._buttons.has(_focus()),
+		assert_true(window._buttons.has(_focus()) or _focus() == window.deck_button(),
 			"Play first + %s stays on the answers (at %s)" % [step[0], _focus_text()])
 	window._buttons[-1].grab_focus()
 	await _key(KEY_LEFT)
 	assert_eq(_focus_text(), "Draw first", "Left walks the row")
+	await _key(KEY_LEFT)
+	assert_eq(_focus_text(), "Your deck", "to the deck's button, no answer (issue #59)")
 	await _key(KEY_LEFT)
 	assert_eq(_focus_text(), "Play first", "and round")
 	await _key(KEY_DOWN)

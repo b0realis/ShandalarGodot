@@ -132,6 +132,15 @@ signal finished(first_player: int)
 ## One announcement to put in the Situation Bar as the sequence runs.
 signal announced(line: String)
 
+# --- your deck (GitHub issue #59) ---
+## THE DECK A SEAT PLAYS, TO BE READ BEFORE THE FIRST CARD: while
+## [member deck_readable] says so of the seat at the window, the window has
+## `Your deck` on its row ([method OpeningWindow.offer_deck]) and a press is
+## [signal deck_asked]. The duel screen shows the list ([DuelDeckList]).
+signal deck_asked(pid: int)
+var deck_readable := Callable()
+# --- end your deck ---
+
 var _game: MtgGame = null
 var _is_human := Callable()
 var _window: OpeningWindow = null
@@ -236,6 +245,7 @@ func run(game: MtgGame, winner: int, is_human: Callable,
 		_viewer = winner
 	if _viewer >= 0 and is_inside_tree():
 		_window = OpeningWindow.new()
+		_window.deck_asked.connect(func() -> void: deck_asked.emit(_viewer))
 		add_child(_window)
 		_window.show_antes(game, _viewer, _private_hotseat)
 		_show_hand()
@@ -374,6 +384,7 @@ func _show_hand() -> void:
 	if _viewer < _colors.size():
 		color = str(_colors[_viewer])
 	_window.show_hand(_game, _viewer, color, _private_hotseat)
+	_window.offer_deck(deck_readable.is_valid() and bool(deck_readable.call(_viewer)))
 
 
 ## `@DIALOG_PLAYORDRAW` entries 4-7, asked in the opening window's own

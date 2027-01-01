@@ -816,6 +816,7 @@ static func duel_config(player: AdventurePlayer, meeting: Dictionary) -> DuelCon
 	var hero_deck: Array = []
 	if swap > 0:
 		hero_deck = CreatureDeck.for_meeting(swap, 0)
+		config.decks_unseen[0] = player.borrowed_deck_hidden
 		config.ante_extras[0] = hero_ante.duplicate()
 	else:
 		hero_deck = padded_deck(player, player.deck_cards())

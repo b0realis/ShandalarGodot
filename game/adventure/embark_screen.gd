@@ -277,6 +277,18 @@ const MULLIGAN_OFF_LINE := "One free redraw if either hand has no land or all la
 const MULLIGAN_SUMMARY := "Mulligan any hand: an opening hand may be redrawn, one card fewer each time."
 const MULLIGAN_BARRED_SUMMARY := "Mulligan any hand: the creatures may redraw any opening hand; you keep yours (your handicap: no mulligans)."
 const MULLIGAN_SHORT := "Mulligan any hand"
+## SEE A BORROWED DECK [ours, the owner's ruling of 2027-01-01 on GitHub
+## issue #59]: a box beside the mulligan's, the other question of a duel's
+## opening; ticked for a new adventure, unticked by As 1997 ([member
+## AdventurePlayer.borrowed_deck_hidden]). The row's line says it too when
+## it is off.
+var _borrowed: CheckBox
+const BORROWED_BOX := "See a borrowed deck"
+const BORROWED_TIP := "Some creatures say \"Why don't you try this deck!\" and have you play a deck of theirs instead of your own. Ticked, you may look through it as through your own: Your deck in the opening window, or a right click on your library. Unticked, you play it unseen, as in 1997. Your own decks can always be looked through."
+const MULLIGAN_ON_UNSEEN_LINE := "Any hand may be redrawn. A borrowed deck is played unseen."
+const MULLIGAN_OFF_UNSEEN_LINE := "The 1997 mulligan. A borrowed deck is played unseen."
+const BORROWED_SUMMARY := "A borrowed deck is played unseen, as in 1997."
+const BORROWED_SHORT := "Borrowed decks unseen"
 ## RANDOM QUEST SPELL [ours, the owner's word of 2026-12-04: *"keep random
 ## quest spell picker on/off (with off default)"*]: a box ([member
 ## AdventurePlayer.random_quest_spell]); ticked, a card quest's card is
@@ -1012,7 +1024,7 @@ const SETTINGS_BUTTON := "Campaign Settings..."
 const SETTING_ROWS: Array[String] = ["LifeRule", "CardRule", "BanList", "AllTraderCards", "CardHold", "Sieges",
 	"Creatures", "LifeStart", "NegativeLife", "Mulligan", "Food", "QuestSpell"]
 const AS_1997_WORDS := "As 1997"
-const AS_1997_TIP := "Reset these campaign settings to their 1997 choices: reload allowed, copies not counted, the 1998 ban list, original traders, a 500-card bag, accelerating sieges, hunting creatures (with the 1997 notice distance, should you choose Notice), links-only life, negative life survivable, the 1997 mulligan, normal food use and a random quest spell. The ban list is inactive under this card rule. Selected card packs are unchanged."
+const AS_1997_TIP := "Reset these campaign settings to their 1997 choices: reload allowed, copies not counted, the 1998 ban list, original traders, a 500-card bag, accelerating sieges, hunting creatures (with the 1997 notice distance, should you choose Notice), links-only life, negative life survivable, the 1997 mulligan, a borrowed deck played unseen, normal food use and a random quest spell. The ban list is inactive under this card rule. Selected card packs are unchanged."
 ## WHAT "AS 1997" CHOOSES, each row the 1997 game's own: the card rule as
 ## it shipped (no copy limit), the 500-card bag, the sieges' 1997 clock, the
 ## creatures hunting (and the notice distance 1997's own, moot under Hunt:
@@ -1033,7 +1045,7 @@ const AS_1997 := {"life_rule": AdventurePlayer.LIFE_RELOAD, "card_rule": Adventu
 	"sieges": AdventurePlayer.SIEGES_1997, "creatures": AdventurePlayer.CREATURES_HUNT,
 	"notice_distance": AdventurePlayer.NOTICE_1997,
 	"life_start": AdventurePlayer.START_LINKS, "life_checked_at_phase_end": true,
-	"mulligan_any_hand": false, "food_off": false, "ascetic": false, "random_quest_spell": true}
+	"mulligan_any_hand": false, "borrowed_deck_hidden": true, "food_off": false, "ascetic": false, "random_quest_spell": true}
 
 
 ## A SETTING'S ROW: its name, dim, in a column of its own and beside it
@@ -1462,6 +1474,12 @@ func _build_mulligan() -> Control:
 	_mulligan.add_theme_icon_override("unchecked", UiChrome.check_icon(false))
 	_mulligan.tooltip_text = MULLIGAN_TIP
 	var row := _setting_row("Mulligan", "Mulligan", _mulligan)
+	_borrowed = _food_box(BORROWED_BOX)
+	_borrowed.name = "Borrowed"
+	_borrowed.tooltip_text = BORROWED_TIP
+	_borrowed.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_mulligan.get_parent().add_child(_borrowed)
+	_borrowed.toggled.connect(choose_borrowed)
 	_mulligan.toggled.connect(choose_mulligan)
 	_show_mulligan()
 	return row
@@ -1473,12 +1491,23 @@ func choose_mulligan(on: bool) -> void:
 	_show_mulligan()
 
 
+## A borrowed deck may be seen ([param on]) or is played unseen, 1997's.
+func choose_borrowed(on: bool) -> void:
+	setup.borrowed_deck_hidden = not on
+	_show_mulligan()
+
+
 func _show_mulligan() -> void:
-	if _mulligan == null:
+	if _mulligan == null or _borrowed == null:
 		return
 	_mulligan.set_pressed_no_signal(setup.mulligan_any_hand)
-	_explain_line("Mulligan", MULLIGAN_ON_LINE if setup.mulligan_any_hand
-		else MULLIGAN_OFF_LINE, MULLIGAN_TIP)
+	_borrowed.set_pressed_no_signal(not setup.borrowed_deck_hidden)
+	if setup.borrowed_deck_hidden:
+		_explain_line("Mulligan", MULLIGAN_ON_UNSEEN_LINE if setup.mulligan_any_hand
+			else MULLIGAN_OFF_UNSEEN_LINE, "%s\n\n%s" % [MULLIGAN_TIP, BORROWED_TIP])
+	else:
+		_explain_line("Mulligan", MULLIGAN_ON_LINE if setup.mulligan_any_hand
+			else MULLIGAN_OFF_LINE, MULLIGAN_TIP)
 	_show_settings_summary()
 
 
@@ -1618,6 +1647,7 @@ func as_1997() -> void:
 	setup.life_start = String(AS_1997["life_start"])
 	setup.life_checked_at_phase_end = bool(AS_1997["life_checked_at_phase_end"])
 	setup.mulligan_any_hand = bool(AS_1997["mulligan_any_hand"])
+	setup.borrowed_deck_hidden = bool(AS_1997["borrowed_deck_hidden"])
 	setup.food_off = bool(AS_1997["food_off"])
 	setup.ascetic = bool(AS_1997["ascetic"])
 	setup.random_quest_spell = bool(AS_1997["random_quest_spell"])
@@ -1668,6 +1698,9 @@ func _fence_settings() -> void:
 		# The notice distance after the Creatures list beside it, under Notice.
 		if base == "Creatures" and _notice_distance != null and _notice_distance.focus_mode != Control.FOCUS_NONE:
 			ring.append(_notice_distance)
+		# The borrowed deck's box after the mulligan's beside it.
+		if base == "Mulligan" and _borrowed != null:
+			ring.append(_borrowed)
 		# The ascetic hero after the food's box beside it, while it is read.
 		if base == "Food" and _ascetic != null and _ascetic.focus_mode != Control.FOCUS_NONE:
 			ring.append(_ascetic)
@@ -1690,6 +1723,10 @@ func _fence_settings() -> void:
 	if _notice_distance in ring and _creatures in ring:
 		_creatures.focus_neighbor_right = _creatures.get_path_to(_notice_distance)
 		_notice_distance.focus_neighbor_left = _notice_distance.get_path_to(_creatures)
+	# The mulligan's line: its box and the borrowed deck's.
+	if _borrowed in ring and _mulligan in ring:
+		_mulligan.focus_neighbor_right = _mulligan.get_path_to(_borrowed)
+		_borrowed.focus_neighbor_left = _borrowed.get_path_to(_mulligan)
 	# And the food's line: its box and the ascetic hero's.
 	if _ascetic in ring and _food in ring:
 		_food.focus_neighbor_right = _food.get_path_to(_ascetic)
@@ -1717,6 +1754,8 @@ static func settings_line(chosen: AdventureSetup) -> String:
 		parts.append(NEGATIVE_LIFE_SHORT)
 	if chosen.mulligan_any_hand:
 		parts.append(MULLIGAN_SHORT)
+	if chosen.borrowed_deck_hidden:
+		parts.append(BORROWED_SHORT)
 	if chosen.food_off:
 		parts.append(FOOD_OFF_SHORT)
 	elif chosen.ascetic:
@@ -1748,6 +1787,7 @@ static func settings_words(chosen: AdventureSetup) -> String:
 		"Starting life: %s" % START_NAMES[AdventurePlayer.life_start_of(chosen.life_start)],
 		"Negative life is survivable: %s" % ("on" if chosen.life_checked_at_phase_end else "off"),
 		"Mulligan any hand: %s" % ("on" if chosen.mulligan_any_hand else "off"),
+		"See a borrowed deck: %s" % ("off" if chosen.borrowed_deck_hidden else "on"),
 		"Your hero needs food: %s" % ("off" if chosen.food_off else "on"),
 		"Ascetic hero: %s%s" % ["on" if chosen.ascetic else "off",
 			" (used only while your hero needs food)" if chosen.food_off else ""],
@@ -2651,6 +2691,8 @@ func summary(record: Dictionary) -> String:
 		# Under the No mulligans handicap the hero redraws none: said so.
 		lines.append(MULLIGAN_SUMMARY if not Handicaps.on(handicaps, Handicaps.NO_MULLIGANS)
 			else MULLIGAN_BARRED_SUMMARY)
+	if record.get("borrowed_deck_hidden") is bool and bool(record.get("borrowed_deck_hidden")):
+		lines.append(BORROWED_SUMMARY)
 	if record.get("food_off") is bool and bool(record.get("food_off")):
 		lines.append(FOOD_OFF_SUMMARY)
 	elif record.get("ascetic") is bool and bool(record.get("ascetic")):

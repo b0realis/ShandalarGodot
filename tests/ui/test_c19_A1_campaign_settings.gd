@@ -317,6 +317,34 @@ func test_the_mulligan_box() -> void:
 	assert_false(screen.summary(plain.resolve({})).contains(EmbarkScreen.MULLIGAN_SUMMARY), "off says nothing")
 
 
+## Issue #59 (the owner, 2027-01-01: *"maybe via a campaign option on/off"*):
+## the box beside the mulligan's, on for a new adventure; off, the row's line
+## and the arrival say so.
+func test_the_borrowed_decks_box() -> void:
+	var box := _find("Borrowed") as CheckBox
+	assert_eq(box.text, "See a borrowed deck")
+	assert_true(box.button_pressed, "on by default")
+	assert_eq((_find("MulliganLine") as Label).text, EmbarkScreen.MULLIGAN_OFF_LINE)
+	assert_string_contains(box.tooltip_text, CreatureMeeting.TRY_DECK)
+	assert_string_contains(EmbarkScreen.settings_words(screen.setup), "See a borrowed deck: on")
+	box.button_pressed = false
+	assert_true(screen.setup.borrowed_deck_hidden)
+	assert_eq((_find("MulliganLine") as Label).text, EmbarkScreen.MULLIGAN_OFF_UNSEEN_LINE)
+	screen.choose_mulligan(true)
+	assert_eq((_find("MulliganLine") as Label).text, EmbarkScreen.MULLIGAN_ON_UNSEEN_LINE)
+	assert_string_contains((_find("CampaignSummary") as Label).text, EmbarkScreen.BORROWED_SHORT)
+	watch_signals(screen)
+	(_find("HeroName") as LineEdit).text = "Ysolde Starfall"
+	screen.embark()
+	var record: Dictionary = get_signal_parameters(screen, "embarked")[0]
+	assert_true(bool(record["borrowed_deck_hidden"]))
+	assert_true(AdventureSetup.restore([] as Array[String]).borrowed_deck_hidden, "the next visit")
+	assert_string_contains(screen.summary(record), EmbarkScreen.BORROWED_SUMMARY, "the arrival")
+	var plain := AdventureSetup.new()
+	plain.player_name = "Ysolde Starfall"
+	assert_false(screen.summary(plain.resolve({})).contains(EmbarkScreen.BORROWED_SUMMARY), "on says nothing")
+
+
 ## The owner, 2026-12-04: *"keep random quest spell picker on/off (with off
 ## default)"*: a card quest's card drawn at random instead of picked; As
 ## 1997 ticks it (1997 took the card itself, unasked).
@@ -391,6 +419,8 @@ func test_as_1997_sets_every_row_to_the_1997_game() -> void:
 	assert_true((_find("NegativeLife") as CheckBox).button_pressed, "1997's own life check")
 	assert_false(s.mulligan_any_hand, "1997's own mulligan")
 	assert_false((_find("Mulligan") as CheckBox).button_pressed)
+	assert_true(s.borrowed_deck_hidden, "1997 showed no borrowed deck")
+	assert_false((_find("Borrowed") as CheckBox).button_pressed)
 	assert_true(s.random_quest_spell, "1997 chose the quest's card itself")
 	assert_true((_find("QuestSpell") as CheckBox).button_pressed)
 	assert_eq((_find("QuestSpellLine") as Label).text, EmbarkScreen.QUEST_SPELL_ON_LINE)
@@ -405,7 +435,7 @@ func test_as_1997_sets_every_row_to_the_1997_game() -> void:
 	assert_false((_find("AllTraderCards") as CheckBox).button_pressed)
 	assert_true((_find("BanList") as OptionButton).disabled, "no Classic rule: the list greyed")
 	assert_eq((_find("CampaignSummary") as Label).text,
-		"Sieges as 1997 · Creatures hunt · Reload allowed · Copies not counted · Negative life survivable · Random quest spell")
+		"Sieges as 1997 · Creatures hunt · Reload allowed · Copies not counted · Negative life survivable · Borrowed decks unseen · Random quest spell")
 
 
 # ------------------------------------------------------- mouse and keys --
@@ -441,16 +471,22 @@ func test_by_the_mouse_and_the_keys() -> void:
 	life_rule.grab_focus()
 	await _frames()
 	var walked: Array[String] = []
-	for i in 14:
+	for i in 15:
 		walked.append(String(port.gui_get_focus_owner().name))
 		await _key(port, KEY_DOWN)
 	assert_eq(walked, ["LifeRule", "CardRule", "AllTraderCards", "CardHold", "Sieges", "Creatures", "LifeStart",
-		"NegativeLife", "Mulligan", "Food", "Ascetic", "QuestSpell", "As1997", "Done"] as Array[String], "the rows, then the buttons")
+		"NegativeLife", "Mulligan", "Borrowed", "Food", "Ascetic", "QuestSpell", "As1997", "Done"] as Array[String], "the rows, then the buttons")
 	assert_eq(String(port.gui_get_focus_owner().name), "LifeRule", "and round again: the ring stays in")
 	await _key(port, KEY_UP)
 	assert_eq(String(port.gui_get_focus_owner().name), "Done")
 	await _key(port, KEY_LEFT)
 	assert_eq(String(port.gui_get_focus_owner().name), "As1997")
+	# Left and Right walk the mulligan's row.
+	(_find("Mulligan", shown) as Control).grab_focus()
+	await _key(port, KEY_RIGHT)
+	assert_eq(String(port.gui_get_focus_owner().name), "Borrowed")
+	await _key(port, KEY_LEFT)
+	assert_eq(String(port.gui_get_focus_owner().name), "Mulligan")
 	# Left and Right walk the food's row; with no food needed the ascetic
 	# hero is no stop.
 	(_find("Food", shown) as Control).grab_focus()

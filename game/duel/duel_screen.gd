@@ -1944,6 +1944,8 @@ func _run_opening_hand(winner: int) -> void:
 	var opening := OpeningHand.new()
 	DuelOpening.configure(opening, config)   # part B: a forced start, 1997's coin
 	opening.announced.connect(_set_prompt)
+	opening.deck_readable = _deck_readable   # issue #59
+	opening.deck_asked.connect(_open_deck)
 	add_child(opening)
 	var hidden: Array[Control] = []
 	for pid in 2:
@@ -13529,12 +13531,53 @@ func _on_attack_window_input(event: InputEvent) -> void:
 func _open_library_menu(pid: int, at: Vector2) -> void:
 	_library_menu.set_meta("pid", pid)
 	CardMenu.build(_library_menu, CardMenu.LIBRARY)
+	if pid == _viewing_seat() and _deck_readable(pid):
+		# Above `Help...`, which closes every one of these menus.
+		_library_menu.remove_item(_library_menu.item_count - 1)
+		_library_menu.add_item(YOUR_DECK, YOUR_DECK_ID)
+		_library_menu.add_item(CardMenu.HELP, CardMenu.help_id(CardMenu.LIBRARY))
 	_popup_menu_at(_library_menu, at)
+
+
+# --- your deck (GitHub issue #59, 2027-01-01) ---
+## `Your deck...` [ours], in your own library's menu above `Help...`: the list
+## of the deck this seat plays ([DuelDeckList]), as it was when the duel
+## began. On no other library, and not for a deck played unseen
+## ([member DuelConfig.decks_unseen]).
+const YOUR_DECK := "Your deck..."
+const YOUR_DECK_ID := 100
+
+
+## May the player at seat [param pid] look through the deck it plays?
+func _deck_readable(pid: int) -> bool:
+	return config != null and _is_human(pid) and pid < config.decks.size() \
+		and not (config.decks[pid] as Array).is_empty() and not config.decks_unseen[pid]
+
+
+## The list of seat [param pid]'s deck, over the table. It is a mini help to
+## everything that asks ([method mini_help_open]): the table waits under it,
+## the keys are its own, and a question closes it.
+func _open_deck(pid: int) -> void:
+	if not _deck_readable(pid):
+		return
+	if mini_help_open():
+		_mini_help.dismiss()
+	var panel := DuelDeckList.new()
+	_mini_help = panel
+	panel.closed.connect(_on_mini_help_closed.bind(panel))
+	var called := config.deck_names[pid] if pid < config.deck_names.size() else ""
+	var worn: Variant = config.printings[pid] if pid < config.printings.size() else {}
+	panel.open_deck(self, "Your deck" if called == "" else "Your deck: %s" % called,
+		config.decks[pid], worn if worn is Dictionary else {})
+# --- end your deck ---
 
 
 func _on_library_menu_chosen(id: int) -> void:
 	if id == CardMenu.help_id(CardMenu.LIBRARY):   # f-minihelp
 		_open_mini_help(HelpPages.MINI_LIBRARY, _menu_anchor(_library_menu))
+		return
+	if id == YOUR_DECK_ID:
+		_open_deck(int(_library_menu.get_meta("pid", _human_seat())))
 		return
 	if id != 0:
 		return

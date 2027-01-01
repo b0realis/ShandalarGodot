@@ -69,7 +69,10 @@ extends RefCounted
 ## notice distance (2026-12-20), `hero.notice_distance` ([member
 ## notice_distance]: "modern" or "1997"); absent or another value, Modern —
 ## the version unchanged. And Food off (2026-12-24), `hero.food_off` ([member
-## food_off]); absent, false: the hero eats — the version unchanged.
+## food_off]); absent, false: the hero eats — the version unchanged. And See a
+## borrowed deck (2027-01-01), `hero.borrowed_deck_hidden` ([member
+## borrowed_deck_hidden]); absent, false: it may be seen — the version
+## unchanged.
 const FORMAT := "shandalar-adventure"
 const FORMAT_VERSION := 9
 ## Where the adventures are saved (tests point it elsewhere): this folder
@@ -405,6 +408,14 @@ var life_checked_at_phase_end := false
 ## such hand went back). Applied by [method
 ## CreatureMeeting.campaign_rules]. An adventure from before the choice: off.
 var mulligan_any_hand := false
+## A BORROWED DECK PLAYED UNSEEN, chosen at the Embark [ours, the owner's
+## ruling of 2027-01-01 on GitHub issue #59: "maybe via a campaign option
+## on/off"]: a creature that says "Why don't you try this deck!" ([constant
+## CreatureMeeting.TRY_DECK]) has the hero play a deck of its own. False, the
+## hero looks through it as through any deck of theirs ([DuelDeckList]); true,
+## 1997's, only the cards drawn say what is in it. The hero's own decks are
+## always theirs to read. An adventure from before the choice: false.
+var borrowed_deck_hidden := false
 ## RANDOM QUEST SPELL, chosen at the Embark [ours, the owner's word of
 ## 2026-12-04: *"keep random quest spell picker on/off (with off
 ## default)"*]: on, a card quest's town draws the card it takes at random
@@ -684,6 +695,7 @@ static func begin(record: Dictionary, made: ShandalarWorld) -> AdventurePlayer:
 	player.food_off = _flag(record.get("food_off"))
 	player.life_checked_at_phase_end = _flag(record.get("life_checked_at_phase_end"))
 	player.mulligan_any_hand = _flag(record.get("mulligan_any_hand"))
+	player.borrowed_deck_hidden = _flag(record.get("borrowed_deck_hidden"))
 	player.random_quest_spell = _flag(record.get("random_quest_spell"))
 	player.handicaps = Handicaps.cleaned(record.get("handicaps"))
 	player.playmat = (record.get("playmat", {}) as Dictionary).duplicate(true)
@@ -1157,7 +1169,7 @@ func to_dict(include_regions := true) -> Dictionary:
 			"creatures": creatures, "notice_distance": notice_distance,
 			"life_start": life_start, "ascetic": ascetic, "food_off": food_off,
 			"life_checked_at_phase_end": life_checked_at_phase_end,
-			"mulligan_any_hand": mulligan_any_hand,
+			"mulligan_any_hand": mulligan_any_hand, "borrowed_deck_hidden": borrowed_deck_hidden,
 			"random_quest_spell": random_quest_spell, "handicaps": handicaps,
 			"playmat": playmat, "packs": packs, "adventures": adventures},
 		"where": {"x": position.x, "y": position.y, "tile": [tile().x, tile().y],
@@ -1341,6 +1353,8 @@ static func _read_hero(player: AdventurePlayer, hero: Dictionary) -> void:
 	player.life_checked_at_phase_end = _flag(hero.get("life_checked_at_phase_end"))
 	# A save from before Mulligan any hand (2026-12-02): off, 1997's.
 	player.mulligan_any_hand = _flag(hero.get("mulligan_any_hand"))
+	# A save from before See a borrowed deck (2027-01-01): it may be seen.
+	player.borrowed_deck_hidden = _flag(hero.get("borrowed_deck_hidden"))
 	# A save from before Random quest spell (2026-12-04): off, the picker.
 	player.random_quest_spell = _flag(hero.get("random_quest_spell"))
 	# A save from before the handicaps (2026-12-06): none.

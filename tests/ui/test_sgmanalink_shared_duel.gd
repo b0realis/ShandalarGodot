@@ -1067,3 +1067,23 @@ func test_the_guest_names_the_creatures_the_regeneration_window_is_about() -> vo
 	assert_true(after.game.regeneration_candidates.is_empty())
 	assert_true(after.game.damage_prevention_request().is_empty())
 	assert_eq(refusals, [])
+
+
+## Issue #59: a LAN seat reads its own deck from the opening window, over
+## the window it stands in; the answers stay the referee's.
+func test_the_opening_shows_this_seats_deck() -> void:
+	referee = SgPracticeMatch.new(42)
+	var screen := _screen(referee.toss_winner)
+	screen._intro_overlay.go_pressed.emit()
+	var window: SgDuelOpening = screen._network_opening
+	assert_eq(window.deck_button() != null, not (screen.config.decks[0] as Array).is_empty())
+	screen.config.decks[0] = ["Forest", "Grizzly Bears", "Forest"]
+	window.offer_deck(screen._deck_readable(0))
+	commands.clear()
+	window.deck_button().pressed.emit()
+	assert_true(screen.mini_help_open())
+	assert_string_contains(screen._mini_help.shown_text(), "1  Grizzly Bears")
+	assert_gt(screen._mini_help.z_index, window.z_index + window._dialog.z_index + 66, "over the hand in the window")
+	assert_eq(commands, [], "nothing is sent")
+	screen._mini_help.dismiss()
+	await _pump()

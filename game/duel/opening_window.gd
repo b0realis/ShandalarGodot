@@ -391,7 +391,7 @@ func set_answers(answers: Array) -> void:
 	for entry in answers:
 		var answer: int = entry["answer"]
 		var btn := _dialog.add_button(entry["label"])
-		btn.custom_minimum_size = _button_size(answers.size())
+		btn.custom_minimum_size = _button_size(_row_count(answers.size()))
 		btn.disabled = bool(entry.get("disabled", false))
 		btn.set_meta("answer", answer)
 		btn.pressed.connect(func() -> void:
@@ -403,7 +403,62 @@ func set_answers(answers: Array) -> void:
 	# duel's question. Down from `Play first` went to the life total, where
 	# the table refuses every press, and the window — which has no clock —
 	# waited on a Return that answered nothing.
-	DuelScreen._fence_buttons(_buttons)
+	_fence_row()
+
+
+# --- your deck (GitHub issue #59, 2027-01-01) ---
+## `Your deck` [ours], first on the button row for as long as the window is
+## up, whatever it asks: no answer, it opens the list of the deck this seat
+## plays and the question waits ([signal deck_asked], [DuelDeckList]).
+const YOUR_DECK := "Your deck"
+signal deck_asked
+
+var _deck_button: Button = null
+
+
+## Put `Your deck` on the row (once), or take it off ([param on] false: a
+## deck this seat may not look at, a hotseat's other seat without one).
+func offer_deck(on := true) -> void:
+	if on == (_deck_button != null):
+		return
+	if on:
+		_deck_button = _dialog.add_button(YOUR_DECK)
+		_deck_button.name = "YourDeck"
+		_deck_button.tooltip_text = "the cards of the deck you play in this duel"
+		_deck_button.pressed.connect(func() -> void: deck_asked.emit())
+		_deck_button.get_parent().move_child(_deck_button, 0)
+	else:
+		_deck_button.get_parent().remove_child(_deck_button)
+		_deck_button.queue_free()
+		_deck_button = null
+	_size_row()
+	_fence_row()
+
+
+## Test seam: the `Your deck` button, or null.
+func deck_button() -> Button:
+	return _deck_button
+
+
+## The buttons on the row: [param answers] and `Your deck`.
+func _row_count(answers: int) -> int:
+	return answers + (1 if _deck_button != null else 0)
+
+
+func _size_row() -> void:
+	var row: Array[Button] = _buttons.duplicate()
+	if _deck_button != null:
+		row.push_front(_deck_button)
+	for btn in row:
+		btn.custom_minimum_size = _button_size(row.size())
+
+
+func _fence_row() -> void:
+	var row: Array[Button] = _buttons.duplicate()
+	if _deck_button != null:
+		row.push_front(_deck_button)
+	DuelScreen._fence_buttons(row)
+# --- end your deck ---
 
 
 ## Give the keys to the button answering [param prefer] (an entry's
@@ -621,8 +676,7 @@ func _lay_upright(canvas: Vector2) -> void:
 	h = minf(h, canvas.y - 2.0 * UPRIGHT_MARGIN)
 	_dialog.size = Vector2(w, h)
 	_dialog.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_KEEP_SIZE)
-	for btn in _buttons:
-		btn.custom_minimum_size = _button_size(_buttons.size())
+	_size_row()
 	_place_hand()
 
 
@@ -672,8 +726,7 @@ func _lay_sideways() -> void:
 		_hand_room = null
 	_dialog.size = SIZE
 	_dialog.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_KEEP_SIZE)
-	for btn in _buttons:
-		btn.custom_minimum_size = BUTTON_SIZE
+	_size_row()
 	_place_hand()
 
 

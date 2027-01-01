@@ -25033,6 +25033,16 @@ Five GitHub issues by one reporter, fixed one after the other on `main`.
   that is worth more than its attack, every level blocks such a hit when it
   safely can and prefers the creature, or the Aura on it, as a target.
   `AiProfile.counts_hits`.
+- **#59: a deck played for the first time, unseen.** The High Priest said
+  "Why don't you try this deck!" and the player did not know what was in it.
+  The owner: *"you should be able to see your complete deck before the
+  battle!"*, with a campaign option. `Your deck` stands on the opening window's
+  row, in every duel and at a LAN table, and on your own library's menu: the
+  list the duel began with (`DuelDeckList`: creatures, other spells, lands, by
+  name, the card large beside it), never the library's order nor what is left.
+  The opponent's deck is not shown. Campaign Settings, beside Mulligan any
+  hand: **See a borrowed deck**, on for a new adventure and an old save, off
+  under As 1997; the hero's own decks can always be read.
 
 ## Standing quality gates
 

@@ -88,9 +88,15 @@ func test_the_small_card_menu_is_the_1997_table_verbatim() -> void:
 
 
 func test_the_library_menu_is_the_1997_table() -> void:
-	screen._open_library_menu(0, Vector2.ZERO)
+	var mine := screen._viewing_seat()
+	screen._open_library_menu(mine, Vector2.ZERO)
 	assert_eq(_labels(screen._library_menu),
-		["Count library cards", "Help..."], "@MENU_LIBRARY, :878")
+		["Count library cards", "Your deck...", "Help..."],
+		"@MENU_LIBRARY, :878, and on your own library the deck [ours] (issue #59)")
+	screen._library_menu.hide()
+	screen._open_library_menu(1 - mine, Vector2.ZERO)
+	assert_eq(_labels(screen._library_menu),
+		["Count library cards", "Help..."], "the opponent's: the 1997 table")
 	screen._library_menu.hide()
 
 

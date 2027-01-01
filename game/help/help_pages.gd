@@ -497,7 +497,7 @@ static func _page_start_finish() -> Dictionary:
 			presses.append(Controls.text(action))
 	presses.append("a click")
 	return {"title": "Starting and finishing a duel", "blocks": [
-		_cards([["Forest", "Keep or redraw?", "Look for enough mana to cast your early spells. You may keep your opening hand or mulligan: redraw one fewer card each time."]]),
+		_cards([["Forest", "Keep or redraw?", "Look for enough mana to cast your early spells. You may keep your opening hand or mulligan: redraw one fewer card each time. Your deck, beside the answers, lists the deck you play."]]),
 		_heading("Play or draw"),
 		_text("The toss winner chooses who plays first. The first player skips their first draw step; the other player draws on their first turn."),
 		_text("Both decks are shuffled as the duel opens, and you hear it. Shuffle animation in Options also shows it, as the 1997 game did: each library lays a row of its card backs out and gathers them back, for about a second. A press ends it at once (%s or a tap), and the Pause window holds it, the coin toss waiting until you return. It is on unless you switch it off." % ", ".join(presses)),
@@ -579,6 +579,8 @@ static func _page_embark() -> Dictionary:
 		_text("Starting life: Links only (the default) starts every adventure duel with a life for each mana link, as in 1997. Base 10 + links, the 1997 game's own design, starts every duel at 10, 2 more with Haggler's Coin, 3 with Ring of the Guardian and 5 with Fruit of Sustenance, then a life for each mana link: a new hero's duels start at 20."),
 		_text("Life at 0: Negative life is survivable (off to begin with, ticked by As 1997) plays the 1997 rule in every duel of the adventure, whatever the Rules in Options say: a duelist at 0 life or less loses only when the phase ends, and lives on if they gain life back before then. It matters most in dungeons, where your life goes on from room to room: the life gained from the blow that ends a duel, such as Spirit Link's, is kept for the next room only with this rule. Unticked, the Rules in Options decide, as for every other duel; by default 0 life loses at once, before any such gain. Poison counters are not affected."),
 		_text("Mulligan: Mulligan any hand (off to begin with and under As 1997) opens every duel of the adventure as a Magic Battle does: you and your opponent may each throw back any opening hand and draw again, one card fewer each time. Unticked, the 1997 rule: one free redraw of seven cards, for a hand with no land or nothing but land, or for any hand once your opponent throws back such a hand of its own."),
+		# SEE A BORROWED DECK (issue #59, 2027-01-01; EmbarkScreen.BORROWED_BOX).
+		_text("See a borrowed deck, beside it (ticked to begin with, unticked by As 1997): some creatures say \"Why don't you try this deck!\" and have you play a deck of theirs instead of your own. Ticked, you may look through it as through your own: Your deck in the opening window, or a right click on your library. Unticked, you play it unseen, as in 1997. Your own decks can always be looked through."),
 		# FOOD ON OR OFF (the owner, 2026-12-24; EmbarkScreen.FOOD_BOX).
 		_text("Food: Your hero needs food (ticked to begin with, and by As 1997) is the 1997 rule: your hero eats on the march, and with no food left walks slower. Untick it and your hero never eats: the food you set out with stays, and you never walk slower for want of it, not even with none at all. Towns still sell food, creatures and wise men still give it, and a place of an adventure plugin may still ask for some; you need none for the road. It is chosen as you set out, like every setting here; an adventure from before this setting needs food as it did."),
 		_text("Ascetic hero, beside it (off to begin with): your hero eats half as much, so food lasts twice as long; Fruit of Sustenance still gives its food in the forests. It is greyed while your hero needs no food."),
@@ -2383,7 +2385,9 @@ static func mini(subject: String) -> Dictionary:
 		MINI_LIBRARY:
 			return _mini("Library", "Your library is the face-down pile you "
 				+ "draw from. The number on it is how many cards are left, and "
-				+ "Count library cards writes it on the Situation Bar. A "
+				+ "Count library cards writes it on the Situation Bar. On your "
+				+ "own library, Your deck lists the whole deck as the duel "
+				+ "began, by name; what is left of it is not shown. A "
 				+ "player who has to draw from an empty library loses. When "
 				+ "you may play its top card, as Temporal Aperture allows, "
 				+ "click the pile to play it.",
