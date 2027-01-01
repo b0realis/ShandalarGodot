@@ -16895,30 +16895,61 @@ func _superseded_world_permanents() -> Array[CardInstance]:
 ## effect it remembers? Used by the untap step for permanents that say
 ## "you may choose not to untap this".
 func _is_sustaining(inst: CardInstance) -> bool:
+	return _sustained(inst) != null
+
+
+## The card [method _is_sustaining] means: what [param inst] holds, arms or
+## keeps in exile while it stays tapped, or null.
+func _sustained(inst: CardInstance) -> CardInstance:
 	var oyster: Array = inst.memory.get("hml_oyster", [])
 	if oyster.size() == 3 and inst.untap_sequence == int(oyster[2]):
 		var captive := find_instance(int(oyster[0]))
-		if is_present(captive) and captive.layer_timestamp == int(oyster[1]): return true
+		if is_present(captive) and captive.layer_timestamp == int(oyster[1]): return captive
 	# Fallen Empires' shield/sword bonuses last only while the artifact
 	# stays tapped, and only for the original battlefield incarnation.
 	var fem_held: Array = inst.memory.get("fem_held", [])
 	if fem_held.size() == 4:
 		var held := find_instance(int(fem_held[0]))
 		if is_present(held) and held.layer_timestamp == int(fem_held[3]):
-			return true
+			return held
 	if inst.memory.has("holding"):
 		var held := find_instance(int(inst.memory["holding"]))
 		if is_present(held):   # 702.26f: a phased-out one is no longer held
-			return true
+			return held
 	# Tawnos's Coffin keeps its prisoner in exile only while it stays tapped.
 	if inst.memory.has("buried"):
 		var buried := find_instance(int(inst.memory["buried"]))
 		if buried != null and buried.zone == Mtg.Zone.EXILE:
-			return true
+			return buried
 	for other in all_battlefield():
 		if other.controlled_via == inst.id:
-			return true
-	return false
+			return other
+	return null
+
+
+## "UNTAP HOLLOW TREES?", AND WHICH ONE IT IS (GitHub issue #65, 2027-01-01:
+## two Hollow Trees, one with a counter and one with a hundred, asked about in
+## the same words): the counters on it, said as none for a land that stores
+## them, and the card it acts on while tapped ([param sustained]). Words alone,
+## so every seat reads them, a LAN one too; the computer knows the question by
+## its first word.
+func _untap_question(inst: CardInstance, sustained: CardInstance) -> String:
+	var counted: Array[String] = []
+	for kind: String in inst.counters:
+		var held := int(inst.counters[kind])
+		if held > 0:
+			counted.append("%d %s counter%s" % [held, kind, "" if held == 1 else "s"])
+	if counted.is_empty():
+		for ability in inst.cur_mana_abilities:
+			if ability.any_number_counter_kind != "":
+				counted.append("no %s counters" % ability.any_number_counter_kind)
+				break
+	var asked := "Untap %s?" % inst.data.card_name
+	if not counted.is_empty():
+		asked += " It has %s." % _name_list(counted)
+	if sustained != null:
+		asked += " While tapped, it affects %s." % name_for(sustained, inst.controller_id)
+	return asked
 
 
 ## Take control of [param victim] "for as long as" [param leash] stays on
@@ -19681,13 +19712,14 @@ func _untap_step() -> bool:
 	for inst in may_stay:
 		var name := inst.data.card_name
 		var labels: Array[String] = ["Untap %s." % name, "Don't untap."]
-		var hint := 0 if not _is_sustaining(inst) else 1
+		var sustained := _sustained(inst)
+		var hint := 0 if sustained == null else 1
 		for ability in inst.cur_mana_abilities:
 			if int(ability.produces[0][1]) == 0 and ability.any_number_counter_kind != "" \
 					and int(inst.counters.get(ability.any_number_counter_kind, 0)) < 2:
 				hint = 1   # bank storage fuel; the player may always choose otherwise
 		var q := _turn_question(pid, name, PlayerChoice.Kind.OPTION,
-			"Untap %s?" % name)
+			_untap_question(inst, sustained))
 		q.options = labels
 		q.hint = hint
 		if _hold_cost_choice(q, {"kind": "untap"}):

@@ -600,6 +600,9 @@ In 0.80.6. ROADMAP, "Twelve reports, read as twelve kinds of mistake". No LAN pr
   `_add_load_doors`; every door ends in `build_template`, which fills the
   surface from the hero's cards and returns what is short, worded by
   `short_lines`). `tests/ui/test_issue_63_deck_templates.gd`.
+- **Which one is asked about** (#65): `MtgGame._untap_question`, with
+  `_sustained` (what `_is_sustaining` found).
+  `tests/unit/test_issue_65_untap_which.gd`.
 - **The life damage cannot take** (#44): `engine/ai/life_floors.gd` — `holds`,
   `damage_to_win` (`NEVER` under the opponent's Ali from Cairo or Worship),
   `worth` (what the permanent holding the floor is worth off the table).

@@ -25056,7 +25056,7 @@ Five GitHub issues by one reporter, fixed one after the other on `main`.
   has the traders' color and type chips and their sort now (`CardListPane`),
   and where the cards are the hero's own `In a deck` and a chip for each deck.
 
-## Player reports #62 and #63 (2027-01-01)
+## Player reports #62 to #65 (2027-01-01)
 
 - **#62: Take back mana and the depletion lands.** A Timberline Ridge tapped by
   mistake stayed tapped: its tap puts a depletion counter on it, and only a tap
@@ -25074,6 +25074,11 @@ Five GitHub issues by one reporter, fixed one after the other on `main`.
   a pasted list on the surface from the hero's own cards, in a town or with
   Conjurer's Will. What the bag lacks and what a handicap bars is named, no
   card is ever added to the bag, and Undo brings the old deck back.
+- **#65: Untap which Hollow Trees?** Two of them were asked about in the same
+  words. The question now names the counters on the permanent (none, too, for
+  a land that stores them) and the card it affects while tapped, for every
+  card that may stay tapped: "Untap Old Man of the Sea? While tapped, it
+  affects Grizzly Bears."
 
 ## Standing quality gates
 
