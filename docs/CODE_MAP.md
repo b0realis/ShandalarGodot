@@ -614,6 +614,9 @@ In 0.80.6. ROADMAP, "Twelve reports, read as twelve kinds of mistake". No LAN pr
   `ANSWER_WORD`; `TargetArrows` skips a held target.
   `tests/ui/test_issue_67_which_target.gd`, `test_c1208i_flan_table.gd`,
   `test_pad_duel_2026_12_30.gd`.
+- **What a plain yes taps** (#70): `PlayerCommand.payment_note` into
+  `PlayerChoice.note`, set where `by_hand` is (`DecisionAgent.choose_to_pay`,
+  `MtgGame._ask_combat_tax`). `tests/unit/test_issue_70_what_yes_taps.gd`.
 - **A line for each color** (#69): `DuelScreen._colors_to_ask`,
   `COLOR_LINE_ID` in `_open_ability_menu` and `_on_ability_chosen`; at a LAN
   table `SgDuelView._shown_colors` and the menu option's `color`. The engine's

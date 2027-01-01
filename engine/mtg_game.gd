@@ -5620,6 +5620,8 @@ func _ask_combat_tax(pid: int, inst: CardInstance, prompt: String,
 	question.hint = true
 	question.by_hand = mana > 0 and PlayerCommand.has_payment_choice(self, pid,
 		ManaCost.parse("{%d}" % mana), [], barred)
+	if question.by_hand:
+		question.note = PlayerCommand.payment_note(self, pid, ManaCost.parse("{%d}" % mana), [], barred)
 	if _hold_cost_choice(question, action):
 		return -1
 	var outer := _turn_source

@@ -402,6 +402,7 @@ func choose_yes_no(game: MtgGame, pid: int, prompt: String, hint: bool) -> bool:
 		return commander.choose_yes_no(game, pid, prompt, hint)
 	var choice := PlayerChoice.new(PlayerChoice.Kind.YES_NO, pid, prompt, hint)
 	choice.by_hand = _pay_ask
+	choice.note = _pay_note
 	choice.source = game.current_resolution_source()
 	choice.asker = game.asking_card()
 	choice.step = game.current_step()
@@ -418,6 +419,10 @@ func choose_yes_no(game: MtgGame, pid: int, prompt: String, hint: bool) -> bool:
 var _pay_ask := false
 
 
+## ...and what its plain Yes would tap ([method PlayerCommand.payment_note]).
+var _pay_note := ""
+
+
 ## "MAY [param pid] PAY [param cost]?" — [method choose_yes_no] for a question
 ## whose Yes pays that mana at once ([method MtgGame.try_pay] with the same
 ## [param usage]). Exactly the same question and answers, but a person's
@@ -431,8 +436,10 @@ func choose_to_pay(game: MtgGame, pid: int, prompt: String, hint: bool,
 	if commander != null:
 		return commander.choose_to_pay(game, pid, prompt, hint, cost, usage)
 	_pay_ask = PlayerCommand.offers_by_hand(game, pid, cost, usage)
+	_pay_note = PlayerCommand.payment_note(game, pid, cost, usage) if _pay_ask else ""
 	var said := choose_yes_no(game, pid, prompt, hint)
 	_pay_ask = false
+	_pay_note = ""
 	return said
 
 

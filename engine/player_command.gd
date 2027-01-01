@@ -579,6 +579,45 @@ static func has_payment_choice(game: MtgGame, pid: int, cost: ManaCost, usage: A
 	return false
 
 
+## WHAT A PLAIN YES TAPS (GitHub issue #70): "Paying taps Forest and Taiga,
+## unless you choose the mana." — said on a question that offers the choice, so
+## the lands it takes are no surprise. A player said yes to keep a Mana Vault
+## and lost the last two lands beside the untapped Vault. "" when the plan
+## taps nothing. Reads only.
+static func payment_note(game: MtgGame, pid: int, cost: ManaCost, usage: Array = [],
+		excluded: Dictionary = {}) -> String:
+	var rows: Array = game._payment_rows(pid, -1, excluded)
+	var tapped: Array[String] = []
+	var spent: Array[String] = []
+	var seen := {}
+	for step: Array in ManaPlanner.plan_from(rows, cost, 0, usage):
+		var source: CardInstance = step[0]
+		if source == null or seen.has(source.id):
+			continue   # mana already floating
+		seen[source.id] = true
+		var ability: ManaAbility = game.mana_ability_for(pid, source, int(step[1]))
+		(spent if ability.sacrifice_source or ability.exile_source else tapped).append(source.data.card_name)
+	var parts := PackedStringArray()
+	if not tapped.is_empty():
+		parts.append("taps " + _counted_names(tapped))
+	if not spent.is_empty():
+		parts.append("uses up " + _counted_names(spent))
+	return "" if parts.is_empty() else "Paying %s, unless you choose the mana." % " and ".join(parts)
+
+
+## "Forest x2, Taiga and Mana Vault".
+static func _counted_names(names: Array[String]) -> String:
+	var counts := {}
+	for named in names:
+		counts[named] = int(counts.get(named, 0)) + 1
+	var out := PackedStringArray()
+	for named: String in counts:
+		out.append(named if counts[named] == 1 else "%s x%d" % [named, counts[named]])
+	if out.size() == 1:
+		return out[0]
+	return ", ".join(out.slice(0, -1)) + " and " + out[-1]
+
+
 ## [param pid] pays [param cost] for the card resolving, naming the sources
 ## one tap at a time through Word of Command's chooser ([method
 ## _choose_step]): only sources that pay something still owed and leave the

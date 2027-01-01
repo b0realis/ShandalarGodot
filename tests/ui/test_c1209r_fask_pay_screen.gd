@@ -119,7 +119,9 @@ func test_done_asks_pay_for_attacker_with_yes_and_no() -> void:
 	assert_not_null(held, "Done holds on the question")
 	if held == null: return
 	assert_eq(DuelScreen.choice_question(held),
-		"Grizzly Bears can't attack unless its controller pays {3}. Pay for attacker?")
+		"Grizzly Bears can't attack unless its controller pays {3}. Pay for attacker? "
+		+ "Paying taps Forest, Mountain and Island, unless you choose the mana.",
+		"what a plain Yes taps since GitHub issue #70")
 	assert_eq(DuelScreen.choice_options(held), ["Yes", "No", "Yes, choose the mana"],
 		"the third since GitHub issue #32: the lands are not alike")
 	assert_eq(_tapped(setup.lands), 0)

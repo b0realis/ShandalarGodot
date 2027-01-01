@@ -110,7 +110,8 @@ var option_cards: Array[CardInstance] = []
 
 ## To SHOW after the prompt: what the chosen target is in for, when the card
 ## only says how to count it ("Fire Dragon deals 3 damage.", issue #67; [member
-## TriggeredAbility.damage_now]). Never part of [member prompt], which is
+## TriggeredAbility.damage_now]); what a plain Yes taps, where the mana could
+## come from elsewhere (issue #70). Never part of [member prompt], which is
 ## matched by its words.
 var note := ""
 

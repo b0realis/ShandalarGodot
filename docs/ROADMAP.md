@@ -25064,6 +25064,12 @@ Five GitHub issues by one reporter, fixed one after the other on `main`.
   waits for its mana and at a LAN table. One color on offer is tapped at once,
   as before. A color picked there can be taken back (Take back mana), which a
   tap that asked in a window could not.
+- **#70: a yes says what it taps.** Paying to keep a Mana Vault under an Energy
+  Flux took the last two lands beside the untapped Vault. The Vault could pay,
+  through the question's third line (Pay, and choose the mana), but nothing
+  said the first would take the lands. Where there is a choice the question
+  says it now: "Paying taps Forest and Taiga, unless you choose the mana." The
+  attack and block taxes too, and at a LAN table.
 
 ## Player report #68 (2027-01-01)
 
