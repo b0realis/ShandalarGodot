@@ -210,6 +210,25 @@ static func land_value(game: MtgGame, inst: CardInstance, lands_in_hand := 0) ->
 	return value
 
 
+## THE AURAS A LAND WEARS (issue #57, 2027-01-01; [member
+## AiProfile.counts_land_auras]): what goes to the graveyard with it, over
+## [method land_value]. An Aura of its controller's own (Wild Growth,
+## Fertile Ground, Overgrowth — and the Conquer that took the land) is
+## theirs to lose and adds its worth; an opponent's (Psychic Venom, Evil
+## Presence) is a burden the land would take along, and its worth comes off.
+## [method land_value] reads the land's own mana and nothing that hangs on
+## it, so of three Islands the computer gave up the one under its Wild
+## Growth. Negative for a land better gone; 0.0 for a bare one.
+static func land_dressing(game: MtgGame, inst: CardInstance) -> float:
+	var worth := 0.0
+	for id in inst.attachments:
+		var aura := game.find_instance(int(id))
+		if aura == null or aura.zone != Mtg.Zone.BATTLEFIELD or aura.phased_out:
+			continue
+		worth += permanent_value(aura) * (1.0 if aura.controller_id == inst.controller_id else -1.0)
+	return worth
+
+
 ## Worth of a card as a thing to have/keep (hand, tutor, discard picks).
 ## A creature is sized as it ARRIVES ([method arrival_power]), not as it
 ## prints.

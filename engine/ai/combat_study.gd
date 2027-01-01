@@ -234,7 +234,8 @@ func _exchange(attacker: int, gang: Array) -> float:
 	for defender in gang:
 		if int(outcome[1]) & (1 << int(defender)):
 			value += _defender_value(int(defender))
-	return value + CombatSearch._fdv(model.lost(int(outcome[2]), ours_attacks), _defender_life())
+	return value + CombatSearch._fdv(model.lost(int(outcome[2]), ours_attacks), _defender_life()) \
+		+ model.hit_of(attacker, int(outcome[2]), ours_attacks)
 
 
 func _evaluate(mask: int, assignments: Dictionary, count_node: bool) -> Dictionary:
@@ -327,6 +328,7 @@ func _exchange_result(mask: int, assignments: Dictionary) -> Dictionary:
 			value -= attacker_values[attacker]
 		defender_dead |= int(outcome[1])
 		damage += int(outcome[2])
+		value += model.hit_of(attacker, int(outcome[2]), ours_attacks)   # what the hit takes besides life (issue #58)
 		# Throwaway blocks are a last resort, not a way to cash every
 		# small body in for life while comfortably ahead of lethal.
 		if not bool(outcome[0]) and gang_mask != 0 \

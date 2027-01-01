@@ -25013,6 +25013,27 @@ for every card of its kind.
   or settings change, so both builds of 0.80.6 share a LAN table. All 26
   packages of the release were replaced the same day, under their own names.
 
+## Player reports #57 to #61 (2027-01-01)
+
+Five GitHub issues by one reporter, fixed one after the other on `main`.
+
+- **#57: the computer gave up its best Island.** Made to sacrifice a land of
+  its choice it took the Island under its own Wild Growth, two bare ones beside
+  it: the price of a land read the land's own mana and nothing that hangs on
+  it. `Evaluator.land_dressing` counts the Auras, the controller's own for the
+  land and an opponent's against it, wherever the computer prices a land, its
+  own or the player's (a Stone Rain goes for the land under a Wild Growth).
+  Between equals a tapped land goes first. `AiProfile.counts_land_auras`.
+- **#58: a 1/1 that took a land a turn.** A Wood Elves under a Destructive Urge
+  cost the computer six lands in six turns, and its 2/2 swung for two each turn
+  at 28 life and was tapped every time they came back. No combat reading priced
+  what a hit takes besides life. `engine/ai/hit_reads.gd` does, for the
+  thirty-odd cards of that kind (Hypnotic Specter, Thieving Magpie, Ophidian,
+  the poisoners, Curiosity): the Sorcerer and the Wizard keep a body home when
+  that is worth more than its attack, every level blocks such a hit when it
+  safely can and prefers the creature, or the Aura on it, as a target.
+  `AiProfile.counts_hits`.
+
 ## Standing quality gates
 
 - `./run_tests.sh` green on every commit; new code ships with tests.

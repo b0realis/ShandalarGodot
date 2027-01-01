@@ -342,6 +342,15 @@ var d_regen: PackedByteArray = PackedByteArray()
 var a_kills: PackedByteArray = PackedByteArray()
 var d_kills: PackedByteArray = PackedByteArray()
 var _reads_kills := false
+## WHAT EACH HIT TAKES BESIDES LIFE (issue #58, [member
+## AiProfile.counts_hits], engine/ai/hit_reads.gd): in stat points, for a
+## body of ours whose damage reaches them (`a_hit`) and one of theirs whose
+## damage reaches us (`d_hit`) — a card, a land, a poison counter. All zeros
+## with the switch off, and an empty array reads as none.
+var a_hit: PackedFloat32Array = PackedFloat32Array()
+var d_hit: PackedFloat32Array = PackedFloat32Array()
+var _a_hits := false   # [method seal]: any of them above zero
+var _d_hits := false
 ## [method _resolve_damage]'s by-products for [method _with_kills]: the
 ## blockers the attacker's damage landed on, and the blockers whose damage
 ## landed on the attacker, as bit masks over the gang's model indices.
@@ -436,6 +445,34 @@ func seal() -> void:
 	_m = d_pow.size()
 	_a_several = _several_rows(a_blocks, _n)
 	_d_several = _several_rows(d_blocks, _m)
+	_a_hits = a_hit.size() == _n and _any_above_zero(a_hit)
+	_d_hits = d_hit.size() == _m and _any_above_zero(d_hit)
+
+
+static func _any_above_zero(row: PackedFloat32Array) -> bool:
+	for value in row:
+		if value > 0.0:
+			return true
+	return false
+
+
+## What the hit of [param attacker] takes besides life once [param damage]
+## of it gets through ([member a_hit], [member d_hit]).
+func hit_of(attacker: int, damage: int, ours_attacks: bool) -> float:
+	if damage <= 0 or not (_a_hits if ours_attacks else _d_hits):
+		return 0.0
+	return a_hit[attacker] if ours_attacks else d_hit[attacker]
+
+
+## Could a body of theirs that may attack next turn take something with a
+## hit? The crack-back is worth reading then whatever our life
+## ([method AiPlayer._search_hold_back_with]).
+func their_hits_matter() -> bool:
+	if _d_hits:
+		for d in _m:
+			if d_hit[d] > 0.0 and d_can_attack[d] != 0:
+				return true
+	return false
 
 
 ## The profile's numbers this model carries (campaign 2026-12-09): the
@@ -1401,6 +1438,8 @@ func _after_our_attack(attack_mask: int, slice: int) -> float:
 				# (A flanked blocker soaks N less — CR 702.25.)
 				soaked = mini(soaked, maxi(d_soak[d] - _flank_on_their_blocker(a, d), 0))
 			var gain := _fdv(lost(soaked, true), their_life)
+			if a_trample[a] == 0 or soaked >= a_pow[a]:
+				gain += hit_of(a, soaked, true)   # ...and what the hit would take
 			if they_kill[a * _m + d] != 0:
 				gain += a_val[a]
 			if we_kill[a * _m + d] != 0:
@@ -1452,6 +1491,7 @@ func _after_our_attack(attack_mask: int, slice: int) -> float:
 			continue
 		if not blocked_by.has(a):
 			through += a_pow[a]
+			value += hit_of(a, a_pow[a], true)
 			continue
 		var gang: Array = blocked_by[a]
 		var outcome := resolve_block(a, gang, true)
@@ -1464,6 +1504,7 @@ func _after_our_attack(attack_mask: int, slice: int) -> float:
 				value += d_val[d]
 				their_dead |= 1 << d
 		through += int(outcome[2])
+		value += hit_of(a, int(outcome[2]), true)
 	through = lost(through, true)
 	value += _fdv(through, their_life)
 	if through >= their_life:
@@ -1568,6 +1609,7 @@ func _crack_back(their_mask: int, my_mask: int, slice: int) -> float:
 		# Alpha-beta: `worst` is the value they have already secured, so a
 		# swing our blocks can push above it can be cut the moment they do.
 		_suffix = _power_after(swing)
+		_hits_after = _hits_from(swing)
 		_begin_several(swing)
 		var score := _assign(swing, 0, free, 0, 0.0, 0, worst, slice)
 		if score < worst:
@@ -1602,6 +1644,7 @@ func _our_best_defence(swing: Array, my_mask: int, cutoff: float,
 	var free := _blockers_of(my_mask)
 	_free_mask = _mask_of(free)
 	_suffix = _power_after(swing)
+	_hits_after = _hits_from(swing)
 	_begin_several(swing)
 	return _assign(swing, 0, free, 0, 0.0, 0, cutoff, slice)
 
@@ -1614,6 +1657,18 @@ func _power_after(swing: Array) -> PackedInt32Array:
 	out[swing.size()] = 0
 	for i in range(swing.size() - 1, -1, -1):
 		out[i] = out[i + 1] + d_pow[int(swing[i])]
+	return out
+
+
+## ...and what their hits would take besides life from there on
+## ([member d_hit]).
+func _hits_from(swing: Array) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(swing.size() + 1)
+	out.fill(0.0)
+	if _d_hits:
+		for i in range(swing.size() - 1, -1, -1):
+			out[i] = out[i + 1] + hit_of(int(swing[i]), d_pow[int(swing[i])], false)
 	return out
 
 
@@ -1656,6 +1711,7 @@ var _resolve_memo: Dictionary = {}     # [method _resolved]
 var _blockable := PackedInt64Array()   # per attacker of theirs: our bodies that may block it
 var _free_mask := 0                    # the bodies of the [method _assign] walk's `free`
 var _suffix := PackedInt32Array()      # [method _power_after] of the walk's swing
+var _hits_after := PackedFloat32Array()   # ...and its [method _hits_from]
 var _several_on := false               # ply 4 reads our extra blocks ([method _several_leaf])
 var _swing_mask := 0                   # ...the swing as a mask over their bodies
 var _leaf_gangs := PackedInt64Array()  # ...and, per attacker of theirs, our bodies on it
@@ -1741,12 +1797,12 @@ func _assign(swing: Array, index: int, free: Array, used: int,
 		nodes += 1
 		if rest >= my_life:
 			return -LOSS
-		return acc - _fdv(rest, my_life)
+		return acc - _hits_after[index] - _fdv(rest, my_life)
 	var d: int = swing[index]
 	var best := -INF
 	# Option 1: let it through.
-	best = _assign(swing, index + 1, free, used, acc, damage + d_pow[d],
-		cutoff, slice)
+	best = _assign(swing, index + 1, free, used, acc - hit_of(d, d_pow[d], false),
+		damage + d_pow[d], cutoff, slice)
 	if best > cutoff:
 		return best
 	# Options 2..n: every legal block of it, narrowest first.
@@ -1757,7 +1813,7 @@ func _assign(swing: Array, index: int, free: Array, used: int,
 		if option[2] == null:
 			option[2] = _resolved(d, gang)
 		var outcome: Array = option[2]
-		var value := acc
+		var value := acc - hit_of(d, int(outcome[2]), false)
 		if bool(outcome[0]):
 			value += d_val[d]           # the attacker dies to the block
 		var dead: int = outcome[1]
@@ -1776,7 +1832,8 @@ func _assign(swing: Array, index: int, free: Array, used: int,
 			if _several_on and index + 1 >= swing.size():
 				score = _several_leaf(value, damage + int(outcome[2]))
 			else:
-				score = -LOSS if rest >= my_life else value - _fdv(rest, my_life)
+				score = -LOSS if rest >= my_life \
+					else value - _hits_after[index + 1] - _fdv(rest, my_life)
 		else:
 			score = _assign(swing, index + 1, free, used | mask, value,
 				damage + int(outcome[2]), cutoff, slice)
@@ -1823,6 +1880,7 @@ func _several_leaf(acc: float, damage: int) -> float:
 				continue
 			if int(_leaf_gangs[d]) == 0:
 				dmg -= d_pow[d]
+				value += hit_of(d, d_pow[d], false)
 				continue
 			var gang: Array[int] = [int(body)]
 			var old := _resolved(d, gang)

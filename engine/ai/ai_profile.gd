@@ -2590,6 +2590,28 @@ var minds_the_next_swing := false
 ## {R} is never used, as before.
 var shields_heads := false
 
+## THE AURAS A LAND WEARS (issue #57, 2027-01-01; [method
+## Evaluator.land_dressing]): a land given up, destroyed or swept is priced
+## with what hangs on it — our Wild Growth goes with the land, their Psychic
+## Venom does too — and between equals a tapped land goes before an untapped
+## one. Three Islands read alike, and the computer sacrificed the one that
+## made {U}{G}. On for EVERY profile: losing two cards where one would do is
+## a malfunction at any strength. A knob so the Deck Lab can run the null.
+var counts_land_auras := false
+
+## WHAT A HIT TAKES BESIDES LIFE (issue #58, 2027-01-01;
+## [code]engine/ai/hit_reads.gd[/code]): a creature that does something when
+## its damage reaches a player — a card discarded or drawn, a land
+## sacrificed, a poison counter, a permanent destroyed — is priced by that
+## as well as by its power, on both sides of the table: in the crack-back
+## search and the combat study (so a body stays home to meet a 1/1 that
+## takes a land a turn, when its own attack is worth less), in the cohort,
+## in the block ladder, and in what removing the creature or the Aura that
+## arms it is worth. On for EVERY profile; the Apprentice and the Magician,
+## who never look at the swing coming back ([member combat_search_nodes]),
+## read it in their blocks, their cohort and their removal alone.
+var counts_hits := false
+
 ## WORD OF COMMAND, THE LAST ANSWER (spell_timing.gd `command_last`): their
 ## spell on the stack or the declared combat about to kill us, by the
 ## table's own forecast, and every other answer declined — the command goes
@@ -2721,6 +2743,8 @@ static func apprentice() -> AiProfile:
 	profile.reads_negators = true
 	profile.wakes_urza_engines = true
 	profile.counts_the_gaze = true   # measured: see [member counts_the_gaze]
+	profile.counts_land_auras = true
+	profile.counts_hits = true
 	return profile
 
 ## Second difficulty: reactive play switches on, but the high counter
@@ -2758,6 +2782,8 @@ static func magician() -> AiProfile:
 	profile.wakes_urza_engines = true
 	profile.reads_formations = true   # measured: see [member reads_formations]
 	profile.counts_the_gaze = true    # measured: see [member counts_the_gaze]
+	profile.counts_land_auras = true
+	profile.counts_hits = true
 	return profile
 
 ## Third difficulty: rarely fumbles, plays a balanced game.
@@ -2826,6 +2852,8 @@ static func sorcerer() -> AiProfile:
 	profile.feeds_extruders = true    # measured: see [member feeds_extruders]
 	profile.reads_formations = true   # measured: see [member reads_formations]
 	profile.counts_the_gaze = true    # measured: see [member counts_the_gaze]
+	profile.counts_land_auras = true
+	profile.counts_hits = true
 	return profile
 
 ## Top difficulty: no mistakes at all — it plays the same decision code as
@@ -2893,6 +2921,8 @@ static func wizard() -> AiProfile:
 	profile.feeds_extruders = true    # measured: see [member feeds_extruders]
 	profile.reads_formations = true   # measured: see [member reads_formations]
 	profile.counts_the_gaze = true    # measured: see [member counts_the_gaze]
+	profile.counts_land_auras = true
+	profile.counts_hits = true
 	profile.turn_search_nodes = 48   # measured: see [member turn_search_nodes]
 	return profile
 

@@ -252,7 +252,7 @@ static func option(game: MtgGame, pilot, source: CardInstance, index: int,
 			for ref in spec.legal_targets(game, source):
 				var land := game.find_instance(ref.instance_id)
 				if land.controller_id == pid or land.cur_subtypes.has("forest") or (land.data.supertypes & Mtg.Supertype.BASIC) != 0: continue
-				var gain := Evaluator.land_value(game, land) + 2.0
+				var gain: float = pilot._land_worth(game, land) + 2.0
 				if best.is_empty() or gain > float(best.value): best = _result(gain, [ref])
 			return best
 		"Raiding Party":

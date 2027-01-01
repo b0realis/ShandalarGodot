@@ -3104,6 +3104,7 @@ const GAZE_READS := preload("res://engine/ai/gaze_reads.gd")   # campaign 2026-1
 const TAPPED_BLOCKS := preload("res://engine/ai/tapped_blocks.gd")   # 1997: a tapped blocker deals nothing
 const FIGHT_SIZES := preload("res://engine/ai/fight_sizes.gd")   # issues #40, #43: the size a creature fights at
 const LIFE_FLOORS := preload("res://engine/ai/life_floors.gd")   # issue #44: an Ali from Cairo of theirs
+const HIT_READS := preload("res://engine/ai/hit_reads.gd")   # issue #58: what a hit takes besides life (counts_hits)
 
 
 ## Activate the best-scoring ability that clears the bar for [param moment],
@@ -4380,13 +4381,24 @@ func _victim_value(game: MtgGame, inst: CardInstance) -> float:
 	# beside their Sliver Queen and Heartstone is the card to take.
 	var loop_threat := CARD_COMBOS.threat_value(game, self, inst)
 	if inst.is_creature():
-		return AiContextValue.of(game, inst, profile) + loop_threat
+		return AiContextValue.of(game, inst, profile) + loop_threat \
+			+ HIT_READS.worth(game, self, inst, pid)   # ...and what each hit of it takes (issue #58)
 	if inst.is_land():
-		return Evaluator.land_value(game, inst) + loop_threat
+		return _land_worth(game, inst) + loop_threat
 	var value := Evaluator.permanent_value(inst, profile) + LIFE_FLOORS.worth(game, inst, profile)
 	if not inst.cur_activated_abilities.is_empty():
 		value += 1.0
+	value += HIT_READS.armed_by(game, self, inst, pid)   # the Aura that arms their creature (issue #58)
 	return value + _prison_relief(game, inst) + _mill_relief(game, inst) + loop_threat
+
+
+## [method Evaluator.land_value] with the Auras on the land ([method
+## Evaluator.land_dressing], issue #57, [member AiProfile.counts_land_auras]).
+func _land_worth(game: MtgGame, inst: CardInstance, lands_in_hand := 0) -> float:
+	var worth := Evaluator.land_value(game, inst, lands_in_hand)
+	if profile.counts_land_auras and not inst.attachments.is_empty():
+		worth += Evaluator.land_dressing(game, inst)
+	return worth
 
 
 ## THE SQUEEZE, READ OFF THEIR TABLE (2026-09-10, [member
@@ -4666,12 +4678,19 @@ func _own_value(game: MtgGame, inst: CardInstance, as_source := false) -> float:
 	for perm in me.battlefield:
 		if perm.is_land():
 			on_table += 1
-	var value := Evaluator.land_value(game, inst, in_hand)
+	var value := _land_worth(game, inst, in_hand)
+	if profile.counts_land_auras and inst.tapped:
+		value -= TAPPED_LAND   # between equals, the one whose mana is spent (issue #57)
 	if as_source and not inst.cur_activated_abilities.is_empty():
 		value -= 1.5   # the ability's bonus, which is what we are spending
 	if on_table - 1 + in_hand < biggest:
 		value += 2.0
 	return value - toll
+
+
+## What a tapped land is worth less to its owner than the same land
+## untapped: enough to settle a tie, never more.
+const TAPPED_LAND := 0.05
 
 
 ## THE DEAD WEIGHT (2026-09-09, [member AiProfile.prices_liabilities]):
@@ -5105,7 +5124,7 @@ func _sweep_value(game: MtgGame, effect: EffectBase, x_value: int,
 				and not bool(game.predict_damage(source, TargetRef.card(inst), hit,
 					false, 1, pid)["dies"]):
 			continue   # the damage it would actually deal does not kill
-		var worth := Evaluator.land_value(game, inst) if levels_lands \
+		var worth := _land_worth(game, inst) if levels_lands \
 			else Evaluator.permanent_value(inst, profile)
 		swing += -worth if inst.controller_id == pid else worth
 	swing += _empty_board_toll(game, effect, n, scope)   # campaign fix-ai-c (Pestilence)
@@ -12798,7 +12817,8 @@ func _studied_attack(game: MtgGame, candidates: Array[CardInstance],
 	var reach := 0
 	for i in model.size_theirs():
 		if model.d_can_attack[i] != 0: reach += model.d_pow[i]
-	study.counterattack = reach >= model.my_life - profile.crack_back_margin
+	study.counterattack = reach >= model.my_life - profile.crack_back_margin \
+		or model.their_hits_matter()   # a hit that takes a land or a card (issue #58)
 	study.several = profile.reads_several_blocks   # their / our extra blocks (combat_study.gd)
 	study.responses = _study_responses(game, mine, theirs, candidates, defender, model)
 	var mask := study.best_attack()
@@ -13137,7 +13157,11 @@ func _search_hold_back_with(game: MtgGame, candidates: Array[CardInstance],
 		for inst in returning:
 			if not inst.has_keyword(Mtg.Keyword.DEFENDER):
 				reach += maxi(inst.cur_power, 0)
-	if reach < game.players[pid].life - profile.crack_back_margin:
+	# ...OR ONE THAT TAKES SOMETHING WITH A HIT (issue #58, [member
+	# AiProfile.counts_hits]): a 1/1 that costs us a land a turn is worth a
+	# body at home at any life, when that body's attack is worth less.
+	if reach < game.players[pid].life - profile.crack_back_margin \
+			and not _their_hits_take(game, defender):
 		return chosen
 	var mine: Array[CardInstance] = []
 	for inst in game.players[pid].battlefield:
@@ -13172,6 +13196,18 @@ func _search_hold_back_with(game: MtgGame, candidates: Array[CardInstance],
 		if (mask & (1 << i)) != 0:
 			out.append(mine[i].id)
 	return out
+
+
+## Has [param defender] a creature that could attack us next turn and take
+## more than life with a hit (hit_reads.gd)?
+func _their_hits_take(game: MtgGame, defender: int) -> bool:
+	if not profile.counts_hits:
+		return false
+	for inst in game.players[defender].battlefield:
+		if inst.is_creature() and HIT_READS.worth(game, self, inst, pid) > 0.0 \
+				and _could_attack_next_turn(game, inst):
+			return true
+	return false
 
 
 ## THEIR BREATHS ON THEIR TURN (campaign 2026-12-11, fplay P4;
@@ -13323,6 +13359,7 @@ func _build_combat_model_with(game: MtgGame, mine: Array[CardInstance],
 		# GROWTH WHEN BLOCKED (Pack 9 bug pass, forecasts_tactics): zero
 		# with the gate off and for every body not declared as an attacker.
 		search.a_growth.append(_blocked_growth(game, inst))
+		search.a_hit.append(HIT_READS.worth(game, self, inst, defender))
 		search.a_tough.append(inst.cur_toughness)
 		search.a_min_blockers.append(inst.cur_min_blockers)
 		search.a_max_blockers.append(_blocker_cap(game, inst))
@@ -13360,6 +13397,7 @@ func _build_combat_model_with(game: MtgGame, mine: Array[CardInstance],
 		search.d_rampage[j] = inst.cur_rampage if profile.reads_gaze else 0
 		search.d_flanking[j] = Flanking.instances(inst) if profile.reads_gaze else 0
 		search.d_growth.append(_blocked_growth(game, inst))
+		search.d_hit.append(HIT_READS.worth(game, self, inst, pid))
 		search.d_tough.append(inst.cur_toughness)
 		search.d_min_blockers.append(inst.cur_min_blockers)
 		search.d_max_blockers.append(_blocker_cap(game, inst))
@@ -13653,6 +13691,8 @@ func _cohort_value(game: MtgGame, group: Array[CardInstance],
 			if attacker.has_keyword(Mtg.Keyword.TRAMPLE) and not spill_held:
 				soaked = mini(soaked, maxi(blocker.cur_toughness - blocker.damage, 0))
 			var gain := _face_damage_value(game, soaked, defender)
+			if soaked >= attacker.cur_power:
+				gain += HIT_READS.worth(game, self, attacker, defender)
 			# THEIR PUMPS ARE PUBLIC (2026-09-10, [member
 			# AiProfile.reads_pumps]): the GROUP half of what [method
 			# _attack_risk] asks per creature, and it has to be paid here
@@ -13701,6 +13741,7 @@ func _cohort_value(game: MtgGame, group: Array[CardInstance],
 			continue
 		if not blocked.has(attacker.id):
 			through += attacker.cur_power
+			value += HIT_READS.worth(game, self, attacker, defender)
 			continue
 		var blocker: CardInstance = blocked[attacker.id]
 		if attacker.has_keyword(Mtg.Keyword.TRAMPLE) and not spill_held:
@@ -14023,9 +14064,13 @@ func _declare_blocks(game: MtgGame) -> String:
 		var a := game.find_instance(id)
 		if a != null and a.zone == Mtg.Zone.BATTLEFIELD:
 			attackers.append(a)
-	# Biggest threats first.
+	# Biggest threats first — by the damage and by what each hit takes
+	# besides (issue #58, hit_reads.gd).
+	var threat := {}
+	for a in attackers:
+		threat[a.id] = float(a.cur_power) + HIT_READS.worth(game, self, a, pid)
 	attackers.sort_custom(func(a: CardInstance, b: CardInstance) -> bool:
-		return a.cur_power > b.cur_power)
+		return float(threat[a.id]) > float(threat[b.id]))
 	# THE BLOCKER THAT PAYS FOR BLOCKING (campaign fix-ai-c, w6-7): planned
 	# only when the block is what keeps us alive ([method _priced_blockers_out]);
 	# the requirement repairs below still see every body.
@@ -14802,6 +14847,10 @@ func _best_block_for(game: MtgGame, attacker: CardInstance,
 	var attacker_value := Evaluator.permanent_value(attacker, profile)
 	if profile.forecasts_tactics and COMBAT_READS.worthless_tomorrow(game, attacker):
 		attacker_value = 0.0   # sacrificed at end of turn anyway (combat_reads.gd)
+	# WHAT ITS HIT WOULD TAKE BESIDES LIFE (issue #58, hit_reads.gd): worth
+	# stopping at one power, and a better trade for the body that stops it.
+	var takes: float = HIT_READS.worth(game, self, attacker, pid)
+	attacker_value += takes
 	# OUR DEFENSIVE FORMATION (campaign 2026-12-18, [member
 	# AiProfile.reads_formations]; formation_reads.gd): we divide its damage,
 	# so nothing tramples over our blockers and a gang loses what OUR
@@ -14848,7 +14897,7 @@ func _best_block_for(game: MtgGame, attacker: CardInstance,
 	#      worth stopping (two or more, or we are in the red). Not for a
 	#      trampler, whose surplus lands on us anyway.
 	var breath := DOOMED_BLOCKS.face_reach(game, self, attacker)   # fread R2
-	if attacker.cur_power >= 2 or desperate:
+	if attacker.cur_power >= 2 or desperate or takes > 0.0:
 		for blocker in legal:
 			if not tramples and not _dies_to(game, blocker, attacker, Vector2i.ZERO, grown):
 				return [blocker.id]
@@ -14951,7 +15000,7 @@ func _best_block_for(game: MtgGame, attacker: CardInstance,
 			if tramples:
 				stopped = mini(stopped,
 					_absorbed_by(game, cheapest, attacker, shares))
-			if _face_damage_value(game, stopped, pid) \
+			if _face_damage_value(game, stopped, pid) + (0.0 if tramples else takes) \
 					< Evaluator.permanent_value(cheapest, profile):
 				return []
 		return [cheapest.id]
