@@ -25002,6 +25002,17 @@ for every card of its kind.
   settings change.
 - Version 0.80.6 (Android version code 80006), `docs/releases/0.80.6.md`.
 
+## The Situation Bar draws mana symbols (2027-01-01), added to 0.80.6
+
+- While something waits for its mana the bar reads `CASTING: Shivan Dragon, Tap`
+  and the cost still owed, as the card's own symbols; it wrote `{4}{R}{R}`,
+  whose braces ran together in the bar's letters. At a LAN table too. Without
+  the 1997 skin there are no symbols to draw and the letters stay; a notice or
+  a refusal is plain text as before.
+- Commit 58ad9fac, the same version number: a drawing fix, no rules, LAN, save
+  or settings change, so both builds of 0.80.6 share a LAN table. All 26
+  packages of the release were replaced the same day, under their own names.
+
 ## Standing quality gates
 
 - `./run_tests.sh` green on every commit; new code ships with tests.

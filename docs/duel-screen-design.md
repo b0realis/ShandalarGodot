@@ -4076,6 +4076,9 @@ know:
   a North Star charge, whose any mana pays it; a LAN seat names the
   card's own colors). The note counts down with the share and goes when
   it is paid; beside a target's surcharge both share one parenthesis.
+  Since 2027-01-01 the mana in that line is drawn as symbols with the 1997
+  skin (`_write_prompt`, a `ManaText` over the label); without it the braces
+  stay, and the label always keeps the readable text.
 - **The Situation Bar has three voices**: the standing sentence in its
   cool pale grey, a notice in 1997's pale yellow (`DuelScreen.NOTICE`,
   through `_note`: `Arrange your cards: on`, a Stop set, `Paused: Draw

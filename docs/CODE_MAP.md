@@ -549,6 +549,16 @@ In 0.80.6 (Android version code 80006; `docs/releases/0.80.6.md`). ROADMAP, "Six
   `test_c19_A1_campaign_settings.gd`, `test_cancel_contract.gd`,
   `test_sgmanalink_pack_10_table.gd` extended.
 
+## The Situation Bar draws mana symbols (2027-01-01), 58ad9fac, added to 0.80.6
+
+- `DuelScreen._write_prompt`: every line of the bar goes through it; with
+  `allow_symbols` (`_set_prompt`) a text with braces is drawn by a `ManaText`
+  child of `_prompt_label` (`_prompt_symbols`, node `Symbols`), and the label
+  keeps the readable text, unseen. `_fit_prompt` measures the drawn symbols, a
+  long cost goes to the next line whole. `ManaText.shadow_color`: the bar's
+  one-pixel shadow. Tests: `test_issue_7_payment_color.gd`,
+  `test_c1215b_fpool_lan.gd`.
+
 ## GitHub issues #39–#50 (2026-12-31) — the size a creature fights at, the life damage cannot take
 
 In 0.80.6. ROADMAP, "Twelve reports, read as twelve kinds of mistake". No LAN protocol, rules revision or save format change. The computer's readings are all behind `AiProfile.forecasts_tactics` (every preset).
