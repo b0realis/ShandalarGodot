@@ -77,6 +77,46 @@ func _menu_open() -> bool:
 	return screen._ability_menu.visible
 
 
+func test_bar_draws_only_the_mana_still_owed() -> void:
+	var spell := _stage("Hurloon Minotaur", ["Mountain", "Mountain", "Mountain"])
+	screen._on_card_clicked(spell)
+	var label := screen._prompt_label
+	assert_eq(label.text, "CASTING: Hurloon Minotaur, Tap {1}{R}{R}")
+	var symbols := label.get_node_or_null(^"Symbols") as ManaText
+	if GameSkin.texture("mana_symbols") == null:
+		assert_eq(label.self_modulate.a, 1.0, "plain text without a skin")
+		assert_null(symbols)
+		return
+	assert_not_null(symbols)
+	if symbols == null:
+		return
+	for n in 3:
+		await get_tree().process_frame
+		assert_true(symbols.is_visible_in_tree())
+		assert_eq(label.self_modulate.a, 0.0, "no braces behind the icons")
+		assert_eq(symbols.text, label.text)
+		assert_eq(symbols.get_visible_line_count(), symbols.get_line_count())
+		var bill := [ManaIcons.symbol("1")]
+		for red in 2 - n:
+			bill.append(ManaIcons.symbol("R"))
+		assert_eq(symbols._icons.values(), [bill])
+		screen._on_card_clicked(_on_table("Mountain", n))
+	assert_false(symbols.visible)
+	assert_eq(label.self_modulate.a, 1.0)
+
+
+func test_bar_restores_plain_ink_after_a_payment_prompt() -> void:
+	var label := screen._prompt_label
+	screen._set_prompt("ACTIVATING: Shivan Dragon, Tap {R}")
+	screen._report("Cannot tap")
+	assert_eq(label.self_modulate.a, 1.0)
+	assert_eq(label.get_theme_color("font_color"), DuelScreen.WARNING)
+	screen._set_prompt("ACTIVATING: Shivan Dragon, Tap {R}")
+	screen._note("Paused")
+	assert_eq(label.self_modulate.a, 1.0)
+	assert_eq(label.get_theme_color("font_color"), DuelScreen.NOTICE)
+
+
 # ===================================================== the player's case --
 
 func test_the_savannah_taps_for_the_green_the_dervish_still_needs() -> void:

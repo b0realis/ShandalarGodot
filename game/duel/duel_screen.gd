@@ -175,6 +175,7 @@ var _damage_picks: Dictionary = {}
 
 # --- UI nodes (built in _build_ui) ---
 var _prompt_label: Label
+var _prompt_symbols: ManaText
 ## The Situation Bar itself (the "main message window" of the owner's
 ## playtests): the one panel the graveyard view is kept UNDER — drawn
 ## under it by z, picked after it by tree order ([method _open_graveyard]).
@@ -1982,7 +1983,7 @@ func _report(err: String) -> void:
 		return
 	# A refusal a person reads begins with a capital ([RefusalText]); the
 	# engine's own string is left as it travels everywhere else.
-	_prompt_label.text = _hotseat_prompt(RefusalText.said(err))
+	_write_prompt(_hotseat_prompt(RefusalText.said(err)))
 	_prompt_label.add_theme_color_override("font_color", WARNING)
 	_prompt_label.add_theme_color_override("font_outline_color", WARNING_OUTLINE)
 	_prompt_label.add_theme_constant_override("outline_size", WARNING_OUTLINE_SIZE)
@@ -1992,8 +1993,38 @@ func _report(err: String) -> void:
 
 
 func _set_prompt(text: String) -> void:
-	_prompt_label.text = _hotseat_prompt(text)
 	_clear_warning_ink()
+	_write_prompt(_hotseat_prompt(text), true)
+
+
+## [QoL] Keep the Situation Bar's readable text, but draw the remaining
+## cost with the same symbols as the card. Local and LAN payments both
+## come through here. A notice or refusal temporarily takes the bar back.
+func _write_prompt(text: String, allow_symbols := false) -> void:
+	_prompt_label.text = text
+	var draw_cost := allow_symbols and text.contains("{") and GameSkin.texture("mana_symbols") != null
+	if not draw_cost and (_prompt_symbols == null or not _prompt_symbols.visible):
+		return
+	if _prompt_symbols == null:
+		_prompt_symbols = ManaText.new()
+		_prompt_symbols.name = &"Symbols"
+		_prompt_symbols.anchor_right = 1.0
+		_prompt_symbols.anchor_top = 0.5
+		_prompt_symbols.anchor_bottom = 0.5
+		_prompt_symbols.add_theme_font_override("font", _prompt_label.get_theme_font("font"))
+		_prompt_symbols.add_theme_font_size_override("font_size", _prompt_label.get_theme_font_size("font_size"))
+		_prompt_symbols.add_theme_color_override("font_color", OriginalDialog.HIGHLIGHT)
+		_prompt_symbols.add_theme_constant_override("line_spacing", _prompt_label.get_theme_constant("line_spacing"))
+		_prompt_symbols.shadow_color = OriginalDialog.INK
+		_prompt_label.add_child(_prompt_symbols)
+	_prompt_symbols.visible = draw_cost
+	_prompt_label.self_modulate = Color.TRANSPARENT if draw_cost else Color.WHITE
+	_prompt_label.clip_text = draw_cost
+	if draw_cost:
+		_prompt_symbols.text = text
+	else:
+		_prompt_label.custom_minimum_size.y = 0.0
+	_fit_prompt()
 
 
 ## THE GAME RECORD'S FAILURE, SAID ON THE MAIN THREAD (the robustness
@@ -2030,7 +2061,7 @@ func _on_record_failed(message: String) -> void:
 ## used to go through [method _report] and wore the refusal's red and
 ## white border, so being told "on" read like being told "no".
 func _note(text: String) -> void:
-	_prompt_label.text = _hotseat_prompt(text)
+	_write_prompt(_hotseat_prompt(text))
 	_clear_warning_ink()
 	_prompt_label.add_theme_color_override("font_color", NOTICE)
 	_flash_until_ms = Time.get_ticks_msec() + FLASH_MS
@@ -10947,7 +10978,7 @@ func _refresh() -> void:
 	# flashed refusal claims it (s30's statusMessage/warningMsg split).
 	if mode == Mode.NORMAL and _pending_card == null \
 			and Time.get_ticks_msec() >= _flash_until_ms:
-		_prompt_label.text = _status_message()
+		_write_prompt(_status_message())
 		_clear_warning_ink()
 	# Done doubles as the declaration Confirm (the original has no
 	# separate buttons); light it up when it's the thing to click (§3.7).
@@ -14080,15 +14111,32 @@ func _scale_dialog(dialog: Control) -> void:
 func _fit_prompt() -> void:
 	if _prompt_label == null or _situation_bar == null or size.x <= 0.0:
 		return
-	if upright_on():
+	var upright := upright_on()
+	var s := maxf(_situation_bar.scale.x, 0.01)
+	var room := size.x - 2.0 if upright else (size.x - _situation_bar.position.x - BAR_RIGHT_MARGIN) / s
+	var cap := maxf(80.0 if upright else PROMPT_MIN_WIDTH, room - _bar_chrome_width())
+	if _prompt_symbols != null and _prompt_symbols.visible:
+		# Measure the same grouped symbols we draw. A long cost can move
+		# to the next line without splitting its adjacent mana symbols.
+		var limit := floorf(cap)
+		var shaped := ManaText.build(_prompt_symbols.text, _prompt_symbols.get_theme_font("font"),
+			_prompt_symbols.get_theme_font_size("font_size"), limit,
+			_prompt_symbols.get_theme_constant("line_spacing"))
+		var para: TextParagraph = shaped["para"]
+		var width := limit if upright or para.get_line_count() > 1 else clampf(
+			ceilf(para.get_size().x), PROMPT_MIN_WIDTH, limit)
+		var height := ceilf(para.get_size().y)
+		_prompt_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+		_prompt_label.custom_minimum_size = Vector2(width, height)
+		_prompt_symbols.offset_top = -ceilf(height / 2.0)
+		_prompt_symbols.offset_bottom = floorf(height / 2.0)
+		return
+	if upright:
 		# Upright the sentence fills the bar between its phase icon and its
 		# buttons, and folds onto the bar's second row when it is long.
 		_prompt_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		_prompt_label.custom_minimum_size.x = floorf(maxf(size.x - _bar_chrome_width() - 2.0, 80.0))
+		_prompt_label.custom_minimum_size.x = floorf(cap)
 		return
-	var s := maxf(_situation_bar.scale.x, 0.01)
-	var room := (size.x - _situation_bar.position.x - BAR_RIGHT_MARGIN) / s
-	var cap := maxf(PROMPT_MIN_WIDTH, room - _bar_chrome_width())
 	var font := _prompt_label.get_theme_font("font")
 	if font == null:
 		return

@@ -405,6 +405,9 @@ static func measure(text: String, font: Font, font_size: int, width: float,
 	return para.get_size().y
 
 
+## Optional one-pixel text shadow for the duel's Situation Bar.
+var shadow_color := Color.TRANSPARENT
+
 var text: String = "":
 	set(value):
 		if text == value:
@@ -509,6 +512,8 @@ func _draw() -> void:
 	var ci := get_canvas_item()
 	var y := 0.0
 	for i in get_visible_line_count():
+		if shadow_color.a > 0:
+			_para.draw_line(ci, Vector2(1, y + 1), i, shadow_color)
 		if outline > 0:
 			_para.draw_line_outline(ci, Vector2(0, y), i, outline, outline_color)
 		_para.draw_line(ci, Vector2(0, y), i, color)

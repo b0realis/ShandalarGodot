@@ -145,6 +145,14 @@ func test_the_guest_pays_the_offered_x_by_hand_under_a_charge() -> void:
 	# card's own colors, which the charge's mana pays as though it were.
 	assert_eq(screen._prompt_label.text, "CASTING: Soul Burn, Tap {6}{B} ({4} of it black or red)",
 		"and the bar's sum has the X in it")
+	if GameSkin.texture("mana_symbols") != null:
+		var words := screen._prompt_label.get_node_or_null(^"Symbols") as ManaText
+		assert_not_null(words)
+		if words != null:
+			assert_eq(words.text, screen._prompt_label.text)
+			assert_eq(words.get_visible_line_count(), words.get_line_count())
+			assert_eq(words._icons.values(), [[ManaIcons.symbol("6"), ManaIcons.symbol("B")],
+				[ManaIcons.symbol("4")]])
 	for land in islands:
 		screen._on_card_clicked(_local(screen, land))
 		await _pump()
