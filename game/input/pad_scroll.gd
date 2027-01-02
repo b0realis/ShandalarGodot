@@ -39,6 +39,11 @@ static func bar(control: Control, axis: int) -> ScrollBar:
 		out = (control as ItemList).get_v_scroll_bar()
 	elif axis == 1 and control is TextEdit:
 		out = (control as TextEdit).get_v_scroll_bar()
+	elif control is Tree:
+		# Its bars are its own children, and it has no word for them.
+		for child in control.get_children(true):
+			if child is VScrollBar and axis == 1 or child is HScrollBar and axis == 0:
+				out = child as ScrollBar
 	return out if out != null and out.max_value - out.min_value > out.page + 0.5 else null
 
 

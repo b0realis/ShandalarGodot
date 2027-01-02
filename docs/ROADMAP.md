@@ -25248,6 +25248,16 @@ Five GitHub issues by one reporter, fixed one after the other on `main`.
   shows what it makes: the tap, "Add", a red drop and "Red", a drop for each
   mana, and a colorless amount as 1997's one numeral. At a LAN table too;
   without the 1997 pictures the braces and the numbers stay.
+- **#32: Every list scrolls under a finger.** The touch layer scrolled one kind
+  of panel only; on a card list, a table, a log or a text field a slide was a
+  mouse's drag and nothing moved, and the thin bar was hard to take hold of. A
+  slide scrolls all of them now, a flick runs on until a finger lands, and a
+  finger beside a thin bar has it. In the Deck Builder a slide along the cards
+  scrolls them (sideways in the Inventory and the sideboard, up and down in the
+  deck) where it took the card before; pulled across, or held a moment first, a
+  card is dragged as ever, and so it is where every card already shows. A slow
+  frame no longer makes a quick slide a long press. Checked with synthetic
+  touches, not yet on a phone.
 
 ## Standing quality gates
 

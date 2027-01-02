@@ -156,8 +156,22 @@ func test_on_something_that_scrolls_a_drag_is_a_scroll() -> void:
 	var more := g.drag(0, Vector2(100, 150), 1060)
 	assert_eq(_kinds(more), ["scroll"])
 	assert_eq(more[0].relative, Vector2(0, 20))
-	assert_eq(g.touch(0, Vector2(100, 150), false, 1100), [],
+	assert_eq(_kinds(g.touch(0, Vector2(100, 150), false, 1100)), ["scroll_end"],
 		"no button was ever pressed, so there is nothing to release")
+
+
+## Issue #32 (2027-01-02): where cards can be dragged too, the way they scroll
+## decides, and a card held first is dragged any way.
+func test_over_cards_only_a_slide_their_own_way_scrolls() -> void:
+	for row in [[0, Vector2(40, 10), "scroll"], [0, Vector2(10, 40), "drag_start"],
+			[1, Vector2(10, -40), "scroll"], [1, Vector2(-40, 10), "drag_start"]]:
+		g.reset()
+		g.touch(0, Vector2(100, 100), true, 1000, true, row[0])
+		assert_eq(_kinds(g.drag(0, Vector2(100, 100) + row[1], 1030)), [row[2]], str(row))
+	g.reset()
+	g.touch(0, Vector2(100, 100), true, 1000, true, 1)
+	g.tick(1000 + TouchGestures.LONG_PRESS_MS)
+	assert_eq(_kinds(g.drag(0, Vector2(100, 160), 1600)), ["drag_start"], "held first")
 
 
 func test_a_tap_on_something_that_scrolls_is_still_a_tap() -> void:

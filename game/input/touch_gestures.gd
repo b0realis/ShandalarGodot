@@ -50,6 +50,11 @@ extends RefCounted
 ##     [ScrollContainer] under it with the finger, the way every phone
 ##     list moves. In a scrolling list only a slider and a scroll bar are
 ##     dragged, and the autoload does not call them scrollable (2026-10-21).
+##     Where the things on it are dragged too — the Deck Builder's cards —
+##     the autoload names the way it scrolls (`along`): a slide that way
+##     scrolls; one across it, or after a long press, is the DRAG (issue
+##     #32, 2027-01-02: *"any sort of slide or flick over cards … also
+##     grabs the card"*). `scroll_end` tells the lift, for the flick's run.
 ##   - **two-finger drag** is WHEEL NOTCHES at the midpoint, one per
 ##     [constant WHEEL_STEP] of travel — the deck builder's card grid, the
 ##     duel log, any list. The finger moving DOWN scrolls UP (the content
@@ -103,7 +108,7 @@ enum Mode {
 }
 
 var _mode: int = Mode.IDLE
-## index -> {origin, pos, down_ms, scrollable}
+## index -> {origin, pos, down_ms, scrollable, along}
 var _fingers: Dictionary = {}
 ## The finger whose gestures are being read (the first one down).
 var _primary := -1
@@ -127,13 +132,14 @@ func finger_count() -> int:
 
 
 ## A finger landed (`pressed`) or lifted. `scrollable` says whether the
-## thing under a landing finger scrolls (see the class doc). Returns the
-## intents this event completes, in order; often none.
+## thing under a landing finger scrolls (see the class doc), `along` the one
+## way it does where a card on it can be dragged (0 across, 1 up and down).
+## Returns the intents this event completes, in order; often none.
 func touch(index: int, pos: Vector2, pressed: bool, now_ms: int,
-		scrollable := false) -> Array[Dictionary]:
+		scrollable := false, along := -1) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	if pressed:
-		_press(index, pos, now_ms, scrollable)
+		_press(index, pos, now_ms, scrollable, along)
 		return out
 	if not _fingers.has(index):
 		return out          # a release whose press went to a popup
@@ -166,10 +172,10 @@ func drag(index: int, pos: Vector2, now_ms: int) -> Array[Dictionary]:
 				return out
 			if pos.distance_to(finger.origin) <= SLOP:
 				return out
-			if finger.scrollable:
+			if finger.scrollable and _slides(finger, pos - finger.origin):
 				_mode = Mode.SCROLLING
 				out.append({"kind": "scroll", "pos": pos,
-					"relative": pos - finger.origin})
+					"relative": pos - finger.origin, "ms": now_ms})
 			else:
 				_mode = Mode.DRAGGING
 				out.append({"kind": "drag_start", "origin": finger.origin,
@@ -181,7 +187,7 @@ func drag(index: int, pos: Vector2, now_ms: int) -> Array[Dictionary]:
 		Mode.SCROLLING:
 			if index == _primary:
 				out.append({"kind": "scroll", "pos": pos,
-					"relative": pos - previous})
+					"relative": pos - previous, "ms": now_ms})
 		Mode.TWO:
 			_two_drag(out)
 		_:
@@ -214,11 +220,18 @@ func reset() -> void:
 
 # ------------------------------------------------------------ internals --
 
-func _press(index: int, pos: Vector2, now_ms: int, scrollable: bool) -> void:
+## Whether a finger that has moved [param by] over something that scrolls
+## means to scroll it (see the class doc: `along`).
+func _slides(finger: Dictionary, by: Vector2) -> bool:
+	var along: int = finger.along
+	return along < 0 or _mode == Mode.PRESSED and absf(by[along]) >= absf(by[1 - along])
+
+
+func _press(index: int, pos: Vector2, now_ms: int, scrollable: bool, along: int) -> void:
 	if _fingers.has(index):
 		return              # a press for a finger already down: a platform hiccup
 	_fingers[index] = {"origin": pos, "pos": pos, "down_ms": now_ms,
-		"scrollable": scrollable}
+		"scrollable": scrollable, "along": along}
 	match _mode:
 		Mode.IDLE:
 			_primary = index
@@ -259,6 +272,8 @@ func _release(index: int, pos: Vector2, now_ms: int, out: Array[Dictionary],
 				out.append({"kind": "drag_end", "pos": pos})
 			_last_tap_ms = -1
 		Mode.SCROLLING:
+			if index == _primary:
+				out.append({"kind": "scroll_end", "ms": now_ms, "cancelled": cancelled})
 			_last_tap_ms = -1
 		Mode.TWO:
 			var first: Dictionary = _fingers[_primary] if _fingers.has(_primary) else finger

@@ -628,6 +628,7 @@ static func _page_adventure_world() -> Dictionary:
 		_heading("Panes you can move"),
 		_text("The small map, the quest pane, the clues, your hero's journal and the keys float in panes with round corners. Drag a pane anywhere on the screen; it stays where you leave it, next time too. With your hero's journal or the keys open, a click or a tap on the land beside them only closes them; the next one walks. The small map (N) shows the land round your hero: click on it to walk there. The quest pane shows what calls you, in the 1997 words: the quest, where to go and the days left (a day is sixteen steps of the quest clock), a town under siege, a bonus for your next duel, and how many cities each wizard has tapped (three taps cast the Spell of Dominion, five with Ring of the Guardian). Guide arrows at the screen's edge point to the quest's town and to a town under siege, a ring and its name on the place itself when it is in view. The clues (F4) list the castles and dungeons you have learned of: their treasure, their creatures, their rules and where they lie. The wise men, the ruined towers, the lairs and the creatures you defeat tell you the clues."),
 		_heading("Touch, a touchpad and big buttons"),
+		_text("A finger scrolls any list by sliding over it, and a flick lets it run on until you touch it. A thin scroll bar is yours when the finger lands beside it."),
 		_text("On a touchscreen a tap walks your hero there, a finger dragged across the land looks around, a pinch zooms, and a finger held still on the land opens the options; on a laptop's touchpad a pinch zooms and two fingers slid together look around. Big buttons make the panel and its options large enough for a finger: the panel's row then scrolls with a swipe or with the red arrows at its two ends, and in a village, town or city, where the panel rests, the arrows still bring in the map's scroll and the faces. They come on by themselves where the game's touch controls are on, and Big buttons in the world's options switches them on or off. The journal scrolls with the wheel, a finger or its gold bar."),
 		_heading("The keys"),
 		_text("The keys of the world, as ? (H) lists them: " + "; ".join(keys) + "."),
@@ -1649,8 +1650,11 @@ static func _page_builder() -> Dictionary:
 		_text("With the game's touch controls on, the scroll bars are "
 			+ "wide enough for a finger, and the Inventory's stands above "
 			+ "its cards, away from the edge of the screen. A tap then only "
-			+ "shows a card, and dragging it is what moves it; holding a "
-			+ "finger on a card of the deck opens its menu. Drag to move "
+			+ "shows a card, and dragging it is what moves it. Slide along "
+			+ "the cards to scroll them, sideways in the Inventory, up and "
+			+ "down in the deck; to take a card, pull it across, or hold it "
+			+ "a moment and then drag. Holding a finger on a card of the "
+			+ "deck and letting go opens its menu. Drag to move "
 			+ "cards, in the menu below, switches this on or off, for the "
 			+ "mouse as well."),
 		_text("The builder remembers your filters and both sort orders, the "

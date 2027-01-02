@@ -2446,6 +2446,36 @@ func _pan(event: InputEvent) -> bool:
 	return true
 
 
+## THE CARDS UNDER A FINGER ([TouchControls], GitHub issue #32's second
+## report): the way this surface scrolls — 0 across, 1 up and down — or -1
+## when every card already shows, and a slide then drags one as ever.
+func finger_axis() -> int:
+	if _vertical_bar:
+		return 1 if max_scroll_px() > 0.5 else -1
+	return 0 if max_offset() > 0 else -1
+
+
+## The cards moved with the finger by [param pixels]: by the pixel where the
+## surface is [method smooth], else a card's width at a time, what is less
+## handed back for the next move.
+func finger_scroll(pixels: float) -> float:
+	if smooth():
+		scroll_px_to(_scroll_px - pixels)
+		return 0.0
+	var step := _cell.x + GAP.x
+	var steps := int(pixels / step)
+	if steps != 0:
+		scroll_by(-steps)
+	return pixels - steps * step
+
+
+## Whether the cards can go no further that way: a flick's run is over.
+func finger_at_end(pixels: float) -> bool:
+	if smooth():
+		return is_equal_approx(clampf(_scroll_px - pixels, 0.0, max_scroll_px()), _scroll_px)
+	return _offset <= 0 if pixels > 0.0 else _offset >= max_offset()
+
+
 ## The wheel scrolls on either surface — by a step, or smoothly ([method
 ## _wheel]); the keys walk the cursor.
 func _gui_input(event: InputEvent) -> void:

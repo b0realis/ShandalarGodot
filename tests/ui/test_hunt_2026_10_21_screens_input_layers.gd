@@ -122,12 +122,15 @@ func _page() -> Array:
 	return [scroll, slider]
 
 
-func _swipe(start: Vector2, by: Vector2) -> void:
+## [param still]: held at its end before the lift, so no flick runs on.
+func _swipe(start: Vector2, by: Vector2, still := false) -> void:
 	_finger(start, true)
 	await _settle()
 	for step in [0.1, 0.35, 0.7, 1.0]:
 		_move(start + by * step)
 		await _settle()
+	if still:
+		await wait_seconds(0.12)
 	_finger(start + by, false)
 	await _settle()
 
@@ -159,7 +162,7 @@ func test_a_finger_on_the_page_itself_still_scrolls_it() -> void:
 	await _settle()
 	scroll.scroll_vertical = 200
 	await _settle()
-	await _swipe(Vector2(700, 200), Vector2(0, 40))
+	await _swipe(Vector2(700, 200), Vector2(0, 40), true)
 	assert_almost_eq(scroll.scroll_vertical, 160, 2,
 		"a line under the finger is the page: it follows the finger, 40 px")
 

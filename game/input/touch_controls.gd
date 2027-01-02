@@ -118,6 +118,18 @@ const SYNTH_DEVICE := 4096
 ## Half of the 44-px minimum touch target: how far a tap on nothing may
 ## be moved to reach the nearest button.
 const SNAP_RADIUS := 22.0
+## A scroll bar thinner than a finger is taken by one that lands beside it,
+## as far as makes it [constant BAR_REACH] across (issue #32: "very difficult
+## to get a hold of"); one drawn for a finger needs no more.
+const BAR_REACH := 44.0
+const BAR_WIDE_ENOUGH := 24.0
+## A FLICK RUNS ON: the speed of the last [constant FLICK_MS] before the lift,
+## from [constant FLICK_LEAST] pixels a millisecond, dying away by the
+## [constant FLICK_FADE] every phone list has.
+const FLICK_MS := 80
+const FLICK_LEAST := 0.15
+const FLICK_STOP := 0.02
+const FLICK_FADE := 325.0
 ## A button with this meta goes on while it is held down: a finger resting
 ## on it holds it ([method _hold_begins]).
 const HOLD_META := &"touch_hold"
@@ -136,10 +148,22 @@ var _left_held := false
 var _holding := false
 ## Where the last synthesized event put the mouse.
 var _pointer := Vector2.ZERO
-## The [ScrollContainer] a one-finger scroll began in, and the fraction
-## of a pixel the finger has travelled beyond what was applied to it.
-var _scroll_node: ScrollContainer = null
+## What a one-finger scroll began on — a [ScrollContainer], a list, a table,
+## a log, the Deck Builder's cards, or a [ScrollBar] itself — and how far the
+## finger has travelled beyond what was applied to it.
+var _scroll_node: Control = null
 var _scroll_accum := Vector2.ZERO
+## A bar's value as the finger has it, before its own rounding.
+var _bar_value := 0.0
+## Frames since the first finger landed ([method flush]).
+const FRAMES_TO_HOLD := 3
+var _frames_held := 0
+## The finger's last moves, `[ms, by]`, and the pixels a millisecond the
+## scroll runs on with after the lift.
+var _moves: Array = []
+var _run := Vector2.ZERO
+## This finger only stopped a running list: its tap is no click.
+var _stopped_run := false
 
 
 func _ready() -> void:
@@ -245,8 +269,9 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	flush()
+	run_on(delta * 1000.0)
 
 
 ## Spend everything recorded since the last frame, then the clock. Tests
@@ -259,19 +284,24 @@ func flush() -> void:
 			"touch":
 				if raw.pressed:
 					_hover(raw.pos)
-					var container := _scroll_container_under()
+					var found := _scroller_under(raw.pos)
 					if _gestures.finger_count() == 0:
-						_scroll_node = container      # the first finger's is the one
-						_scroll_accum = Vector2.ZERO
+						_scroll_begins(found["node"])      # the first finger's is the one
+						_frames_held = 0
 					_spend(_gestures.touch(raw.index, raw.pos, true, raw.ms,
-						container != null))
+						found["node"] != null, found["along"]))
 				elif raw.canceled:
 					_spend(_gestures.cancel(raw.index, raw.pos, raw.ms))
 				else:
 					_spend(_gestures.touch(raw.index, raw.pos, false, raw.ms))
 			"drag":
 				_spend(_gestures.drag(raw.index, raw.pos, raw.ms))
-	_spend(_gestures.tick(Time.get_ticks_msec()))
+	# A FINGER IS HELD ONLY ONCE IT WAS SEEN STILL: the press itself can take
+	# a slow frame (it docks a preview), and the slide behind it then read as
+	# a long press and took the card.
+	_frames_held += 1
+	if _frames_held > FRAMES_TO_HOLD:
+		_spend(_gestures.tick(Time.get_ticks_msec()))
 
 
 ## Intents into mouse events. Each kind is one line of the gesture map in
@@ -280,6 +310,7 @@ func _spend(intents: Array[Dictionary]) -> void:
 	for intent in intents:
 		match intent.kind:
 			"tap":
+				if _stopped_run: continue   # it was the list it stopped
 				var at: Vector2 = _snap(intent.pos)
 				var open := _open_windows()
 				_button(MOUSE_BUTTON_LEFT, true, at, intent.double)
@@ -302,6 +333,9 @@ func _spend(intents: Array[Dictionary]) -> void:
 				_left_held = false
 			"scroll":
 				_scroll(intent.pos, intent.relative)
+				_moves.append([int(intent.ms), intent.relative])
+			"scroll_end":
+				_flick(intent.ms, intent.cancelled)
 			"wheel":
 				_wheel(intent.button, intent.pos)
 			"magnify":
@@ -333,6 +367,7 @@ func _let_go() -> void:
 		_button(MOUSE_BUTTON_LEFT, false, _pointer, false)
 		_left_held = false
 	_holding = false
+	_run = Vector2.ZERO
 
 
 # ------------------------------------------------------ event synthesis --
@@ -404,45 +439,171 @@ func _wheel(button: int, pos: Vector2) -> void:
 		_push(mb)
 
 
+func _scroll_begins(node: Control) -> void:
+	_stopped_run = _run != Vector2.ZERO
+	_run = Vector2.ZERO
+	_moves.clear()
+	_scroll_node = node
+	_scroll_accum = Vector2.ZERO
+	if node is ScrollBar:
+		_bar_value = (node as ScrollBar).value
+
+
 ## A one-finger scroll: the content follows the finger, as it does in
-## every phone list. The container's own scroll values are moved (they
-## clamp themselves), whole pixels at a time, the fraction carried to
-## the next move so a slow finger is not lost to rounding. The pointer
-## is moved along too, so the hover follows the finger as it would under
-## a mouse. If the container has gone (a screen changed under the
-## finger) the rest of the gesture does nothing.
+## every phone list. The pointer is moved along too, so the hover follows the
+## finger as it would under a mouse. If what scrolled has gone (a screen
+## changed under the finger) the rest of the gesture does nothing.
 func _scroll(pos: Vector2, relative: Vector2) -> void:
 	_motion(pos, relative)
+	_scroll_by(relative)
+
+
+## [member _scroll_node] moved with the finger: whole pixels at a time, the
+## fraction carried to the next move so a slow finger is not lost to rounding.
+## Every bar clamps itself. False when nothing moved.
+func _scroll_by(relative: Vector2) -> bool:
 	if not is_instance_valid(_scroll_node) or not _scroll_node.is_inside_tree():
-		return
+		return false
+	if _scroll_node is ScrollBar:
+		return _turn_bar(_scroll_node as ScrollBar, relative)
 	_scroll_accum += relative
-	var step := Vector2i(int(_scroll_accum.x), int(_scroll_accum.y))
-	_scroll_accum -= Vector2(step)
-	if step.y != 0:
-		_scroll_node.scroll_vertical -= step.y
-	if step.x != 0:
-		_scroll_node.scroll_horizontal -= step.x
+	if _scroll_node.has_method(&"finger_scroll"):      # the Deck Builder's cards
+		var along: int = _scroll_node.call(&"finger_axis")
+		if along < 0:
+			return false
+		if _scroll_node.call(&"finger_at_end", relative[along]):
+			_scroll_accum = Vector2.ZERO
+			return false
+		_scroll_accum[along] = _scroll_node.call(&"finger_scroll", _scroll_accum[along])
+		return true
+	if _scroll_node is TextEdit:      # its bar counts lines
+		var text := _scroll_node as TextEdit
+		var was := text.scroll_vertical
+		var lines := int(_scroll_accum.y / maxf(1.0, text.get_line_height()))
+		text.scroll_vertical -= lines
+		_scroll_accum.y -= lines * text.get_line_height()
+		return lines == 0 or text.scroll_vertical != was
+	var moved := false
+	for axis in 2:
+		var bar := PadScroll.bar(_scroll_node, axis)
+		var step := float(int(_scroll_accum[axis]))
+		_scroll_accum[axis] -= step
+		if bar != null:
+			var was := bar.value
+			bar.value -= step
+			moved = moved or step == 0.0 or bar.value != was
+	return moved
+
+
+## The bar itself under the finger: it turns as far as its thumb would have
+## been pulled, from wherever on it the finger landed.
+func _turn_bar(bar: ScrollBar, relative: Vector2) -> bool:
+	var axis := 1 if bar is VScrollBar else 0
+	var all := bar.max_value - bar.min_value
+	var track := bar.size[axis] * (1.0 - bar.page / all) if all > 0.0 else 0.0
+	if track < 1.0:
+		return false
+	_bar_value = clampf(_bar_value + relative[axis] * (all - bar.page) / track,
+		bar.min_value, bar.max_value - bar.page)
+	bar.value = _bar_value
+	return true
+
+
+## The finger has left a list it was sliding: a flick sends it on.
+func _flick(now_ms: int, cancelled: bool) -> void:
+	_run = Vector2.ZERO
+	while not _moves.is_empty() and now_ms - int(_moves[0][0]) > FLICK_MS:
+		_moves.pop_front()
+	if cancelled or _moves.is_empty() or _scroll_node is ScrollBar:
+		return
+	var way := Vector2.ZERO
+	for move in _moves:
+		way += move[1]
+	var speed := way / maxf(16.0, now_ms - int(_moves[0][0]))
+	if speed.length() >= FLICK_LEAST:
+		_run = speed
+
+
+## The run after a flick, [param ms] milliseconds of it: slower and slower,
+## and over at the list's end or when a finger lands.
+func run_on(ms: float) -> void:
+	if _run == Vector2.ZERO:
+		return
+	if not _scroll_by(_run * ms):
+		_run = Vector2.ZERO
+		return
+	_run *= exp(-ms / FLICK_FADE)
+	if _run.length() < FLICK_STOP:
+		_run = Vector2.ZERO
 
 
 # ---------------------------------------------------- what is under it --
 
-## The [ScrollContainer] the hovered control sits in, or null. Read after
-## the hover has been pushed, from the viewport's own answer to "what is
-## hovered", so it agrees with what a mouse there would be over.
-func _scroll_container_under() -> ScrollContainer:
+## What a finger on [param pos] scrolls: `{"node": Control or null, "along":
+## int}` (`along` as in [method TouchGestures.touch]). Read after the hover has
+## been pushed, from the viewport's own answer to "what is hovered", so it
+## agrees with what a mouse there would be over. Until 2027-01-02 only a
+## [ScrollContainer] counted: on a list, a table or a log a slide was a
+## mouse's drag, and nothing moved (issue #32).
+func _scroller_under(pos: Vector2) -> Dictionary:
 	var node: Control = get_tree().root.gui_get_hovered_control()
+	# A CONTROL THAT IS DRAGGED ITSELF is no list to scroll (hunt of
+	# 2026-10-21): the Options screen's volume and pace sliders sit in
+	# its scrolling page, so a finger on one scrolled the page and the
+	# handle never moved.
+	if node is Slider:
+		return {"node": null, "along": -1}
+	if node is ScrollBar:
+		return {"node": node, "along": -1}
+	var near := _bar_beside(pos, node)
+	if near != null:
+		return {"node": near, "along": 1 if near is VScrollBar else 0}
 	while node != null:
-		# A CONTROL THAT IS DRAGGED ITSELF is no list to scroll (hunt of
-		# 2026-10-21): the Options screen's volume and pace sliders sit in
-		# its scrolling page, so a finger on one scrolled the page and the
-		# handle never moved; a finger on a scroll bar's thumb (the
-		# container's own) moved the page against the thumb.
-		if node is Slider or node is ScrollBar:
-			return null
 		if node is ScrollContainer:
-			return node as ScrollContainer
+			return {"node": node, "along": -1}      # with nothing to scroll too: no press
+		if node.has_method(&"finger_axis"):
+			var along: int = node.call(&"finger_axis")
+			if along >= 0:
+				return {"node": node, "along": along}
+		elif PadScroll.bar(node, 1) != null or PadScroll.bar(node, 0) != null:
+			return {"node": node, "along": -1}
 		node = node.get_parent_control()
-	return null
+	return {"node": null, "along": -1}
+
+
+## The thin scroll bar a finger at [param pos] meant, with something to turn
+## and really drawn there; null for none. [param under] is what the finger is
+## on, and stays hovered.
+func _bar_beside(pos: Vector2, under: Control) -> ScrollBar:
+	var best: ScrollBar = null
+	var best_distance := INF
+	for bar in _bars(get_tree().root):
+		var thin := bar.size.x if bar is VScrollBar else bar.size.y
+		var distance := _distance_to_rect(pos, bar.get_global_rect())
+		if thin < BAR_WIDE_ENOUGH and distance <= (BAR_REACH - thin) / 2.0 and distance < best_distance:
+			best = bar
+			best_distance = distance
+	if best == null or under == best:
+		return best
+	var rect := best.get_global_rect().grow(-1.0)
+	_hover(pos.clamp(rect.position, rect.end))
+	if get_tree().root.gui_get_hovered_control() != best:
+		best = null      # something else is drawn over it
+	_hover(pos)
+	return best
+
+
+func _bars(node: Node) -> Array[ScrollBar]:
+	var out: Array[ScrollBar] = []
+	if node is CanvasItem and not (node as CanvasItem).visible or node is Window and node != get_tree().root:
+		return out
+	if node is ScrollBar:
+		var bar := node as ScrollBar
+		if bar.max_value - bar.min_value > bar.page + 0.5:
+			out.append(bar)
+	for child in node.get_children(true):
+		out.append_array(_bars(child))
+	return out
 
 
 ## The fat-finger rule (class doc): a tap on nothing that listens is moved
