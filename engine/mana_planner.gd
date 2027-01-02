@@ -718,6 +718,74 @@ static func color_hint(game: MtgGame, pid: int, made: int, colors: Array) -> int
 			best = int(color)
 	return best
 
+
+## WHICH COLORS [param pid]'S OTHER CARDS NEED (GitHub issue #73), as color ->
+## colored pips: the spells in hand but [param paying], and the abilities of
+## its permanents (a Lightning Dragon's {R}). With [param avail] (color ->
+## mana there) and [param left] (how much of it stays), only what that could
+## still pay counts, when anything could: five blue pips nobody can pay don't
+## hold three blue back from a Bolt. Its own cards: only a seat's own payment
+## may ask.
+static func wanted_colors(game: MtgGame, pid: int, paying: CardInstance = null,
+		avail: Dictionary = {}, left := -1) -> Dictionary:
+	var bills: Array[ManaCost] = []
+	for card in game.players[pid].hand:
+		if card != paying and not card.data.is_land() and card.data.cost != null:
+			bills.append(card.data.cost)
+	for inst in game.players[pid].battlefield:
+		for ability in inst.cur_activated_abilities:
+			if ability.cost != null and not (ability.tap_cost and inst.tapped):
+				bills.append(ability.cost)
+	var all := {}
+	var payable := {}
+	for bill in bills:
+		var fits := left >= bill.mana_value()
+		for color in bill.colored:
+			fits = fits and int(avail.get(color, 0)) >= int(bill.colored[color])
+		for color in bill.colored:
+			all[color] = int(all.get(color, 0)) + int(bill.colored[color])
+			if fits:
+				payable[color] = int(payable.get(color, 0)) + int(bill.colored[color])
+	return payable if not payable.is_empty() else all
+
+
+## A PERSON'S AUTOMATIC PAYMENT TAPS WHAT THE HAND NEEDS LEAST (issue #73: the
+## lands' half of it — a {1} tapped the Mountain under a hand of red cards, the
+## Forest beside it). [param rows], [method sources]' list, in its own order
+## ([method cheapest_source_first]), but that among sources of one rank and one
+## pain those making no color another card than [param paying] needs go first, a
+## dual land before the hand's basic too; on a tie of everything, the color
+## needed least. Floating mana keeps its places. The computer keeps the order
+## its play was measured with.
+static func spare_the_hand(game: MtgGame, pid: int, rows: Array, paying: CardInstance = null) -> Array:
+	if not game.agents[pid].wants_to_be_asked():
+		return rows
+	var wanted := wanted_colors(game, pid, paying)
+	if wanted.is_empty():
+		return rows
+	var need := {}   # source id -> the most any color it makes is needed
+	for row: Array in rows:
+		if row[0] != null:
+			need[row[0].id] = maxi(int(need.get(row[0].id, 0)), int(wanted.get(int(row[2]), 0)))
+	var keyed: Array = []
+	for i in rows.size():
+		var row: Array = rows[i]
+		if row[0] != null:
+			var wants := int(need[row[0].id])
+			keyed.append([source_rank(row), int(source_pain(row) > 0), int(wants > 0),
+				source_options(row), source_holds(row), wants, i])
+	keyed.sort()
+	var out: Array = []
+	var at := 0
+	for row: Array in rows:
+		if row[0] != null:
+			out.append(rows[int(keyed[at][6])])
+			at += 1
+		else:
+			out.append(row)
+	return out
+
+
 ## [method source_rank] bits: what tapping a source spends besides its mana.
 ## A source that does not untap (Mana Vault, Basalt Monolith, anything under
 ## a Meekstone- or Paralyze-style lock): the mana is had once.
@@ -2097,7 +2165,8 @@ static func plan_and_pay(game: MtgGame, pid: int, cost: ManaCost, extra := 0,
 		return true
 	if pool_covers(game, pid, cost, extra, usage_keys):
 		return true
-	var tap_plan := plan(game, pid, cost, extra, usage_keys, excluded)
+	var tap_plan := plan_from(spare_the_hand(game, pid, sources(game, pid, excluded)),
+		cost, extra, usage_keys)
 	if tap_plan.is_empty():
 		return false
 	run_plan(game, pid, tap_plan, cost, extra, usage_keys)

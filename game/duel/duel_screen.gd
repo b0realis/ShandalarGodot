@@ -4947,7 +4947,8 @@ func _auto_tap_for_pending() -> void:
 	else:
 		payment = game.ability_payment(_pending_pid, _pending_card,
 			_pending_ability_index, _pending_x)
-	var rows := _pending_x_sources(_no_auto_tap)
+	var rows := ManaPlanner.spare_the_hand(game, _pending_pid,
+		_pending_x_sources(_no_auto_tap), _pending_card)
 	var tap_plan := ManaPlanner.plan_from(rows,
 		payment["cost"], int(payment["extra"]), payment["usage"])
 	if _pending_has_x():

@@ -2703,7 +2703,7 @@ func pay_for_prevention(pid: int, target: TargetRef) -> String:
 	var subs: Array = players[pid].mana_substitutions
 	if not pool.can_pay(one, 0, [], subs):
 		return "can't pay {1}"
-	pool.pay(one, 0, [], subs)   # not undoable (CR 601.2h), like any cost
+	pool.pay(one, 0, [], subs, false, _wants(pid))   # not undoable (CR 601.2h), like any cost
 	if inst != null:
 		_rec(inst, &"prevention")
 		_rec(inst, &"prevention_source")
@@ -3028,7 +3028,7 @@ func tap_for_mana(pid: int, inst: CardInstance, ability_index := 0,
 					hint_first.append(int(color))
 			bonus_colors[asking.id] = _ask_cost_color(asks, asking, hint_first, bonus_q.prompt)
 	if ability.cost != null:
-		players[pid].mana_pool.pay(ability.cost, 0, ability_mana_usage_keys(inst))
+		players[pid].mana_pool.pay(ability.cost, 0, ability_mana_usage_keys(inst), [], false, _wants(pid))
 	if ability.counter_cost_kind != "":
 		var left: int = int(inst.counters.get(ability.counter_cost_kind, 0)) \
 			- ability.counter_cost_count
@@ -4279,7 +4279,7 @@ func cast_spell(pid: int, inst: CardInstance, targets: Array = [], x_value := 0,
 		players[pid].any_color_spells -= 1
 		log_line("%s spends mana as though it were any type (North Star)"
 			% players[pid].player_name)
-	var restricted_x_paid := pool.pay(pay_cost, pay_extra, usage, subs, wildcard)
+	var restricted_x_paid := pool.pay(pay_cost, pay_extra, usage, subs, wildcard, _wants(pid, inst))
 	var object_receipt := OBJECT_COSTS.pay(self, pid, object_picks)
 	if pitch != null: exile_from_hand(pitch)
 	if int(alternate.get("life", 0)) > 0: adjust_life(pid, -int(alternate.life), &"payment")
@@ -4951,9 +4951,9 @@ func activate_ability(pid: int, inst: CardInstance, index: int, targets: Array =
 	elif ability.record_mana_spent:
 		# The quiet record (Illusionary Mask): what left the pool.
 		var pool_before: Dictionary = players[pid].mana_pool._spendable(payment["usage"])
-		players[pid].mana_pool.pay(pay_cost, surcharge, payment["usage"], ability_subs)
+		players[pid].mana_pool.pay(pay_cost, surcharge, payment["usage"], ability_subs, false, _wants(pid))
 		stored_mana = X_PAYMENT.spent(pool_before, players[pid].mana_pool._spendable(payment["usage"]))
-	else: players[pid].mana_pool.pay(pay_cost, surcharge, payment["usage"], ability_subs)
+	else: players[pid].mana_pool.pay(pay_cost, surcharge, payment["usage"], ability_subs, false, _wants(pid))
 	if ability.counter_cost_kind != "":
 		# Counters come off NOW, so a second activation in response cannot
 		# spend the same ones (Triskelion, Osai Vultures, Scavenging Ghoul).
@@ -12748,12 +12748,20 @@ func _spend_pool(pid: int, cost: ManaCost, usage_keys: Array) -> bool:
 		_rec(player, &"any_color_spells")
 		player.any_color_spells -= 1
 		log_line("%s spends mana as though it were any type (North Star)" % player.player_name)
-	player.mana_pool.pay(cost, 0, usage_keys, subs, wildcard)
+	player.mana_pool.pay(cost, 0, usage_keys, subs, wildcard, _wants(pid))
 	return true
 
 
 ## Build the tap plan covering [param cost]: Array of
 ## `[source, ability_index]` pairs as [method ManaPlanner.plan] builds
+## What [method ManaPool.pay] asks where the generic leaves a choice: the
+## colors [param pid]'s other cards need ([method ManaPlanner.wanted_colors],
+## GitHub issue #73).
+func _wants(pid: int, paying: CardInstance = null) -> Callable:
+	return func(avail: Dictionary, left: int) -> Dictionary:
+		return ManaPlanner.wanted_colors(self, pid, paying, avail, left)
+
+
 ## them — a null source is mana already floating, which [method try_pay]
 ## skips — `[]` when the cost is free, or null when nothing covers it.
 ##
@@ -12777,7 +12785,10 @@ func _payment_plan(pid: int, cost: ManaCost, usage_keys: Array = [],
 	# free one is answered before the plan is built.
 	if ManaPlanner.cost_is_free(cost):
 		return []
-	var plan := ManaPlanner.plan_from(_payment_rows(pid, viewer, excluded), cost, 0, usage_keys)
+	var rows := _payment_rows(pid, viewer, excluded)
+	if viewer < 0 or viewer == pid:
+		rows = ManaPlanner.spare_the_hand(self, pid, rows)
+	var plan := ManaPlanner.plan_from(rows, cost, 0, usage_keys)
 	return plan if not plan.is_empty() else null
 
 

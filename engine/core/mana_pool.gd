@@ -17,10 +17,11 @@ extends RefCounted
 ## colored requirements are paid first with exactly-matching mana (falling
 ## back to any substitution the player has — Sunglasses of Urza's "you may
 ## spend white mana as though it were red"); the generic portion is then
-## paid greedily — restricted mana, then colorless, then whichever color the
-## player holds the most of. This is optimal for the 1997 card pool (no
-## cost-matters cards); if that ever changes, replace [method pay] with a
-## player-choice flow and delete this paragraph.
+## paid greedily — restricted mana, then colorless, then a color the payer's
+## other cards don't need (GitHub issue #73: red paid a {1} with six green
+## beside it and a hand of red cards), then whichever color has the most to
+## spare. A click that leaves a choice asks the player ([method choice_left]);
+## this is the order where nobody is asked.
 
 ## "THIS MANA CAN'T BE SPENT TO CAST SPELLS" (Thran Turbine; CR 106.6) —
 ## the one INVERSE restriction (Pack 10 E8). Every other key is opt-in: a
@@ -314,9 +315,10 @@ const RESTRICTED_SPEND_ORDER: Array[int] = [Mtg.ManaColor.B, Mtg.ManaColor.R,
 
 ## Pay [param cost] from the pool. Callers must check [method can_pay]
 ## first; paying an unpayable cost is a programming error and asserts.
-## See [method can_pay] for the optional arguments.
+## See [method can_pay] for the optional arguments; [param wants] says which
+## colors the payer's other cards need ([method _wanted_now]).
 func pay(cost: ManaCost, x_value: int = 0, usage_keys: Array = [],
-		substitutions: Array = [], any_color: bool = false) -> Dictionary:
+		substitutions: Array = [], any_color: bool = false, wants := Callable()) -> Dictionary:
 	assert(can_pay(cost, x_value, usage_keys, substitutions, any_color),
 		"ManaPool.pay called without can_pay check")
 	usage_keys = _with_not_spell(usage_keys)   # Thran Turbine's mana (Pack 10 E8)
@@ -379,14 +381,10 @@ func pay(cost: ManaCost, x_value: int = 0, usage_keys: Array = [],
 		if generic_due <= 0:
 			break
 	generic_due = _take(Mtg.ManaColor.C, generic_due, usage_keys)
+	var wanted := _wanted_now(generic_due, usage_keys, wants)
 	while generic_due > 0:
-		var best := -1
-		var best_amount := 0
 		var avail := _spendable(usage_keys)
-		for c in avail:
-			if int(avail[c]) > best_amount:
-				best_amount = int(avail[c])
-				best = c
+		var best := _spend_first(avail, wanted)
 		if best == -1:
 			# `can_pay` said yes, so this cannot happen — but a release
 			# build strips `assert`, and an unbounded `while` on a wrong
@@ -394,8 +392,48 @@ func pay(cost: ManaCost, x_value: int = 0, usage_keys: Array = [],
 			# cost short and say so (2026-09-02).
 			push_error("ManaPool.pay ran out of mana mid-payment")
 			break
-		generic_due = _take(best, generic_due, usage_keys)
+		# A wanted color is given one mana at a time: what it can spare
+		# changes with each.
+		var unit := 1 if int(wanted.get(best, 0)) > 0 else generic_due
+		generic_due += _take(best, unit, usage_keys) - unit
 	return restricted_spent
+
+
+## WHAT THE PAYER'S OTHER CARDS STILL NEED of the colors left, asked only where
+## the generic leaves a choice: [param wants] is
+## [code]func(avail: Dictionary, left: int) -> Dictionary[/code] (color -> count;
+## [method ManaPlanner.wanted_colors]), given what is there and how much of it
+## stays. {} where nobody says, or one color is left, or all of it is spent.
+func _wanted_now(due: int, usage_keys: Array, wants: Callable) -> Dictionary:
+	if due <= 0 or not wants.is_valid():
+		return {}
+	var avail := _spendable(usage_keys)
+	var held := 0
+	var colors := 0
+	for color in avail:
+		held += int(avail[color])
+		colors += 1 if int(avail[color]) > 0 else 0
+	return wants.call(avail, held - due) if colors > 1 and held > due else {}
+
+
+## The color of [param avail] that pays generic mana first: one no other card
+## needs ([param wanted]), the most plentiful of them; else the one with the
+## most to spare. -1 when there is none.
+static func _spend_first(avail: Dictionary, wanted: Dictionary) -> int:
+	var best := -1
+	var best_free := false
+	var best_spare := 0
+	for color in avail:
+		var have := int(avail[color])
+		if have <= 0:
+			continue
+		var need := int(wanted.get(color, 0))
+		var free := need == 0
+		if best == -1 or (free and not best_free) or (free == best_free and have - need > best_spare):
+			best = int(color)
+			best_free = free
+			best_spare = have - need
+	return best
 
 
 ## Empty the pool (end of step, CR 500.4).

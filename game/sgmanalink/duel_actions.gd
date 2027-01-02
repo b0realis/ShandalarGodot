@@ -612,7 +612,8 @@ func autopay(pid: int, excluded: Dictionary, count: int) -> String:
 		sources_out = source_excluded(draft.card, draft.card.cur_activated_abilities[draft.index], excluded)
 	# The full source list: a Fellwar Stone the seat did not mark `Don't
 	# auto tap this card` makes the colour the plan priced (2026-11-11).
-	var rows := draft_rows(ManaPlanner.sources(game, pid, sources_out))
+	var rows := ManaPlanner.spare_the_hand(game, pid,
+		draft_rows(ManaPlanner.sources(game, pid, sources_out)), draft.card)
 	var plan := ManaPlanner.plan_from(rows, due.cost, int(due.extra), due.usage)
 	# A charged battery the X was counted with (campaign 2026-12-15, X1)
 	# spends the fewest counters that pay, unasked (MtgGame.counted_plan).
