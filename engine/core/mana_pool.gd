@@ -648,6 +648,48 @@ func set_aside_excess(cost: ManaCost, x_value: int, usage_keys: Array) -> void:
 				int(scratch._restricted[key][color]))
 
 
+## WHAT ONE TAP MADE BEYOND ITS COLOR WAITS (GitHub issue #77, 2027-01-02: a
+## Dwarven Hold tapped for {R}{R}{R} under a waiting {1}{R}{R}, two colorless
+## and two blue floating, and the third red, meant for a Fireball, paid the
+## {1}). A tap says which mana it makes, not that all of it is for this
+## payment: what pays the pips of its own color stays, and what is left of
+## that color goes aside where another color waits that could pay the generic
+## part as well, for the player to say. A tap that pays no pip was made for the
+## generic part, and pays it; so does one with nothing else to choose, and
+## colorless mana, as in 1997. [param given]: what the payment had already
+## ([method open_mana] after the last try). Call it before
+## [method set_aside_excess]. Whether any waits.
+func hold_spare(given: Dictionary, cost: ManaCost, usage_keys: Array) -> bool:
+	if spend_as_any != 0 or colorless_only != 0:
+		return false
+	var waits := false
+	for color: int in _mana.keys():
+		var had := int(given.get(color, 0))
+		var pips := int(cost.colored.get(color, 0)) - had
+		var spare := int(_mana[color]) - had - pips
+		if color != Mtg.ManaColor.C and pips > 0 and spare > 0 and _other_waits(color, usage_keys):
+			_shift("", ASIDE, color, spare)
+			waits = true
+	return waits
+
+
+## The unrestricted mana a payment would reach now, by color. A copy.
+func open_mana() -> Dictionary:
+	return _mana.duplicate()
+
+
+## Is mana of another color than [param color] set aside that may pay for
+## [param usage_keys]?
+func _other_waits(color: int, usage_keys: Array) -> bool:
+	var buckets := aside_buckets()
+	for home: String in buckets:
+		if home == "" or key_usable(home, usage_keys):
+			for other: int in buckets[home]:
+				if other != color and int(buckets[home][other]) > 0:
+					return true
+	return false
+
+
 ## [method pay]'s spending order without its check: spend what pays
 ## [param cost] and stop where the mana runs out. For
 ## [method set_aside_excess]'s scratch copy only (no spending rule there).

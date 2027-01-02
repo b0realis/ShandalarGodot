@@ -135,6 +135,27 @@ func test_a_cast_paid_by_hand_spends_only_what_was_given() -> void:
 	assert_false(duel.view(0).presentation.draft.has("aside"))
 
 
+## Issue #77: a land that makes more of its color than the pips need leaves the
+## rest to the seat, as at a local table.
+func test_a_taps_mana_beyond_its_pips_waits_for_the_seat() -> void:
+	var duel := _referee()
+	var board := _board(duel)
+	_pool().clear()
+	add_mana(0, U, 2)
+	assert_ok(duel.act(0, {"op": "prepare", "card": duel._handle(0, board["specter"]),
+		"kind": "spell", "index": 0, "x": 0, "mode": 0}))
+	assert_true(MtgGame.is_unpaid_refusal(duel.act(0, {"op": "submit", "targets": [], "hand": true})))
+	add_mana(0, B, 3)      # what a storage land's tap makes
+	assert_true(MtgGame.is_unpaid_refusal(duel.act(0, {"op": "submit", "targets": [], "hand": true})),
+		"the third black is not taken for the {1}")
+	assert_true(SgViewProtocol.game(duel.view(0)))
+	assert_eq(duel.view(0).presentation.draft.get("aside"), [0, 2, 1, 0, 0, 0, 0])
+	assert_ok(duel.act(0, {"op": "spend", "color": U, "count": 1}))
+	assert_ok(duel.act(0, {"op": "submit", "targets": [], "hand": true}))
+	assert_eq((board["specter"] as CardInstance).zone, Mtg.Zone.STACK)
+	assert_eq([_pool().amount_of(B), _pool().amount_of(U), _pool().has_aside()], [1, 1, false])
+
+
 func test_a_forged_or_impossible_spend_moves_nothing() -> void:
 	var duel := _referee()
 	var board := _board(duel)

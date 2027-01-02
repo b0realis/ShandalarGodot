@@ -1277,6 +1277,73 @@ func leave_left(width: float) -> void:
 		_column.offset_left = width
 
 
+# ------------------------------------------------ beside a large card --
+
+## The column right of a window's large card: where it begins, how wide it is,
+## and what it leaves free under its last button.
+const SIDE_LEFT := 300.0
+const SIDE_WIDTH := 235.0
+const SIDE_FOOT := 18.0
+## Words above a list taller than this go into the list and scroll with it.
+const SIDE_WORDS_MOST := 120.0
+
+
+## THE WORDS AND THE ANSWERS BESIDE A LARGE CARD (the question window, the mode
+## window), from [param top] down to the window's own foot and never past it.
+## The list ([method side_list]) is what gives way: until 2027-01-02 it had a
+## height of its own, and a question of three lines pushed Cancel out over the
+## window's lower edge (the owner, on Lotus Vale's: *"This button here is
+## off?"*).
+func side_column(top: float, separation: int) -> VBoxContainer:
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", separation)
+	column.anchor_bottom = 1.0
+	column.offset_left = SIDE_LEFT
+	column.offset_right = SIDE_LEFT + SIDE_WIDTH
+	column.offset_top = top
+	column.offset_bottom = -SIDE_FOOT
+	add_child(column)
+	return column
+
+
+## The list of answers in [param column], in a scroll that takes the rows the
+## words and the buttons leave; with [param snug] only as many as the answers
+## need, so that what follows stands right under them. Returns the box the
+## answers go into; its parent is the scroll.
+static func side_list(column: VBoxContainer, snug := false) -> VBoxContainer:
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true      # the line the arrows reach scrolls into view
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(list)
+	column.add_child(scroll)
+	if snug:
+		# Two sharers of the free rows: the list, held to what it needs, and
+		# the nothing under the last button.
+		scroll.size_flags_vertical = Control.SIZE_FILL
+		var fit := func() -> void:
+			var others := 0.0
+			var shown := 0
+			for child: Control in column.get_children():
+				if child.visible:
+					shown += 1
+					others += child.get_combined_minimum_size().y if child != scroll else 0.0
+			var room := column.size.y - others \
+				- column.get_theme_constant(&"separation") * maxi(0, shown - 1)
+			scroll.custom_minimum_size.y = clampf(list.get_combined_minimum_size().y, 0.0, maxf(0.0, room))
+		list.minimum_size_changed.connect(fit)
+		column.sort_children.connect(fit)
+	return list
+
+
+## Whether [param text] is too long to stand still over a list.
+static func side_words_scroll(words: Label) -> bool:
+	return words.get_theme_font(&"font").get_multiline_string_size(words.text,
+		HORIZONTAL_ALIGNMENT_LEFT, SIDE_WIDTH, words.get_theme_font_size(&"font_size")).y > SIDE_WORDS_MOST
+
+
 # ------------------------------------------------------------ the dialog --
 
 ## Build a centred modal on [param panel_key]'s ground. `title_text` is

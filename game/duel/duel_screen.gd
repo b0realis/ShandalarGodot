@@ -4506,6 +4506,9 @@ var _mana_aside_pid := -1
 ## A cost question of a cast paid by hand holds its mana aside until it is
 ## answered (see above).
 var _aside_waits_question := false
+## What the waiting cast had been given at the last try, by color: what the
+## pool holds beyond it, a tap has made since ([method ManaPool.hold_spare]).
+var _given := {}
 
 ## The mana panel's six rows, top to bottom ([method _mana_column]) — also
 ## the order of `@MENU_MANAPOOL`'s first six spends.
@@ -4559,6 +4562,7 @@ func _ask_the_pool() -> void:
 	for color: int in choice["own"]:
 		for unit in int(choice["own"][color]):
 			pool.take_back(color, usage)
+	_given = pool.open_mana()
 
 
 ## The frames around the mana panel's rows, lit yellow on the colors a click
@@ -4624,13 +4628,17 @@ func _set_mana_aside() -> void:
 		_return_mana_aside()
 		player.mana_pool.set_aside_all()
 		_mana_aside_pid = _pending_pid
+		_given = {}
 		return
 	if not player.mana_substitutions.is_empty() or player.any_color_spells > 0:
 		return
 	var payment := _pending_payment()
 	if not payment.is_empty():
+		if player.mana_pool.hold_spare(_given, payment["cost"], payment["usage"]):
+			_pool_asked = true      # the bar says to click a color
 		player.mana_pool.set_aside_excess(payment["cost"], int(payment["extra"]),
 			payment["usage"])
+		_given = player.mana_pool.open_mana()
 
 
 ## Give back everything this screen set aside.
@@ -4683,6 +4691,7 @@ func _give_floating(color: int, every := false) -> void:
 		if not every:
 			break
 	if given:
+		_given = pool.open_mana()      # a click says what pays
 		_retry_payment()
 		_refresh()
 
@@ -5511,17 +5520,17 @@ func _open_mode_menu(inst: CardInstance) -> void:
 	var dialog := OriginalDialog.create("", Vector2(552, 402),
 		"big_card_panel")
 	_mode_overlay = dialog
-	# The enlarged card, left — inside the panel's own bevel.
+	# The enlarged card, left — inside the panel's own bevel, and DOCKED: it
+	# lives in the window, as the question's does. Until 2027-01-02 it stood at
+	# the examine popup's height, over the Pause window in front of this one.
 	var face := CardPreview.new()
+	face.docked = true
 	face.scale = Vector2(0.9, 0.9)
 	face.position = Vector2(18, 12)
 	face.show_card(inst)
 	dialog.add_child(face)
 	# The choice lines, right.
-	var lines := VBoxContainer.new()
-	lines.position = Vector2(300, 40)
-	lines.custom_minimum_size = Vector2(235, 0)
-	lines.add_theme_constant_override("separation", 8)
+	var lines := dialog.side_column(40, 8)
 	var ask := OriginalDialog.label("You select:" if _is_human(inst.controller_id)
 		else "%s selects:" % game.players[inst.controller_id].player_name,
 		16, true)
@@ -5546,6 +5555,8 @@ func _open_mode_menu(inst: CardInstance) -> void:
 	var payer := _pending_pid if _pending_card == inst else inst.controller_id
 	var rows := game.payment_rows(payer, inst)
 	var walk: Array = []
+	var list := OriginalDialog.side_list(lines, true)
+	list.add_theme_constant_override("separation", 8)
 	for i in rows.size():
 		var opt := OriginalDialog.choice_line(payment_row_label(rows[i]))
 		walk.append(opt)
@@ -5562,7 +5573,7 @@ func _open_mode_menu(inst: CardInstance) -> void:
 			opt.disabled = true
 			opt.tooltip_text = RefusalText.said(why)
 		opt.pressed.connect(_on_mode_chosen.bind(i))
-		lines.add_child(opt)
+		list.add_child(opt)
 	# Cancel goes in the LIST COLUMN, not the dialog's foot: the enlarged
 	# card fills the bottom-left of this window, and a centred foot row
 	# would be drawn behind it.
@@ -5576,7 +5587,6 @@ func _open_mode_menu(inst: CardInstance) -> void:
 	back.pressed.connect(_on_mode_canceled)
 	lines.add_child(back)
 	walk.append(back)
-	dialog.add_child(lines)
 	add_child(dialog)
 	# The arrows walk the open rows and Cancel ([method _walk_selection]).
 	OriginalDialog.walk_lines(dialog, walk)
@@ -7923,10 +7933,7 @@ func _build_choice_overlay(choice: PlayerChoice) -> void:
 		face.gui_input.connect(_on_choice_card_input.bind(face))
 		scrim.set_meta(CHOICE_FACE_META, face)
 		_preview_choice_line(face, asking)
-	var lines := VBoxContainer.new()
-	lines.position = Vector2(300, 26)
-	lines.custom_minimum_size = Vector2(235, 0)
-	lines.add_theme_constant_override("separation", 6)
+	var lines := dialog.side_column(26, 6)
 	# `@PROMPT_NEWFULLCARD` (UIStrings.txt:1114) is "%s selects:" — the
 	# original announces WHO is choosing before it lists the choices.
 	lines.add_child(OriginalDialog.label("You select:", 16, true))
@@ -7937,18 +7944,15 @@ func _build_choice_overlay(choice: PlayerChoice) -> void:
 	var question := OriginalDialog.label(choice_question(choice), 14)
 	question.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	question.add_theme_color_override("font_color", OriginalDialog.HIGHLIGHT)
-	lines.add_child(question)
 	# The options scroll: a library search can offer thirty names where an
 	# upkeep cost offers two, and the window is one size.
-	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(235, 240)
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	# ...and the line the arrows reach scrolls into view.
-	scroll.follow_focus = true
-	var column := VBoxContainer.new()
-	column.custom_minimum_size.x = 219
-	scroll.add_child(column)
-	lines.add_child(scroll)
+	var column := OriginalDialog.side_list(lines)
+	var scroll := column.get_parent() as ScrollContainer
+	if OriginalDialog.side_words_scroll(question):
+		column.add_child(question)      # it would leave the answers no room
+	else:
+		lines.add_child(question)
+		lines.move_child(question, scroll.get_index())
 	var labels := choice_options(choice, _decline_label(choice))
 	# A rule-authorized look can precede the question (for example Visions).
 	# Keep that information in the same scrollable area as the answers.
@@ -7988,7 +7992,6 @@ func _build_choice_overlay(choice: PlayerChoice) -> void:
 		back.gui_input.connect(_note_choice_pointer)
 		lines.add_child(back)
 		walk.append(back)
-	dialog.add_child(lines)
 	_add_fold_gadget(dialog)
 	if searchable:
 		OriginalDialog.relink_lines(dialog, walk)   # sduel-1: later, only what moved

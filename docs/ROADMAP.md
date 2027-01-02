@@ -25259,6 +25259,26 @@ Five GitHub issues by one reporter, fixed one after the other on `main`.
   frame no longer makes a quick slide a long press. Checked with synthetic
   touches, not yet on a phone.
 
+## Issue #77, and two windows the owner looked at (2027-01-02)
+
+- **#77: A tap's spare mana is the player's to give.** Destructive Urge waited
+  for its mana with two colorless and two blue floating; Dwarven Hold made
+  {R}{R}{R}, and the third red, meant for a Fireball, paid the {1}. What a tap
+  makes counted as given to the waiting cast, all of it. It pays the pips of its
+  own color now, and the rest of that color waits beside another color that
+  could pay as well, the bar saying to click one. A tap that pays no pip still
+  pays the generic part, and a Forest under Wild Growth pays {1}{G} at one click
+  (`ManaPool.hold_spare`; the LAN referee keeps the same rule).
+- **A question's Cancel stays on its window.** The list of answers had a height
+  of its own, so a question of three lines (Lotus Vale's) pushed the button out
+  over the lower edge. The list gives way now, a very long question scrolls with
+  it, and the mode window, which ran out of its ground with ten payment rows,
+  scrolls its rows the same way (`OriginalDialog.side_column`). Every window the
+  duel tests open was measured for it: no other one runs over.
+- **The mode window's card lies in its window.** It stood at the height of the
+  examine popup, over the Pause window in front of it.
+- **A row another card grants names it once**, not "(Dream Halls) (Dream Halls)".
+
 ## Standing quality gates
 
 - `./run_tests.sh` green on every commit; new code ships with tests.

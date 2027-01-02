@@ -722,11 +722,15 @@ func _set_aside(pid: int) -> void:
 		player.mana_pool.return_aside()
 		player.mana_pool.set_aside_all()
 		draft["aside"] = true
+		draft["given"] = {}
 		return
 	if not player.mana_substitutions.is_empty() or player.any_color_spells > 0: return
 	var due := payment(int(draft.get("count", 1)))
 	if not due.is_empty():
+		# A tap's mana beyond its color's pips is the seat's to give (issue #77).
+		player.mana_pool.hold_spare(draft.get("given", {}), due.cost, due.usage)
 		player.mana_pool.set_aside_excess(due.cost, int(due.extra), due.usage)
+		draft["given"] = player.mana_pool.open_mana()
 
 
 ## Give back everything the open announcement holds aside.
@@ -755,6 +759,7 @@ func spend(pid: int, color: Variant, count: Variant) -> String:
 	for unit in int(count):
 		if not pool.take_back(int(color), due.usage): break
 		given += 1
+	if given > 0: draft["given"] = pool.open_mana()
 	return "" if given > 0 else SPEND_UNUSABLE
 
 

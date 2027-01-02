@@ -22304,7 +22304,9 @@ func _p9e2_granted_row(base_row: Dictionary, index: int, alt: Dictionary,
 		pay["life"] = life
 	if bool(alt.get("flash", false)):
 		pay["flash"] = true
-	return {"label": "%s (%s)" % [label, source.data.card_name], "effects": base_row["effects"],
+	# Named after its source, once: a label may say it itself ("(Dream Halls)").
+	var named := "(%s)" % source.data.card_name
+	return {"label": label if label.contains(named) else label + " " + named, "effects": base_row["effects"],
 		"payment": pay, "effects_mode": index, "granted_by": source.id}
 
 
