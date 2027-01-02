@@ -25063,6 +25063,14 @@ Five GitHub issues by one reporter, fixed one after the other on `main`.
   stamp or save format change: every build of 0.80.6 shares a LAN table and
   reads the others' saves. The notes are in `docs/releases/0.80.6.md`.
 
+## 0.80.6 published again with #71 to #76 (2027-01-02)
+
+- The owner: *"hotfix current release. Move tag and prep mac handoff"*. All 26
+  packages replaced under their own names once more, the tag `v0.80.6` with
+  them; the Windows, Mac, Web and Android ones take this step together with
+  the one before. No LAN protocol, rules stamp or save format change: every
+  build of 0.80.6 shares a LAN table and reads the others' saves.
+
 ## Player report #66 (2027-01-01), added to 0.80.6
 
 - **How long is a day?** Three quests done and never reported in time: "1 day
@@ -25156,7 +25164,7 @@ Five GitHub issues by one reporter, fixed one after the other on `main`.
   card that may stay tapped: "Untap Old Man of the Sea? While tapped, it
   affects Grizzly Bears."
 
-## Player reports #71 to #76 (2027-01-02)
+## Player reports #71 to #76 (2027-01-02), added to 0.80.6
 
 - **#71, #74: A land's type is changed for a reason.** With an islandwalking
   Segovian Leviathan and an Island Fish Jasconius on its side the computer's
@@ -25198,7 +25206,7 @@ Five GitHub issues by one reporter, fixed one after the other on `main`.
   a Forest. Every list, menu and bar that names a land says what it is now and
   what it was: "Forest (was Island)". Lands alike in both share one line.
 
-## Left over from #66, #74 and #75 (2027-01-02)
+## Left over from #66, #74 and #75 (2027-01-02), added to 0.80.6
 
 - **A freed town forgives a failed quest** [ours]. In 1997 a town whose quest
   was failed never gave another. Now a town or a city the hero frees does:
