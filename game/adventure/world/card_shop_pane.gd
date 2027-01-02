@@ -21,6 +21,11 @@ extends PanelContainer
 ## and A chooses one, and X looks at the first card while none is chosen,
 ## then at Buy — never at Done first ([method pad_first]).
 
+## [QoL] THE COPIES ALREADY OWNED (issue #78, a player who walked out of the
+## shop to look in the bag and back): under the large card, for the card it
+## shows — the one under the pointer or the one chosen. The traders' lists say
+## it in the name ("Fireball-3"), as 1997's did.
+
 ## Done: back to the town.
 signal done
 ## A card right-clicked, to be read full screen ([method
@@ -43,6 +48,11 @@ var chosen := -1
 var _hovered := -1
 var _row: HBoxContainer
 var _large: CardPreview
+var _own: Label
+## The copies owned and those in the deck in use, by name, as [method refresh]
+## read them: the pointer asks for a card at every place it crosses.
+var _owned := {}
+var _in_deck := {}
 var _gold: Label
 var _ask: Label
 var _buy: Button
@@ -65,7 +75,17 @@ func _ready() -> void:
 	_large.gui_input.connect(func(input: InputEvent) -> void:
 		if PaneStyle.right_click(input) and _large._shown != null:
 			card_read.emit(_large._shown.data.card_name))
-	across.add_child(CardView.new(self, _large, LARGE))
+	var side := VBoxContainer.new()
+	side.add_theme_constant_override("separation", 6)
+	side.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	across.add_child(side)
+	var seat := CardView.new(self, _large, LARGE)
+	side.add_child(seat)
+	_own = PaneStyle.label(OWN_NONE, 15, PaneStyle.INK)
+	_own.name = "Own"
+	_own.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	side.add_child(_own)
+	seat.below = _own.get_combined_minimum_size().y + 6.0
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 8)
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -154,6 +174,8 @@ func _ready() -> void:
 func refresh() -> void:
 	var cards := CardShop.offers(player, slot)
 	_sync_row(cards)
+	_owned = AdventureBuilder.owned_counts(player)
+	_in_deck = CardShop.deck_counts(player)
 	_gold.text = AdventureBuilder.GOLD_TITLE % player.gold
 	var hint := CardHints.current(player, slot)
 	_hint.text = String(hint.get("text", ""))
@@ -177,6 +199,8 @@ func refresh() -> void:
 		_ask.text = "Buy %s for %d gold?" % [cards[chosen], price]
 		_buy.disabled = player.gold < price
 		show_large(cards[chosen])
+	if _large._shown != null:
+		show_large(_large._shown.data.card_name)   # the copies of the last card in the shop, just bought
 
 
 ## The row's places to [param cards]: a place whose card is no longer the
@@ -298,7 +322,18 @@ func _place_input(event: InputEvent, index: int) -> void:
 ## Card [param card_name] large beside the row ([method PaneStyle.show_card]:
 ## not drawn again when it is already the one shown).
 func show_large(card_name: String) -> void:
-	PaneStyle.show_card(_large, card_name)
+	if PaneStyle.show_card(_large, card_name):
+		_own.text = own_line(int(_owned.get(card_name, 0)), int(_in_deck.get(card_name, 0)))
+
+
+const OWN_NONE := "You own none"
+
+
+## "You own 3, 1 in your deck" — the deck in use.
+static func own_line(owned: int, in_deck: int) -> String:
+	if owned < 1:
+		return OWN_NONE
+	return "You own %d, %s in your deck" % [owned, "none" if in_deck < 1 else str(in_deck)]
 
 
 ## Choose offer [param index]: "Buy … for … gold?". Nothing in the row is

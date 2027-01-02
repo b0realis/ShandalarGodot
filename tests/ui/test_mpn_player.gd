@@ -232,3 +232,22 @@ func test_table_and_hand_labels_fit_above_toolbar_and_piles_are_read_only() -> v
 	assert_eq(table._grave_view._human, -1, "public observation has no private seat")
 	table.dismiss_inspection()
 	assert_false(table.inspection_open())
+
+
+## ONE PRESS OF SPACE PLAYS (issue #79's kind of mistake): Play holds the keys
+## from the start, and it was pressed again as Space came up — played and paused
+## at once.
+func test_space_plays_and_pauses_with_the_keys_on_play(hidden = use_parameters([true, false])) -> void:
+	var player := _player()
+	await wait_process_frames(2)
+	for playing in [true, false]:
+		player.take_ring(hidden)
+		for down in [true, false]:
+			var key := InputEventKey.new()
+			key.keycode = KEY_SPACE
+			key.physical_keycode = KEY_SPACE
+			key.pressed = down
+			get_viewport().push_input(key)
+			await wait_process_frames(1)
+		assert_eq(player._play.text, "Pause" if playing else "Play", "one press, ring hidden: %s" % hidden)
+	player.stop()

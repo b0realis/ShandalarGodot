@@ -404,6 +404,27 @@ static func pressed(event: InputEvent, action: String) -> bool:
 	return event.is_action_pressed(action, false, true)
 
 
+## ONE PRESS IS ONE PRESS (issue #79). The engine presses the [Button] that
+## holds the keys as Space or Return comes UP, and leaves the key going DOWN to
+## whoever else listens: a screen that acts on those keys itself did so on the
+## way down, and the button it was last clicked on acted again on the way up.
+## Space over the computer's attack went past the fast effects and past the
+## blocks. Asked first by such a screen: true when the key is the button's alone
+## — its ring shows, the player walked there with the keys — and the screen
+## leaves it be. A button that only kept the keys from a click (the ring hidden)
+## lets go of them, and the key is the screen's.
+static func button_takes(view: Viewport, event: InputEvent) -> bool:
+	if view == null or not event.is_action_pressed("ui_accept"):
+		return false
+	var held := view.gui_get_focus_owner() as BaseButton
+	if held == null or held.disabled:
+		return false
+	if held.has_focus(true):
+		return true
+	held.release_focus()
+	return false
+
+
 ## Which numbered answer [param event] is, 0 to 8, or -1.
 static func choice_index(event: InputEvent) -> int:
 	for i in CHOICES.size():

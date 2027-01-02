@@ -37,6 +37,9 @@ const EDGE := 16.0
 var _pane: Control
 var _card: CardPreview
 var _least := 1.0
+## Room the pane keeps under the card for its words ([CardShopPane]'s "You
+## own 3"): a Dynamic card leaves it.
+var below := 0.0
 
 
 ## The seat of [param card] in [param pane], [param least] of the
@@ -84,7 +87,7 @@ func refit() -> void:
 	var others := _pane.get_combined_minimum_size().x - custom_minimum_size.x
 	var frame := _pane.get_theme_stylebox("panel").get_minimum_size().y \
 		if _pane.has_theme_stylebox("panel") else 0.0
-	var room := get_viewport_rect().size - Vector2(2.0 * EDGE + others, 2.0 * EDGE + frame)
+	var room := get_viewport_rect().size - Vector2(2.0 * EDGE + others, 2.0 * EDGE + frame + below)
 	_grow_to(grown(_least, room))
 
 

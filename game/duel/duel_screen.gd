@@ -19158,8 +19158,18 @@ func _toggle_hand() -> void:
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo:
+	if event is InputEventKey and event.pressed and not event.echo and not _button_takes(event):
 		_on_control(event)
+
+
+## Space or Return is the button's that holds the keys, not the table's
+## ([method Controls.button_takes], issue #79) — a button or a card of the
+## table, never one of a window that is open over it: that window's own OK
+## answers it, as before. A question put aside is the table's again.
+func _button_takes(event: InputEvent) -> bool:
+	if not question_folded() and (_modal_open() or _dialogs_open() or _verdict_answers() or _toss_active):
+		return false
+	return Controls.button_takes(get_viewport(), event)
 
 
 ## Whether [param event] is the second half of a doubled keystroke

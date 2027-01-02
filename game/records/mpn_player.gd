@@ -605,6 +605,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not is_visible_in_tree() or not event is InputEventKey or not event.pressed or event.echo: return
 	if keys_held.is_valid() and bool(keys_held.call()): return
+	if Controls.button_takes(get_viewport(), event): return   # Play holds the keys from the start
 	if _table.inspection_open():
 		if event.keycode == KEY_ESCAPE and not embedded: _table.dismiss_inspection()
 		else: return

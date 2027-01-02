@@ -25279,6 +25279,23 @@ Five GitHub issues by one reporter, fixed one after the other on `main`.
   examine popup, over the Pause window in front of it.
 - **A row another card grants names it once**, not "(Dream Halls) (Dream Halls)".
 
+## Issues #78 and #79: the shop's count, and one press of Space (2027-01-02)
+
+- **#79: One press of Space is one Done.** With the computer's attack on the
+  table, Space went past the fast effects and past the blocks too. The engine
+  presses the button that holds the keys as Space or Return comes up, and leaves
+  the key going down to whoever listens: after one mouse click on Done, every
+  Space was a Done on the way down and a second one on the way up. Elsewhere the
+  second fell on the computer's turn and did nothing; here it declared no
+  blockers. A button that only kept the keys from a click lets go of them now,
+  and a button walked to with the keys has the key to itself
+  (`Controls.button_takes`, asked by the duel screen and the replay viewer). The
+  viewer had the same mistake: with the ring on Play, Space played and paused at
+  once. A click on one of the adventure's buttons leaves it no keys.
+- **#78: The card shop says how many you own**, under the large card: "You own
+  3, 1 in your deck", for the card chosen or under the pointer. The traders'
+  lists say it in the name, as in 1997.
+
 ## Standing quality gates
 
 - `./run_tests.sh` green on every commit; new code ships with tests.

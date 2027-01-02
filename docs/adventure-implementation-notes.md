@@ -535,6 +535,9 @@ good formula"*.
   `FindHintPairIndexForOfferCard`) and the bazaars' `BuyAnyCardFromTown`
   are read and not built. (2026-10-28: built since — the trades, the hints
   and the bazaars, 0.50.52; `CardTrade`, `CardHints`, `CardShop`.)
+- **The copies owned** [ours, issue #78, 2027-01-02]: under the large card,
+  "You own 3, 1 in your deck" (`CardShopPane.own_line`), the deck being the
+  one in use.
 - **The price** (`CalculateCardShopPrice` 004f1cce): see `CardValue`'s doc;
   town `× (type + 2)`, off-colour ×1.5 when compatible (colourless
   always), else ×2, then `⌊/50⌋ · 5` within 5–1000; sold (`SellPrice`
