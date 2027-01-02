@@ -13471,6 +13471,7 @@ func _dress_menu(handler: Callable, menu_font: Font) -> PopupMenu:
 		menu.add_theme_font_override("font", menu_font)
 	menu.add_theme_font_size_override("font_size", 14)
 	add_child(menu)
+	ManaLines.wear_menu(menu)
 	return menu
 
 
@@ -17995,6 +17996,7 @@ func _build_ui() -> void:
 		_ability_menu.add_theme_font_override("font", menu_font)
 	_ability_menu.add_theme_font_size_override("font_size", 14)
 	add_child(_ability_menu)
+	ManaLines.wear_menu(_ability_menu)   # its rows draw the symbols (issue #48)
 
 	# THE PHASE BAR'S OWN mini-menu (`@MENU_PHASEBAR`), in the same stone:
 	# Run to / Mark / the two Help entries. Rebuilt on every open because

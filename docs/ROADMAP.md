@@ -25237,6 +25237,18 @@ Five GitHub issues by one reporter, fixed one after the other on `main`.
   an Aura granted (a Black Ward's) was offered, and changing it did nothing;
   Sleight of Mind had it right.
 
+## Two players wrote again: #48 and #32 (2027-01-02)
+
+- **#48: The symbols in the menus too.** The hints drew `{T}` and `{2}` since
+  0.80.6; the menu a right-click opens still printed the braces. A menu's rows
+  draw the 1997 symbols now, with their hover, their grey and their check marks,
+  and so do a question's lines, its words and its buttons ("Pay {4}: untap Grim
+  Monolith"). Godot's menus, buttons and labels set their own words, so the
+  words stay and the line is drawn over them (`ManaLines`). A mana ability's row
+  shows what it makes: the tap, "Add", a red drop and "Red", a drop for each
+  mana, and a colorless amount as 1997's one numeral. At a LAN table too;
+  without the 1997 pictures the braces and the numbers stay.
+
 ## Standing quality gates
 
 - `./run_tests.sh` green on every commit; new code ships with tests.

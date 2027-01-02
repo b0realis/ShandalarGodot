@@ -156,6 +156,13 @@ func test_a_guests_marked_fellwar_stone_asks_on_the_menu() -> void:
 	assert_true(screen._ability_menu.visible)
 	assert_eq(screen._ability_menu.item_count, 2)
 	var options: Array = screen._ability_menu.get_meta("network_options")
+	if ManaIcons.symbol("T") != null:   # the owner's review, 2027-01-02: drawn here too
+		for i in 2:
+			var seen: Array = []
+			for run: Array in (ManaLines.row(screen._ability_menu, i)["icons"] as Dictionary).values():
+				seen.append_array(run)
+			assert_eq(seen, [ManaIcons.symbol("T"), ManaIcons.symbol(ManaIcons.LETTER[int(options[i].color)])])
+		assert_eq(screen._ability_menu.get_theme_color("font_color").a, 0.0)
 	var white := -1
 	for i in options.size():
 		if int(options[i].get("color", -1)) == Mtg.ManaColor.W: white = i

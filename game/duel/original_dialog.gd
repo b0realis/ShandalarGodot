@@ -934,7 +934,7 @@ static func button(label: String, min_size := Vector2(96, 26)) -> Button:
 	btn.add_theme_color_override("font_focus_color", INK)
 	btn.add_theme_color_override("font_disabled_color", Color8(110, 110, 112))
 	btn.add_theme_font_size_override("font_size", 14)
-	return btn
+	return ManaLines.wear(btn) as Button   # "Pay {2}" (issue #48)
 
 
 ## A WINDOW'S GADGET: the same three-state art as [method button], cut
@@ -1024,7 +1024,7 @@ static func label(text: String, size := 14, bold := false) -> Label:
 	var body := GameSkin.font("font_body")
 	if body != null:
 		lab.add_theme_font_override("font", body)
-	return lab
+	return ManaLines.wear(lab) as Label
 
 
 ## [method label] that WRAPS at the window's edge instead of walking
@@ -1055,7 +1055,7 @@ static func ink_label(text: String, size := 14) -> Label:
 	var body := GameSkin.font("font_body")
 	if body != null:
 		lab.add_theme_font_override("font", body)
-	return lab
+	return ManaLines.wear(lab) as Label
 
 
 ## A NUMERIC FIELD, for the dialogs that ask for an amount (the original's
@@ -1142,7 +1142,7 @@ static func choice_line(text: String) -> Button:
 	var body := GameSkin.font("font_body")
 	if body != null:
 		line.add_theme_font_override("font", body)
-	return line
+	return ManaLines.wear(line) as Button   # "Pay {2}: …" draws its symbol (issue #48)
 
 
 # ------------------------------------------------- the arrows walk a list --

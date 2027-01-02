@@ -12486,6 +12486,8 @@ shandalar/
 │    the braces managed 685, 812 with Expand where they managed 810, and
 │    still not one card losing a line), that the symbols step down with
 │    the ladder, and that with no imported sheet the braces come back;
+│    tests/ui/test_issue_48_menu_symbols.gd — the symbols in a menu's rows,
+│    a question's lines and its buttons, and the rows where Godot has them;
 │    tests/ui/test_mana_text.gd — THE SYMBOLS THEMSELVES. Carries the
 │    evidence that the 1997 game set them inline in the rules text
 │    (Master.csv, Tier 1, 1997-08-14 — 204 of its 338 tagged rows carry
@@ -16711,6 +16713,14 @@ shandalar/
 │       │                      1997 symbol scaled, or a disc of INK
 │       │                      without the sheet) for the Battle-Setup
 │       │                      pickers' rows
+│       ├── mana_lines.gd    class ManaLines — THE SYMBOLS IN A LINE GODOT
+│       │                      DRAWS (issue #48, 2027-01-02): a PopupMenu's
+│       │                      rows, a Button, a Label. The words stay, their
+│       │                      ink is made clear and ManaText's line is drawn
+│       │                      over them; without the 1997 sheet nothing
+│       │                      changes. shown() gives a mana ability's row
+│       │                      its drops. Worn by the duel's menus and by
+│       │                      OriginalDialog's labels, lines and buttons
 │       ├── mana_text.gd     class ManaText — WRAPPED RULES TEXT WITH THE
 │       │                      SYMBOLS SET INLINE (symbol_metrics measures
 │       │                      against the CELL, not the line box, since

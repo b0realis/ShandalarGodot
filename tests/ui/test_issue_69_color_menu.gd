@@ -100,3 +100,35 @@ func test_a_line_whose_color_is_gone_does_nothing_wrong() -> void:
 	_put("Island")
 	screen._on_ability_chosen(DuelScreen.COLOR_LINE_ID + Mtg.ManaColor.R)
 	assert_eq(screen.game.players[0].mana_pool.amount_of(Mtg.ManaColor.R), 0, "no red is made")
+
+
+## THE ROWS AS THEY ARE SEEN (the owner's review, 2027-01-02): the tap and the
+## mana are drawn, the words under them stay, and the row pressed makes what
+## its drop shows.
+func _seen(at: int) -> Array:
+	var out: Array = []
+	for run: Array in (ManaLines.row(screen._ability_menu, at)["icons"] as Dictionary).values():
+		out.append_array(run)
+	return out
+
+
+func test_the_rows_draw_the_tap_and_the_mana_they_make() -> void:
+	for card_name in ["Taiga", "Reflecting Pool", "Birds of Paradise"]:
+		var card := _put(card_name)
+		card.summoning_sick = false
+		screen._on_card_clicked(card)
+		var menu := screen._ability_menu
+		assert_true(menu.visible, card_name)
+		assert_eq(menu.get_theme_color("font_color").a, 0.0 if ManaIcons.symbol("T") != null else 1.0, card_name)
+		for i in menu.item_count:
+			for color: int in ManaIcons.LETTER:
+				if menu.get_item_text(i) != "{T}: Add 1 %s" % Mtg.COLOR_NAMES[color] or ManaIcons.symbol("T") == null:
+					continue
+				assert_eq(_seen(i), [ManaIcons.symbol("T"), ManaIcons.symbol(ManaIcons.LETTER[color])], card_name)
+		var green := _lines().find("{T}: Add 1 Green")
+		assert_gte(green, 0, card_name)
+		var before: int = screen.game.players[0].mana_pool.amount_of(Mtg.ManaColor.G)
+		menu.id_pressed.emit(menu.get_item_id(green))
+		menu.hide()
+		await get_tree().process_frame
+		assert_eq(screen.game.players[0].mana_pool.amount_of(Mtg.ManaColor.G), before + 1, card_name + " made green")
