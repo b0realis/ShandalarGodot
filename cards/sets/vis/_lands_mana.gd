@@ -23,6 +23,8 @@ static func configure(c: CardData) -> bool:
 	if KAROOS.has(n):
 		var row: Array = KAROOS[n]
 		c.with_enters_tapped()
+		c.entry_returns = row[0]
+		c.entry_asks = "an untapped %s to return to your hand" % row[2]
 		c.triggered(TriggeredAbility.new(Mtg.EventType.ENTERS_BATTLEFIELD,
 			_bounce_or_sacrifice.bind(row[0], row[2]),
 			"Sacrifice this land unless you return an untapped %s you control to its owner's hand." % row[2],

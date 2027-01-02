@@ -170,12 +170,15 @@ func test_a_withdrawn_land_play_stays_in_hand_with_the_drop_unspent() -> void:
 	assert_eq(mountain.zone, Mtg.Zone.BATTLEFIELD)
 
 
-func test_a_vale_with_one_untapped_land_asks_nothing() -> void:
+func test_a_vale_with_one_untapped_land_asks_before_it_is_lost() -> void:
+	# It asked nothing until issue #75 (tests/ui/test_issue_75_lost_land.gd).
 	var forest := put_battlefield(0, "Forest")
 	_human_seat(0)
 	var vale := give_hand(0, "Lotus Vale")
 	assert_ok(g.play_land(0, vale))
-	assert_null(g.awaiting_choice, "there is nothing to choose")
+	assert_not_null(g.awaiting_choice)
+	assert_true(g.awaiting_choice.candidates.is_empty(), "there is nothing to choose")
+	assert_ok(g.answer_choice(""))
 	assert_eq(vale.zone, Mtg.Zone.GRAVEYARD)
 	assert_eq(forest.zone, Mtg.Zone.BATTLEFIELD)
 	assert_true(g.choice_log.is_empty())

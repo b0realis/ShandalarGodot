@@ -1395,6 +1395,40 @@ func become_basic_land_type(land_type: String, color: int) -> void:
 	cur_extra_blocks = 0
 
 
+## The basic land types this land has now, when they are not the printed ones
+## (Phantasmal Terrain, Blood Moon, Magical Hack); empty while they are. Every
+## live type is listed: gaining Swamp does not take an existing Forest away.
+func changed_land_types() -> Array[String]:
+	var live: Array[String] = []
+	if data == null or not is_land():
+		return live
+	for subtype in cur_subtypes:
+		if Mtg.BASIC_LAND_COLORS.has(subtype) and not live.has(subtype):
+			live.append(subtype)
+	var printed := 0
+	for subtype in data.subtypes:
+		if Mtg.BASIC_LAND_COLORS.has(subtype):
+			printed += 1
+			if not live.has(subtype):
+				return live
+	return live if live.size() != printed else ([] as Array[String])
+
+
+## WHAT THE TABLE CALLS THIS CARD: its name, or the basic types a changed land
+## has now ("Forest" for an Island under Phantasmal Terrain) — the small card's
+## title, and so the word for it in every list a player picks it from (GitHub
+## issue #76: Jungle Basin asked for a Forest and offered "Island"). For
+## showing only: no rule reads it, the card's NAME does not change (CR 201.2,
+## 305.7).
+func table_name() -> String:
+	if data == null:
+		return ""
+	var types := changed_land_types() if zone == Mtg.Zone.BATTLEFIELD else ([] as Array[String])
+	if types.is_empty():
+		return data.card_name
+	return "/".join(types.map(func(subtype: String) -> String: return subtype.capitalize()))
+
+
 ## "Each land is a Swamp IN ADDITION TO its other land types" (Blanket of
 ## Night) — the exception CR 305.7 carves out of the retyping above: the
 ## land GAINS the basic land type [param land_type] and the intrinsic mana

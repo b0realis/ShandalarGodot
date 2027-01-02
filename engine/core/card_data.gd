@@ -865,6 +865,17 @@ var entry_condition: Callable = Callable()
 ## never entered, so no ETB/leaves/dies event fires. Never called by dry runs.
 var entry_payment: Callable = Callable()
 
+## WHAT THIS LAND ASKS FOR AS IT ENTERS, in a player's words — "two untapped
+## lands to sacrifice" (Lotus Vale's [member entry_payment]), "an untapped
+## Forest to return to your hand" (Jungle Basin's trigger, [member
+## entry_returns]). Said when it isn't there and the land would be lost
+## ([method MtgGame.play_land], GitHub issue #75). "" for every other card.
+var entry_asks: String = ""
+
+## The basic land type of the untapped land an arrival trigger returns to hand
+## or else sacrifices this land ("forest": Jungle Basin). "" for none.
+var entry_returns: String = ""
+
 ## Fluent: install an arrival veto (see [member entry_condition]).
 func enters_only_if(cb: Callable) -> CardData:
 	entry_condition = cb

@@ -529,7 +529,7 @@ func target_label(target: TargetRef, pid: int) -> String:
 	if card.zone == Mtg.Zone.HAND and card.owner_id != pid \
 		and not card.revealed_in_hand and not game.players[card.owner_id].hand_revealed:
 		return "Card no longer in a public zone"
-	return "%s — %s%s" % [card_words(card, pid),
+	return "%s — %s%s" % [card_words(card, pid) if card.face_down else card.table_name(),
 		"yours" if card.controller_id == pid else "opponent's",
 		" (tapped)" if card.tapped else ""]
 
@@ -875,7 +875,7 @@ func decline_label(question: PlayerChoice) -> String:
 		return question.decline_label   # a payment's "Tap the rest for me"
 	if question.kind != PlayerChoice.Kind.CARD or not question.is_cost or not question.optional \
 			or question.source == "" or question.pid < 0 or question.pid >= game.players.size():
-		return "Choose none"
+		return question.way_out() if question.way_out() != "" else "Choose none"
 	var places: Array = game.players[question.pid].hand.duplicate()
 	for p in game.players:
 		for inst in p.exile:

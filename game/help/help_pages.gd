@@ -348,6 +348,8 @@ static func _page_mana() -> Dictionary:
 			_icon("A number", "A generic cost can be paid with any type of mana. {2}{W}{W} needs two white mana and two more mana of any type.", {"src": SRC_MANA, "sym": "2"}, "{2}"),
 		]},
 		_text("{X} is an amount you choose while casting. {T} is a tap cost: turn that permanent sideways to pay it."),
+		_heading("Lands that ask for a land"),
+		_text("Some lands ask for others as they come into play: Lotus Vale wants two untapped lands sacrificed, Jungle Basin an untapped Forest returned to your hand. When you don't have them, the game says so before the land is lost: put it into the graveyard, or Cancel and keep it. A list names a land as the table shows it: an Island under a Phantasmal Terrain reads Forest (was Island)."),
 		_heading("Spend it before it empties"),
 		_text("Under plain Modern rules, mana does not carry into the next step. The 1997 timing option empties pools at phase boundaries instead: the upkeep and the draw are a phase each, and combat is one, so mana made during an attack lasts until combat is over. Mana burn is on by default, with the 1997 timing: lose 1 life for each unspent mana when the pool empties. You can change either option in Options, under Rules."),
 		_text("Tapped a land by mistake? With Take back mana switched on in Options, click it again to untap it and take its mana back (see Paying manually, under Casting spells and the Spell Chain)."),

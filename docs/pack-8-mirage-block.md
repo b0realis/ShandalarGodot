@@ -258,7 +258,8 @@ pilot plays exactly as before Pack 8.
   Knight of Valor's shrink when they decide a combat.
 - **Costs and mana.** Lotus Vale, Scorched Ruins, the Karoos and Pack 5's
   entry-sacrifice lands are played only when payable, and two-for-one lands
-  only when they unlock a cast. Fireblast and Spinning Darkness pay with the
+  only when they unlock a cast. A player whose Vale, Ruins or Karoo would be
+  lost for want of the lands is asked first (issue #75). Fireblast and Spinning Darkness pay with the
   row their own picker names, and never with both rows. Object-cost fuel
   (Zombie Scavengers, Necratog) is spent. Kaervek's Spite is cast as lethal
   life loss. `MtgGame.targeting_surcharge_floor` prices Kaervek's Torch for

@@ -330,7 +330,8 @@ static func _is_step(s: Array, step: Array) -> bool:
 
 ## Two lands no choice can tell apart: namesakes with nothing on them.
 static func _alike(a: CardInstance, b: CardInstance) -> bool:
-	return a.data.card_name == b.data.card_name and a.attachments.is_empty() \
+	return a.data.card_name == b.data.card_name and a.table_name() == b.table_name() \
+		and a.attachments.is_empty() \
 		and b.attachments.is_empty() and a.counters == b.counters \
 		and a.is_creature() == b.is_creature()
 
@@ -412,7 +413,7 @@ static func _choose_step(game: MtgGame, victim: int, asking: String, rows: Array
 			if serve.is_valid():
 				serve.call(PlayerChoice.Kind.OPTION)
 			var index := game.agents[victim].choose_option(game, victim, labels,
-				"%s: choose the mana %s makes." % [asking, land.data.card_name],
+				"%s: choose the mana %s makes." % [asking, land.table_name()],
 				good.find(row))
 			if index >= 0 and index < good.size():
 				row = good[index]
@@ -596,7 +597,7 @@ static func payment_note(game: MtgGame, pid: int, cost: ManaCost, usage: Array =
 			continue   # mana already floating
 		seen[source.id] = true
 		var ability: ManaAbility = game.mana_ability_for(pid, source, int(step[1]))
-		(spent if ability.sacrifice_source or ability.exile_source else tapped).append(source.data.card_name)
+		(spent if ability.sacrifice_source or ability.exile_source else tapped).append(source.table_name())
 	var parts := PackedStringArray()
 	if not tapped.is_empty():
 		parts.append("taps " + _counted_names(tapped))

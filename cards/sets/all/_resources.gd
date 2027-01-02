@@ -6,7 +6,10 @@ const LAND_FOOD := {"Balduvian Trading Post": ["mountain", true], "Heart of Yavi
 	"Kjeldoran Outpost": ["plains", false], "Lake of the Dead": ["swamp", false], "Soldevi Excavations": ["island", true]}
 
 static func configure(c: CardData) -> bool:
-	if LAND_FOOD.has(c.card_name): c.entry_payment = _land_payment.bind(LAND_FOOD[c.card_name][0], LAND_FOOD[c.card_name][1])
+	if LAND_FOOD.has(c.card_name):
+		var food: Array = LAND_FOOD[c.card_name]
+		c.entry_payment = _land_payment.bind(food[0], food[1])
+		c.entry_asks = "%s %s to sacrifice" % ["an untapped" if food[1] else "a", String(food[0]).capitalize()]
 	match c.card_name:
 		"Elvish Spirit Guide": c.mana(ManaAbility.new(Mtg.ManaColor.G).by_exiling_from_hand())
 		"Balduvian Trading Post":

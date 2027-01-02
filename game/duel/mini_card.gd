@@ -664,28 +664,7 @@ static func art_name(inst: CardInstance) -> String:
 ## by the art, title and tooltip so they cannot disagree about a changed land.
 ## Keep every live type: gaining Swamp does not erase an existing Forest.
 static func retuned_land_types(inst: CardInstance) -> Array[String]:
-	if inst == null or not inst.is_land():
-		return []
-	var live: Array[String] = []
-	for subtype in inst.cur_subtypes:
-		if Mtg.BASIC_LAND_COLORS.has(subtype) and not live.has(subtype):
-			live.append(subtype)
-	if live.is_empty():
-		return []
-	var printed: Array[String] = []
-	for subtype in inst.data.subtypes:
-		if Mtg.BASIC_LAND_COLORS.has(subtype):
-			printed.append(subtype)
-	# The sets match: nothing has retuned this land, so it is itself.
-	var changed := live.size() != printed.size()
-	if not changed:
-		for subtype in live:
-			if not printed.has(subtype):
-				changed = true
-				break
-	if changed:
-		return live
-	return []
+	return inst.changed_land_types() if inst != null else ([] as Array[String])
 
 
 ## [QoL, issue #9] The tooltip's heading over the rules a text change
@@ -698,10 +677,7 @@ const CHANGED_RULES := "Rules (changed by a text change):"
 ## so an appended printed name would be cut in half. The tooltip carries it.
 ## Outside the battlefield only the card name is shown.
 static func table_title(inst: CardInstance) -> String:
-	if inst == null: return ""
-	var types := retuned_land_types(inst) if inst.zone == Mtg.Zone.BATTLEFIELD else ([] as Array[String])
-	if types.is_empty(): return inst.data.card_name
-	return _land_type_words(types)
+	return inst.table_name() if inst != null else ""
 
 
 static func _land_type_words(types: Array[String]) -> String:

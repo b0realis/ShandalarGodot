@@ -229,6 +229,25 @@ static func mana_color_prompt(source_name: String) -> String:
 	return "%s: What kind of mana?" % source_name
 
 
+## What declining this optional pick does, in the question's own last words —
+## "Return an untapped Forest you control to its owner's hand, or sacrifice
+## Jungle Basin" is declined by "Sacrifice Jungle Basin.", never by a line
+## that says "Cancel." (GitHub issue #75: nothing is canceled, the land is
+## lost). "" where the question doesn't say.
+func way_out() -> String:
+	if kind != Kind.CARD or not optional:
+		return ""
+	var said := _ways_out().search(prompt)
+	if said == null:
+		return ""
+	var words := said.get_string(1)
+	return words.left(1).to_upper() + words.substr(1) + "."
+
+
+static func _ways_out() -> RegEx:
+	return RegEx.create_from_string(", or ((?:sacrifice|put it) .+|.+ is countered|finish)$")
+
+
 ## The name of the card that asks, for the player to read: [member asker]'s,
 ## else [member source] ("" when nothing asked).
 func asker_name() -> String:

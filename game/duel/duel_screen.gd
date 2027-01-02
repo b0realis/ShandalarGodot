@@ -7607,8 +7607,9 @@ static func _permanent_line(card: CardInstance, pid: int, namesakes: Dictionary,
 ## " (2/2, 1 damage, yours, tapped)" — WHAT IS SEEN OF A PERMANENT ON THE
 ## TABLE, which the question's window lies over (GitHub issue #67: two
 ## creatures of one name, and how much would kill which): a creature's power
-## and toughness as they stand and the damage on it, [param whose] where both
-## sides are listed, and that it is tapped. "" for nothing to say. Of a
+## and toughness as they stand and the damage on it, the card a changed land is
+## ("Forest (was Island)", issue #76), [param whose] where both sides are
+## listed, and that it is tapped. "" for nothing to say. Of a
 ## face-down creature no numbers: nothing here may hint at the card.
 static func permanent_note(card: CardInstance, whose := "", tapped := false) -> String:
 	var parts: PackedStringArray = []
@@ -7616,6 +7617,8 @@ static func permanent_note(card: CardInstance, whose := "", tapped := false) -> 
 		parts.append("%d/%d" % [card.cur_power, card.cur_toughness])
 		if card.damage > 0:
 			parts.append("%d damage" % card.damage)
+	if not card.face_down and card.table_name() != card.data.card_name:
+		parts.append("was " + card.data.card_name)
 	if whose != "":
 		parts.append(whose)
 	if tapped:
@@ -7767,11 +7770,13 @@ const FACE_DOWN_OWN_LINE := "%s (face down)"
 
 
 ## The words a CARD question lists [param card] by for the seat
-## [param chooser] (gap review 2026-11-10, r3-2): its name, but for a
-## face-down permanent — which only its controller may look at (CR 708.5).
+## [param chooser] (gap review 2026-11-10, r3-2): what the table calls it
+## ([method CardInstance.table_name]: a land changed to a Forest is listed as
+## the Forest it is asked for as), but for a face-down permanent — which only
+## its controller may look at (CR 708.5).
 static func _candidate_name(card: CardInstance, chooser: int) -> String:
 	if not card.face_down or card.zone != Mtg.Zone.BATTLEFIELD:
-		return card.data.card_name
+		return card.table_name()
 	if card.controller_id == chooser:
 		return FACE_DOWN_OWN_LINE % card.data.card_name
 	return FACE_DOWN_LINE
@@ -8630,12 +8635,13 @@ func _choice_source_card(choice: PlayerChoice) -> CardInstance:
 ## The question names the land ([member PlayerChoice.source]); the land is
 ## the one in the seat's hand, or the exiled card it may play (Three
 ## Wishes) — a card question that is a cost and optional is asked by
-## nothing else.
+## nothing else. Any other question whose declining COSTS something says what
+## ([method PlayerChoice.way_out]).
 func _decline_label(choice: PlayerChoice) -> String:
 	if choice.kind != PlayerChoice.Kind.CARD or not choice.is_cost \
 			or not choice.optional or choice.source == "" \
 			or choice.pid < 0 or choice.pid >= game.players.size():
-		return "Cancel."
+		return choice.way_out() if choice.way_out() != "" else "Cancel."
 	var places: Array = game.players[choice.pid].hand.duplicate()
 	for p in game.players:
 		for inst in p.exile:

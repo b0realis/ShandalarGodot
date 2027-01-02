@@ -2543,9 +2543,11 @@ func play_land(pid: int, inst: CardInstance) -> String:
 	var entry_answers := 0
 	# A land that would have no abilities on the battlefield (Lotus Vale under
 	# Blood Moon) pays no entry of its own (CR 614.12): nothing to ask.
-	if inst.data.entry_payment.is_valid() and not _enters_without_abilities(inst, pid):
+	if (inst.data.entry_payment.is_valid() or inst.data.entry_returns != "") \
+			and not _enters_without_abilities(inst, pid):
 		_begin_cost_choices()
-		if _hold_entry_payment(pid, inst):
+		if _hold_entry_payment(pid, inst) if inst.data.entry_payment.is_valid() \
+				else _hold_lost_land(pid, inst, not _has_untapped(pid, inst.data.entry_returns)):
 			return ""
 		entry_answers = _cost_answers
 	if undo_log != null:
@@ -12752,8 +12754,6 @@ func _spend_pool(pid: int, cost: ManaCost, usage_keys: Array) -> bool:
 	return true
 
 
-## Build the tap plan covering [param cost]: Array of
-## `[source, ability_index]` pairs as [method ManaPlanner.plan] builds
 ## What [method ManaPool.pay] asks where the generic leaves a choice: the
 ## colors [param pid]'s other cards need ([method ManaPlanner.wanted_colors],
 ## GitHub issue #73).
@@ -12762,6 +12762,8 @@ func _wants(pid: int, paying: CardInstance = null) -> Callable:
 		return ManaPlanner.wanted_colors(self, pid, paying, avail, left)
 
 
+## Build the tap plan covering [param cost]: Array of
+## `[source, ability_index]` pairs as [method ManaPlanner.plan] builds
 ## them — a null source is mana already floating, which [method try_pay]
 ## skips — `[]` when the cost is free, or null when nothing covers it.
 ##
@@ -14094,7 +14096,7 @@ func _hold_entry_payment(pid: int, inst: CardInstance) -> bool:
 	_probing = true
 	_probe_information = []
 	_resolving_choices = []
-	_pay_entry(inst, pid)
+	var paid := _pay_entry(inst, pid)
 	var asked: Array = _resolving_choices.duplicate()
 	_probing = false
 	_probe_information = []
@@ -14110,12 +14112,48 @@ func _hold_entry_payment(pid: int, inst: CardInstance) -> bool:
 				and agents[choice.pid].wants_to_be_asked() \
 				and agents[choice.pid].can_answer(choice):
 			open_question = choice
+	if asked.is_empty():
+		return _hold_lost_land(pid, inst, not paid)
 	if open_question == null or answered < _cost_answers:
 		return false
 	awaiting_choice = open_question
 	_pending_action = {"kind": "land", "pid": pid, "inst": inst}
 	_emit_state()
 	return true
+
+
+## THE LAND WOULD BE LOST ([param lost]): what it asks for as it enters isn't
+## there — one untapped land for Lotus Vale, no untapped Forest for Jungle
+## Basin — and playing it puts it into the graveyard with nothing to choose
+## (GitHub issue #75: a land counted on was tapped, and the Vale was gone at
+## one click). Legal, and sometimes meant, so it is asked, once, before
+## anything moves: the question is the payment's own with no land to pick — its
+## one line plays it into the graveyard, Cancel takes the play back. Only to a
+## seat that wants to be asked; the computer reads the same for itself
+## ([method MirageTactics.land_entry]).
+func _hold_lost_land(pid: int, inst: CardInstance, lost: bool) -> bool:
+	if not lost or _cost_answers > 0 or _commanded_play() or not interactive_choices \
+			or _probing or awaiting_choice != null or not agents[pid].wants_to_be_asked():
+		return false
+	var question := PlayerChoice.new(PlayerChoice.Kind.CARD, pid,
+		"You don't have %s. %s would go to the graveyard." % [inst.data.entry_asks, inst.data.card_name])
+	if not agents[pid].can_answer(question):
+		return false
+	question.optional = true
+	question.is_cost = true
+	question.decline_label = "Put %s into its owner's graveyard." % inst.data.card_name
+	question.source = inst.data.card_name
+	question.asker = inst
+	question.step = current_step()
+	awaiting_choice = question
+	_pending_action = {"kind": "land", "pid": pid, "inst": inst}
+	_emit_state()
+	return true
+
+
+func _has_untapped(pid: int, land_type: String) -> bool:
+	return players[pid].battlefield.any(func(i: CardInstance) -> bool:
+		return i.has_subtype(land_type) and not i.tapped)
 
 
 ## Ask [param pid] which body a cost eats. Scoped so the filed question wears

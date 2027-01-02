@@ -23,10 +23,12 @@ static func configure(c: CardData) -> bool:
 				c.mana(mine)
 		"Lotus Vale":
 			c.entry_payment = _two_untapped_lands
+			c.entry_asks = "two untapped lands to sacrifice"
 			for color in Mtg.WUBRG:
 				c.mana(ManaAbility.new(color, 3))
 		"Scorched Ruins":
 			c.entry_payment = _two_untapped_lands
+			c.entry_asks = "two untapped lands to sacrifice"
 			c.mana(ManaAbility.new(Mtg.ManaColor.C, 4))
 		"Winding Canyons":
 			c.mana(ManaAbility.new(Mtg.ManaColor.C))

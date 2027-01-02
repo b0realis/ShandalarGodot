@@ -121,7 +121,7 @@ func choice_lines(choice: Dictionary) -> Array:
 	for key in cards:
 		var known := find_instance(local_id(String(key))) if String(key) != "" else null
 		if known != null:
-			var shown := known.data.card_name
+			var shown := known.table_name()
 			namesakes[shown] = int(namesakes.get(shown, 0)) + 1
 	for i in choice.options.size():
 		var line := String(choice.options[i])
@@ -135,7 +135,7 @@ func choice_lines(choice: Dictionary) -> Array:
 			var card := find_instance(local_id(key))
 			if card != null:
 				line += DuelScreen.permanent_note(card, "", tapped or card.tapped \
-					and int(namesakes.get(card.data.card_name, 0)) > 1)
+					and int(namesakes.get(card.table_name(), 0)) > 1)
 		lines.append(line)
 	return lines
 
