@@ -23,9 +23,9 @@ extends RefCounted
 ## A change worth nothing is not made and the card stays in hand.
 ##
 ## Asked by [method AiPlayer._pick_for_spec] for the Auras that set a land's
-## type and the spells that rewrite a basic land type's word, and by [method
-## AiPlayer.choose_option] for the questions those put. Found by shape, no card
-## is listed. Public board, and our own hand. Nothing is kept: no static state.
+## type, by [method AiPlayer.choose_option] for the question those put, and by
+## [code]text_words.gd[/code] for the spells that rewrite a basic land type's
+## word. Found by shape, no card is listed. Public board, and our own hand. Nothing is kept: no static state.
 
 const TYPES: Array[String] = ["plains", "island", "swamp", "mountain", "forest"]
 ## A point of power that gets through every turn from now on, against the land
@@ -33,8 +33,6 @@ const TYPES: Array[String] = ["plains", "island", "swamp", "mountain", "forest"]
 const PER_POWER := 1.5
 ## The part of an attacker that gets through a board that could block it.
 const BLOCKED_SHARE := 0.4
-## A spell that only rewrites a word is worth its card from here on.
-const WORD_BAR := 1.0
 
 
 # ============================================================== the change --
@@ -58,10 +56,8 @@ static func aura_types(data: CardData) -> Array[String]:
 	return none
 
 
-## Does [param effect] replace a basic land type's word with another (Magical
-## Hack, Mind Bend)?
-static func rewrites(effect: EffectBase) -> bool:
-	return effect != null and effect.describe().to_lower().contains("basic land type with another")
+static func is_type_aura(data: CardData) -> bool:
+	return not aura_types(data).is_empty()
 
 
 ## Is [param land]'s type set by something a text change cannot reach: an Aura
@@ -154,52 +150,36 @@ static func best_word(g: MtgGame, pilot, inst: CardInstance, only_from := "") ->
 
 # =============================================================== the cards --
 
-## The land for an Aura that sets its type ([method aura_types]), or the
-## permanent for a spell that rewrites a word ([method rewrites]), the most
-## valuable change first; null when none is worth the card.
+## The land of theirs for an Aura that sets its type ([method aura_types]), the
+## most valuable change first; null when none is worth the card.
 static func pick(g: MtgGame, pilot, source: CardInstance, spec: TargetSpec, x_value: int,
 		earlier: Array) -> TargetRef:
 	var types := aura_types(source.data)
 	var best: CardInstance = null
-	var most := 0.0 if not types.is_empty() else WORD_BAR
-	for inst in g.all_battlefield():
-		if not types.is_empty() and (not inst.is_land() or inst.controller_id == pilot.pid):
+	var most := 0.0
+	for land in g.players[g.opponent_of(pilot.pid)].battlefield:
+		if not land.is_land() \
+				or not g.target_legal_at(spec, TargetRef.card(land), source, x_value, earlier):
 			continue
-		if not g.target_legal_at(spec, TargetRef.card(inst), source, x_value, earlier):
-			continue
-		var value := float(best_type(g, pilot, inst, types)[1]) if not types.is_empty() \
-			else float(best_word(g, pilot, inst)[2])
+		var value := float(best_type(g, pilot, land, types)[1])
 		if value > most:
-			best = inst
+			best = land
 			most = value
 	return null if best == null else TargetRef.card(best)
 
 
-## The answer to a question [param prompt] these cards put, as an index into
-## [param options]; -1 for any other question, or a land of our own.
+## The answer to "choose a basic land type" for a land of theirs, as an index
+## into [param options]; -1 for any other question, or a land of our own.
 static func answer(g: MtgGame, pilot, prompt: String, options: Array) -> int:
-	var line := prompt.to_lower()
+	if not prompt.to_lower().contains("choose a basic land type"):
+		return -1
 	var names: Array = options.map(func(o: Variant) -> String: return String(o).to_lower())
-	if line.contains("choose a basic land type"):
-		if names.size() != TYPES.size() or not TYPES.all(func(t: String) -> bool: return names.has(t)):
-			return -1
-		var land := _named_host(g, pilot.pid, prompt)
-		if land == null or not land.is_land() or land.controller_id == pilot.pid:
-			return -1
-		return names.find(String(best_type(g, pilot, land, names)[0]))
-	var second := line.contains(" becomes which land type") or line.contains(" becomes which word")
-	if not second and not line.ends_with("which land type?") and not line.ends_with("which word?"):
+	if names.size() != TYPES.size() or not TYPES.all(func(t: String) -> bool: return names.has(t)):
 		return -1
-	var target := _target(g)
-	if target == null or not names.any(func(n: String) -> bool: return TYPES.has(n)):
+	var land := _named_host(g, pilot.pid, prompt)
+	if land == null or not land.is_land() or land.controller_id == pilot.pid:
 		return -1
-	if not second:
-		return names.find(String(best_word(g, pilot, target)[0]))
-	var from := ""
-	for type in TYPES:
-		if not names.has(type):
-			from = type
-	return names.find(String(best_word(g, pilot, target, from)[1]))
+	return names.find(String(best_type(g, pilot, land, names)[0]))
 
 
 ## The land the question is about: our Aura of that name that has just come in
@@ -209,10 +189,11 @@ static func _named_host(g: MtgGame, pid: int, prompt: String) -> CardInstance:
 		if inst.data.is_aura() and inst.attached_to != -1 and not inst.memory.has("type") \
 				and prompt.contains(inst.data.card_name):
 			return g.find_instance(inst.attached_to)
-	return _target(g)
+	return target_of(g)
 
 
-static func _target(g: MtgGame) -> CardInstance:
+## What the spell or ability now resolving points at, a card; null for none.
+static func target_of(g: MtgGame) -> CardInstance:
 	for ref in g.current_targets():
 		if ref is TargetRef and not ref.is_player:
 			return g.find_instance(ref.instance_id)

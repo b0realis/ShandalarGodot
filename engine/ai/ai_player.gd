@@ -3106,6 +3106,7 @@ const FIGHT_SIZES := preload("res://engine/ai/fight_sizes.gd")   # issues #40, #
 const BAND_ATTACKS := preload("res://engine/ai/band_attacks.gd")   # issue #68 (bands_to_shield)
 const LIFE_FLOORS := preload("res://engine/ai/life_floors.gd")   # issue #44: an Ali from Cairo of theirs
 const LAND_TYPES := preload("res://engine/ai/land_types.gd")   # issues #71, #74: which land type, on which land (names_land_types)
+const TEXT_WORDS := preload("res://engine/ai/text_words.gd")   # which word a Magical Hack, a Sleight of Mind, a Mind Bend changes (names_color_words)
 const HIT_READS := preload("res://engine/ai/hit_reads.gd")   # issue #58: what a hit takes besides life (counts_hits)
 
 
@@ -15953,10 +15954,13 @@ func _pick_for_spec(game: MtgGame, source: CardInstance, spec: TargetSpec,
 	if spec.kind == TargetSpec.Kind.SPELL \
 			or spec.kind == TargetSpec.Kind.ABILITY:
 		return null   # reactive — filtered out before this point
-	# A LAND'S TYPE CHANGED, or its word: by what that does (land_types.gd).
-	if profile.names_land_types and (LAND_TYPES.rewrites(effect) if effect != null \
-			else not LAND_TYPES.aura_types(source.data).is_empty()):
+	# A LAND'S TYPE, or a word of a card's text: by what the change does
+	# (land_types.gd, text_words.gd).
+	if effect == null and profile.names_land_types and LAND_TYPES.is_type_aura(source.data):
 		return LAND_TYPES.pick(game, self, source, spec, x_value, earlier)
+	var words: Array[String] = TEXT_WORDS.kinds(effect, profile)
+	if not words.is_empty():
+		return TEXT_WORDS.pick(game, self, source, spec, x_value, earlier, words)
 	# Battlefield targets: enemy best for harm, own best for help.
 	var intent: EffectIntent = null
 	if effect != null:
@@ -17043,6 +17047,9 @@ func answer_option(game: MtgGame, p_pid: int, prompt: String, options: Array[Str
 	if p_pid == pid and profile.names_land_types:   # the type for a land we change (land_types.gd)
 		var typed: int = LAND_TYPES.answer(game, self, prompt, options)
 		if typed >= 0: return typed
+	if p_pid == pid and prompt.contains("which "):   # the word a spell of ours changes (text_words.gd)
+		var word: int = TEXT_WORDS.answer(game, self, prompt, options)
+		if word >= 0: return word
 	if p_pid == pid and profile.forecasts_tactics and prompt.contains("landwalk"):   # the land type they control (combat_reads.gd)
 		var walk: int = COMBAT_READS.landwalk_pick(game, self, prompt, options)
 		if walk >= 0: return walk

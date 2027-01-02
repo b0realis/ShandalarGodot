@@ -2641,6 +2641,15 @@ var counts_hits := false
 ## null.
 var names_land_types := false
 
+## WHICH COLOR WORD, ON WHICH CREATURE (2027-01-02, left over from issue #74;
+## [code]engine/ai/text_words.gd[/code]): a Sleight of Mind and a Mind Bend
+## change the color a creature has protection from by what that does — their
+## Black Knight's before our white removal, ours onto the color of their
+## blockers or of the Aura that holds it — and stay in hand otherwise. Off, the
+## first creature that reads, and the color we don't play. On for EVERY
+## profile, as [member names_land_types].
+var names_color_words := false
+
 ## WORD OF COMMAND, THE LAST ANSWER (spell_timing.gd `command_last`): their
 ## spell on the stack or the declared combat about to kill us, by the
 ## table's own forecast, and every other answer declined — the command goes
@@ -2775,6 +2784,7 @@ static func apprentice() -> AiProfile:
 	profile.counts_land_auras = true
 	profile.counts_hits = true
 	profile.names_land_types = true
+	profile.names_color_words = true
 	return profile
 
 ## Second difficulty: reactive play switches on, but the high counter
@@ -2816,6 +2826,7 @@ static func magician() -> AiProfile:
 	profile.counts_land_auras = true
 	profile.counts_hits = true
 	profile.names_land_types = true
+	profile.names_color_words = true
 	return profile
 
 ## Third difficulty: rarely fumbles, plays a balanced game.
@@ -2888,6 +2899,7 @@ static func sorcerer() -> AiProfile:
 	profile.counts_land_auras = true
 	profile.counts_hits = true
 	profile.names_land_types = true
+	profile.names_color_words = true
 	return profile
 
 ## Top difficulty: no mistakes at all — it plays the same decision code as
@@ -2959,6 +2971,7 @@ static func wizard() -> AiProfile:
 	profile.counts_land_auras = true
 	profile.counts_hits = true
 	profile.names_land_types = true
+	profile.names_color_words = true
 	profile.turn_search_nodes = 48   # measured: see [member turn_search_nodes]
 	return profile
 

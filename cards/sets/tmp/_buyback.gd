@@ -159,7 +159,7 @@ class Whim extends EffectBase:
 			"target permanent with a color word or basic land type in its text", Whim.has_word)
 		with_ai_role(&"text_change", {"until_eot": true})
 	static func has_word(i: CardInstance) -> bool:
-		if (i.cur_protection & 31) != 0: return true
+		if i.text_protection() != 0: return true   # the text's own, never a granted one (CR 612.3)
 		for t in LANDS:
 			if i.has_subtype(t) or i.cur_landwalk.has(t): return true
 		return false
@@ -170,7 +170,7 @@ class Whim extends EffectBase:
 		var values: Array = []
 		var labels: Array[String] = []
 		for c in Mtg.WUBRG:
-			if (victim.cur_protection & c) != 0:
+			if (victim.text_protection() & c) != 0:
 				kinds.append("color_word")
 				values.append(c)
 				labels.append(String(Mtg.COLOR_NAMES[c]))

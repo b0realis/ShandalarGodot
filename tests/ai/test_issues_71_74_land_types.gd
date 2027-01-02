@@ -13,6 +13,7 @@ extends GameTest
 ## computer; the OFF arm is the computer as it was.
 
 const LAND_TYPES := preload("res://engine/ai/land_types.gd")
+const TEXT_WORDS := preload("res://engine/ai/text_words.gd")
 const PRESETS := ["apprentice", "magician", "sorcerer", "wizard"]
 
 
@@ -192,9 +193,10 @@ func test_what_sets_a_type_is_read_off_the_card() -> void:
 	assert_eq(LAND_TYPES.aura_types(CardRegistry.get_card("Phantasmal Terrain")).size(), 5)
 	for other in ["Wild Growth", "Psychic Venom", "Blood Moon", "Conversion", "Island"]:
 		assert_eq(LAND_TYPES.aura_types(CardRegistry.get_card(other)), [], other)
-	for card_name in ["Magical Hack", "Mind Bend"]:
-		assert_true(LAND_TYPES.rewrites(CardRegistry.get_card(card_name).spell_effects[0]), card_name)
-	assert_false(LAND_TYPES.rewrites(CardRegistry.get_card("Sleight of Mind").spell_effects[0]))
+	var wizard := AiProfile.wizard()
+	for row in [["Magical Hack", ["land_type"]], ["Sleight of Mind", ["color_word"]],
+			["Mind Bend", ["land_type", "color_word"]], ["Lightning Bolt", []]]:
+		assert_eq(TEXT_WORDS.kinds(CardRegistry.get_card(row[0]).spell_effects[0], wizard), row[1], row[0])
 
 
 # ----------------------------------------------------- #74: one change each --
@@ -291,7 +293,7 @@ func test_their_landwalk_is_turned_from_our_lands() -> void:
 	var word := LAND_TYPES.best_word(g, ai, wraith)
 	assert_eq(word[0], "swamp")
 	assert_ne(word[1], "swamp")
-	assert_gt(float(word[2]), LAND_TYPES.WORD_BAR)
+	assert_gt(float(word[2]), TEXT_WORDS.WORD_BAR)
 	g.players[0].battlefield.filter(func(i: CardInstance) -> bool: return i.is_creature())[0].tapped = true
 	assert_eq(LAND_TYPES.best_word(g, ai, wraith, "forest")[0], "", "it has no such word")
 
@@ -301,7 +303,8 @@ func test_a_question_of_another_card_is_left_alone() -> void:
 	assert_eq(LAND_TYPES.answer(g, ai, "Choose a basic land type for Giant Slug",
 		["Plains", "Island", "Swamp", "Mountain", "Forest"]), -1)
 	assert_eq(LAND_TYPES.answer(g, ai, "Choose a color", ["White", "Blue"]), -1)
-	assert_eq(LAND_TYPES.answer(g, ai, "Sleight of Mind: White becomes which color?", ["Blue", "Black"]), -1)
+	assert_eq(TEXT_WORDS.answer(g, ai, "Sleight of Mind: White becomes which color?", ["Blue", "Black"]), -1,
+		"nothing is resolving")
 
 
 func test_every_preset_has_it() -> void:
