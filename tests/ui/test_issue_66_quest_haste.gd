@@ -81,6 +81,8 @@ func test_another_quest_is_told_afresh_and_a_failed_one_says_its_cost() -> void:
 	screen.player.quest_timer = int(screen.player.quest["deadline"])
 	screen._check_quest()
 	assert_string_contains(screen.hud.notice(), "are sorry their quest was not completed.\n" + WorldScreen.QUEST_LOST)
+	assert_eq(screen.hud.notice().ends_with(WorldScreen.QUEST_LOST_TOWN), Quests.may_forgive(screen.player, giver),
+		"and the way back, where there is one")
 	assert_true(TownStatus.refuses_quests(screen.player.world, giver))
 	var actions: Array = VisitPane._town(screen.player, giver, int(screen.player.world.sites[giver]["type"]))["actions"]
 	assert_eq(actions.map(func(a: Array) -> String: return a[0]).slice(0, 2), ["buy", "deck"], "and so it is")

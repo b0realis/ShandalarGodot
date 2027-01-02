@@ -466,6 +466,10 @@ static func settle(player: AdventurePlayer, met: Dictionary, report: DuelReport,
 			if bool(out["restored"]):
 				player.log_event("link", CastleWin.LINK_LOG % town, {"town": slot})
 				(out["words"] as Array[String]).append(AdventurePlayer.LINK_RESTORED)
+			# [Ours, issue #66] A quest failed here is forgiven.
+			var forgiven := Quests.forgive(player, slot)
+			if forgiven != "":
+				(out["words"] as Array[String]).append(forgiven)
 		LOST:
 			if pile:
 				# The hero's whole ante pile, as on paper: each staked card still

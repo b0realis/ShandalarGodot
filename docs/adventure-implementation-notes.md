@@ -647,7 +647,8 @@ Rulings: the world's sound *"Soundscape + title music"*, the saves *"Add 10
 named slots"*, the wise man's two dead gifts *"Enable them"*.
 
 - **Status bits** (`status_and_ruling_wizard`): 0x01 the mana link, 0x02
-  visited, 0x04 a failed quest (the wise man refuses for good), 0x08
+  visited, 0x04 a failed quest (the wise man refuses; for good in 1997, here
+  until the hero frees the town, `Quests.forgive`), 0x08
   1997's shop stocked, 0xFF00 the ruler; 0x10–0x80 unused in 1.3. All read
   and written through `TownStatus`. The generator's "unread" bit on the
   first ten towns and cities is the hero's ten starting links; the duel's

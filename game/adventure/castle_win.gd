@@ -103,7 +103,9 @@ const MUSIC := "music_castle_%s"
 ## BEATEN — the class doc's steps, in 1997's order: `{index, color, wizard,
 ## row, journal, towns, restored, lines, take_words, music, all_five,
 ## already}` — `towns` the sites freed (slot order), `restored` the names of
-## those whose link came back (0.50.65), `lines` the words a line each (the
+## those whose link came back (0.50.65), `forgiven` those that forgive a
+## failed quest (freed, or saved from his siege; said in the pane's news line:
+## the words' panel is full with four towns), `lines` the words a line each (the
 ## defeated words, then "<town> freed!" each), `take_words` the picks' line,
 ## `all_five` every wizard now beaten (the hand-off to [FinalBattle]).
 ## `already` true, and nothing changed, for a wizard beaten before. `{}` for
@@ -115,7 +117,7 @@ static func beat(player: AdventurePlayer, index: int) -> Dictionary:
 	var hue: String = AdventurePlayer.COLORS[index]
 	var row := CreatureBook.castle_row(color)
 	var out := {"index": index, "color": color, "wizard": WorldNames.WIZARDS[index], "row": row,
-		"journal": "", "towns": [] as Array[int], "restored": [] as Array[String], "lines": [] as Array[String],
+		"journal": "", "towns": [] as Array[int], "restored": [] as Array[String], "forgiven": [] as Array[String], "lines": [] as Array[String],
 		"take_words": TAKE_THREE % WorldClues.COLOR_CARDS[color], "music": MUSIC % hue,
 		"all_five": false, "already": hue in player.defeated_wizards}
 	if bool(out["already"]):
@@ -127,8 +129,9 @@ static func beat(player: AdventurePlayer, index: int) -> Dictionary:
 		"row": row, "color": color, "castle": index})
 	player.log_victory(row, color)
 	var freed: Array[int] = []
+	var forgiving: Array[int] = []
 	if player.world != null:
-		freed = Sieges.free_all(player, color)
+		freed = Sieges.free_all(player, color, forgiving)
 	out["towns"] = freed
 	player.defeated_wizards.append(hue)
 	var site := castle_site(player.world, index)
@@ -146,6 +149,10 @@ static func beat(player: AdventurePlayer, index: int) -> Dictionary:
 			restored.append(called)
 			player.log_event("link", LINK_LOG % called, {"town": town})
 	out["restored"] = restored
+	var forgiven: Array[String] = []
+	for town in forgiving:
+		forgiven.append(WorldNames.site_name(player.world, town))
+	out["forgiven"] = forgiven
 	out["lines"] = defeated_lines(color, names, restored)
 	out["all_five"] = all_five(player)
 	return out

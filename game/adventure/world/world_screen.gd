@@ -2829,7 +2829,10 @@ func _after_meeting(result: int, slot: int) -> void:
 func _after_siege_meeting(outcome: Dictionary) -> void:
 	match String(outcome.get("siege", "")):
 		"lifted":
-			Sieges.lifted(player, outcome)
+			# The town saved may forgive a failed quest (issue #66): said.
+			var forgiven := Sieges.lifted(player, outcome)
+			if forgiven != "":
+				hud.say_after(forgiven)
 		"falls":
 			var news := Sieges.resolve(player, outcome)
 			if not news.is_empty():
@@ -3338,11 +3341,12 @@ func _after_news() -> void:
 ## AND SAID IN TIME (GitHub issue #66): once when the way back is about as
 ## long as the time left, once as the last day begins ([method
 ## WorldStatus.quest_haste]) — and what a failed quest costs, said as it
-## fails, for it is for good (1997's rule).
+## fails: 1997's rule is for good, ours until the hero frees the town.
 func _check_quest() -> void:
+	var giver := int(player.quest.get("giver", -1))
 	var lost := WorldStatus.check_quest(player)
 	if lost != "":
-		hud.say(lost + "\n" + QUEST_LOST)
+		hud.say("%s\n%s%s" % [lost, QUEST_LOST, "\n" + QUEST_LOST_TOWN if Quests.may_forgive(player, giver) else ""])
 		return
 	var haste := WorldStatus.quest_haste(player)
 	if haste == 0:
@@ -3357,6 +3361,8 @@ func _check_quest() -> void:
 
 
 const QUEST_LOST := "Their wise man turns you away from now on. You can still buy and sell cards there."
+## And the way back, for a town or a city ([method Quests.forgive]).
+const QUEST_LOST_TOWN := "Free them from a siege or a wizard, and they will forgive you."
 ## The quest last hurried about (its giver and deadline), and how far.
 var _hastened: Array = []
 var _haste_said := 0

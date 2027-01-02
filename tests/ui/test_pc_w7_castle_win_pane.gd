@@ -86,6 +86,37 @@ func _tune(key: String) -> String:
 
 # ------------------------------------------------------------- the pages --
 
+func test_four_towns_with_their_links_leave_the_picks_line_free() -> void:
+	for slot in _rule(4, 4):
+		player.note_link_taken(slot)
+	var won := CastleWin.beat(player, 3)
+	assert_eq((won["restored"] as Array).size(), 4, "control: twelve lines")
+	var pane := await _open(won)
+	pane.choose("continue")
+	await _frames(4)
+	var said := pane.find_child("CastleWords", true, false) as Label
+	var take := pane.find_child("TakeWords", true, false) as Label
+	assert_eq(said.get_line_count(), 12)
+	assert_lte(said.get_global_rect().get_center().y + _high(said) / 2.0,
+		take.get_global_rect().get_center().y - _high(take) / 2.0 + 1.0)
+
+
+func _high(label: Label) -> float:
+	return label.get_line_count() * float(label.get_line_height() + label.get_theme_constant("line_spacing"))
+
+
+func test_the_news_line_says_which_towns_forgive() -> void:
+	var his := _rule(4, 3)
+	TownStatus.put(player.world, his[1], TownStatus.NO_QUESTS)
+	var won := CastleWin.beat(player, 3)
+	var pane := CastleWinPane.make(player, won)
+	var name := WorldNames.site_name(player.world, his[1])
+	assert_true(pane.news_line().ends_with("left the land. %s forgives your failed quest." % name))
+	won["forgiven"] = [name, "Andor"] as Array[String]
+	assert_true(pane.news_line().ends_with("left the land. %s and Andor forgive your failed quests." % name))
+	pane.free()
+
+
 func test_his_room_then_the_words_with_the_news_then_the_picks() -> void:
 	var towns := _rule(4, 2)
 	var record := CastleWin.beat(player, 3)

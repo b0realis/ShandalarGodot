@@ -610,6 +610,14 @@ In 0.80.6. ROADMAP, "Twelve reports, read as twelve kinds of mistake". No LAN pr
   `is_set` (a type no word can reach), `pick` for `AiPlayer._pick_for_spec` and
   `answer` for `choose_option`, under `AiProfile.names_land_types`.
   `tests/ai/test_issues_71_74_land_types.gd`.
+- **Which word, on which card**: `engine/ai/text_words.gd` — `kinds` (what an
+  effect rewrites), `best` (a land word by `land_types.gd`, a color word by
+  `protection`), `pick` and `answer`, under `AiProfile.names_color_words`.
+  `tests/ai/test_color_words.gd`.
+- **A freed town forgives** (after #66): `Quests.forgive`, called by
+  `Sieges.lifted`, `Sieges.free_all` and `RuledTowns.settle`;
+  `Quests.may_forgive` for the words that promise it (`WiseMan.WAY_BACK`,
+  `WorldScreen.QUEST_LOST_TOWN`).
 - **The colors the other cards need** (#73): `ManaPlanner.wanted_colors`, asked
   by `ManaPool.pay` through `wants` (`MtgGame._wants`, `ManaPool._wanted_now`,
   `_spend_first`) and by `ManaPlanner.spare_the_hand`, which orders the lands a
@@ -619,7 +627,8 @@ In 0.80.6. ROADMAP, "Twelve reports, read as twelve kinds of mistake". No LAN pr
 - **A land that would be lost** (#75): `MtgGame._hold_lost_land`, from
   `_hold_entry_payment` and `play_land`, worded by `CardData.entry_asks` and
   `entry_returns`; `PlayerChoice.way_out` words a question's declining line by
-  the prompt's own "or ...". `tests/ui/test_issue_75_lost_land.gd`.
+  the prompt's own "or ...". A spell (Mox Diamond): `_hold_lost_spell` in
+  `cast_spell`. `tests/ui/test_issue_75_lost_land.gd`.
 - **A changed land's name** (#76): `CardInstance.changed_land_types` and
   `table_name`, read by the card frame (`MiniCard.table_title`), every list
   (`DuelScreen._candidate_name`, `permanent_note`), `PlayerCommand` and the LAN
@@ -9111,7 +9120,8 @@ and Elo. `docs/manalink-planning.md` records scope, references and validation.
 | `engine/ai/combat_study.gd` (`AiCombatStudy`) | Coordinated forward gangs, whole block assignments, own-hand pump alternatives and bounded survivor counterattack. Uses the existing `CombatSearch` resolver. |
 | `engine/ai/band_attacks.gd` | The computer's attacking band (issue #68): the dearest attacker a block could kill walks with the cheapest body it may band with, and the damage goes on that one. |
 | `engine/ai/fight_sizes.gd` | The size a creature fights at: what attacking, and what one block's own triggers, make of it; asked of the table under the search journal. |
-| `engine/ai/land_types.gd` | Which basic land type to give a land of theirs, and which land (issues #71 and #74): the attacks the change opens, the colors it takes, what lives by the land; for the Auras that set a type and the spells that rewrite its word. |
+| `engine/ai/land_types.gd` | Which basic land type to give a land of theirs, and which land (issues #71 and #74): the attacks the change opens, the colors it takes, what lives by the land; for the Auras that set a type and, for `text_words.gd`, the spells that rewrite its word. |
+| `engine/ai/text_words.gd` | Which word a Magical Hack, a Sleight of Mind or a Mind Bend changes, on which permanent, and into what: a land type by `land_types.gd`, a color by what protection from it stops. |
 | `engine/ai/hit_reads.gd` | What a hit takes besides life (issue #58): the "deals damage to a player" and "attacks and isn't blocked" lines of a creature and of the Auras on it, priced for the computer's combat and removal. |
 | `engine/ai/life_floors.gd` | The life damage cannot take (Ali from Cairo, Worship): the damage that wins, and what the floor's holder is worth. |
 | `tests/ai/test_ai_deck_study.gd` | Own-deck roles, curves, colours, synergies and profile gating. |

@@ -269,6 +269,46 @@ func test_a_siege_lifted_writes_saved() -> void:
 	assert_eq(TownStatus.ruler(player.world, 3), 0)
 
 
+## THE TOWN FORGIVES A FAILED QUEST, freed by the hero ([method
+## Quests.forgive], GitHub issue #66).
+func test_a_town_saved_from_a_siege_forgives() -> void:
+	var player := _player(_all())
+	TownStatus.put(player.world, 3, TownStatus.NO_QUESTS)
+	TownStatus.put(player.world, 2, TownStatus.NO_QUESTS)
+	_besieged(player, 3, RED)
+	var words := Sieges.lifted(player, WorldCreatures.met(player, 7, WorldCreatures.WON))
+	assert_eq(words, Quests.FORGIVEN % WorldNames.site_name(player.world, 3))
+	assert_false(TownStatus.refuses_quests(player.world, 3))
+	assert_true(TownStatus.refuses_quests(player.world, 2), "another town still turns the hero away")
+	assert_eq(String(player.journal[-1]["text"]), Quests.FORGIVEN_LOG % WorldNames.site_name(player.world, 3))
+	assert_eq(HeroStats.record(player)["saved"], 1)
+	assert_eq(Quests.forgive(player, 3), "", "nothing left to forgive")
+	assert_eq(HeroStats.record(player)["quests_failed"], 0, "no failed quest more in the record")
+	assert_eq(HeroStats.record(player)["quests_done"], 0)
+
+
+func test_a_siege_not_lifted_forgives_nothing() -> void:
+	var player := _player(_all())
+	TownStatus.put(player.world, 3, TownStatus.NO_QUESTS)
+	_besieged(player, 3, RED)
+	Sieges.resolve(player, WorldCreatures.met(player, 7, WorldCreatures.DRAWN))
+	assert_true(TownStatus.refuses_quests(player.world, 3))
+	assert_eq(TownStatus.ruler(player.world, 3), RED)
+	assert_true(Quests.may_forgive(player, 3))
+
+
+func test_where_no_siege_comes_no_way_back_is_promised() -> void:
+	var player := _player(_all())
+	for slot in [2, 3, 4]:
+		TownStatus.put(player.world, slot, TownStatus.NO_QUESTS)
+	assert_true(WiseMan.refusal(player, 3).ends_with(WiseMan.WAY_BACK))
+	assert_false(WiseMan.refusal(player, 4).contains(WiseMan.WAY_BACK), "no siege falls on a village")
+	player.sieges = AdventurePlayer.SIEGES_NONE
+	assert_false(WiseMan.refusal(player, 3).contains(WiseMan.WAY_BACK))
+	TownStatus.take(player.world, 3, RED)
+	assert_true(WiseMan.refusal(player, 3).ends_with(WiseMan.WAY_BACK), "a wizard holds it: it can be freed")
+
+
 func test_part_c_frees_a_beaten_wizard_s_towns() -> void:
 	var player := _player(_all())
 	TownStatus.take(player.world, 2, RED)

@@ -97,6 +97,25 @@ func test_the_win_frees_his_towns_and_sends_his_creatures_away() -> void:
 	assert_eq(won["music"], "music_castle_red")
 
 
+func test_his_towns_forgive_a_failed_quest() -> void:
+	var his := _rule(4, 2)
+	var other := _rule(1, 2, 2)
+	for slot in [his[1], other[0], other[1]]:
+		TownStatus.put(player.world, slot, TownStatus.NO_QUESTS)
+	TownStatus.release(player.world, other[1])
+	player.monsters = [{"slot": 7, "kind": "creature", "creature": 34, "x": 200, "y": 200, "color": 4, "town": other[1]}]
+	player.siege_active = true
+	var won := CastleWin.beat(player, 3)
+	var names: Array[String] = []
+	for slot in [his[1], other[1]]:
+		names.append(WorldNames.site_name(player.world, slot))
+		assert_false(TownStatus.refuses_quests(player.world, slot))
+	assert_eq(won["forgiven"], names, "the one he held, and the one he besieged")
+	assert_eq(won["lines"], CastleWin.defeated_lines(4, [WorldNames.site_name(player.world, his[0]),
+		names[0]] as Array[String]), "1997's words as they were")
+	assert_true(TownStatus.refuses_quests(player.world, other[0]), "another wizard's town does not")
+
+
 func test_the_freed_town_s_link_stays_lost() -> void:
 	var his := _rule(1, 1)
 	assert_false(TownStatus.linked(player.world, his[0]), "taken: its link lost")

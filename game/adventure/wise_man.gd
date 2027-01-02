@@ -7,9 +7,9 @@ extends RefCounted
 ## the player's own `Advblocks.txt` (`adventure_wise_words.json`, imported
 ## by `tools/import_original.py`).
 ##
-## A town whose quest was failed turns the hero away for good ([TownStatus.
-## NO_QUESTS]). Otherwise, on a first talk in a town other than the last one
-## visited:
+## A town whose quest was failed turns the hero away ([TownStatus.NO_QUESTS])
+## until the hero frees it ([method Quests.forgive]). Otherwise, on a first
+## talk in a town other than the last one visited:
 ##  - one time in five, A TALE of long ago (twelve, in pages);
 ##  - else one in five, NEWS: a wizard not yet beaten, his life in his
 ##    stronghold and the towns he holds; two towns the hero has links with;
@@ -61,6 +61,8 @@ const STAGE_GIFT := 2
 ## 1997 said "this village" in every town: the %s is the place's own kind
 ## ([method refusal]).
 const REFUSAL := "You failed to complete your last quest for this %s.\n\nThe people have no new quest for you."
+## [Ours, issue #66] And how a town or a city forgives ([method Quests.forgive]).
+const WAY_BACK := "\n\nFree them from a siege or a wizard, and they will forgive you."
 const APPLAUSE := "The wise man says:\n“The people applaud your brave struggle to free Shandalar from the tyranny of the Five Wizards.\n\n"
 const GIFT_WORDS := {
 	TALE: "To assist you I shall tell you a tale of long long ago.”",
@@ -99,7 +101,8 @@ static func forget() -> void:
 ## [constant REFUSAL] in town [param slot]: "this village", "this town" or
 ## "this city".
 static func refusal(player: AdventurePlayer, slot: int) -> String:
-	return REFUSAL % WorldNames.kind_word(player.world if player != null else null, slot)
+	var world := player.world if player != null else null
+	return REFUSAL % WorldNames.kind_word(world, slot) + (WAY_BACK if Quests.may_forgive(player, slot) else "")
 
 
 ## WHAT THE WISE MAN OF TOWN [param slot] SAYS: `{pages, then, color}` —

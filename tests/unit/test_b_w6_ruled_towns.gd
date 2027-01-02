@@ -247,6 +247,16 @@ func test_a_win_frees_the_town_and_the_stake_waits_in_the_bag() -> void:
 	assert_eq(player.next_duel_card, "", "the gifts spent")
 
 
+func test_a_town_freed_from_a_wizard_forgives_a_failed_quest() -> void:
+	TownStatus.put(player.world, town, TownStatus.NO_QUESTS)
+	var met := RuledTowns.meeting(player, RuledTowns.enter(player, town))
+	var out := RuledTowns.settle(player, met, _report(RuledTowns.WON))
+	var name := WorldNames.site_name(player.world, town)
+	assert_eq(out["words"], ["%s is freed! The people rejoice." % name, Quests.FORGIVEN % name] as Array[String])
+	assert_false(TownStatus.refuses_quests(player.world, town))
+	assert_eq(String(player.journal[-1]["text"]), Quests.FORGIVEN_LOG % name)
+
+
 func test_a_loss_loses_each_staked_card() -> void:
 	player.world.sites[town]["x"] = 8
 	var entry := RuledTowns.enter(player, town)

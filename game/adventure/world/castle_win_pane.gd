@@ -63,6 +63,8 @@ const BEATEN := "The %s is beaten!"
 const CONTINUE := "Continue"
 const NEWS_TOWNS := "News from Shandalar: %s %s free again, and the %s's creatures have left the land."
 const NEWS_NONE := "News from Shandalar: the %s's creatures have left the land."
+const NEWS_FORGIVES := " %s forgives your failed quest."
+const NEWS_FORGIVE := " %s forgive your failed quests."
 const CHOOSE := "%d cards. Choose one."
 const PICKS_LOST := "The last pick is lost."
 const PICKS_LOST_MANY := "The %d picks left are lost."
@@ -71,6 +73,11 @@ const PICKS_LOST_MANY := "The %d picks left are lost."
 ## (320, 200).
 const WORDS_AT := Rect2(224, 88, 192, 156)
 const TAKE_AT := Rect2(224, 250, 192, 64)
+## And the same for more lines than that holds (four towns freed, each with its
+## link restored): the whole height of the opening between the two.
+const LONG := 10
+const LONG_WORDS_AT := Rect2(224, 88, 192, 206)
+const LONG_TAKE_AT := Rect2(224, 298, 192, 42)
 const WORDS_INK := Color8(254, 254, 254)
 ## The cards taken on `win_back_cards`.
 const TAKEN_WIDTH := 150.0
@@ -172,25 +179,34 @@ func _words_page() -> void:
 	var take := String(record.get("take_words", "")).strip_edges()
 	# One size for both, so both wear one face (the title face from 15
 	# points up, [method PaneStyle.label]).
-	var points := StagePane.fit_points(said, WORDS_AT.size)
+	var long := said.strip_edges().count("\n") >= LONG
+	var words_at := LONG_WORDS_AT if long else WORDS_AT
+	var take_at := LONG_TAKE_AT if long else TAKE_AT
+	var points := StagePane.fit_points(said, words_at.size)
 	if left > 0:
-		points = mini(points, StagePane.fit_points(take, TAKE_AT.size))
-		stage.words(take, TAKE_AT, points, WORDS_INK, "TakeWords", true)
-	stage.words(said, WORDS_AT, points, WORDS_INK, "CastleWords", true)
+		points = mini(points, StagePane.fit_points(take, take_at.size))
+		stage.words(take, take_at, points, WORDS_INK, "TakeWords", true)
+	stage.words(said, words_at, points, WORDS_INK, "CastleWords", true)
 	say([news_line()])
 	offer([["continue", CONTINUE, true]])
 
 
 ## [Ours] THE NEWS LINE: the towns freed — or none — and his creatures gone
-## from the land ([method Sieges.free_all]).
+## from the land ([method Sieges.free_all]); then the towns that forgive a
+## failed quest ([method Quests.forgive]).
 func news_line() -> String:
 	var towns: Array = record.get("towns", [])
 	var names: Array[String] = []
 	for town in towns:
 		names.append(WorldNames.site_name(player.world, int(town)) if player != null else str(town))
+	var forgiven: Array[String] = []
+	forgiven.assign(record.get("forgiven", []))
+	var sorry := ""
+	if not forgiven.is_empty():
+		sorry = (NEWS_FORGIVES if forgiven.size() == 1 else NEWS_FORGIVE) % joined(forgiven)
 	if names.is_empty():
-		return NEWS_NONE % wizard()
-	return NEWS_TOWNS % [joined(names), "is" if names.size() == 1 else "are", wizard()]
+		return NEWS_NONE % wizard() + sorry
+	return NEWS_TOWNS % [joined(names), "is" if names.size() == 1 else "are", wizard()] + sorry
 
 
 ## "A", "A and B", "A, B and C".

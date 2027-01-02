@@ -70,7 +70,10 @@ extends RefCounted
 ## so it draws a new quest at once. A beaten creature not reported in time
 ## fails the quest all the same. FAILED when the clock reaches the deadline: "The
 ## people of %s are sorry their quest was not completed.", and the giver's
-## wise man turns the hero away for good ([TownStatus.NO_QUESTS]).
+## wise man turns the hero away ([TownStatus.NO_QUESTS]) — for good in
+## 1997; [ours, the owner's word of 2027-01-02, GitHub issue #66] a town or a
+## city the hero frees from a siege or from a wizard forgives ([method
+## forgive]). No siege falls on a village, so a village never does.
 ## [Ours: the giver is kept with the quest (1997 lost it in a save); a card
 ## quest takes a matching card the hero's decks do not hold before one they
 ## do (1997 took the first in its sort order, unasked); 1997's blank colour
@@ -592,8 +595,38 @@ static func _decks_of(entry: Dictionary) -> Array:
 	return out
 
 
+## [Ours, GitHub issue #66] THE TOWN FORGIVES A FAILED QUEST: said as it is
+## freed, and its journal line.
+const FORGIVEN := "The people of %s forgive your failed quest. Their wise man will see you again."
+const FORGIVEN_LOG := "%s forgives your failed quest"
+
+
+## TOWN [param slot] FREED BY THE HERO — its besieger beaten ([method
+## Sieges.lifted]), the creature that held it beaten ([method
+## RuledTowns.settle]), its wizard beaten ([method Sieges.free_all]): a quest
+## of its own failed before is forgiven, its wise man gives quests again. The
+## words to say, "" where there was nothing to forgive.
+static func forgive(player: AdventurePlayer, slot: int) -> String:
+	if player == null or not TownStatus.refuses_quests(player.world, slot):
+		return ""
+	TownStatus.put(player.world, slot, TownStatus.NO_QUESTS, false)
+	var town := WorldNames.site_name(player.world, slot)
+	# A kind of its own: a "quest" line not done is a failed quest ([method
+	# HeroStats.record]).
+	player.log_event("quest_forgiven", FORGIVEN_LOG % town, {"town": slot})
+	return FORGIVEN % town
+
+
+## Whether site [param slot] may yet forgive the hero: a town or a city, in a
+## world where a siege can still fall on it or a wizard holds it — what the
+## wise man and the failed quest's notice say of the way back.
+static func may_forgive(player: AdventurePlayer, slot: int) -> bool:
+	return player != null and TownStatus.is_town(player.world, slot) \
+		and (not Sieges.calm(player) or TownStatus.ruled(player.world, slot))
+
+
 ## THE QUEST'S TIME: when the clock has reached the deadline the quest is
-## lost — the giver's wise man turns the hero away for good, the journal
+## lost — the giver's wise man turns the hero away from now on, the journal
 ## says so — and the 1997 words for the screen; "" while it still runs.
 static func check_deadline(player: AdventurePlayer) -> String:
 	if not has_quest(player):

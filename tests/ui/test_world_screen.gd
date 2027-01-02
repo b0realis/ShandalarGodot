@@ -871,7 +871,8 @@ func test_the_quest_pane_and_the_guides() -> void:
 	player.quest_timer = int(player.quest["deadline"])
 	screen.advance(HeroWalk.TICK)
 	assert_eq(hud.notice(), "The people of %s are sorry their quest was not completed.\n"
-		% WorldNames.site_name(player.world, giver) + WorldScreen.QUEST_LOST)
+		% WorldNames.site_name(player.world, giver) + WorldScreen.QUEST_LOST
+		+ ("\n" + WorldScreen.QUEST_LOST_TOWN if Quests.may_forgive(player, giver) else ""))
 	assert_true(player.quest.is_empty(), "the quest is lost")
 	assert_true(TownStatus.refuses_quests(player.world, giver), "the town gives no other (0x04)")
 

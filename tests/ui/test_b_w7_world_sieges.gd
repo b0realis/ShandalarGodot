@@ -236,6 +236,19 @@ func test_the_besieger_beaten_lifts_the_siege() -> void:
 	assert_eq(screen.saves, 2, "saved before and after")
 
 
+func test_the_town_saved_says_it_forgives_a_failed_quest() -> void:
+	var town := _a_town()
+	TownStatus.put(screen.world, town, TownStatus.NO_QUESTS)
+	_besieger(town, 4)
+	var pane := FakeMeeting.new()
+	screen.pane = pane
+	screen.advance(HeroWalk.TICK)
+	pane.finished.emit(WorldCreatures.WON)
+	await _frames(3)
+	assert_string_contains(screen.hud.notice(), Quests.FORGIVEN % WorldNames.site_name(screen.world, town))
+	assert_false(TownStatus.refuses_quests(screen.world, town))
+
+
 func test_the_besieger_not_beaten_takes_its_town_at_once() -> void:
 	var town := _a_town()
 	TownStatus.put(screen.world, town, TownStatus.LINKED)

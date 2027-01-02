@@ -25171,8 +25171,7 @@ Five GitHub issues by one reporter, fixed one after the other on `main`.
   Presence, Lingering Mirage, Mind Bend, Jinx and Mystic Compass are read the
   same way, and a Hack turns their landwalk from our lands or ours onto
   theirs. `AiProfile.names_land_types`, every level;
-  `engine/ai/land_types.gd`. Left: Mind Bend's color words, which the computer
-  does not use.
+  `engine/ai/land_types.gd`. The color words followed, below.
 - **#72: Whose King Suleiman?** "(King Suleiman starts in play!)" was read as
   the creature's. It is the hero's: the Hall of the Sultan says "on your side"
   now, a castle's or a dungeon's card "on its side", and the pane that counts
@@ -25192,12 +25191,43 @@ Five GitHub issues by one reporter, fixed one after the other on `main`.
   isn't there, the game says what is missing before anything moves: put it into
   the graveyard, or Cancel. Scorched Ruins, Pack 5's five lands and the Karoos
   (Jungle Basin) too, at a LAN table too. And a question that ends with "or
-  sacrifice it" says so on its last line, where it said Cancel. Left: Mox
-  Diamond cast with no land card in hand.
+  sacrifice it" says so on its last line, where it said Cancel. Mox Diamond
+  followed, below.
 - **#76: "Island" in a list of Forests.** Jungle Basin's list named an Island
   under a Phantasmal Terrain by its printed name, while the table shows it as
   a Forest. Every list, menu and bar that names a land says what it is now and
   what it was: "Forest (was Island)". Lands alike in both share one line.
+
+## Left over from #66, #74 and #75 (2027-01-02)
+
+- **A freed town forgives a failed quest** [ours]. In 1997 a town whose quest
+  was failed never gave another. Now a town or a city the hero frees does:
+  its besieger beaten, the creature that held it beaten, or its wizard beaten in
+  the castle. The town says so, the journal too, and the wise man who turns the
+  hero away says how to win the people back, where a siege can come or a wizard
+  holds the place. No siege falls on a village, so a village never forgives.
+  `Quests.forgive`, `Quests.may_forgive`.
+- **The castle's page with four towns.** With four towns freed and each link
+  restored, the last line ran over "You may take any three". The words have the
+  whole panel now (`CastleWinPane.LONG_WORDS_AT`).
+- **Mox Diamond asks before it is lost.** Cast with no land card in hand it went
+  to the graveyard without a word. The question of the lands of #75 now comes
+  before the cast: put it into the graveyard, or Cancel. At a LAN table too. A
+  land card drawn in response still pays for it.
+- **The computer changes a color word for a reason.** Sleight of Mind went to the
+  first creature with protection, whatever the change did, and Mind Bend's color
+  words were never used. Now it weighs what the protection stops: the blockers
+  of that color, the creatures that can't hurt it, the removal in its own hand
+  and the colors the other side plays, and the Auras that would fall off. It
+  turns the white of a Black Knight before its own Swords to Plowshares, gives
+  its White Knight the color of the blockers, or frees it from a Pacifism. A
+  change worth little keeps the card in hand. Mind Bend takes the better of a
+  land word and a color word. `AiProfile.names_color_words`, every level;
+  `engine/ai/text_words.gd`. Whim of Volrath, which lasts a turn, it still does
+  not cast.
+- **Mind Bend and Whim of Volrath offer only words of the text.** A protection
+  an Aura granted (a Black Ward's) was offered, and changing it did nothing;
+  Sleight of Mind had it right.
 
 ## Standing quality gates
 

@@ -451,14 +451,17 @@ static func ends(news: Array) -> bool:
 ## THE BESIEGER BEATEN (world_lair_monster_slots.c 947–951): the siege
 ## lifted — the flag lowered, "Saved %s" in the journal (1997's journal
 ## entry 13; ours names the town). [param besieger] the besieger as it was
-## met ([method WorldCreatures.met]: `town`); slot 7 when not given.
-static func lifted(player: AdventurePlayer, besieger := {}) -> void:
+## met ([method WorldCreatures.met]: `town`); slot 7 when not given. The town
+## saved forgives a quest failed there; its words, or "" ([method
+## Quests.forgive]).
+static func lifted(player: AdventurePlayer, besieger := {}) -> String:
 	var held := besieger if not besieger.is_empty() else WorldLairs.held_in(player, SLOT)
 	player.siege_active = false
 	var town := int(held.get("town", -1))
 	var named := WorldNames.site_name(player.world, town) if Quests.is_site(player.world, town) else ""
 	AdventureTasks.finish(player, "siege:%d:%d" % [town, player.siege_count])
 	player.log_event("saved", "Saved %s" % named, {"town": town})
+	return Quests.forgive(player, town)
 
 
 # --------------------------------------------------------------- part C --
@@ -472,8 +475,9 @@ static func lifted(player: AdventurePlayer, besieger := {}) -> void:
 ## over [ours: 1997 left the flag up for the clock to lower] — but the
 ## quest's creature, whose quest it would end (part C stage C3, h2-2; it
 ## keeps coming too, [method WorldLairs.fill]). The towns freed, in slot
-## order.
-static func free_all(player: AdventurePlayer, wizard: int) -> Array[int]:
+## order; [param forgiven] takes the towns that forgive a failed quest, freed
+## or saved from his siege ([method Quests.forgive]).
+static func free_all(player: AdventurePlayer, wizard: int, forgiven: Array[int] = []) -> Array[int]:
 	var freed: Array[int] = []
 	var world := player.world
 	for slot in world.sites.size():
@@ -481,6 +485,8 @@ static func free_all(player: AdventurePlayer, wizard: int) -> Array[int]:
 			TownStatus.release(world, slot)
 			player.restore_link(slot)
 			freed.append(slot)
+			if Quests.forgive(player, slot) != "":
+				forgiven.append(slot)
 	var wanted := WorldCreatures.quest_row(player)
 	for i in range(player.monsters.size() - 1, -1, -1):
 		var held: Dictionary = player.monsters[i]
@@ -491,6 +497,8 @@ static func free_all(player: AdventurePlayer, wizard: int) -> Array[int]:
 			if int(held.get("slot", -1)) == SLOT:
 				AdventureTasks.finish(player, "siege:%d:%d" % [int(held.get("town", -1)), player.siege_count])
 				player.siege_active = false
+				if Quests.forgive(player, int(held.get("town", -1))) != "":
+					forgiven.append(int(held["town"]))
 			player.monsters.remove_at(i)
 	return freed
 

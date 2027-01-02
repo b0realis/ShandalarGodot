@@ -10,7 +10,8 @@ extends RefCounted
 ## | 0x0001 | LINKED      | The hero has a mana link with the town.      |
 ## | 0x0002 | VISITED     | The hero has been in it (the city list, F3). |
 ## | 0x0004 | NO_QUESTS   | A quest it gave was failed: its wise man     |
-## |        |             | turns the hero away for good.                |
+## |        |             | turns the hero away, until the hero frees    |
+## |        |             | the town ([method Quests.forgive]).          |
 ## | 0x0008 | PRICED      | 1997's own: the shop's prices were built.    |
 ## | 0xFF00 | the ruler   | The wizard who holds it, 1 black … 5 white.  |
 ##
