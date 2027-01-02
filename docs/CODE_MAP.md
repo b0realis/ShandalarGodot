@@ -605,6 +605,26 @@ In 0.80.6. ROADMAP, "Twelve reports, read as twelve kinds of mistake". No LAN pr
   `_add_load_doors`; every door ends in `build_template`, which fills the
   surface from the hero's cards and returns what is short, worded by
   `short_lines`). `tests/ui/test_issue_63_deck_templates.gd`.
+- **Which land type, on which land** (#71, #74): `engine/ai/land_types.gd` —
+  `worth` (attacks, colors, what lives by the land), `best_type`, `best_word`,
+  `is_set` (a type no word can reach), `pick` for `AiPlayer._pick_for_spec` and
+  `answer` for `choose_option`, under `AiProfile.names_land_types`.
+  `tests/ai/test_issues_71_74_land_types.gd`.
+- **The colors the other cards need** (#73): `ManaPlanner.wanted_colors`, asked
+  by `ManaPool.pay` through `wants` (`MtgGame._wants`, `ManaPool._wanted_now`,
+  `_spend_first`) and by `ManaPlanner.spare_the_hand`, which orders the lands a
+  person's automatic payment taps (`DuelScreen._auto_tap_for_pending`,
+  `SgDuelActions.autopay`, `plan_and_pay`, `MtgGame._payment_plan`).
+  `tests/unit/test_issue_73_spared_colors.gd`.
+- **A land that would be lost** (#75): `MtgGame._hold_lost_land`, from
+  `_hold_entry_payment` and `play_land`, worded by `CardData.entry_asks` and
+  `entry_returns`; `PlayerChoice.way_out` words a question's declining line by
+  the prompt's own "or ...". `tests/ui/test_issue_75_lost_land.gd`.
+- **A changed land's name** (#76): `CardInstance.changed_land_types` and
+  `table_name`, read by the card frame (`MiniCard.table_title`), every list
+  (`DuelScreen._candidate_name`, `permanent_note`), `PlayerCommand` and the LAN
+  table (`SgDuelProjection.choice_lines`, `SgDuelActions.target_label`).
+  `tests/ui/test_issue_76_changed_land_names.gd`.
 - **What a question's line says of a permanent** (#67):
   `DuelScreen.permanent_note`, `_permanent_line`, `_target_lines`;
   `PlayerChoice.option_cards` (`MtgGame.cards_of`) and `note`
@@ -9091,6 +9111,7 @@ and Elo. `docs/manalink-planning.md` records scope, references and validation.
 | `engine/ai/combat_study.gd` (`AiCombatStudy`) | Coordinated forward gangs, whole block assignments, own-hand pump alternatives and bounded survivor counterattack. Uses the existing `CombatSearch` resolver. |
 | `engine/ai/band_attacks.gd` | The computer's attacking band (issue #68): the dearest attacker a block could kill walks with the cheapest body it may band with, and the damage goes on that one. |
 | `engine/ai/fight_sizes.gd` | The size a creature fights at: what attacking, and what one block's own triggers, make of it; asked of the table under the search journal. |
+| `engine/ai/land_types.gd` | Which basic land type to give a land of theirs, and which land (issues #71 and #74): the attacks the change opens, the colors it takes, what lives by the land; for the Auras that set a type and the spells that rewrite its word. |
 | `engine/ai/hit_reads.gd` | What a hit takes besides life (issue #58): the "deals damage to a player" and "attacks and isn't blocked" lines of a creature and of the Auras on it, priced for the computer's combat and removal. |
 | `engine/ai/life_floors.gd` | The life damage cannot take (Ali from Cairo, Worship): the damage that wins, and what the floor's holder is worth. |
 | `tests/ai/test_ai_deck_study.gd` | Own-deck roles, curves, colours, synergies and profile gating. |

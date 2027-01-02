@@ -3105,6 +3105,7 @@ const TAPPED_BLOCKS := preload("res://engine/ai/tapped_blocks.gd")   # 1997: a t
 const FIGHT_SIZES := preload("res://engine/ai/fight_sizes.gd")   # issues #40, #43: the size a creature fights at
 const BAND_ATTACKS := preload("res://engine/ai/band_attacks.gd")   # issue #68 (bands_to_shield)
 const LIFE_FLOORS := preload("res://engine/ai/life_floors.gd")   # issue #44: an Ali from Cairo of theirs
+const LAND_TYPES := preload("res://engine/ai/land_types.gd")   # issues #71, #74: which land type, on which land (names_land_types)
 const HIT_READS := preload("res://engine/ai/hit_reads.gd")   # issue #58: what a hit takes besides life (counts_hits)
 
 
@@ -15952,6 +15953,10 @@ func _pick_for_spec(game: MtgGame, source: CardInstance, spec: TargetSpec,
 	if spec.kind == TargetSpec.Kind.SPELL \
 			or spec.kind == TargetSpec.Kind.ABILITY:
 		return null   # reactive — filtered out before this point
+	# A LAND'S TYPE CHANGED, or its word: by what that does (land_types.gd).
+	if profile.names_land_types and (LAND_TYPES.rewrites(effect) if effect != null \
+			else not LAND_TYPES.aura_types(source.data).is_empty()):
+		return LAND_TYPES.pick(game, self, source, spec, x_value, earlier)
 	# Battlefield targets: enemy best for harm, own best for help.
 	var intent: EffectIntent = null
 	if effect != null:
@@ -17035,6 +17040,9 @@ func answer_option(game: MtgGame, p_pid: int, prompt: String, options: Array[Str
 					best = n
 					value = worth
 			if candidates.size() == options.size(): return best
+	if p_pid == pid and profile.names_land_types:   # the type for a land we change (land_types.gd)
+		var typed: int = LAND_TYPES.answer(game, self, prompt, options)
+		if typed >= 0: return typed
 	if p_pid == pid and profile.forecasts_tactics and prompt.contains("landwalk"):   # the land type they control (combat_reads.gd)
 		var walk: int = COMBAT_READS.landwalk_pick(game, self, prompt, options)
 		if walk >= 0: return walk

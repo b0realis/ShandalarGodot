@@ -25156,6 +25156,49 @@ Five GitHub issues by one reporter, fixed one after the other on `main`.
   card that may stay tapped: "Untap Old Man of the Sea? While tapped, it
   affects Grizzly Bears."
 
+## Player reports #71 to #76 (2027-01-02)
+
+- **#71, #74: A land's type is changed for a reason.** With an islandwalking
+  Segovian Leviathan and an Island Fish Jasconius on its side the computer's
+  Phantasmal Terrain named Plains: it took the type the other side has fewest
+  of. In another duel it hacked a land under its own Terrain, where a changed
+  word does nothing, and put a Terrain on a land it had hacked. Nothing read
+  what the change would do. Now it does, before the card is cast and when the
+  type is named: the attacks it opens or shuts for our landwalkers and our
+  creatures that attack only a player with an Island, the colors it takes as
+  far as their cards use them, a creature of theirs that lives by the land, a
+  Lifetap of ours. A change worth nothing keeps the card in hand. Evil
+  Presence, Lingering Mirage, Mind Bend, Jinx and Mystic Compass are read the
+  same way, and a Hack turns their landwalk from our lands or ours onto
+  theirs. `AiProfile.names_land_types`, every level;
+  `engine/ai/land_types.gd`. Left: Mind Bend's color words, which the computer
+  does not use.
+- **#72: Whose King Suleiman?** "(King Suleiman starts in play!)" was read as
+  the creature's. It is the hero's: the Hall of the Sultan says "on your side"
+  now, a castle's or a dungeon's card "on its side", and the pane that counts
+  down a quest's or a wise man's gift "Next duel: ... in play on your side".
+- **#73: The mana your other cards don't need pays first.** Furnace of Rath's
+  {1} took red from a pool of ten red and six green with three more red spells
+  in hand, and the last could not be cast. Generic mana came from the most
+  plentiful color. Now it comes from a color no other card in the hand and no
+  ability on the table asks for, then from the one with the most to spare; a
+  card that could not be paid anyway holds nothing back. The same for the lands
+  an automatic payment taps: the Forest, not the Mountain, under a hand of red
+  cards, and a dual land of other colors before the basic one. In a cast, an
+  ability, an upkeep and at a LAN table. Which lands the computer taps is as it
+  was. A single click still asks where the pool leaves a choice (#64).
+- **#75: A land that would be lost asks first.** Lotus Vale with one untapped
+  land went to the graveyard at one click. Where what such a land asks for
+  isn't there, the game says what is missing before anything moves: put it into
+  the graveyard, or Cancel. Scorched Ruins, Pack 5's five lands and the Karoos
+  (Jungle Basin) too, at a LAN table too. And a question that ends with "or
+  sacrifice it" says so on its last line, where it said Cancel. Left: Mox
+  Diamond cast with no land card in hand.
+- **#76: "Island" in a list of Forests.** Jungle Basin's list named an Island
+  under a Phantasmal Terrain by its printed name, while the table shows it as
+  a Forest. Every list, menu and bar that names a land says what it is now and
+  what it was: "Forest (was Island)". Lands alike in both share one line.
+
 ## Standing quality gates
 
 - `./run_tests.sh` green on every commit; new code ships with tests.

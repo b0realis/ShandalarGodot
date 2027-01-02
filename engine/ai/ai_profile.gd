@@ -2629,6 +2629,18 @@ var counts_land_auras := false
 ## read it in their blocks, their cohort and their removal alone.
 var counts_hits := false
 
+## WHICH LAND TYPE, ON WHICH LAND (issues #71 and #74, 2027-01-02;
+## [code]engine/ai/land_types.gd[/code]): a Phantasmal Terrain, an Evil
+## Presence, a Magical Hack and their like are aimed, and the type is named,
+## by what the change does — the attacks it opens for our islandwalkers and our
+## bodies that may attack only a player with an Island, the colors it takes, a
+## creature of theirs that lives by the land — and a change that would do
+## nothing (a word under an Aura that sets the type, a land already useless to
+## them) keeps the card in hand. On for EVERY profile: two cards spent on one
+## land is a malfunction at any strength. A knob so the Deck Lab can run the
+## null.
+var names_land_types := false
+
 ## WORD OF COMMAND, THE LAST ANSWER (spell_timing.gd `command_last`): their
 ## spell on the stack or the declared combat about to kill us, by the
 ## table's own forecast, and every other answer declined — the command goes
@@ -2762,6 +2774,7 @@ static func apprentice() -> AiProfile:
 	profile.counts_the_gaze = true   # measured: see [member counts_the_gaze]
 	profile.counts_land_auras = true
 	profile.counts_hits = true
+	profile.names_land_types = true
 	return profile
 
 ## Second difficulty: reactive play switches on, but the high counter
@@ -2802,6 +2815,7 @@ static func magician() -> AiProfile:
 	profile.counts_the_gaze = true    # measured: see [member counts_the_gaze]
 	profile.counts_land_auras = true
 	profile.counts_hits = true
+	profile.names_land_types = true
 	return profile
 
 ## Third difficulty: rarely fumbles, plays a balanced game.
@@ -2873,6 +2887,7 @@ static func sorcerer() -> AiProfile:
 	profile.counts_the_gaze = true    # measured: see [member counts_the_gaze]
 	profile.counts_land_auras = true
 	profile.counts_hits = true
+	profile.names_land_types = true
 	return profile
 
 ## Top difficulty: no mistakes at all — it plays the same decision code as
@@ -2943,6 +2958,7 @@ static func wizard() -> AiProfile:
 	profile.counts_the_gaze = true    # measured: see [member counts_the_gaze]
 	profile.counts_land_auras = true
 	profile.counts_hits = true
+	profile.names_land_types = true
 	profile.turn_search_nodes = 48   # measured: see [member turn_search_nodes]
 	return profile
 
