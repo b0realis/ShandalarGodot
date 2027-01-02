@@ -860,7 +860,7 @@ card kept; an unknown card drawn for the creature's ante is drawn again.
 Ours: the entry latch (the place stood on opens again at a click, our QoL,
 but is no new arrival: no push-back, the ruled town's creature and stakes
 kept); the news flash stops the walk; the Hall of the Sultan says "(King
-Suleiman starts in play!)" with 1997's own `@DUNGEON` string; the save as
+Suleiman starts in play on your side!)" (whose, since #72) with 1997's own `@DUNGEON` string; the save as
 a ruled town's duel begins; a reward line in the quest pane; a tribute's
 payment shown with a Leave; a henchman's defeat shown; the ruled town's
 pane laid out side by side; siege_count saved (1997 never saved it); the

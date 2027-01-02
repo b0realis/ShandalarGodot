@@ -67,5 +67,5 @@ static func gifts(hero: AdventurePlayer) -> Array[Array]:
 	if hero.next_duel_first_move:
 		out.append([57, "Next duel: the first move"])
 	if hero.next_duel_card != "":
-		out.append([56, "Next duel: %s in play" % hero.next_duel_card])
+		out.append([56, "Next duel: %s in play on your side" % hero.next_duel_card])
 	return out

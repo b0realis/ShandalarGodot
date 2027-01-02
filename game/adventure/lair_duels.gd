@@ -75,7 +75,7 @@ extends RefCounted
 ##    (+50 a step, Arzakon's) is not used. [CreatureBook]'s table is never
 ##    changed.
 ## [QoL, ours] The Hall of the Sultan says so: "(King Suleiman starts in
-## play!)" — 1997's own `@DUNGEON` 18, "(%s starts in play!)", which the
+## play on your side!)" — after 1997's own `@DUNGEON` 18, "(%s starts in play!)", which the
 ## dungeons say of their gifts; 1997's Hall said nothing.
 ##
 ## DESIGNED, NEVER USED (dead in 1997, dead here; for
@@ -137,7 +137,9 @@ const LEAVE_QUIETLY := "Leave quietly."
 const DUEL := "Duel the creature."
 const WON_CARDS := "Won These Cards"
 ## `@DUNGEON` 18 — the Hall's line [QoL, ours].
-const STARTS_IN_PLAY := "(%s starts in play!)"
+## [QoL, issue #72] It says whose: beside a creature's name, "starts in play"
+## read as the creature's, and a hero could refuse the duel over the card.
+const STARTS_IN_PLAY := "(%s starts in play on your side!)"
 ## The Spectre's name in the duel [ours].
 const SPECTRE := "%s Spectre"
 ## [Ours] Said under the cards won when the bag could hold no more of them.

@@ -246,7 +246,7 @@ func test_the_words_word_for_word() -> void:
 	var lich := _row("Greater Lich")
 	var castle := DungeonDuels.setup(player, _run(0, 3, 1, [1, 2, 3, 4, lich], 100), 4)
 	assert_eq(castle["words"], ["Exploring the Castle...", "you encounter a Greater Lich!", "",
-		"Greater Lich has the spell Hypnotic Specter!", "(Gloom starts in play!)"] as Array[String])
+		"Greater Lich has the spell Hypnotic Specter!", "(Gloom starts in play on its side!)"] as Array[String])
 	player.difficulty = 0
 	castle = DungeonDuels.setup(player, _run(0, 3, 1, [1, 2, 3, 4, lich], 246), 4)
 	assert_eq(castle["minion"], "Carrion Ants")
@@ -254,7 +254,7 @@ func test_the_words_word_for_word() -> void:
 	var druid := _row("Druid")
 	var dungeon := DungeonDuels.setup(player, _run(9, 1, 3, [druid, 2, 3, 4, 5], 114), 0)
 	assert_eq(dungeon["words"], ["Exploring the Dungeon...", "you encounter a Druid!",
-		"(Howling Mine starts in play!)"] as Array[String])
+		"(Howling Mine starts in play on its side!)"] as Array[String])
 	dungeon = DungeonDuels.setup(player, _run(9, 1, 3, [druid, 2, 3, 4, 5], -1), 0)
 	assert_eq(dungeon["words"], ["Exploring the Dungeon...", "you encounter a Druid!"] as Array[String])
 	assert_eq(DungeonDuels.ENCOUNTER_CASTLE, "Exploring the Castle...\nyou encounter %s!\n")

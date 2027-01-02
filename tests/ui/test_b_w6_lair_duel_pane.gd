@@ -146,7 +146,7 @@ func test_the_dragon_s_hoard_is_offered() -> void:
 
 func test_leaving_quietly_keeps_king_suleiman() -> void:
 	var pane := await _enter(LairEvent.SULTAN, "Mox Pearl")
-	assert_string_contains(pane.words(), "(King Suleiman starts in play!)")
+	assert_string_contains(pane.words(), "(King Suleiman starts in play on your side!)")
 	assert_eq(screen.player.next_duel_card, "King Suleiman", "set as the Hall is entered")
 	await _escape()
 	assert_eq(pane.shown_card(), "Mox Pearl", "the waiting rare, found")

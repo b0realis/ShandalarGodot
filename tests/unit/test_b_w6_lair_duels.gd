@@ -103,7 +103,7 @@ func test_the_hall_sets_king_suleiman_first() -> void:
 	var setup := LairDuels.begin(player, event)
 	assert_eq(player.next_duel_card, LairDuels.KING_SULEIMAN, "the next duel's card, set before anything")
 	assert_eq(setup["gift"], "King Suleiman")
-	assert_true((setup["words"] as Array).has("(King Suleiman starts in play!)"),
+	assert_true((setup["words"] as Array).has("(King Suleiman starts in play on your side!)"),
 		"[QoL] 1997's own @DUNGEON 18 says so")
 	assert_eq((setup["words"] as Array)[1], "Genie guarding a horde", "tier 13")
 	assert_eq(LairDuels.begin(player, event), setup, "begun once: the same setup again")

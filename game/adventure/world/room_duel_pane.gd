@@ -20,7 +20,7 @@ extends StagePane
 ##  - "In Play" over what the creature starts with: a castle's MINION
 ##    ("Greater Lich has the spell Hypnotic Specter!") and THE CARD IN
 ##    EFFECT, in the board's green marble frame (`Dungbutt.spr` frame 0,
-##    `dungeon_plaques`) — "(Gloom starts in play!)";
+##    `dungeon_plaques`) — "(Gloom starts in play on its side!)";
 ##  - the purse (gold, food, the deck, the LIFE THE HERO STARTS THIS DUEL
 ##    WITH: the links, the lives carried, the world's gift and the run's
 ##    pool — [method DungeonDuels.hero_life]; the meeting's purse shows the

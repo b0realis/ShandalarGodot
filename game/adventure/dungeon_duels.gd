@@ -31,7 +31,7 @@ extends RefCounted
 ##     has one); the CARD IN EFFECT ([constant WorldClues.EFFECT_CARDS]);
 ##     the words (`@DUNGEON` 15/16, 17, 18): "Exploring the Castle... / you
 ##     encounter a Greater Lich! / / Greater Lich has the spell Hypnotic
-##     Specter! / (Gloom starts in play!)" (the Black Castle at Magician).
+##     Specter! / (Gloom starts in play on its side!)" (the Black Castle at Magician).
 ##     `sfx_dungeon_duel` (Dngnduel.wav) is the pane's. There is no way out:
 ##     the hero stepped in.
 ##  2. [method draw_stake] — THE HERO'S STAKE, one card (the creature stakes
@@ -211,7 +211,8 @@ const ENCOUNTER_DUNGEON := "Exploring the Dungeon...\nyou encounter %s!\n"
 ## (FormatMessage's numbered inserts; `!s!` the insert's type).
 const HAS_SPELL := "\n%s has the spell %s!\n"
 ## 18 (as [constant LairDuels.STARTS_IN_PLAY], with 1997's line break).
-const STARTS_IN_PLAY := "(%s starts in play!)\n"
+## [QoL, issue #72: it says whose, the creature's.]
+const STARTS_IN_PLAY := "(%s starts in play on its side!)\n"
 ## 19, over `losedul2.pic` (the pane's `lose_card`).
 const LOST_CARD := "Lost this card"
 ## 11/12 (the same words for either gender of wizard): the castle's wizard.
