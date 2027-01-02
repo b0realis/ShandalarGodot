@@ -15,6 +15,7 @@ static func configure(c: CardData) -> bool:
 	match c.card_name:
 		"Mox Diamond":
 			c.entry_payment = _discard_a_land
+			c.entry_asks = "a land card to discard"
 			for color in Mtg.WUBRG:
 				c.mana(ManaAbility.new(color))
 		"Skyshroud Troopers":

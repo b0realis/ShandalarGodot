@@ -4186,6 +4186,9 @@ func cast_spell(pid: int, inst: CardInstance, targets: Array = [], x_value := 0,
 	_withdraw_caster(inst, owner_seat)
 	if not adverse_filled:
 		return ""
+	if _hold_lost_spell(pid, inst, {"kind": "cast", "pid": pid, "inst": inst,
+			"targets": targets, "x": x_value, "mode": mode}):
+		return ""
 	# "An opponent chooses one —" ([member CardData.opponent_modes]): the
 	# mode is the opponent's to choose during the announcement (CR 601.2b),
 	# asked like their target above — after every refusal, before anything
@@ -14091,17 +14094,9 @@ func _hold_entry_payment(pid: int, inst: CardInstance) -> bool:
 		return false
 	if pid < 0 or pid >= agents.size() or not agents[pid].wants_to_be_asked():
 		return false
-	var snapshot := GameSnapshot.take(self)
-	var outer_choices := _resolving_choices
-	_probing = true
-	_probe_information = []
-	_resolving_choices = []
-	var paid := _pay_entry(inst, pid)
-	var asked: Array = _resolving_choices.duplicate()
-	_probing = false
-	_probe_information = []
-	snapshot.restore()
-	_resolving_choices = outer_choices
+	var tried := _try_entry(pid, inst)
+	var paid: bool = tried[0]
+	var asked: Array = tried[1]
 	var answered := 0
 	var open_question: PlayerChoice = null
 	for entry in asked:
@@ -14122,6 +14117,23 @@ func _hold_entry_payment(pid: int, inst: CardInstance) -> bool:
 	return true
 
 
+## [param inst]'s entry payment run once and taken back: whether it was paid,
+## and the questions it asked.
+func _try_entry(pid: int, inst: CardInstance) -> Array:
+	var snapshot := GameSnapshot.take(self)
+	var outer_choices := _resolving_choices
+	_probing = true
+	_probe_information = []
+	_resolving_choices = []
+	var paid := _pay_entry(inst, pid)
+	var asked: Array = _resolving_choices.duplicate()
+	_probing = false
+	_probe_information = []
+	snapshot.restore()
+	_resolving_choices = outer_choices
+	return [paid, asked]
+
+
 ## THE LAND WOULD BE LOST ([param lost]): what it asks for as it enters isn't
 ## there — one untapped land for Lotus Vale, no untapped Forest for Jungle
 ## Basin — and playing it puts it into the graveyard with nothing to choose
@@ -14135,20 +14147,41 @@ func _hold_lost_land(pid: int, inst: CardInstance, lost: bool) -> bool:
 	if not lost or _cost_answers > 0 or _commanded_play() or not interactive_choices \
 			or _probing or awaiting_choice != null or not agents[pid].wants_to_be_asked():
 		return false
-	var question := PlayerChoice.new(PlayerChoice.Kind.CARD, pid,
-		"You don't have %s. %s would go to the graveyard." % [inst.data.entry_asks, inst.data.card_name])
+	var question := _lost_question(pid, inst)
 	if not agents[pid].can_answer(question):
 		return false
-	question.optional = true
-	question.is_cost = true
-	question.decline_label = "Put %s into its owner's graveyard." % inst.data.card_name
-	question.source = inst.data.card_name
-	question.asker = inst
-	question.step = current_step()
 	awaiting_choice = question
 	_pending_action = {"kind": "land", "pid": pid, "inst": inst}
 	_emit_state()
 	return true
+
+
+func _lost_question(pid: int, inst: CardInstance) -> PlayerChoice:
+	var question := _cost_question(pid, inst, PlayerChoice.Kind.CARD,
+		"You don't have %s. %s would go to the graveyard." % [inst.data.entry_asks, inst.data.card_name])
+	question.optional = true
+	question.decline_label = "Put %s into its owner's graveyard." % inst.data.card_name
+	question.asker = inst
+	return question
+
+
+## A SPELL THAT WOULD BE LOST AS IT ENTERS (Mox Diamond cast with no land card
+## in hand, the same gap as issue #75's lands): the same question, holding the
+## cast open before anything is paid ([method _hold_cost_choice], [param action]
+## its record). True when it holds. What the payment itself asks is asked as the
+## spell resolves, as before.
+func _hold_lost_spell(pid: int, inst: CardInstance, action: Dictionary) -> bool:
+	if not inst.data.entry_payment.is_valid() or inst.data.entry_asks == "" or _commanded_play() \
+			or not interactive_choices or _probing or not agents[pid].wants_to_be_asked():
+		return false
+	var tried := _try_entry(pid, inst)
+	if bool(tried[0]) or not (tried[1] as Array).is_empty():
+		return false
+	if _hold_cost_choice(_lost_question(pid, inst), action):
+		return true
+	# Answered: the answer is the cast's, never the next question's of this name.
+	agents[pid].end_resolution(inst.data.card_name)
+	return false
 
 
 func _has_untapped(pid: int, land_type: String) -> bool:

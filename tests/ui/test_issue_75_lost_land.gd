@@ -14,7 +14,7 @@ var referee: SgPracticeMatch
 
 
 func before_each() -> void:
-	for id in ["pack-5", "pack-8"]:
+	for id in ["pack-5", "pack-8", "pack-9"]:
 		CardPacks.set_enabled(id, true)
 	super.before_each()
 	g.interactive_choices = true
@@ -25,7 +25,7 @@ func before_each() -> void:
 func after_each() -> void:
 	referee = null
 	super.after_each()
-	for id in ["pack-5", "pack-8"]:
+	for id in ["pack-5", "pack-8", "pack-9"]:
 		CardPacks.set_enabled(id, false)
 
 
@@ -159,3 +159,88 @@ func test_at_a_lan_table() -> void:
 	assert_ok(referee.act(0, play))
 	assert_ok(referee.act(0, {"op": "choice", "picks": [0]}))
 	assert_eq(vale.zone, Mtg.Zone.GRAVEYARD)
+
+
+# ---------------------------------------------- a spell: Mox Diamond (2027-01-02) --
+
+func test_mox_diamond_with_no_land_card_asks_before_it_is_cast() -> void:
+	var bear := give_hand(0, "Grizzly Bears")
+	var mox := give_hand(0, "Mox Diamond")
+	assert_ok(g.cast_spell(0, mox))
+	var asked := g.awaiting_choice
+	assert_not_null(asked)
+	assert_eq(asked.prompt, "You don't have a land card to discard. Mox Diamond would go to the graveyard.")
+	assert_eq(DuelScreen.choice_options(asked), [LOST % "Mox Diamond"])
+	assert_true(asked.is_cost and not asked.adverse, "the window has its Cancel")
+	assert_eq(mox.zone, Mtg.Zone.HAND)
+	assert_ok(g.cancel_choice())
+	assert_null(g.awaiting_choice)
+	assert_eq(mox.zone, Mtg.Zone.HAND, "Cancel keeps it")
+	assert_true(g.stack.is_empty())
+	assert_ok(g.cast_spell(0, mox))
+	assert_ok(g.answer_choice(""))
+	assert_null(g.awaiting_choice, "asked once")
+	assert_eq(mox.zone, Mtg.Zone.STACK)
+	assert_false((g.agents[0] as HumanAgent).has_parked())
+	assert_ok(g.pass_priority(0))
+	assert_ok(g.pass_priority(1))
+	assert_eq(mox.zone, Mtg.Zone.GRAVEYARD)
+	assert_eq(bear.zone, Mtg.Zone.HAND)
+	assert_true(g.unanswered_choices.is_empty())
+
+
+func test_mox_diamond_with_a_land_card_asks_only_as_it_enters() -> void:
+	var forest := give_hand(0, "Forest")
+	var mox := give_hand(0, "Mox Diamond")
+	assert_ok(g.cast_spell(0, mox))
+	assert_null(g.awaiting_choice, "nothing to warn about")
+	assert_ok(g.pass_priority(0))
+	assert_ok(g.pass_priority(1))
+	assert_not_null(g.awaiting_choice, "the discard, as before")
+	assert_ok(g.answer_choice(forest.id))
+	assert_eq(mox.zone, Mtg.Zone.BATTLEFIELD)
+	assert_eq(forest.zone, Mtg.Zone.GRAVEYARD)
+
+
+func test_a_land_drawn_in_response_still_pays_for_mox_diamond() -> void:
+	var mox := give_hand(0, "Mox Diamond")
+	assert_ok(g.cast_spell(0, mox))
+	assert_ok(g.answer_choice(""))
+	var forest := give_hand(0, "Forest")
+	assert_ok(g.pass_priority(0))
+	assert_ok(g.pass_priority(1))
+	assert_not_null(g.awaiting_choice, "the answer at the cast was not this one")
+	assert_ok(g.answer_choice(forest.id))
+	assert_eq(mox.zone, Mtg.Zone.BATTLEFIELD)
+
+
+func test_the_computer_is_not_asked_about_a_spell() -> void:
+	g.set_agent(0, AiPlayer.new(0, AiProfile.wizard()))
+	var mox := give_hand(0, "Mox Diamond")
+	assert_ok(g.cast_spell(0, mox))
+	assert_null(g.awaiting_choice)
+	assert_eq(mox.zone, Mtg.Zone.STACK)
+
+
+func test_mox_diamond_at_a_lan_table() -> void:
+	referee = SgPracticeMatch.new(75)
+	referee.game = g
+	g.set_agent(1, HumanAgent.new())
+	var mox := give_hand(0, "Mox Diamond")
+	var cast := {"op": "play", "card": referee._handle(0, mox)}
+	assert_ok(referee.act(0, cast))
+	var question: Dictionary = referee.view(0).choice
+	assert_eq(Array(question.options), [LOST % "Mox Diamond"])
+	assert_true(bool(question.cancel))
+	assert_ok(referee.act(0, {"op": "cancel"}))
+	assert_eq(mox.zone, Mtg.Zone.HAND)
+	assert_ok(referee.act(0, cast))
+	assert_ok(referee.act(0, {"op": "choice", "picks": [0]}))
+	assert_eq(mox.zone, Mtg.Zone.STACK)
+
+
+func test_each_spell_that_can_be_lost_as_it_enters_says_what_it_asks_for() -> void:
+	for card_name in CardRegistry.all_names():
+		var data := CardRegistry.get_card(card_name)
+		if not data.is_land() and data.entry_payment.is_valid():
+			assert_ne(data.entry_asks, "", card_name)
